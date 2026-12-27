@@ -180,10 +180,29 @@ export function IntegrationDelivery({
               path: displayPath(built.binaryPath),
             })
           : generated
-            ? t(configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated', {
-                count: generated.files.length,
-                directory: displayPath(generated.outputDirectory),
-              })
+            ? (() => {
+                const preservedCount = generated.preservedFiles?.length ?? 0;
+                const directory = displayPath(generated.outputDirectory);
+                if (preservedCount > 0) {
+                  return t(
+                    configOnly
+                      ? 'shell.delivery.generatedConfigOnlyWithPreserved'
+                      : 'shell.delivery.generatedWithPreserved',
+                    {
+                      count: generated.files.length,
+                      preserved: preservedCount,
+                      directory,
+                    },
+                  );
+                }
+                return t(
+                  configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated',
+                  {
+                    count: generated.files.length,
+                    directory,
+                  },
+                );
+              })()
             : preview
               ? t('shell.delivery.previewed', { count: preview.files.length })
               : t(

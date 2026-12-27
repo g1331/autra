@@ -82,7 +82,7 @@ impl Operation {
         // until teardown finishes, without holding the session lock during stop.
         self.state.clear_testbench();
         self.commit_locked(|session| {
-            session.revision = revision;
+            session.advance_revision(revision);
             Ok(publish(session, workspace))
         })
     }
@@ -168,7 +168,7 @@ impl Operation {
                         "backend.workbench.revision_exhausted"
                     ))?;
             let mut outcome = workspace.initialize_application_previewed(preview)?;
-            session.revision = next_revision;
+            session.advance_revision(next_revision);
             session.workspace = Some(Arc::new(workspace));
             outcome.projection.input_fingerprint = self.state.fingerprint(session);
             Ok(outcome)

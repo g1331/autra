@@ -169,6 +169,8 @@ pub(crate) struct HistoryOutcome {
 
 #[derive(Clone, Debug)]
 pub(crate) struct VerifiedGenerationPreview {
+    pub preview_id: u64,
+    pub issuing_fingerprint: String,
     pub output_directory: PathBuf,
     pub readable_paths: std::collections::BTreeSet<String>,
 }
@@ -185,6 +187,7 @@ pub(super) struct Session {
     settings_error: Option<autosar_config_core::LocalizedText>,
     tool_error: Option<autosar_config_core::LocalizedText>,
     revision: u64,
+    next_preview_id: u64,
     next_operation: u64,
     active: Option<ActiveOperation>,
 }
@@ -198,9 +201,17 @@ impl Session {
             ))
     }
 
-    pub fn invalidate(&mut self) -> Result<(), autosar_config_core::LocalizedText> {
-        self.revision = self.next_revision()?;
+    /// Advances the session revision and unconditionally invalidates any cached
+    /// generation preview inventory so a workspace switch (e.g. Save As) or
+    /// application initialization can never reuse a prior preview allowlist.
+    pub(super) fn advance_revision(&mut self, next: u64) {
+        self.revision = next;
         self.last_generation_preview = None;
+    }
+
+    pub fn invalidate(&mut self) -> Result<(), autosar_config_core::LocalizedText> {
+        let next = self.next_revision()?;
+        self.advance_revision(next);
         Ok(())
     }
 }
@@ -325,6 +336,7 @@ impl AppState {
                 settings_error,
                 tool_error: resolved_tools.err(),
                 revision: 0,
+                next_preview_id: 0,
                 next_operation: 0,
                 active: None,
             }),
@@ -539,7 +551,12 @@ impl AppState {
             &preview.output_directory,
         ))
         .unwrap_or_else(|_| PathBuf::from(&preview.output_directory));
+        let issuing_fingerprint = self.fingerprint(session);
+        session.next_preview_id = session.next_preview_id.wrapping_add(1);
+        let preview_id = session.next_preview_id;
         session.last_generation_preview = Some(VerifiedGenerationPreview {
+            preview_id,
+            issuing_fingerprint,
             output_directory: normalized_dir,
             readable_paths,
         });
@@ -550,13 +567,12 @@ impl AppState {
     }
 
     /// Read-only preview file inspection checked against workspace fingerprint
-    /// without reserving the exclusive `active_operation` slot.
+    /// and preview identity (`issuing_fingerprint` + monotonic `preview_id`) at
+    /// BOTH acquisition and completion, without reserving `session.active`.
     pub fn read_verified_preview_file<T>(
         &self,
         fingerprint: &str,
-        action: impl FnOnce(
-            Option<&VerifiedGenerationPreview>,
-        ) -> Result<T, autosar_config_core::LocalizedText>,
+        action: impl FnOnce(&VerifiedGenerationPreview) -> Result<T, autosar_config_core::LocalizedText>,
     ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let cached = {
             let session = self.session.lock();
@@ -566,11 +582,28 @@ impl AppState {
                     "backend.workbench.workspace_required"
                 ));
             }
-            session.last_generation_preview.clone()
+            let Some(preview) = session
+                .last_generation_preview
+                .as_ref()
+                .filter(|entry| entry.issuing_fingerprint == fingerprint)
+            else {
+                return Err(autosar_config_core::product_message!(
+                    "backend.generation.preview_stale"
+                ));
+            };
+            preview.clone()
         };
-        let value = action(cached.as_ref())?;
+        let value = action(&cached)?;
         let session = self.session.lock();
         self.check(&session, fingerprint)?;
+        let still_current = session.last_generation_preview.as_ref().is_some_and(|cur| {
+            cur.preview_id == cached.preview_id && cur.issuing_fingerprint == fingerprint
+        });
+        if !still_current {
+            return Err(autosar_config_core::product_message!(
+                "backend.generation.preview_stale"
+            ));
+        }
         Ok(Reply {
             value,
             capabilities: self.capabilities_locked(&session),

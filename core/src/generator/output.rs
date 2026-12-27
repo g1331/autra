@@ -535,12 +535,454 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
     Ok(parent.join(output_name))
 }
 
+#[cfg(windows)]
+mod win_fs {
+    use sha2::{Digest, Sha256};
+    use std::ffi::c_void;
+    use std::fs;
+    use std::io;
+    use std::mem::{size_of, zeroed};
+    use std::os::windows::ffi::OsStrExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::path::Path;
+    use std::ptr::null_mut;
+
+    type Handle = *mut c_void;
+    type Bool = i32;
+    type NtStatus = i32;
+
+    const INVALID_HANDLE_VALUE: Handle = (-1isize) as Handle;
+    const FILE_READ_DATA: u32 = 0x0000_0001;
+    const FILE_LIST_DIRECTORY: u32 = 0x0000_0001;
+    const FILE_READ_ATTRIBUTES: u32 = 0x0000_0080;
+    const SYNCHRONIZE: u32 = 0x0010_0000;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    const FILE_SHARE_DELETE: u32 = 0x0000_0004;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x0000_0010;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+    const FILE_TYPE_DISK: u32 = 0x0001;
+
+    // FILE_INFO_BY_HANDLE_CLASS
+    const FILE_BASIC_INFO: u32 = 0;
+    const FILE_ID_INFO: u32 = 18;
+
+    // NT object / NtCreateFile flags
+    const OBJ_CASE_INSENSITIVE: u32 = 0x0000_0040;
+    const OBJ_DONT_REPARSE: u32 = 0x0000_1000;
+    const FILE_OPEN: u32 = 0x0000_0001;
+    const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
+    const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
+    const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
+    const FILE_OPEN_REPARSE_POINT_OPT: u32 = 0x0020_0000;
+
+    // NTSTATUS codes
+    const STATUS_STOPPED_ON_SYMLINK: NtStatus = 0x8000_002Du32 as i32;
+    const STATUS_OBJECT_NAME_NOT_FOUND: NtStatus = 0xC000_0034u32 as i32;
+    const STATUS_OBJECT_PATH_NOT_FOUND: NtStatus = 0xC000_003Au32 as i32;
+    const STATUS_FILE_IS_A_DIRECTORY: NtStatus = 0xC000_00BAu32 as i32;
+    const STATUS_NOT_A_DIRECTORY: NtStatus = 0xC000_0103u32 as i32;
+    const STATUS_REPARSE_POINT_ENCOUNTERED: NtStatus = 0xC000_0275u32 as i32;
+
+    // Win32 error codes
+    const ERROR_FILE_NOT_FOUND: i32 = 2;
+    const ERROR_PATH_NOT_FOUND: i32 = 3;
+
+    #[repr(C)]
+    struct FileBasicInfo {
+        creation_time: i64,
+        last_access_time: i64,
+        last_write_time: i64,
+        change_time: i64,
+        file_attributes: u32,
+        _padding: u32,
+    }
+
+    #[repr(C)]
+    struct FileIdInfo {
+        volume_serial_number: u64,
+        file_id: [u8; 16],
+    }
+
+    #[repr(C)]
+    struct FileTime {
+        low_date_time: u32,
+        high_date_time: u32,
+    }
+
+    #[repr(C)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: FileTime,
+        last_access_time: FileTime,
+        last_write_time: FileTime,
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
+    #[repr(C)]
+    struct UnicodeString {
+        length: u16,
+        maximum_length: u16,
+        buffer: *const u16,
+    }
+
+    #[repr(C)]
+    struct ObjectAttributes {
+        length: u32,
+        root_directory: Handle,
+        object_name: *mut UnicodeString,
+        attributes: u32,
+        security_descriptor: *mut c_void,
+        security_quality_of_service: *mut c_void,
+    }
+
+    #[repr(C)]
+    struct IoStatusBlock {
+        status_or_pointer: usize,
+        information: usize,
+    }
+
+    const _: () = assert!(size_of::<FileBasicInfo>() == 40);
+    const _: () = assert!(size_of::<FileIdInfo>() == 24);
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateFileW(
+            file_name: *const u16,
+            desired_access: u32,
+            share_mode: u32,
+            security_attributes: *mut c_void,
+            creation_disposition: u32,
+            flags_and_attributes: u32,
+            template_file: Handle,
+        ) -> Handle;
+
+        fn GetFileInformationByHandleEx(
+            file: Handle,
+            file_information_class: u32,
+            file_information: *mut c_void,
+            buffer_size: u32,
+        ) -> Bool;
+
+        fn GetFileInformationByHandle(
+            file: Handle,
+            file_information: *mut ByHandleFileInformation,
+        ) -> Bool;
+
+        fn GetFileType(file: Handle) -> u32;
+    }
+
+    #[link(name = "ntdll")]
+    unsafe extern "system" {
+        fn NtCreateFile(
+            file_handle: *mut Handle,
+            desired_access: u32,
+            object_attributes: *mut ObjectAttributes,
+            io_status_block: *mut IoStatusBlock,
+            allocation_size: *mut i64,
+            file_attributes: u32,
+            share_access: u32,
+            create_disposition: u32,
+            create_options: u32,
+            ea_buffer: *mut c_void,
+            ea_length: u32,
+        ) -> NtStatus;
+    }
+
+    fn encode_wide_null(path: &Path) -> Vec<u16> {
+        let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+        wide.push(0);
+        wide
+    }
+
+    fn query_basic_info(
+        handle: &OwnedHandle,
+        display_rel: &str,
+    ) -> Result<FileBasicInfo, crate::LocalizedText> {
+        let mut basic: FileBasicInfo = unsafe { zeroed() };
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FILE_BASIC_INFO,
+                (&raw mut basic).cast::<c_void>(),
+                size_of::<FileBasicInfo>() as u32,
+            )
+        };
+        if ok == 0 {
+            let err = io::Error::last_os_error();
+            return Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            ));
+        }
+        Ok(basic)
+    }
+
+    pub(super) fn hash_handle_identity(
+        digest: &mut Sha256,
+        path: &Path,
+        display_rel: &str,
+    ) -> Result<(), crate::LocalizedText> {
+        let wide = encode_wide_null(path);
+        let raw = unsafe {
+            CreateFileW(
+                wide.as_ptr(),
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                null_mut(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        if raw == INVALID_HANDLE_VALUE || raw.is_null() {
+            let err = io::Error::last_os_error();
+            return Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => err.to_string()
+            ));
+        }
+        let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+        let basic = query_basic_info(&handle, display_rel)?;
+        if (basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            ));
+        }
+        digest.update([21]);
+        digest.update(basic.file_attributes.to_le_bytes());
+        digest.update(basic.creation_time.to_le_bytes());
+        digest.update(basic.last_write_time.to_le_bytes());
+        digest.update(basic.change_time.to_le_bytes());
+
+        let mut id_info: FileIdInfo = unsafe { zeroed() };
+        let id_ok = unsafe {
+            GetFileInformationByHandleEx(
+                handle.as_raw_handle(),
+                FILE_ID_INFO,
+                (&raw mut id_info).cast::<c_void>(),
+                size_of::<FileIdInfo>() as u32,
+            )
+        };
+        if id_ok != 0 {
+            digest.update([22]);
+            digest.update(id_info.volume_serial_number.to_le_bytes());
+            digest.update(id_info.file_id);
+            return Ok(());
+        }
+
+        // Fallback for non-NTFS filesystems where `FileIdInfo` is unsupported.
+        let mut legacy: ByHandleFileInformation = unsafe { zeroed() };
+        let legacy_ok =
+            unsafe { GetFileInformationByHandle(handle.as_raw_handle(), &raw mut legacy) };
+        if legacy_ok != 0 {
+            digest.update([23]);
+            digest.update(legacy.volume_serial_number.to_le_bytes());
+            digest.update(legacy.file_index_high.to_le_bytes());
+            digest.update(legacy.file_index_low.to_le_bytes());
+            digest.update(legacy.file_size_high.to_le_bytes());
+            digest.update(legacy.file_size_low.to_le_bytes());
+            return Ok(());
+        }
+        let err = io::Error::last_os_error();
+        Err(crate::product_message!(
+            "backend.generation.previous_file_unreadable",
+            "path" => display_rel,
+            "error" => err.to_string()
+        ))
+    }
+
+    fn nt_open_relative(
+        parent: &OwnedHandle,
+        segment: &str,
+        desired_access: u32,
+        create_options: u32,
+        display_rel: &str,
+    ) -> Result<Option<OwnedHandle>, crate::LocalizedText> {
+        let utf16: Vec<u16> = segment.encode_utf16().collect();
+        let byte_len = utf16
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok());
+        let Some(byte_len) = byte_len else {
+            return Err(crate::product_message!(
+                "backend.delivery.portable_path_unsafe",
+                "path" => display_rel
+            ));
+        };
+        let mut name = UnicodeString {
+            length: byte_len,
+            maximum_length: byte_len,
+            buffer: utf16.as_ptr(),
+        };
+        let mut attrs = ObjectAttributes {
+            length: size_of::<ObjectAttributes>() as u32,
+            root_directory: parent.as_raw_handle(),
+            object_name: &raw mut name,
+            attributes: OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+            security_descriptor: null_mut(),
+            security_quality_of_service: null_mut(),
+        };
+        let mut io_status: IoStatusBlock = unsafe { zeroed() };
+        let mut handle: Handle = null_mut();
+        let status = unsafe {
+            NtCreateFile(
+                &raw mut handle,
+                desired_access,
+                &raw mut attrs,
+                &raw mut io_status,
+                null_mut(),
+                0,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                FILE_OPEN,
+                create_options,
+                null_mut(),
+                0,
+            )
+        };
+        if status >= 0 {
+            if handle.is_null() || handle == INVALID_HANDLE_VALUE {
+                return Ok(None);
+            }
+            return Ok(Some(unsafe { OwnedHandle::from_raw_handle(handle) }));
+        }
+        match status {
+            STATUS_REPARSE_POINT_ENCOUNTERED | STATUS_STOPPED_ON_SYMLINK => Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => display_rel),
+            ),
+            STATUS_OBJECT_NAME_NOT_FOUND
+            | STATUS_OBJECT_PATH_NOT_FOUND
+            | STATUS_FILE_IS_A_DIRECTORY
+            | STATUS_NOT_A_DIRECTORY => Ok(None),
+            _ => Err(crate::product_message!(
+                "backend.generation.previous_file_unreadable",
+                "path" => display_rel,
+                "error" => format!("NTSTATUS 0x{:08X}", status as u32)
+            )),
+        }
+    }
+
+    pub(super) fn open_file_no_follow(
+        root: &Path,
+        segments: &[String],
+        display_rel: &str,
+    ) -> Result<Option<fs::File>, crate::LocalizedText> {
+        if segments.is_empty() {
+            return Ok(None);
+        }
+        let root_wide = encode_wide_null(root);
+        let root_raw = unsafe {
+            CreateFileW(
+                root_wide.as_ptr(),
+                FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                null_mut(),
+                OPEN_EXISTING,
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                null_mut(),
+            )
+        };
+        if root_raw == INVALID_HANDLE_VALUE || root_raw.is_null() {
+            let err = io::Error::last_os_error();
+            return match err.raw_os_error() {
+                Some(ERROR_FILE_NOT_FOUND | ERROR_PATH_NOT_FOUND) => Ok(None),
+                _ => Err(crate::product_message!(
+                    "backend.generation.previous_file_unreadable",
+                    "path" => root.display(),
+                    "error" => err.to_string()
+                )),
+            };
+        }
+        let mut current_dir = unsafe { OwnedHandle::from_raw_handle(root_raw) };
+        let root_basic = query_basic_info(&current_dir, display_rel)?;
+        if (root_basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => root.display()
+            ));
+        }
+        if (root_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+            return Ok(None);
+        }
+
+        for segment in &segments[..segments.len() - 1] {
+            let Some(next_dir) = nt_open_relative(
+                &current_dir,
+                segment,
+                FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+                FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+                display_rel,
+            )?
+            else {
+                return Ok(None);
+            };
+            let basic = query_basic_info(&next_dir, display_rel)?;
+            if (basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+                return Err(crate::product_message!(
+                    "backend.generation.output_link_refused",
+                    "path" => display_rel
+                ));
+            }
+            if (basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) == 0 {
+                return Ok(None);
+            }
+            current_dir = next_dir;
+        }
+
+        let Some(leaf) = nt_open_relative(
+            &current_dir,
+            &segments[segments.len() - 1],
+            FILE_READ_DATA | FILE_READ_ATTRIBUTES | SYNCHRONIZE,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT_OPT | FILE_SYNCHRONOUS_IO_NONALERT,
+            display_rel,
+        )?
+        else {
+            return Ok(None);
+        };
+        let leaf_basic = query_basic_info(&leaf, display_rel)?;
+        if (leaf_basic.file_attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+            return Err(crate::product_message!(
+                "backend.generation.output_link_refused",
+                "path" => display_rel
+            ));
+        }
+        if (leaf_basic.file_attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 {
+            return Ok(None);
+        }
+        let file_type = unsafe { GetFileType(leaf.as_raw_handle()) };
+        if file_type != FILE_TYPE_DISK {
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => display_rel
+            ));
+        }
+        Ok(Some(fs::File::from(leaf)))
+    }
+}
+
 /// Hashes normalized relative path plus platform file identity and change
 /// metadata so preview staleness detects replacement or in-place overwrites
-/// (including equal-size + restored-mtime replacements on POSIX via `dev`,
-/// `ino`, `ctime`, `ctime_nsec`, `mode`, and creation time + attributes on
-/// Windows) without eagerly reading every removed or preserved file's bytes.
-fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
+/// (POSIX: `dev`, `ino`, `ctime`, `ctime_nsec`, `mode`; Windows: handle-based
+/// `FileBasicInfo.ChangeTime` + `FileIdInfo` `VolumeSerialNumber` & 128-bit
+/// `FileId`, falling back to `GetFileInformationByHandle` on non-NTFS volumes)
+/// without eagerly reading every removed or preserved file's bytes.
+fn hash_path_metadata(
+    digest: &mut Sha256,
+    path: &Path,
+    rel: &str,
+    meta: &fs::Metadata,
+) -> Result<(), crate::LocalizedText> {
     digest.update((rel.len() as u64).to_le_bytes());
     digest.update(rel.as_bytes());
     let file_kind: u8 = if meta.file_type().is_file() {
@@ -571,6 +1013,7 @@ fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
     }
     #[cfg(unix)]
     {
+        let _ = path;
         use std::os::unix::fs::MetadataExt;
         digest.update([10]);
         digest.update(meta.dev().to_le_bytes());
@@ -581,20 +1024,15 @@ fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        // Stable Rust exposes creation_time, last_write_time, file_attributes, and file_size
-        // without unsafe FFI; volume serial / file index require unstable windows_by_handle.
-        digest.update([20]);
-        digest.update(meta.file_attributes().to_le_bytes());
-        digest.update(meta.creation_time().to_le_bytes());
-        digest.update(meta.last_write_time().to_le_bytes());
+        win_fs::hash_handle_identity(digest, path, rel)?;
     }
+    Ok(())
 }
 
 fn collect_tree_entries(
     dir: &Path,
     prefix: &str,
-    out: &mut Vec<(String, fs::Metadata)>,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
 ) -> Result<(), crate::LocalizedText> {
     for entry in fs::read_dir(dir).map_err(|e| crate::LocalizedText::from(e.to_string()))? {
         let entry = entry.map_err(|e| crate::LocalizedText::from(e.to_string()))?;
@@ -618,8 +1056,13 @@ fn collect_tree_entries(
         }
         if metadata.file_type().is_dir() {
             collect_tree_entries(&path, &rel, out)?;
+        } else if metadata.file_type().is_file() {
+            out.push((path, rel, metadata));
         } else {
-            out.push((rel, metadata));
+            return Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
+                "path" => rel
+            ));
         }
     }
     Ok(())
@@ -628,7 +1071,7 @@ fn collect_tree_entries(
 fn collect_layer_files(
     output: &Path,
     layer: &str,
-    out: &mut Vec<(String, fs::Metadata)>,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
 ) -> Result<(), crate::LocalizedText> {
     let path = output.join(layer);
     let Some(metadata) = metadata_if_present(&path).map_err(|e| e.to_string())? else {
@@ -641,9 +1084,46 @@ fn collect_layer_files(
     }
     if metadata.file_type().is_dir() {
         collect_tree_entries(&path, layer, out)?;
+    } else if metadata.file_type().is_file() {
+        out.push((path, layer.to_owned(), metadata));
     } else {
-        out.push((layer.to_owned(), metadata));
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => layer
+        ));
     }
+    Ok(())
+}
+
+/// Collects a root create-only regular file (such as `.gitignore`) strictly as a
+/// single regular file—never recursing into a conflicting directory or accepting
+/// reparse points or special files.
+fn collect_root_regular_file(
+    output: &Path,
+    name: &str,
+    out: &mut Vec<(PathBuf, String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    let path = output.join(name);
+    let Some(metadata) = metadata_if_present(&path).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    if is_reparse_point(&metadata) {
+        return Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => name),
+        );
+    }
+    if metadata.file_type().is_dir() {
+        return Err(
+            crate::product_message!("backend.generation.output_changed_type", "path" => name),
+        );
+    }
+    if !metadata.file_type().is_file() {
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => name
+        ));
+    }
+    out.push((path, name.to_owned(), metadata));
     Ok(())
 }
 
@@ -757,7 +1237,7 @@ fn open_file_no_follow(
         libc::openat(
             current_dir.as_raw_fd(),
             last_cstr.as_ptr(),
-            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK,
         )
     };
     if file_raw < 0 {
@@ -766,6 +1246,10 @@ fn open_file_no_follow(
             Some(libc::ENOENT | libc::ENOTDIR | libc::EISDIR) => Ok(None),
             Some(libc::ELOOP) => Err(crate::product_message!(
                 "backend.generation.output_link_refused",
+                "path" => display_rel
+            )),
+            Some(libc::ENXIO) => Err(crate::product_message!(
+                "backend.generation.output_special_file_refused",
                 "path" => display_rel
             )),
             _ => Err(crate::product_message!(
@@ -784,8 +1268,21 @@ fn open_file_no_follow(
             "error" => error.to_string()
         )
     })?;
-    if !meta.file_type().is_file() {
+    if meta.file_type().is_dir() {
         return Ok(None);
+    }
+    if !meta.file_type().is_file() {
+        return Err(crate::product_message!(
+            "backend.generation.output_special_file_refused",
+            "path" => display_rel
+        ));
+    }
+    // Clear O_NONBLOCK now that fstat has proven this descriptor is a regular file.
+    unsafe {
+        let flags = libc::fcntl(file.as_raw_fd(), libc::F_GETFL);
+        if flags >= 0 && (flags & libc::O_NONBLOCK) != 0 {
+            let _ = libc::fcntl(file.as_raw_fd(), libc::F_SETFL, flags & !libc::O_NONBLOCK);
+        }
     }
     Ok(Some(file))
 }
@@ -796,73 +1293,7 @@ fn open_file_no_follow(
     segments: &[String],
     display_rel: &str,
 ) -> Result<Option<fs::File>, crate::LocalizedText> {
-    use std::os::windows::fs::OpenOptionsExt;
-    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-
-    if segments.is_empty() {
-        return Ok(None);
-    }
-    let Some(root_meta) = metadata_if_present(root).map_err(|error| error.to_string())? else {
-        return Ok(None);
-    };
-    if is_reparse_point(&root_meta) {
-        return Err(crate::product_message!(
-            "backend.generation.output_link_refused",
-            "path" => root.display()
-        ));
-    }
-    if !root_meta.file_type().is_dir() {
-        return Ok(None);
-    }
-    let mut current = root.to_path_buf();
-    for segment in &segments[..segments.len() - 1] {
-        current = current.join(segment);
-        let Some(meta) = metadata_if_present(&current).map_err(|error| error.to_string())? else {
-            return Ok(None);
-        };
-        if is_reparse_point(&meta) {
-            return Err(crate::product_message!(
-                "backend.generation.output_link_refused",
-                "path" => display_rel
-            ));
-        }
-        if !meta.file_type().is_dir() {
-            return Ok(None);
-        }
-    }
-    current = current.join(&segments[segments.len() - 1]);
-    let file = match fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(&current)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(crate::product_message!(
-                "backend.generation.previous_file_unreadable",
-                "path" => current.display(),
-                "error" => error.to_string()
-            ));
-        }
-    };
-    let meta = file.metadata().map_err(|error| {
-        crate::product_message!(
-            "backend.generation.previous_file_unreadable",
-            "path" => current.display(),
-            "error" => error.to_string()
-        )
-    })?;
-    if is_reparse_point(&meta) {
-        return Err(crate::product_message!(
-            "backend.generation.output_link_refused",
-            "path" => display_rel
-        ));
-    }
-    if !meta.file_type().is_file() {
-        return Ok(None);
-    }
-    Ok(Some(file))
+    win_fs::open_file_no_follow(root, segments, display_rel)
 }
 
 fn read_opened_preview_file(
@@ -991,6 +1422,17 @@ fn inspect_prepared(
     guard: Option<&super::delivery::NativeGuard>,
     slots: &[super::delivery::ApplicationSlotDescriptor],
 ) -> Result<GenerationPreview, crate::LocalizedText> {
+    inspect_prepared_with_preserved(files, output, include_changes, guard, slots)
+        .map(|(preview, _)| preview)
+}
+
+fn inspect_prepared_with_preserved(
+    files: &[(String, Vec<u8>)],
+    output: &Path,
+    include_changes: bool,
+    guard: Option<&super::delivery::NativeGuard>,
+    slots: &[super::delivery::ApplicationSlotDescriptor],
+) -> Result<(GenerationPreview, Vec<String>), crate::LocalizedText> {
     if let Some(guard) = guard {
         guard.verify(Some(output))?;
     }
@@ -1020,6 +1462,7 @@ fn inspect_prepared(
         app_tests_already_populated(&output).map_err(|error| error.to_string())?;
     let mut changes = Vec::new();
     let mut emitted_app_paths = BTreeSet::new();
+    let mut preserved_paths = BTreeSet::new();
     for (name, after) in files {
         let path = output.join(name);
         if name == GITIGNORE
@@ -1030,10 +1473,22 @@ fn inspect_prepared(
                     crate::product_message!("backend.generation.output_link_refused", "path" => name),
                 );
             }
+            if meta.file_type().is_dir() {
+                return Err(
+                    crate::product_message!("backend.generation.output_changed_type", "path" => name),
+                );
+            }
+            if !meta.file_type().is_file() {
+                return Err(crate::product_message!(
+                    "backend.generation.output_special_file_refused",
+                    "path" => name
+                ));
+            }
             // Existing create-only `.gitignore` stays untouched on disk and is
             // accounted for truthfully in the preserved preview inventory.
+            preserved_paths.insert(name.clone());
             digest.update([2]);
-            hash_path_metadata(&mut digest, name, &meta);
+            hash_path_metadata(&mut digest, &path, name, &meta)?;
             if include_changes {
                 let (owner, producer_id, snapshot_of) =
                     super::delivery::ownership::classify_path(name, &target_id, false, slots);
@@ -1055,10 +1510,27 @@ fn inspect_prepared(
                 continue;
             }
             if let Some(meta) = existing_meta {
+                if is_reparse_point(&meta) {
+                    return Err(
+                        crate::product_message!("backend.generation.output_link_refused", "path" => name),
+                    );
+                }
+                if meta.file_type().is_dir() {
+                    return Err(
+                        crate::product_message!("backend.generation.output_changed_type", "path" => name),
+                    );
+                }
+                if !meta.file_type().is_file() {
+                    return Err(crate::product_message!(
+                        "backend.generation.output_special_file_refused",
+                        "path" => name
+                    ));
+                }
                 // Existing files under user-owned `app/` are preserved without eager reads.
                 emitted_app_paths.insert(name.clone());
+                preserved_paths.insert(name.clone());
                 digest.update([2]);
-                hash_path_metadata(&mut digest, name, &meta);
+                hash_path_metadata(&mut digest, &path, name, &meta)?;
                 if include_changes {
                     let (owner, producer_id, snapshot_of) =
                         super::delivery::ownership::classify_path(name, &target_id, false, slots);
@@ -1139,24 +1611,25 @@ fn inspect_prepared(
         for layer in owned_layers(manages_common) {
             collect_layer_files(&output, layer, &mut removed_entries)?;
         }
-        removed_entries.retain(|(rel, _)| !prepared_paths.contains(rel.as_str()));
-        removed_entries.sort_by(|left, right| left.0.cmp(&right.0));
+        removed_entries.retain(|(_, rel, _)| !prepared_paths.contains(rel.as_str()));
+        removed_entries.sort_by(|left, right| left.1.cmp(&right.1));
 
         let mut preserved_extra_entries = Vec::new();
         collect_layer_files(&output, "app", &mut preserved_extra_entries)?;
         if !prepared_paths.contains(GITIGNORE) {
-            collect_layer_files(&output, GITIGNORE, &mut preserved_extra_entries)?;
+            collect_root_regular_file(&output, GITIGNORE, &mut preserved_extra_entries)?;
         }
-        preserved_extra_entries.retain(|(rel, _)| !emitted_app_paths.contains(rel.as_str()));
-        preserved_extra_entries.sort_by(|left, right| left.0.cmp(&right.0));
+        preserved_extra_entries.retain(|(_, rel, _)| !emitted_app_paths.contains(rel.as_str()));
+        preserved_extra_entries.sort_by(|left, right| left.1.cmp(&right.1));
 
         digest.update(b"\0removed\0");
-        for (rel, meta) in &removed_entries {
-            hash_path_metadata(&mut digest, rel, meta);
+        for (path, rel, meta) in &removed_entries {
+            hash_path_metadata(&mut digest, path, rel, meta)?;
         }
         digest.update(b"\0preserved\0");
-        for (rel, meta) in &preserved_extra_entries {
-            hash_path_metadata(&mut digest, rel, meta);
+        for (path, rel, meta) in &preserved_extra_entries {
+            preserved_paths.insert(rel.clone());
+            hash_path_metadata(&mut digest, path, rel, meta)?;
         }
 
         if include_changes {
@@ -1165,7 +1638,7 @@ fn inspect_prepared(
             } else {
                 target_id.as_str()
             };
-            for (rel, _) in removed_entries {
+            for (_, rel, _) in removed_entries {
                 let (owner, producer_id, snapshot_of) =
                     super::delivery::ownership::classify_path(&rel, target_label, false, slots);
                 changes.push(GenerationPreviewFile {
@@ -1178,7 +1651,7 @@ fn inspect_prepared(
                     after: None,
                 });
             }
-            for (rel, _) in preserved_extra_entries {
+            for (_, rel, _) in preserved_extra_entries {
                 let (owner, producer_id, snapshot_of) =
                     super::delivery::ownership::classify_path(&rel, &target_id, false, slots);
                 changes.push(GenerationPreviewFile {
@@ -1194,11 +1667,14 @@ fn inspect_prepared(
             changes.sort_by(|left, right| left.path.cmp(&right.path));
         }
     }
-    Ok(GenerationPreview {
-        output_directory: output.display().to_string(),
-        revision: hex::encode(digest.finalize()),
-        files: changes,
-    })
+    Ok((
+        GenerationPreview {
+            output_directory: output.display().to_string(),
+            revision: hex::encode(digest.finalize()),
+            files: changes,
+        },
+        preserved_paths.into_iter().collect(),
+    ))
 }
 
 pub(crate) fn preview_prepared(
@@ -1221,6 +1697,8 @@ pub(crate) fn preview_prepared_checked(
 pub struct StagedGeneration {
     files: Vec<(String, Vec<u8>)>,
     names: Vec<String>,
+    written_names: Vec<String>,
+    preserved_files: Vec<String>,
     output: PathBuf,
     stage: Option<PathBuf>,
     revision: String,
@@ -1245,7 +1723,9 @@ impl StagedGeneration {
         slots: Vec<super::delivery::ApplicationSlotDescriptor>,
     ) -> Result<Self, crate::LocalizedText> {
         let output = output_path(output)?;
-        let revision = inspect_prepared(&files, &output, false, guard.as_ref(), &slots)?.revision;
+        let (preview, preserved_files) =
+            inspect_prepared_with_preserved(&files, &output, false, guard.as_ref(), &slots)?;
+        let revision = preview.revision;
         if expected_revision.is_some_and(|expected| expected != revision) {
             return Err(crate::product_message!("backend.generation.preview_stale"));
         }
@@ -1259,9 +1739,11 @@ impl StagedGeneration {
         fs::create_dir_all(parent)
             .map_err(|error| crate::LocalizedText::from(error.to_string()))?;
         let stage = reserve_directory(parent, "stage", output_name)?;
-        let staged = Self {
+        let mut staged = Self {
             files,
             names,
+            written_names: Vec::new(),
+            preserved_files,
             output,
             stage: Some(stage.clone()),
             revision,
@@ -1294,6 +1776,7 @@ impl StagedGeneration {
             if let Some(mtime) = preserved_mtime {
                 set_file_modified_best_effort(&target, mtime);
             }
+            staged.written_names.push(name.clone());
         }
         Ok(staged)
     }
@@ -1362,7 +1845,8 @@ impl StagedGeneration {
         Ok(GenerationReport {
             output_directory: output.display().to_string(),
             previous_output_directory: backup.map(|path| path.display().to_string()),
-            files: std::mem::take(&mut self.names),
+            files: std::mem::take(&mut self.written_names),
+            preserved_files: std::mem::take(&mut self.preserved_files),
             issues: Vec::<Issue>::new(),
         })
     }

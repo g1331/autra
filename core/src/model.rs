@@ -99,6 +99,9 @@ pub struct GenerationReport {
     pub output_directory: String,
     pub previous_output_directory: Option<String>,
     pub files: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ipc-types", specta(optional))]
+    pub preserved_files: Vec<String>,
     pub issues: Vec<Issue>,
 }
 

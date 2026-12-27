@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
-import type { Text, useLocale } from '../../i18n';
+import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { GenerationPreview } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
@@ -10,26 +10,21 @@ import { iconSize } from '../../shared/ui/icons';
 import { targetLabel } from '../../shared/ui/labels';
 import {
   GenerationPreviewViewer,
+  isStalePreviewError,
   summarizeGenerationPreviewFiles,
 } from './GenerationPreviewViewer';
 import { GitDiffViewer } from './GitDiffViewer';
 
-const STALE_PREVIEW_KEYS = new Set([
-  'backend.generation.preview_stale',
-  'backend.generation.confirmation_stale',
-]);
+const previewInstanceIds = new WeakMap<GenerationPreview, number>();
+let nextPreviewInstanceId = 1;
 
-function containsStalePreviewKey(value: Text | undefined): boolean {
-  if (!value) return false;
-  if (typeof value === 'string') return false;
-  if (Array.isArray(value)) return value.some((item) => containsStalePreviewKey(item));
-  if (typeof value === 'object' && 'key' in value) {
-    if (STALE_PREVIEW_KEYS.has(value.key)) return true;
-    if ('messages' in value && value.messages) {
-      return Object.values(value.messages).some((item) => containsStalePreviewKey(item));
-    }
+function getPreviewInstanceId(preview: GenerationPreview): number {
+  let id = previewInstanceIds.get(preview);
+  if (id === undefined) {
+    id = nextPreviewInstanceId++;
+    previewInstanceIds.set(preview, id);
   }
-  return false;
+  return id;
 }
 
 export function renderApplicationPreview(
@@ -281,11 +276,12 @@ function GenerationPreviewDialog({
   const [invalidatedPreview, setInvalidatedPreview] = useState<GenerationPreview | null>(null);
   const noticeStale =
     c.notice?.tone === 'error' &&
-    (containsStalePreviewKey(c.notice.text) || containsStalePreviewKey(c.notice.detail));
+    (isStalePreviewError(c.notice.text) || isStalePreviewError(c.notice.detail));
   if (noticeStale && invalidatedPreview !== preview) {
     setInvalidatedPreview(preview);
   }
   const previewStale = invalidatedPreview === preview;
+  const previewInstanceKey = String(getPreviewInstanceId(preview));
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
   const file =
     preview.files.find((item) => item.path === c.generationPreviewPath) ?? preview.files[0];
@@ -311,21 +307,26 @@ function GenerationPreviewDialog({
       onClose={close}
       footer={
         <>
-          <span className="gen-footer-summary" data-testid="gen-preview-footer-summary">
-            {hasRemovalsOrPreserved
-              ? t('workflow.generation.modeSwitchSummary', {
-                  resulting: counts.resulting,
-                  added: counts.added,
-                  modified: counts.modified,
-                  removed: counts.removed,
-                  preserved: counts.preserved,
-                  target: targetName,
-                })
-              : t('workflow.generation.writeSummary', {
-                  count: preview.files.length,
-                  directory: outputDir,
-                  target: targetName,
-                })}
+          <span
+            className={`gen-footer-summary${previewStale ? ' is-stale' : ''}`}
+            data-testid="gen-preview-footer-summary"
+          >
+            {previewStale
+              ? t('workflow.generation.previewOutdatedFooter')
+              : hasRemovalsOrPreserved
+                ? t('workflow.generation.modeSwitchSummary', {
+                    resulting: counts.resulting,
+                    added: counts.added,
+                    modified: counts.modified,
+                    removed: counts.removed,
+                    preserved: counts.preserved,
+                    target: targetName,
+                  })
+                : t('workflow.generation.writeSummary', {
+                    count: preview.files.length,
+                    directory: outputDir,
+                    target: targetName,
+                  })}
           </span>
           <div className="gen-footer-actions">
             <button type="button" disabled={Boolean(c.busy)} onClick={close}>
@@ -375,9 +376,10 @@ function GenerationPreviewDialog({
         onSelectPath={c.setGenerationPreviewPath}
         outputDirectory={preview.outputDirectory}
         revision={preview.revision}
+        previewInstanceKey={previewInstanceKey}
+        previewInvalidated={previewStale}
         onLoadFileContent={c.readGenerationPreviewFile}
         onPreviewInvalidated={() => setInvalidatedPreview(preview)}
-        onRepreview={() => void c.previewEcu()}
       />
     </Dialog>
   );

@@ -472,6 +472,15 @@
   color: var(--teal);
 }
 
+.gen-status-banner.is-outdated {
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--line));
+  background: var(--warning-bg);
+}
+
+.gen-status-banner.is-outdated > svg {
+  color: var(--warning);
+}
+
 .gen-removed-hint {
   margin: 0;
   padding: 6px 10px;
@@ -575,6 +584,22 @@
 .gen-footer-summary {
   flex: 1 1 280px;
   min-width: 0;
+}
+
+.gen-footer-summary.is-stale {
+  color: var(--warning);
+  font-weight: 500;
+}
+
+.gen-focus-path {
+  padding: 5px 8px;
+  border-top: 1px solid var(--line);
+  background: var(--well);
+  color: var(--text);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  flex: 0 0 auto;
 }
 
 .gen-footer-actions {

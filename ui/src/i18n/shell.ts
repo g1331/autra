@@ -3,10 +3,13 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.toolMissing':
       '尚未配置执行工具（{{detail, bare}}）：构建与主机验证需要它，配置编辑与源码生成不受影响。',
     'shell.delivery.previewed': '已预览 {{count}} 个文件，尚未写入。',
-    'shell.delivery.generated':
-      '已写入 {{count}} 个生成文件到 {{directory}}（保留既有用户文件）。下一步可构建。',
+    'shell.delivery.generated': '已写入 {{count}} 个生成文件到 {{directory}}。下一步可构建。',
+    'shell.delivery.generatedWithPreserved':
+      '已写入 {{count}} 个生成文件到 {{directory}}（原样保留 {{preserved}} 个既有文件）。下一步可构建。',
     'shell.delivery.generatedConfigOnly':
-      '已写入 {{count}} 个纯配置层生成文件到 {{directory}}（保留既有用户文件），可直接集成至外部工具链。',
+      '已写入 {{count}} 个纯配置层文件到 {{directory}}，可直接集成至外部工具链。',
+    'shell.delivery.generatedConfigOnlyWithPreserved':
+      '已写入 {{count}} 个纯配置层文件到 {{directory}}（原样保留 {{preserved}} 个既有文件），可直接集成至外部工具链。',
     'shell.delivery.built': '构建完成：{{path}}。下一步可进行主机验证。',
     'shell.delivery.builtCustomProject': '构建完成：{{path}}',
     'shell.delivery.verifyFailed': '主机验证未通过，详见下方日志。',
@@ -656,10 +659,13 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.settings.toolMissing':
       'Execution tools are not configured ({{detail, bare}}). Build and host verification need them; configuration editing and source generation are unaffected.',
     'shell.delivery.previewed': 'Previewed {{count}} files; nothing written yet.',
-    'shell.delivery.generated':
-      'Wrote {{count}} emitted files to {{directory}} (existing user files preserved). Next, build.',
+    'shell.delivery.generated': 'Wrote {{count}} files to {{directory}}. Next, build.',
+    'shell.delivery.generatedWithPreserved':
+      'Wrote {{count}} files to {{directory}} ({{preserved}} existing files preserved). Next, build.',
     'shell.delivery.generatedConfigOnly':
-      'Wrote {{count}} config-only files to {{directory}} (existing user files preserved), ready for external toolchain integration.',
+      'Wrote {{count}} config-only files to {{directory}}, ready for external toolchain integration.',
+    'shell.delivery.generatedConfigOnlyWithPreserved':
+      'Wrote {{count}} config-only files to {{directory}} ({{preserved}} existing files preserved), ready for external toolchain integration.',
     'shell.delivery.built': 'Build complete: {{path}}. Next, verify on host.',
     'shell.delivery.builtCustomProject': 'Build complete: {{path}}',
     'shell.delivery.verifyFailed': 'Host verification failed; see the log below.',

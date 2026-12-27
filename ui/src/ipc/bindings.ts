@@ -2403,6 +2403,7 @@ export type GenerationReport_Deserialize = {
   outputDirectory: string;
   previousOutputDirectory: string | null;
   files: string[];
+  preservedFiles?: string[];
   issues: Issue_Deserialize[];
 };
 
@@ -2410,6 +2411,7 @@ export type GenerationReport_Serialize = {
   outputDirectory: string;
   previousOutputDirectory: string | null;
   files: string[];
+  preservedFiles?: string[];
   issues: Issue_Serialize[];
 };
 

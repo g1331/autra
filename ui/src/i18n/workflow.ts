@@ -416,6 +416,15 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.generation.lazyLoadFailed': '无法读取文件：{{detail}}',
     'workflow.generation.preservedNoContent': '将原样保留在输出目录中。',
     'workflow.generation.staleConfirmDisabled': '目录已变化，请先重新预览。',
+    'workflow.generation.previewOutdatedFooter': '预览已过期，请重新预览后再确认。',
+    'workflow.generation.previewOutdatedBanner':
+      '预览已过期，当前内容仅供参考；请重新预览后再确认。',
+    'workflow.generation.previewStaleRead': '预览已过期，请重新预览后再读取或确认。',
+    'workflow.generation.binaryOutdated':
+      '二进制文件（{{size}}）；预览已过期，请重新预览后再确认。',
+    'workflow.generation.tooLargeOutdated':
+      '文件较大（{{size}}），已跳过预览；预览已过期，请重新预览后再确认。',
+    'workflow.generation.noContentOutdated': '预览已过期，请重新预览后再确认。',
     'workflow.generation.noMatchingFiles': '当前分类无匹配文件。',
     'workflow.generation.modeDiff': '变更差异',
     'workflow.generation.modeSource': '完整源码',
@@ -962,6 +971,17 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.generation.lazyLoadFailed': 'Failed to load file: {{detail}}',
     'workflow.generation.preservedNoContent': 'Preserved untouched in output directory.',
     'workflow.generation.staleConfirmDisabled': 'Output directory changed; re-preview first.',
+    'workflow.generation.previewOutdatedFooter':
+      'Preview outdated — re-preview required before export.',
+    'workflow.generation.previewOutdatedBanner':
+      'Preview outdated — read-only snapshot; re-preview before confirming.',
+    'workflow.generation.previewStaleRead':
+      'Preview outdated; re-preview before reading or confirming.',
+    'workflow.generation.binaryOutdated':
+      'Binary file ({{size}}); preview outdated — re-preview before confirming.',
+    'workflow.generation.tooLargeOutdated':
+      'Large file ({{size}}); preview skipped — preview outdated, re-preview before confirming.',
+    'workflow.generation.noContentOutdated': 'Preview outdated; re-preview before confirming.',
     'workflow.generation.noMatchingFiles': 'No files in this category.',
     'workflow.generation.modeDiff': 'Diff',
     'workflow.generation.modeSource': 'Full source',

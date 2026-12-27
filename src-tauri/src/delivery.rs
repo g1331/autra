@@ -64,14 +64,13 @@ pub(crate) fn run_read_generation_preview_file(
     // Pure read-only path: never reserves `session.active`, avoiding races
     // with rapid file clicks and Confirm/Generate.
     state
-        .read_verified_preview_file(fingerprint, |cached| {
+        .read_verified_preview_file(fingerprint, |preview| {
             let requested_output = normalize_output_path(Path::new(output_directory))?;
-            let Some(preview) = cached.filter(|entry| entry.output_directory == requested_output)
-            else {
+            if preview.output_directory != requested_output {
                 return Err(autosar_config_core::product_message!(
                     "backend.generation.preview_stale"
                 ));
-            };
+            }
             if !preview.readable_paths.contains(relative_path) {
                 return Err(autosar_config_core::product_message!(
                     "backend.delivery.portable_path_unsafe",
@@ -1468,6 +1467,171 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
                 .is_err()
         );
         assert!(run_read_generation_preview_file(&state, &fp, &out_str, "../escape.c").is_err());
+    }
+
+    #[test]
+    fn preview_inventory_invalidates_on_save_as_mid_flight_replacement_and_rejects_gitignore_dir() {
+        use autosar_config_core::PreviewFileContentStatus;
+        use std::sync::Barrier;
+
+        let dir = TempDir::new("preview-inventory-binding");
+        let state = AppState::new(dir.0.join("settings.json")).unwrap();
+        let creation =
+            Workspace::preview_project_creation(&dir.0.join("proj-a"), "ProjA", "standard-ecu")
+                .unwrap();
+        let mut ws_a = Workspace::create_project_previewed(&creation).unwrap();
+        let init_preview = ws_a.preview_application_initialization().unwrap();
+        ws_a.initialize_application_previewed(&init_preview)
+            .unwrap();
+        let target = state.capabilities().unwrap().target;
+        let out_a = dir.0.join("out-a");
+        let plan_a = ws_a.saved_integration_plan().unwrap();
+        autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
+            &ws_a,
+            &plan_a,
+            target,
+            autosar_config_core::DeliveryMode::StandaloneVirtualEcu,
+            false,
+        )
+        .unwrap()
+        .generate(&out_a)
+        .unwrap();
+
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let open_op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        open_op
+            .commit(move |session| {
+                session.workspace = Some(Arc::new(ws_a));
+                session.delivery_mode = autosar_config_core::DeliveryMode::ConfigOnly;
+                Ok(())
+            })
+            .unwrap();
+
+        // 1. Preview project A -> valid read works.
+        let fp_a = state.capabilities().unwrap().fingerprint;
+        let out_a_str = out_a.to_string_lossy().into_owned();
+        let preview_a = run_preview_ecu_project(&state, &fp_a, &out_a_str, false)
+            .unwrap()
+            .value;
+        let sample_removed = preview_a
+            .files
+            .iter()
+            .find(|f| f.status == "removed")
+            .unwrap()
+            .path
+            .clone();
+        assert_eq!(
+            run_read_generation_preview_file(&state, &fp_a, &out_a_str, &sample_removed)
+                .unwrap()
+                .value
+                .status,
+            PreviewFileContentStatus::Text
+        );
+
+        // 2. Mid-flight preview replacement with the SAME workspace fingerprint must fail the
+        // delayed read with `backend.generation.preview_stale`!
+        let entered = Arc::new(Barrier::new(2));
+        let proceed = Arc::new(Barrier::new(2));
+        let state_bg = Arc::clone(&state);
+        let fp_bg = fp_a.clone();
+        let entered_bg = Arc::clone(&entered);
+        let proceed_bg = Arc::clone(&proceed);
+        let handle = std::thread::spawn(move || {
+            state_bg.read_verified_preview_file(&fp_bg, |cached| {
+                entered_bg.wait();
+                proceed_bg.wait();
+                Ok(cached.preview_id)
+            })
+        });
+        entered.wait();
+        // Replace cached preview inventory under the SAME workspace fingerprint.
+        run_preview_ecu_project(&state, &fp_a, &out_a_str, false).unwrap();
+        proceed.wait();
+        let mid_flight_err = match handle.join().unwrap() {
+            Err(err) => err,
+            Ok(_) => panic!("delayed read must reject when preview_id changes mid-flight"),
+        };
+        assert_eq!(
+            serde_json::to_value(&mid_flight_err).unwrap()["key"],
+            "backend.generation.preview_stale"
+        );
+
+        // 3. Save As (project A -> project B) advances session.revision and MUST invalidate
+        // project A's cached preview inventory so B's fingerprint cannot read A's paths.
+        let ws_a_ref = state
+            .read_delivery_snapshot(&fp_a)
+            .unwrap()
+            .workspace
+            .unwrap();
+        let save_as_preview = ws_a_ref
+            .preview_save_as_project(&dir.0.join("proj-b"))
+            .unwrap();
+        let save_as_reply =
+            crate::configuration::run_save_as_project_previewed(&state, &fp_a, save_as_preview)
+                .unwrap();
+        let fp_b = save_as_reply.capabilities.fingerprint;
+        assert_ne!(fp_a, fp_b);
+        let err_after_save_as =
+            match run_read_generation_preview_file(&state, &fp_b, &out_a_str, &sample_removed) {
+                Err(err) => err,
+                Ok(_) => {
+                    panic!("Save As to project B must invalidate project A preview inventory")
+                }
+            };
+        let err_json = serde_json::to_string(&err_after_save_as).unwrap();
+        assert!(
+            err_json.contains("backend.generation.preview_stale"),
+            "expected preview_stale after Save As, got {err_json}"
+        );
+
+        // 4. Conflicting `.gitignore/` directory rejected across BOTH Standalone & Config-Only
+        // IPC preview calls, never authorizing `.gitignore/secret.txt`.
+        fs::remove_file(out_a.join(".gitignore")).unwrap();
+        fs::create_dir_all(out_a.join(".gitignore")).unwrap();
+        fs::write(out_a.join(".gitignore/secret.txt"), "secret\n").unwrap();
+        for mode in [
+            autosar_config_core::DeliveryMode::StandaloneVirtualEcu,
+            autosar_config_core::DeliveryMode::ConfigOnly,
+        ] {
+            let cur_fp = state.capabilities().unwrap().fingerprint;
+            let op = state
+                .begin(
+                    &cur_fp,
+                    autosar_config_core::product_message!("backend.operation.open"),
+                    OperationKind::Read,
+                )
+                .unwrap();
+            op.commit(move |session| {
+                session.delivery_mode = mode;
+                Ok(())
+            })
+            .unwrap();
+            let mode_fp = state.capabilities().unwrap().fingerprint;
+            let err_preview = match run_preview_ecu_project(&state, &mode_fp, &out_a_str, false) {
+                Err(err) => err,
+                Ok(_) => panic!("IPC preview must reject conflicting .gitignore/ directory"),
+            };
+            let pjson = serde_json::to_string(&err_preview).unwrap();
+            assert!(
+                pjson.contains("backend.generation.output_changed_type"),
+                "expected output_changed_type for {mode:?}, got {pjson}"
+            );
+            assert!(
+                run_read_generation_preview_file(
+                    &state,
+                    &mode_fp,
+                    &out_a_str,
+                    ".gitignore/secret.txt"
+                )
+                .is_err()
+            );
+        }
     }
 
     #[test]

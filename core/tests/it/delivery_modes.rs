@@ -1029,7 +1029,7 @@ fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() 
         "existing create-only .gitignore must appear in preserved preview inventory"
     );
 
-    prepare_ecu_project_for_workspace_mode(
+    let cfg_report = prepare_ecu_project_for_workspace_mode(
         &workspace,
         &plan,
         target,
@@ -1055,8 +1055,15 @@ fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() 
         .filter(|p| standalone_baseline_hashes[*p] == post_cfg_hashes[*p])
         .cloned()
         .collect();
-    let preview_untouched: BTreeSet<String> =
-        cfg_unchanged.union(&cfg_preserved).cloned().collect();
+    let expected_cfg_preserved: BTreeSet<String> = before_keys
+        .iter()
+        .filter(|p| p.starts_with("app/") || p.as_str() == ".gitignore")
+        .cloned()
+        .collect();
+    let expected_cfg_unchanged: BTreeSet<String> = actual_untouched
+        .difference(&expected_cfg_preserved)
+        .cloned()
+        .collect();
     assert_eq!(cfg_added, actual_added, "Config-Only Added paths mismatch");
     assert_eq!(
         cfg_modified, actual_modified,
@@ -1067,8 +1074,23 @@ fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() 
         "Config-Only Removed paths mismatch"
     );
     assert_eq!(
-        preview_untouched, actual_untouched,
-        "Config-Only Unchanged+Preserved paths mismatch (including .gitignore)"
+        cfg_preserved, expected_cfg_preserved,
+        "Config-Only Preserved paths must match independently derived app/ + .gitignore set"
+    );
+    assert_eq!(
+        cfg_unchanged, expected_cfg_unchanged,
+        "Config-Only Unchanged paths must match non-preserved untouched set separately"
+    );
+    let cfg_written_set: BTreeSet<String> = cfg_report.files.iter().cloned().collect();
+    let cfg_report_preserved_set: BTreeSet<String> =
+        cfg_report.preserved_files.iter().cloned().collect();
+    assert_eq!(
+        cfg_report_preserved_set, expected_cfg_preserved,
+        "GenerationReport.preserved_files must match preserved preview inventory"
+    );
+    assert!(
+        cfg_written_set.is_disjoint(&expected_cfg_preserved),
+        "GenerationReport.files must not overstate skipped preserved files as written"
     );
     assert_eq!(
         after_keys.len(),
@@ -1141,7 +1163,7 @@ fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() 
     assert!(return_preserved.contains(custom_helper_rel));
     assert!(return_preserved.contains(".gitignore"));
 
-    prepare_ecu_project_for_workspace_mode(
+    let return_report = prepare_ecu_project_for_workspace_mode(
         &workspace,
         &plan,
         target,
@@ -1168,15 +1190,33 @@ fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() 
         .filter(|p| post_cfg_hashes[*p] == post_return_hashes[*p])
         .cloned()
         .collect();
+    let expected_return_preserved: BTreeSet<String> = after_keys
+        .iter()
+        .filter(|p| p.starts_with("app/") || p.as_str() == ".gitignore")
+        .cloned()
+        .collect();
+    let expected_return_unchanged: BTreeSet<String> = return_actual_untouched
+        .difference(&expected_return_preserved)
+        .cloned()
+        .collect();
     assert_eq!(return_added, return_actual_added);
     assert_eq!(return_modified, return_actual_modified);
     assert_eq!(return_removed, return_actual_removed);
     assert_eq!(
-        return_unchanged
-            .union(&return_preserved)
-            .cloned()
-            .collect::<BTreeSet<_>>(),
-        return_actual_untouched
+        return_preserved, expected_return_preserved,
+        "Return-to-Standalone Preserved paths must match independently derived app/ + .gitignore set"
+    );
+    assert_eq!(
+        return_unchanged, expected_return_unchanged,
+        "Return-to-Standalone Unchanged paths must match non-preserved untouched set separately"
+    );
+    let return_written_set: BTreeSet<String> = return_report.files.iter().cloned().collect();
+    let return_report_preserved_set: BTreeSet<String> =
+        return_report.preserved_files.iter().cloned().collect();
+    assert_eq!(return_report_preserved_set, expected_return_preserved);
+    assert!(
+        return_written_set.is_disjoint(&expected_return_preserved),
+        "Return-to-Standalone GenerationReport.files must not include skipped preserved files"
     );
 
     // Every single file (including preserved user callbacks AND all restored managed files)
@@ -1458,7 +1498,254 @@ fn preview_file_reader_enforces_ownership_bounded_metadata_symlinks_and_platform
             "backend.generation.output_link_refused"
         );
         fs::remove_file(&dangling_link).unwrap();
+
+        // Writerless FIFO under `app/` must NEVER block open() and must be rejected immediately
+        // in both preview inspection and lazy reading.
+        let fifo_path = std_out.join("app/writerless.fifo");
+        let fifo_cstr =
+            std::ffi::CString::new(fifo_path.to_string_lossy().as_bytes().to_vec()).unwrap();
+        let rc = unsafe { libc::mkfifo(fifo_cstr.as_ptr(), 0o600) };
+        assert_eq!(rc, 0, "mkfifo failed: {}", std::io::Error::last_os_error());
+        let err_fifo_read = read_preview_file(&std_out, "app/writerless.fifo")
+            .expect_err("writerless FIFO must fail non-blockingly as unsupported special file");
+        assert_eq!(
+            serde_json::to_value(&err_fifo_read).unwrap()["key"],
+            "backend.generation.output_special_file_refused"
+        );
+        let err_fifo_preview = prepare_ecu_project_for_workspace_mode(
+            &workspace,
+            &plan,
+            target,
+            DeliveryMode::ConfigOnly,
+            false,
+        )
+        .unwrap()
+        .preview(&std_out)
+        .expect_err("preview must reject writerless FIFO under app/");
+        assert_eq!(
+            serde_json::to_value(&err_fifo_preview).unwrap()["key"],
+            "backend.generation.output_special_file_refused"
+        );
+        fs::remove_file(&fifo_path).unwrap();
     }
+
+    // 5. Conflicting `.gitignore/` directory containing a child file must NEVER be recursed or
+    // authorized in either Standalone or Config-Only mode.
+    let gitignore_dir_out = scratch.0.join("gitignore-dir-conflict");
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&gitignore_dir_out)
+    .unwrap();
+    fs::remove_file(gitignore_dir_out.join(".gitignore")).unwrap();
+    fs::create_dir_all(gitignore_dir_out.join(".gitignore")).unwrap();
+    fs::write(gitignore_dir_out.join(".gitignore/secret.txt"), "secret\n").unwrap();
+
+    for mode in [DeliveryMode::StandaloneVirtualEcu, DeliveryMode::ConfigOnly] {
+        let err_dir =
+            prepare_ecu_project_for_workspace_mode(&workspace, &plan, target, mode, false)
+                .unwrap()
+                .preview(&gitignore_dir_out)
+                .expect_err("conflicting .gitignore/ directory must be rejected in every mode");
+        assert_eq!(
+            serde_json::to_value(&err_dir).unwrap()["key"],
+            "backend.generation.output_changed_type"
+        );
+    }
+    let err_child = read_preview_file(&gitignore_dir_out, ".gitignore/secret.txt")
+        .expect_err("descendants of conflicting .gitignore/ directory must never be authorized");
+    assert_eq!(
+        serde_json::to_value(&err_child).unwrap()["key"],
+        "backend.delivery.portable_path_unsafe"
+    );
+    assert_eq!(
+        read_preview_file(&gitignore_dir_out, ".gitignore")
+            .unwrap()
+            .status,
+        PreviewFileContentStatus::Missing
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_replace_file_preserving_creation_time_and_restored_mtime_rejects_stale_preview() {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr::null_mut;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ReplaceFileW(
+            replaced_file_name: *const u16,
+            replacement_file_name: *const u16,
+            backup_file_name: *const u16,
+            replace_flags: u32,
+            exclude: *mut c_void,
+            reserved: *mut c_void,
+        ) -> i32;
+    }
+
+    fn wide_null(path: &Path) -> Vec<u16> {
+        path.as_os_str().encode_wide().chain(Some(0)).collect()
+    }
+
+    fn replace_preserving_creation_and_mtime(target: &Path, new_bytes: &[u8]) {
+        let orig_meta = fs::metadata(target).unwrap();
+        let orig_mtime = orig_meta.modified().unwrap();
+        assert_eq!(orig_meta.len() as usize, new_bytes.len());
+        let tmp = target.with_extension("replacement.tmp");
+        fs::write(&tmp, new_bytes).unwrap();
+        let target_w = wide_null(target);
+        let tmp_w = wide_null(&tmp);
+        let ok = unsafe {
+            ReplaceFileW(
+                target_w.as_ptr(),
+                tmp_w.as_ptr(),
+                null_mut(),
+                0,
+                null_mut(),
+                null_mut(),
+            )
+        };
+        assert_ne!(
+            ok,
+            0,
+            "ReplaceFileW failed: {}",
+            std::io::Error::last_os_error()
+        );
+        let f = fs::OpenOptions::new().write(true).open(target).unwrap();
+        f.set_modified(orig_mtime).unwrap();
+    }
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("WinFreshness"), "WinFreshEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::WindowsX64ControlledV1;
+    let out = scratch.0.join("out");
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    let preserved_path = out.join("app/win_keep.c");
+    fs::write(&preserved_path, b"/* version AAAA */\n").unwrap();
+
+    // 1. Pre-staging ReplaceFileW (preserves CreationTime) + restored LastWriteTime -> stale!
+    let preview1 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    replace_preserving_creation_and_mtime(&preserved_path, b"/* version BBBB */\n");
+    let err1 = match prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview1.revision)
+    {
+        Err(err) => err,
+        Ok(_) => {
+            panic!("ReplaceFileW with preserved CreationTime and restored mtime must be stale")
+        }
+    };
+    assert_eq!(
+        serde_json::to_value(&err1).unwrap()["key"],
+        "backend.generation.preview_stale"
+    );
+
+    // 2. Between staging and commit -> confirmation_stale!
+    let preview2 = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let staged = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &preview2.revision)
+    .unwrap();
+    replace_preserving_creation_and_mtime(&preserved_path, b"/* version CCCC */\n");
+    let err2 = staged
+        .commit()
+        .expect_err("ReplaceFileW between staging and commit must be rejected");
+    assert_eq!(
+        serde_json::to_value(&err2).unwrap()["key"],
+        "backend.generation.confirmation_stale"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_intermediate_directory_junction_is_rejected_by_no_follow_reader() {
+    use autosar_config_core::generator::read_preview_file;
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("WinJunction"), "WinJunctionEcu");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::WindowsX64ControlledV1;
+    let out = scratch.0.join("out");
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    let outside_dir = scratch.0.join("outside_secret_dir");
+    fs::create_dir_all(&outside_dir).unwrap();
+    fs::write(outside_dir.join("secret.c"), "/* outside */\n").unwrap();
+
+    let junction = out.join("bsw").join("junc_escape");
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(&junction)
+        .arg(&outside_dir)
+        .status()
+        .unwrap();
+    assert!(status.success(), "mklink /J must succeed on Windows");
+
+    let err = read_preview_file(&out, "bsw/junc_escape/secret.c")
+        .expect_err("intermediate directory junction must be refused by OBJ_DONT_REPARSE");
+    assert_eq!(
+        serde_json::to_value(&err).unwrap()["key"],
+        "backend.generation.output_link_refused"
+    );
 }
 
 #[test]
@@ -1532,6 +1819,24 @@ BO_ 272 BodyLampCmd: 8 BodyEcu
     let body_inspection = body_ws.inspect_integration();
     assert_eq!(body_inspection.host_verification.as_ref(), Some(&body_app));
 
+    // 2b. Project without Dcm/CanTp diagnostic transport -> must report missing diagnostic
+    // transport (`prereq_diag_transport_missing`), NEVER a self-contradictory "0 extra UDS services"!
+    let no_diag_plan =
+        super::mainline::build(&super::mainline::sources_without_application_did(false)).unwrap();
+    assert!(no_diag_plan.description().diagnostic_transport.is_none());
+    let no_diag_app = host_verification_applicability(&no_diag_plan);
+    assert!(!no_diag_app.applicable);
+    let no_diag_uds = no_diag_app
+        .prerequisites
+        .iter()
+        .find(|p| p.code == HostVerificationPrerequisiteCode::NoAdditionalUdsServices)
+        .unwrap();
+    assert!(!no_diag_uds.satisfied);
+    assert_eq!(
+        serde_json::to_value(&no_diag_uds.message).unwrap()["key"],
+        "backend.integration.handoff.prereq_diag_transport_missing"
+    );
+
     // 3. Single Rx (big-endian 32-bit) + Single Tx (4-byte little-endian at start bit 8) ->
     // reports exact endianness and layout mismatch keys (verified in both zh-CN and en).
     let mismatch_dbc = r#"VERSION ""
@@ -1598,5 +1903,13 @@ BO_ 301 SpecTxFrame: 8 SpecEcu
     assert_eq!(
         catalog["en"]["backend.integration.handoff.prereq_rx_signal_endian_mismatch"],
         "Rx signal must be little-endian (found big-endian)"
+    );
+    assert_eq!(
+        catalog["zh-CN"]["backend.integration.handoff.prereq_diag_transport_missing"],
+        "需配置诊断传输（Dcm / CanTp）"
+    );
+    assert_eq!(
+        catalog["en"]["backend.integration.handoff.prereq_diag_transport_missing"],
+        "Requires diagnostic transport (Dcm / CanTp)"
     );
 }

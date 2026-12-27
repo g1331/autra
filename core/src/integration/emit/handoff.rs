@@ -359,6 +359,14 @@ fn evaluate_reference_topology(
             satisfied: true,
             message: crate::product_message!("backend.integration.handoff.prereq_no_extra_uds_ok"),
         }
+    } else if !has_transport {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_diag_transport_missing"
+            ),
+        }
     } else {
         HostVerificationPrerequisite {
             code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
