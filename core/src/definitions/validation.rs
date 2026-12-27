@@ -182,6 +182,45 @@ fn text<'a, 'input>(node: Node<'a, 'input>, tag: &str) -> Option<std::borrow::Co
     child(node, tag).map(super::xml_text_trimmed)
 }
 
+const ECUM_DEFAULT_TARGET: &str =
+    "/AUTOSAR/EcucDefs/EcuM/EcuMConfiguration/EcuMCommonConfiguration/EcuMDefaultShutdownTarget";
+
+/// ECUC_EcuM_00205 / ECUC_EcuM_00106 have target-dependent presence requirements.
+pub(crate) fn ecum_default_mode_active_target(definition_id: &str) -> Option<&'static str> {
+    let (parent, name) = definition_id.rsplit_once('/')?;
+    if parent != ECUM_DEFAULT_TARGET {
+        return None;
+    }
+    match name {
+        "EcuMDefaultResetModeRef" => Some("EcuMShutdownTargetReset"),
+        "EcuMDefaultSleepModeRef" => Some("EcuMShutdownTargetSleep"),
+        _ => None,
+    }
+}
+
+/// Keep MOD metadata intact; only the effective validation lower bound changes.
+fn ecum_inactive_default_mode(node: Node<'_, '_>, definition_id: &str) -> bool {
+    let Some(active) = ecum_default_mode_active_target(definition_id) else {
+        return false;
+    };
+    let states: Vec<_> = child(node, "PARAMETER-VALUES")
+        .into_iter()
+        .flat_map(|values| values.children())
+        .filter(|entry| {
+            text(*entry, "DEFINITION-REF").as_deref()
+                == Some(&format!("{ECUM_DEFAULT_TARGET}/EcuMDefaultShutdownTarget"))
+        })
+        .collect();
+    let [state] = states.as_slice() else {
+        return false;
+    };
+    if child(*state, "VARIATION-POINT").is_some() {
+        return false;
+    }
+    matches!(text(*state, "VALUE").as_deref(), Some(value)
+        if matches!(value, "EcuMShutdownTargetOff" | "EcuMShutdownTargetReset" | "EcuMShutdownTargetSleep") && value != active)
+}
+
 fn object(node: Node<'_, '_>) -> String {
     let mut names: Vec<_> = node
         .ancestors()
@@ -870,22 +909,25 @@ pub(super) fn documents(
                         });
                         continue;
                     }
-                    if count < child.lower_multiplicity
-                        || child.upper_multiplicity.is_some_and(|max| count > max)
-                    {
+                    let lower = if ecum_inactive_default_mode(node, &child.definition_id) {
+                        0
+                    } else {
+                        child.lower_multiplicity
+                    };
+                    if count < lower || child.upper_multiplicity.is_some_and(|max| count > max) {
                         issue(
-                            if count < child.lower_multiplicity {
+                            if count < lower {
                                 "MULTIPLICITY_LOWER"
                             } else {
                                 "MULTIPLICITY"
                             },
                             Severity::Error,
-                            if count < child.lower_multiplicity {
+                            if count < lower {
                                 crate::product_message!(
                                     "backend.definitions.validation.missing_required_entries",
                                     "object" => object(node),
                                     "definition" => child.definition_id.rsplit('/').next().unwrap_or(&child.definition_id),
-                                    "minimum" => child.lower_multiplicity,
+                                    "minimum" => lower,
                                     "actual" => count
                                 )
                             } else {
@@ -895,7 +937,7 @@ pub(super) fn documents(
                                     "definition" => child.definition_id.rsplit('/').next().unwrap_or(&child.definition_id),
                                     "multiplicity" => format!(
                                         "{}..{}",
-                                        child.lower_multiplicity,
+                                        lower,
                                         child.upper_multiplicity.unwrap_or_default()
                                     ),
                                     "actual" => count
