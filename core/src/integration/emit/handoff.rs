@@ -685,11 +685,11 @@ pub(crate) struct CmakeStepFailure {
 }
 
 #[derive(Debug)]
-struct OwnedCaptureFailure {
-    summary: crate::message::LocalizedText,
-    full_log: String,
-    cancelled: bool,
-    launched: bool,
+pub(crate) struct OwnedCaptureFailure {
+    pub(crate) summary: crate::message::LocalizedText,
+    pub(crate) full_log: String,
+    pub(crate) cancelled: bool,
+    pub(crate) command_failed: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -729,7 +729,7 @@ fn capture_process_streams(stdout_path: &Path, stderr_path: &Path) -> CapturedPr
     }
 }
 
-fn finalize_captured_process_result(
+pub(crate) fn finalize_captured_process_result(
     command: &str,
     cwd_display: &str,
     stdout_path: &Path,
@@ -753,7 +753,7 @@ fn finalize_captured_process_result(
                 summary: err,
                 full_log,
                 cancelled,
-                launched: true,
+                command_failed: false,
             });
         }
     };
@@ -784,7 +784,7 @@ fn finalize_captured_process_result(
             summary: err,
             full_log: combined_log,
             cancelled,
-            launched: true,
+            command_failed: true,
         });
     }
     if !captured.read_errors.is_empty() {
@@ -792,10 +792,31 @@ fn finalize_captured_process_result(
             summary: crate::message::LocalizedText::from(captured.read_errors.join("; ")),
             full_log: captured.combined,
             cancelled: false,
-            launched: true,
+            command_failed: false,
         });
     }
     Ok(captured.combined)
+}
+
+pub(crate) fn map_build_capture_failure(
+    configure_log: &str,
+    failure: OwnedCaptureFailure,
+) -> CmakeStepFailure {
+    let combined = if configure_log.trim().is_empty() {
+        failure.full_log
+    } else {
+        format!("{configure_log}\n{}", failure.full_log)
+    };
+    CmakeStepFailure {
+        step: if failure.command_failed {
+            CmakeStep::Build
+        } else {
+            CmakeStep::Stage
+        },
+        summary: failure.summary,
+        full_log: combined,
+        cancelled: failure.cancelled,
+    }
 }
 
 fn run_owned_capture_full(
@@ -815,14 +836,14 @@ fn run_owned_capture_full(
                 cancelled: is_cancelled_execution_error(&err),
                 full_log: err.to_string(),
                 summary: err,
-                launched: false,
+                command_failed: false,
             })?;
     spec.completion = completion;
     let mut process = owner.spawn(spec, None).map_err(|err| OwnedCaptureFailure {
         cancelled: is_cancelled_execution_error(&err),
         full_log: err.to_string(),
         summary: err,
-        launched: false,
+        command_failed: false,
     })?;
     let stdout_path = process.stdout_path().to_path_buf();
     let stderr_path = process.stderr_path().to_path_buf();
@@ -1224,23 +1245,7 @@ pub(crate) fn run_cmake_build_staged(
         CompletionPolicy::CloseTreeOnExit,
         request.owner,
     )
-    .map_err(|failure| {
-        let combined = if log.trim().is_empty() {
-            failure.full_log
-        } else {
-            format!("{log}\n{}", failure.full_log)
-        };
-        CmakeStepFailure {
-            step: if failure.launched {
-                CmakeStep::Build
-            } else {
-                CmakeStep::Stage
-            },
-            summary: failure.summary,
-            full_log: combined,
-            cancelled: failure.cancelled,
-        }
-    })?;
+    .map_err(|failure| map_build_capture_failure(&log, failure))?;
     log.push_str(&build_log);
     Ok(log)
 }
@@ -1904,7 +1909,14 @@ mod tests {
                 .contains("REAL_STDERR_MARKER_1184")
         );
 
-        // 3. process.wait() error retains both primary error and best-effort captured stream contents.
+        assert!(!success_with_unreadable_stream.command_failed);
+        assert_eq!(
+            map_build_capture_failure("cfg ok", success_with_unreadable_stream).step,
+            CmakeStep::Stage
+        );
+
+        // 3. process.wait() error retains both primary error and best-effort captured stream contents,
+        //    and maps to Stage (not Build) because compilation outcome is unconfirmed.
         let wait_stdout = root.join("wait-stdout.log");
         let wait_stderr = root.join("wait-stderr.log");
         fs::write(&wait_stdout, b"STDOUT_BEFORE_WAIT_ERR_1184\n").unwrap();
@@ -1919,7 +1931,7 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(wait_failure.summary, wait_err);
-        assert!(wait_failure.launched);
+        assert!(!wait_failure.command_failed);
         assert!(
             wait_failure
                 .full_log
@@ -1931,6 +1943,10 @@ mod tests {
                 .contains("STDERR_BEFORE_WAIT_ERR_1184")
         );
         assert!(wait_failure.full_log.contains(&wait_err.to_string()));
+        assert_eq!(
+            map_build_capture_failure("cfg ok", wait_failure).step,
+            CmakeStep::Stage
+        );
 
         generator::remove_dir_all_best_effort(&root);
     }

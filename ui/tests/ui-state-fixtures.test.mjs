@@ -450,7 +450,10 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
           <p data-copy-role="diagnostic" data-copy-key="editor.source.subtitle" data-testid="downgraded-standing-key-fail" style="font-size: 12px;">Standing key marked diagnostic</p>
           <p data-copy-role="standing" data-copy-key="editor.diag.subtitle" data-testid="promoted-nonstanding-key-fail" style="font-size: 12px;">Data key marked standing</p>
           <p data-copy-role="detail" data-copy-key="editor.arch.unconfiguredBannerLinError" data-testid="wrong-nonstanding-role-fail" style="font-size: 12px;">Diagnostic key marked detail</p>
+          <p data-copy-role="diagnostic" data-copy-key="editor.source.subtitle " data-testid="diag-trailing-ws-key-fail" style="font-size: 12px;">Diagnostic with trailing-space standing key</p>
+          <p data-copy-role="diagnostic" data-copy-key=" editor.source.subtitle" data-testid="diag-leading-ws-key-fail" style="font-size: 12px;">Diagnostic with leading-space standing key</p>
           <p data-copy-role="diagnostic" data-copy-key="editor.arch.unconfiguredBannerLinError" data-testid="valid-diagnostic-key-ok" style="font-size: 12px;">Diagnostic key marked diagnostic</p>
+          <p data-copy-role="diagnostic" data-testid="valid-keyless-diagnostic-ok" style="font-size: 12px;">Valid keyless diagnostic message</p>
         </main>
       `,
     });
@@ -473,7 +476,14 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     const wrongNonStandingFail = document.querySelector(
       '[data-testid="wrong-nonstanding-role-fail"]',
     );
+    const diagTrailingWsKeyFail = document.querySelector(
+      '[data-testid="diag-trailing-ws-key-fail"]',
+    );
+    const diagLeadingWsKeyFail = document.querySelector('[data-testid="diag-leading-ws-key-fail"]');
     const validDiagOk = document.querySelector('[data-testid="valid-diagnostic-key-ok"]');
+    const validKeylessDiagOk = document.querySelector(
+      '[data-testid="valid-keyless-diagnostic-ok"]',
+    );
 
     mockRect(outer80, { left: 20, top: 20, right: 100, bottom: 60 }); // 80px wide
     mockRect(inner200, { left: 20, top: 20, right: 220, bottom: 60 }); // 200px wide (oversized inside outer)
@@ -495,7 +505,10 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       downgradedFail,
       promotedFail,
       wrongNonStandingFail,
+      diagTrailingWsKeyFail,
+      diagLeadingWsKeyFail,
       validDiagOk,
+      validKeylessDiagOk,
     ]) {
       mockRect(el, { left: 20, top: y, right: 320, bottom: y + 18 });
       y += 24;
@@ -564,6 +577,8 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
         'p[data-testid="downgraded-standing-key-fail"]',
         'p[data-testid="promoted-nonstanding-key-fail"]',
         'p[data-testid="wrong-nonstanding-role-fail"]',
+        'p[data-testid="diag-trailing-ws-key-fail"]',
+        'p[data-testid="diag-leading-ws-key-fail"]',
       ]);
     } finally {
       document.createRange = prevCreateRange;

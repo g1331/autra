@@ -387,19 +387,29 @@ export function auditDomHardAssertions(options = {}) {
 
     const rawRole = el.getAttribute('data-copy-role') ?? '';
     const rawCopyKeyAttr = el.getAttribute('data-copy-key');
-    const rawCopyKey = rawCopyKeyAttr ?? '';
     if (!allowedCopyRoles.has(rawRole)) {
       violations.push({
         category: 'invalid-copy-role',
         selector: describeEl(el),
         message: `Unknown or malformed data-copy-role "${rawRole}" on "${text.slice(0, 80)}"`,
-        detail: { role: rawRole, copyKey: rawCopyKey || null },
+        detail: { role: rawRole, copyKey: rawCopyKeyAttr || null },
       });
       continue;
     }
     const role = rawRole;
 
-    if (rawCopyKey) {
+    if (rawCopyKeyAttr !== null) {
+      const trimmedCopyKey = rawCopyKeyAttr.trim();
+      if (!trimmedCopyKey || rawCopyKeyAttr !== trimmedCopyKey) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Malformed data-copy-key "${rawCopyKeyAttr}" on role "${role}" ("${text.slice(0, 80)}")`,
+          detail: { role, copyKey: rawCopyKeyAttr },
+        });
+        continue;
+      }
+      const rawCopyKey = trimmedCopyKey;
       if (
         role === 'standing' &&
         nonStandingRoleMap &&

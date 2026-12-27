@@ -1118,6 +1118,7 @@ test.each(languages)(
       'External SDK directory does not exist',
     );
     expect(afterReject.notice?.tone).toBe('error');
+    expect(afterReject.notice?.focusAction).toBe('external-sdk-input');
 
     // Dismiss toast (notice = null) and render IntegrationDelivery -> zero stale green check or old inventory
     const dismissedRejectView = renderDelivery({
@@ -1152,8 +1153,10 @@ test.each(languages)(
     expect(dismissedRejectView.getByTestId('external-sdk-verify-btn').disabled).toBe(true);
     cleanup();
 
-    // Non-directory rejections (SOURCE_CHANGED & WORKBENCH_CONTEXT) must clear stale green check,
-    // retain actual diagnostic cause, NEVER claim SDK directory probe failed, and keep Verify retry enabled.
+    // Non-directory rejections (SOURCE_CHANGED, WORKBENCH_CONTEXT tools missing, AND mid-flight
+    // ARXML change caught by verify_saved_sources before returning report) must clear stale green check,
+    // use neutral incomplete/blocked copy (NEVER "未开始" / "not started" / directory probe failed),
+    // omit focusAction='external-sdk-input' on the toast, and keep Verify retry enabled.
     for (const [diagCode, diagMessage, diagRemedy] of [
       [
         'SOURCE_CHANGED',
@@ -1164,6 +1167,11 @@ test.each(languages)(
         'WORKBENCH_CONTEXT',
         'Execution tools are not configured for this build target.',
         'Configure CMake and a C compiler in Settings and retry.',
+      ],
+      [
+        'WORKBENCH_CONTEXT',
+        'Saved ARXML source files changed on disk before verification finished.',
+        'Reload the project and run external SDK verification again.',
       ],
     ]) {
       const nonDirDiagnostic = [
@@ -1180,6 +1188,8 @@ test.each(languages)(
       expect(afterContextReject.externalSdkProbe).toBeNull();
       expect(afterContextReject.externalSdkBuild).toBeNull();
       expect(afterContextReject.externalSdkProbeError?.kind).toBe('context');
+      expect(afterContextReject.notice?.tone).toBe('error');
+      expect(afterContextReject.notice?.focusAction).toBeUndefined();
 
       const contextView = renderDelivery({
         externalSdkProbe: afterContextReject.externalSdkProbe,
@@ -1193,6 +1203,7 @@ test.each(languages)(
       expect(ctxBadge.className).toContain('is-failed');
       expect(ctxBadge.className).not.toContain('is-ready');
       expect(ctxBadge.textContent).toBe(translate('shell.delivery.externalSdkStatusCheckBlocked'));
+      expect(ctxBadge.textContent).not.toMatch(/未开始|not started/i);
       expect(ctxBadge.textContent).not.toContain(
         translate('shell.delivery.externalSdkStatusFailed'),
       );
@@ -1210,6 +1221,7 @@ test.each(languages)(
       expect(ctxCallout.textContent).toContain(
         translate('shell.delivery.externalSdkCheckFailedTitle'),
       );
+      expect(ctxCallout.textContent).not.toMatch(/未开始|not started/i);
       expect(ctxCallout.textContent).not.toContain(
         translate('shell.delivery.externalSdkProbeFailedTitle'),
       );
@@ -1236,7 +1248,8 @@ test.each(languages)(
     expect(afterEpochBump.externalSdkProbeError).toBeNull();
 
     // Backend cancellation errors (direct localized message AND PlanDiagnostic-wrapped command_failed
-    // with status=Cancelled / owner_cancelled) must NOT clobber ready probe into a fake probeError.
+    // with status=Cancelled / owner_cancelled) must NOT clobber ready probe into a fake probeError
+    // and must NOT attach focusAction='external-sdk-input'.
     for (const cancelledError of [
       message('backend.execution.owner_cancelled'),
       [
@@ -1273,6 +1286,7 @@ test.each(languages)(
       const afterCancelled = await runActionRejection(cancelledError);
       expect(afterCancelled.externalSdkProbe).toEqual(readyProbe);
       expect(afterCancelled.externalSdkProbeError).toBeNull();
+      expect(afterCancelled.notice?.focusAction).toBeUndefined();
     }
   },
 );

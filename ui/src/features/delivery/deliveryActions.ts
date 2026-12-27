@@ -26,6 +26,7 @@ import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
   isExternalSdkCancelledError,
+  isExternalSdkDirectoryError,
   isExternalSdkOnlyDiagnostic,
   normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
@@ -564,7 +565,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             error: headline(error),
           }),
           detail: failure.detail,
-          ...(!realConfigBlocking ? { focusAction: 'external-sdk-input' as const } : {}),
+          ...(isExternalSdkDirectoryError(error)
+            ? { focusAction: 'external-sdk-input' as const }
+            : {}),
         });
       }
     })();

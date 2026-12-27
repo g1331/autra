@@ -4,7 +4,10 @@ import { native } from '../ipc/native';
 import type { PlanDiagnostic } from '../ipc/types';
 import { rememberDialogOpener } from '../shared/ui/Dialog';
 import { errorText, headline } from '../shared/ui/forms';
-import { isExternalSdkOnlyDiagnostic } from '../features/delivery/externalSdkStatus';
+import {
+  isExternalSdkDirectoryError,
+  isExternalSdkOnlyDiagnostic,
+} from '../features/delivery/externalSdkStatus';
 import type { Stage, StageState } from '../features/delivery/stages';
 import type { WorkbenchOperation } from './operation';
 import type { WorkbenchSession } from './session';
@@ -117,13 +120,12 @@ export function createOperationRunner(
           ? diagnostics.filter((issue) => !isExternalSdkOnlyDiagnostic(issue))
           : diagnostics
         : null;
-      const isScopedExternalSdkError =
-        externalSdkOp && (!diagnostics || (realConfigDiagnostics?.length ?? 0) === 0);
+      const shouldFocusExternalSdkInput = externalSdkOp && isExternalSdkDirectoryError(error);
       setNotice({
         tone: 'error',
         text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
         detail: text,
-        ...(isScopedExternalSdkError ? { focusAction: 'external-sdk-input' as const } : {}),
+        ...(shouldFocusExternalSdkInput ? { focusAction: 'external-sdk-input' as const } : {}),
       });
       if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
       if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });

@@ -165,6 +165,14 @@ export function isExternalSdkCancelledError(error: unknown): boolean {
   return false;
 }
 
+export function isExternalSdkDirectoryError(error: unknown): boolean {
+  return (
+    isPlanDiagnosticList(error) &&
+    !isExternalSdkCancelledError(error) &&
+    error.some((issue) => issue.code === 'EXTERNAL_SDK_DIRECTORY')
+  );
+}
+
 export function buildExternalSdkProbeFailure(
   path: string,
   error: unknown,

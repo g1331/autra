@@ -1442,7 +1442,7 @@ fn verify_external_sdk_config_only_build_internal(
         )));
     }
 
-    match handoff::run_cmake_build_staged(
+    let cmake_result = handoff::run_cmake_build_staged(
         &handoff::CmakeBuildRequest {
             project: &wrapper_dir,
             build_dir: &build_dir,
@@ -1453,12 +1453,27 @@ fn verify_external_sdk_config_only_build_internal(
             owner: ctx.owner,
         },
         run.cmake,
-    ) {
+    );
+    report_from_cmake_result(
+        probe.sdk_root,
+        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        compiled_units,
+        cmake_result,
+    )
+}
+
+fn report_from_cmake_result(
+    sdk_root: String,
+    duration_ms: u64,
+    compiled_units: u32,
+    cmake_result: Result<String, handoff::CmakeStepFailure>,
+) -> Result<ExternalSdkBuildReport, LocalizedText> {
+    match cmake_result {
         Ok(log) => Ok(ExternalSdkBuildReport {
             passed: true,
-            sdk_root: probe.sdk_root,
+            sdk_root,
             stage: ExternalSdkVerifyStage::Passed,
-            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            duration_ms,
             compiled_units,
             missing_required_headers: Vec::new(),
             summary: format!(
@@ -1472,7 +1487,7 @@ fn verify_external_sdk_config_only_build_internal(
             let (stage, summary) = match failure.step {
                 handoff::CmakeStep::Stage => (
                     ExternalSdkVerifyStage::Stage,
-                    "Failed to prepare or launch external SDK build verification before compilation started; see log.",
+                    "External SDK build verification could not be completed cleanly; see log.",
                 ),
                 handoff::CmakeStep::Configure => (
                     ExternalSdkVerifyStage::Configure,
@@ -1485,9 +1500,9 @@ fn verify_external_sdk_config_only_build_internal(
             };
             Ok(ExternalSdkBuildReport {
                 passed: false,
-                sdk_root: probe.sdk_root,
+                sdk_root,
                 stage,
-                duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                duration_ms,
                 compiled_units: 0,
                 missing_required_headers: Vec::new(),
                 summary: summary.to_owned(),
@@ -1987,5 +2002,90 @@ exit 0
             "pre-launch failure must not claim compilation failed: {}",
             report.summary
         );
+    }
+
+    #[test]
+    fn zero_exit_unreadable_log_and_wait_failure_report_stage_not_build_failure() {
+        use crate::execution::{ProcessResult, ProcessStatus};
+
+        let root = output::reserve_directory(
+            &std::env::temp_dir(),
+            "autra-sdk-report-stage-mapping",
+            OsStr::new("private"),
+        )
+        .unwrap();
+        let _cleanup = TempDirCleanup(root.clone());
+
+        // 1. Zero-exit build with unreadable stdout stream -> Stage (never Build / compilation failed)
+        let unreadable_stdout = root.join("stdout-dir");
+        fs::create_dir_all(&unreadable_stdout).unwrap();
+        let readable_stderr = root.join("stderr.log");
+        fs::write(&readable_stderr, b"BUILD_STDERR_READABLE_1184\n").unwrap();
+
+        let log_read_failure = handoff::finalize_captured_process_result(
+            "[\"cmake\", \"--build\"]",
+            "/tmp",
+            &unreadable_stdout,
+            &readable_stderr,
+            Ok(ProcessResult {
+                scope: "test".to_owned(),
+                pid: 1,
+                pgid: None,
+                exit_code: Some(0),
+                status: ProcessStatus::Exited,
+                stdout: unreadable_stdout.clone(),
+                stderr: readable_stderr.clone(),
+                descendants_reclaimed: true,
+            }),
+        )
+        .unwrap_err();
+        let log_read_report = report_from_cmake_result(
+            "/opt/vendor/sdk".to_owned(),
+            15,
+            6,
+            Err(handoff::map_build_capture_failure(
+                "CFG_OK_1184",
+                log_read_failure,
+            )),
+        )
+        .unwrap();
+        assert!(!log_read_report.passed);
+        assert_eq!(log_read_report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(log_read_report.compiled_units, 0);
+        assert!(!log_read_report.summary.contains("compilation"));
+        assert!(log_read_report.log.contains("failed to read stdout log"));
+        assert!(log_read_report.log.contains("BUILD_STDERR_READABLE_1184"));
+
+        // 2. process.wait() error -> Stage (never Build / compilation failed), keeping captured logs
+        let wait_stdout = root.join("wait-stdout.log");
+        let wait_stderr = root.join("wait-stderr.log");
+        fs::write(&wait_stdout, b"PARTIAL_WAIT_OUT_1184\n").unwrap();
+        fs::write(&wait_stderr, b"PARTIAL_WAIT_ERR_1184\n").unwrap();
+        let wait_failure = handoff::finalize_captured_process_result(
+            "[\"cmake\", \"--build\"]",
+            "/tmp",
+            &wait_stdout,
+            &wait_stderr,
+            Err(crate::product_message!(
+                "backend.execution.already_completed"
+            )),
+        )
+        .unwrap_err();
+        let wait_report = report_from_cmake_result(
+            "/opt/vendor/sdk".to_owned(),
+            20,
+            6,
+            Err(handoff::map_build_capture_failure(
+                "CFG_OK_1184",
+                wait_failure,
+            )),
+        )
+        .unwrap();
+        assert!(!wait_report.passed);
+        assert_eq!(wait_report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(wait_report.compiled_units, 0);
+        assert!(!wait_report.summary.contains("compilation"));
+        assert!(wait_report.log.contains("PARTIAL_WAIT_OUT_1184"));
+        assert!(wait_report.log.contains("PARTIAL_WAIT_ERR_1184"));
     }
 }
