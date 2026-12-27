@@ -1,7 +1,6 @@
 import { readLanguagePreference } from '../../i18n';
 import type { LanguagePreference, Text } from '../../i18n';
 import type {
-  Appearance,
   ExecutionTools,
   ToolchainDoctorReport,
   ToolchainSmokeReport,
@@ -17,7 +16,6 @@ export type SettingsState = {
   toolDraft: ExecutionTools;
   toolErrors: Partial<Record<keyof ExecutionTools, Text>>;
   settingsNotice: Notice;
-  appearanceDraft: Appearance;
   languageDraft: LanguagePreference;
   savedLanguage: LanguagePreference;
   languageSaving: boolean;
@@ -53,15 +51,15 @@ export function normalizeToolDraft(tools?: ExecutionTools | null): ExecutionTool
 }
 
 export function initialSettingsState(): SettingsState {
+  const initialLanguage = readLanguagePreference();
   return {
     settingsOpen: false,
     settingsCategory: 'appearance',
     toolDraft: normalizeToolDraft(),
     toolErrors: {},
     settingsNotice: null,
-    appearanceDraft: 'system',
-    languageDraft: readLanguagePreference(),
-    savedLanguage: readLanguagePreference(),
+    languageDraft: initialLanguage,
+    savedLanguage: initialLanguage,
     languageSaving: false,
     updateChannelDraft: 'stable',
     updateCheck: null,

@@ -392,6 +392,10 @@
   color: var(--error);
 }
 
+.appearance-storage-warning {
+  color: var(--warning);
+}
+
 @media (max-width: 720px) {
   .appearance-preset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

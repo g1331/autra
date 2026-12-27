@@ -150,7 +150,6 @@ export function useWorkbenchSession(): WorkbenchSession & {
         applyCapabilities(capabilities, {
           expectedVersion,
           patch: {
-            appearanceDraft: capabilities.appearance,
             languageDraft: capabilities.language ?? 'system',
             savedLanguage: capabilities.language ?? 'system',
             updateChannelDraft: capabilities.updateChannel ?? 'stable',

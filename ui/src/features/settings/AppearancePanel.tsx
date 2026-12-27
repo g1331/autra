@@ -34,6 +34,7 @@ type FeedbackState = {
 
 const IMPORT_ERROR_KEYS: Record<ThemeJsonImportErrorCode, string> = {
   'too-large': 'shell.settings.themeImportErr.tooLarge',
+  'read-failed': 'shell.settings.themeImportErr.readFailed',
   'invalid-utf8': 'shell.settings.themeImportErr.invalidUtf8',
   'invalid-json': 'shell.settings.themeImportErr.invalidJson',
   'invalid-root': 'shell.settings.themeImportErr.invalidRoot',
@@ -57,7 +58,7 @@ function ModeIcon({ mode }: { mode: ThemeMode }) {
   return <Monitor size={iconSize.inline} aria-hidden="true" />;
 }
 
-export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeMode) => void }) {
+export function AppearancePanel() {
   const { t } = useLocale();
   const appearance = useAppearance();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -76,7 +77,6 @@ export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeM
     setHexDraft(null);
     setPendingImport(null);
     appearance.setMode(mode);
-    onModeChange?.(mode);
     setFeedback(null);
   }
 
@@ -141,13 +141,17 @@ export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeM
     input.value = '';
     if (!file) return;
     setPendingImport(null);
-    const validation = await readAndValidateThemeJsonFile(file);
-    if (!validation.ok) {
-      setFeedback({ tone: 'error', text: t(IMPORT_ERROR_KEYS[validation.code]) });
-      return;
-    }
-    setPendingImport({ doc: validation.doc, preview: validation.preview });
     setFeedback(null);
+    try {
+      const validation = await readAndValidateThemeJsonFile(file);
+      if (!validation.ok) {
+        setFeedback({ tone: 'error', text: t(IMPORT_ERROR_KEYS[validation.code]) });
+        return;
+      }
+      setPendingImport({ doc: validation.doc, preview: validation.preview });
+    } catch {
+      setFeedback({ tone: 'error', text: t(IMPORT_ERROR_KEYS['read-failed']) });
+    }
   }
 
   function handleApplyImport() {
@@ -179,25 +183,16 @@ export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeM
     setHexDraft(null);
     setPendingImport(null);
     appearance.resetToDefaults();
-    onModeChange?.('system');
     setFeedback({ tone: 'info', text: t('shell.settings.themeResetDone') });
   }
 
   function handleUndoReset() {
     setHexDraft(null);
     setPendingImport(null);
-    const previousMode = appearance.undoResetSnapshot?.mode;
     if (appearance.undoReset()) {
-      if (previousMode) onModeChange?.(previousMode);
       setFeedback({ tone: 'info', text: t('shell.settings.themeResetUndone') });
     }
   }
-
-  const effectiveFeedback: FeedbackState =
-    feedback ??
-    (!appearance.storageAvailable
-      ? { tone: 'info', text: t('shell.settings.themeStorageSessionOnly') }
-      : null);
 
   return (
     <div className="appearance-panel" data-testid="appearance-panel">
@@ -320,7 +315,6 @@ export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeM
             className="mono appearance-hex-input"
             aria-label={t('shell.settings.accentHex')}
             spellCheck={false}
-            maxLength={7}
             value={hexValue}
             data-testid="appearance-hex-input"
             onChange={handleHexInputChange}
@@ -468,14 +462,24 @@ export function AppearancePanel({ onModeChange }: { onModeChange?: (mode: ThemeM
         </div>
       </div>
 
-      {effectiveFeedback ? (
+      {feedback ? (
         <p
-          className={`appearance-feedback${effectiveFeedback.tone === 'error' ? ' is-error' : ''}`}
-          role={effectiveFeedback.tone === 'error' ? 'alert' : 'status'}
+          className={`appearance-feedback${feedback.tone === 'error' ? ' is-error' : ''}`}
+          role={feedback.tone === 'error' ? 'alert' : 'status'}
           aria-live="polite"
           data-testid="appearance-feedback"
         >
-          {effectiveFeedback.text}
+          {feedback.text}
+        </p>
+      ) : null}
+      {!appearance.storageAvailable ? (
+        <p
+          className="appearance-feedback appearance-storage-warning"
+          role="status"
+          aria-live="polite"
+          data-testid="appearance-storage-warning"
+        >
+          {t('shell.settings.themeStorageSessionOnly')}
         </p>
       ) : null}
     </div>

@@ -447,6 +447,7 @@ export function resolveThemePalette(
   const successBg = mixSrgb(canvas, locked.success, 0.12);
   const warningBg = mixSrgb(canvas, locked.warning, 0.12);
   const errorBg = mixSrgb(canvas, locked.conflict, 0.12);
+  const muted = mixSrgb(builtIn.secondary, builtIn.borderControl, 0.22);
 
   const dataFillPairs: readonly [string, string][] = [
     [locked.signalWheat, signalWheatFill],
@@ -454,6 +455,18 @@ export function resolveThemePalette(
     [locked.signalTerracotta, signalTerracottaFill],
     [locked.signalSlate, signalSlateFill],
     [locked.conflict, conflictFill],
+    [locked.rx, rxBg],
+    [locked.tx, txBg],
+    [locked.success, successBg],
+    [locked.warning, warningBg],
+    [locked.conflict, errorBg],
+    [locked.conflict, conflictFillCanvas],
+    [builtIn.text, rxBg],
+    [builtIn.text, txBg],
+    [builtIn.text, successBg],
+    [builtIn.text, warningBg],
+    [builtIn.text, errorBg],
+    [builtIn.text, conflictFillCanvas],
   ];
   const dataFillsOk = dataFillPairs.every(([fg, bg]) => contrastRatio(fg, bg) >= 4.5);
   if (!dataFillsOk) return { ok: false, mode };
@@ -476,11 +489,13 @@ export function resolveThemePalette(
 
     const primaryHover = mixSrgb(primary, shiftTarget, 0.08);
     const primaryActive = mixSrgb(primary, shiftTarget, 0.16);
+    const primarySoft = mixSrgb(canvas, primary, 0.1);
     const surfaces = [builtIn.shell, builtIn.well, canvas, builtIn.raised, selection] as const;
 
     const textInks = [
       builtIn.text,
       builtIn.secondary,
+      muted,
       primary,
       locked.rx,
       locked.tx,
@@ -494,13 +509,15 @@ export function resolveThemePalette(
     ];
 
     const inksPass = textInks.every((ink) => worstContrast(ink, surfaces) >= 4.5);
+    const primarySoftPass =
+      contrastRatio(builtIn.text, primarySoft) >= 4.5 && contrastRatio(primary, primarySoft) >= 4.5;
     const borderPass = worstContrast(builtIn.borderControl, surfaces) >= 3;
     const focusPass = worstContrast(focus, surfaces) >= 3;
     const buttonPass = [primary, primaryHover, primaryActive].every(
       (bg) => contrastRatio(bg, primaryText) >= 4.5,
     );
 
-    if (inksPass && borderPass && focusPass && buttonPass) {
+    if (inksPass && primarySoftPass && borderPass && focusPass && buttonPass) {
       const [pr, pg, pb] = hexToRgb(primary);
       const hover = isDark
         ? mixSrgb(builtIn.raised, '#FFFFFF', 0.06)
@@ -508,7 +525,6 @@ export function resolveThemePalette(
       const active = isDark
         ? mixSrgb(builtIn.raised, '#FFFFFF', 0.11)
         : mixSrgb(builtIn.raised, '#000000', 0.07);
-      const muted = mixSrgb(builtIn.secondary, builtIn.borderControl, 0.22);
 
       const palette: ResolvedThemePalette = {
         preset,
@@ -525,7 +541,7 @@ export function resolveThemePalette(
         primaryHover,
         primaryActive,
         primaryText,
-        primarySoft: mixSrgb(canvas, primary, 0.1),
+        primarySoft,
         primaryRing: `rgb(${pr} ${pg} ${pb} / ${isDark ? '0.34' : '0.24'})`,
         selection,
         focus,
@@ -582,6 +598,7 @@ function hasForbiddenOwnKey(record: Record<string, unknown>): boolean {
 
 export type ThemeJsonImportErrorCode =
   | 'too-large'
+  | 'read-failed'
   | 'invalid-utf8'
   | 'invalid-json'
   | 'invalid-root'
@@ -733,7 +750,12 @@ export async function readAndValidateThemeJsonFile(file: File): Promise<ThemeJso
   if (file.size > MAX_THEME_JSON_BYTES) {
     return { ok: false, code: 'too-large' };
   }
-  const buffer = await file.arrayBuffer();
+  let buffer: ArrayBuffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    return { ok: false, code: 'read-failed' };
+  }
   return parseAndValidateThemeJsonBytes(new Uint8Array(buffer));
 }
 
@@ -785,27 +807,58 @@ function sanitizeStoredPreferences(raw: unknown): AppearancePreferences | null {
   return result;
 }
 
-export function loadAppearancePreferences(): {
+export type AppearanceStorageStatus = 'empty' | 'unreadable' | 'persisted';
+
+export type LoadedAppearancePreferences = {
   prefs: AppearancePreferences;
   hasPersisted: boolean;
-} {
+  status: AppearanceStorageStatus;
+};
+
+export function loadAppearancePreferences(): LoadedAppearancePreferences {
+  let raw: string | null;
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
-      return { prefs: createDefaultAppearancePreferences(), hasPersisted: false };
+      return {
+        prefs: createDefaultAppearancePreferences(),
+        hasPersisted: false,
+        status: 'unreadable',
+      };
     }
-    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
-    if (!raw) {
-      return { prefs: createDefaultAppearancePreferences(), hasPersisted: false };
-    }
-    const parsed = JSON.parse(raw);
-    const sanitized = sanitizeStoredPreferences(parsed);
-    if (!sanitized) {
-      return { prefs: createDefaultAppearancePreferences(), hasPersisted: false };
-    }
-    return { prefs: sanitized, hasPersisted: true };
+    raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
   } catch {
-    return { prefs: createDefaultAppearancePreferences(), hasPersisted: false };
+    return {
+      prefs: createDefaultAppearancePreferences(),
+      hasPersisted: false,
+      status: 'unreadable',
+    };
   }
+  if (raw === null) {
+    return {
+      prefs: createDefaultAppearancePreferences(),
+      hasPersisted: false,
+      status: 'empty',
+    };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {
+      prefs: createDefaultAppearancePreferences(),
+      hasPersisted: false,
+      status: 'empty',
+    };
+  }
+  const sanitized = sanitizeStoredPreferences(parsed);
+  if (!sanitized) {
+    return {
+      prefs: createDefaultAppearancePreferences(),
+      hasPersisted: false,
+      status: 'empty',
+    };
+  }
+  return { prefs: sanitized, hasPersisted: true, status: 'persisted' };
 }
 
 export function saveAppearancePreferences(prefs: AppearancePreferences): boolean {
@@ -820,15 +873,16 @@ export function saveAppearancePreferences(prefs: AppearancePreferences): boolean
 
 /**
  * Seamlessly migrates an existing user's explicit light/dark backend preference
- * when they upgrade to Wave 1D (no local `autra.appearance.v1` saved yet),
- * while defaulting fresh installs to Harbor + System.
+ * when they upgrade to Wave 1D (readable storage with no local `autra.appearance.v1` saved yet),
+ * while never overwriting persisted v1 preferences or unreadable storage.
  */
 export function migrateLegacyAppearanceMode(
   current: AppearancePreferences,
-  hasPersisted: boolean,
+  storageState: boolean | AppearanceStorageStatus,
   legacyAppearance: Appearance | undefined,
 ): { prefs: AppearancePreferences; migrated: boolean } {
-  if (hasPersisted) return { prefs: current, migrated: false };
+  const canMigrate = typeof storageState === 'boolean' ? !storageState : storageState === 'empty';
+  if (!canMigrate) return { prefs: current, migrated: false };
   if (legacyAppearance === 'dark' || legacyAppearance === 'light') {
     if (current.mode === legacyAppearance) return { prefs: current, migrated: false };
     const next = cloneAppearancePreferences(current);

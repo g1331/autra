@@ -149,8 +149,28 @@ test.each(['appearance', 'definitions', 'tools', 'updates'])(
     const dialog = view.getByRole('dialog');
     expect([...dialog.classList]).toContain('settings-dialog');
     expect(dialog.querySelectorAll('.primary-button').length).toBe(
-      category === 'definitions' ? 0 : 1,
+      category === 'definitions' || category === 'appearance' ? 0 : 1,
     );
+    if (category === 'appearance') {
+      expect(within(dialog).getByRole('button', { name: translate('action.close') })).toBeTruthy();
+      view.rerender(
+        React.createElement(SettingsPage, {
+          controller: withCommands({
+            ...initialState(),
+            settingsOpen: true,
+            settingsCategory: 'appearance',
+            native: true,
+            savedLanguage: 'zh-CN',
+            languageDraft: 'en',
+            capabilities: { environmentOverrides: [], executionTools: null, toolError: null },
+          }),
+        }),
+      );
+      expect(dialog.querySelectorAll('.primary-button').length).toBe(1);
+      expect(
+        within(dialog).getByRole('button', { name: translate('action.saveLanguage') }),
+      ).toBeTruthy();
+    }
   },
 );
 

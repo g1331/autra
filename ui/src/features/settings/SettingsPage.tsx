@@ -2,12 +2,7 @@ import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { Download, ExternalLink, FolderOpen, Shield, Sun, Wrench } from 'lucide-react';
-import type {
-  Appearance,
-  ExecutionTools,
-  UpdateChannel,
-  UpdateProgressEvent,
-} from '../../ipc/types';
+import type { ExecutionTools, UpdateChannel, UpdateProgressEvent } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
@@ -217,12 +212,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const isSettingsBusy =
     c.languageSaving || (isMessage(c.busy) && SETTINGS_BUSY_KEYS.has(c.busy.key));
   const externalBusy = Boolean(c.busy) && !isSettingsBusy;
-  const savedAppearance = c.capabilities?.appearance ?? 'system';
-  const appearanceChanged = c.appearanceDraft !== savedAppearance;
   const languageChanged = c.languageDraft !== c.savedLanguage;
 
   function close() {
-    c.setAppearanceDraft(savedAppearance);
     c.setLanguageDraft(c.savedLanguage);
     c.setUpdateChannelDraft(c.capabilities?.updateChannel ?? 'stable');
     c.setToolDraft(normalizeToolDraft(c.capabilities?.configuredExecutionTools));
@@ -232,23 +224,13 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     c.setSettingsOpen(false);
   }
 
-  async function saveAppearanceAndLanguage() {
-    if (appearanceChanged && languageChanged) {
-      if (c.native) await c.configureAppearance();
-      await c.configureLanguage();
-    } else if (languageChanged || !c.native) {
-      await c.configureLanguage();
-    } else {
-      await c.configureAppearance();
-    }
-  }
-
   const identity = c.projection?.ruleSetIdentity ?? c.capabilities?.ruleSetIdentity;
   const coverage = c.capabilities?.ruleCoverage ?? [];
   const envOverrides = c.capabilities?.environmentOverrides ?? [];
   const isReadonlyTab = category === 'definitions';
-  const saveAppearanceDisabled =
-    Boolean(c.busy) || c.languageSaving || (!c.native && !languageChanged);
+  const showCloseOnly =
+    isReadonlyTab || externalBusy || (category === 'appearance' && !languageChanged);
+  const saveLanguageDisabled = Boolean(c.busy) || c.languageSaving;
 
   const hasUnsavedProjectChanges = Boolean(c.workspace && (c.unapplied || projectNeedsSave(c)));
   const checkUpdateBlockedReason = !c.native ? t('shell.reason.desktop') : '';
@@ -299,21 +281,21 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             ) : null}
           </div>
           <button type="button" onClick={close} disabled={isSettingsBusy}>
-            {isReadonlyTab || externalBusy ? t('action.close') : t('action.cancel')}
+            {showCloseOnly ? t('action.close') : t('action.cancel')}
           </button>
-          {/* One primary per editable category: saving commits only the visible category. */}
+          {/* One primary per editable category: appearance applies immediately; language still confirms. */}
           {category === 'appearance' ? (
-            <button
-              className="primary-button"
-              type="button"
-              disabled={saveAppearanceDisabled}
-              aria-busy={c.languageSaving}
-              onClick={() => void saveAppearanceAndLanguage()}
-            >
-              {languageChanged && !appearanceChanged
-                ? t('action.saveLanguage')
-                : t('action.saveAppearance')}
-            </button>
+            languageChanged ? (
+              <button
+                className="primary-button"
+                type="button"
+                disabled={saveLanguageDisabled}
+                aria-busy={c.languageSaving}
+                onClick={() => void c.configureLanguage()}
+              >
+                {t('action.saveLanguage')}
+              </button>
+            ) : null
           ) : category === 'tools' ? (
             <button
               className="primary-button"
@@ -395,9 +377,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
           ) : null}
           <section hidden={category !== 'appearance'}>
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
-            <AppearancePanel
-              onModeChange={(nextMode) => c.setAppearanceDraft(nextMode as Appearance)}
-            />
+            <AppearancePanel />
             <KeyValueList>
               <KeyValueRow label={t('shell.settings.language')}>
                 <SelectField

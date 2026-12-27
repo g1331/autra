@@ -69,8 +69,13 @@ export function resolveLanguage(
 }
 const preferenceKey = 'autra.language';
 export function readLanguagePreference(): LanguagePreference {
-  const saved = typeof localStorage === 'undefined' ? null : localStorage.getItem(preferenceKey);
-  return saved === 'zh-CN' || saved === 'en' ? saved : 'system';
+  try {
+    const storage = typeof window !== 'undefined' ? window.localStorage : globalThis.localStorage;
+    const saved = storage ? storage.getItem(preferenceKey) : null;
+    return saved === 'zh-CN' || saved === 'en' ? saved : 'system';
+  } catch {
+    return 'system';
+  }
 }
 export function persistLanguagePreference(preference: LanguagePreference): void {
   localStorage.setItem(preferenceKey, preference);

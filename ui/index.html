@@ -19,11 +19,14 @@
           var raw = window.localStorage ? window.localStorage.getItem(key) : null;
           var parsed = raw ? JSON.parse(raw) : null;
           var preset =
-            parsed && typeof parsed.activePreset === 'string' && shells[parsed.activePreset]
+            parsed &&
+            typeof parsed.activePreset === 'string' &&
+            Object.prototype.hasOwnProperty.call(shells, parsed.activePreset)
               ? parsed.activePreset
               : 'harbor';
           var mode =
-            parsed && (parsed.mode === 'dark' || parsed.mode === 'light' || parsed.mode === 'system')
+            parsed &&
+            (parsed.mode === 'dark' || parsed.mode === 'light' || parsed.mode === 'system')
               ? parsed.mode
               : 'system';
           var systemDark =
@@ -40,8 +43,15 @@
           var fallbackDark =
             typeof window.matchMedia === 'function' &&
             window.matchMedia('(prefers-color-scheme: dark)').matches;
-          document.documentElement.dataset.theme = fallbackDark ? 'dark' : 'light';
-          document.documentElement.dataset.themePreset = 'harbor';
+          var fallbackMode = fallbackDark ? 'dark' : 'light';
+          var fallbackRoot = document.documentElement;
+          fallbackRoot.dataset.theme = fallbackMode;
+          fallbackRoot.dataset.themePreset = 'harbor';
+          fallbackRoot.style.colorScheme = fallbackMode;
+          var fallbackMeta = document.querySelector('meta[name="theme-color"]');
+          if (fallbackMeta) {
+            fallbackMeta.setAttribute('content', fallbackDark ? '#191f2b' : '#e7ecf3');
+          }
         }
       })();
     </script>

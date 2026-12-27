@@ -6,6 +6,7 @@ import { composedMessage, localize, message, previewLanguage, translate } from '
 import { createBatchEditing, fieldRejection } from '../src/features/editing/batchEditing';
 import { createDeliveryActions } from '../src/features/delivery/deliveryActions';
 import { createSettingsActions } from '../src/features/settings/settingsActions';
+import { appearanceStore } from '../src/app/useAppearance';
 import { CopyText, Dialog } from '../src/shared/ui/Dialog';
 import { SettingsPage } from '../src/features/settings/SettingsPage';
 import { headline } from '../src/shared/ui/forms';
@@ -18,6 +19,8 @@ vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  localStorage.clear();
+  appearanceStore.refreshFromStorage();
   previewLanguage('system');
 });
 
@@ -427,7 +430,7 @@ test.each(['zh-CN', 'en'])(
   async (language) => {
     previewLanguage(language);
     const { current, actions } = settingsWithResults();
-    current.patchState({ appearanceDraft: 'dark' });
+    appearanceStore.setMode('dark');
     const before = current.state;
     let reject;
     current.call.mockImplementationOnce(
@@ -462,7 +465,7 @@ test.each(['zh-CN', 'en'])(
     ]) {
       expect(current.state[key], key).toBe(before[key]);
     }
-    current.patchState({ appearanceDraft: 'light' });
+    appearanceStore.setMode('light');
     current.call.mockResolvedValueOnce(undefined);
     await actions.configureAppearance();
     expect(current.call).toHaveBeenNthCalledWith(2, 'configure_appearance', {
@@ -502,7 +505,8 @@ test.each(['success', 'failure'])(
     // Match invalidateOperation's ownership transition before starting the new epoch.
     current.epoch.current++;
     current.running.current = false;
-    current.patchState({ busy: null, appearanceDraft: 'light' });
+    current.patchState({ busy: null });
+    appearanceStore.setMode('light');
     const newSave = actions.configureAppearance();
     expect(current.call).toHaveBeenCalledTimes(2);
     const busy = current.state.busy;

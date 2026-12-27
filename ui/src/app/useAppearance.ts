@@ -14,6 +14,7 @@ import {
   resolveThemePalette,
   saveAppearancePreferences,
   type AppearancePreferences,
+  type AppearanceStorageStatus,
   type ResolvedThemeMode,
   type ResolvedThemePalette,
   type ThemeJsonV1,
@@ -24,6 +25,7 @@ import {
 export type AppearanceSnapshot = {
   readonly prefs: AppearancePreferences;
   readonly hasPersisted: boolean;
+  readonly storageStatus: AppearanceStorageStatus;
   readonly storageAvailable: boolean;
   readonly systemDark: boolean;
   readonly resolvedMode: ResolvedThemeMode;
@@ -57,7 +59,9 @@ export function createAppearanceStore(): AppearanceStore {
   const initial = loadAppearancePreferences();
   let prefs = initial.prefs;
   let hasPersisted = initial.hasPersisted;
-  let storageAvailable = true;
+  let storageStatus: AppearanceStorageStatus = initial.status;
+  let storageAvailable = initial.status !== 'unreadable';
+  let userModified = false;
   let undoResetSnapshot: AppearancePreferences | null = null;
   let palette = applyAppearanceToDocument(prefs, systemDark);
   let snapshot: AppearanceSnapshot = buildSnapshot();
@@ -69,6 +73,7 @@ export function createAppearanceStore(): AppearanceStore {
     return {
       prefs,
       hasPersisted,
+      storageStatus,
       storageAvailable,
       systemDark,
       resolvedMode: resolveThemeMode(prefs.mode, systemDark),
@@ -84,9 +89,16 @@ export function createAppearanceStore(): AppearanceStore {
 
   function commit(
     nextPrefs: AppearancePreferences,
-    options: { persist?: boolean; nextUndo?: AppearancePreferences | null } = {},
+    options: {
+      persist?: boolean;
+      nextUndo?: AppearancePreferences | null;
+      markUserModified?: boolean;
+    } = {},
   ) {
     prefs = nextPrefs;
+    if (options.markUserModified !== false) {
+      userModified = true;
+    }
     if (options.nextUndo !== undefined) {
       undoResetSnapshot = options.nextUndo;
     } else {
@@ -96,7 +108,12 @@ export function createAppearanceStore(): AppearanceStore {
     if (options.persist !== false) {
       const saved = saveAppearancePreferences(prefs);
       storageAvailable = saved;
-      if (saved) hasPersisted = true;
+      if (saved) {
+        hasPersisted = true;
+        storageStatus = 'persisted';
+      } else {
+        storageStatus = 'unreadable';
+      }
     }
     emit();
   }
@@ -214,14 +231,26 @@ export function createAppearanceStore(): AppearanceStore {
       return true;
     },
     migrateLegacyModeIfNeeded(legacyAppearance) {
-      const migrated = migrateLegacyAppearanceMode(prefs, hasPersisted, legacyAppearance);
+      if (userModified || storageStatus !== 'empty') return false;
+      const migrated = migrateLegacyAppearanceMode(prefs, storageStatus, legacyAppearance);
       if (!migrated.migrated) return false;
-      commit(migrated.prefs, { persist: true, nextUndo: undoResetSnapshot });
+      commit(migrated.prefs, {
+        persist: true,
+        nextUndo: undoResetSnapshot,
+        markUserModified: false,
+      });
       return true;
     },
     syncFromStorageIfChanged() {
       try {
-        if (typeof window === 'undefined' || !window.localStorage) return;
+        if (typeof window === 'undefined' || !window.localStorage) {
+          if (storageAvailable || storageStatus !== 'unreadable') {
+            storageAvailable = false;
+            storageStatus = 'unreadable';
+            emit();
+          }
+          return;
+        }
         const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
         const currentSystemDark = querySystemDark();
         if (raw === null) {
@@ -230,6 +259,8 @@ export function createAppearanceStore(): AppearanceStore {
             if (storageAvailable && hasPersisted) {
               prefs = createDefaultAppearancePreferences();
               hasPersisted = false;
+              storageStatus = 'empty';
+              userModified = false;
               undoResetSnapshot = null;
             }
             palette = applyAppearanceToDocument(prefs, systemDark);
@@ -244,7 +275,9 @@ export function createAppearanceStore(): AppearanceStore {
           const loaded = loadAppearancePreferences();
           prefs = loaded.prefs;
           hasPersisted = loaded.hasPersisted;
-          storageAvailable = true;
+          storageStatus = loaded.status;
+          storageAvailable = loaded.status !== 'unreadable';
+          userModified = false;
           undoResetSnapshot = null;
           palette = applyAppearanceToDocument(prefs, systemDark);
           emit();
@@ -252,7 +285,11 @@ export function createAppearanceStore(): AppearanceStore {
           palette = applyAppearanceToDocument(prefs, systemDark);
         }
       } catch {
-        // Ignore storage read failures in restricted contexts.
+        if (storageAvailable || storageStatus !== 'unreadable') {
+          storageAvailable = false;
+          storageStatus = 'unreadable';
+          emit();
+        }
       }
     },
     refreshFromStorage() {
@@ -260,7 +297,9 @@ export function createAppearanceStore(): AppearanceStore {
       const loaded = loadAppearancePreferences();
       prefs = loaded.prefs;
       hasPersisted = loaded.hasPersisted;
-      storageAvailable = true;
+      storageStatus = loaded.status;
+      storageAvailable = loaded.status !== 'unreadable';
+      userModified = false;
       undoResetSnapshot = null;
       palette = applyAppearanceToDocument(prefs, systemDark);
       emit();
