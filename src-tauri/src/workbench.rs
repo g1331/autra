@@ -178,7 +178,6 @@ pub(super) struct Session {
     settings_error: Option<autosar_config_core::LocalizedText>,
     tool_error: Option<autosar_config_core::LocalizedText>,
     revision: u64,
-    pub(crate) external_sdk_binding_gen: u64,
     next_operation: u64,
     active: Option<ActiveOperation>,
 }
@@ -194,12 +193,7 @@ impl Session {
 
     pub fn invalidate(&mut self) -> Result<(), autosar_config_core::LocalizedText> {
         self.revision = self.next_revision()?;
-        self.bump_external_sdk_binding_gen();
         Ok(())
-    }
-
-    pub fn bump_external_sdk_binding_gen(&mut self) {
-        self.external_sdk_binding_gen = self.external_sdk_binding_gen.wrapping_add(1);
     }
 }
 
@@ -322,7 +316,6 @@ impl AppState {
                 settings_error,
                 tool_error: resolved_tools.err(),
                 revision: 0,
-                external_sdk_binding_gen: 0,
                 next_operation: 0,
                 active: None,
             }),
@@ -886,9 +879,6 @@ impl AppState {
             session.settings_bytes.as_deref(),
             session.revision,
         )?;
-        if patch.external_sdk_directory.is_some() {
-            session.bump_external_sdk_binding_gen();
-        }
         session.settings = settings;
         session.settings_bytes = Some(bytes);
         session.settings_error = None;
@@ -951,7 +941,6 @@ impl AppState {
             session.delivery_mode = default_mode;
             session.with_app_tests = default_with_app_tests;
         }
-        session.bump_external_sdk_binding_gen();
         session.settings = settings;
         session.settings_bytes = Some(bytes);
         session.settings_error = None;
@@ -1107,7 +1096,6 @@ impl AppState {
             target: session.target,
             delivery_mode: session.delivery_mode,
             with_app_tests: session.with_app_tests,
-            external_sdk_binding_gen: session.external_sdk_binding_gen,
             fingerprint: self.fingerprint(&session),
         };
         if matches!(kind, OperationKind::Native) && !snapshot.target.is_native() {
@@ -1270,9 +1258,6 @@ impl AppState {
                 entry.last_build_target = Some(target);
             }
         });
-        if patch.external_sdk_directory.is_some() {
-            session.bump_external_sdk_binding_gen();
-        }
         self.save_local_settings_best_effort(session, settings);
     }
 
@@ -1328,7 +1313,6 @@ impl AppState {
         session.workspace = None;
         session.delivery_mode = DeliveryMode::StandaloneVirtualEcu;
         session.with_app_tests = false;
-        session.bump_external_sdk_binding_gen();
         Ok(Reply {
             value: (),
             capabilities: self.capabilities_locked(&session),

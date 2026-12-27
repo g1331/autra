@@ -437,14 +437,16 @@ fn parse_external_mcal_ar_minor(
     })
 }
 
-fn run_probe_external_sdk_with_hook(
+fn run_probe_external_sdk_with_hooks(
     state: &Arc<AppState>,
     fingerprint: &str,
     sdk_directory: &str,
     external_mcal_ar_minor: Option<u8>,
+    before_begin: impl FnOnce(),
     before_commit: impl FnOnce(),
 ) -> Result<Reply<ExternalSdkProbeReport>, Vec<PlanDiagnostic>> {
     let seam_options = parse_external_mcal_ar_minor(external_mcal_ar_minor)?;
+    before_begin();
     let operation = state
         .begin(
             fingerprint,
@@ -462,18 +464,8 @@ fn run_probe_external_sdk_with_hook(
     .map_err(external_sdk_failure)?;
     before_commit();
     operation
-        .commit(|session| {
+        .commit(|_| {
             operation.snapshot.workspace()?.verify_saved_sources()?;
-            if session.external_sdk_binding_gen == operation.snapshot.external_sdk_binding_gen {
-                state.record_project_paths_locked(
-                    session,
-                    ProjectPreferencePatch {
-                        external_sdk_directory: Some(report.sdk_root.clone()),
-                        ..Default::default()
-                    },
-                    None,
-                );
-            }
             Ok(report)
         })
         .map_err(integration_failure)
@@ -485,11 +477,12 @@ pub(crate) fn run_probe_external_sdk(
     sdk_directory: &str,
     external_mcal_ar_minor: Option<u8>,
 ) -> Result<Reply<ExternalSdkProbeReport>, Vec<PlanDiagnostic>> {
-    run_probe_external_sdk_with_hook(
+    run_probe_external_sdk_with_hooks(
         state,
         fingerprint,
         sdk_directory,
         external_mcal_ar_minor,
+        || {},
         || {},
     )
 }
@@ -530,18 +523,8 @@ pub(crate) fn run_verify_external_sdk_build(
     )
     .map_err(external_sdk_failure)?;
     operation
-        .commit(|session| {
+        .commit(|_| {
             operation.snapshot.workspace()?.verify_saved_sources()?;
-            if session.external_sdk_binding_gen == operation.snapshot.external_sdk_binding_gen {
-                state.record_project_paths_locked(
-                    session,
-                    ProjectPreferencePatch {
-                        external_sdk_directory: Some(report.sdk_root.clone()),
-                        ..Default::default()
-                    },
-                    None,
-                );
-            }
             Ok(report)
         })
         .map_err(integration_failure)
@@ -987,6 +970,19 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
                 .external_sdk_directory
         };
 
+        let persist_sdk_binding = |state: &Arc<AppState>, value: &str| {
+            let fp = state.capabilities().unwrap().fingerprint;
+            state
+                .update_project_preferences(
+                    &fp,
+                    ProjectPreferencePatch {
+                        external_sdk_directory: Some(value.to_string()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+        };
+
         let state = AppState::new(settings_path.clone()).unwrap();
         open_into_state(&state, workspace);
 
@@ -997,9 +993,8 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
         let sdk_a_str = display_path_string(&fs::canonicalize(&sdk_a).unwrap_or(sdk_a.clone()));
         let sdk_b_str = display_path_string(&fs::canonicalize(&sdk_b).unwrap_or(sdk_b.clone()));
 
-        // Seed SDK A on disk via an initial completed probe.
-        let fp = state.capabilities().unwrap().fingerprint;
-        run_probe_external_sdk(&state, &fp, &sdk_a_str, Some(7)).unwrap();
+        // Seed SDK A on disk via explicit project preference update.
+        persist_sdk_binding(&state, &sdk_a_str);
         assert_eq!(
             state
                 .capabilities()
@@ -1011,137 +1006,224 @@ Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
             Some(sdk_a_str.as_str())
         );
 
-        // 1. Concurrent CLEAR while probe A is in flight -> cleared binding survives on disk & reopen.
-        let started = Arc::new(Barrier::new(2));
-        let release = Arc::new(Barrier::new(2));
-        let fp = state.capabilities().unwrap().fingerprint;
-        let handle = {
-            let state = Arc::clone(&state);
-            let fp = fp.clone();
-            let sdk_a_str = sdk_a_str.clone();
-            let started = Arc::clone(&started);
-            let release = Arc::clone(&release);
-            std::thread::spawn(move || {
-                run_probe_external_sdk_with_hook(&state, &fp, &sdk_a_str, Some(7), || {
-                    started.wait();
-                    release.wait();
-                })
-            })
-        };
-        started.wait();
-        state
-            .update_project_preferences(
-                &fp,
-                ProjectPreferencePatch {
-                    external_sdk_directory: Some(String::new()),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        release.wait();
-        let probe_res = handle.join().unwrap();
-        assert!(probe_res.is_ok());
-        assert_eq!(
-            state
-                .capabilities()
-                .unwrap()
-                .project_paths
-                .unwrap()
-                .external_sdk_directory,
-            None,
-            "late probe A must not restore a cleared external SDK binding"
-        );
-        assert_eq!(
-            reopen_sdk_binding(&settings_path, &manifest_path),
-            None,
-            "reopening project after late probe A must keep cleared external SDK binding"
-        );
+        // Run the full clear / switch-to-B / reset matrix under BOTH scheduling windows:
+        //   - pause_before_begin = false: delayed after scan, before Operation::commit
+        //   - pause_before_begin = true:  delayed before AppState::begin (pre-begin race)
+        for pause_before_begin in [false, true] {
+            let phase = if pause_before_begin {
+                "pre-begin"
+            } else {
+                "post-scan"
+            };
 
-        // 2. Concurrent SWITCH to SDK B while probe A is in flight -> SDK B survives on disk & reopen.
-        let fp = state.capabilities().unwrap().fingerprint;
-        run_probe_external_sdk(&state, &fp, &sdk_a_str, Some(7)).unwrap();
-        let started = Arc::new(Barrier::new(2));
-        let release = Arc::new(Barrier::new(2));
-        let fp = state.capabilities().unwrap().fingerprint;
-        let handle = {
-            let state = Arc::clone(&state);
-            let fp = fp.clone();
-            let sdk_a_str = sdk_a_str.clone();
-            let started = Arc::clone(&started);
-            let release = Arc::clone(&release);
-            std::thread::spawn(move || {
-                run_probe_external_sdk_with_hook(&state, &fp, &sdk_a_str, Some(7), || {
-                    started.wait();
-                    release.wait();
+            // 1. Concurrent CLEAR while probe A is delayed -> cleared binding survives on disk & reopen.
+            persist_sdk_binding(&state, &sdk_a_str);
+            let started = Arc::new(Barrier::new(2));
+            let release = Arc::new(Barrier::new(2));
+            let fp = state.capabilities().unwrap().fingerprint;
+            let handle = {
+                let state = Arc::clone(&state);
+                let fp = fp.clone();
+                let sdk_a_str = sdk_a_str.clone();
+                let started = Arc::clone(&started);
+                let release = Arc::clone(&release);
+                std::thread::spawn(move || {
+                    run_probe_external_sdk_with_hooks(
+                        &state,
+                        &fp,
+                        &sdk_a_str,
+                        Some(7),
+                        || {
+                            if pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                        || {
+                            if !pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                    )
                 })
-            })
-        };
-        started.wait();
-        state
-            .update_project_preferences(
-                &fp,
-                ProjectPreferencePatch {
-                    external_sdk_directory: Some(sdk_b_str.clone()),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-        release.wait();
-        let probe_res = handle.join().unwrap();
-        assert!(probe_res.is_ok());
-        assert_eq!(
+            };
+            started.wait();
             state
-                .capabilities()
-                .unwrap()
-                .project_paths
-                .unwrap()
-                .external_sdk_directory
-                .as_deref(),
-            Some(sdk_b_str.as_str()),
-            "late probe A must not overwrite switched SDK B binding"
-        );
-        assert_eq!(
-            reopen_sdk_binding(&settings_path, &manifest_path).as_deref(),
-            Some(sdk_b_str.as_str()),
-            "reopening project after late probe A must preserve SDK B binding"
-        );
+                .update_project_preferences(
+                    &fp,
+                    ProjectPreferencePatch {
+                        external_sdk_directory: Some(String::new()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            release.wait();
+            let probe_res = handle.join().unwrap();
+            assert!(
+                probe_res.is_ok(),
+                "{phase} probe A should still complete cleanly"
+            );
+            assert_eq!(
+                state
+                    .capabilities()
+                    .unwrap()
+                    .project_paths
+                    .unwrap()
+                    .external_sdk_directory,
+                None,
+                "{phase} late probe A must not restore a cleared external SDK binding"
+            );
+            assert_eq!(
+                reopen_sdk_binding(&settings_path, &manifest_path),
+                None,
+                "{phase} reopening project after late probe A must keep cleared external SDK binding"
+            );
 
-        // 3. Concurrent RESTORE DEFAULTS while probe A is in flight -> reset survives on disk & reopen.
-        let started = Arc::new(Barrier::new(2));
-        let release = Arc::new(Barrier::new(2));
-        let fp = state.capabilities().unwrap().fingerprint;
-        let handle = {
-            let state = Arc::clone(&state);
-            let fp = fp.clone();
-            let sdk_a_str = sdk_a_str.clone();
-            let started = Arc::clone(&started);
-            let release = Arc::clone(&release);
-            std::thread::spawn(move || {
-                run_probe_external_sdk_with_hook(&state, &fp, &sdk_a_str, Some(7), || {
-                    started.wait();
-                    release.wait();
+            // 2. Concurrent SWITCH to SDK B while probe A is delayed -> SDK B survives on disk & reopen.
+            persist_sdk_binding(&state, &sdk_a_str);
+            let started = Arc::new(Barrier::new(2));
+            let release = Arc::new(Barrier::new(2));
+            let fp = state.capabilities().unwrap().fingerprint;
+            let handle = {
+                let state = Arc::clone(&state);
+                let fp = fp.clone();
+                let sdk_a_str = sdk_a_str.clone();
+                let started = Arc::clone(&started);
+                let release = Arc::clone(&release);
+                std::thread::spawn(move || {
+                    run_probe_external_sdk_with_hooks(
+                        &state,
+                        &fp,
+                        &sdk_a_str,
+                        Some(7),
+                        || {
+                            if pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                        || {
+                            if !pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                    )
                 })
-            })
-        };
-        started.wait();
-        state.reset_project_preferences(&fp).unwrap();
-        release.wait();
-        let probe_res = handle.join().unwrap();
-        assert!(probe_res.is_ok());
-        assert_eq!(
+            };
+            started.wait();
             state
-                .capabilities()
-                .unwrap()
-                .project_paths
-                .unwrap()
-                .external_sdk_directory,
-            None,
-            "late probe A must not overwrite reset_project_preferences"
-        );
-        assert_eq!(
-            reopen_sdk_binding(&settings_path, &manifest_path),
-            None,
-            "reopening project after reset_project_preferences must remain cleared"
-        );
+                .update_project_preferences(
+                    &fp,
+                    ProjectPreferencePatch {
+                        external_sdk_directory: Some(sdk_b_str.clone()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            release.wait();
+            let probe_res = handle.join().unwrap();
+            assert!(
+                probe_res.is_ok(),
+                "{phase} probe A should still complete cleanly"
+            );
+            assert_eq!(
+                state
+                    .capabilities()
+                    .unwrap()
+                    .project_paths
+                    .unwrap()
+                    .external_sdk_directory
+                    .as_deref(),
+                Some(sdk_b_str.as_str()),
+                "{phase} late probe A must not overwrite switched SDK B binding"
+            );
+            assert_eq!(
+                reopen_sdk_binding(&settings_path, &manifest_path).as_deref(),
+                Some(sdk_b_str.as_str()),
+                "{phase} reopening project after late probe A must preserve SDK B binding"
+            );
+
+            // 3. Concurrent RESTORE DEFAULTS while probe A is delayed -> reset survives on disk & reopen.
+            persist_sdk_binding(&state, &sdk_a_str);
+            let started = Arc::new(Barrier::new(2));
+            let release = Arc::new(Barrier::new(2));
+            let fp = state.capabilities().unwrap().fingerprint;
+            let handle = {
+                let state = Arc::clone(&state);
+                let fp = fp.clone();
+                let sdk_a_str = sdk_a_str.clone();
+                let started = Arc::clone(&started);
+                let release = Arc::clone(&release);
+                std::thread::spawn(move || {
+                    run_probe_external_sdk_with_hooks(
+                        &state,
+                        &fp,
+                        &sdk_a_str,
+                        Some(7),
+                        || {
+                            if pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                        || {
+                            if !pause_before_begin {
+                                started.wait();
+                                release.wait();
+                            }
+                        },
+                    )
+                })
+            };
+            started.wait();
+            state.reset_project_preferences(&fp).unwrap();
+            release.wait();
+            let probe_res = handle.join().unwrap();
+            assert!(
+                probe_res.is_ok(),
+                "{phase} probe A should still complete cleanly"
+            );
+            assert_eq!(
+                state
+                    .capabilities()
+                    .unwrap()
+                    .project_paths
+                    .unwrap()
+                    .external_sdk_directory,
+                None,
+                "{phase} late probe A must not overwrite reset_project_preferences"
+            );
+            assert_eq!(
+                reopen_sdk_binding(&settings_path, &manifest_path),
+                None,
+                "{phase} reopening project after reset_project_preferences must remain cleared"
+            );
+        }
+
+        // Verify read-only verify_external_sdk_build also never overwrites persisted SDK B with SDK A.
+        if state.capabilities().unwrap().execution_tools.is_some() {
+            persist_sdk_binding(&state, &sdk_b_str);
+            let fp = state.capabilities().unwrap().fingerprint;
+            let verify_res = run_verify_external_sdk_build(&state, &fp, &sdk_a_str, Some(7));
+            assert!(verify_res.is_ok());
+            assert_eq!(
+                state
+                    .capabilities()
+                    .unwrap()
+                    .project_paths
+                    .unwrap()
+                    .external_sdk_directory
+                    .as_deref(),
+                Some(sdk_b_str.as_str()),
+                "verify_external_sdk_build must not overwrite persisted SDK B binding"
+            );
+            assert_eq!(
+                reopen_sdk_binding(&settings_path, &manifest_path).as_deref(),
+                Some(sdk_b_str.as_str()),
+                "reopening project after verify_external_sdk_build must preserve SDK B binding"
+            );
+        }
     }
 }

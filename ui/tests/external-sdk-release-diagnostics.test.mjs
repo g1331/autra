@@ -733,6 +733,138 @@ describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam',
     },
   );
 
+  test.each(['direct-input', 'browse-picker'])(
+    'Unix backslash path /opt/sdk\\a is distinct from /opt/sdk/a via %s and resets externalMcalArMinor to null for probe & verify',
+    async (mode) => {
+      previewLanguage('en');
+      const unixSlashPath = '/opt/sdk/a';
+      const unixBackslashPath = '/opt/sdk\\a';
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'probe_external_sdk') {
+          const minor = payload.externalMcalArMinor;
+          return makeReleaseProbeReport({
+            sdkRoot: payload.sdkDirectory,
+            readyForConfigOnlyBuild: minor === 7,
+            missingRequiredHeaders: [],
+            detectedAutosarRelease: null,
+            autosarReleaseDiagnostic: CONFLICT_DIAGNOSTIC,
+            effectiveMinor: minor,
+          });
+        }
+        if (cmd === 'verify_external_sdk_build') {
+          return {
+            passed: false,
+            sdkRoot: payload.sdkDirectory,
+            stage: 'probe',
+            durationMs: 10,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: CONFLICT_DIAGNOSTIC,
+            log: CONFLICT_DIAGNOSTIC,
+            boundaryNotice: 'Software seam probe only.',
+          };
+        }
+        return null;
+      });
+
+      harness.chooseDirectory.mockImplementation(async (onChoose) => {
+        onChoose(unixBackslashPath);
+      });
+
+      // Windows-style separator equivalents still preserve override 7, while switching Windows dirs resets it.
+      harness.actions.changeExternalSdkDirectory('C:\\opt\\sdk\\a\\');
+      harness.actions.changeExternalMcalArMinor(7);
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+      harness.actions.changeExternalSdkDirectory('C:/opt/sdk/a');
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+      harness.actions.changeExternalSdkDirectory('C:\\opt\\sdk\\b');
+      expect(harness.stateRef.current.externalMcalArMinor).toBeNull();
+
+      // Configure Unix /opt/sdk/a with explicit 4.7 override.
+      harness.actions.changeExternalSdkDirectory(unixSlashPath);
+      harness.actions.changeExternalMcalArMinor(7);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+
+      const view = render(harness.renderDelivery());
+      harness.call.mockClear();
+
+      // Switch to distinct Unix directory /opt/sdk\a via direct text input OR browse picker.
+      if (mode === 'direct-input') {
+        fireEvent.change(view.getByTestId('external-sdk-path-input'), {
+          target: { value: unixBackslashPath },
+        });
+      } else {
+        fireEvent.click(view.getByTestId('external-sdk-browse-btn'));
+        await act(async () => {
+          await Promise.resolve();
+        });
+      }
+      view.rerender(harness.renderDelivery());
+
+      expect(harness.stateRef.current.externalSdkDirectory).toBe(unixBackslashPath);
+      expect(harness.stateRef.current.externalMcalArMinor).toBeNull();
+      expect(
+        view.container
+          .querySelector('[data-select-name="externalMcalArMinor"]')
+          ?.getAttribute('data-select-value'),
+      ).toBe('auto');
+
+      fireEvent.click(view.getByTestId('external-sdk-verify-btn'));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.call).toHaveBeenCalledWith('verify_external_sdk_build', {
+        sdkDirectory: unixBackslashPath,
+        externalMcalArMinor: null,
+      });
+
+      fireEvent.click(view.getByTestId('external-sdk-probe-btn'));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.call).toHaveBeenCalledWith('probe_external_sdk', {
+        sdkDirectory: unixBackslashPath,
+        externalMcalArMinor: null,
+      });
+    },
+  );
+
+  test('persistProjectPaths serializes overlapping blur and clear preference writes in FIFO order', async () => {
+    const firstWrite = deferred();
+    const sentPatches = [];
+    const harness = createHarness((cmd, payload) => {
+      if (cmd === 'update_project_preferences') {
+        sentPatches.push(payload.patch.externalSdkDirectory);
+        if (sentPatches.length === 1) return firstWrite.promise;
+      }
+      return Promise.resolve(null);
+    });
+
+    const blurWrite = harness.actions.persistProjectPaths({
+      ecuOutputDirectory: null,
+      buildDirectory: null,
+      dbcExportDirectory: null,
+      externalSdkDirectory: '/opt/sdk/a',
+    });
+    harness.actions.clearExternalSdkDirectory();
+
+    // Clear write must wait for in-flight blur write so '' cannot overtake '/opt/sdk/a' and lose on disk.
+    expect(sentPatches).toEqual(['/opt/sdk/a']);
+    firstWrite.resolve(null);
+    await blurWrite;
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(sentPatches).toEqual(['/opt/sdk/a', '']);
+  });
+
   test('Verify button stays enabled when unprobed, disables on release-confirmation / missing-headers / probe-error, re-enables on 4.7 override, and disables again when reverted to Auto', async () => {
     previewLanguage('en');
     const sdkPath = '/opt/external-sdks/verify-gate-check';
@@ -924,6 +1056,38 @@ describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam',
     expect(verifyMissing.value.stage).toBe('probe');
     expect(verifyMissing.value.compiledUnits).toBe(0);
     expect(verifyMissing.value.missingRequiredHeaders).toEqual(['Can_43_FLEXCAN.h', 'Mcu.h']);
+
+    // Capabilities only (NO externalSdkProbe / externalSdkBuild fixture): must NOT fabricate passed: true
+    const bareDispatcher = createMockIpcDispatcher({
+      capabilities: makeCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+    });
+    const verifyUnconfigured = await bareDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk-unconfigured',
+      externalMcalArMinor: null,
+    });
+    expect(verifyUnconfigured.value.passed).toBe(false);
+    expect(verifyUnconfigured.value.stage).toBe('probe');
+    expect(verifyUnconfigured.value.compiledUnits).toBe(0);
+
+    // Unready probe fixture without missing headers or release diagnostic still fails at Probe stage
+    const unreadyProbeDispatcher = createMockIpcDispatcher({
+      capabilities: makeCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+      resolveExternalSdkProbe: () =>
+        makeReleaseProbeReport({
+          sdkRoot: '/opt/sdk-unready',
+          readyForConfigOnlyBuild: false,
+          missingRequiredHeaders: [],
+          detectedAutosarRelease: null,
+          autosarReleaseDiagnostic: null,
+        }),
+    });
+    const verifyUnready = await unreadyProbeDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk-unready',
+      externalMcalArMinor: 7,
+    });
+    expect(verifyUnready.value.passed).toBe(false);
+    expect(verifyUnready.value.stage).toBe('probe');
+    expect(verifyUnready.value.compiledUnits).toBe(0);
   });
 
   test('IntegrationDelivery.css keeps zero border-left-width >= 2px', () => {

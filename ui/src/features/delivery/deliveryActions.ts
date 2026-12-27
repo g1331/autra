@@ -15,6 +15,7 @@ import { distinct, headline } from '../../shared/ui/forms';
 import type { RunOperation } from '../../app/operationRunner';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { native } from '../../ipc/native';
+import { displayPath } from '../../pathDisplay';
 import type { WorkbenchSession } from '../../app/session';
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
@@ -282,13 +283,41 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     );
   }
 
+  let persistChain: Promise<void> = Promise.resolve();
+  let persistPendingCount = 0;
+
   async function persistProjectPaths(patch: ProjectPreferencePatch) {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
-    try {
-      await call('update_project_preferences', { patch });
-    } catch {
-      // Best-effort local preference persistence should never interrupt editing.
+    const generation = epoch.current;
+    const send = async () => {
+      if (
+        !native ||
+        generation !== epoch.current ||
+        !session.capabilitiesRef.current?.projectPaths
+      ) {
+        return;
+      }
+      try {
+        await call('update_project_preferences', { patch });
+      } catch {
+        // Best-effort local preference persistence should never interrupt editing.
+      }
+    };
+    if (persistPendingCount === 0) {
+      persistPendingCount += 1;
+      const task = send().finally(() => {
+        persistPendingCount -= 1;
+      });
+      persistChain = task;
+      await task;
+      return;
     }
+    persistPendingCount += 1;
+    const task = persistChain.then(send).finally(() => {
+      persistPendingCount -= 1;
+    });
+    persistChain = task;
+    await task;
   }
 
   function changeEcuOutput(path: string, persist = false) {
@@ -337,8 +366,17 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function normalizeSdkDirectoryForComparison(raw: string): string {
-    const trimmed = raw.trim().replaceAll('\\', '/');
-    if (trimmed === '/' || /^[A-Za-z]:\/$/.test(trimmed)) return trimmed;
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    const normalized = displayPath(trimmed);
+    const isWindowsStyle = /^[A-Za-z]:[\\/]/.test(normalized) || /^\\\\/.test(normalized);
+    if (isWindowsStyle) {
+      const folded = normalized.replaceAll('\\', '/');
+      if (/^[A-Za-z]:\/+$/.test(folded)) return `${folded.slice(0, 2)}/`;
+      if (/^\/\/+$/.test(folded)) return '//';
+      return folded.replace(/\/+$/, '');
+    }
+    if (/^\/+$/.test(trimmed)) return '/';
     return trimmed.replace(/\/+$/, '');
   }
 

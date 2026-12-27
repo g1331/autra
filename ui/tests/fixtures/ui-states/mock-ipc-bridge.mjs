@@ -506,37 +506,51 @@ export function createMockIpcDispatcher(sessionConfig) {
         }
         const sdkRoot = probe?.sdkRoot || args.sdkDirectory || '';
         const boundaryNotice = probe?.boundaryNotice || 'Software seam probe only.';
-        if (probe) {
-          const missing = Array.isArray(probe.missingRequiredHeaders)
-            ? probe.missingRequiredHeaders
-            : [];
-          if (missing.length > 0) {
-            const joined = missing.join(', ');
-            return reply(inputFp, {
-              passed: false,
-              sdkRoot,
-              stage: 'probe',
-              durationMs: 12,
-              compiledUnits: 0,
-              missingRequiredHeaders: missing,
-              summary: `Missing required external SDK header(s): ${joined}`,
-              log: `External SDK probe blocked Config-Only build verification.\nMissing required header(s): ${joined}`,
-              boundaryNotice,
-            });
-          }
-          if (!probe.readyForConfigOnlyBuild && probe.autosarReleaseDiagnostic) {
-            return reply(inputFp, {
-              passed: false,
-              sdkRoot,
-              stage: 'probe',
-              durationMs: 12,
-              compiledUnits: 0,
-              missingRequiredHeaders: [],
-              summary: probe.autosarReleaseDiagnostic,
-              log: `External SDK probe blocked Config-Only build verification.\n${probe.autosarReleaseDiagnostic}`,
-              boundaryNotice,
-            });
-          }
+        if (!probe) {
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: 'External SDK probe fixture is not configured.',
+            log: 'External SDK probe blocked Config-Only build verification.\nNo external SDK probe report is available.',
+            boundaryNotice,
+          });
+        }
+        const missing = Array.isArray(probe.missingRequiredHeaders)
+          ? probe.missingRequiredHeaders
+          : [];
+        if (missing.length > 0) {
+          const joined = missing.join(', ');
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: missing,
+            summary: `Missing required external SDK header(s): ${joined}`,
+            log: `External SDK probe blocked Config-Only build verification.\nMissing required header(s): ${joined}`,
+            boundaryNotice,
+          });
+        }
+        if (!probe.readyForConfigOnlyBuild) {
+          const detail =
+            probe.autosarReleaseDiagnostic ||
+            'External SDK probe is not ready for Config-Only build verification.';
+          return reply(inputFp, {
+            passed: false,
+            sdkRoot,
+            stage: 'probe',
+            durationMs: 12,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: detail,
+            log: `External SDK probe blocked Config-Only build verification.\n${detail}`,
+            boundaryNotice,
+          });
         }
         return reply(
           inputFp,
