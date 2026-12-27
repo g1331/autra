@@ -1706,6 +1706,7 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Welcome · Empty Zero-Project + One-Click Demo ECU',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) => ({
         capabilities: makeCapabilities({
           appearance: theme,
@@ -1950,6 +1951,7 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Communication · Cross-Channel PduR & ComGw Gateway',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -1966,6 +1968,38 @@ export function buildBasicViewFixtures() {
           .first();
         if (await gwTab.isVisible().catch(() => false)) {
           await gwTab.click();
+        }
+      },
+    },
+    {
+      id: 'communication/gateway-com-empty',
+      view: 'communication',
+      state: 'gateway-com-empty',
+      kind: 'view',
+      title: 'Communication · Com Signal Gateway Empty Mode (No False Configured Pill)',
+      flagship: false,
+      en1080: true,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          gatewayProjection: {
+            ...buildGatewayProjection(),
+            comMappings: [],
+          },
+        }),
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        await page.waitForSelector('[data-testid="comm-detail-pane"]');
+        const gwTab = page.locator('[data-testid="comm-channel-tab-GW"]').first();
+        await gwTab.click();
+        await page.waitForSelector('[data-testid="gw-mode-com"]');
+        await page.locator('[data-testid="gw-mode-com"]').click();
+        await page.waitForSelector('[data-testid="gw-com-generation-notice"]');
+        const noticeText =
+          (await page.locator('[data-testid="gw-com-generation-notice"]').textContent()) || '';
+        if (/ARXML 已配置|ARXML configured/i.test(noticeText)) {
+          throw new Error(`Empty Com gateway must not claim ARXML configured: ${noticeText}`);
         }
       },
     },
@@ -2431,6 +2465,7 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Scheduling · Multi-SWC Same-Name Runnable + 15+ Ports + Unbound Events',
       flagship: true,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },

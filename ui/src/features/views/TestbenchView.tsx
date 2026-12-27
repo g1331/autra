@@ -1116,7 +1116,6 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               C99 + FreeRTOS SC1
             </span>
           </h1>
-          <p className="stage-subtitle">{t('editor.testbench.subtitle')}</p>
         </div>
         <div className="stage-actions">
           <TestbenchDoctorChip controller={c} />
@@ -2244,7 +2243,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </div>
                     </>
                   ) : (
-                    <p className="field-help">{t('editor.testbench.noRxFrames')}</p>
+                    <p className="field-help" data-copy-role="detail">
+                      {t('editor.testbench.noRxFrames')}
+                    </p>
                   )
                 ) : (
                   <>

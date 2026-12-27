@@ -926,7 +926,13 @@ export function LinChannelPane({
           {scheduleChoiceRequired && !activeSchedule ? (
             <div className="lin-table-card" data-testid="lin-schedule-picker">
               <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <p className="field-help">{t('editor.comm.lin.multiSchedulePrompt')}</p>
+                <p
+                  className="field-help"
+                  data-copy-role="standing"
+                  data-copy-key="editor.comm.lin.multiSchedulePrompt"
+                >
+                  {t('editor.comm.lin.multiSchedulePrompt')}
+                </p>
                 <label className="search-field">
                   <Search size={iconSize.inline} aria-hidden="true" />
                   <input

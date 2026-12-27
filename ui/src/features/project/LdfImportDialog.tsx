@@ -210,7 +210,12 @@ export function LdfImportDialog({
         </>
       }
     >
-      <p className="secondary" style={{ margin: 0 }}>
+      <p
+        className="secondary"
+        style={{ margin: 0 }}
+        data-copy-role="standing"
+        data-copy-key="workflow.ldf.subtitle"
+      >
         {t('workflow.ldf.subtitle')}
       </p>
 

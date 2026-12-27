@@ -3,7 +3,7 @@ import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { Disclosure } from '../../shared/ui/Primitives';
+import { Disclosure, HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { labelFromPath } from '../../shared/ui/forms';
 import { formatHexIdentifier } from '../views/bitLayout';
@@ -116,7 +116,14 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
       <div className="section-header">
         <div>
           <p className="eyebrow">{t('shell.integration.eyebrow')}</p>
-          <h2>{t('shell.document.integration')}</h2>
+          <div className="kv-label-row">
+            <h2>{t('shell.document.integration')}</h2>
+            <HelpHint
+              label={t('shell.integration.requiredHelpLabel')}
+              content={t('shell.integration.required')}
+              testId="integration-required-help"
+            />
+          </div>
           <p role="status">
             {busy ? t('shell.busy', { operation: text(controller.busy) }) : text(notice)}
           </p>
@@ -130,7 +137,6 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
           </button>
         </div>
       </div>
-      <p>{t('shell.integration.required')}</p>
       {issues.length > 0 && (
         <div className="inspector-block" role="alert">
           <h3>{t('shell.integration.blockers')}</h3>

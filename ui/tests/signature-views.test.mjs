@@ -1537,7 +1537,7 @@ test('SchedulingView renders SC1 boundary without internal issue numbers, stages
   const view = render(React.createElement(SchedulingView, { controller: c }));
 
   const noticeText = view.getByTestId('sched-boundary-notice').textContent;
-  expect(noticeText).toContain('SC1');
+  expect(noticeText).toContain('Os');
   expect(noticeText).not.toMatch(/Issue\s*#\d+|#\d+/i);
   const periodInput = view.container.querySelector('[data-field-id="f-app-period"]');
   expect(periodInput).not.toBeNull();

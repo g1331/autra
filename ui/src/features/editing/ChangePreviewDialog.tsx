@@ -191,6 +191,7 @@ export function renderChangePreview(
           <p
             key={`${issue.code}-${index}`}
             className={issue.severity === 'error' ? 'error-text' : 'field-help'}
+            data-copy-role="diagnostic"
           >
             {t(editorScopeKeys[issue.scope])} · {issue.code} · {text(issue.message)} ·{' '}
             {text(issue.remedy)}

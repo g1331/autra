@@ -25,6 +25,8 @@ import { projectNeedsSave } from '../project/state';
 import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
+  isExternalSdkCancelledError,
+  isExternalSdkDirectoryError,
   isExternalSdkOnlyDiagnostic,
   normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
@@ -563,7 +565,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             error: headline(error),
           }),
           detail: failure.detail,
-          ...(!realConfigBlocking ? { focusAction: 'external-sdk-input' as const } : {}),
+          ...(isExternalSdkDirectoryError(error)
+            ? { focusAction: 'external-sdk-input' as const }
+            : {}),
         });
       }
     })();
@@ -577,26 +581,53 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     const generation = epoch.current;
     void run(
       { kind: 'externalSdk', label: message('activity.verifyExternalSdkBuild') },
-      () => {
+      async () => {
         patchState({ externalSdkBuild: null });
-        return call('verify_external_sdk_build', { sdkDirectory, externalMcalArMinor });
+        try {
+          return await call('verify_external_sdk_build', { sdkDirectory, externalMcalArMinor });
+        } catch (error) {
+          if (
+            seq === externalSdkSeq.current &&
+            generation === epoch.current &&
+            !isExternalSdkCancelledError(error)
+          ) {
+            patchState({
+              externalSdkProbe: null,
+              externalSdkProbeError: buildExternalSdkProbeFailure(sdkDirectory, error, 'context'),
+              externalSdkBuild: null,
+            });
+          }
+          throw error;
+        }
       },
       (report) => {
         if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
+        const passed = report.passed || report.stage === 'passed';
         patchState({
           externalSdkDirectory: report.sdkRoot,
+          externalSdkProbeError: null,
+          ...(passed ? {} : { externalSdkProbe: null }),
           externalSdkBuild: report,
         });
         setNotice({
-          tone: report.passed ? 'success' : 'error',
-          text: report.passed
+          tone: passed ? 'success' : 'error',
+          text: passed
             ? message('shell.delivery.externalSdkVerifyPassed', {
                 units: report.compiledUnits,
                 ms: report.durationMs,
               })
-            : message('shell.delivery.externalSdkVerifyFailed', {
-                summary: report.summary,
-              }),
+            : report.stage === 'probe'
+              ? message('shell.delivery.externalSdkVerifyBlockedProbe', {
+                  summary: report.summary,
+                })
+              : report.stage === 'stage'
+                ? message('shell.delivery.externalSdkVerifyStageFailed')
+                : report.stage === 'configure'
+                  ? message('shell.delivery.externalSdkVerifyConfigureFailed')
+                  : message('shell.delivery.externalSdkVerifyBuildFailed'),
+          ...(!passed && (report.log || report.summary)
+            ? { detail: report.log || report.summary }
+            : {}),
         });
       },
     );

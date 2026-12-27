@@ -176,49 +176,69 @@ function ModuleOverview({
   const isUnconfiguredLin = Boolean(
     unconfiguredHint && LIN_ARCH_MODULES.has(unconfiguredHint.moduleId),
   );
-  const unconfiguredBanner = unconfiguredHint ? (
-    <section
-      className="page-guidance unconfigured-module-guidance"
-      role="status"
-      data-testid="unconfigured-module-banner"
-      data-unconfigured-module={unconfiguredHint.moduleId}
-    >
-      <div className="unconfigured-module-copy">
-        <strong>
-          {isUnconfiguredLin
-            ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
-            : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
-        </strong>
-        <p className="field-help">
-          {isUnconfiguredLin
-            ? t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId })
-            : unconfiguredHint.reason === 'linError'
-              ? t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId })
-              : t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId })}
-        </p>
-      </div>
-      <div className="unconfigured-module-actions">
-        {isUnconfiguredLin && c.openLdfImport ? (
+  const unconfiguredCopy = !unconfiguredHint
+    ? null
+    : isUnconfiguredLin
+      ? {
+          role: 'standing' as const,
+          key: 'editor.arch.unconfiguredLinBody',
+          text: t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId }),
+        }
+      : unconfiguredHint.reason === 'linError'
+        ? {
+            role: 'diagnostic' as const,
+            key: 'editor.arch.unconfiguredBannerLinError',
+            text: t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId }),
+          }
+        : {
+            role: 'standing' as const,
+            key: 'editor.arch.unconfiguredBannerBody',
+            text: t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId }),
+          };
+  const unconfiguredBanner =
+    unconfiguredHint && unconfiguredCopy ? (
+      <section
+        className="page-guidance unconfigured-module-guidance"
+        role="status"
+        data-testid="unconfigured-module-banner"
+        data-unconfigured-module={unconfiguredHint.moduleId}
+      >
+        <div className="unconfigured-module-copy">
+          <strong>
+            {isUnconfiguredLin
+              ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
+              : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
+          </strong>
+          <p
+            className="field-help"
+            data-copy-role={unconfiguredCopy.role}
+            data-copy-key={unconfiguredCopy.key}
+          >
+            {unconfiguredCopy.text}
+          </p>
+        </div>
+        <div className="unconfigured-module-actions">
+          {isUnconfiguredLin && c.openLdfImport ? (
+            <button
+              type="button"
+              className="primary-button"
+              data-testid="unconfigured-lin-import-ldf"
+              disabled={Boolean(c.disabled || c.unapplied)}
+              onClick={() => c.openLdfImport?.()}
+            >
+              {t('action.importLdf')}
+            </button>
+          ) : null}
           <button
             type="button"
-            className="primary-button"
-            data-testid="unconfigured-lin-import-ldf"
-            disabled={Boolean(c.disabled || c.unapplied)}
-            onClick={() => c.openLdfImport?.()}
+            className="ghost-button"
+            onClick={() => c.setUnconfiguredModuleHint?.(null)}
           >
-            {t('action.importLdf')}
+            {t('action.close')}
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="ghost-button"
-          onClick={() => c.setUnconfiguredModuleHint?.(null)}
-        >
-          {t('action.close')}
-        </button>
-      </div>
-    </section>
-  ) : null;
+        </div>
+      </section>
+    ) : null;
   if (!modules.length) {
     return (
       <div className="overview-stack">
@@ -376,7 +396,13 @@ function ModuleOverview({
 
       <section className="container-section">
         <h2>{t('editor.tree.group.modules')}</h2>
-        <p className="field-help">{t('editor.container.overviewHint')}</p>
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="editor.container.overviewHint"
+        >
+          {t('editor.container.overviewHint')}
+        </p>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -1096,10 +1122,16 @@ function ParameterRow({
         ) : null}
         <small>{field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind}</small>
         {field.linkedEdit ? (
-          <p className="field-help">{t(`editor.container.linked.${field.linkedEdit.kind}`)}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key={`editor.container.linked.${field.linkedEdit.kind}`}
+          >
+            {t(`editor.container.linked.${field.linkedEdit.kind}`)}
+          </p>
         ) : null}
         {field.description ? (
-          <p id={helpId} className="field-help" hidden={!helpOpen}>
+          <p id={helpId} className="field-help" data-copy-role="help-detail" hidden={!helpOpen}>
             {text(field.description)}
           </p>
         ) : null}

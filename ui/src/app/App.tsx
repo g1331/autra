@@ -1775,7 +1775,15 @@ export default function App() {
                               />
                             ) : null}
                           </header>
-                          <p className="field-help source-help">
+                          <p
+                            className="field-help source-help"
+                            data-copy-role="standing"
+                            data-copy-key={
+                              source?.readonly
+                                ? 'shell.app.sourceReadonly'
+                                : 'shell.app.sourceTransaction'
+                            }
+                          >
                             {source?.readonly
                               ? t('shell.app.sourceReadonly')
                               : t('shell.app.sourceTransaction')}

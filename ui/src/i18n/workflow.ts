@@ -3,8 +3,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.project.requireDirectory': '请选择新工程目录。',
     'workflow.project.savedAs': '已另存为工程：{{directory}}',
     'workflow.project.created': '已创建工程 {{name}}：{{directory}}',
-    'workflow.project.demoOpened':
-      '演示 ECU 工程 {{name}} 已就绪（含预初始化应用骨架）：可直接构建并启动虚拟 ECU 测试台。',
+    'workflow.project.demoOpened': '演示工程 {{name}} 已就绪，可构建并启动虚拟 ECU',
     'workflow.validation.summary': '校验完成：{{errors}} 个阻断错误，{{warnings}} 个警告。',
     'workflow.save.saved': '已保存：写入 {{count}} 个文件。',
     'workflow.save.noChanges': '没有需要写入的更改。',
@@ -126,8 +125,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.project.saveAsTitle': '确认另存为工程',
     'workflow.dbc.requireInputs': '请选择至少一份 .dbc 文件、本 ECU 节点，并填写工程名称与目录。',
     'workflow.dbc.exportTitle': '按通道导出 DBC',
-    'workflow.dbc.exportExplanation':
-      '基于当前 AUTOSAR 工程模型按 CAN 通道生成标准 .dbc 文件；预览不写入磁盘。',
+    'workflow.dbc.exportExplanation': '按 CAN 通道生成 DBC，预览不写入磁盘',
     'workflow.dbc.exportDirectory': '导出目录',
     'workflow.dbc.exportChannels': '可导出通道',
     'workflow.dbc.exportChannelCount': '{{count}} 路通道',
@@ -151,12 +149,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.modeSwitchAria': '选择 DBC 操作模式',
     'workflow.dbc.modeDelta': '差量更新既有通道',
     'workflow.dbc.modeAddChannel': '新增 CAN 通道',
-    'workflow.dbc.modeDeltaDisabledHint':
-      '当前工程尚无 CAN 通道，请先通过「新增 CAN 通道」导入 DBC。',
-    'workflow.dbc.deltaSubtitle':
-      '按目标 CAN 通道比对新版 .dbc，自动保留诊断、OS 与未改动通道配置；确认后作为单步操作合入工作区。',
-    'workflow.dbc.addSubtitle':
-      '导入一份 .dbc 作为全新 CAN 通道，自动分配控制器 ID 并隔离跨通道同名冲突；确认后可按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.modeDeltaDisabledHint': '请先添加 CAN 通道',
+    'workflow.dbc.deltaSubtitle': '仅更新所选通道，保留其余配置，可撤销',
+    'workflow.dbc.addSubtitle': '从 DBC 新增独立 CAN 通道并隔离重名，可撤销',
     'workflow.dbc.addFilePath': 'DBC 文件',
     'workflow.dbc.addFilePlaceholder': '选择或输入待导入的 .dbc 文件路径',
     'workflow.dbc.addChannelName': '通道短名 (SHORT-NAME)',
@@ -186,8 +181,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaConfirmNeedPreview': '请先选择目标通道与 .dbc 文件并生成差量预览',
     'workflow.dbc.deltaConfirmInputsChanged': '输入参数已变更，请重新生成差量预览后再确认',
     'workflow.dbc.browseDesktopOnly': '仅桌面客户端支持系统文件选择框，可直接输入路径',
-    'workflow.dbc.addEmptyPrompt':
-      '选择 .dbc 文件并设置通道短名后，将自动解析报文/信号、检测同名重映射并生成 ARXML 红绿差异预览。',
+    'workflow.dbc.addEmptyPrompt': '选择 DBC 并填写通道短名以预览',
     'workflow.dbc.addRequireInputs': '请先选择 .dbc 文件并输入有效的通道短名。',
     'workflow.dbc.addTabSummary': '新增通道摘要',
     'workflow.dbc.addStatRx': 'Rx {{count}} 帧',
@@ -216,16 +210,15 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addNoMessages': '当前所选本 ECU 节点下无可映射报文。',
     'workflow.dbc.addIgnoredDirection': '未参与',
     'workflow.dbc.addUnsupportedSignal': '已跳过',
-    'workflow.dbc.addPreservedEmpty': '当前为首个 CAN 通道；既有模块与工程其余配置保持不变。',
+    'workflow.dbc.addPreservedEmpty': '首条 CAN 通道，保留现有配置',
     'workflow.dbc.addFooterBlocked': '存在 {{count}} 项阻断问题，无法新增通道',
-    'workflow.dbc.addFooterReady':
-      '将新增通道 {{channel}} 并更新 {{files}} 个 ARXML 文件（支持 Ctrl+Z 一步撤销）',
+    'workflow.dbc.addFooterReady': '新增 {{channel}} · 更新 {{files}} 个文件 · 可撤销',
     'workflow.dbc.channelAdded':
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.channelAddedWithRemap':
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号，{{remapped}} 项重映射），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.removeTitle': '移除 CAN 通道：{{channel}}',
-    'workflow.dbc.removeScanning': '正在扫描通道对象归属、外部引用依赖与 ARXML 差异…',
+    'workflow.dbc.removeScanning': '正在检查通道引用和文件改动…',
     'workflow.dbc.removeFailedEmpty': '未能生成通道移除预览，请查看上方错误详情后关闭重试。',
     'workflow.dbc.removeChannelNotFound': '在当前工程中未找到 CAN 通道「{{channel}}」。',
     'workflow.dbc.removeTabSummary': '影响摘要',
@@ -249,8 +242,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       '检测到 {{count}} 项阻断性校验问题，已禁用确认移除。',
     'workflow.dbc.removeBlockingBannerBoth':
       '检测到 {{refs}} 处阻断性外部引用与 {{errors}} 项阻断性校验问题，已禁用确认移除。',
-    'workflow.dbc.removeZeroChannelHint':
-      '移除后工程将进入合法的 0 CAN 通道状态，其余模块配置保持无损；您可随时重新导入 DBC 新增通道，或按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.removeZeroChannelHint': '剩 0 CAN 通道，其余配置保留，Ctrl+Z 可撤销',
     'workflow.dbc.removeRefImpactsHeading': '外部引用影响定位（{{count}}）',
     'workflow.dbc.removeRefColStatus': '类别与状态',
     'workflow.dbc.removeRefColTarget': '待清理对象',
@@ -267,10 +259,8 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.removeRemovedPathsHeading': '待清理 ARXML 路径清单（{{count}}）',
     'workflow.dbc.removeNoDiffPreview': '当前存在阻断性问题，尚未生成可应用的 ARXML 补丁差异。',
     'workflow.dbc.removeFooterBlocked': '存在 {{count}} 项阻断问题，无法移除通道',
-    'workflow.dbc.removeFooterReady':
-      '将移除通道 {{channel}} 并更新 {{files}} 个 ARXML 文件（可按 Ctrl+Z 一步撤销）',
-    'workflow.dbc.removeFooterReadyZero':
-      '将移除最后一条通道 {{channel}} 并更新 {{files}} 个 ARXML 文件（进入 0 通道态，可按 Ctrl+Z 一步撤销）',
+    'workflow.dbc.removeFooterReady': '移除 {{channel}} · 更新 {{files}} 个文件 · 可撤销',
+    'workflow.dbc.removeFooterReadyZero': '移除最后通道 {{channel}} · {{files}} 个文件 · 可撤销',
     'workflow.dbc.channelRemoved':
       '已移除 CAN 通道 {{channel}}（清理 {{frames}} 帧 / {{signals}} 信号，剩余 {{remaining}} 通道），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.channelRemovedZero':
@@ -281,13 +271,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaFilePlaceholder': '选择或输入更新后的 .dbc 文件路径',
     'workflow.dbc.deltaEcuNode': '本 ECU 节点',
     'workflow.dbc.deltaSelectEcuNode': '自动匹配工作区 ECU',
-    'workflow.dbc.deltaEmptyPrompt':
-      '请选择目标 CAN 通道与新版 .dbc 文件，以生成结构化变更摘要和 ARXML 红绿差异预览。',
+    'workflow.dbc.deltaEmptyPrompt': '选择通道和新版 DBC 以预览',
     'workflow.dbc.deltaRequireInputs': '请先选择目标 CAN 通道并指定新版 .dbc 文件。',
     'workflow.dbc.deltaTabSummary': '变更摘要',
     'workflow.dbc.deltaTabDiff': 'ARXML 差异',
-    'workflow.dbc.deltaNoSemanticChanges':
-      '新版 DBC 与当前通道语义等价，未检测到实质变更（已过滤顺序与等价数值噪声）。',
+    'workflow.dbc.deltaNoSemanticChanges': '通道配置无实质变化',
     'workflow.dbc.deltaBlockingBanner':
       '检测到 {{count}} 处阻断项（外部引用影响或 DBC 冲突），已禁用确认合并以防止悬空引用。',
     'workflow.dbc.deltaRefImpactsHeading': '阻塞性引用影响（{{count}}）',
@@ -342,14 +330,14 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.encodingAuto': '自动检测',
     'workflow.dbc.deltaFooterBlocked': '存在 {{count}} 项阻断问题，无法合并',
     'workflow.dbc.deltaFooterNoChanges': '无实质变更',
-    'workflow.dbc.deltaFooterReady': '将更新 {{files}} 个 ARXML 文件（支持 Ctrl+Z 一步撤销）',
+    'workflow.dbc.deltaFooterReady': '更新 {{files}} 个文件 · 可撤销',
     'workflow.dbc.deltaApplied':
       '已合入通道 {{channel}} 的 DBC 差量更新（+{{added}} / ~{{modified}} / −{{removed}} 报文，更新 {{files}} 个 ARXML 文件）。',
-    'workflow.project.previewExplanation': '预览未写入；原始输入不被覆盖。',
+    'workflow.project.previewExplanation': '预览未写入，原始输入不被覆盖。',
     'workflow.project.files': '工程创建文件',
     'workflow.project.snapshot': '完整工程文件',
     'workflow.save.title': '保存配置',
-    'workflow.save.explanation': '预览不写入文件；确认保存时会再次检查文件是否被外部修改。',
+    'workflow.save.explanation': '预览不写入，保存前再次检查外部修改',
     'workflow.save.files': '保存文件',
     'workflow.save.changed': '将修改',
     'workflow.save.unchanged': '保持不变',
@@ -375,7 +363,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.generation.handoffTitle': '导出 ECU 交接包',
     'workflow.generation.title': '生成源码',
     'workflow.generation.configOnlyTitle': '生成纯配置层 (GenData)',
-    'workflow.generation.explanation': '确认后写入预览中的文件；构建与主机验证需另行运行。',
+    'workflow.generation.explanation': '写入预览文件，构建和主机验证需另行运行',
     'workflow.generation.configOnlyExplanation': '仅写入 GenData，不含主机运行时',
     'workflow.generation.files': '生成文件',
     'workflow.generation.fileOrigin': '来源',
@@ -447,14 +435,12 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.save.changedCount': '{{count}} 个文件将修改 · 其余保持不变',
     'workflow.application.explanation': '只创建尚不存在的源文件，不覆盖已有文件。',
     'workflow.handoff.explanation': '交接包通过全部核对后才替换当前工程；失败时当前工程保持不变。',
-    'workflow.handoff.sourceHelp':
-      '为工程选择一个新的空目录，交接包本身不会被修改。仅支持 v2 交接包。',
+    'workflow.handoff.sourceHelp': '请选择新空目录，不修改交接包（仅支持 v2）',
     'workflow.preflight.notRun': '未执行',
     'workflow.preflight.passed': '通过',
     'workflow.preflight.failed': '失败',
     'workflow.ldf.title': '导入 LDF 到当前工程',
-    'workflow.ldf.subtitle':
-      '支持 LIN 2.1 / 2.2 描述文件；预览确认后一次写入当前工程，可单步撤销。',
+    'workflow.ldf.subtitle': 'LIN 2.1 / 2.2 · 单步撤销导入',
     'workflow.ldf.dialogChooseTitle': '选择 LIN 描述文件 (.ldf)',
     'workflow.ldf.sourceSection': 'LDF 源文件',
     'workflow.ldf.sourceEmpty': '尚未选择 LDF 文件。',
@@ -494,8 +480,8 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.ldf.quantizationHeading': '周期量化说明 ({{count}})',
     'workflow.ldf.quantizationItem':
       '{{table}} 槽 #{{slot}}（{{frame}}）：配置 {{configured}} ms → 按 {{period}} ms 周期实际排程 {{effective}} ms',
-    'workflow.ldf.unconsumedHeading': '未消费 LDF 区段',
-    'workflow.ldf.partialImportCheckbox': '仅导入当前支持部分，忽略上述未消费区段',
+    'workflow.ldf.unconsumedHeading': '未导入的 LDF 区段',
+    'workflow.ldf.partialImportCheckbox': '仅导入支持的区段，忽略上列内容',
     'workflow.ldf.diagErrors': '{{count}} 项阻断错误',
     'workflow.ldf.diagWarnings': '{{count}} 项警告',
     'workflow.ldf.diagInfo': '{{count}} 项说明',
@@ -505,8 +491,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.ldf.noDiagnostics': '未发现解析或映射诊断。',
     'workflow.ldf.diffFilesLabel': '变更文件列表',
     'workflow.ldf.diffNewTag': '新建',
-    'workflow.ldf.sourceEmptyHint':
-      '请先选择 LDF 文件并生成导入预览，即可在此查看只读原文与行号定位。',
+    'workflow.ldf.sourceEmptyHint': '选择 LDF 并预览以查看原文',
     'workflow.ldf.footerBlocked': '存在 {{count}} 项阻断问题，修复后方可导入',
     'workflow.ldf.footerPartialConfirm': '请先勾选确认仅导入支持部分',
     'workflow.ldf.footerNoChanges': '预览未产生文件改动',
@@ -659,7 +644,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'Select at least one .dbc file, a local ECU node, a project name, and a destination directory.',
     'workflow.dbc.exportTitle': 'Export DBC by channel',
     'workflow.dbc.exportExplanation':
-      'Generates standard .dbc files per CAN channel from the current AUTOSAR model; preview writes nothing.',
+      'Generates one DBC per CAN channel without writing on preview.',
     'workflow.dbc.exportDirectory': 'Export directory',
     'workflow.dbc.exportChannels': 'Exportable channels',
     'workflow.dbc.exportChannelCount': '{{count}} channels',
@@ -683,12 +668,10 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.modeSwitchAria': 'Choose DBC workflow mode',
     'workflow.dbc.modeDelta': 'Delta update channel',
     'workflow.dbc.modeAddChannel': 'Add CAN channel',
-    'workflow.dbc.modeDeltaDisabledHint':
-      'This project has no CAN channels yet; use Add CAN channel to import a DBC first.',
+    'workflow.dbc.modeDeltaDisabledHint': 'Add a CAN channel first.',
     'workflow.dbc.deltaSubtitle':
-      'Compare an updated .dbc against a target CAN channel while preserving diagnostics, OS, and untouched channels; merges as one undoable step.',
-    'workflow.dbc.addSubtitle':
-      'Import a .dbc as a new CAN channel with auto-assigned controller IDs and conflict remapping; applies as one Ctrl+Z undoable step.',
+      'Updates only the selected channel, keeps other settings, undoable.',
+    'workflow.dbc.addSubtitle': 'Adds a new CAN channel with name isolation, undoable with Ctrl+Z.',
     'workflow.dbc.addFilePath': 'DBC file',
     'workflow.dbc.addFilePlaceholder': 'Choose or enter path to the .dbc file',
     'workflow.dbc.addChannelName': 'Channel SHORT-NAME',
@@ -723,8 +706,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'Inputs changed; generate a fresh delta preview before merging',
     'workflow.dbc.browseDesktopOnly':
       'Native file picker requires the desktop app; enter a path directly',
-    'workflow.dbc.addEmptyPrompt':
-      'Select a .dbc file and channel SHORT-NAME to inspect frames, cross-channel name remappings, and red/green ARXML diff.',
+    'workflow.dbc.addEmptyPrompt': 'Select a DBC and enter a channel name to preview.',
     'workflow.dbc.addRequireInputs':
       'Select a .dbc file and enter a valid channel SHORT-NAME first.',
     'workflow.dbc.addTabSummary': 'New channel summary',
@@ -757,18 +739,15 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.addNoMessages': 'No mappable frames found for the selected ECU node.',
     'workflow.dbc.addIgnoredDirection': 'Ignored',
     'workflow.dbc.addUnsupportedSignal': 'Skipped',
-    'workflow.dbc.addPreservedEmpty':
-      'This will be the first CAN channel; existing modules and project files remain untouched.',
+    'workflow.dbc.addPreservedEmpty': 'First CAN channel, existing settings preserved.',
     'workflow.dbc.addFooterBlocked': 'Blocked by {{count}} issue(s)',
-    'workflow.dbc.addFooterReady':
-      'Adds channel {{channel}} across {{files}} ARXML file(s) (1-step Ctrl+Z undo)',
+    'workflow.dbc.addFooterReady': 'Add {{channel}} · Update {{files}} file(s) · Undoable',
     'workflow.dbc.channelAdded':
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.channelAddedWithRemap':
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals, {{remapped}} remapped). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.removeTitle': 'Remove CAN channel: {{channel}}',
-    'workflow.dbc.removeScanning':
-      'Scanning channel ownership, external references, and ARXML diff…',
+    'workflow.dbc.removeScanning': 'Checking channel references and file changes…',
     'workflow.dbc.removeFailedEmpty':
       'Could not build a removal preview. Inspect the error above and close to retry.',
     'workflow.dbc.removeChannelNotFound':
@@ -795,7 +774,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.removeBlockingBannerBoth':
       'Blocked by {{refs}} external reference(s) and {{errors}} validation issue(s); confirm removal is disabled.',
     'workflow.dbc.removeZeroChannelHint':
-      'After removal, the project will enter a valid 0-channel state while other modules remain intact. You can re-import a DBC channel at any time or press Ctrl+Z to undo in one step.',
+      'Leaves 0 CAN channels — other configuration is preserved, undo with Ctrl+Z.',
     'workflow.dbc.removeRefImpactsHeading': 'External reference impacts ({{count}})',
     'workflow.dbc.removeRefColStatus': 'Category & status',
     'workflow.dbc.removeRefColTarget': 'Removed target',
@@ -813,10 +792,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.removeNoDiffPreview':
       'No applicable ARXML patch diff is available while blocking issues remain.',
     'workflow.dbc.removeFooterBlocked': 'Blocked by {{count}} issue(s)',
-    'workflow.dbc.removeFooterReady':
-      'Removes channel {{channel}} across {{files}} ARXML file(s) (1-step Ctrl+Z undo)',
+    'workflow.dbc.removeFooterReady': 'Remove {{channel}} · Update {{files}} file(s) · Undoable',
     'workflow.dbc.removeFooterReadyZero':
-      'Removes the last channel {{channel}} across {{files}} ARXML file(s) (enters 0-channel state; 1-step Ctrl+Z undo)',
+      'Remove last channel {{channel}} · {{files}} file(s) · Undoable',
     'workflow.dbc.channelRemoved':
       'Removed CAN channel {{channel}} ({{frames}} frames / {{signals}} signals removed, {{remaining}} remaining). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.channelRemovedZero':
@@ -827,14 +805,12 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaFilePlaceholder': 'Choose or enter path to the updated .dbc file',
     'workflow.dbc.deltaEcuNode': 'Local ECU node',
     'workflow.dbc.deltaSelectEcuNode': 'Auto-match workspace ECU',
-    'workflow.dbc.deltaEmptyPrompt':
-      'Select a target CAN channel and an updated .dbc file to inspect structured changes and ARXML diff preview.',
+    'workflow.dbc.deltaEmptyPrompt': 'Select a channel and updated DBC to preview.',
     'workflow.dbc.deltaRequireInputs':
       'Select a target CAN channel and specify an updated .dbc file first.',
     'workflow.dbc.deltaTabSummary': 'Change summary',
     'workflow.dbc.deltaTabDiff': 'ARXML diff',
-    'workflow.dbc.deltaNoSemanticChanges':
-      'The updated DBC is semantically equivalent to the target channel (order and numeric noise filtered).',
+    'workflow.dbc.deltaNoSemanticChanges': 'No functional changes to this channel.',
     'workflow.dbc.deltaBlockingBanner':
       'Blocked by {{count}} issue(s) (external reference impacts or DBC conflicts); confirm merge is disabled to prevent dangling references.',
     'workflow.dbc.deltaRefImpactsHeading': 'Blocking reference impacts ({{count}})',
@@ -889,16 +865,16 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.encodingAuto': 'Auto-detect',
     'workflow.dbc.deltaFooterBlocked': 'Blocked by {{count}} issue(s)',
     'workflow.dbc.deltaFooterNoChanges': 'No semantic changes',
-    'workflow.dbc.deltaFooterReady': 'Updates {{files}} ARXML file(s) (1-step Ctrl+Z undo)',
+    'workflow.dbc.deltaFooterReady': 'Update {{files}} file(s) · Undoable',
     'workflow.dbc.deltaApplied':
       'Merged DBC delta for {{channel}} (+{{added}} / ~{{modified}} / −{{removed}} frames across {{files}} ARXML files).',
     'workflow.project.previewExplanation':
-      'The preview has not been written; original inputs are not overwritten.',
+      'Preview has not been written, original inputs are not overwritten.',
     'workflow.project.files': 'Project creation files',
     'workflow.project.snapshot': 'Complete project file',
     'workflow.save.title': 'Save configuration',
     'workflow.save.explanation':
-      'The preview writes nothing; saving checks again whether files changed outside the workbench.',
+      'Preview writes nothing, external edits are checked again on save.',
     'workflow.save.files': 'Save files',
     'workflow.save.changed': 'Will change',
     'workflow.save.unchanged': 'Unchanged',
@@ -927,7 +903,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.generation.title': 'Generate source',
     'workflow.generation.configOnlyTitle': 'Generate Config-Only (GenData)',
     'workflow.generation.explanation':
-      'Confirming writes the previewed files; build and host verification run separately.',
+      'Writes previewed files, build and host verification run separately.',
     'workflow.generation.configOnlyExplanation': 'Writes GenData only, without the host runtime.',
     'workflow.generation.files': 'Generated files',
     'workflow.generation.fileOrigin': 'Origin',
@@ -1005,17 +981,16 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.project.extensionRelease': 'Version {{version}} · {{release}}',
     'workflow.save.changedCount': '{{count}} files will change · other original bytes preserved',
     'workflow.application.explanation':
-      'Only missing source files are created; existing files are never overwritten.',
+      'Only missing source files are created, existing files are never overwritten.',
     'workflow.handoff.explanation':
       'The current project is replaced only after the package passes every check; on failure it stays unchanged.',
     'workflow.handoff.sourceHelp':
-      'Choose a new empty directory for the project; the package itself is not modified. Only v2 handoff packages are supported.',
+      'Choose a new empty folder, the v2 handoff package is not modified.',
     'workflow.preflight.notRun': 'Not run',
     'workflow.preflight.passed': 'Passed',
     'workflow.preflight.failed': 'Failed',
     'workflow.ldf.title': 'Import LDF into project',
-    'workflow.ldf.subtitle':
-      'Supports LIN 2.1 / 2.2 description files; previewed changes commit atomically and undo in one step.',
+    'workflow.ldf.subtitle': 'LIN 2.1 / 2.2 · Undo the import in one step',
     'workflow.ldf.dialogChooseTitle': 'Choose LIN description file (.ldf)',
     'workflow.ldf.sourceSection': 'LDF source file',
     'workflow.ldf.sourceEmpty': 'No LDF file selected yet.',
@@ -1056,9 +1031,9 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.ldf.quantizationHeading': 'Main-period quantization notes ({{count}})',
     'workflow.ldf.quantizationItem':
       '{{table}} slot #{{slot}} ({{frame}}): configured {{configured}} ms → scheduled {{effective}} ms at {{period}} ms period',
-    'workflow.ldf.unconsumedHeading': 'Unconsumed LDF sections',
+    'workflow.ldf.unconsumedHeading': 'Skipped LDF sections',
     'workflow.ldf.partialImportCheckbox':
-      'Import supported parts only and skip unconsumed sections above',
+      'Import supported sections only and skip those listed above',
     'workflow.ldf.diagErrors': '{{count}} blocking errors',
     'workflow.ldf.diagWarnings': '{{count}} warnings',
     'workflow.ldf.diagInfo': '{{count}} notes',
@@ -1068,8 +1043,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.ldf.noDiagnostics': 'No parsing or mapping diagnostics.',
     'workflow.ldf.diffFilesLabel': 'Changed files',
     'workflow.ldf.diffNewTag': 'New',
-    'workflow.ldf.sourceEmptyHint':
-      'Choose an LDF file and preview to inspect the read-only source with line highlighting.',
+    'workflow.ldf.sourceEmptyHint': 'Select and preview an LDF to view its source.',
     'workflow.ldf.footerBlocked': '{{count}} blocking issue(s) must be resolved before importing',
     'workflow.ldf.footerPartialConfirm': 'Check the partial-import confirmation box to proceed',
     'workflow.ldf.footerNoChanges': 'Preview produced no file changes',
@@ -1082,7 +1056,6 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
       'LDF was written to the project, but view refresh failed: {{error, bare}}. Reload the view.',
     'workflow.ldf.reloadView': 'Reload view',
     'workflow.ldf.errorChooseFile': 'Failed to choose LDF file: {{error, bare}}',
-    'workflow.project.demoOpened':
-      'Demo ECU project {{name}} is ready with pre-initialized application scaffold; build and start the virtual ECU testbench.',
+    'workflow.project.demoOpened': 'Demo {{name}} is ready to build and run.',
   },
 };

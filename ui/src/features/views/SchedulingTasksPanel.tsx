@@ -759,7 +759,11 @@ export function SchedulingTasksPanel({
         <div className="sched-detail-bar">
           <div className="sched-detail-bar-copy">
             <h2 className="sched-detail-title">{t('editor.sched.timeline.title')}</h2>
-            <p className="sched-detail-subtitle">
+            <p
+              className="sched-detail-subtitle"
+              data-copy-role="standing"
+              data-copy-key="editor.sched.timeline.subtitle"
+            >
               {t('editor.sched.timeline.subtitle', { windowMs: timelineWindowMs })}
             </p>
           </div>
@@ -907,7 +911,6 @@ export function SchedulingTasksPanel({
                 <div className="sched-detail-bar">
                   <div className="sched-detail-bar-copy">
                     <h2 className="sched-detail-title">{t('editor.sched.tasksHeading')}</h2>
-                    <p className="sched-detail-subtitle">{t('editor.sched.subtitle')}</p>
                   </div>
                 </div>
                 <div className="eng-table-wrap sched-table-gap">
@@ -1033,7 +1036,9 @@ export function SchedulingTasksPanel({
             )}
             <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
               <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
-              <span>{t('editor.sched.boundaryText')}</span>
+              <span data-copy-role="standing" data-copy-key="editor.sched.boundaryText">
+                {t('editor.sched.boundaryText')}
+              </span>
             </div>
           </div>
         </div>
@@ -1335,7 +1340,9 @@ export function SchedulingTasksPanel({
                       target: shortPathName(instanceFilter),
                     })}
                   </span>
-                  <span className="gw-notice-desc mono">{instanceFilter}</span>
+                  <span className="gw-notice-desc mono" data-copy-role="data">
+                    {instanceFilter}
+                  </span>
                 </div>
               </div>
               <div className="gw-notice-actions">
@@ -1388,7 +1395,21 @@ export function SchedulingTasksPanel({
                       </span>
                     ) : null}
                   </div>
-                  <p className="sched-detail-subtitle">{detailSubtitle}</p>
+                  <p
+                    className="sched-detail-subtitle"
+                    data-copy-role={activeTaskGroup ? 'data' : 'standing'}
+                    data-copy-key={
+                      activeTaskGroup
+                        ? undefined
+                        : isUnboundView
+                          ? 'editor.sched.master.unboundDesc'
+                          : isDirectlyInvokedView
+                            ? 'editor.sched.master.directlyInvokedDesc'
+                            : 'editor.sched.master.unknownDesc'
+                    }
+                  >
+                    {detailSubtitle}
+                  </p>
                 </div>
 
                 <div className="sched-detail-bar-actions">
@@ -1692,7 +1713,14 @@ export function SchedulingTasksPanel({
                         className="sched-event-detail-sub"
                         data-testid="sched-directly-invoked-note"
                       >
-                        <span>
+                        <span
+                          data-copy-role="standing"
+                          data-copy-key={
+                            selectedEventCanOpenBindDialog
+                              ? 'editor.sched.events.directlyInvokedOptionalServerNote'
+                              : 'editor.sched.events.directlyInvokedDetailNote'
+                          }
+                        >
                           {selectedEventCanOpenBindDialog
                             ? t('editor.sched.events.directlyInvokedOptionalServerNote')
                             : t('editor.sched.events.directlyInvokedDetailNote')}
@@ -1805,10 +1833,12 @@ export function SchedulingTasksPanel({
             </div>
           )}
 
-          {/* Compact SC1 Capability Boundary Notice */}
+          {/* Compact Os Task Settings Notice */}
           <div className="scope-notice sched-boundary-footer" data-testid="sched-boundary-notice">
             <span className="role-tag role-teal">{t('editor.sched.boundaryTag')}</span>
-            <span>{t('editor.sched.boundaryText')}</span>
+            <span data-copy-role="standing" data-copy-key="editor.sched.boundaryText">
+              {t('editor.sched.boundaryText')}
+            </span>
           </div>
         </div>
       </div>

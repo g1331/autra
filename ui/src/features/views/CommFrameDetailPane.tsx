@@ -425,14 +425,18 @@ export function CommFrameDetailPane({
       {hasScalingMeta ? (
         <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
           <Info size={iconSize.inline - 1} aria-hidden="true" />
-          <span>{t('editor.comm.scaleReadonlyHint')}</span>
+          <span data-copy-role="standing" data-copy-key="editor.comm.scaleReadonlyHint">
+            {t('editor.comm.scaleReadonlyHint')}
+          </span>
         </div>
       ) : null}
 
       {showFirstTimeoutColumn ? (
         <div className="comm-scale-note" data-testid="comm-first-timeout-guidance">
           <Info size={iconSize.inline - 1} aria-hidden="true" />
-          <span>{t('editor.comm.firstTimeoutGuidance')}</span>
+          <span data-copy-role="standing" data-copy-key="editor.comm.firstTimeoutGuidance">
+            {t('editor.comm.firstTimeoutGuidance')}
+          </span>
         </div>
       ) : null}
 
@@ -453,9 +457,21 @@ export function CommFrameDetailPane({
           data-testid="comm-signals-pane"
         >
           <div className="comm-subhead">
-            <span className="secondary">{t('editor.comm.signalsSubtitle')}</span>
+            <span
+              className="secondary"
+              data-copy-role="standing"
+              data-copy-key="editor.comm.signalsSubtitle"
+            >
+              {t('editor.comm.signalsSubtitle')}
+            </span>
             {canMoveSelected ? (
-              <span className="comm-subhead-hint">{t('editor.comm.placeBitHint')}</span>
+              <span
+                className="comm-subhead-hint"
+                data-copy-role="standing"
+                data-copy-key="editor.comm.placeBitHint"
+              >
+                {t('editor.comm.placeBitHint')}
+              </span>
             ) : null}
           </div>
           <div

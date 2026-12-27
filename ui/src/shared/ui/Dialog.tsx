@@ -336,7 +336,11 @@ export function OwnedLog({ text, label }: { text: Text; label: Text }) {
         <strong>{renderText(label)}</strong>
         <CopyText text={content} label={t('action.copyLog')} />
       </div>
-      {content.length > 12000 ? <p className="field-help">{t('editor.dialog.logTail')}</p> : null}
+      {content.length > 12000 ? (
+        <p className="field-help" data-copy-role="detail">
+          {t('editor.dialog.logTail')}
+        </p>
+      ) : null}
       <pre aria-label={renderText(label)}>{content.slice(-12000)}</pre>
     </section>
   );

@@ -360,17 +360,23 @@
   min-width: 72px;
 }
 .col-did-sessions {
-  min-width: 148px;
+  min-width: 118px;
+}
+.diag-th-with-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 .col-did-signals {
-  min-width: 152px;
+  min-width: 132px;
 }
 .col-did-len {
-  min-width: 60px;
+  min-width: 52px;
 }
 .col-did-action {
-  min-width: 96px;
-  width: 108px;
+  min-width: 78px;
+  width: auto;
 }
 .col-sec-level {
   min-width: 112px;
@@ -535,15 +541,53 @@
   vertical-align: middle;
 }
 @media (max-width: 1360px) {
+  .eng-table.diag-did-table {
+    min-width: 0;
+  }
   .diag-did-table th,
   .diag-did-table td {
-    padding: 6px 8px;
+    padding: 5px 6px;
+    font-size: 11.5px;
+  }
+  .diag-did-table th {
+    font-size: 11px;
+  }
+  .diag-did-table .col-did-hex {
+    min-width: 56px;
+  }
+  .diag-did-table .col-did-name {
+    min-width: 86px;
   }
   .diag-did-table .col-did-name .cell-ellipsis {
-    max-width: clamp(128px, 12.5vw, 172px);
+    max-width: clamp(84px, 8.6vw, 128px);
+  }
+  .diag-did-table .col-did-access {
+    min-width: 58px;
+  }
+  .diag-did-table .col-did-sessions {
+    min-width: 92px;
+  }
+  .diag-did-table .col-did-signals,
+  .diag-did-table td:nth-child(5) {
+    min-width: 88px;
+    max-width: 108px;
+    white-space: normal;
+  }
+  .diag-did-table .col-did-len {
+    min-width: 40px;
+  }
+  .diag-did-table .col-did-action {
+    min-width: 60px;
+  }
+  .diag-did-table .diag-row-actions {
+    gap: 2px;
+  }
+  .diag-did-table .diag-row-actions > button {
+    padding: 2px 4px;
+    font-size: 11.5px;
   }
   .diag-did-table .did-binding-chip {
-    max-width: clamp(124px, 12.5vw, 176px);
+    max-width: clamp(84px, 8.6vw, 132px);
   }
 }
 

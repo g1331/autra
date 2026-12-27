@@ -330,9 +330,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
             <Menu size={15} aria-hidden="true" />
           </button>
           <div className="sched-title-inline">
-            <h1 className="sched-heading-title" title={t('editor.sched.subtitle')}>
-              {t('editor.sched.title')}
-            </h1>
+            <h1 className="sched-heading-title">{t('editor.sched.title')}</h1>
             <span className="role-tag role-purple sched-sc1-pill">SWC · RTE · Os (SC1)</span>
           </div>
           <div

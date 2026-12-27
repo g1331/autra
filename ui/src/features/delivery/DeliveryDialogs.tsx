@@ -75,7 +75,13 @@ export function renderApplicationPreview(
       >
         <div className="preview-slots-panel">
           <div className="preview-slots-head">
-            <p className="preview-banner-note">{t('workflow.application.explanation')}</p>
+            <p
+              className="preview-banner-note"
+              data-copy-role="standing"
+              data-copy-key="workflow.application.explanation"
+            >
+              {t('workflow.application.explanation')}
+            </p>
             <div className="preview-banner-actions">
               <CopyText text={JSON.stringify(preview.slots, null, 2)} label={t('action.copy')} />
             </div>
@@ -231,7 +237,13 @@ export function renderSavePreview(
         }
       >
         <div className="preview-banner">
-          <p className="preview-banner-note">{t('workflow.save.explanation')}</p>
+          <p
+            className="preview-banner-note"
+            data-copy-role="standing"
+            data-copy-key="workflow.save.explanation"
+          >
+            {t('workflow.save.explanation')}
+          </p>
         </div>
         <GitDiffViewer
           files={save.files}
@@ -375,7 +387,15 @@ function GenerationPreviewDialog({
         <span className="preview-banner-main mono" title={outputDir}>
           {outputDir}
         </span>
-        <p className="preview-banner-note">
+        <p
+          className="preview-banner-note"
+          data-copy-role="standing"
+          data-copy-key={
+            configOnly
+              ? 'workflow.generation.configOnlyExplanation'
+              : 'workflow.generation.explanation'
+          }
+        >
           {configOnly
             ? t('workflow.generation.configOnlyExplanation')
             : t('workflow.generation.explanation')}
@@ -490,7 +510,13 @@ export function renderHandoffImport(
             </div>
           </label>
         </div>
-        <p className="field-help">{t('workflow.handoff.sourceHelp')}</p>
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="workflow.handoff.sourceHelp"
+        >
+          {t('workflow.handoff.sourceHelp')}
+        </p>
       </Dialog>
     );
   }

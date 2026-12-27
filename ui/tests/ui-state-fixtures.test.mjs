@@ -265,6 +265,325 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       'button[data-testid="empty-desc-btn"]',
     ]);
   });
+
+  test('rejects multi-line, ellipsized, clipped, micro-font, parent-clipped, missing/unknown-key standing copy, unclassified slots, and clipped DID locate buttons (#1171)', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <main>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="good-standing" style="font-size: 12px;">Single crisp line</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-multiline" style="font-size: 12px;">Wrapped onto two visual lines</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-ellipsis" style="font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">Cheating with ellipsis</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-clipped" style="font-size: 12px;">Clipped horizontally</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-micro" style="font-size: 9px;">Too tiny font cheat</p>
+          <div data-testid="clip-parent" style="overflow: hidden;">
+            <span data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-parent-clipped" style="font-size: 12px;">Clipped by parent overflow hidden</span>
+          </div>
+          <p data-copy-role="standing" data-testid="bad-missing-key" style="font-size: 12px;">Missing standing key</p>
+          <p data-copy-role="standing" data-copy-key="editor.unknown.unregisteredKey" data-testid="bad-unknown-key" style="font-size: 12px;">Unknown standing key</p>
+          <p class="stage-subtitle" data-testid="unclassified-subtitle">Forgotten standing subtitle</p>
+          <p class="field-help" data-testid="unclassified-field-help">Forgotten field help</p>
+          <p class="dbc-mode-hint" data-testid="unclassified-dbc-hint">Forgotten dbc hint</p>
+          <div class="eng-table-wrap" data-allow-hscroll="true" data-testid="did-table-wrap">
+            <table class="eng-table diag-did-table">
+              <tbody>
+                <tr>
+                  <td>0xF190</td>
+                  <td><button type="button" data-testid="did-locate-clipped">定位</button></td>
+                </tr>
+                <tr>
+                  <td>0x2201</td>
+                  <td><button type="button" data-testid="did-locate-ok">定位</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </main>
+      `,
+    });
+
+    const goodEl = document.querySelector('[data-testid="good-standing"]');
+    const multiEl = document.querySelector('[data-testid="bad-multiline"]');
+    const ellipsisEl = document.querySelector('[data-testid="bad-ellipsis"]');
+    const clippedEl = document.querySelector('[data-testid="bad-clipped"]');
+    const microEl = document.querySelector('[data-testid="bad-micro"]');
+    const clipParent = document.querySelector('[data-testid="clip-parent"]');
+    const parentClippedEl = document.querySelector('[data-testid="bad-parent-clipped"]');
+    const missingKeyEl = document.querySelector('[data-testid="bad-missing-key"]');
+    const unknownKeyEl = document.querySelector('[data-testid="bad-unknown-key"]');
+    const unclassifiedEl = document.querySelector('[data-testid="unclassified-subtitle"]');
+    const unclassifiedFieldHelp = document.querySelector('[data-testid="unclassified-field-help"]');
+    const unclassifiedDbcHint = document.querySelector('[data-testid="unclassified-dbc-hint"]');
+    const didWrap = document.querySelector('[data-testid="did-table-wrap"]');
+    const didTable = document.querySelector('.diag-did-table');
+    const didClippedBtn = document.querySelector('[data-testid="did-locate-clipped"]');
+    const didOkBtn = document.querySelector('[data-testid="did-locate-ok"]');
+
+    let y = 20;
+    for (const el of [
+      goodEl,
+      multiEl,
+      ellipsisEl,
+      clippedEl,
+      microEl,
+      missingKeyEl,
+      unknownKeyEl,
+      unclassifiedEl,
+      unclassifiedFieldHelp,
+      unclassifiedDbcHint,
+    ]) {
+      mockRect(el, { left: 20, top: y, right: 300, bottom: y + 18 });
+      y += 24;
+    }
+    mockRect(clipParent, { left: 20, top: 300, right: 160, bottom: 324 });
+    mockRect(parentClippedEl, { left: 20, top: 302, right: 240, bottom: 320 });
+    mockRect(didWrap, { left: 20, top: 360, right: 760, bottom: 480 });
+    mockRect(didTable, { left: 20, top: 360, right: 800, bottom: 480 });
+    mockRect(didClippedBtn, { left: 730, top: 380, right: 790, bottom: 404 });
+    mockRect(didOkBtn, { left: 680, top: 410, right: 750, bottom: 434 });
+
+    Object.defineProperty(clippedEl, 'clientWidth', { configurable: true, value: 180 });
+    Object.defineProperty(clippedEl, 'scrollWidth', { configurable: true, value: 260 });
+
+    const origCreateRange = document.createRange.bind(document);
+    const createRangeSpy = () => {
+      const range = origCreateRange();
+      let selectedEl = null;
+      const origSelect = range.selectNodeContents.bind(range);
+      range.selectNodeContents = (node) => {
+        selectedEl = node;
+        return origSelect(node);
+      };
+      range.getClientRects = () => {
+        if (selectedEl === multiEl) {
+          return [
+            { left: 20, top: 46, right: 260, bottom: 64, width: 240, height: 18 },
+            { left: 20, top: 66, right: 180, bottom: 84, width: 160, height: 18 },
+          ];
+        }
+        return [{ left: 20, top: 20, right: 200, bottom: 38, width: 180, height: 18 }];
+      };
+      return range;
+    };
+    const prevCreateRange = document.createRange;
+    document.createRange = createRangeSpy;
+    try {
+      const audit = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        standingKeys: ['editor.source.subtitle'],
+      });
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-multiline')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="bad-multiline"]']);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-clipped')
+          .map((v) => v.selector),
+      ).toEqual([
+        'p[data-testid="bad-ellipsis"]',
+        'p[data-testid="bad-clipped"]',
+        'p[data-testid="bad-micro"]',
+        'span[data-testid="bad-parent-clipped"]',
+      ]);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-unregistered-key')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="bad-missing-key"]', 'p[data-testid="bad-unknown-key"]']);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'unclassified-copy-slot')
+          .map((v) => v.selector),
+      ).toEqual([
+        'p[data-testid="unclassified-subtitle"]',
+        'p[data-testid="unclassified-field-help"]',
+        'p[data-testid="unclassified-dbc-hint"]',
+      ]);
+
+      expect(
+        audit.violations.filter((v) => v.category === 'did-action-clipped').map((v) => v.selector),
+      ).toEqual(['button[data-testid="did-locate-clipped"]']);
+    } finally {
+      document.createRange = prevCreateRange;
+    }
+  });
+
+  test('catches outer overflow:hidden clipping through inner overflow:auto, enforces 1px line-top & 0px self-overflow tolerances, and rejects invalid/mismatched data-copy-role (#1171 P2-2/P2-3)', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <main>
+          <!-- Counterexample: 80px outer overflow:hidden wrapping 200px inner overflow:auto wrapping 150px single-line text -->
+          <div data-testid="outer-hidden-80" style="overflow: hidden;">
+            <div data-testid="inner-auto-200" style="overflow: auto;">
+              <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="masked-outer-clip" style="font-size: 12px;">150px text clipped by 80px outer</p>
+            </div>
+          </div>
+
+          <!-- Positive example: 400px outer overflow:hidden wrapping 400px inner overflow:auto with visible + scrolled-below text -->
+          <div data-testid="outer-hidden-400" style="overflow: hidden;">
+            <div data-testid="inner-auto-400" style="overflow: auto;">
+              <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="scrollable-visible-ok" style="font-size: 12px;">Visible inside normal scroll box</p>
+              <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="scrollable-below-fold-ok" style="font-size: 12px;">Scrolled below fold inside scroll box</p>
+            </div>
+          </div>
+
+          <!-- Line-top tolerance boundaries: 1.0px merges (pass), 1.5px splits (fail) -->
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="line-top-1px-ok" style="font-size: 12px;">Inline badge 1px offset</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="line-top-1.5px-fail" style="font-size: 12px;">Split line 1.5px offset</p>
+
+          <!-- Self-overflow 0px tolerance boundary: scrollWidth = clientWidth + 1 must fail -->
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="self-overflow-1px-fail" style="font-size: 12px;">One pixel self overflow</p>
+
+          <!-- Role hygiene: typo role, whitespace-padded role bypass, standing key downgraded to diagnostic, non-standing key promoted to standing -->
+          <p data-copy-role="standng" data-copy-key="editor.source.subtitle" data-testid="typo-role-fail" style="font-size: 12px;">Typo role</p>
+          <p data-copy-role="standing " data-copy-key="editor.source.subtitle" data-testid="trailing-ws-role-fail" style="font-size: 12px;">Trailing space bypass attempt</p>
+          <p data-copy-role=" standing" data-copy-key="editor.source.subtitle" data-testid="leading-ws-role-fail" style="font-size: 12px;">Leading space bypass attempt</p>
+          <p data-copy-role="diagnostic" data-copy-key="editor.source.subtitle" data-testid="downgraded-standing-key-fail" style="font-size: 12px;">Standing key marked diagnostic</p>
+          <p data-copy-role="standing" data-copy-key="editor.diag.subtitle" data-testid="promoted-nonstanding-key-fail" style="font-size: 12px;">Data key marked standing</p>
+          <p data-copy-role="detail" data-copy-key="editor.arch.unconfiguredBannerLinError" data-testid="wrong-nonstanding-role-fail" style="font-size: 12px;">Diagnostic key marked detail</p>
+          <p data-copy-role="diagnostic" data-copy-key="editor.source.subtitle " data-testid="diag-trailing-ws-key-fail" style="font-size: 12px;">Diagnostic with trailing-space standing key</p>
+          <p data-copy-role="diagnostic" data-copy-key=" editor.source.subtitle" data-testid="diag-leading-ws-key-fail" style="font-size: 12px;">Diagnostic with leading-space standing key</p>
+          <p data-copy-role="diagnostic" data-copy-key="editor.arch.unconfiguredBannerLinError" data-testid="valid-diagnostic-key-ok" style="font-size: 12px;">Diagnostic key marked diagnostic</p>
+          <p data-copy-role="diagnostic" data-testid="valid-keyless-diagnostic-ok" style="font-size: 12px;">Valid keyless diagnostic message</p>
+        </main>
+      `,
+    });
+
+    const outer80 = document.querySelector('[data-testid="outer-hidden-80"]');
+    const inner200 = document.querySelector('[data-testid="inner-auto-200"]');
+    const maskedClip = document.querySelector('[data-testid="masked-outer-clip"]');
+    const outer400 = document.querySelector('[data-testid="outer-hidden-400"]');
+    const inner400 = document.querySelector('[data-testid="inner-auto-400"]');
+    const scrollVisOk = document.querySelector('[data-testid="scrollable-visible-ok"]');
+    const scrollBelowOk = document.querySelector('[data-testid="scrollable-below-fold-ok"]');
+    const line1Ok = document.querySelector('[data-testid="line-top-1px-ok"]');
+    const line15Fail = document.querySelector('[data-testid="line-top-1.5px-fail"]');
+    const self1pxFail = document.querySelector('[data-testid="self-overflow-1px-fail"]');
+    const typoFail = document.querySelector('[data-testid="typo-role-fail"]');
+    const trailingWsRoleFail = document.querySelector('[data-testid="trailing-ws-role-fail"]');
+    const leadingWsRoleFail = document.querySelector('[data-testid="leading-ws-role-fail"]');
+    const downgradedFail = document.querySelector('[data-testid="downgraded-standing-key-fail"]');
+    const promotedFail = document.querySelector('[data-testid="promoted-nonstanding-key-fail"]');
+    const wrongNonStandingFail = document.querySelector(
+      '[data-testid="wrong-nonstanding-role-fail"]',
+    );
+    const diagTrailingWsKeyFail = document.querySelector(
+      '[data-testid="diag-trailing-ws-key-fail"]',
+    );
+    const diagLeadingWsKeyFail = document.querySelector('[data-testid="diag-leading-ws-key-fail"]');
+    const validDiagOk = document.querySelector('[data-testid="valid-diagnostic-key-ok"]');
+    const validKeylessDiagOk = document.querySelector(
+      '[data-testid="valid-keyless-diagnostic-ok"]',
+    );
+
+    mockRect(outer80, { left: 20, top: 20, right: 100, bottom: 60 }); // 80px wide
+    mockRect(inner200, { left: 20, top: 20, right: 220, bottom: 60 }); // 200px wide (oversized inside outer)
+    mockRect(maskedClip, { left: 20, top: 24, right: 170, bottom: 42 }); // 150px wide (no scroll needed on inner, clipped by outer!)
+
+    mockRect(outer400, { left: 20, top: 80, right: 420, bottom: 280 }); // 400x200
+    mockRect(inner400, { left: 20, top: 80, right: 420, bottom: 280 }); // 400x200
+    mockRect(scrollVisOk, { left: 28, top: 90, right: 178, bottom: 108 }); // visible 150px
+    mockRect(scrollBelowOk, { left: 28, top: 340, right: 178, bottom: 358 }); // scrolled below inner 280px
+
+    let y = 300;
+    for (const el of [
+      line1Ok,
+      line15Fail,
+      self1pxFail,
+      typoFail,
+      trailingWsRoleFail,
+      leadingWsRoleFail,
+      downgradedFail,
+      promotedFail,
+      wrongNonStandingFail,
+      diagTrailingWsKeyFail,
+      diagLeadingWsKeyFail,
+      validDiagOk,
+      validKeylessDiagOk,
+    ]) {
+      mockRect(el, { left: 20, top: y, right: 320, bottom: y + 18 });
+      y += 24;
+    }
+
+    Object.defineProperty(self1pxFail, 'clientWidth', { configurable: true, value: 200 });
+    Object.defineProperty(self1pxFail, 'scrollWidth', { configurable: true, value: 201 });
+
+    const origCreateRange = document.createRange.bind(document);
+    const prevCreateRange = document.createRange;
+    document.createRange = () => {
+      const range = origCreateRange();
+      let selectedEl = null;
+      const origSelect = range.selectNodeContents.bind(range);
+      range.selectNodeContents = (node) => {
+        selectedEl = node;
+        return origSelect(node);
+      };
+      range.getClientRects = () => {
+        if (selectedEl === line1Ok) {
+          return [
+            { left: 20, top: 300, right: 120, bottom: 318, width: 100, height: 18 },
+            { left: 124, top: 301, right: 200, bottom: 319, width: 76, height: 18 },
+          ];
+        }
+        if (selectedEl === line15Fail) {
+          return [
+            { left: 20, top: 324, right: 120, bottom: 342, width: 100, height: 18 },
+            { left: 124, top: 325.5, right: 200, bottom: 343.5, width: 76, height: 18 },
+          ];
+        }
+        return [{ left: 20, top: 20, right: 170, bottom: 38, width: 150, height: 18 }];
+      };
+      return range;
+    };
+
+    try {
+      const audit = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        standingKeys: ['editor.source.subtitle'],
+        nonStandingRoles: {
+          'editor.diag.subtitle': 'data',
+          'editor.arch.unconfiguredBannerLinError': 'diagnostic',
+        },
+      });
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-clipped')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="masked-outer-clip"]', 'p[data-testid="self-overflow-1px-fail"]']);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-multiline')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="line-top-1.5px-fail"]']);
+
+      expect(
+        audit.violations.filter((v) => v.category === 'invalid-copy-role').map((v) => v.selector),
+      ).toEqual([
+        'p[data-testid="typo-role-fail"]',
+        'p[data-testid="trailing-ws-role-fail"]',
+        'p[data-testid="leading-ws-role-fail"]',
+        'p[data-testid="downgraded-standing-key-fail"]',
+        'p[data-testid="promoted-nonstanding-key-fail"]',
+        'p[data-testid="wrong-nonstanding-role-fail"]',
+        'p[data-testid="diag-trailing-ws-key-fail"]',
+        'p[data-testid="diag-leading-ws-key-fail"]',
+      ]);
+    } finally {
+      document.createRange = prevCreateRange;
+    }
+  });
 });
 
 describe('Review runner directory safety validation (#1128)', () => {

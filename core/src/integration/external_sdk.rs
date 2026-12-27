@@ -1211,48 +1211,48 @@ pub fn verify_external_sdk_config_only_build_with_options(
     owner: &ProcessOwner,
     options: ExternalSdkSeamOptions,
 ) -> Result<ExternalSdkBuildReport, LocalizedText> {
-    let started = Instant::now();
-    let probe = probe_external_sdk_with_options(plan, sdk_dir, Some(settings), options)?;
-    if !probe.missing_required_headers.is_empty() {
-        let missing = probe.missing_required_headers.join(", ");
-        return Ok(ExternalSdkBuildReport {
-            passed: false,
-            sdk_root: probe.sdk_root,
-            stage: ExternalSdkVerifyStage::Probe,
-            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            compiled_units: 0,
-            missing_required_headers: probe.missing_required_headers,
-            summary: format!("Missing required external SDK header(s): {missing}"),
-            log: format!(
-                "External SDK probe blocked Config-Only build verification.\nMissing required header(s): {missing}"
-            ),
-            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
-        });
-    }
-    if options.external_mcal_ar_minor.is_none()
-        && let Some(release_diag) = &probe.autosar_release_diagnostic
-    {
-        return Ok(ExternalSdkBuildReport {
-            passed: false,
-            sdk_root: probe.sdk_root,
-            stage: ExternalSdkVerifyStage::Probe,
-            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
-            compiled_units: 0,
-            missing_required_headers: Vec::new(),
-            summary: release_diag.clone(),
-            log: format!(
-                "External SDK probe blocked Config-Only build verification.\n{release_diag}"
-            ),
-            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
-        });
-    }
+    let temp_root = std::env::temp_dir();
+    verify_external_sdk_config_only_build_internal(
+        &ExternalSdkVerifyContext {
+            workspace,
+            plan,
+            target,
+            settings,
+            owner,
+        },
+        sdk_dir,
+        ExternalSdkVerifyRunOptions {
+            seam: options,
+            temp_root: &temp_root,
+            cmake: handoff::CmakeRunOptions::default(),
+        },
+    )
+}
 
-    let isolation = isolation_config_for_probe(&probe, options);
+struct ExternalSdkVerifyContext<'a> {
+    workspace: &'a Workspace,
+    plan: &'a ValidatedIntegrationPlan,
+    target: BuildTarget,
+    settings: &'a ExecutionSettings,
+    owner: &'a ProcessOwner,
+}
 
+struct ExternalSdkVerifyRunOptions<'a> {
+    seam: ExternalSdkSeamOptions,
+    temp_root: &'a Path,
+    cmake: handoff::CmakeRunOptions,
+}
+
+fn stage_external_sdk_verify_workspace(
+    ctx: &ExternalSdkVerifyContext<'_>,
+    probe: &ExternalSdkProbeReport,
+    isolation: &SeamIsolationConfig,
+    temp_root: &Path,
+) -> Result<(TempDirCleanup, PathBuf, PathBuf, PathBuf, PathBuf, u32), LocalizedText> {
     let prepared = prepare_ecu_project_for_workspace_with_options(
-        workspace,
-        plan,
-        target,
+        ctx.workspace,
+        ctx.plan,
+        ctx.target,
         DeliveryOptions {
             delivery_mode: DeliveryMode::ConfigOnly,
             handoff: false,
@@ -1270,12 +1270,9 @@ pub fn verify_external_sdk_config_only_build_with_options(
         ))
     })?;
 
-    let stage_root = output::reserve_directory(
-        &std::env::temp_dir(),
-        "autra-sdk-verify",
-        OsStr::new("private"),
-    )?;
-    let _cleanup = TempDirCleanup(stage_root.clone());
+    let stage_root =
+        output::reserve_directory(temp_root, "autra-sdk-verify", OsStr::new("private"))?;
+    let cleanup = TempDirCleanup(stage_root.clone());
 
     let wrapper_dir = stage_root.join("verify");
     let gendata_dir = wrapper_dir.join("gendata");
@@ -1304,11 +1301,11 @@ pub fn verify_external_sdk_config_only_build_with_options(
     }
 
     let fallback_options = FallbackHeaderOptions {
-        sdk_provides_std_types_h: probe_found_header(&probe, "Std_Types.h"),
-        sdk_provides_comstack_types_h: probe_found_header(&probe, "ComStack_Types.h"),
-        sdk_provides_os_h: probe_found_header(&probe, "Os.h"),
-        sdk_provides_can_general_types_h: probe_found_header(&probe, "Can_GeneralTypes.h"),
-        sdk_provides_lin_general_types_h: probe_found_header(&probe, "Lin_GeneralTypes.h"),
+        sdk_provides_std_types_h: probe_found_header(probe, "Std_Types.h"),
+        sdk_provides_comstack_types_h: probe_found_header(probe, "ComStack_Types.h"),
+        sdk_provides_os_h: probe_found_header(probe, "Os.h"),
+        sdk_provides_can_general_types_h: probe_found_header(probe, "Can_GeneralTypes.h"),
+        sdk_provides_lin_general_types_h: probe_found_header(probe, "Lin_GeneralTypes.h"),
     };
     stage_apache_bsw_fallback_headers(&bsw_fallback_dir, fallback_options)?;
 
@@ -1325,6 +1322,78 @@ pub fn verify_external_sdk_config_only_build_with_options(
         seam_probe_c.as_bytes(),
     )
     .map_err(|error| LocalizedText::from(error.to_string()))?;
+
+    Ok((
+        cleanup,
+        stage_root,
+        wrapper_dir,
+        build_dir,
+        bsw_fallback_dir,
+        compiled_units,
+    ))
+}
+
+fn verify_external_sdk_config_only_build_internal(
+    ctx: &ExternalSdkVerifyContext<'_>,
+    sdk_dir: &Path,
+    run: ExternalSdkVerifyRunOptions<'_>,
+) -> Result<ExternalSdkBuildReport, LocalizedText> {
+    let started = Instant::now();
+    let probe = probe_external_sdk_with_options(ctx.plan, sdk_dir, Some(ctx.settings), run.seam)?;
+    if !probe.missing_required_headers.is_empty() {
+        let missing = probe.missing_required_headers.join(", ");
+        return Ok(ExternalSdkBuildReport {
+            passed: false,
+            sdk_root: probe.sdk_root,
+            stage: ExternalSdkVerifyStage::Probe,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            compiled_units: 0,
+            missing_required_headers: probe.missing_required_headers,
+            summary: format!("Missing required external SDK header(s): {missing}"),
+            log: format!(
+                "External SDK probe blocked Config-Only build verification.\nMissing required header(s): {missing}"
+            ),
+            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+        });
+    }
+    if run.seam.external_mcal_ar_minor.is_none()
+        && let Some(release_diag) = &probe.autosar_release_diagnostic
+    {
+        return Ok(ExternalSdkBuildReport {
+            passed: false,
+            sdk_root: probe.sdk_root,
+            stage: ExternalSdkVerifyStage::Probe,
+            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            compiled_units: 0,
+            missing_required_headers: Vec::new(),
+            summary: release_diag.clone(),
+            log: format!(
+                "External SDK probe blocked Config-Only build verification.\n{release_diag}"
+            ),
+            boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+        });
+    }
+
+    let isolation = isolation_config_for_probe(&probe, run.seam);
+    let (_cleanup, stage_root, wrapper_dir, build_dir, bsw_fallback_dir, compiled_units) =
+        match stage_external_sdk_verify_workspace(ctx, &probe, &isolation, run.temp_root) {
+            Ok(staged) => staged,
+            Err(error) => {
+                return Ok(ExternalSdkBuildReport {
+                    passed: false,
+                    sdk_root: probe.sdk_root,
+                    stage: ExternalSdkVerifyStage::Stage,
+                    duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                    compiled_units: 0,
+                    missing_required_headers: Vec::new(),
+                    summary:
+                        "Failed to prepare temporary build files before configuration; see log."
+                            .to_owned(),
+                    log: error.to_string(),
+                    boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
+                });
+            }
+        };
 
     let sdk_root_path = PathBuf::from(&probe.sdk_root);
     let sdk_include_arg = probe
@@ -1373,20 +1442,38 @@ pub fn verify_external_sdk_config_only_build_with_options(
         )));
     }
 
-    match handoff::run_cmake_build_with_extra_args(
-        &wrapper_dir,
-        &build_dir,
-        &["autra_external_sdk_verify"],
-        &extra_args,
-        settings,
-        &stage_root,
-        owner,
-    ) {
+    let cmake_result = handoff::run_cmake_build_staged(
+        &handoff::CmakeBuildRequest {
+            project: &wrapper_dir,
+            build_dir: &build_dir,
+            targets: &["autra_external_sdk_verify"],
+            extra_configure_args: &extra_args,
+            settings: ctx.settings,
+            private: &stage_root,
+            owner: ctx.owner,
+        },
+        run.cmake,
+    );
+    report_from_cmake_result(
+        probe.sdk_root,
+        u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        compiled_units,
+        cmake_result,
+    )
+}
+
+fn report_from_cmake_result(
+    sdk_root: String,
+    duration_ms: u64,
+    compiled_units: u32,
+    cmake_result: Result<String, handoff::CmakeStepFailure>,
+) -> Result<ExternalSdkBuildReport, LocalizedText> {
+    match cmake_result {
         Ok(log) => Ok(ExternalSdkBuildReport {
             passed: true,
-            sdk_root: probe.sdk_root,
+            sdk_root,
             stage: ExternalSdkVerifyStage::Passed,
-            duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+            duration_ms,
             compiled_units,
             missing_required_headers: Vec::new(),
             summary: format!(
@@ -1395,26 +1482,31 @@ pub fn verify_external_sdk_config_only_build_with_options(
             log,
             boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
         }),
-        Err(error) => {
-            let log_text = error.to_string();
-            let stage = if log_text.contains("CMake Error")
-                || log_text.contains("Configuring incomplete")
-            {
-                ExternalSdkVerifyStage::Configure
-            } else {
-                ExternalSdkVerifyStage::Build
+        Err(failure) if failure.cancelled => Err(failure.summary),
+        Err(failure) => {
+            let (stage, summary) = match failure.step {
+                handoff::CmakeStep::Stage => (
+                    ExternalSdkVerifyStage::Stage,
+                    "External SDK build verification could not be completed cleanly; see log.",
+                ),
+                handoff::CmakeStep::Configure => (
+                    ExternalSdkVerifyStage::Configure,
+                    "CMake configuration failed before compilation started; see log.",
+                ),
+                handoff::CmakeStep::Build => (
+                    ExternalSdkVerifyStage::Build,
+                    "Config-Only GenData compilation against external SDK failed; see compiler log.",
+                ),
             };
             Ok(ExternalSdkBuildReport {
                 passed: false,
-                sdk_root: probe.sdk_root,
+                sdk_root,
                 stage,
-                duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                duration_ms,
                 compiled_units: 0,
                 missing_required_headers: Vec::new(),
-                summary:
-                    "Config-Only GenData compilation against external SDK failed; see compiler log."
-                        .to_owned(),
-                log: log_text,
+                summary: summary.to_owned(),
+                log: failure.full_log,
                 boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
             })
         }
@@ -1522,5 +1614,478 @@ mod tests {
         assert!(cmake.contains("CMAKE_C_COMPILER_ID STREQUAL CMAKE_MATCH_0"));
         assert!(cmake.contains("if(AUTRA_GENDATA_WERROR)"));
         assert!(!cmake.contains("else()\n  target_compile_options"));
+    }
+
+    fn setup_minimal_external_sdk_verify_fixture() -> (
+        TempDirCleanup,
+        PathBuf,
+        Workspace,
+        ValidatedIntegrationPlan,
+        PathBuf,
+    ) {
+        let root = output::reserve_directory(
+            &std::env::temp_dir(),
+            "autra-sdk-stage-unit",
+            OsStr::new("private"),
+        )
+        .unwrap();
+        let cleanup = TempDirCleanup(root.clone());
+        let project_dir = root.join("project");
+        fs::create_dir_all(&project_dir).unwrap();
+        let mut workspace = Workspace::create(&project_dir, "SdkStageUnitEcu").unwrap();
+        workspace.save().unwrap();
+        let plan = workspace.saved_integration_plan().unwrap();
+
+        let sdk_dir = root.join("sdk");
+        let inc_dir = sdk_dir.join("include");
+        fs::create_dir_all(&inc_dir).unwrap();
+        let initial_probe = probe_external_sdk(&plan, &sdk_dir, None).unwrap();
+        for req in &initial_probe.required_headers {
+            let content = match req.header.as_str() {
+                "Platform_Types.h" => {
+                    "#ifndef PLATFORM_TYPES_H\n#define PLATFORM_TYPES_H\n#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U\n#define PLATFORM_AR_RELEASE_MINOR_VERSION 10U\n#endif\n"
+                }
+                "Compiler.h" => {
+                    "#ifndef COMPILER_H\n#define COMPILER_H\n#define COMPILER_AR_RELEASE_MAJOR_VERSION 4U\n#define COMPILER_AR_RELEASE_MINOR_VERSION 10U\n#endif\n"
+                }
+                _ => "/* stub header */\n",
+            };
+            fs::write(inc_dir.join(&req.header), content).unwrap();
+        }
+        let ready = probe_external_sdk(&plan, &sdk_dir, None).unwrap();
+        assert!(
+            ready.ready_for_config_only_build,
+            "fixture SDK must be probe-ready, missing: {:?}, release diag: {:?}",
+            ready.missing_required_headers, ready.autosar_release_diagnostic
+        );
+        (cleanup, root, workspace, plan, sdk_dir)
+    }
+
+    fn test_execution_settings() -> ExecutionSettings {
+        ExecutionSettings {
+            compiler: PathBuf::from("cc"),
+            objdump: PathBuf::from("objdump"),
+            git: PathBuf::from("git"),
+            python: PathBuf::from("python3"),
+            cmake: None,
+            ninja: None,
+        }
+    }
+
+    #[cfg(unix)]
+    fn write_executable_fake_cmake(dir: &Path, name: &str, body: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script_path = dir.join(name);
+        fs::write(&script_path, body).unwrap();
+        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755)).unwrap();
+        script_path
+    }
+
+    #[test]
+    fn verify_stage_failure_returns_stage_report_with_zero_units() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        // Passing a regular file as temp_root causes output::reserve_directory to fail in Stage.
+        let blocking_file = root.join("not-a-directory");
+        fs::write(&blocking_file, b"file").unwrap();
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &blocking_file,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: None,
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::from_secs(30),
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(report.compiled_units, 0);
+        assert!(!report.log.trim().is_empty());
+        assert!(!report.summary.contains("compilation"));
+    }
+
+    #[test]
+    fn verify_missing_cmake_returns_configure_stage_without_build_failure() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Err(crate::product_message!(
+                        "backend.target.cmake_missing"
+                    ))),
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::from_secs(30),
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Configure);
+        assert_eq!(report.compiled_units, 0);
+        assert!(
+            report.log.contains("CMake") || report.log.contains("cmake"),
+            "missing CMake report log must preserve tool error: {}",
+            report.log
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_nontypical_configure_failure_preserves_full_over_8kib_stderr() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        // Emits > 12 KiB on stderr WITHOUT "CMake Error" or "Configuring incomplete" keywords.
+        let fake_cmake = write_executable_fake_cmake(
+            &root,
+            "fake-cmake-configure-fail.sh",
+            r#"#!/bin/sh
+echo "FIRST_CONFIGURE_ERR_MARKER_1171" >&2
+i=0
+while [ "$i" -lt 260 ]; do
+  echo "configure_padding_line_${i}_0123456789abcdef0123456789abcdef0123456789" >&2
+  i=$((i + 1))
+done
+echo "LAST_CONFIGURE_ERR_MARKER_1171" >&2
+exit 1
+"#,
+        );
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Ok(fake_cmake)),
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::from_secs(30),
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Configure);
+        assert_eq!(report.compiled_units, 0);
+        assert!(
+            report.log.contains("FIRST_CONFIGURE_ERR_MARKER_1171"),
+            "configure report.log lost first line (> 8 KiB stderr truncated): len={}",
+            report.log.len()
+        );
+        assert!(
+            report.log.contains("LAST_CONFIGURE_ERR_MARKER_1171"),
+            "configure report.log missing last line: len={}",
+            report.log.len()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_configure_timeout_returns_configure_stage() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        let fake_cmake = write_executable_fake_cmake(
+            &root,
+            "fake-cmake-configure-timeout.sh",
+            r#"#!/bin/sh
+echo "CONFIGURE_TIMEOUT_MARKER_1171" >&2
+sleep 5
+exit 0
+"#,
+        );
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Ok(fake_cmake)),
+                    configure_timeout: std::time::Duration::from_millis(250),
+                    build_timeout: std::time::Duration::from_secs(30),
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Configure);
+        assert_eq!(report.compiled_units, 0);
+        assert!(
+            report.log.contains("Timeout") || report.log.contains("TimedOut"),
+            "timeout report.log must record timeout status: {}",
+            report.log
+        );
+        assert!(
+            report.log.contains("CONFIGURE_TIMEOUT_MARKER_1171"),
+            "timeout report.log must preserve captured stderr: {}",
+            report.log
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_build_failure_preserves_full_over_8kib_stderr() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        let fake_cmake = write_executable_fake_cmake(
+            &root,
+            "fake-cmake-build-fail.sh",
+            r#"#!/bin/sh
+if [ "$1" = "--build" ]; then
+  echo "FIRST_BUILD_ERR_MARKER_1171: Can_PBcfg.c:42: error: undeclared Can_ConfigType" >&2
+  i=0
+  while [ "$i" -lt 260 ]; do
+    echo "build_padding_line_${i}_0123456789abcdef0123456789abcdef0123456789" >&2
+    i=$((i + 1))
+  done
+  echo "LAST_BUILD_ERR_MARKER_1171" >&2
+  exit 1
+fi
+echo "CONFIGURE_OK_MARKER_1171"
+exit 0
+"#,
+        );
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Ok(fake_cmake)),
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::from_secs(30),
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Build);
+        assert_eq!(report.compiled_units, 0);
+        assert!(
+            report.log.contains("CONFIGURE_OK_MARKER_1171"),
+            "build report.log should retain configure stdout"
+        );
+        assert!(
+            report.log.contains("FIRST_BUILD_ERR_MARKER_1171"),
+            "build report.log lost first error line (> 8 KiB stderr truncated): len={}",
+            report.log.len()
+        );
+        assert!(
+            report.log.contains("LAST_BUILD_ERR_MARKER_1171"),
+            "build report.log missing last error line: len={}",
+            report.log.len()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_pre_launch_build_expiry_returns_stage_not_build_failure() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        let fake_cmake = write_executable_fake_cmake(
+            &root,
+            "fake-cmake-ok-configure.sh",
+            r#"#!/bin/sh
+if [ "$1" = "--build" ]; then
+  echo "SHOULD_NEVER_LAUNCH_BUILD_1184" >&2
+  exit 1
+fi
+echo "CONFIGURE_OK_PRE_LAUNCH_1184"
+exit 0
+"#,
+        );
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        // Configure succeeds, then build_timeout = ZERO triggers expired_before_launch before
+        // `cmake --build` ever spawns -> must report Stage (never Build / compilation failed).
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Ok(fake_cmake)),
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::ZERO,
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(report.compiled_units, 0);
+        assert!(report.log.contains("CONFIGURE_OK_PRE_LAUNCH_1184"));
+        assert!(!report.log.contains("SHOULD_NEVER_LAUNCH_BUILD_1184"));
+        assert!(
+            !report
+                .summary
+                .contains("compilation against external SDK failed"),
+            "pre-launch failure must not claim compilation failed: {}",
+            report.summary
+        );
+    }
+
+    #[test]
+    fn zero_exit_unreadable_log_and_wait_failure_report_stage_not_build_failure() {
+        use crate::execution::{ProcessResult, ProcessStatus};
+
+        let root = output::reserve_directory(
+            &std::env::temp_dir(),
+            "autra-sdk-report-stage-mapping",
+            OsStr::new("private"),
+        )
+        .unwrap();
+        let _cleanup = TempDirCleanup(root.clone());
+
+        // 1. Zero-exit build with unreadable stdout stream -> Stage (never Build / compilation failed)
+        let unreadable_stdout = root.join("stdout-dir");
+        fs::create_dir_all(&unreadable_stdout).unwrap();
+        let readable_stderr = root.join("stderr.log");
+        fs::write(&readable_stderr, b"BUILD_STDERR_READABLE_1184\n").unwrap();
+
+        let log_read_failure = handoff::finalize_captured_process_result(
+            "[\"cmake\", \"--build\"]",
+            "/tmp",
+            &unreadable_stdout,
+            &readable_stderr,
+            Ok(ProcessResult {
+                scope: "test".to_owned(),
+                pid: 1,
+                pgid: None,
+                exit_code: Some(0),
+                status: ProcessStatus::Exited,
+                stdout: unreadable_stdout.clone(),
+                stderr: readable_stderr.clone(),
+                descendants_reclaimed: true,
+            }),
+        )
+        .unwrap_err();
+        let log_read_report = report_from_cmake_result(
+            "/opt/vendor/sdk".to_owned(),
+            15,
+            6,
+            Err(handoff::map_build_capture_failure(
+                "CFG_OK_1184",
+                log_read_failure,
+            )),
+        )
+        .unwrap();
+        assert!(!log_read_report.passed);
+        assert_eq!(log_read_report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(log_read_report.compiled_units, 0);
+        assert!(!log_read_report.summary.contains("compilation"));
+        assert!(log_read_report.log.contains("failed to read stdout log"));
+        assert!(log_read_report.log.contains("BUILD_STDERR_READABLE_1184"));
+
+        // 2. process.wait() error -> Stage (never Build / compilation failed), keeping captured logs
+        let wait_stdout = root.join("wait-stdout.log");
+        let wait_stderr = root.join("wait-stderr.log");
+        fs::write(&wait_stdout, b"PARTIAL_WAIT_OUT_1184\n").unwrap();
+        fs::write(&wait_stderr, b"PARTIAL_WAIT_ERR_1184\n").unwrap();
+        let wait_failure = handoff::finalize_captured_process_result(
+            "[\"cmake\", \"--build\"]",
+            "/tmp",
+            &wait_stdout,
+            &wait_stderr,
+            Err(crate::product_message!(
+                "backend.execution.already_completed"
+            )),
+        )
+        .unwrap_err();
+        let wait_report = report_from_cmake_result(
+            "/opt/vendor/sdk".to_owned(),
+            20,
+            6,
+            Err(handoff::map_build_capture_failure(
+                "CFG_OK_1184",
+                wait_failure,
+            )),
+        )
+        .unwrap();
+        assert!(!wait_report.passed);
+        assert_eq!(wait_report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(wait_report.compiled_units, 0);
+        assert!(!wait_report.summary.contains("compilation"));
+        assert!(wait_report.log.contains("PARTIAL_WAIT_OUT_1184"));
+        assert!(wait_report.log.contains("PARTIAL_WAIT_ERR_1184"));
     }
 }

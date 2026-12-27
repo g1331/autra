@@ -437,12 +437,12 @@ describe('#911: DX Node engine range, SchedulingView boundary copy, welcome card
     expect(nodeVersion).toBe('24');
   });
 
-  test('SchedulingView boundary banner reflects shipped SC1 multi-task, alarm/counter, and ISR support in zh-CN and en', () => {
+  test('SchedulingView boundary banner concisely directs task/priority/alarm/ISR edits to Os in zh-CN and en', () => {
     for (const [lang, expectedTokens, forbiddenTokens] of [
-      ['zh-CN', ['SC1 调度边界', '多任务', 'ISR', '标准模块树'], ['规划在后续多任务 OS 阶段支持']],
+      ['zh-CN', ['任务设置', '优先级', '闹钟', '中断', 'Os'], ['规划在后续多任务 OS 阶段支持']],
       [
         'en',
-        ['SC1 scheduling scope', 'multi-tasking', 'ISR', 'Os module tree'],
+        ['Task settings', 'priorities', 'alarms', 'interrupts', 'Os'],
         ['planned for multi-task OS support'],
       ],
     ]) {

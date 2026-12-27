@@ -47,6 +47,14 @@ export const FLAGSHIP_EXTRA_BASELINE = {
   language: 'zh-CN',
 };
 
+export const EN_1080_EXTRA_BASELINE = {
+  id: 'light-en-1080',
+  label: '1080×720 · Light · en',
+  viewport: { width: 1080, height: 720 },
+  theme: 'light',
+  language: 'en',
+};
+
 export const UI_STATE_FIXTURES = [
   ...buildBasicViewFixtures(),
   ...buildAdvancedViewAndModalFixtures(),
@@ -80,9 +88,9 @@ export function expandFixtureMatrix({ filter = '' } = {}) {
 
   const scenarios = [];
   for (const fixture of selectedFixtures) {
-    const baselines = fixture.flagship
-      ? [...ORTHOGONAL_BASELINES, FLAGSHIP_EXTRA_BASELINE]
-      : ORTHOGONAL_BASELINES;
+    const baselines = [...ORTHOGONAL_BASELINES];
+    if (fixture.flagship) baselines.push(FLAGSHIP_EXTRA_BASELINE);
+    if (fixture.en1080) baselines.push(EN_1080_EXTRA_BASELINE);
 
     for (const baseline of baselines) {
       scenarios.push({

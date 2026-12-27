@@ -15,7 +15,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { Dialog } from '../../shared/ui/Dialog';
-import { CollapsiblePanel } from '../../shared/ui/Primitives';
+import { CollapsiblePanel, HelpHint } from '../../shared/ui/Primitives';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
 import { iconSize } from '../../shared/ui/icons';
@@ -562,7 +562,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   const hoveredSwc = arch.swcs.find((s) => s.id === activeMod);
   const flowLabel = activePath
     ? t(activePath.labelKey, { name: hoveredSwc?.name ?? activeMod ?? '' })
-    : t('editor.arch.flowHint');
+    : t('editor.arch.flowIdle');
 
   const tb = c.testbenchSnapshot;
   const hostStatusText =
@@ -691,7 +691,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             </span>
             <span className="role-tag mono">{c.projection.release}</span>
           </h1>
-          <p className="stage-subtitle mono">
+          <p className="stage-subtitle mono" data-copy-role="data">
             {t('editor.arch.summary', {
               channels: arch.summary.channels,
               frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
@@ -840,11 +840,28 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             className={activePath ? 'arch-flow-icon is-active' : 'arch-flow-icon'}
             aria-hidden="true"
           />
-          <span className={activePath ? 'arch-flow-text is-active' : 'arch-flow-text'}>
+          <span
+            className={activePath ? 'arch-flow-text is-active' : 'arch-flow-text'}
+            data-copy-role={activePath ? 'data' : 'standing'}
+            data-copy-key={activePath ? activePath.labelKey : 'editor.arch.flowIdle'}
+          >
             {flowLabel}
           </span>
+          {!activePath ? (
+            <HelpHint
+              label={t('editor.arch.flowHelpLabel')}
+              content={t('editor.arch.flowHint')}
+              testId="arch-flow-help"
+            />
+          ) : null}
         </div>
-        <span className="arch-flow-legend mono">{t('editor.arch.legend')}</span>
+        <span
+          className="arch-flow-legend mono"
+          data-copy-role="standing"
+          data-copy-key="editor.arch.legend"
+        >
+          {t('editor.arch.legend')}
+        </span>
       </div>
 
       <div
@@ -1476,7 +1493,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             </button>
           }
         >
-          <p className="field-help">{t('editor.arch.pickInstanceHint')}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key="editor.arch.pickInstanceHint"
+          >
+            {t('editor.arch.pickInstanceHint')}
+          </p>
           <div className="arch-instance-picker-list" data-testid="arch-instance-picker-list">
             {instancePicker.instances.map((inst) => (
               <button

@@ -17,6 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
+import { HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { CommandActions } from '../../app/CommandActions';
@@ -167,49 +168,75 @@ export function IntegrationDelivery({
   const verifiedOutcome = verified
     ? (verified.outcome ?? (verified.passed ? 'passed' : 'failed'))
     : null;
-  const guidance = busy
-    ? t('shell.busy', { operation: text(controller.busy) })
+  const guidanceInfo: {
+    text: string;
+    role: 'standing' | 'diagnostic' | 'data';
+    key?: string;
+  } = busy
+    ? { text: t('shell.busy', { operation: text(controller.busy) }), role: 'data' }
     : failed
-      ? t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) })
+      ? {
+          text: t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) }),
+          role: 'diagnostic',
+        }
       : !configOnly && verified && verifiedOutcome !== 'not_applicable'
-        ? verified.passed
-          ? t('shell.delivery.verified')
-          : t('shell.delivery.verifyFailed')
+        ? {
+            text: verified.passed ? t('shell.delivery.verified') : t('shell.delivery.verifyFailed'),
+            role: verified.passed ? 'data' : 'diagnostic',
+          }
         : !configOnly && built
-          ? t(hostNotApplicable ? 'shell.delivery.builtCustomProject' : 'shell.delivery.built', {
-              path: displayPath(built.binaryPath),
-            })
+          ? {
+              text: t(
+                hostNotApplicable ? 'shell.delivery.builtCustomProject' : 'shell.delivery.built',
+                {
+                  path: displayPath(built.binaryPath),
+                },
+              ),
+              role: 'data',
+            }
           : generated
-            ? (() => {
-                const preservedCount = generated.preservedFiles?.length ?? 0;
-                const directory = displayPath(generated.outputDirectory);
-                if (preservedCount > 0) {
+            ? {
+                text: (() => {
+                  const preservedCount = generated.preservedFiles?.length ?? 0;
+                  const directory = displayPath(generated.outputDirectory);
+                  if (preservedCount > 0) {
+                    return t(
+                      configOnly
+                        ? 'shell.delivery.generatedConfigOnlyWithPreserved'
+                        : 'shell.delivery.generatedWithPreserved',
+                      {
+                        count: generated.files.length,
+                        preserved: preservedCount,
+                        directory,
+                      },
+                    );
+                  }
                   return t(
-                    configOnly
-                      ? 'shell.delivery.generatedConfigOnlyWithPreserved'
-                      : 'shell.delivery.generatedWithPreserved',
+                    configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated',
                     {
                       count: generated.files.length,
-                      preserved: preservedCount,
                       directory,
                     },
                   );
-                }
-                return t(
-                  configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated',
-                  {
-                    count: generated.files.length,
-                    directory,
-                  },
-                );
-              })()
+                })(),
+                role: 'data',
+              }
             : preview
-              ? t('shell.delivery.previewed', { count: preview.files.length })
-              : t(
-                  configOnly
+              ? {
+                  text: t('shell.delivery.previewed', { count: preview.files.length }),
+                  role: 'data',
+                }
+              : {
+                  text: t(
+                    configOnly
+                      ? 'shell.delivery.directoryHintConfigOnly'
+                      : 'shell.delivery.directoryHint',
+                  ),
+                  role: 'standing',
+                  key: configOnly
                     ? 'shell.delivery.directoryHintConfigOnly'
                     : 'shell.delivery.directoryHint',
-                );
+                };
   const buildOrVerifySucceeded =
     !configOnly &&
     !busy &&
@@ -227,37 +254,57 @@ export function IntegrationDelivery({
     title: string;
     tag: string;
     oneLiner: string;
+    copyKey: string;
   }[] = [
     {
       value: 'standalone-virtual-ecu',
       title: t('shell.delivery.modeStandalone'),
       tag: t('shell.delivery.modeCardHostSilTag'),
       oneLiner: t('shell.delivery.modeCardHostSil'),
+      copyKey: 'shell.delivery.modeCardHostSil',
     },
     {
       value: 'config-only',
       title: t('shell.delivery.modeConfigOnly'),
       tag: t('shell.delivery.modeCardConfigOnlyTag'),
       oneLiner: t('shell.delivery.modeCardConfigOnly'),
+      copyKey: 'shell.delivery.modeCardConfigOnly',
     },
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
+  const externalSdkBuild = controller.externalSdkBuild ?? null;
+  const externalSdkProbeError = controller.externalSdkProbeError ?? null;
+  const effectiveExternalSdkProbe =
+    externalSdkProbeError || (externalSdkBuild && !externalSdkBuild.passed)
+      ? null
+      : (controller.externalSdkProbe ?? null);
   const externalSdkStatus = deriveExternalSdkStatus({
     directory: controller.externalSdkDirectory ?? '',
-    probe: controller.externalSdkProbe ?? null,
-    probeError: controller.externalSdkProbeError ?? null,
+    probe: effectiveExternalSdkProbe,
+    probeError: externalSdkProbeError,
+    build: externalSdkBuild,
   });
   const externalSdkCardTag = controller.externalSdkProbing
     ? t('shell.delivery.externalSdkStatusProbing')
-    : externalSdkStatus === 'probe-passed'
-      ? t('shell.delivery.externalSdkStatusPassed')
-      : externalSdkStatus === 'release-confirmation'
-        ? t('shell.delivery.externalSdkStatusReleaseCard')
-        : externalSdkStatus === 'probe-failed'
-          ? t('shell.delivery.externalSdkStatusFailed')
-          : externalSdkStatus === 'unprobed'
-            ? t('shell.delivery.externalSdkStatusUnprobed')
-            : t('shell.delivery.externalSdkStatusUnbound');
+    : externalSdkStatus === 'build-passed'
+      ? t('shell.delivery.externalSdkStatusBuildPassedCard')
+      : externalSdkStatus === 'build-failed'
+        ? externalSdkProbeError?.kind === 'context'
+          ? t('shell.delivery.externalSdkStatusCheckBlockedCard')
+          : externalSdkBuild?.stage === 'stage'
+            ? t('shell.delivery.externalSdkStatusStageFailedCard')
+            : externalSdkBuild?.stage === 'configure'
+              ? t('shell.delivery.externalSdkStatusConfigureFailedCard')
+              : t('shell.delivery.externalSdkStatusBuildFailedCard')
+        : externalSdkStatus === 'probe-passed'
+          ? t('shell.delivery.externalSdkStatusPassed')
+          : externalSdkStatus === 'release-confirmation'
+            ? t('shell.delivery.externalSdkStatusReleaseCard')
+            : externalSdkStatus === 'probe-failed'
+              ? t('shell.delivery.externalSdkStatusFailed')
+              : externalSdkStatus === 'unprobed'
+                ? t('shell.delivery.externalSdkStatusUnprobed')
+                : t('shell.delivery.externalSdkStatusUnbound');
   const openExternalSdkSeam = () => {
     if (!configOnly) {
       void controller.changeDeliveryMode?.('config-only');
@@ -292,9 +339,6 @@ export function IntegrationDelivery({
         <div>
           <p className="eyebrow">{t('shell.delivery.eyebrow')}</p>
           <h2>{t(configOnly ? 'shell.delivery.configOnlyTitle' : 'shell.delivery.title')}</h2>
-          <p>
-            {t(configOnly ? 'shell.delivery.configOnlyDescription' : 'shell.delivery.description')}
-          </p>
         </div>
         {projectPaths ? (
           <div className="section-actions">
@@ -349,7 +393,11 @@ export function IntegrationDelivery({
                       {option.tag}
                     </span>
                   </div>
-                  <span className="delivery-mode-card-line" title={option.oneLiner}>
+                  <span
+                    className="delivery-mode-card-line"
+                    data-copy-role="standing"
+                    data-copy-key={option.copyKey}
+                  >
                     {option.oneLiner}
                   </span>
                 </button>
@@ -378,7 +426,8 @@ export function IntegrationDelivery({
             </span>
             <span
               className="delivery-mode-card-line"
-              title={t('shell.delivery.modeCardExternalSdk')}
+              data-copy-role="standing"
+              data-copy-key="shell.delivery.modeCardExternalSdk"
             >
               {t('shell.delivery.modeCardExternalSdk')}
             </span>
@@ -402,7 +451,13 @@ export function IntegrationDelivery({
           );
         })}
       </ol>
-      <p className="field-help">{t('shell.delivery.outsideProduct')}</p>
+      <p
+        className="field-help"
+        data-copy-role="standing"
+        data-copy-key="shell.delivery.outsideProduct"
+      >
+        {t('shell.delivery.outsideProduct')}
+      </p>
       {controller.applicationWarnings.length || controller.applicationRecoveryFiles.length ? (
         <section className="delivery-step">
           <h3>{t('shell.delivery.liveSource')}</h3>
@@ -475,7 +530,13 @@ export function IntegrationDelivery({
             </div>
           </label>
           {projectPaths?.hasLocalOverride ? (
-            <p className="field-help">{t('shell.delivery.customPathHint')}</p>
+            <p
+              className="field-help"
+              data-copy-role="standing"
+              data-copy-key="shell.delivery.customPathHint"
+            >
+              {t('shell.delivery.customPathHint')}
+            </p>
           ) : null}
           <label className="checkbox-field">
             <input
@@ -501,7 +562,11 @@ export function IntegrationDelivery({
                 />
                 <span>{t('shell.delivery.withAppTests')}</span>
               </label>
-              <p className="field-help delivery-option-help">
+              <p
+                className="field-help delivery-option-help"
+                data-copy-role="standing"
+                data-copy-key="shell.delivery.withAppTestsHint"
+              >
                 {t('shell.delivery.withAppTestsHint')}
               </p>
             </div>
@@ -533,24 +598,34 @@ export function IntegrationDelivery({
             className="delivery-step delivery-boundary-section"
             data-testid="delivery-config-only-boundary"
           >
-            <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+            <div className="delivery-section-head-row">
+              <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+              <HelpHint
+                label={t('shell.delivery.configOnlyIntegrationHelpLabel')}
+                content={t('shell.delivery.configOnlyIntegrationHint')}
+                testId="delivery-config-only-integration-help"
+              />
+            </div>
             <div className="delivery-boundary-grid">
               <div className="delivery-boundary-card is-included">
                 <div className="delivery-boundary-head">
                   <Layers size={iconSize.inline} aria-hidden="true" />
                   <strong>{t('shell.delivery.configOnlyIncludedTitle')}</strong>
                 </div>
-                <p>{t('shell.delivery.configOnlyIncludedBody')}</p>
+                <p data-copy-role="standing" data-copy-key="shell.delivery.configOnlyIncludedBody">
+                  {t('shell.delivery.configOnlyIncludedBody')}
+                </p>
               </div>
               <div className="delivery-boundary-card is-excluded">
                 <div className="delivery-boundary-head">
                   <Ban size={iconSize.inline} aria-hidden="true" />
                   <strong>{t('shell.delivery.configOnlyExcludedTitle')}</strong>
                 </div>
-                <p>{t('shell.delivery.configOnlyExcludedBody')}</p>
+                <p data-copy-role="standing" data-copy-key="shell.delivery.configOnlyExcludedBody">
+                  {t('shell.delivery.configOnlyExcludedBody')}
+                </p>
               </div>
             </div>
-            <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
           </section>
           <ExternalSdkSeamSection controller={controller} active={active} />
         </>
@@ -699,7 +774,9 @@ export function IntegrationDelivery({
               aria-hidden="true"
             />
           ) : null}
-          <span role="status">{guidance}</span>
+          <span role="status" data-copy-role={guidanceInfo.role} data-copy-key={guidanceInfo.key}>
+            {guidanceInfo.text}
+          </span>
         </div>
         <div className="delivery-result-actions">
           {!busy && !failed && ((!configOnly && built) || generated) ? (

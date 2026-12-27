@@ -1,10 +1,42 @@
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { HelpCircle, X } from 'lucide-react';
 import { CopyText } from './Dialog';
+import { Tooltip } from './Tooltip';
 import { iconSize } from './icons';
 import type { Text } from '../../i18n';
 
 export { CollapsiblePanel, Disclosure } from './Collapsible';
+
+/**
+ * Keyboard-accessible `?` help trigger backed by the shared root TooltipProvider
+ * (hover, Tab keyboard focus, and Escape dismiss).
+ */
+export function HelpHint({
+  label,
+  content,
+  side = 'top',
+  className,
+  testId,
+}: {
+  label: string;
+  content: string;
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  className?: string;
+  testId?: string;
+}) {
+  return (
+    <Tooltip label={content} side={side}>
+      <button
+        type="button"
+        className={['help-hint-btn', className].filter(Boolean).join(' ')}
+        aria-label={label}
+        data-testid={testId}
+      >
+        <HelpCircle size={iconSize.inline - 1} aria-hidden="true" />
+      </button>
+    </Tooltip>
+  );
+}
 
 export function KeyValueList({ children, className }: { children: ReactNode; className?: string }) {
   return <dl className={['kv-list', className].filter(Boolean).join(' ')}>{children}</dl>;
@@ -13,19 +45,36 @@ export function KeyValueList({ children, className }: { children: ReactNode; cla
 export function KeyValueRow({
   label,
   hint,
+  hintKey,
+  helpLabel,
+  helpContent,
+  helpTestId,
   children,
   className,
 }: {
   label: ReactNode;
   hint?: ReactNode;
+  hintKey?: string;
+  helpLabel?: string;
+  helpContent?: string;
+  helpTestId?: string;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div className={['kv-row', className].filter(Boolean).join(' ')}>
       <dt className="kv-key">
-        <span>{label}</span>
-        {hint ? <span className="kv-sub">{hint}</span> : null}
+        <span className="kv-label-row">
+          <span>{label}</span>
+          {helpLabel && helpContent ? (
+            <HelpHint label={helpLabel} content={helpContent} testId={helpTestId} />
+          ) : null}
+        </span>
+        {hint ? (
+          <span className="kv-sub" data-copy-role="standing" data-copy-key={hintKey}>
+            {hint}
+          </span>
+        ) : null}
       </dt>
       <dd className="kv-val">{children}</dd>
     </div>

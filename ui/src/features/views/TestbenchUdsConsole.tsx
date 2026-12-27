@@ -1342,7 +1342,12 @@ export function TestbenchUdsConsole({
                       })()}
                     </>
                   ) : (
-                    <p className="field-help" data-testid="tb-sec-not-configured">
+                    <p
+                      className="field-help"
+                      data-testid="tb-sec-not-configured"
+                      data-copy-role="standing"
+                      data-copy-key="editor.testbench.secNotConfigured"
+                    >
                       {t('editor.testbench.secNotConfigured')}
                     </p>
                   )}
@@ -1881,7 +1886,11 @@ export function TestbenchUdsConsole({
                     })()}
                   </>
                 ) : (
-                  <p className="field-help" data-testid="tb-routine-not-configured">
+                  <p
+                    className="field-help"
+                    data-testid="tb-routine-not-configured"
+                    data-copy-role="detail"
+                  >
                     {t('editor.testbench.routineNotConfigured')}
                   </p>
                 )}
@@ -1993,12 +2002,25 @@ export function TestbenchUdsConsole({
                             </div>
                           </div>
                         ) : snapshotSupported ? (
-                          <p
-                            className="tb-precond-hint"
+                          <div
+                            className="tb-precond-hint tb-snapshot-unconfigured"
                             data-testid="tb-dtc-snapshot-no-records-hint"
                           >
-                            {t('editor.testbench.dtcSnapshotNoRecordsConfigured')}
-                          </p>
+                            <span
+                              data-copy-role="standing"
+                              data-copy-key="editor.testbench.dtcSnapshotNoRecordsConfigured"
+                            >
+                              {t('editor.testbench.dtcSnapshotNoRecordsConfigured')}
+                            </span>
+                            <div className="tb-chip-row">
+                              <span className="role-tag mono">
+                                {t('editor.testbench.dtcSnapshotReadoutAll')}
+                              </span>
+                              <span className="role-tag mono">
+                                {t('editor.testbench.dtcSnapshotReadoutSpecific')}
+                              </span>
+                            </div>
+                          </div>
                         ) : null}
                       </>
                     ) : (
@@ -2214,7 +2236,13 @@ export function TestbenchUdsConsole({
             ) : null}
           </>
         ) : (
-          <p className="field-help">{t('editor.testbench.udsNotConfigured')}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key="editor.testbench.udsNotConfigured"
+          >
+            {t('editor.testbench.udsNotConfigured')}
+          </p>
         )}
       </div>
     </section>

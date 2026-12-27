@@ -623,7 +623,6 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 .join(' · ')}
             </span>
           </h1>
-          <p className="stage-subtitle">{t('editor.comm.subtitle')}</p>
         </div>
         <div className="stage-actions">
           <DisabledTooltip disabled={Boolean(dbcActionReason)} reason={dbcActionReasonText}>
@@ -834,7 +833,6 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       ) : explicitLinLoading ? (
         <section className="comm-zero-channels" data-testid="comm-lin-loading" role="status">
           <h2 className="comm-zero-channels-title">{t('editor.comm.linLoadingTitle')}</h2>
-          <p className="comm-zero-channels-hint">{t('editor.comm.linLoadingHint')}</p>
         </section>
       ) : explicitLinUnmatched ? (
         <section className="comm-zero-channels" data-testid="comm-lin-missing" role="status">
@@ -866,7 +864,13 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       ) : !activeChannel ? (
         <section className="comm-zero-channels" data-testid="comm-zero-channels">
           <h2 className="comm-zero-channels-title">{t('editor.comm.zeroChannelsTitle')}</h2>
-          <p className="comm-zero-channels-hint">{t('editor.comm.zeroChannelsHint')}</p>
+          <p
+            className="comm-zero-channels-hint"
+            data-copy-role="standing"
+            data-copy-key="editor.comm.zeroChannelsHint"
+          >
+            {t('editor.comm.zeroChannelsHint')}
+          </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
             <DisabledTooltip disabled={Boolean(dbcActionReason)} reason={dbcActionReasonText}>
               <button
@@ -990,7 +994,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                           : t('editor.comm.gatewayTab')}
                       </span>
                       {activeFrame ? (
-                        <span className="gw-notice-desc mono">{activeFrame.name}</span>
+                        <span className="gw-notice-desc mono" data-copy-role="data">
+                          {activeFrame.name}
+                        </span>
                       ) : null}
                     </div>
                   </div>

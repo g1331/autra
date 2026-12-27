@@ -568,7 +568,9 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
       'probe-passed',
     );
     expect(view.queryByTestId('external-sdk-probe-error')).toBeNull();
-    expect(view.getByTestId('external-sdk-status-badge').textContent).toContain('probe only');
+    expect(view.getByTestId('external-sdk-status-badge').textContent).toContain(
+      translate('shell.delivery.externalSdkStatusPassedDetail'),
+    );
 
     // 6. Edit after real pass -> immediately resets to unprobed
     fireEvent.change(input, { target: { value: '/opt/vendor/sdk-retry-v2' } });

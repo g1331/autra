@@ -243,16 +243,23 @@ export function DbcDeltaDialog({
           </DisabledTooltip>
         </div>
 
-        <p
-          className={`dbc-mode-hint${!hasExistingChannels ? ' is-guided' : ''}`}
-          data-testid="dbc-mode-hint"
-        >
-          {!hasExistingChannels
-            ? t('workflow.dbc.modeDeltaDisabledHint')
+        {(() => {
+          const modeHintKey = !hasExistingChannels
+            ? 'workflow.dbc.modeDeltaDisabledHint'
             : mode === 'delta'
-              ? t('workflow.dbc.deltaSubtitle')
-              : t('workflow.dbc.addSubtitle')}
-        </p>
+              ? 'workflow.dbc.deltaSubtitle'
+              : 'workflow.dbc.addSubtitle';
+          return (
+            <p
+              className={`dbc-mode-hint${!hasExistingChannels ? ' is-guided' : ''}`}
+              data-testid="dbc-mode-hint"
+              data-copy-role="standing"
+              data-copy-key={modeHintKey}
+            >
+              {t(modeHintKey)}
+            </p>
+          );
+        })()}
       </div>
 
       {mode === 'delta' ? (

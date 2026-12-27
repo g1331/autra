@@ -48,7 +48,13 @@ export function LinChannelPickerDialog({
         </button>
       }
     >
-      <p className="field-help">{t('editor.arch.pickLinChannelHint', { name: moduleId })}</p>
+      <p
+        className="field-help"
+        data-copy-role="standing"
+        data-copy-key="editor.arch.pickLinChannelHint"
+      >
+        {t('editor.arch.pickLinChannelHint', { name: moduleId })}
+      </p>
       <label className="search-field arch-picker-search">
         <Search size={iconSize.inline} aria-hidden="true" />
         <input

@@ -1,7 +1,7 @@
 /**
  * Hard-fail geometric & runtime DOM assertions executed in real Chromium (#1128).
  *
- * 4 Hard-Fail Categories (exit != 0 on any violation):
+ * 5 Hard-Fail Categories (exit != 0 on any violation):
  *   1. Horizontal overflow: `scrollWidth <= clientWidth + 1` on root, main stage,
  *      modals, scroll containers, and notice rows (`data-allow-hscroll="true"` exempted).
  *   2. Viewport bounds & button bbox overlap: visible primary buttons, dialog footer
@@ -11,15 +11,51 @@
  *      and every visible `button[disabled]` has `title`, `aria-describedby`, `aria-description`,
  *      or a Tooltip / DisabledTooltip explanation.
  *   4. Testbench main monitor above the fold (`rect.top < vh * 0.72`).
+ *   5. Standing explanatory copy single-line & slot classification (#1171):
+ *      every visible `[data-copy-role="standing"]` leaf renders in at most 1 line
+ *      (via `Range.getClientRects()` merged by `top` within 1px tolerance, hard fail if > 1 line),
+ *      is unclipped/non-ellipsized (`scrollWidth <= clientWidth`, `scrollHeight <= clientHeight`,
+ *      no `text-overflow: ellipsis`, no line-clamp, `fontSize >= 11px`, outer `overflow: hidden/clip`
+ *      not clipping even through inner `overflow: auto/scroll`), every `[data-copy-role]` value is
+ *      valid and consistent with its registered key, and every visible standing-slot selector
+ *      carries an explicit `data-copy-role`.
  */
+
+import {
+  NON_STANDING_SLOT_CLASSIFICATION,
+  STANDING_COPY_KEYS,
+  VALID_COPY_ROLES,
+} from '../copy-guardrails.mjs';
 
 /**
  * Pure, self-contained DOM hard-assertion evaluator.
- * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, { checkMonitor })`)
- * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win })`).
+ * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, ...)`)
+ * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win, ... })`).
  */
 export function auditDomHardAssertions(options = {}) {
-  const { checkMonitor = false } = options;
+  const {
+    checkMonitor = false,
+    standingKeys = null,
+    nonStandingRoles = null,
+    validCopyRoles = null,
+  } = options;
+  const knownStandingKeys = Array.isArray(standingKeys) ? new Set(standingKeys) : null;
+  const nonStandingRoleMap =
+    nonStandingRoles && typeof nonStandingRoles === 'object' ? nonStandingRoles : null;
+  const allowedCopyRoles = new Set(
+    Array.isArray(validCopyRoles)
+      ? validCopyRoles
+      : [
+          'standing',
+          'detail',
+          'help-detail',
+          'diagnostic',
+          'data',
+          'risk-confirmation',
+          'tooltip',
+          'label',
+        ],
+  );
   const doc = options.doc || document;
   const win = options.win || window;
   const vw = win.innerWidth;
@@ -313,6 +349,308 @@ export function auditDomHardAssertions(options = {}) {
     }
   }
 
+  // ------------------------------------------------------------------
+  // 5. Standing explanatory copy: <= 1 rendered line, valid registered key,
+  //    no self or ancestor clipping/ellipsis/micro-font, valid data-copy-role
+  //    values consistent with registry, and zero unclassified standing-slot nodes (#1171)
+  // ------------------------------------------------------------------
+  const LINE_TOP_MERGE_TOLERANCE_PX = 1;
+  const CLIP_TOLERANCE_PX = 1;
+
+  const countRenderedLines = (el) => {
+    if (typeof doc.createRange === 'function') {
+      const range = doc.createRange();
+      range.selectNodeContents(el);
+      if (typeof range.getClientRects === 'function') {
+        const rawRects = [...range.getClientRects()]
+          .filter((r) => r && r.width > 0.5 && r.height > 0.5)
+          .sort((a, b) => a.top - b.top);
+        if (rawRects.length > 0) {
+          const lineTops = [];
+          for (const rect of rawRects) {
+            if (!lineTops.some((t) => Math.abs(t - rect.top) <= LINE_TOP_MERGE_TOLERANCE_PX)) {
+              lineTops.push(rect.top);
+            }
+          }
+          return lineTops.length;
+        }
+      }
+    }
+    return 1;
+  };
+
+  for (const el of doc.querySelectorAll('[data-copy-role]')) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+
+    const rawRole = el.getAttribute('data-copy-role') ?? '';
+    const rawCopyKeyAttr = el.getAttribute('data-copy-key');
+    if (!allowedCopyRoles.has(rawRole)) {
+      violations.push({
+        category: 'invalid-copy-role',
+        selector: describeEl(el),
+        message: `Unknown or malformed data-copy-role "${rawRole}" on "${text.slice(0, 80)}"`,
+        detail: { role: rawRole, copyKey: rawCopyKeyAttr || null },
+      });
+      continue;
+    }
+    const role = rawRole;
+
+    if (rawCopyKeyAttr !== null) {
+      const trimmedCopyKey = rawCopyKeyAttr.trim();
+      if (!trimmedCopyKey || rawCopyKeyAttr !== trimmedCopyKey) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Malformed data-copy-key "${rawCopyKeyAttr}" on role "${role}" ("${text.slice(0, 80)}")`,
+          detail: { role, copyKey: rawCopyKeyAttr },
+        });
+        continue;
+      }
+      const rawCopyKey = trimmedCopyKey;
+      if (
+        role === 'standing' &&
+        nonStandingRoleMap &&
+        Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey)
+      ) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Key "${rawCopyKey}" is registered as "${nonStandingRoleMap[rawCopyKey]}", not "standing"`,
+          detail: { role, expectedRole: nonStandingRoleMap[rawCopyKey], copyKey: rawCopyKey },
+        });
+      } else if (role !== 'standing' && knownStandingKeys && knownStandingKeys.has(rawCopyKey)) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Registered standing key "${rawCopyKey}" cannot use non-standing role "${role}"`,
+          detail: { role, expectedRole: 'standing', copyKey: rawCopyKey },
+        });
+      } else if (
+        role !== 'standing' &&
+        nonStandingRoleMap &&
+        Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey) &&
+        nonStandingRoleMap[rawCopyKey] !== role
+      ) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Key "${rawCopyKey}" expects data-copy-role="${nonStandingRoleMap[rawCopyKey]}", got "${role}"`,
+          detail: { role, expectedRole: nonStandingRoleMap[rawCopyKey], copyKey: rawCopyKey },
+        });
+      }
+    }
+  }
+
+  for (const el of doc.querySelectorAll('[data-copy-role="standing"]')) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+
+    const rawCopyKey = el.getAttribute('data-copy-key') ?? '';
+    if (!rawCopyKey.trim()) {
+      violations.push({
+        category: 'standing-copy-unregistered-key',
+        selector: describeEl(el),
+        message: `Standing copy lacks data-copy-key: "${text.slice(0, 80)}"`,
+      });
+    } else if (
+      rawCopyKey !== rawCopyKey.trim() ||
+      (knownStandingKeys &&
+        !knownStandingKeys.has(rawCopyKey) &&
+        !(
+          nonStandingRoleMap && Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey)
+        ))
+    ) {
+      violations.push({
+        category: 'standing-copy-unregistered-key',
+        selector: describeEl(el),
+        message: `Standing copy uses unregistered data-copy-key "${rawCopyKey}": "${text.slice(0, 80)}"`,
+        detail: { copyKey: rawCopyKey },
+      });
+    }
+
+    const copyKey = rawCopyKey || describeEl(el);
+    const lines = countRenderedLines(el);
+    if (lines > 1) {
+      violations.push({
+        category: 'standing-copy-multiline',
+        selector: describeEl(el),
+        message: `Standing copy (${copyKey}) wrapped onto ${lines} lines (hard limit: 1 line): "${text.slice(0, 80)}"`,
+        detail: { copyKey, lines, text: text.slice(0, 120) },
+      });
+    }
+
+    const style = win.getComputedStyle(el);
+    const fontSizePx = Number.parseFloat(style.fontSize || '12');
+    const isEllipsized = style.textOverflow === 'ellipsis';
+    const rawLineClamp =
+      style.webkitLineClamp || style.getPropertyValue('-webkit-line-clamp') || '';
+    const isLineClamped = Boolean(rawLineClamp && rawLineClamp !== 'none' && rawLineClamp !== '0');
+    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth;
+    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight;
+    const isMicroFont = Number.isFinite(fontSizePx) && fontSizePx < 10.95;
+
+    // Ancestor overflow: hidden/clip check. Clamp visible bounds through inner
+    // overflow: auto/scroll containers while continuing upward so an outer
+    // overflow: hidden/clip still catches clipping of an oversized inner scroll box.
+    const ancestorClipReasons = [];
+    const elRect = el.getBoundingClientRect();
+    if (elRect.width > 0 && elRect.height > 0) {
+      const stopRoot = activeDialog || doc.body;
+      let visLeft = elRect.left;
+      let visRight = elRect.right;
+      let visTop = elRect.top;
+      let visBottom = elRect.bottom;
+      let scrolledOffX = false;
+      let scrolledOffY = false;
+      let parent = el.parentElement;
+      while (parent && parent !== stopRoot && parent !== doc.documentElement) {
+        const pStyle = win.getComputedStyle(parent);
+        const ovParts = (pStyle.overflow || '').trim().split(/\s+/).filter(Boolean);
+        const rawOvX = (pStyle.overflowX || '').trim();
+        const rawOvY = (pStyle.overflowY || '').trim();
+        const effOvX = rawOvX && rawOvX !== 'visible' ? rawOvX : ovParts[0] || rawOvX;
+        const effOvY = rawOvY && rawOvY !== 'visible' ? rawOvY : ovParts[1] || ovParts[0] || rawOvY;
+        const scrollsX = effOvX === 'auto' || effOvX === 'scroll';
+        const scrollsY = effOvY === 'auto' || effOvY === 'scroll';
+        const clipsX = effOvX === 'hidden' || effOvX === 'clip';
+        const clipsY = effOvY === 'hidden' || effOvY === 'clip';
+        if (scrollsX || scrollsY || clipsX || clipsY) {
+          const pRect = parent.getBoundingClientRect();
+          if (pRect.width > 0 && pRect.height > 0) {
+            if (scrollsX && !scrolledOffX) {
+              visLeft = Math.max(visLeft, pRect.left);
+              visRight = Math.min(visRight, pRect.right);
+              if (visRight <= visLeft) scrolledOffX = true;
+            }
+            if (scrollsY && !scrolledOffY) {
+              visTop = Math.max(visTop, pRect.top);
+              visBottom = Math.min(visBottom, pRect.bottom);
+              if (visBottom <= visTop) scrolledOffY = true;
+            }
+            if (
+              clipsX &&
+              !scrolledOffX &&
+              (visRight > pRect.right + CLIP_TOLERANCE_PX ||
+                visLeft < pRect.left - CLIP_TOLERANCE_PX)
+            ) {
+              ancestorClipReasons.push(`clipped horizontally by ancestor ${describeEl(parent)}`);
+              break;
+            }
+            if (
+              clipsY &&
+              !scrolledOffY &&
+              (visBottom > pRect.bottom + CLIP_TOLERANCE_PX ||
+                visTop < pRect.top - CLIP_TOLERANCE_PX)
+            ) {
+              ancestorClipReasons.push(`clipped vertically by ancestor ${describeEl(parent)}`);
+              break;
+            }
+          }
+        }
+        parent = parent.parentElement;
+      }
+    }
+
+    if (
+      isEllipsized ||
+      isLineClamped ||
+      isClippedX ||
+      isClippedY ||
+      isMicroFont ||
+      ancestorClipReasons.length > 0
+    ) {
+      const reasons = [];
+      if (isEllipsized) reasons.push('text-overflow: ellipsis');
+      if (isLineClamped) reasons.push(`line-clamp: ${rawLineClamp}`);
+      if (isClippedX)
+        reasons.push(`scrollWidth (${el.scrollWidth}) > clientWidth (${el.clientWidth})`);
+      if (isClippedY)
+        reasons.push(`scrollHeight (${el.scrollHeight}) > clientHeight (${el.clientHeight})`);
+      if (isMicroFont) reasons.push(`fontSize (${fontSizePx}px) < 11px`);
+      reasons.push(...ancestorClipReasons);
+      violations.push({
+        category: 'standing-copy-clipped',
+        selector: describeEl(el),
+        message: `Standing copy (${copyKey}) failed legibility/clipping check (${reasons.join(', ')}): "${text.slice(0, 80)}"`,
+        detail: { copyKey, reasons },
+      });
+    }
+  }
+
+  const standingSlotSelector = [
+    '.stage-subtitle',
+    '.kv-sub',
+    '.entry-card-desc',
+    '.delivery-mode-card-line',
+    '.sysio-group-subtitle',
+    '.sdk-seam-subtitle',
+    '.sched-detail-subtitle',
+    '.gw-notice-desc',
+    '.field-help',
+    '.dbc-mode-hint',
+    '.comm-nm-passive-note',
+    '.preview-banner-note',
+  ].join(',');
+
+  for (const el of doc.querySelectorAll(standingSlotSelector)) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+    const rawRoleAttr = el.getAttribute('data-copy-role');
+    if (rawRoleAttr === null || !rawRoleAttr.trim()) {
+      violations.push({
+        category: 'unclassified-copy-slot',
+        selector: describeEl(el),
+        message: `Unclassified standing-slot node lacks data-copy-role: "${text.slice(0, 80)}"`,
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 6. DID table last-column action button full-visibility hard check (#1171 P1-3)
+  //    Never skipped by data-allow-hscroll so narrow 1080×720 zh/en tree-open
+  //    regressions cannot clip the Locate / 定位 button.
+  // ------------------------------------------------------------------
+  for (const table of doc.querySelectorAll('.diag-did-table')) {
+    if (!isVisible(table)) continue;
+    if (activeDialog && !activeDialog.contains(table)) continue;
+    const wrap = table.closest('.eng-table-wrap') || table.parentElement;
+    const wrapRect = wrap ? wrap.getBoundingClientRect() : null;
+    for (const btn of table.querySelectorAll('tbody tr td:last-child button')) {
+      if (!isVisible(btn)) continue;
+      const btnRect = btn.getBoundingClientRect();
+      const clippedViewport = btnRect.right > vw + CLIP_TOLERANCE_PX || btnRect.left < -1;
+      const clippedWrap = Boolean(
+        wrapRect &&
+        wrapRect.width > 0 &&
+        (btnRect.right > wrapRect.right + CLIP_TOLERANCE_PX ||
+          btnRect.left < wrapRect.left - CLIP_TOLERANCE_PX),
+      );
+      const clippedSelf =
+        btn.clientWidth > 0 && btn.scrollWidth > btn.clientWidth + CLIP_TOLERANCE_PX;
+      if (clippedViewport || clippedWrap || clippedSelf) {
+        violations.push({
+          category: 'did-action-clipped',
+          selector: describeEl(btn),
+          message: `DID table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
+          detail: {
+            btnRight: Math.round(btnRect.right),
+            wrapRight: wrapRect ? Math.round(wrapRect.right) : null,
+            vw,
+            scrollWidth: btn.scrollWidth,
+            clientWidth: btn.clientWidth,
+          },
+        });
+      }
+    }
+  }
+
   return {
     viewport: { width: vw, height: vh },
     testbenchMonitorTop,
@@ -324,7 +662,12 @@ export function auditDomHardAssertions(options = {}) {
  * Evaluates all DOM-based hard assertions inside the browser context.
  */
 export async function runDomHardAssertions(page, { checkTestbenchMonitor = false } = {}) {
-  return await page.evaluate(auditDomHardAssertions, { checkMonitor: checkTestbenchMonitor });
+  return await page.evaluate(auditDomHardAssertions, {
+    checkMonitor: checkTestbenchMonitor,
+    standingKeys: STANDING_COPY_KEYS,
+    nonStandingRoles: NON_STANDING_SLOT_CLASSIFICATION,
+    validCopyRoles: VALID_COPY_ROLES,
+  });
 }
 
 /**

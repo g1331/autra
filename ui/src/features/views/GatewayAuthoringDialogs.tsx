@@ -598,7 +598,11 @@ export function GatewayCreateDialog({
               <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
               <div className="gw-notice-copy">
                 <span className="gw-notice-title">{t('editor.comm.gw.comGenNoticeTitle')}</span>
-                <span className="gw-notice-desc">
+                <span
+                  className="gw-notice-desc"
+                  data-copy-role="standing"
+                  data-copy-key="editor.comm.gw.preservedOtherSignalsNote"
+                >
                   {t('editor.comm.gw.preservedOtherSignalsNote')}
                 </span>
               </div>
@@ -718,7 +722,13 @@ export function GatewayCreateDialog({
                       owner: selectedSourcePdu.ownerPath ?? 'Com',
                     })}
                   </span>
-                  <span className="gw-notice-desc">{t('editor.comm.gw.switchToComHint')}</span>
+                  <span
+                    className="gw-notice-desc"
+                    data-copy-role="standing"
+                    data-copy-key="editor.comm.gw.switchToComHint"
+                  >
+                    {t('editor.comm.gw.switchToComHint')}
+                  </span>
                 </div>
               </div>
               {onSwitchToCom ? (

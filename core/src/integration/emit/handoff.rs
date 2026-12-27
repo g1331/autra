@@ -1,5 +1,5 @@
 use super::ValidatedIntegrationPlan;
-use crate::execution::{CompletionPolicy, ProcessOwner, ProcessSpec};
+use crate::execution::{CompletionPolicy, ProcessOwner, ProcessResult, ProcessSpec, ProcessStatus};
 use crate::generator;
 use crate::integration::{FORMAT_VERSION, INTEGRATION_FORMAT};
 use crate::target::{
@@ -669,6 +669,194 @@ fn run_owned(
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CmakeStep {
+    Stage,
+    Configure,
+    Build,
+}
+
+#[derive(Debug)]
+pub(crate) struct CmakeStepFailure {
+    pub(crate) step: CmakeStep,
+    pub(crate) summary: crate::message::LocalizedText,
+    pub(crate) full_log: String,
+    pub(crate) cancelled: bool,
+}
+
+#[derive(Debug)]
+pub(crate) struct OwnedCaptureFailure {
+    pub(crate) summary: crate::message::LocalizedText,
+    pub(crate) full_log: String,
+    pub(crate) cancelled: bool,
+    pub(crate) command_failed: bool,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct CapturedProcessOutput {
+    combined: String,
+    read_errors: Vec<String>,
+}
+
+fn is_cancelled_execution_error(err: &crate::message::LocalizedText) -> bool {
+    *err == crate::product_message!("backend.execution.owner_cancelled")
+        || *err == crate::product_message!("backend.execution.cancelled_before_release")
+}
+
+fn capture_process_streams(stdout_path: &Path, stderr_path: &Path) -> CapturedProcessOutput {
+    let mut sections = Vec::new();
+    let mut read_errors = Vec::new();
+    for (stream_name, path) in [("stdout", stdout_path), ("stderr", stderr_path)] {
+        match fs::read(path) {
+            Ok(bytes) => {
+                if !bytes.is_empty() {
+                    sections.push(String::from_utf8_lossy(&bytes).into_owned());
+                }
+            }
+            Err(error) => {
+                let note = format!(
+                    "[failed to read {stream_name} log at {}: {error}]",
+                    path.display()
+                );
+                read_errors.push(note.clone());
+                sections.push(note);
+            }
+        }
+    }
+    CapturedProcessOutput {
+        combined: sections.join("\n"),
+        read_errors,
+    }
+}
+
+pub(crate) fn finalize_captured_process_result(
+    command: &str,
+    cwd_display: &str,
+    stdout_path: &Path,
+    stderr_path: &Path,
+    wait_result: Result<ProcessResult, crate::message::LocalizedText>,
+) -> Result<String, OwnedCaptureFailure> {
+    let result = match wait_result {
+        Ok(result) => result,
+        Err(err) => {
+            let cancelled = is_cancelled_execution_error(&err);
+            let captured = capture_process_streams(stdout_path, stderr_path);
+            let full_log = if captured.combined.trim().is_empty() {
+                err.to_string()
+            } else {
+                format!(
+                    "{err}\n\n--- Captured process output before wait failure ---\n{}",
+                    captured.combined
+                )
+            };
+            return Err(OwnedCaptureFailure {
+                summary: err,
+                full_log,
+                cancelled,
+                command_failed: false,
+            });
+        }
+    };
+    let captured = capture_process_streams(&result.stdout, &result.stderr);
+    if !result.success() {
+        let cancelled = result.status == ProcessStatus::Cancelled;
+        let err = crate::product_message!(
+            "backend.execution.command_failed",
+            "command" => command,
+            "cwd" => cwd_display,
+            "status" => format!("{:?}", result.status),
+            "exitCode" => format!("{:?}", result.exit_code),
+            "scope" => &result.scope,
+            "pid" => result.pid,
+            "stdout" => result.stdout.display(),
+            "stderr" => result.stderr.display(),
+            "output" => result.output_tail()
+        );
+        let combined_log = if captured.combined.trim().is_empty() {
+            err.to_string()
+        } else {
+            format!(
+                "{err}\n\n--- Full process output ---\n{}",
+                captured.combined
+            )
+        };
+        return Err(OwnedCaptureFailure {
+            summary: err,
+            full_log: combined_log,
+            cancelled,
+            command_failed: true,
+        });
+    }
+    if !captured.read_errors.is_empty() {
+        return Err(OwnedCaptureFailure {
+            summary: crate::message::LocalizedText::from(captured.read_errors.join("; ")),
+            full_log: captured.combined,
+            cancelled: false,
+            command_failed: false,
+        });
+    }
+    Ok(captured.combined)
+}
+
+pub(crate) fn map_build_capture_failure(
+    configure_log: &str,
+    failure: OwnedCaptureFailure,
+) -> CmakeStepFailure {
+    let combined = if configure_log.trim().is_empty() {
+        failure.full_log
+    } else {
+        format!("{configure_log}\n{}", failure.full_log)
+    };
+    CmakeStepFailure {
+        step: if failure.command_failed {
+            CmakeStep::Build
+        } else {
+            CmakeStep::Stage
+        },
+        summary: failure.summary,
+        full_log: combined,
+        cancelled: failure.cancelled,
+    }
+}
+
+fn run_owned_capture_full(
+    argv: Vec<OsString>,
+    cwd: &Path,
+    env: Vec<(OsString, OsString)>,
+    logs: &Path,
+    timeout: Duration,
+    completion: CompletionPolicy,
+    owner: &ProcessOwner,
+) -> Result<String, OwnedCaptureFailure> {
+    let command = format!("{argv:?}");
+    let cwd_display = cwd.display().to_string();
+    let mut spec =
+        ProcessSpec::for_duration(argv, cwd.to_path_buf(), env, timeout, logs.to_path_buf())
+            .map_err(|err| OwnedCaptureFailure {
+                cancelled: is_cancelled_execution_error(&err),
+                full_log: err.to_string(),
+                summary: err,
+                command_failed: false,
+            })?;
+    spec.completion = completion;
+    let mut process = owner.spawn(spec, None).map_err(|err| OwnedCaptureFailure {
+        cancelled: is_cancelled_execution_error(&err),
+        full_log: err.to_string(),
+        summary: err,
+        command_failed: false,
+    })?;
+    let stdout_path = process.stdout_path().to_path_buf();
+    let stderr_path = process.stderr_path().to_path_buf();
+    let wait_result = process.wait();
+    finalize_captured_process_result(
+        &command,
+        &cwd_display,
+        &stdout_path,
+        &stderr_path,
+        wait_result,
+    )
+}
+
 fn run_owned_with_options(
     argv: Vec<OsString>,
     cwd: &Path,
@@ -960,6 +1148,108 @@ pub(crate) fn run_cmake_build(
     run_cmake_build_with_extra_args(project, build_dir, targets, &[], settings, private, owner)
 }
 
+pub(crate) struct CmakeBuildRequest<'a> {
+    pub(crate) project: &'a Path,
+    pub(crate) build_dir: &'a Path,
+    pub(crate) targets: &'a [&'a str],
+    pub(crate) extra_configure_args: &'a [OsString],
+    pub(crate) settings: &'a ExecutionSettings,
+    pub(crate) private: &'a Path,
+    pub(crate) owner: &'a ProcessOwner,
+}
+
+pub(crate) struct CmakeRunOptions {
+    pub(crate) cmake_override: Option<Result<PathBuf, crate::message::LocalizedText>>,
+    pub(crate) configure_timeout: Duration,
+    pub(crate) build_timeout: Duration,
+}
+
+impl Default for CmakeRunOptions {
+    fn default() -> Self {
+        Self {
+            cmake_override: None,
+            configure_timeout: Duration::from_secs(120),
+            build_timeout: Duration::from_secs(300),
+        }
+    }
+}
+
+pub(crate) fn run_cmake_build_staged(
+    request: &CmakeBuildRequest<'_>,
+    options: CmakeRunOptions,
+) -> Result<String, CmakeStepFailure> {
+    let project = strip_windows_verbatim_prefix(request.project);
+    let build_dir = strip_windows_verbatim_prefix(request.build_dir);
+    let cmake_resolved = match options.cmake_override {
+        Some(res) => res,
+        None => crate::target::resolve_build_tool("CMAKE", "cmake", request.settings),
+    }
+    .map_err(|summary| CmakeStepFailure {
+        step: CmakeStep::Configure,
+        full_log: summary.to_string(),
+        summary,
+        cancelled: false,
+    })?;
+    let cmake = strip_windows_verbatim_prefix(&cmake_resolved);
+    let ninja = crate::target::find_build_tool("NINJA", "ninja", request.settings)
+        .map(|path| strip_windows_verbatim_prefix(&path));
+    let mingw_make =
+        if cfg!(windows) && ninja.is_none() && !is_msvc_cl_compiler(&request.settings.compiler) {
+            find_sibling_mingw_make(&request.settings.compiler)
+        } else {
+            None
+        };
+    let logs = strip_windows_verbatim_prefix(
+        &private_logs(request.private, "cmake-logs").map_err(|summary| CmakeStepFailure {
+            step: CmakeStep::Stage,
+            full_log: summary.to_string(),
+            summary,
+            cancelled: false,
+        })?,
+    );
+    let env = cmake_process_env(&request.settings.compiler);
+    let mut configure = cmake_configure_argv_with_mingw_fallback(
+        &cmake,
+        &project,
+        &build_dir,
+        ninja.as_deref(),
+        &request.settings.compiler,
+        cfg!(windows),
+        mingw_make.as_deref(),
+    );
+    configure.extend(request.extra_configure_args.iter().cloned());
+    let mut log = run_owned_capture_full(
+        configure,
+        &project,
+        env.clone(),
+        &logs,
+        options.configure_timeout,
+        CompletionPolicy::CloseTreeOnExit,
+        request.owner,
+    )
+    .map_err(|failure| CmakeStepFailure {
+        step: CmakeStep::Configure,
+        summary: failure.summary,
+        full_log: failure.full_log,
+        cancelled: failure.cancelled,
+    })?;
+
+    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let build = cmake_build_argv(&cmake, &build_dir, request.targets, build_config);
+    let build_log = run_owned_capture_full(
+        build,
+        &project,
+        env,
+        &logs,
+        options.build_timeout,
+        CompletionPolicy::CloseTreeOnExit,
+        request.owner,
+    )
+    .map_err(|failure| map_build_capture_failure(&log, failure))?;
+    log.push_str(&build_log);
+    Ok(log)
+}
+
 pub(crate) fn run_cmake_build_with_extra_args(
     project: &Path,
     build_dir: &Path,
@@ -969,53 +1259,19 @@ pub(crate) fn run_cmake_build_with_extra_args(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let project = strip_windows_verbatim_prefix(project);
-    let build_dir = strip_windows_verbatim_prefix(build_dir);
-    let cmake = strip_windows_verbatim_prefix(&crate::target::resolve_build_tool(
-        "CMAKE", "cmake", settings,
-    )?);
-    let ninja = crate::target::find_build_tool("NINJA", "ninja", settings)
-        .map(|path| strip_windows_verbatim_prefix(&path));
-    let mingw_make = if cfg!(windows) && ninja.is_none() && !is_msvc_cl_compiler(&settings.compiler)
-    {
-        find_sibling_mingw_make(&settings.compiler)
-    } else {
-        None
-    };
-    let logs = strip_windows_verbatim_prefix(&private_logs(private, "cmake-logs")?);
-    let env = cmake_process_env(&settings.compiler);
-    let mut configure = cmake_configure_argv_with_mingw_fallback(
-        &cmake,
-        &project,
-        &build_dir,
-        ninja.as_deref(),
-        &settings.compiler,
-        cfg!(windows),
-        mingw_make.as_deref(),
-    );
-    configure.extend(extra_configure_args.iter().cloned());
-    let mut log = run_owned_with_options(
-        configure,
-        &project,
-        env.clone(),
-        &logs,
-        Duration::from_secs(120),
-        CompletionPolicy::CloseTreeOnExit,
-        owner,
-    )?;
-
-    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
-    let build = cmake_build_argv(&cmake, &build_dir, targets, build_config);
-    log.push_str(&run_owned_with_options(
-        build,
-        &project,
-        env,
-        &logs,
-        Duration::from_secs(300),
-        CompletionPolicy::CloseTreeOnExit,
-        owner,
-    )?);
-    Ok(log)
+    run_cmake_build_staged(
+        &CmakeBuildRequest {
+            project,
+            build_dir,
+            targets,
+            extra_configure_args,
+            settings,
+            private,
+            owner,
+        },
+        CmakeRunOptions::default(),
+    )
+    .map_err(|failure| failure.summary)
 }
 
 pub(crate) fn run_ctest(
@@ -1586,6 +1842,110 @@ mod tests {
         );
         assert!(
             relative_built_binary_path(&root, &std::env::temp_dir().join("outside.exe")).is_err()
+        );
+
+        generator::remove_dir_all_best_effort(&root);
+    }
+
+    #[test]
+    fn capture_process_streams_distinguishes_empty_from_unreadable_and_preserves_wait_error_logs() {
+        let root = crate::generator::output::reserve_directory(
+            &std::env::temp_dir(),
+            "autra-stream-capture-unit",
+            OsStr::new("private"),
+        )
+        .unwrap();
+
+        // 1. Truly empty files produce empty combined output with zero read errors.
+        let empty_out = root.join("empty-stdout.log");
+        let empty_err = root.join("empty-stderr.log");
+        fs::write(&empty_out, b"").unwrap();
+        fs::write(&empty_err, b"").unwrap();
+        let empty_captured = capture_process_streams(&empty_out, &empty_err);
+        assert!(empty_captured.combined.is_empty());
+        assert!(empty_captured.read_errors.is_empty());
+
+        // 2. Unreadable stdout + readable stderr records which stream failed while retaining stderr,
+        //    and propagates the read failure on a success-exit ProcessResult.
+        let unreadable_stdout = root.join("stdout-is-a-directory");
+        fs::create_dir_all(&unreadable_stdout).unwrap();
+        let readable_stderr = root.join("readable-stderr.log");
+        fs::write(&readable_stderr, b"REAL_STDERR_MARKER_1184\n").unwrap();
+
+        let partial = capture_process_streams(&unreadable_stdout, &readable_stderr);
+        assert_eq!(partial.read_errors.len(), 1);
+        assert!(partial.read_errors[0].contains("stdout"));
+        assert!(partial.combined.contains("REAL_STDERR_MARKER_1184"));
+        assert!(partial.combined.contains("failed to read stdout log"));
+
+        let success_with_unreadable_stream = finalize_captured_process_result(
+            "[\"cmake\"]",
+            "/tmp",
+            &unreadable_stdout,
+            &readable_stderr,
+            Ok(ProcessResult {
+                scope: "test".to_owned(),
+                pid: 1,
+                pgid: None,
+                exit_code: Some(0),
+                status: ProcessStatus::Exited,
+                stdout: unreadable_stdout.clone(),
+                stderr: readable_stderr.clone(),
+                descendants_reclaimed: true,
+            }),
+        )
+        .unwrap_err();
+        assert!(
+            success_with_unreadable_stream
+                .summary
+                .to_string()
+                .contains("stdout"),
+            "success path must propagate unreadable stream error: {}",
+            success_with_unreadable_stream.summary
+        );
+        assert!(
+            success_with_unreadable_stream
+                .full_log
+                .contains("REAL_STDERR_MARKER_1184")
+        );
+
+        assert!(!success_with_unreadable_stream.command_failed);
+        assert_eq!(
+            map_build_capture_failure("cfg ok", success_with_unreadable_stream).step,
+            CmakeStep::Stage
+        );
+
+        // 3. process.wait() error retains both primary error and best-effort captured stream contents,
+        //    and maps to Stage (not Build) because compilation outcome is unconfirmed.
+        let wait_stdout = root.join("wait-stdout.log");
+        let wait_stderr = root.join("wait-stderr.log");
+        fs::write(&wait_stdout, b"STDOUT_BEFORE_WAIT_ERR_1184\n").unwrap();
+        fs::write(&wait_stderr, b"STDERR_BEFORE_WAIT_ERR_1184\n").unwrap();
+        let wait_err = crate::product_message!("backend.execution.already_completed");
+        let wait_failure = finalize_captured_process_result(
+            "[\"cmake\", \"--build\"]",
+            "/tmp",
+            &wait_stdout,
+            &wait_stderr,
+            Err(wait_err.clone()),
+        )
+        .unwrap_err();
+        assert_eq!(wait_failure.summary, wait_err);
+        assert!(!wait_failure.command_failed);
+        assert!(
+            wait_failure
+                .full_log
+                .contains("STDOUT_BEFORE_WAIT_ERR_1184")
+        );
+        assert!(
+            wait_failure
+                .full_log
+                .contains("STDERR_BEFORE_WAIT_ERR_1184")
+        );
+        assert!(wait_failure.full_log.contains(&wait_err.to_string()));
+        assert_eq!(
+            map_build_capture_failure("cfg ok", wait_failure).step,
+            CmakeStep::Stage
         );
 
         generator::remove_dir_all_best_effort(&root);

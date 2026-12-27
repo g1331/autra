@@ -201,8 +201,15 @@ test('ExternalSdkSeamSection renders probe ready, missing headers, cmake snippet
   assert.ok(getByTestId('external-sdk-probe-result'));
   assert.equal(queryByTestId('external-sdk-missing-list'), null);
   assert.ok(getByTestId('external-sdk-cmake-snippet'));
-  assert.ok(getByTestId('external-sdk-build-result'));
+  const buildResult = getByTestId('external-sdk-build-result');
+  assert.ok(buildResult);
+  const statusText = buildResult.querySelector('[role="status"]')?.textContent ?? '';
+  assert.doesNotMatch(statusText, /\bseam\b|Config-Only GenData CMake/i);
+  assert.match(statusText, /配置代码编译通过|Configuration build passed/);
+  assert.doesNotMatch(statusText, /280 ms/);
+  assert.equal(((buildResult.textContent ?? '').match(/280 ms/g) ?? []).length, 1);
   assert.ok(getByTestId('external-sdk-boundary-notice'));
+  assert.equal(container.querySelector('.sdk-seam-subtitle'), null);
 
   fireEvent.click(getByTestId('external-sdk-probe-btn'));
   assert.equal(probeExternalSdk.mock.calls.length, 1);

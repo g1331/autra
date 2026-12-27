@@ -1171,7 +1171,9 @@ export function PortAssemblyPanel({
                       target: shortPathName(initialInstanceFilter),
                     })}
                   </span>
-                  <span className="gw-notice-desc mono">{initialInstanceFilter}</span>
+                  <span className="gw-notice-desc mono" data-copy-role="data">
+                    {initialInstanceFilter}
+                  </span>
                 </div>
               </div>
               <button
@@ -1210,7 +1212,7 @@ export function PortAssemblyPanel({
                       count: model.generationDiagnostics.length,
                     })}
                   </span>
-                  <span className="gw-notice-desc">
+                  <span className="gw-notice-desc" data-copy-role="diagnostic">
                     {model.generationDiagnostics
                       .slice(0, 3)
                       .map((d) => `${d.code}: ${text(d.message)}`)
@@ -1223,7 +1225,9 @@ export function PortAssemblyPanel({
 
           {model.instances.length === 0 ? (
             <div className="gw-empty-box" data-testid="asm-empty-instances">
-              <p>{t('editor.sched.assembly.noInstancesGuide')}</p>
+              <p data-copy-role="standing" data-copy-key="editor.sched.assembly.noInstancesGuide">
+                {t('editor.sched.assembly.noInstancesGuide')}
+              </p>
               <DisabledTooltip disabled={addInstanceDisabled} reason={addInstanceReason}>
                 <button
                   type="button"
@@ -1263,7 +1267,7 @@ export function PortAssemblyPanel({
                       </span>
                     ) : null}
                   </div>
-                  <p className="sched-detail-subtitle mono">
+                  <p className="sched-detail-subtitle mono" data-copy-role="data">
                     {delegationMode && activeBoundaryPort
                       ? `${selectedComposition} · ${activeBoundaryPort.interfaceName} · ${delegationFlowText(activeBoundaryPort)}`
                       : activeInstance
