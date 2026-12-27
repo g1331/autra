@@ -12,6 +12,12 @@ import { deriveExternalSdkStatus } from '../src/features/delivery/externalSdkSta
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { chooseSelectOption } from './support/select.mjs';
+import { createMockIpcDispatcher } from './fixtures/ui-states/mock-ipc-bridge.mjs';
+import { makeCapabilities } from './fixtures/ui-states/helpers.mjs';
+import {
+  buildExternalSdkMissingHeadersProbe,
+  buildExternalSdkReleaseProbe,
+} from './fixtures/ui-states/views-advanced.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn(), confirm: vi.fn() }));
@@ -204,6 +210,7 @@ function createHarness(callImpl) {
     directSaveProject: vi.fn(),
   });
 
+  const chooseDirectory = vi.fn();
   const renderDelivery = () => {
     const controller = {
       ...stateRef.current,
@@ -218,7 +225,7 @@ function createHarness(callImpl) {
         reason: '',
         run: vi.fn(),
       })),
-      chooseDirectory: vi.fn(),
+      chooseDirectory,
       openDocument: vi.fn(),
       changeTarget: vi.fn(),
       setGenerationKind: vi.fn(),
@@ -230,7 +237,16 @@ function createHarness(callImpl) {
     );
   };
 
-  return { store, stateRef, session, actions, projectActions, call, renderDelivery };
+  return {
+    store,
+    stateRef,
+    session,
+    actions,
+    projectActions,
+    call,
+    chooseDirectory,
+    renderDelivery,
+  };
 }
 
 describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam', () => {
@@ -378,9 +394,16 @@ describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam',
         'probe-passed',
       );
       expect(view.queryByTestId('external-sdk-release-diagnostic')).toBeNull();
-      expect(view.getByTestId('external-sdk-release-override-note').textContent).toContain(
-        CONFLICT_DIAGNOSTIC,
+      const overrideNote = view.getByTestId('external-sdk-release-override-note');
+      expect(overrideNote.textContent).toContain(
+        translate('shell.delivery.externalSdkReleaseOverriddenTitle', {
+          release: 'R21-11 (4.7)',
+        }),
       );
+      expect(overrideNote.textContent).toContain(
+        translate('shell.delivery.externalSdkReleaseOriginalDiagnosticLabel'),
+      );
+      expect(overrideNote.textContent).toContain(CONFLICT_DIAGNOSTIC);
       const releaseBadge = view.getByTestId('external-sdk-release-badge');
       expect(releaseBadge.textContent).toContain('R21-11 (4.7)');
       expect(releaseBadge.textContent).toContain(
@@ -599,6 +622,308 @@ describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam',
     });
     view.rerender(harness.renderDelivery());
     expect(view.getByTestId('external-sdk-release-badge').textContent).toContain('R24-11 (4.10)');
+  });
+
+  test.each(['direct-input', 'browse-picker'])(
+    'switching SDK directory from A (override 7) to B via %s resets externalMcalArMinor to null for probe & verify and surfaces SDK B conflict',
+    async (mode) => {
+      previewLanguage('zh-CN');
+      const sdkA = '/opt/external-sdks/sdk-alpha';
+      const sdkB = '/opt/external-sdks/sdk-beta';
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'probe_external_sdk') {
+          const minor = payload.externalMcalArMinor;
+          return makeReleaseProbeReport({
+            sdkRoot: payload.sdkDirectory,
+            readyForConfigOnlyBuild: minor === 7,
+            missingRequiredHeaders: [],
+            detectedAutosarRelease: null,
+            autosarReleaseDiagnostic: CONFLICT_DIAGNOSTIC,
+            effectiveMinor: minor,
+          });
+        }
+        if (cmd === 'verify_external_sdk_build') {
+          return {
+            passed: false,
+            sdkRoot: payload.sdkDirectory,
+            stage: 'probe',
+            durationMs: 10,
+            compiledUnits: 0,
+            missingRequiredHeaders: [],
+            summary: CONFLICT_DIAGNOSTIC,
+            log: CONFLICT_DIAGNOSTIC,
+            boundaryNotice: 'Software seam probe only.',
+          };
+        }
+        return null;
+      });
+
+      harness.chooseDirectory.mockImplementation(async (onChoose) => {
+        onChoose(sdkB);
+      });
+
+      // Configure SDK A with explicit 4.7 override
+      harness.actions.changeExternalSdkDirectory(sdkA);
+      harness.actions.changeExternalMcalArMinor(7);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+
+      // Same directory with trailing slash/space preserves override 7
+      harness.actions.changeExternalSdkDirectory(`${sdkA}/ `);
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+
+      // Re-normalize to sdkA and render UI
+      harness.actions.changeExternalSdkDirectory(sdkA);
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+      const view = render(harness.renderDelivery());
+      harness.call.mockClear();
+
+      // Switch to SDK B via direct input edit OR browse directory picker
+      if (mode === 'direct-input') {
+        fireEvent.change(view.getByTestId('external-sdk-path-input'), {
+          target: { value: sdkB },
+        });
+      } else {
+        fireEvent.click(view.getByTestId('external-sdk-browse-btn'));
+        await act(async () => {
+          await Promise.resolve();
+        });
+      }
+      view.rerender(harness.renderDelivery());
+
+      expect(harness.stateRef.current.externalSdkDirectory).toBe(sdkB);
+      expect(harness.stateRef.current.externalMcalArMinor).toBeNull();
+      expect(harness.stateRef.current.externalSdkProbe).toBeNull();
+      expect(
+        view.container
+          .querySelector('[data-select-name="externalMcalArMinor"]')
+          ?.getAttribute('data-select-value'),
+      ).toBe('auto');
+
+      // Direct one-click Verify on unprobed SDK B receives externalMcalArMinor: null
+      fireEvent.click(view.getByTestId('external-sdk-verify-btn'));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.call).toHaveBeenCalledWith('verify_external_sdk_build', {
+        sdkDirectory: sdkB,
+        externalMcalArMinor: null,
+      });
+
+      // Probing SDK B receives externalMcalArMinor: null and enters release-confirmation
+      fireEvent.click(view.getByTestId('external-sdk-probe-btn'));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      view.rerender(harness.renderDelivery());
+
+      expect(harness.call).toHaveBeenCalledWith('probe_external_sdk', {
+        sdkDirectory: sdkB,
+        externalMcalArMinor: null,
+      });
+      expect(view.getByTestId('external-sdk-status-badge').getAttribute('data-sdk-status')).toBe(
+        'release-confirmation',
+      );
+      expect(view.getByTestId('external-sdk-release-diagnostic')).toBeTruthy();
+    },
+  );
+
+  test('Verify button stays enabled when unprobed, disables on release-confirmation / missing-headers / probe-error, re-enables on 4.7 override, and disables again when reverted to Auto', async () => {
+    previewLanguage('en');
+    const sdkPath = '/opt/external-sdks/verify-gate-check';
+    let mode = 'conflict';
+    const harness = createHarness(async (cmd, payload) => {
+      if (cmd === 'probe_external_sdk') {
+        if (mode === 'missing-headers') {
+          return makeReleaseProbeReport({
+            sdkRoot: sdkPath,
+            readyForConfigOnlyBuild: false,
+            missingRequiredHeaders: ['Can.h'],
+            detectedAutosarRelease: '4.4',
+            autosarReleaseDiagnostic: null,
+          });
+        }
+        if (mode === 'probe-error') {
+          throw [
+            {
+              category: 'tool',
+              code: 'EXTERNAL_SDK_DIRECTORY',
+              file: null,
+              object: null,
+              message: 'Directory missing',
+              remedy: 'Choose a valid directory.',
+            },
+          ];
+        }
+        const minor = payload.externalMcalArMinor;
+        return makeReleaseProbeReport({
+          sdkRoot: sdkPath,
+          readyForConfigOnlyBuild: minor === 7,
+          missingRequiredHeaders: [],
+          detectedAutosarRelease: null,
+          autosarReleaseDiagnostic: CONFLICT_DIAGNOSTIC,
+          effectiveMinor: minor,
+        });
+      }
+      return null;
+    });
+
+    // 1. Unprobed with non-empty path -> Verify enabled (first-time one-click verify)
+    harness.actions.changeExternalSdkDirectory(sdkPath);
+    const view = render(harness.renderDelivery());
+    let verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(false);
+
+    // 2. Auto probe blocked by release-confirmation -> Verify disabled, clicking triggers 0 IPC calls
+    harness.actions.probeExternalSdk();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    view.rerender(harness.renderDelivery());
+    verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(true);
+    expect(verifyBtn.getAttribute('title')).toContain('AUTOSAR release');
+    harness.call.mockClear();
+    fireEvent.click(verifyBtn);
+    expect(harness.call).not.toHaveBeenCalled();
+
+    // 3. Pick 4.7 override -> auto re-probe passes -> Verify re-enabled
+    const selectTrigger = view.container.querySelector('[data-select-name="externalMcalArMinor"]');
+    chooseSelectOption(selectTrigger, '7');
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    view.rerender(harness.renderDelivery());
+    verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(false);
+
+    // 4. Switch back to Auto -> blocked again -> Verify disabled again
+    chooseSelectOption(
+      view.container.querySelector('[data-select-name="externalMcalArMinor"]'),
+      'auto',
+    );
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    view.rerender(harness.renderDelivery());
+    verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(true);
+
+    // 5. Missing required headers -> Verify disabled with header guidance title
+    mode = 'missing-headers';
+    harness.actions.probeExternalSdk();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    view.rerender(harness.renderDelivery());
+    verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(true);
+    expect(verifyBtn.getAttribute('title')).toContain('headers are missing');
+
+    // 6. Probe error -> Verify disabled with probe error guidance title
+    mode = 'probe-error';
+    harness.actions.probeExternalSdk();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    view.rerender(harness.renderDelivery());
+    verifyBtn = view.getByTestId('external-sdk-verify-btn');
+    expect(verifyBtn.disabled).toBe(true);
+    expect(verifyBtn.getAttribute('title')).toContain('probe failed');
+  });
+
+  test('mock-ipc-bridge shares effective probe logic across probe_external_sdk and verify_external_sdk_build', async () => {
+    const conflictDispatcher = createMockIpcDispatcher({
+      capabilities: makeCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+      externalSdkProbe: buildExternalSdkReleaseProbe({
+        detectedAutosarRelease: null,
+        autosarReleaseDiagnostic: CONFLICT_DIAGNOSTIC,
+        readyForConfigOnlyBuild: false,
+        effectiveMinor: null,
+      }),
+    });
+
+    // Auto (null): blocked on both probe and verify
+    const probeAuto = await conflictDispatcher('probe_external_sdk', {
+      sdkDirectory: '/opt/sdk',
+      externalMcalArMinor: null,
+    });
+    expect(probeAuto.value.readyForConfigOnlyBuild).toBe(false);
+    expect(probeAuto.value.cmakeIntegrationSnippet).not.toContain('AUTRA_EXTERNAL_MCAL_AR_MINOR');
+
+    const verifyAuto = await conflictDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk',
+      externalMcalArMinor: null,
+    });
+    expect(verifyAuto.value.passed).toBe(false);
+    expect(verifyAuto.value.stage).toBe('probe');
+    expect(verifyAuto.value.compiledUnits).toBe(0);
+    expect(verifyAuto.value.summary).toBe(CONFLICT_DIAGNOSTIC);
+
+    // Override 7: unblocks both probe and verify
+    const probeR21 = await conflictDispatcher('probe_external_sdk', {
+      sdkDirectory: '/opt/sdk',
+      externalMcalArMinor: 7,
+    });
+    expect(probeR21.value.readyForConfigOnlyBuild).toBe(true);
+    expect(probeR21.value.cmakeIntegrationSnippet).toContain(
+      'set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)',
+    );
+
+    const verifyR21 = await conflictDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk',
+      externalMcalArMinor: 7,
+    });
+    expect(verifyR21.value.passed).toBe(true);
+    expect(verifyR21.value.stage).toBe('passed');
+    expect(verifyR21.value.compiledUnits).toBeGreaterThan(0);
+
+    // Back to Auto (null): blocked again on both probe and verify
+    const verifyBackToAuto = await conflictDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk',
+      externalMcalArMinor: null,
+    });
+    expect(verifyBackToAuto.value.passed).toBe(false);
+    expect(verifyBackToAuto.value.stage).toBe('probe');
+    expect(verifyBackToAuto.value.compiledUnits).toBe(0);
+
+    // Unsupported minor rejected consistently on both commands
+    await expect(
+      conflictDispatcher('probe_external_sdk', {
+        sdkDirectory: '/opt/sdk',
+        externalMcalArMinor: 9,
+      }),
+    ).rejects.toMatchObject([{ code: 'EXTERNAL_SDK_AUTOSAR_RELEASE', category: 'tool' }]);
+    await expect(
+      conflictDispatcher('verify_external_sdk_build', {
+        sdkDirectory: '/opt/sdk',
+        externalMcalArMinor: 9,
+      }),
+    ).rejects.toMatchObject([{ code: 'EXTERNAL_SDK_AUTOSAR_RELEASE', category: 'tool' }]);
+
+    // Missing headers fixture: Probe failure even with override 7
+    const missingDispatcher = createMockIpcDispatcher({
+      capabilities: makeCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+      externalSdkProbe: buildExternalSdkMissingHeadersProbe(),
+    });
+    const verifyMissing = await missingDispatcher('verify_external_sdk_build', {
+      sdkDirectory: '/opt/sdk-missing',
+      externalMcalArMinor: 7,
+    });
+    expect(verifyMissing.value.passed).toBe(false);
+    expect(verifyMissing.value.stage).toBe('probe');
+    expect(verifyMissing.value.compiledUnits).toBe(0);
+    expect(verifyMissing.value.missingRequiredHeaders).toEqual(['Can_43_FLEXCAN.h', 'Mcu.h']);
   });
 
   test('IntegrationDelivery.css keeps zero border-left-width >= 2px', () => {

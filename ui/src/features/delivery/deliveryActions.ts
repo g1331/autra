@@ -336,10 +336,22 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     }
   }
 
+  function normalizeSdkDirectoryForComparison(raw: string): string {
+    const trimmed = raw.trim().replaceAll('\\', '/');
+    if (trimmed === '/' || /^[A-Za-z]:\/$/.test(trimmed)) return trimmed;
+    return trimmed.replace(/\/+$/, '');
+  }
+
   function changeExternalSdkDirectory(path: string, persist = false) {
+    const prevNormalized = normalizeSdkDirectoryForComparison(
+      stateRef.current.externalSdkDirectory,
+    );
+    const nextNormalized = normalizeSdkDirectoryForComparison(path);
+    const directoryChanged = prevNormalized !== nextNormalized;
     externalSdkSeq.current += 1;
     patchState({
       externalSdkDirectory: path,
+      ...(directoryChanged ? { externalMcalArMinor: null } : {}),
       externalSdkProbe: null,
       externalSdkProbeError: null,
       externalSdkProbing: false,

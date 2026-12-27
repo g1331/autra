@@ -93,6 +93,27 @@ export function ExternalSdkSeamSection({
     return null;
   })();
   const foundOptionalHeaders = probe?.optionalHeaders.filter((item) => item.found) ?? [];
+  const verifyBlockedByProbe = Boolean(
+    (probe !== null && !probe.readyForConfigOnlyBuild) || probeError !== null,
+  );
+  const verifyDisabled = busy || probing || !native || !hasPath || verifyBlockedByProbe;
+  const verifyDisabledTitle = !verifyDisabled
+    ? undefined
+    : busy
+      ? t('shell.busy', { operation: text(controller.busy) })
+      : probing
+        ? t('shell.delivery.externalSdkStatusProbing')
+        : !native
+          ? t('controller.error.desktopRequired')
+          : !hasPath
+            ? t('shell.delivery.externalSdkVerifyNeedPath')
+            : sdkStatus === 'release-confirmation'
+              ? t('shell.delivery.externalSdkVerifyBlockedRelease')
+              : probeError
+                ? t('shell.delivery.externalSdkVerifyBlockedProbeError')
+                : missingHeaderCount > 0
+                  ? t('shell.delivery.externalSdkVerifyBlockedMissingHeaders')
+                  : t('shell.delivery.externalSdkVerifyBlockedProbeError');
 
   const focusSdkInput = useCallback(() => {
     const section = sectionRef.current;
@@ -218,7 +239,8 @@ export function ExternalSdkSeamSection({
         <button
           type="button"
           className="primary-button"
-          disabled={busy || probing || !native || !hasPath}
+          disabled={verifyDisabled}
+          title={verifyDisabledTitle}
           data-testid="external-sdk-verify-btn"
           onClick={() => verifyExternalSdkBuild?.()}
         >
@@ -385,7 +407,14 @@ export function ExternalSdkSeamSection({
                     })}
                   </strong>
                 </div>
-                <p className="sdk-release-diagnostic-message">{probe.autosarReleaseDiagnostic}</p>
+                <div className="sdk-release-original-diagnostic">
+                  <span className="sdk-release-original-label">
+                    {t('shell.delivery.externalSdkReleaseOriginalDiagnosticLabel')}
+                  </span>
+                  <p className="sdk-release-diagnostic-message is-muted">
+                    {probe.autosarReleaseDiagnostic}
+                  </p>
+                </div>
               </div>
             )
           ) : null}

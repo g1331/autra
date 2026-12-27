@@ -25,6 +25,7 @@ pub(crate) struct Snapshot {
     pub target: BuildTarget,
     pub delivery_mode: DeliveryMode,
     pub with_app_tests: bool,
+    pub external_sdk_binding_gen: u64,
     pub(super) fingerprint: String,
 }
 

@@ -236,10 +236,17 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkReleaseDiagnosticTitle': '外置 SDK AUTOSAR 版本需确认',
     'shell.delivery.externalSdkReleaseDiagnosticHint':
       '请在上方「外置 MCAL AUTOSAR 版本」中选择匹配的明确版本（R4.4 / R21-11 / R24-11）以覆盖自动探测，或先统一外置 SDK 头文件版本宏。',
-    'shell.delivery.externalSdkReleaseOverriddenTitle':
-      '已使用显式覆盖 {{release}} 解除版本诊断阻断',
+    'shell.delivery.externalSdkReleaseOverriddenTitle': '已按 {{release}} 继续，SDK 头文件未修改。',
+    'shell.delivery.externalSdkReleaseOriginalDiagnosticLabel': '原始探测诊断',
     'shell.delivery.externalSdkProbeReleaseBlocked':
       '外置 SDK 必选头已就绪，但 AUTOSAR 版本需确认后方可执行编译校验。',
+    'shell.delivery.externalSdkVerifyNeedPath': '请先填写或选择本地外置芯片 SDK 目录',
+    'shell.delivery.externalSdkVerifyBlockedRelease':
+      '当前 AUTOSAR 版本需确认；请在上方选择匹配的明确版本并重新探测后再执行编译校验',
+    'shell.delivery.externalSdkVerifyBlockedMissingHeaders':
+      '当前缺失必选 MCAL / 平台头文件；请补齐外置 SDK 目录并重新探测后再执行编译校验',
+    'shell.delivery.externalSdkVerifyBlockedProbeError':
+      '目录探测失败；请修正外置芯片 SDK 目录并重新探测后再执行编译校验',
     'shell.delivery.externalSdkProbeFailedTitle': '外置芯片 SDK 目录探测失败',
     'shell.delivery.externalSdkProbeFailedPath': '目标路径：{{path}}',
     'shell.delivery.externalSdkUnprobedHint':
@@ -887,9 +894,18 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkReleaseDiagnosticHint':
       'Select the matching AUTOSAR release (R4.4, R21-11, or R24-11) in the selector above to override auto-detection, or align the external SDK header version macros.',
     'shell.delivery.externalSdkReleaseOverriddenTitle':
-      'Explicit override {{release}} active over header release diagnostic',
+      'Continuing with {{release}} override; SDK headers were not modified.',
+    'shell.delivery.externalSdkReleaseOriginalDiagnosticLabel': 'Original probe diagnostic',
     'shell.delivery.externalSdkProbeReleaseBlocked':
       'External SDK required headers are present, but the AUTOSAR release requires confirmation before build verification.',
+    'shell.delivery.externalSdkVerifyNeedPath':
+      'Enter or select a local external chip SDK directory first',
+    'shell.delivery.externalSdkVerifyBlockedRelease':
+      'AUTOSAR release confirmation is required; select the matching release above and re-probe before verifying the build',
+    'shell.delivery.externalSdkVerifyBlockedMissingHeaders':
+      'Required MCAL / platform headers are missing; complete the external SDK directory and re-probe before verifying the build',
+    'shell.delivery.externalSdkVerifyBlockedProbeError':
+      'Directory probe failed; fix the external chip SDK directory and re-probe before verifying the build',
     'shell.delivery.externalSdkProbeFailedTitle': 'External chip SDK directory probe failed',
     'shell.delivery.externalSdkProbeFailedPath': 'Target path: {{path}}',
     'shell.delivery.externalSdkUnprobedHint':
