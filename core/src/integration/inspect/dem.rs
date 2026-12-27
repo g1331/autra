@@ -16,6 +16,8 @@ pub(super) const REFERENCES: &str = "DemEventMemorySetRef DemNvRamBlockIdRef Dem
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DemContract {
     #[serde(skip)]
+    pub(in crate::integration) dev_error_detect: bool,
+    #[serde(skip)]
     pub(in crate::integration) fim: Option<fim::FiMContract>,
     pub block_id: u16,
     #[serde(skip)]
@@ -428,6 +430,11 @@ pub(super) fn inspect(
     }
     let general = one(graph, module, &configs, "DemGeneral")?;
     let profile = |name| value(graph, general, name, false);
+    let dev_error_detect = match profile("DemDevErrorDetect") {
+        Some("true" | "1") => true,
+        Some("false" | "0") => false,
+        _ => return Err(reject(graph, general, "DEM_RUNTIME_PROFILE")),
+    };
     // Rejects: ECUC_Dem_00721 => SWS_Dem_00177
     let unsupported_features = [
         "DemResetConfirmedBitOnOverflow",
@@ -449,7 +456,6 @@ pub(super) fn inspect(
         || profile("DemEventCombinationSupport") != Some("DEM_EVCOMB_DISABLED")
         || profile("DemDataElementDefaultEndianness") != Some("LITTLE_ENDIAN")
         || profile("DemOBDSupport") != Some("DEM_OBD_NO_OBD_SUPPORT")
-        || !matches!(profile("DemDevErrorDetect"), Some("true" | "1"))
         || unsupported_features
             .iter()
             .any(|name| !matches!(profile(name), None | Some("false" | "0")))
@@ -560,6 +566,7 @@ pub(super) fn inspect(
         .map(|m| fim::inspect(graph, catalog, *m, module, &events))
         .transpose()?;
     Ok(Some(DemContract {
+        dev_error_detect,
         fim,
         block_id,
         aging_requires_test: matches!(profile("DemAgingRequiresTestedCycle"), Some("true" | "1")),

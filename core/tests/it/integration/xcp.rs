@@ -2,6 +2,21 @@
 use super::*;
 
 #[test]
+fn xcp_dev_error_detect_follows_ecuc() {
+    for (value, expected) in [("true", "STD_ON"), ("false", "STD_OFF")] {
+        let mut sources = crate::support::nm::xcp_sources(false);
+        parameter(&mut sources, "XcpGeneral", "XcpDevErrorDetect", value);
+        let files = prepared_pipeline_files(&build(&sources).unwrap());
+        let (_, header) = files
+            .iter()
+            .find(|(p, _)| p.ends_with("Xcp_Cfg.h"))
+            .unwrap();
+        let config = super::collapse_c_ws(std::str::from_utf8(header).unwrap());
+        assert!(config.contains(&format!("#define XCP_DEV_ERROR_DETECT {expected}")));
+    }
+}
+
+#[test]
 fn xcp_generated_contract() {
     let sources = crate::support::nm::xcp_sources(false);
     let plan = build(&sources).unwrap();
@@ -167,11 +182,7 @@ fn xcp_r24_11_mod_bounds_accept_standard_values_while_profile_rejects_them() {
             );
         };
 
-    for (field, value) in [
-        ("XcpMaxCto", "255"),
-        ("XcpMaxDto", "65535"),
-        ("XcpDevErrorDetect", "false"),
-    ] {
+    for (field, value) in [("XcpMaxCto", "255"), ("XcpMaxDto", "65535")] {
         let mut invalid = sources.clone();
         parameter(&mut invalid, "XcpGeneral", field, value);
         assert_profile_rejected(

@@ -65,7 +65,19 @@
 #endif
 
 /* ============================================================================
- *  [03] PRIVATE TYPES
+ *  [03] PRIVATE MACROS
+ * ============================================================================ */
+
+#define FIM_INSTANCE_ID                       0u
+#define FIM_SID_INIT                          0x00u
+#define FIM_SID_GET_FUNCTION_PERMISSION       0x01u
+#define FIM_SID_DEM_TRIGGER_ON_MONITOR_STATUS 0x02u
+#define FIM_SID_DEM_INIT                      0x03u
+#define FIM_SID_GET_VERSION_INFO              0x04u
+#define FIM_SID_SET_FUNCTION_AVAILABLE        0x07u
+
+/* ============================================================================
+ *  [04] PRIVATE TYPES
  * ============================================================================ */
 
 typedef enum
@@ -76,7 +88,7 @@ typedef enum
 } FiM_PhaseType;
 
 /* ============================================================================
- *  [04] PRIVATE DATA
+ *  [05] PRIVATE DATA
  * ============================================================================ */
 
 #define FIM_START_SEC_VAR_CLEARED_UNSPECIFIED
@@ -90,7 +102,7 @@ static FIM_SEC_VAR_CLEARED boolean       fim_available[FIM_FID_COUNT];  /**< Ind
 #include "FiM_MemMap.h"
 
 /* ============================================================================
- *  [05] PRIVATE FUNCTIONS
+ *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
 
 #if (FIM_DEV_ERROR_DETECT == STD_ON)
@@ -102,7 +114,7 @@ FiM_Report(uint8 api, uint8 error)
     if (error != 0u)
     {
         /* Det reporting cannot alter the service result. */
-        (void)Det_ReportError(FIM_MODULE_ID, 0u, api, error);
+        (void)Det_ReportError(FIM_MODULE_ID, FIM_INSTANCE_ID, api, error);
     }
 }
 
@@ -207,7 +219,7 @@ FiM_Find(FiM_FunctionIdType id, uint32 *index)
 }
 
 /* ============================================================================
- *  [06] PUBLIC API
+ *  [07] PUBLIC API
  * ============================================================================ */
 
 FIM_SEC_CODE void
@@ -236,7 +248,7 @@ FiM_Init(const FiM_ConfigType *FiMConfigPtr)
     SchM_Exit_FiM_FIM_STATE();
     if (FiMConfigPtr != NULL_PTR)
     {
-        FiM_Report(0u, FIM_E_INIT_FAILED);
+        FiM_Report(FIM_SID_INIT, FIM_E_INIT_FAILED);
     }
 }
 
@@ -270,7 +282,7 @@ FiM_DemInit(void)
     SchM_Exit_FiM_FIM_STATE();
     if (!initialized)
     {
-        FiM_Report(3u, FIM_E_UNINIT);
+        FiM_Report(FIM_SID_DEM_INIT, FIM_E_UNINIT);
     }
 }
 
@@ -290,7 +302,7 @@ FiM_GetFunctionPermission(FiM_FunctionIdType FID, boolean *Permission)
     {
         *Permission = permitted;
     }
-    FiM_Report(1u, error);
+    FiM_Report(FIM_SID_GET_FUNCTION_PERMISSION, error);
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
 
@@ -310,7 +322,7 @@ FiM_SetFunctionAvailable(FiM_FunctionIdType FID, boolean Availability)
         fim_available[index] = Availability;
     }
     SchM_Exit_FiM_FIM_STATE();
-    FiM_Report(7u, error);
+    FiM_Report(FIM_SID_SET_FUNCTION_AVAILABLE, error);
     return (error == 0u) ? E_OK : E_NOT_OK;
 }
 #define FIM_STOP_SEC_CODE
@@ -341,7 +353,7 @@ FiM_DemTriggerOnMonitorStatus(Dem_EventIdType EventId)
         }
     }
     SchM_Exit_FiM_FIM_STATE();
-    FiM_Report(2u, error);
+    FiM_Report(FIM_SID_DEM_TRIGGER_ON_MONITOR_STATUS, error);
 }
 
 FIM_SEC_CODE void
@@ -369,7 +381,7 @@ FiM_GetVersionInfo(Std_VersionInfoType *versioninfo)
 {
     if (versioninfo == NULL_PTR)
     {
-        FiM_Report(4u, FIM_E_PARAM_POINTER);
+        FiM_Report(FIM_SID_GET_VERSION_INFO, FIM_E_PARAM_POINTER);
     }
     else
     {

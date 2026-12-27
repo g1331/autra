@@ -184,7 +184,7 @@ DCM_SEC_CODE void Dcm_Init(const Dcm_ConfigType *ConfigPtr);
 
 /** Read the active security level (SWS_Dcm_00338).
  * @param[out] SecLevel Receives the active level when initialized and non-NULL.
- * @return E_OK, including before Init or for NULL (DevErrorDetect is false).
+ * @return E_OK, including before Init or for NULL regardless of DCM_DEV_ERROR_DETECT.
  * Preconditions: None; invalid calls preserve output.
  * Context: task or callback, including interrupt; not inside an exclusive area.
  * Reentrancy: reentrant.
@@ -194,7 +194,7 @@ DCM_SEC_CODE Std_ReturnType Dcm_GetSecurityLevel(Dcm_SecLevelType *SecLevel);
 
 /** Read the active diagnostic session (SWS_Dcm_00339).
  * @param[out] SesCtrlType Receives session 1 or 3 when initialized and non-NULL.
- * @return E_OK, including before Init or for NULL (DevErrorDetect is false).
+ * @return E_OK, including before Init or for NULL regardless of DCM_DEV_ERROR_DETECT.
  * Preconditions: None; invalid calls preserve output.
  * Context: task or callback, including interrupt; not inside an exclusive area.
  * Reentrancy: reentrant.

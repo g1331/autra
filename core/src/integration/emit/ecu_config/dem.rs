@@ -31,6 +31,14 @@ pub(super) fn emit(
         .max(1);
     let extra = image_size - events * crate::DEM_ENTRY_BYTES;
     let mut macros = c_layout::banner("Public Macros");
+    let det = if config.dev_error_detect {
+        "STD_ON"
+    } else {
+        "STD_OFF"
+    };
+    macros.push_str(&format!(
+        "#define DEM_DEV_ERROR_DETECT {det} /**< DemDevErrorDetect: report development errors. */\n"
+    ));
     if let Some(fim) = &config.fim {
         macros.push_str(
             "#define DEM_TRIGGER_FIM_REPORTS STD_ON /**< ECUC_Dem_00719: Notify FiM. */\n",

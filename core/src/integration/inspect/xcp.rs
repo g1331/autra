@@ -19,6 +19,7 @@ pub struct Region {
 }
 #[derive(Clone, Debug)]
 pub struct XcpContract {
+    pub(in crate::integration) dev_error_detect: bool,
     pub rx: GatewayEndpoint,
     pub tx: GatewayEndpoint,
     pub rx_id: u16,
@@ -92,11 +93,15 @@ pub(super) fn inspect(
         return Err(invalid());
     };
     let setting = |k| value(graph, *general, k, false);
+    let dev_error_detect = match setting("XcpDevErrorDetect") {
+        Some("true" | "1") => true,
+        Some("false" | "0") => false,
+        _ => return Err(invalid()),
+    };
     if modules.len() != 1
         || !graph.within(*general, module)
         || !graph.within(*owner, module)
         || !matches!(setting("XcpFlashProgrammingEnabled"), Some("false" | "0"))
-        || !matches!(setting("XcpDevErrorDetect"), Some("true" | "1"))
         || !matches!(setting("XcpOnCanEnabled"), Some("true" | "1"))
     {
         return Err(invalid());
@@ -165,6 +170,7 @@ pub(super) fn inspect(
         return Err(fail(graph, *owner, "XCP_MEMORY_REGION"));
     }
     Ok(Some(XcpContract {
+        dev_error_detect,
         rx,
         tx,
         rx_id,

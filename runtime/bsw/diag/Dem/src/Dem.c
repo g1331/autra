@@ -104,6 +104,7 @@
 #define DEM_NOTIFY_FIM(id, previous, current) ((void)0)
 #define DEM_INIT_FIM(error)                   ((void)0)
 #endif
+#define DEM_INSTANCE_ID                    0u
 #define DEM_API_OCCURRENCE                 0x19u
 #define DEM_API_LOCK                       0x1au
 #define DEM_API_UNLOCK                     0x1bu
@@ -311,6 +312,7 @@ Dem_InitFiM(uint8 error)
 #include "Dem_MemMap.h"
 #endif
 
+#if (DEM_DEV_ERROR_DETECT == STD_ON)
 #define DEM_START_SEC_CODE
 #include "Dem_MemMap.h"
 static DEM_SEC_CODE Std_ReturnType
@@ -318,11 +320,28 @@ Dem_Report(uint8 api, uint8 error, Std_ReturnType result)
 {
     if (error != 0u)
     {
-        (void)Det_ReportError(DEM_MODULE_ID, 0u, api, error);
+        (void)Det_ReportError(DEM_MODULE_ID, DEM_INSTANCE_ID, api, error);
     }
     return result;
 }
+#define DEM_STOP_SEC_CODE
+#include "Dem_MemMap.h"
+#else
+#define DEM_START_SEC_CODE
+#include "Dem_MemMap.h"
+static DEM_SEC_CODE Std_ReturnType
+Dem_Report(uint8 api, uint8 error, Std_ReturnType result)
+{
+    (void)api;
+    (void)error;
+    return result;
+}
+#define DEM_STOP_SEC_CODE
+#include "Dem_MemMap.h"
+#endif
 
+#define DEM_START_SEC_CODE
+#include "Dem_MemMap.h"
 static DEM_SEC_CODE uint16
 Dem_FindEvent(Dem_EventIdType id)
 {
@@ -798,8 +817,11 @@ Dem_Qualify(uint16 event, boolean failed)
         else
         {
             SchM_Exit_Dem_DEM_STATE();
-            (void)
-                Det_ReportRuntimeError(DEM_MODULE_ID, 0u, DEM_API_SET_EVENT_STATUS, DEM_E_UDS_STATUS_PROCESSING_FAILED);
+            (void)Det_ReportRuntimeError(
+                DEM_MODULE_ID,
+                DEM_INSTANCE_ID,
+                DEM_API_SET_EVENT_STATUS,
+                DEM_E_UDS_STATUS_PROCESSING_FAILED);
             SchM_Enter_Dem_DEM_STATE();
         }
     }

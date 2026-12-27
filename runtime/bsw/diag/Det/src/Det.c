@@ -21,7 +21,6 @@
  * ============================================================================ */
 
 #include "Det_Platform.h"
-#include <stddef.h>
 #include "Det.h"
 #include "SchM_Det.h"
 
@@ -45,8 +44,9 @@ static boolean det_ready DET_SEC_VAR_CLEARED; /**< DET_STATE; Init publishes con
 static DET_SEC_CODE boolean
 Det_ValidConfig(const Det_ConfigType *ConfigPtr)
 {
-    boolean valid = TRUE;
-    if ((ConfigPtr->error_hook_count != 0u) && (ConfigPtr->error_hooks == NULL))
+    const Det_ErrorHookType *const no_hooks = NULL_PTR;
+    boolean                        valid    = TRUE;
+    if ((ConfigPtr->error_hook_count != 0u) && (ConfigPtr->error_hooks == no_hooks))
     {
         valid = FALSE;
     }
@@ -60,7 +60,7 @@ Det_ValidConfig(const Det_ConfigType *ConfigPtr)
             }
         }
     }
-    if ((ConfigPtr->runtime_callout_count != 0u) && (ConfigPtr->runtime_callouts == NULL))
+    if ((ConfigPtr->runtime_callout_count != 0u) && (ConfigPtr->runtime_callouts == no_hooks))
     {
         valid = FALSE;
     }

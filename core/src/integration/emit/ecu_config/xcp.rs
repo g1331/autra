@@ -96,6 +96,15 @@ pub(super) fn emit(
     header += &c_layout::banner("Version Checks");
     header += &c_layout::release_check("Xcp_Cfg.h", "Xcp_Types.h", "XCP");
     header += &c_layout::release_check("Xcp_Cfg.h", "Xcp_MemMap.h", "MEMMAP");
+    header += &c_layout::banner("Public Macros");
+    let det = if x.dev_error_detect {
+        "STD_ON"
+    } else {
+        "STD_OFF"
+    };
+    header += &format!(
+        "#define XCP_DEV_ERROR_DETECT {det} /**< XcpDevErrorDetect: report development errors. */\n"
+    );
     header += &c_layout::banner("Public Data");
     header += &format!(
         r#"#define XCP_START_SEC_VAR_CLEARED_UNSPECIFIED
