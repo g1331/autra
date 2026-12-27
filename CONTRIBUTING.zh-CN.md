@@ -44,7 +44,7 @@ just --list
 ## 4. Pull Request 规范
 
 - PR 正文简明交代：问题背景、核心改动、实测验证命令与结果、关联 Issue（`Closes #N` / `Refs #M`）。
-- **UI 变更附 Before / After 截图**：任何涉及界面布局、交互或视觉变更的 PR 必须在正文附上改动前（Before）与改动后（After）的对比截图表（`| Before | After |`），截图通过外部链接（如 GitHub PR 附件或 unlisted Gist）托管，**不得提交进仓库源码树**。
+- **UI 变更附 Before / After 截图**：任何涉及界面布局、交互或视觉变更的 PR 必须在正文附上改动前（Before）与改动后（After）的对比截图表（`| Before | After |`），截图按 [UI 指南第 4 条](ui/AGENTS.md) 使用 GitHub 原生附件上传，**不得提交进仓库源码树**。
 - 评审以实质影响功能、契约、安全或兼容性的 P0–P2 问题为阻断依据，保持客观简洁。
 
 ## 5. 文档与发布
