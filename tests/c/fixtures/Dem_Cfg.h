@@ -3,6 +3,9 @@
 #define TEST_C_DEM_CFG_H
 
 #include "Dem.h"
+#ifndef DEM_DEV_ERROR_DETECT
+#define DEM_DEV_ERROR_DETECT STD_ON
+#endif
 #define DEM_TRIGGER_FIM_REPORTS STD_OFF
 
 #define DEM_EVENT_COUNT            1u /**< Number of configured monitors. */

@@ -2,6 +2,21 @@ use super::*;
 use autosar_config_core::target::BuildTarget;
 
 #[test]
+fn dem_dev_error_detect_follows_ecuc() {
+    for (value, expected) in [("true", "STD_ON"), ("false", "STD_OFF")] {
+        let mut sources = crate::support::dem::sources();
+        parameter(&mut sources, "General", "DemDevErrorDetect", value);
+        let files = prepared_pipeline_files(&build(&sources).unwrap());
+        let (_, header) = files
+            .iter()
+            .find(|(p, _)| p.ends_with("Dem_Cfg.h"))
+            .unwrap();
+        let config = super::collapse_c_ws(std::str::from_utf8(header).unwrap());
+        assert!(config.contains(&format!("#define DEM_DEV_ERROR_DETECT {expected}")));
+    }
+}
+
+#[test]
 fn dem_rejects_wrong_service_name_or_diagnostic_info_error() {
     let sources = crate::support::dem::sources();
     let mut invalid = sources.clone();
@@ -555,7 +570,6 @@ fn dem_limits_the_active_profile_at_the_arxml_boundary() {
                 "DemStatusBitHandlingTestFailedSinceLastClear",
                 "DEM_STATUS_BIT_AGING_AND_DISPLACEMENT",
             ),
-            ("DemDevErrorDetect", "false"),
             ("DemTriggerMonitorInitBeforeClearOk", "true"),
             ("DemEventCombinationSupport", "DEM_EVCOMB_ONSTORAGE"),
             ("DemSuppressionSupport", "DEM_DTC_SUPPRESSION"),

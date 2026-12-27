@@ -83,6 +83,7 @@
 #define DCM_DEV_ERROR_DETECT STD_OFF
 #endif
 #if (DCM_DEV_ERROR_DETECT == STD_ON)
+#define DCM_INSTANCE_ID                0u
 #define DCM_API_STORE                  0x61u
 #define DCM_E_SET_PROG_CONDITIONS_FAIL 0x09u
 #define DCM_API_INIT                   0x01u
@@ -126,6 +127,13 @@
 #define DCM_POSITIVE_TP           0x7eu
 #define DCM_DID_DATA_LENGTH       4u
 #define DCM_SPRMIB                0x80u
+#define DCM_SID_ECU_RESET         0x11u
+#define DCM_SID_COMM_CONTROL      0x28u
+#define DCM_COMM_TYPE_MASK        0x0fu
+#define DCM_POS_RESP_OFFSET       0x40u
+#define DCM_RESPONSE_LOW_MIN      0x40u
+#define DCM_RESPONSE_LOW_MAX      0x7fu
+#define DCM_RESPONSE_HIGH_MIN     0xc0u
 #define DCM_SUBFUNCTION           0x7fu
 #define DCM_NO_COM                0u
 #define DCM_SILENT_COM            1u
@@ -302,12 +310,12 @@ static Dcm_ActorsType dcm_actors  DCM_SEC_VAR_CLEARED; /**< DCM_STATE; preserved
 static DCM_SEC_CODE void
 Dcm_ReportStoreError(void)
 {
-    (void)Det_ReportError(DCM_MODULE_ID, 0u, DCM_API_STORE, DCM_E_SET_PROG_CONDITIONS_FAIL);
+    (void)Det_ReportError(DCM_MODULE_ID, DCM_INSTANCE_ID, DCM_API_STORE, DCM_E_SET_PROG_CONDITIONS_FAIL);
 }
 static DCM_SEC_CODE void
 Dcm_ReportInitError(void)
 {
-    (void)Det_ReportError(DCM_MODULE_ID, 0u, DCM_API_INIT, DCM_E_INIT_FAILED);
+    (void)Det_ReportError(DCM_MODULE_ID, DCM_INSTANCE_ID, DCM_API_INIT, DCM_E_INIT_FAILED);
 }
 #define DCM_STOP_SEC_CODE
 #include "Dcm_MemMap.h"
@@ -372,7 +380,7 @@ Dcm_SetSession(Dcm_SesCtrlType next)
             for (uint16 i = 0u; i < uds->service_count; ++i)
             {
                 const Dcm_ServiceConfigType *service = &uds->services[i];
-                if ((service->sid == 0x28u) &&
+                if ((service->sid == DCM_SID_COMM_CONTROL) &&
                     ((service->access.sessions == 0u) || ((service->access.sessions & (1u << next)) != 0u)))
                 {
                     supported = TRUE;
@@ -921,7 +929,7 @@ Dcm_U16(const uint8 *bytes)
 static DCM_SEC_CODE void
 Dcm_Positive(Dcm_WorkType *work, Dcm_MsgLenType length)
 {
-    work->response[0]        = work->request[0] + 0x40u;
+    work->response[0]        = work->request[0] + DCM_POS_RESP_OFFSET;
     work->message.resDataLen = length;
 }
 
@@ -1641,13 +1649,13 @@ Dcm_ControlRequest(Dcm_WorkType *work)
     {
         Dcm_Negative(work, error);
     }
-    else if (work->message.reqDataLen != ((sid == 0x28u) ? 2u : 1u))
+    else if (work->message.reqDataLen != ((sid == DCM_SID_COMM_CONTROL) ? 2u : 1u))
     {
         Dcm_Negative(work, DCM_E_INCORRECTMESSAGELENGTHORINVALIDFORMAT);
     }
-    else if (sid == 0x28u)
+    else if (sid == DCM_SID_COMM_CONTROL)
     {
-        const uint8 kind   = work->request[2] & 0x0fu;
+        const uint8 kind   = work->request[2] & DCM_COMM_TYPE_MASK;
         const uint8 subnet = work->request[2] >> 4u;
         if ((kind == 0u) || (kind > 3u) || ((binding->subnets & (1u << subnet)) == 0u))
         {
@@ -1703,8 +1711,8 @@ Dcm_DispatchExtended(Dcm_WorkType *work, const Dcm_ServiceConfigType *service)
         switch (sid)
         {
             case DCM_SID_SESSION:
-            case 0x11u:
-            case 0x28u:
+            case DCM_SID_ECU_RESET:
+            case DCM_SID_COMM_CONTROL:
                 if (work->configuration->uds->control != NULL_PTR)
                 {
                     Dcm_ControlRequest(work);
@@ -1768,7 +1776,9 @@ Dcm_ProcessBase(Dcm_WorkType *work)
             work->message.resDataLen = 1u;
         }
     }
-    else if (((work->request[0] >= 0x40u) && (work->request[0] <= 0x7fu)) || (work->request[0] >= 0xc0u))
+    else if (
+        ((work->request[0] >= DCM_RESPONSE_LOW_MIN) && (work->request[0] <= DCM_RESPONSE_LOW_MAX)) ||
+        (work->request[0] >= DCM_RESPONSE_HIGH_MIN))
     {
         /* SWS_Dcm_00084: the selected DcmRespondAllRequest is
          * false. */
@@ -2066,7 +2076,7 @@ Dcm_WarmStart(const Dcm_ProgConditionsType *prog)
 {
     const Dcm_ControlConfigType *binding = dcm_configuration->uds->control;
     const boolean programming = (prog->Sid == DCM_SID_SESSION) && (prog->SubFncId == 2u) && (binding->boot != 0u);
-    const boolean reset       = (prog->Sid == 0x11u) && ((prog->SubFncId == 1u) || (prog->SubFncId == 3u));
+    const boolean reset       = (prog->Sid == DCM_SID_ECU_RESET) && ((prog->SubFncId == 1u) || (prog->SubFncId == 3u));
     boolean       selected    = FALSE;
     for (uint16 i = 0u; i < binding->count; ++i)
     {
@@ -2084,7 +2094,7 @@ Dcm_WarmStart(const Dcm_ProgConditionsType *prog)
         ++pending_active;
         if (prog->ResponseRequired)
         {
-            dcm_response[0] = prog->Sid + 0x40u;
+            dcm_response[0] = prog->Sid + DCM_POS_RESP_OFFSET;
             dcm_response[1] = prog->SubFncId;
             response_length = 2u;
             if (programming)

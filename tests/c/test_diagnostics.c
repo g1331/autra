@@ -418,6 +418,13 @@ tearDown(void)
 static void
 expect_development_error(uint16 module, uint8 service, uint8 error)
 {
+#if (DEM_DEV_ERROR_DETECT == STD_OFF)
+    if (module == DEM_MODULE_ID)
+    {
+        TEST_ASSERT_EQUAL_UINT(0u, observed.reports);
+        return;
+    }
+#endif
     TEST_ASSERT_EQUAL_UINT(1u, observed.reports);
     TEST_ASSERT_EQUAL_UINT(module, observed.module);
     TEST_ASSERT_EQUAL_HEX8(service, observed.service);

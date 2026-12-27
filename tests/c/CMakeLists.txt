@@ -312,6 +312,18 @@ add_executable(test_xcp test_xcp.c)
 target_link_libraries(test_xcp PRIVATE bsw_reference unity)
 add_test(NAME xcp COMMAND test_xcp)
 
+# Override just the module under test. The reference archive supplies its dependencies.
+function(add_diag_det_off module suite)
+    string(TOUPPER "${module}" prefix)
+    string(TOLOWER "${module}_det_off" name)
+    add_executable(test_${name} test_${suite}.c "${bsw}/diag/${module}/src/${module}.c")
+    target_compile_definitions(test_${name} PRIVATE ${prefix}_DEV_ERROR_DETECT=STD_OFF)
+    target_link_libraries(test_${name} PRIVATE bsw_reference unity)
+    add_test(NAME ${name} COMMAND test_${name})
+endfunction()
+add_diag_det_off(Xcp xcp)
+add_diag_det_off(Dem diagnostics)
+
 add_executable(test_xcp_header test_xcp_header.c)
 target_link_libraries(test_xcp_header PRIVATE bsw_reference unity)
 add_test(NAME xcp_header COMMAND test_xcp_header)

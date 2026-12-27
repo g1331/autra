@@ -6,6 +6,8 @@
 
 ## 配置入口与运行约定
 
+DemDevErrorDetect 决定 Dem_Cfg.h 中的 DEM_DEV_ERROR_DETECT。关闭后保留参数检查和返回值，停止上报开发错误，运行时错误仍单独上报。
+
 生成器只接收一套预编译的 UDS 配置。下列行为由 `core/tests/it/integration/dem.rs` 在 ARXML 输入上验证。定义层可能保留未知对象用于编辑，构建所选 Dem 的计划时必须拒绝未实现的定义。诊断包含源文件、对象和定义路径。先遇到未解析的定义引用时，图检查会返回 `REFERENCE_UNRESOLVED`。
 
 | 配置 | 交付行为与拒绝条件 |

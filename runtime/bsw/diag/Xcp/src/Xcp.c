@@ -20,6 +20,7 @@
  * ============================================================================ */
 
 #include "Xcp.h"
+#include "Xcp_Cfg.h"
 #include "Xcp_CanIf.h"
 #include "PduR_Xcp.h"
 #include "Det.h"
@@ -34,6 +35,13 @@
 #error "Xcp.c -> Xcp.h: missing AUTOSAR release"
 #elif (XCP_AR_RELEASE_MAJOR_VERSION != 4U) || (XCP_AR_RELEASE_MINOR_VERSION != 10U)
 #error "Xcp.c -> Xcp.h: incompatible AUTOSAR release"
+#endif
+
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(XCP_AR_RELEASE_MAJOR_VERSION) || !defined(XCP_AR_RELEASE_MINOR_VERSION)
+#error "Xcp.c -> Xcp_Cfg.h: missing AUTOSAR release"
+#elif (XCP_AR_RELEASE_MAJOR_VERSION != 4U) || (XCP_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Xcp.c -> Xcp_Cfg.h: incompatible AUTOSAR release"
 #endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -68,10 +76,41 @@
  *  [03] PRIVATE MACROS
  * ============================================================================ */
 
-#define XCP_ERR_RANGE   0x22u
-#define XCP_ERR_ACCESS  0x24u
-#define XCP_ERR_UNKNOWN 0x20u
-#define XCP_MAX_CTO     12u
+#define XCP_INSTANCE_ID         0u
+#define XCP_SID_INIT            0x00u
+#define XCP_SID_TX_CONFIRMATION 0x40u
+#define XCP_SID_RX_INDICATION   0x42u
+#define XCP_E_UNINIT            0x02u
+#define XCP_E_INVALID_PDUID     0x03u
+#define XCP_E_INIT_FAILED       0x04u
+#define XCP_E_PARAM_POINTER     0x12u
+
+#define XCP_CMD_CONNECT            0xFFu
+#define XCP_CMD_DISCONNECT         0xFEu
+#define XCP_CMD_GET_STATUS         0xFDu
+#define XCP_CMD_SYNCH              0xFCu
+#define XCP_CMD_GET_COMM_MODE_INFO 0xFBu
+#define XCP_CMD_GET_ID             0xFAu
+#define XCP_CMD_SET_MTA            0xF6u
+#define XCP_CMD_UPLOAD             0xF5u
+#define XCP_CMD_SHORT_UPLOAD       0xF4u
+#define XCP_CMD_DOWNLOAD           0xF0u
+#define XCP_CMD_SHORT_DOWNLOAD     0xEDu
+
+#define XCP_PID_RES            0xFFu
+#define XCP_PID_ERR            0xFEu
+#define XCP_ERR_CMD_SYNCH      0x00u
+#define XCP_ERR_RANGE          0x22u
+#define XCP_ERR_ACCESS         0x24u
+#define XCP_ERR_UNKNOWN        0x20u
+#define XCP_MIN_CTO            8u
+#define XCP_MAX_CTO            12u
+#define XCP_ID_LENGTH          5u
+#define XCP_RESOURCE_CAL_PAG   0x01u
+#define XCP_COMM_MODE_OPTIONAL 0x80u
+#define XCP_PROTOCOL_MAJOR     1u
+#define XCP_TRANSPORT_MAJOR    1u
+#define XCP_DRIVER_VERSION     0x10u
 
 /* ============================================================================
  *  [04] PRIVATE TYPES
@@ -102,28 +141,46 @@ static XCP_SEC_VAR_CLEARED Xcp_SessionType xcp_session; /**< One outstanding CTO
  *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
 
+#if (XCP_DEV_ERROR_DETECT == STD_ON)
 #define XCP_START_SEC_CODE
 #include "Xcp_MemMap.h"
 static XCP_SEC_CODE void
-Xcp_Report(uint8 api, uint8 error)
+Xcp_Prv_Report(uint8 api, uint8 error)
 {
     if (error != 0u)
     {
-        (void)Det_ReportError(XCP_MODULE_ID, 0u, api, error);
+        (void)Det_ReportError(XCP_MODULE_ID, XCP_INSTANCE_ID, api, error);
     }
 }
+#define XCP_STOP_SEC_CODE
+#include "Xcp_MemMap.h"
+#else
+#define XCP_START_SEC_CODE
+#include "Xcp_MemMap.h"
+static XCP_SEC_CODE void
+Xcp_Prv_Report(uint8 api, uint8 error)
+{
+    (void)api;
+    (void)error;
+}
+#define XCP_STOP_SEC_CODE
+#include "Xcp_MemMap.h"
+#endif
 
+#define XCP_START_SEC_CODE
+#include "Xcp_MemMap.h"
 static XCP_SEC_CODE uint32
-Xcp_Address(const uint8 *cmd)
+Xcp_Prv_Address(const uint8 *cmd)
 {
     return (uint32)cmd[4] | ((uint32)cmd[5] << 8u) | ((uint32)cmd[6] << 16u) | ((uint32)cmd[7] << 24u);
 }
 
 static XCP_SEC_CODE const Xcp_MemoryRegionType *
-Xcp_Find(uint32 address, uint8 length)
+Xcp_Prv_Find(uint32 address, uint8 length)
 {
     const Xcp_ConfigType       *cfg   = xcp_session.config;
     const Xcp_MemoryRegionType *match = NULL_PTR;
+
     for (uint16 i = 0u; (i < cfg->count) && (match == NULL_PTR); ++i)
     {
         const Xcp_MemoryRegionType *region = &cfg->regions[i];
@@ -136,17 +193,19 @@ Xcp_Find(uint32 address, uint8 length)
             }
         }
     }
+
     return match;
 }
 
 static XCP_SEC_CODE uint8
-Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
+Xcp_Prv_Transfer(const uint8 *cmd, boolean write, boolean direct)
 {
     const uint8  length   = cmd[1];
     const uint8  start    = direct ? 8u : 2u;
-    const uint32 address  = direct ? Xcp_Address(cmd) : xcp_session.mta;
+    const uint32 address  = direct ? Xcp_Prv_Address(cmd) : xcp_session.mta;
     const uint8  overhead = write ? start : 1u;
     uint8        error    = 0u;
+
     if ((length == 0u) || (((uint32)length + overhead) > xcp_session.config->cto) || (direct && (cmd[3] != 0u)) ||
         ((!direct) && (!xcp_session.valid)))
     {
@@ -154,12 +213,12 @@ Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
     }
     else if ((!direct) && xcp_session.identification)
     {
-        const uint8 id[5] = {0x41u, 0x75u, 0x74u, 0x72u, 0x61u};
+        const uint8 id[XCP_ID_LENGTH] = {(uint8)'A', (uint8)'u', (uint8)'t', (uint8)'r', (uint8)'a'};
         if (write)
         {
             error = XCP_ERR_ACCESS;
         }
-        else if ((address > 5u) || (length > (5u - address)))
+        else if ((address > XCP_ID_LENGTH) || (length > (XCP_ID_LENGTH - address)))
         {
             error = XCP_ERR_RANGE;
         }
@@ -173,7 +232,7 @@ Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
     }
     else
     {
-        const Xcp_MemoryRegionType *region = Xcp_Find(address, length);
+        const Xcp_MemoryRegionType *region = Xcp_Prv_Find(address, length);
         if (region == NULL_PTR)
         {
             error = XCP_ERR_RANGE;
@@ -199,6 +258,8 @@ Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
             xcp_session.identification = FALSE;
         }
     }
+
+    /* A transfer ending at the last byte is valid, but the next MTA would wrap. */
     if (error == 0u)
     {
         xcp_session.valid = length <= (0xFFFFFFFFu - address);
@@ -207,16 +268,18 @@ Xcp_Transfer(const uint8 *cmd, boolean write, boolean direct)
             xcp_session.mta = address + length;
         }
     }
+
     return error;
 }
 
 static XCP_SEC_CODE uint8
-Xcp_MemoryCommand(const uint8 *cmd)
+Xcp_Prv_MemoryCommand(const uint8 *cmd)
 {
     uint8 error = 0u;
+
     switch (cmd[0])
     {
-        case 0xFAu: /* GET_ID, transfer via UPLOAD */
+        case XCP_CMD_GET_ID: /* The next UPLOAD reads the identifier. */
             if (cmd[1] != 0u)
             {
                 error = XCP_ERR_RANGE;
@@ -226,12 +289,12 @@ Xcp_MemoryCommand(const uint8 *cmd)
                 xcp_session.mta            = 0u;
                 xcp_session.identification = TRUE;
                 xcp_session.valid          = TRUE;
-                xcp_session.response[4]    = 5u;
+                xcp_session.response[4]    = XCP_ID_LENGTH;
             }
             break;
-        case 0xF6u: /* SET_MTA */
+        case XCP_CMD_SET_MTA:
             xcp_session.valid = FALSE;
-            if ((cmd[3] != 0u) || (Xcp_Find(Xcp_Address(cmd), 1u) == NULL_PTR))
+            if ((cmd[3] != 0u) || (Xcp_Prv_Find(Xcp_Prv_Address(cmd), 1u) == NULL_PTR))
             {
                 error = XCP_ERR_RANGE;
             }
@@ -239,72 +302,77 @@ Xcp_MemoryCommand(const uint8 *cmd)
             {
                 xcp_session.identification = FALSE;
                 xcp_session.valid          = TRUE;
-                xcp_session.mta            = Xcp_Address(cmd);
+                xcp_session.mta            = Xcp_Prv_Address(cmd);
             }
             break;
-        case 0xF5u: /* UPLOAD */
-        case 0xF4u: /* SHORT_UPLOAD */
-            error = Xcp_Transfer(cmd, FALSE, cmd[0] == 0xF4u);
+        case XCP_CMD_UPLOAD:
+        case XCP_CMD_SHORT_UPLOAD:
+            error = Xcp_Prv_Transfer(cmd, FALSE, cmd[0] == XCP_CMD_SHORT_UPLOAD);
             break;
-        case 0xF0u: /* DOWNLOAD */
-        case 0xEDu: /* SHORT_DOWNLOAD */
-            error = Xcp_Transfer(cmd, TRUE, cmd[0] == 0xEDu);
+        case XCP_CMD_DOWNLOAD:
+        case XCP_CMD_SHORT_DOWNLOAD:
+            error = Xcp_Prv_Transfer(cmd, TRUE, cmd[0] == XCP_CMD_SHORT_DOWNLOAD);
             break;
         default: /* Including DAQ, STIM and every PROGRAM command. */
             error = XCP_ERR_UNKNOWN;
             break;
     }
+
     return error;
 }
 
 static XCP_SEC_CODE void
-Xcp_Command(const uint8 *cmd)
+Xcp_Prv_Command(const uint8 *cmd)
 {
     uint8  error    = 0u;
     uint8 *response = xcp_session.response;
+
     for (uint8 i = 0u; i < XCP_MAX_CTO; ++i)
     {
         response[i] = 0u;
     }
-    response[0] = 0xFFu;
+    response[0] = XCP_PID_RES;
+
     switch (cmd[0])
     {
-        case 0xFFu: /* CONNECT, byte addressing, Intel, CAL/PAG only */
+        case XCP_CMD_CONNECT: /* Byte addressing, little endian, CAL/PAG only. */
             if (cmd[1] == 0u)
             {
                 xcp_session.connected = TRUE;
                 xcp_session.valid     = FALSE;
-                response[1]           = 1u;
-                response[2]           = 0x80u;
+                response[1]           = XCP_RESOURCE_CAL_PAG;
+                response[2]           = XCP_COMM_MODE_OPTIONAL;
                 response[3]           = xcp_session.config->cto;
                 response[4]           = xcp_session.config->cto;
-                response[6]           = 1u;
-                response[7]           = 1u;
+                response[6]           = XCP_PROTOCOL_MAJOR;
+                response[7]           = XCP_TRANSPORT_MAJOR;
             }
             else
             {
                 error = XCP_ERR_RANGE;
             }
             break;
-        case 0xFEu: /* DISCONNECT */
+        case XCP_CMD_DISCONNECT:
             xcp_session.connected = FALSE;
             xcp_session.valid     = FALSE;
             break;
-        case 0xFDu: /* GET_STATUS: no protection, pending events or DAQ. */
+        case XCP_CMD_GET_STATUS: /* No protection, pending events or DAQ. */
             break;
-        case 0xFCu: /* SYNCH always returns ERR_CMD_SYNCH. */
-            response[0] = 0xFEu;
+        case XCP_CMD_SYNCH: /* The error PID is required even though the error code is zero. */
+            response[0] = XCP_PID_ERR;
+            response[1] = XCP_ERR_CMD_SYNCH;
             break;
-        case 0xFBu: /* GET_COMM_MODE_INFO: no optional transfers. */
-            response[7] = 0x10u;
+        case XCP_CMD_GET_COMM_MODE_INFO: /* No optional transfers. */
+            response[7] = XCP_DRIVER_VERSION;
             break;
         default:
-            error = Xcp_MemoryCommand(cmd);
+            error = Xcp_Prv_MemoryCommand(cmd);
             break;
     }
+
     if (error != 0u)
     {
-        response[0] = 0xFEu;
+        response[0] = XCP_PID_ERR;
         response[1] = error;
     }
 }
@@ -321,9 +389,9 @@ XCP_SEC_CODE void
 Xcp_Init(const Xcp_ConfigType *ConfigPtr)
 {
     if ((ConfigPtr == NULL_PTR) || (ConfigPtr->regions == NULL_PTR) || (ConfigPtr->count == 0u) ||
-        ((ConfigPtr->cto != 8u) && (ConfigPtr->cto != XCP_MAX_CTO)))
+        ((ConfigPtr->cto != XCP_MIN_CTO) && (ConfigPtr->cto != XCP_MAX_CTO)))
     {
-        Xcp_Report(0u, 0x04u);
+        Xcp_Prv_Report(XCP_SID_INIT, XCP_E_INIT_FAILED);
     }
     else
     {
@@ -337,14 +405,15 @@ XCP_SEC_CODE void
 Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
 {
     uint8 error = 0u;
+
     SchM_Enter_Xcp_XCP_STATE();
     if (xcp_session.config == NULL_PTR)
     {
-        error = 0x02u;
+        error = XCP_E_UNINIT;
     }
     else if (TxPduId != xcp_session.config->tx)
     {
-        error = 0x03u;
+        error = XCP_E_INVALID_PDUID;
     }
     else if (xcp_session.pending)
     {
@@ -360,7 +429,8 @@ Xcp_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
         /* No transfer to release. */
     }
     SchM_Exit_Xcp_XCP_STATE();
-    Xcp_Report(0x40u, error);
+
+    Xcp_Prv_Report(XCP_SID_TX_CONFIRMATION, error);
 }
 
 XCP_SEC_CODE void
@@ -369,25 +439,26 @@ Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     uint8                 error = 0u;
     const Xcp_ConfigType *cfg;
     boolean               send = FALSE;
+
     SchM_Enter_Xcp_XCP_STATE();
     cfg = xcp_session.config;
     if (cfg == NULL_PTR)
     {
-        error = 0x02u;
+        error = XCP_E_UNINIT;
     }
     else if ((PduInfoPtr == NULL_PTR) || (PduInfoPtr->SduDataPtr == NULL_PTR))
     {
-        error = 0x12u;
+        error = XCP_E_PARAM_POINTER;
     }
     else if (RxPduId != cfg->rx)
     {
-        error = 0x03u;
+        error = XCP_E_INVALID_PDUID;
     }
     else if (
         (!xcp_session.pending) && (PduInfoPtr->SduLength == cfg->cto) &&
-        (xcp_session.connected || (PduInfoPtr->SduDataPtr[0] == 0xFFu)))
+        (xcp_session.connected || (PduInfoPtr->SduDataPtr[0] == XCP_CMD_CONNECT)))
     {
-        Xcp_Command(PduInfoPtr->SduDataPtr);
+        Xcp_Prv_Command(PduInfoPtr->SduDataPtr);
         xcp_session.pending = TRUE;
         send                = TRUE;
     }
@@ -396,7 +467,10 @@ Xcp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         /* Ignore unconnected, busy and non-fixed-DLC packets. */
     }
     SchM_Exit_Xcp_XCP_STATE();
-    Xcp_Report(0x42u, error);
+
+    /* DET and PduR may call out. Publish pending before leaving XCP_STATE. */
+    Xcp_Prv_Report(XCP_SID_RX_INDICATION, error);
+
     if (send)
     {
         const PduInfoType    response = {xcp_session.response, NULL_PTR, cfg->cto};
