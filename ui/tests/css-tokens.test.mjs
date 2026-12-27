@@ -321,11 +321,41 @@ function isDarkThemeSelector(sel) {
   return /\[data-theme=(['"]?)dark\1\]/.test(sel);
 }
 
+const CANONICAL_THEME_SELECTORS = new Map([
+  [':root', 'harbor:light'],
+  [":root[data-theme='dark']", 'harbor:dark'],
+  [':root[data-theme="dark"]', 'harbor:dark'],
+  [":root[data-theme-preset='slate']", 'slate:light'],
+  [':root[data-theme-preset="slate"]', 'slate:light'],
+  [":root[data-theme-preset='slate'][data-theme='dark']", 'slate:dark'],
+  [':root[data-theme-preset="slate"][data-theme="dark"]', 'slate:dark'],
+  [":root[data-theme-preset='mono']", 'mono:light'],
+  [':root[data-theme-preset="mono"]', 'mono:light'],
+  [":root[data-theme-preset='mono'][data-theme='dark']", 'mono:dark'],
+  [':root[data-theme-preset="mono"][data-theme="dark"]', 'mono:dark'],
+  [":root[data-theme-preset='coral']", 'coral:light'],
+  [':root[data-theme-preset="coral"]', 'coral:light'],
+  [":root[data-theme-preset='coral'][data-theme='dark']", 'coral:dark'],
+  [':root[data-theme-preset="coral"][data-theme="dark"]', 'coral:dark'],
+]);
+
+export const BUILT_IN_THEME_BLOCK_KEYS = [
+  'harbor:light',
+  'harbor:dark',
+  'slate:light',
+  'slate:dark',
+  'mono:light',
+  'mono:dark',
+  'coral:light',
+  'coral:dark',
+];
+
 export function inspect(css) {
   const declarations = new Set();
   const declarationList = [];
-  const declDeps = { common: new Map(), light: new Map(), dark: new Map() };
+  const declDeps = { common: new Map(), light: new Map(), dark: new Map(), presets: new Map() };
   const references = [];
+  const themeBlocks = new Map();
   const themeDecls = { light: new Map(), dark: new Map() };
   const ast = parse(css, {
     parseCustomProperty: true, // Walk nested var() fallbacks and token definitions too.
@@ -342,12 +372,11 @@ export function inspect(css) {
         selectors.push(generate(sel).replace(/\s+/g, ' ').trim());
       });
     }
-    const isTopLightRoot = !insideMedia && selectors.includes(':root');
-    const isTopDarkRoot =
-      !insideMedia &&
-      selectors.some(
-        (sel) => sel === ":root[data-theme='dark']" || sel === ':root[data-theme="dark"]',
-      );
+    const matchedThemeKeys = !insideMedia
+      ? selectors.map((sel) => CANONICAL_THEME_SELECTORS.get(sel)).filter(Boolean)
+      : [];
+    const isTopLightRoot = matchedThemeKeys.includes('harbor:light');
+    const isTopDarkRoot = matchedThemeKeys.includes('harbor:dark');
     const allDarkSelectors = selectors.length > 0 && selectors.every(isDarkThemeSelector);
     const scope = isTopDarkRoot || allDarkSelectors ? 'dark' : isTopLightRoot ? 'light' : 'common';
 
@@ -360,7 +389,25 @@ export function inspect(css) {
         const refs = extractVarRefs(child.value);
         const depSet = new Set(refs.map((ref) => ref.name));
         // Latest declaration in the same scope overrides earlier declarations in the cascade.
-        declDeps[scope].set(child.property, depSet);
+        if (matchedThemeKeys.length > 0) {
+          for (const themeKey of matchedThemeKeys) {
+            if (!declDeps.presets.has(themeKey)) declDeps.presets.set(themeKey, new Map());
+            declDeps.presets.get(themeKey).set(child.property, depSet);
+            if (!themeBlocks.has(themeKey)) themeBlocks.set(themeKey, new Map());
+            themeBlocks.get(themeKey).set(child.property, {
+              line,
+              hasThemeLiteral: hasThemeLiteralNode(child.value),
+              rawValue: generate(child.value).trim(),
+            });
+          }
+        }
+        if (
+          matchedThemeKeys.length === 0 ||
+          matchedThemeKeys.includes('harbor:light') ||
+          matchedThemeKeys.includes('harbor:dark')
+        ) {
+          declDeps[scope].set(child.property, depSet);
+        }
 
         if (isTopLightRoot) {
           themeDecls.light.set(child.property, {
@@ -404,7 +451,7 @@ export function inspect(css) {
     }
   });
 
-  return { ast, css, declarations, declarationList, declDeps, references, themeDecls };
+  return { ast, css, declarations, declarationList, declDeps, references, themeDecls, themeBlocks };
 }
 
 export function undefinedTokens(
@@ -447,7 +494,7 @@ export function checkFallbackAllowlistFiles(sheetsMap, fallbackAllowlist = deliv
   return errors;
 }
 
-export function checkThemeSymmetry(baseSheet) {
+export function checkThemeSymmetry(baseSheet, { requireAllBuiltInPresets = false } = {}) {
   const errors = [];
   const { light, dark } = baseSheet.themeDecls;
   // 1. Subset invariant: every token in :root[data-theme='dark'] must exist in :root.
@@ -462,6 +509,36 @@ export function checkThemeSymmetry(baseSheet) {
       errors.push(
         `base.css:${info.line} light :root defines themed literal ${token} missing from :root[data-theme='dark']`,
       );
+    }
+  }
+
+  // 3. Multi-preset symmetry: every additional preset block (slate/mono/coral × light/dark)
+  //    must also be a symmetric subset of :root covering every themed literal token.
+  const blocks = baseSheet.themeBlocks ?? new Map();
+  const extraKeys = BUILT_IN_THEME_BLOCK_KEYS.filter(
+    (k) => k !== 'harbor:light' && k !== 'harbor:dark',
+  );
+  for (const key of extraKeys) {
+    const block = blocks.get(key);
+    if (!block) {
+      if (requireAllBuiltInPresets) {
+        errors.push(`base.css: missing built-in preset block ${key}`);
+      }
+      continue;
+    }
+    for (const [token, info] of block) {
+      if (!light.has(token)) {
+        errors.push(
+          `base.css:${info.line} preset ${key} defines ${token} missing from light :root`,
+        );
+      }
+    }
+    for (const [token, info] of light) {
+      if (info.hasThemeLiteral && !block.has(token)) {
+        errors.push(
+          `base.css:${info.line} light :root defines themed literal ${token} missing from preset ${key}`,
+        );
+      }
     }
   }
   return errors;
@@ -530,6 +607,27 @@ export function findAliasCycles(sheetsMap) {
   }
   for (const cycle of detectCyclesInGraph(darkGraph)) {
     results.push(`dark: ${cycle}`);
+  }
+  for (const presetKey of BUILT_IN_THEME_BLOCK_KEYS) {
+    if (presetKey === 'harbor:light' || presetKey === 'harbor:dark') continue;
+    let hasPresetDecls = false;
+    const baseGraph = presetKey.endsWith(':dark') ? darkGraph : lightGraph;
+    const presetGraph = new Map();
+    for (const [prop, deps] of baseGraph) {
+      presetGraph.set(prop, new Set(deps));
+    }
+    for (const sheet of sheetsMap.values()) {
+      const presetMap = sheet.declDeps.presets?.get(presetKey);
+      if (!presetMap || presetMap.size === 0) continue;
+      hasPresetDecls = true;
+      for (const [prop, deps] of presetMap) {
+        presetGraph.set(prop, new Set(deps));
+      }
+    }
+    if (!hasPresetDecls) continue;
+    for (const cycle of detectCyclesInGraph(presetGraph)) {
+      results.push(`${presetKey}: ${cycle}`);
+    }
   }
   return results;
 }
@@ -739,9 +837,12 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect([...sheets].flatMap(([file, sheet]) => undefinedTokens(file, sheet))).toEqual([]);
   });
 
-  test(':root[data-theme="dark"] is a symmetric subset of :root covering all themed literals', () => {
+  test('all 8 built-in theme blocks (4 presets x light/dark) are symmetric subsets of :root covering all themed literals', () => {
     expect(baseSheet.themeDecls.dark.size).toBeGreaterThan(40);
-    expect(checkThemeSymmetry(baseSheet)).toEqual([]);
+    for (const key of BUILT_IN_THEME_BLOCK_KEYS) {
+      expect(baseSheet.themeBlocks.has(key), `missing ${key} in base.css`).toBe(true);
+    }
+    expect(checkThemeSymmetry(baseSheet, { requireAllBuiltInPresets: true })).toEqual([]);
   });
 
   test('detects zero custom property alias cycles across light and dark effective theme graphs', () => {
@@ -770,6 +871,7 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(strictFiles).toContain('shared/ui/Button.css');
     expect(strictFiles).toContain('shared/ui/Dialog.css');
     expect(strictFiles).toContain('shared/ui/SelectField.css');
+    expect(strictFiles).toContain('features/settings/AppearancePanel.css');
     const violations = strictFiles.flatMap((file) => strictTokenViolations(file, sheets.get(file)));
     expect(violations).toEqual([]);
   });
@@ -833,22 +935,32 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     ]);
   });
 
-  test('negative self-test: rejects :root[data-theme="dark"] asymmetry in both directions', () => {
+  test('negative self-test: rejects :root[data-theme="dark"] and preset-block asymmetry in both directions', () => {
     const asymmetric = inspect(`
       :root {
-        --shell: #e6e3db;
-        --missing-in-dark: #ae3821;
+        --shell: #e7ecf3;
+        --missing-in-dark: #895407;
         --radius-control: 4px;
       }
       :root[data-theme='dark'] {
-        --shell: #151616;
-        --orphan-in-dark: #ff896e;
+        --shell: #191f2b;
+        --orphan-in-dark: #f6c879;
+      }
+      :root[data-theme-preset='slate'][data-theme='dark'] {
+        --shell: #191b20;
+        --orphan-in-slate: #82bdff;
       }
     `);
     expect(checkThemeSymmetry(asymmetric)).toEqual([
       expect.stringContaining('dark theme defines --orphan-in-dark missing from light :root'),
       expect.stringContaining(
         "light :root defines themed literal --missing-in-dark missing from :root[data-theme='dark']",
+      ),
+      expect.stringContaining(
+        'preset slate:dark defines --orphan-in-slate missing from light :root',
+      ),
+      expect.stringContaining(
+        'light :root defines themed literal --missing-in-dark missing from preset slate:dark',
       ),
     ]);
   });

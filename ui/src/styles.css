@@ -21,6 +21,7 @@
 @import './features/project/CanChannelRemovalDialog.css';
 @import './features/project/LdfImportDialog.css';
 @import './features/settings/SettingsPage.css';
+@import './features/settings/AppearancePanel.css';
 @import './app/CommandPalette.css';
 @import './features/project/SourceDocument.css';
 @import './features/delivery/Stages.css';

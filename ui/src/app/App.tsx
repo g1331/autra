@@ -63,6 +63,7 @@ import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
 import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
 import { matchUiZoomShortcut } from './uiZoom';
+import { appearanceStore, useResolvedThemeMode } from './useAppearance';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -300,9 +301,7 @@ export default function App() {
   } | null>(null);
   const [help, setHelp] = useState(false);
   const [dragHovering, setDragHovering] = useState(false);
-  const [systemDark, setSystemDark] = useState(
-    () => window.matchMedia('(prefers-color-scheme: dark)').matches,
-  );
+  const effectiveTheme = useResolvedThemeMode();
   const shellRef = useRef<HTMLDivElement>(null);
   const documentTabsRef = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -389,15 +388,15 @@ export default function App() {
       shell.style.setProperty('--panel-tools-height', `${savedToolsHeight}px`);
     }
   }, []);
-  const preference = c.settingsOpen ? c.appearanceDraft : (c.capabilities?.appearance ?? 'system');
-  const effectiveTheme = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference;
   const logo = effectiveTheme === 'dark' ? '/logo-workbench-dark.png' : '/logo-workbench.png';
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const change = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-    media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
+  useLayoutEffect(() => {
+    appearanceStore.syncFromStorageIfChanged();
   }, []);
+  useEffect(() => {
+    const legacyMode = c.capabilities?.appearance;
+    if (!legacyMode) return;
+    appearanceStore.migrateLegacyModeIfNeeded(legacyMode);
+  }, [c.capabilities?.appearance]);
   useEffect(() => {
     if (detectWebKitOverlayScrollbars()) {
       document.documentElement.dataset.webkitOverlayScrollbars = 'true';
@@ -415,13 +414,6 @@ export default function App() {
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
   }, []);
-  useEffect(() => {
-    document.documentElement.dataset.theme = effectiveTheme;
-    document
-      .querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      ?.setAttribute('content', effectiveTheme === 'dark' ? '#121316' : '#e4e7ec');
-    document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute('href', logo);
-  }, [effectiveTheme, logo]);
   const startupUpdateChecked = useRef(false);
   const checkStartupUpdate = useEffectEvent(() => {
     void c.checkForUpdate({ silent: true });

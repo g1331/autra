@@ -19,6 +19,7 @@ import { commandById } from '../../app/commands';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { DEFAULT_UI_ZOOM_PERCENT, sanitizeUiZoomPercent, UI_ZOOM_PRESETS } from '../../app/uiZoom';
 import { iconSize } from '../../shared/ui/icons';
+import { AppearancePanel } from './AppearancePanel';
 import { normalizeToolDraft } from './state';
 import { ToolchainDoctorPanel, buildDraftOverrides } from './ToolchainDoctorPanel';
 import {
@@ -394,24 +395,10 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
           ) : null}
           <section hidden={category !== 'appearance'}>
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
+            <AppearancePanel
+              onModeChange={(nextMode) => c.setAppearanceDraft(nextMode as Appearance)}
+            />
             <KeyValueList>
-              <KeyValueRow
-                label={t('shell.settings.theme')}
-                hint={t('shell.settings.previewHelp')}
-                hintKey="shell.settings.previewHelp"
-              >
-                <SelectField
-                  ariaLabel={t('shell.settings.theme')}
-                  name="appearance"
-                  value={c.appearanceDraft}
-                  onValueChange={(next) => c.setAppearanceDraft(next as Appearance)}
-                  options={[
-                    { value: 'light', label: t('shell.settings.light') },
-                    { value: 'dark', label: t('shell.settings.dark') },
-                    { value: 'system', label: t('shell.settings.system') },
-                  ]}
-                />
-              </KeyValueRow>
               <KeyValueRow label={t('shell.settings.language')}>
                 <SelectField
                   name="language"

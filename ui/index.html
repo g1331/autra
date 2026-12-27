@@ -3,9 +3,48 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f3f3f3" />
+    <meta name="theme-color" content="#e7ecf3" />
     <link rel="icon" type="image/png" href="/logo-app.png" />
     <title>Autra</title>
+    <script>
+      (function () {
+        try {
+          var key = 'autra.appearance.v1';
+          var shells = {
+            harbor: { dark: '#191f2b', light: '#e7ecf3' },
+            slate: { dark: '#191b20', light: '#e2e8f0' },
+            mono: { dark: '#101010', light: '#ebebeb' },
+            coral: { dark: '#151616', light: '#e6e3db' },
+          };
+          var raw = window.localStorage ? window.localStorage.getItem(key) : null;
+          var parsed = raw ? JSON.parse(raw) : null;
+          var preset =
+            parsed && typeof parsed.activePreset === 'string' && shells[parsed.activePreset]
+              ? parsed.activePreset
+              : 'harbor';
+          var mode =
+            parsed && (parsed.mode === 'dark' || parsed.mode === 'light' || parsed.mode === 'system')
+              ? parsed.mode
+              : 'system';
+          var systemDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+          var root = document.documentElement;
+          root.dataset.theme = resolved;
+          root.dataset.themePreset = preset;
+          root.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', shells[preset][resolved]);
+        } catch (_e) {
+          var fallbackDark =
+            typeof window.matchMedia === 'function' &&
+            window.matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = fallbackDark ? 'dark' : 'light';
+          document.documentElement.dataset.themePreset = 'harbor';
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
