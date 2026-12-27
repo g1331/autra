@@ -23,6 +23,15 @@ import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { headline } from '../src/shared/ui/forms';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
 import { createDeliveryActions } from '../src/features/delivery/deliveryActions';
+import {
+  renderApplicationPreview,
+  renderSavePreview,
+} from '../src/features/delivery/DeliveryDialogs';
+import {
+  renderDbcExportPreview,
+  renderProjectPreview,
+} from '../src/features/project/ProjectDialogs';
+import { ContainerView } from '../src/features/editing/ContainerView';
 import { createWorkbenchStore } from '../src/app/workbenchStore';
 import { createOperationRunner } from '../src/app/operationRunner';
 import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGatewayPanel';
@@ -145,21 +154,57 @@ test('Layer 1 guardrail self-tests: allows Cortex-M4/target hardware and relativ
     ).toBeGreaterThan(0);
   }
 
-  // TSX static scan self-tests: reject hardcoded user-visible jargon, allow CSS/testid/comments/paths
+  // TSX AST static scan self-tests: positive (code/logs/classes/paths/arrow fns) & negative (JSX text, static expressions, single/double/braced visible attrs)
   expect(
     findHardcodedInternalCopyInTsx(
       `import './sdk-seam.css';
        // seam internal implementation note
-       console.error('seam build log');
-       export const Ok = () => <div className="sdk-seam-body" data-testid="delivery-external-sdk-seam">./seam/Can.h</div>;`,
+       const okCompare = (a: number) => a > 0 && a < 10 ? console.error('seam build log') : null;
+       export const Ok = ({ t }: { t: (k: string) => string }) => (
+         <div
+           className="sdk-seam-body"
+           data-testid="delivery-external-sdk-seam"
+           onClick={() => { if (1 > 0 && 1 < 2) console.error('seam'); }}
+         >
+           ./seam/Can.h
+           <span>{t('shell.delivery.externalSdkSeam')}</span>
+         </div>
+       );`,
     ),
   ).toEqual([]);
   expect(
     findHardcodedInternalCopyInTsx(`export const BadText = () => <p>排除主机胶水逻辑</p>;`).length,
   ).toBeGreaterThan(0);
   expect(
+    findHardcodedInternalCopyInTsx(`export const BadExpr = () => <p>{'主机胶水'}</p>;`).length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx('export const BadTemplate = () => <p>{`排除主机胶水`}</p>;')
+      .length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `export const BadCond = ({ flag }: { flag: boolean }) => <p>{flag ? '主机胶水' : 'ok'}</p>;`,
+    ).length,
+  ).toBeGreaterThan(0);
+  expect(
     findHardcodedInternalCopyInTsx(
       `export const BadAttr = () => <span title="Apache-2.0 闭源商业">ok</span>;`,
+    ).length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `export const BadSingleQuoteAttr = () => <span aria-label='Apache-2.0'>ok</span>;`,
+    ).length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `export const BadBracedAttr = () => <span title={'Apache-2.0'}>ok</span>;`,
+    ).length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `export const BadNestedJsxAttr = () => <div content={<span>闭源商业 SDK</span>} />;`,
     ).length,
   ).toBeGreaterThan(0);
 
@@ -988,6 +1033,331 @@ test.each(languages)(
       translate('shell.delivery.externalSdkVerifyBuildFailed'),
     );
     expect(localize(afterBuildFail.notice.detail)).toContain('Can_PBcfg.c:12: error: syntax error');
+
+    // 7. P1-2: verify_external_sdk_build IPC rejection (e.g. EXTERNAL_SDK_DIRECTORY after dir removed)
+    //    must invalidate stale ready probe & inventory and persist failure after dismissing toast,
+    //    while preserving race (seq), project-switch (epoch), and cancellation guards.
+    const runActionRejection = async (rejectError, mutateInFlight = null) => {
+      const store = createWorkbenchStore();
+      const stateRef = {
+        current: store.patch({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          deliveryMode: 'config-only',
+          externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+          externalSdkProbe: readyProbe,
+          externalSdkProbeError: null,
+          externalSdkBuild: null,
+          capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+        }),
+      };
+      const patchState = (patch) => {
+        stateRef.current = store.patch(patch);
+      };
+      const session = {
+        get state() {
+          return stateRef.current;
+        },
+        stateRef,
+        capabilitiesRef: { current: stateRef.current.capabilities },
+        epoch: { current: 1 },
+        running: { current: false },
+        externalSdkSeq: { current: 0 },
+        pendingGuard: { current: null },
+        pendingReplacement: { current: null },
+        changeConfirmation: { current: null },
+        catalogDecision: { current: null },
+        field: (key) => (next) => {
+          const prev = stateRef.current[key];
+          patchState({ [key]: typeof next === 'function' ? next(prev) : next });
+        },
+        patchState,
+        call: vi.fn(async () => {
+          mutateInFlight?.(session);
+          throw rejectError;
+        }),
+      };
+      const markStage = vi.fn();
+      const run = createOperationRunner(session, async () => {}, markStage);
+      const actions = createDeliveryActions(session, {
+        run,
+        acceptView: vi.fn(),
+        markStage,
+        continueReplacement: vi.fn(async () => {}),
+        unapplied: false,
+        invalidateAfterEdit: vi.fn(),
+        applyProject: vi.fn(),
+        guardContext: vi.fn(async () => {}),
+        replaceProject: vi.fn(async () => {}),
+        acceptIntegration: vi.fn(),
+      });
+      actions.verifyExternalSdkBuild();
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      return stateRef.current;
+    };
+
+    const missingDirDiagnostic = [
+      {
+        category: 'input',
+        code: 'EXTERNAL_SDK_DIRECTORY',
+        file: '/opt/vendor/s32k3-sdk',
+        object: null,
+        message: 'External SDK directory does not exist: /opt/vendor/s32k3-sdk',
+        remedy: 'Choose an existing external chip SDK directory.',
+      },
+    ];
+    const afterReject = await runActionRejection(missingDirDiagnostic);
+    expect(afterReject.externalSdkProbe).toBeNull();
+    expect(afterReject.externalSdkBuild).toBeNull();
+    expect(afterReject.externalSdkProbeError).not.toBeNull();
+    expect(afterReject.externalSdkProbeError.path).toBe('/opt/vendor/s32k3-sdk');
+    expect(localize(afterReject.externalSdkProbeError.message)).toContain(
+      'External SDK directory does not exist',
+    );
+    expect(afterReject.notice?.tone).toBe('error');
+
+    // Dismiss toast (notice = null) and render IntegrationDelivery -> zero stale green check or old inventory
+    const dismissedRejectView = renderDelivery({
+      externalSdkProbe: afterReject.externalSdkProbe,
+      externalSdkProbeError: afterReject.externalSdkProbeError,
+      externalSdkBuild: afterReject.externalSdkBuild,
+      notice: null,
+    });
+    const rejectBadge = dismissedRejectView.getByTestId('external-sdk-status-badge');
+    expect(rejectBadge.getAttribute('data-sdk-status')).toBe('probe-failed');
+    expect(rejectBadge.getAttribute('data-sdk-icon')).toBe('x');
+    expect(rejectBadge.className).toContain('is-failed');
+    expect(rejectBadge.className).not.toContain('is-ready');
+    expect(rejectBadge.textContent).toBe(translate('shell.delivery.externalSdkStatusFailed'));
+    expect(rejectBadge.textContent).not.toContain(
+      language === 'zh-CN' ? '必需头文件齐全' : 'Required headers found',
+    );
+    const rejectCard = dismissedRejectView.getByTestId('delivery-mode-external-sdk');
+    expect(rejectCard.getAttribute('data-sdk-status')).toBe('probe-failed');
+    expect(rejectCard.className).toContain('is-sdk-probe-failed');
+    expect(dismissedRejectView.getByTestId('delivery-mode-external-sdk-status').textContent).toBe(
+      translate('shell.delivery.externalSdkStatusFailed'),
+    );
+    expect(dismissedRejectView.queryByTestId('external-sdk-probe-result')).toBeNull();
+    const rejectCallout = dismissedRejectView.getByTestId('external-sdk-probe-error');
+    expect(rejectCallout.textContent).toContain('/opt/vendor/s32k3-sdk');
+    expect(rejectCallout.textContent).toContain('External SDK directory does not exist');
+    expect(rejectCallout.textContent).toContain('Choose an existing external chip SDK directory.');
+    cleanup();
+
+    // Stale seq rejection must NOT clobber newer probe state
+    const afterStaleSeq = await runActionRejection(missingDirDiagnostic, (s) => {
+      s.externalSdkSeq.current += 1;
+    });
+    expect(afterStaleSeq.externalSdkProbe).toEqual(readyProbe);
+    expect(afterStaleSeq.externalSdkProbeError).toBeNull();
+
+    // Project switch / invalidateOperation (epoch bump) must NOT clobber state
+    const afterEpochBump = await runActionRejection(missingDirDiagnostic, (s) => {
+      s.epoch.current += 1;
+    });
+    expect(afterEpochBump.externalSdkProbe).toEqual(readyProbe);
+    expect(afterEpochBump.externalSdkProbeError).toBeNull();
+
+    // Backend cancellation error must NOT clobber ready probe into a fake probeError
+    const afterCancelled = await runActionRejection(message('backend.execution.owner_cancelled'));
+    expect(afterCancelled.externalSdkProbe).toEqual(readyProbe);
+    expect(afterCancelled.externalSdkProbeError).toBeNull();
+  },
+);
+
+test.each(languages)(
+  '%s: preview dialog banners, pre-preview directory hint, and ContainerView LIN/non-LIN branches expose consistent copy role and key',
+  (language) => {
+    previewLanguage(language);
+    const baseController = withCommands(
+      mockController({
+        workspace: mockWorkspace({ integrationCandidate: true }),
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+      }),
+    );
+
+    // 1. All 4 preview dialogs stamp data-copy-role="standing" and registered data-copy-key
+    function PreviewDialogsHarness() {
+      const locale = useLocale();
+      const [appFile, setAppFile] = React.useState('app/App.c');
+      const [projFile, setProjFile] = React.useState('project.autra');
+      const [dbcChan, setDbcChan] = React.useState('CAN0');
+      return React.createElement(
+        React.Fragment,
+        null,
+        renderApplicationPreview(
+          {
+            ...baseController,
+            applicationPreview: {
+              slots: [],
+              files: [{ path: 'app/App.c', contents: '/* seed */' }],
+              manifestBefore: '{}',
+              manifestAfter: '{}',
+            },
+            initializeApplicationPreviewed: vi.fn(),
+            setApplicationPreview: vi.fn(),
+          },
+          locale,
+          appFile,
+          setAppFile,
+        ),
+        renderSavePreview(
+          {
+            ...baseController,
+            savePreview: {
+              files: [{ path: 'ecu.arxml', changed: true, before: '<A/>', after: '<B/>' }],
+            },
+            previewPath: 'ecu.arxml',
+            setPreviewPath: vi.fn(),
+            cancelSavePreview: vi.fn(),
+            confirmSave: vi.fn(),
+          },
+          locale,
+        ),
+        renderProjectPreview(
+          {
+            ...baseController,
+            projectPreview: {
+              kind: 'create',
+              directory: '/tmp/new-ecu',
+              files: [{ path: 'project.autra', contents: '{}' }],
+              extensions: [],
+            },
+            confirmProjectPreview: vi.fn(),
+            setProjectPreview: vi.fn(),
+          },
+          locale,
+          projFile,
+          setProjFile,
+        ),
+        renderDbcExportPreview(
+          {
+            ...baseController,
+            dbcExportDirectory: '/tmp/dbc-out',
+            dbcExportPreview: {
+              channels: [
+                {
+                  channelName: 'CAN0',
+                  fileName: 'CAN0.dbc',
+                  frameCount: 1,
+                  signalCount: 2,
+                  bitrate: 500000,
+                  contents: 'VERSION ""',
+                },
+              ],
+            },
+            setDbcExportDirectory: vi.fn(),
+            setDbcExportPreview: vi.fn(),
+            confirmExportDbc: vi.fn(),
+          },
+          locale,
+          dbcChan,
+          setDbcChan,
+        ),
+      );
+    }
+
+    render(React.createElement(PreviewDialogsHarness));
+    const bannerNotes = [...document.querySelectorAll('.preview-banner-note')];
+    expect(bannerNotes).toHaveLength(4);
+    expect(
+      bannerNotes.map((el) => [
+        el.getAttribute('data-copy-role'),
+        el.getAttribute('data-copy-key'),
+      ]),
+    ).toEqual([
+      ['standing', 'workflow.application.explanation'],
+      ['standing', 'workflow.save.explanation'],
+      ['standing', 'workflow.project.previewExplanation'],
+      ['standing', 'workflow.dbc.exportExplanation'],
+    ]);
+    for (const el of bannerNotes) {
+      expect(STANDING_COPY_KEYS).toContain(el.getAttribute('data-copy-key'));
+    }
+    cleanup();
+
+    // 2. IntegrationDelivery pre-preview directory hint carries standing role + mode-specific key
+    for (const [mode, expectedKey] of [
+      ['standalone-virtual-ecu', 'shell.delivery.directoryHint'],
+      ['config-only', 'shell.delivery.directoryHintConfigOnly'],
+    ]) {
+      const view = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(IntegrationDelivery, {
+            controller: withCommands(
+              mockController({
+                workspace: mockWorkspace({ integrationCandidate: true }),
+                capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: mode }),
+                deliveryMode: mode,
+              }),
+            ),
+            active: true,
+          }),
+        ),
+      );
+      const statusEl = view.container.querySelector('.delivery-result-bar [role="status"]');
+      expect(statusEl?.getAttribute('data-copy-role')).toBe('standing');
+      expect(statusEl?.getAttribute('data-copy-key')).toBe(expectedKey);
+      expect(statusEl?.textContent).toBe(translate(expectedKey));
+      cleanup();
+    }
+
+    // 3. ContainerView unconfigured banner aligns role/key across LIN linError, non-LIN linError, and non-LIN default
+    const projection = {
+      workspaceEpoch: 'epoch',
+      profile: 'singlecore-ecu-v1',
+      release: 'R24-11',
+      inputFingerprint: 'fp',
+      definitionFingerprint: 'def',
+      projectPath: '/tmp/ecu',
+      dirty: false,
+      sources: [],
+      objects: [],
+      fields: [],
+      references: [],
+      diagnostics: [],
+      validation: [],
+      capabilities: [],
+      referenceCandidates: [],
+      instanceDefinitions: [],
+      extensionDefinitions: [],
+    };
+    for (const [hint, expectedRole, expectedKey] of [
+      [{ moduleId: 'Lin', reason: 'linError' }, 'standing', 'editor.arch.unconfiguredLinBody'],
+      [
+        { moduleId: 'Can', reason: 'linError' },
+        'diagnostic',
+        'editor.arch.unconfiguredBannerLinError',
+      ],
+      [{ moduleId: 'Can', reason: 'default' }, 'standing', 'editor.arch.unconfiguredBannerBody'],
+    ]) {
+      const view = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ContainerView, {
+            controller: withCommands(
+              mockController({
+                workspace: mockWorkspace({ integrationCandidate: true }),
+                projection,
+                activeObjectId: null,
+                unconfiguredModuleHint: hint,
+              }),
+            ),
+          }),
+        ),
+      );
+      const p = view.getByTestId('unconfigured-module-banner').querySelector('p.field-help');
+      expect(p?.getAttribute('data-copy-role')).toBe(expectedRole);
+      expect(p?.getAttribute('data-copy-key')).toBe(expectedKey);
+      cleanup();
+    }
   },
 );
 

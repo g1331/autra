@@ -1,5 +1,5 @@
 use super::ValidatedIntegrationPlan;
-use crate::execution::{CompletionPolicy, ProcessOwner, ProcessSpec};
+use crate::execution::{CompletionPolicy, ProcessOwner, ProcessResult, ProcessSpec, ProcessStatus};
 use crate::generator;
 use crate::integration::{FORMAT_VERSION, INTEGRATION_FORMAT};
 use crate::target::{
@@ -669,6 +669,91 @@ fn run_owned(
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CmakeStep {
+    Configure,
+    Build,
+}
+
+#[derive(Debug)]
+pub(crate) struct CmakeStepFailure {
+    pub(crate) step: CmakeStep,
+    pub(crate) summary: crate::message::LocalizedText,
+    pub(crate) full_log: String,
+    pub(crate) cancelled: bool,
+}
+
+fn read_full_process_output(result: &ProcessResult) -> String {
+    let stdout = fs::read(&result.stdout)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+    let stderr = fs::read(&result.stderr)
+        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+        .unwrap_or_default();
+    if stdout.is_empty() {
+        stderr
+    } else if stderr.is_empty() {
+        stdout
+    } else {
+        format!("{stdout}\n{stderr}")
+    }
+}
+
+fn run_owned_capture_full(
+    argv: Vec<OsString>,
+    cwd: &Path,
+    env: Vec<(OsString, OsString)>,
+    logs: &Path,
+    timeout: Duration,
+    completion: CompletionPolicy,
+    owner: &ProcessOwner,
+) -> Result<String, (crate::message::LocalizedText, String, bool)> {
+    let command = format!("{argv:?}");
+    let cwd_display = cwd.display().to_string();
+    let cancelled_msg = crate::product_message!("backend.execution.owner_cancelled");
+    let mut spec =
+        ProcessSpec::for_duration(argv, cwd.to_path_buf(), env, timeout, logs.to_path_buf())
+            .map_err(|err| {
+                let cancelled = err == cancelled_msg;
+                let text = err.to_string();
+                (err, text, cancelled)
+            })?;
+    spec.completion = completion;
+    let mut process = owner.spawn(spec, None).map_err(|err| {
+        let cancelled = err == cancelled_msg;
+        let text = err.to_string();
+        (err, text, cancelled)
+    })?;
+    let result = process.wait().map_err(|err| {
+        let cancelled = err == cancelled_msg;
+        let text = err.to_string();
+        (err, text, cancelled)
+    })?;
+    let full_output = read_full_process_output(&result);
+    if !result.success() {
+        let cancelled = result.status == ProcessStatus::Cancelled;
+        let err = crate::product_message!(
+            "backend.execution.command_failed",
+            "command" => command,
+            "cwd" => cwd_display,
+            "status" => format!("{:?}", result.status),
+            "exitCode" => format!("{:?}", result.exit_code),
+            "scope" => &result.scope,
+            "pid" => result.pid,
+            "stdout" => result.stdout.display(),
+            "stderr" => result.stderr.display(),
+            "output" => result.output_tail()
+        );
+        let combined_log = if full_output.trim().is_empty() {
+            err.to_string()
+        } else {
+            format!("{err}\n\n--- Full process output ---\n{full_output}")
+        };
+        return Err((err, combined_log, cancelled));
+    }
+    Ok(full_output)
+}
+
 fn run_owned_with_options(
     argv: Vec<OsString>,
     cwd: &Path,
@@ -960,6 +1045,120 @@ pub(crate) fn run_cmake_build(
     run_cmake_build_with_extra_args(project, build_dir, targets, &[], settings, private, owner)
 }
 
+pub(crate) struct CmakeBuildRequest<'a> {
+    pub(crate) project: &'a Path,
+    pub(crate) build_dir: &'a Path,
+    pub(crate) targets: &'a [&'a str],
+    pub(crate) extra_configure_args: &'a [OsString],
+    pub(crate) settings: &'a ExecutionSettings,
+    pub(crate) private: &'a Path,
+    pub(crate) owner: &'a ProcessOwner,
+}
+
+pub(crate) struct CmakeRunOptions {
+    pub(crate) cmake_override: Option<Result<PathBuf, crate::message::LocalizedText>>,
+    pub(crate) configure_timeout: Duration,
+    pub(crate) build_timeout: Duration,
+}
+
+impl Default for CmakeRunOptions {
+    fn default() -> Self {
+        Self {
+            cmake_override: None,
+            configure_timeout: Duration::from_secs(120),
+            build_timeout: Duration::from_secs(300),
+        }
+    }
+}
+
+pub(crate) fn run_cmake_build_staged(
+    request: &CmakeBuildRequest<'_>,
+    options: CmakeRunOptions,
+) -> Result<String, CmakeStepFailure> {
+    let project = strip_windows_verbatim_prefix(request.project);
+    let build_dir = strip_windows_verbatim_prefix(request.build_dir);
+    let cmake_resolved = match options.cmake_override {
+        Some(res) => res,
+        None => crate::target::resolve_build_tool("CMAKE", "cmake", request.settings),
+    }
+    .map_err(|summary| CmakeStepFailure {
+        step: CmakeStep::Configure,
+        full_log: summary.to_string(),
+        summary,
+        cancelled: false,
+    })?;
+    let cmake = strip_windows_verbatim_prefix(&cmake_resolved);
+    let ninja = crate::target::find_build_tool("NINJA", "ninja", request.settings)
+        .map(|path| strip_windows_verbatim_prefix(&path));
+    let mingw_make =
+        if cfg!(windows) && ninja.is_none() && !is_msvc_cl_compiler(&request.settings.compiler) {
+            find_sibling_mingw_make(&request.settings.compiler)
+        } else {
+            None
+        };
+    let logs = strip_windows_verbatim_prefix(
+        &private_logs(request.private, "cmake-logs").map_err(|summary| CmakeStepFailure {
+            step: CmakeStep::Configure,
+            full_log: summary.to_string(),
+            summary,
+            cancelled: false,
+        })?,
+    );
+    let env = cmake_process_env(&request.settings.compiler);
+    let mut configure = cmake_configure_argv_with_mingw_fallback(
+        &cmake,
+        &project,
+        &build_dir,
+        ninja.as_deref(),
+        &request.settings.compiler,
+        cfg!(windows),
+        mingw_make.as_deref(),
+    );
+    configure.extend(request.extra_configure_args.iter().cloned());
+    let mut log = run_owned_capture_full(
+        configure,
+        &project,
+        env.clone(),
+        &logs,
+        options.configure_timeout,
+        CompletionPolicy::CloseTreeOnExit,
+        request.owner,
+    )
+    .map_err(|(summary, full_log, cancelled)| CmakeStepFailure {
+        step: CmakeStep::Configure,
+        summary,
+        full_log,
+        cancelled,
+    })?;
+
+    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
+    let build = cmake_build_argv(&cmake, &build_dir, request.targets, build_config);
+    let build_log = run_owned_capture_full(
+        build,
+        &project,
+        env,
+        &logs,
+        options.build_timeout,
+        CompletionPolicy::CloseTreeOnExit,
+        request.owner,
+    )
+    .map_err(|(summary, full_log, cancelled)| {
+        let combined = if log.trim().is_empty() {
+            full_log
+        } else {
+            format!("{log}\n{full_log}")
+        };
+        CmakeStepFailure {
+            step: CmakeStep::Build,
+            summary,
+            full_log: combined,
+            cancelled,
+        }
+    })?;
+    log.push_str(&build_log);
+    Ok(log)
+}
+
 pub(crate) fn run_cmake_build_with_extra_args(
     project: &Path,
     build_dir: &Path,
@@ -969,53 +1168,19 @@ pub(crate) fn run_cmake_build_with_extra_args(
     private: &Path,
     owner: &ProcessOwner,
 ) -> Result<String, crate::message::LocalizedText> {
-    let project = strip_windows_verbatim_prefix(project);
-    let build_dir = strip_windows_verbatim_prefix(build_dir);
-    let cmake = strip_windows_verbatim_prefix(&crate::target::resolve_build_tool(
-        "CMAKE", "cmake", settings,
-    )?);
-    let ninja = crate::target::find_build_tool("NINJA", "ninja", settings)
-        .map(|path| strip_windows_verbatim_prefix(&path));
-    let mingw_make = if cfg!(windows) && ninja.is_none() && !is_msvc_cl_compiler(&settings.compiler)
-    {
-        find_sibling_mingw_make(&settings.compiler)
-    } else {
-        None
-    };
-    let logs = strip_windows_verbatim_prefix(&private_logs(private, "cmake-logs")?);
-    let env = cmake_process_env(&settings.compiler);
-    let mut configure = cmake_configure_argv_with_mingw_fallback(
-        &cmake,
-        &project,
-        &build_dir,
-        ninja.as_deref(),
-        &settings.compiler,
-        cfg!(windows),
-        mingw_make.as_deref(),
-    );
-    configure.extend(extra_configure_args.iter().cloned());
-    let mut log = run_owned_with_options(
-        configure,
-        &project,
-        env.clone(),
-        &logs,
-        Duration::from_secs(120),
-        CompletionPolicy::CloseTreeOnExit,
-        owner,
-    )?;
-
-    let build_config = is_multi_config_build_dir(&build_dir).then_some(MULTI_CONFIG_BUILD_CONFIG);
-    let build = cmake_build_argv(&cmake, &build_dir, targets, build_config);
-    log.push_str(&run_owned_with_options(
-        build,
-        &project,
-        env,
-        &logs,
-        Duration::from_secs(300),
-        CompletionPolicy::CloseTreeOnExit,
-        owner,
-    )?);
-    Ok(log)
+    run_cmake_build_staged(
+        &CmakeBuildRequest {
+            project,
+            build_dir,
+            targets,
+            extra_configure_args,
+            settings,
+            private,
+            owner,
+        },
+        CmakeRunOptions::default(),
+    )
+    .map_err(|failure| failure.summary)
 }
 
 pub(crate) fn run_ctest(

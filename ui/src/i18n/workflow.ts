@@ -333,7 +333,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaFooterReady': '更新 {{files}} 个文件 · 可撤销',
     'workflow.dbc.deltaApplied':
       '已合入通道 {{channel}} 的 DBC 差量更新（+{{added}} / ~{{modified}} / −{{removed}} 报文，更新 {{files}} 个 ARXML 文件）。',
-    'workflow.project.previewExplanation': '预览未写入；原始输入不被覆盖。',
+    'workflow.project.previewExplanation': '预览未写入，原始输入不被覆盖。',
     'workflow.project.files': '工程创建文件',
     'workflow.project.snapshot': '完整工程文件',
     'workflow.save.title': '保存配置',
@@ -869,7 +869,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaApplied':
       'Merged DBC delta for {{channel}} (+{{added}} / ~{{modified}} / −{{removed}} frames across {{files}} ARXML files).',
     'workflow.project.previewExplanation':
-      'The preview has not been written; original inputs are not overwritten.',
+      'Preview has not been written, original inputs are not overwritten.',
     'workflow.project.files': 'Project creation files',
     'workflow.project.snapshot': 'Complete project file',
     'workflow.save.title': 'Save configuration',
@@ -981,7 +981,7 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.project.extensionRelease': 'Version {{version}} · {{release}}',
     'workflow.save.changedCount': '{{count}} files will change · other original bytes preserved',
     'workflow.application.explanation':
-      'Only missing source files are created; existing files are never overwritten.',
+      'Only missing source files are created, existing files are never overwritten.',
     'workflow.handoff.explanation':
       'The current project is replaced only after the package passes every check; on failure it stays unchanged.',
     'workflow.handoff.sourceHelp':

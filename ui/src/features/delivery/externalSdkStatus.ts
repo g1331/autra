@@ -1,4 +1,4 @@
-import { isLocalizedText, type Text } from '../../i18n';
+import { isLocalizedText, ProductError, type Text } from '../../i18n';
 import type {
   ExternalSdkBuildReport,
   ExternalSdkProbeReport,
@@ -127,6 +127,21 @@ export function isExternalSdkOnlyDiagnostic(issue: PlanDiagnostic): boolean {
 
 export function hasRealConfigBlockingDiagnostics(error: unknown): error is PlanDiagnostic[] {
   return isPlanDiagnosticList(error) && error.some((issue) => !isExternalSdkOnlyDiagnostic(issue));
+}
+
+export function isExternalSdkCancelledError(error: unknown): boolean {
+  if (error instanceof ProductError) {
+    return isExternalSdkCancelledError(error.text);
+  }
+  if (isLocalizedText(error)) {
+    if (typeof error === 'object' && error !== null && !Array.isArray(error) && 'key' in error) {
+      return error.key === 'backend.execution.owner_cancelled';
+    }
+    if (Array.isArray(error)) {
+      return error.some((part) => isExternalSdkCancelledError(part));
+    }
+  }
+  return false;
 }
 
 export function buildExternalSdkProbeFailure(

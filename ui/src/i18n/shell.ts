@@ -286,7 +286,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkVerifyStageFailed': '检查环境准备失败，未开始编译',
     'shell.delivery.externalSdkVerifyConfigureFailed': 'CMake 配置失败，未开始编译',
     'shell.delivery.externalSdkVerifyBuildFailed': '配置代码编译失败，请查看编译日志',
-    'shell.delivery.externalSdkVerifyFailed': '编译失败：{{summary}}',
     'shell.delivery.externalSdkBoundaryBody': '仅检查目录、头文件和编译，未在实机运行',
     'shell.role.ecu_extract': 'ECU Extract',
     'shell.role.application': '应用组件',
@@ -954,7 +953,6 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
       'CMake configuration failed; build not started.',
     'shell.delivery.externalSdkVerifyBuildFailed':
       'Configuration build failed; inspect the build log.',
-    'shell.delivery.externalSdkVerifyFailed': 'Build failed: {{summary}}',
     'shell.delivery.externalSdkBoundaryBody':
       'Checks cover folders, headers and compilation only, without hardware testing.',
     'shell.role.ecu_extract': 'ECU Extract',

@@ -189,7 +189,13 @@ export function renderProjectPreview(
           <span className="preview-banner-main mono" title={projectTarget}>
             {projectTarget}
           </span>
-          <p className="preview-banner-note">{t('workflow.project.previewExplanation')}</p>
+          <p
+            className="preview-banner-note"
+            data-copy-role="standing"
+            data-copy-key="workflow.project.previewExplanation"
+          >
+            {t('workflow.project.previewExplanation')}
+          </p>
         </div>
         <div className="preview-layout">
           <nav aria-label={t('workflow.project.files')}>
@@ -315,7 +321,13 @@ export function renderDbcExportPreview(
       }
     >
       <div className="preview-banner">
-        <p className="preview-banner-note">{t('workflow.dbc.exportExplanation')}</p>
+        <p
+          className="preview-banner-note"
+          data-copy-role="standing"
+          data-copy-key="workflow.dbc.exportExplanation"
+        >
+          {t('workflow.dbc.exportExplanation')}
+        </p>
       </div>
       <div className="dbc-export-dir">
         <label>

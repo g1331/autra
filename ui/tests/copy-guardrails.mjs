@@ -1,9 +1,22 @@
+import ts from 'typescript';
+
 /**
  * Mechanical UI Copy Guardrails (#1171):
  *   Layer 1 — Forbidden internal governance / license / repo / milestone / implementation jargon.
  *   Layer 2 — Standing explanatory copy length (<= 28 zh-CN / <= 110 en code points) & single-sentence gate,
  *             plus exhaustive classification of all standing-slot frontend keys.
  */
+
+export const VALID_COPY_ROLES = [
+  'standing',
+  'detail',
+  'help-detail',
+  'diagnostic',
+  'data',
+  'risk-confirmation',
+  'tooltip',
+  'label',
+];
 
 export const STANDING_COPY_LIMITS = {
   'zh-CN': 28,
@@ -27,42 +40,132 @@ const FILE_PATH_RE =
   /(?:[A-Za-z]:\\(?:[^\s"'`<>|]+\\)*[^\s"'`<>|]+|(?:^|[\s(["'`])(?:\.\.?\/[A-Za-z0-9_./-]+|\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}\b))/gu;
 
 /**
- * High-precision regex for scanning hardcoded user-visible JSX text and visible attributes in TSX files.
- * Catches unmistakable internal governance/license/architecture/jargon phrases while letting
- * code identifiers, CSS classes, comments, logs, and file paths pass.
+ * User-visible JSX attributes whose hardcoded string/expression values are audited for internal copy.
  */
-const TSX_VISIBLE_ATTR_RE =
-  /\b(?:title|aria-label|placeholder|alt|label|content)\s*=\s*"([^"]+)"/gu;
+const VISIBLE_JSX_ATTRS = new Set([
+  'title',
+  'aria-label',
+  'placeholder',
+  'alt',
+  'label',
+  'content',
+]);
 
 /**
- * Strips comments and extracts hardcoded JSX text + visible string attributes from a TSX source file,
- * returning any internal copy violations with context.
+ * Extracts hardcoded static string fragments from a JSX expression without descending into
+ * function/arrow bodies or call arguments (e.g. `console.error('seam')`, `t('key')`).
  */
-export function findHardcodedInternalCopyInTsx(source) {
-  const withoutBlockComments = String(source ?? '').replace(/\/\*[\s\S]*?\*\//gu, ' ');
-  const withoutLineComments = withoutBlockComments.replace(/(^|[^\w:'"\\])\/\/[^\n]*/gmu, '$1');
+function extractStaticStringsFromJsxExpr(expr) {
+  if (!expr) return [];
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [expr.text];
+  }
+  if (ts.isTemplateExpression(expr)) {
+    let combined = expr.head.text;
+    for (const span of expr.templateSpans) {
+      const inner = extractStaticStringsFromJsxExpr(span.expression);
+      combined += inner.length === 1 ? inner[0] : ' ';
+      combined += span.literal.text;
+    }
+    return [combined];
+  }
+  if (
+    ts.isParenthesizedExpression(expr) ||
+    ts.isAsExpression(expr) ||
+    ts.isSatisfiesExpression(expr) ||
+    ts.isNonNullExpression(expr)
+  ) {
+    return extractStaticStringsFromJsxExpr(expr.expression);
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...extractStaticStringsFromJsxExpr(expr.whenTrue),
+      ...extractStaticStringsFromJsxExpr(expr.whenFalse),
+    ];
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind;
+    if (op === ts.SyntaxKind.PlusToken) {
+      const left = extractStaticStringsFromJsxExpr(expr.left);
+      const right = extractStaticStringsFromJsxExpr(expr.right);
+      if (left.length === 1 && right.length === 1) {
+        return [`${left[0]}${right[0]}`];
+      }
+      return [...left, ...right];
+    }
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return extractStaticStringsFromJsxExpr(expr.right);
+    }
+    if (op === ts.SyntaxKind.BarBarToken || op === ts.SyntaxKind.QuestionQuestionToken) {
+      return [
+        ...extractStaticStringsFromJsxExpr(expr.left),
+        ...extractStaticStringsFromJsxExpr(expr.right),
+      ];
+    }
+  }
+  return [];
+}
+
+/**
+ * Parses a TSX source file with the TypeScript compiler AST and inspects `JsxText`,
+ * static-string `JsxExpression` children (e.g. `<p>{'主机胶水'}</p>`), and visible
+ * `JsxAttribute` values (`title`, `aria-label`, `placeholder`, `alt`, `label`, `content` —
+ * single/double quotes and braced expressions). Ignores comments, imports, CSS classes,
+ * `data-testid`, file paths, and executable code like arrow-function `console.error('seam')`.
+ */
+export function findHardcodedInternalCopyInTsx(source, fileName = 'component.tsx') {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    String(source ?? ''),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
   const violations = [];
 
-  for (const match of withoutLineComments.matchAll(TSX_VISIBLE_ATTR_RE)) {
-    const value = match[1];
-    const hits = findInternalCopyViolations(value);
+  const checkText = (context, value) => {
+    const trimmed = String(value ?? '').trim();
+    if (!trimmed) return;
+    const hits = findInternalCopyViolations(trimmed);
     if (hits.length > 0) {
-      violations.push({ context: 'attr', hits, snippet: value.slice(0, 80) });
+      violations.push({ context, hits, snippet: trimmed.slice(0, 80) });
     }
-  }
+  };
 
-  // Extract raw JSX text nodes between `>` and `<` (strip inline `{...}` expressions first).
-  for (const match of withoutLineComments.matchAll(/>([^<>]+)</gu)) {
-    const raw = match[1].replace(/\{[^{}]*\}/gu, ' ').trim();
-    if (!raw) continue;
-    // Skip TypeScript arrow/generic fragments that are not prose
-    if (/^[=?:|&()[\];,.\d+\-*/\s]+$/u.test(raw)) continue;
-    const hits = findInternalCopyViolations(raw);
-    if (hits.length > 0) {
-      violations.push({ context: 'jsx-text', hits, snippet: raw.slice(0, 80) });
+  const visit = (node) => {
+    if (ts.isJsxText(node)) {
+      checkText('jsx-text', node.text);
+      return;
     }
-  }
 
+    if (
+      ts.isJsxExpression(node) &&
+      node.expression &&
+      node.parent &&
+      (ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent))
+    ) {
+      for (const fragment of extractStaticStringsFromJsxExpr(node.expression)) {
+        checkText('jsx-expr', fragment);
+      }
+    }
+
+    if (ts.isJsxAttribute(node) && node.initializer) {
+      const attrName = ts.isIdentifier(node.name) ? node.name.text : node.name.getText(sourceFile);
+      if (VISIBLE_JSX_ATTRS.has(attrName)) {
+        if (ts.isStringLiteral(node.initializer)) {
+          checkText(`attr:${attrName}`, node.initializer.text);
+        } else if (ts.isJsxExpression(node.initializer) && node.initializer.expression) {
+          for (const fragment of extractStaticStringsFromJsxExpr(node.initializer.expression)) {
+            checkText(`attr:${attrName}`, fragment);
+          }
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
   return violations;
 }
 
@@ -266,7 +369,9 @@ export const STANDING_COPY_KEYS = [
   'editor.container.linked.application-period',
   'editor.container.linked.application-com-period',
   'editor.container.linked.transport-length',
+  'workflow.application.explanation',
   'workflow.generation.explanation',
+  'workflow.project.previewExplanation',
   'workflow.save.explanation',
 
   // Workbench / Testbench
@@ -385,6 +490,7 @@ export const NON_STANDING_SLOT_CLASSIFICATION = {
   'workflow.generation.unchangedHint': 'detail',
 
   // Dynamic diagnostics & error-recovery prompts (shown only on failure/missing state)
+  'editor.arch.unconfiguredBannerLinError': 'diagnostic',
   'editor.comm.linMissingHint': 'diagnostic',
   'editor.testbench.buildFailureHint': 'diagnostic',
   'editor.testbench.runtimeErrorHint': 'diagnostic',

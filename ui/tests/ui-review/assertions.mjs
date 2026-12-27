@@ -14,21 +14,48 @@
  *   5. Standing explanatory copy single-line & slot classification (#1171):
  *      every visible `[data-copy-role="standing"]` leaf renders in at most 1 line
  *      (via `Range.getClientRects()` merged by `top` within 1px tolerance, hard fail if > 1 line),
- *      is unclipped/non-ellipsized (`scrollWidth <= clientWidth + 1`, `scrollHeight <= clientHeight + 1`,
- *      no `text-overflow: ellipsis`, no line-clamp, `fontSize >= 11px`), and every visible
- *      standing-slot selector carries an explicit `data-copy-role`.
+ *      is unclipped/non-ellipsized (`scrollWidth <= clientWidth`, `scrollHeight <= clientHeight`,
+ *      no `text-overflow: ellipsis`, no line-clamp, `fontSize >= 11px`, outer `overflow: hidden/clip`
+ *      not clipping even through inner `overflow: auto/scroll`), every `[data-copy-role]` value is
+ *      valid and consistent with its registered key, and every visible standing-slot selector
+ *      carries an explicit `data-copy-role`.
  */
 
-import { STANDING_COPY_KEYS } from '../copy-guardrails.mjs';
+import {
+  NON_STANDING_SLOT_CLASSIFICATION,
+  STANDING_COPY_KEYS,
+  VALID_COPY_ROLES,
+} from '../copy-guardrails.mjs';
 
 /**
  * Pure, self-contained DOM hard-assertion evaluator.
- * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, { checkMonitor, standingKeys })`)
- * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win, standingKeys })`).
+ * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, ...)`)
+ * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win, ... })`).
  */
 export function auditDomHardAssertions(options = {}) {
-  const { checkMonitor = false, standingKeys = null } = options;
+  const {
+    checkMonitor = false,
+    standingKeys = null,
+    nonStandingRoles = null,
+    validCopyRoles = null,
+  } = options;
   const knownStandingKeys = Array.isArray(standingKeys) ? new Set(standingKeys) : null;
+  const nonStandingRoleMap =
+    nonStandingRoles && typeof nonStandingRoles === 'object' ? nonStandingRoles : null;
+  const allowedCopyRoles = new Set(
+    Array.isArray(validCopyRoles)
+      ? validCopyRoles
+      : [
+          'standing',
+          'detail',
+          'help-detail',
+          'diagnostic',
+          'data',
+          'risk-confirmation',
+          'tooltip',
+          'label',
+        ],
+  );
   const doc = options.doc || document;
   const win = options.win || window;
   const vw = win.innerWidth;
@@ -324,10 +351,10 @@ export function auditDomHardAssertions(options = {}) {
 
   // ------------------------------------------------------------------
   // 5. Standing explanatory copy: <= 1 rendered line, valid registered key,
-  //    no self or ancestor clipping/ellipsis/micro-font, and zero unclassified
-  //    standing-slot nodes (#1171)
+  //    no self or ancestor clipping/ellipsis/micro-font, valid data-copy-role
+  //    values consistent with registry, and zero unclassified standing-slot nodes (#1171)
   // ------------------------------------------------------------------
-  const LINE_TOP_MERGE_TOLERANCE_PX = 2;
+  const LINE_TOP_MERGE_TOLERANCE_PX = 1;
   const CLIP_TOLERANCE_PX = 1;
 
   const countRenderedLines = (el) => {
@@ -352,6 +379,59 @@ export function auditDomHardAssertions(options = {}) {
     return 1;
   };
 
+  for (const el of doc.querySelectorAll('[data-copy-role]')) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+
+    const role = (el.getAttribute('data-copy-role') || '').trim();
+    const rawCopyKey = (el.getAttribute('data-copy-key') || '').trim();
+    if (!allowedCopyRoles.has(role)) {
+      violations.push({
+        category: 'invalid-copy-role',
+        selector: describeEl(el),
+        message: `Unknown or malformed data-copy-role "${role}" on "${text.slice(0, 80)}"`,
+        detail: { role, copyKey: rawCopyKey || null },
+      });
+      continue;
+    }
+
+    if (rawCopyKey) {
+      if (
+        role === 'standing' &&
+        nonStandingRoleMap &&
+        Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey)
+      ) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Key "${rawCopyKey}" is registered as "${nonStandingRoleMap[rawCopyKey]}", not "standing"`,
+          detail: { role, expectedRole: nonStandingRoleMap[rawCopyKey], copyKey: rawCopyKey },
+        });
+      } else if (role !== 'standing' && knownStandingKeys && knownStandingKeys.has(rawCopyKey)) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Registered standing key "${rawCopyKey}" cannot use non-standing role "${role}"`,
+          detail: { role, expectedRole: 'standing', copyKey: rawCopyKey },
+        });
+      } else if (
+        role !== 'standing' &&
+        nonStandingRoleMap &&
+        Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey) &&
+        nonStandingRoleMap[rawCopyKey] !== role
+      ) {
+        violations.push({
+          category: 'invalid-copy-role',
+          selector: describeEl(el),
+          message: `Key "${rawCopyKey}" expects data-copy-role="${nonStandingRoleMap[rawCopyKey]}", got "${role}"`,
+          detail: { role, expectedRole: nonStandingRoleMap[rawCopyKey], copyKey: rawCopyKey },
+        });
+      }
+    }
+  }
+
   for (const el of doc.querySelectorAll('[data-copy-role="standing"]')) {
     if (!isVisible(el)) continue;
     if (activeDialog && !activeDialog.contains(el)) continue;
@@ -365,7 +445,11 @@ export function auditDomHardAssertions(options = {}) {
         selector: describeEl(el),
         message: `Standing copy lacks data-copy-key: "${text.slice(0, 80)}"`,
       });
-    } else if (knownStandingKeys && !knownStandingKeys.has(rawCopyKey)) {
+    } else if (
+      knownStandingKeys &&
+      !knownStandingKeys.has(rawCopyKey) &&
+      !(nonStandingRoleMap && Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey))
+    ) {
       violations.push({
         category: 'standing-copy-unregistered-key',
         selector: describeEl(el),
@@ -391,49 +475,62 @@ export function auditDomHardAssertions(options = {}) {
     const rawLineClamp =
       style.webkitLineClamp || style.getPropertyValue('-webkit-line-clamp') || '';
     const isLineClamped = Boolean(rawLineClamp && rawLineClamp !== 'none' && rawLineClamp !== '0');
-    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + CLIP_TOLERANCE_PX;
-    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + CLIP_TOLERANCE_PX;
+    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth;
+    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight;
     const isMicroFont = Number.isFinite(fontSizePx) && fontSizePx < 10.95;
 
-    // Ancestor overflow: hidden/clip check so wrapper elements cannot silently clip standing copy
+    // Ancestor overflow: hidden/clip check. Clamp visible bounds through inner
+    // overflow: auto/scroll containers while continuing upward so an outer
+    // overflow: hidden/clip still catches clipping of an oversized inner scroll box.
     const ancestorClipReasons = [];
     const elRect = el.getBoundingClientRect();
     if (elRect.width > 0 && elRect.height > 0) {
       const stopRoot = activeDialog || doc.body;
-      let checkX = true;
-      let checkY = true;
+      let visLeft = elRect.left;
+      let visRight = elRect.right;
+      let visTop = elRect.top;
+      let visBottom = elRect.bottom;
+      let scrolledOffX = false;
+      let scrolledOffY = false;
       let parent = el.parentElement;
-      while (
-        parent &&
-        (checkX || checkY) &&
-        parent !== stopRoot &&
-        parent !== doc.documentElement
-      ) {
+      while (parent && parent !== stopRoot && parent !== doc.documentElement) {
         const pStyle = win.getComputedStyle(parent);
-        const ov = pStyle.overflow || '';
-        const ovX = pStyle.overflowX || '';
-        const ovY = pStyle.overflowY || '';
-        if (ovX === 'auto' || ovX === 'scroll') checkX = false;
-        if (ovY === 'auto' || ovY === 'scroll') checkY = false;
-        const clipsX =
-          checkX && (ov === 'hidden' || ov === 'clip' || ovX === 'hidden' || ovX === 'clip');
-        const clipsY =
-          checkY && (ov === 'hidden' || ov === 'clip' || ovY === 'hidden' || ovY === 'clip');
-        if (clipsX || clipsY) {
+        const ovParts = (pStyle.overflow || '').trim().split(/\s+/).filter(Boolean);
+        const rawOvX = (pStyle.overflowX || '').trim();
+        const rawOvY = (pStyle.overflowY || '').trim();
+        const effOvX = rawOvX && rawOvX !== 'visible' ? rawOvX : ovParts[0] || rawOvX;
+        const effOvY = rawOvY && rawOvY !== 'visible' ? rawOvY : ovParts[1] || ovParts[0] || rawOvY;
+        const scrollsX = effOvX === 'auto' || effOvX === 'scroll';
+        const scrollsY = effOvY === 'auto' || effOvY === 'scroll';
+        const clipsX = effOvX === 'hidden' || effOvX === 'clip';
+        const clipsY = effOvY === 'hidden' || effOvY === 'clip';
+        if (scrollsX || scrollsY || clipsX || clipsY) {
           const pRect = parent.getBoundingClientRect();
           if (pRect.width > 0 && pRect.height > 0) {
+            if (scrollsX && !scrolledOffX) {
+              visLeft = Math.max(visLeft, pRect.left);
+              visRight = Math.min(visRight, pRect.right);
+              if (visRight <= visLeft) scrolledOffX = true;
+            }
+            if (scrollsY && !scrolledOffY) {
+              visTop = Math.max(visTop, pRect.top);
+              visBottom = Math.min(visBottom, pRect.bottom);
+              if (visBottom <= visTop) scrolledOffY = true;
+            }
             if (
               clipsX &&
-              (elRect.right > pRect.right + CLIP_TOLERANCE_PX ||
-                elRect.left < pRect.left - CLIP_TOLERANCE_PX)
+              !scrolledOffX &&
+              (visRight > pRect.right + CLIP_TOLERANCE_PX ||
+                visLeft < pRect.left - CLIP_TOLERANCE_PX)
             ) {
               ancestorClipReasons.push(`clipped horizontally by ancestor ${describeEl(parent)}`);
               break;
             }
             if (
               clipsY &&
-              (elRect.bottom > pRect.bottom + CLIP_TOLERANCE_PX ||
-                elRect.top < pRect.top - CLIP_TOLERANCE_PX)
+              !scrolledOffY &&
+              (visBottom > pRect.bottom + CLIP_TOLERANCE_PX ||
+                visTop < pRect.top - CLIP_TOLERANCE_PX)
             ) {
               ancestorClipReasons.push(`clipped vertically by ancestor ${describeEl(parent)}`);
               break;
@@ -552,6 +649,8 @@ export async function runDomHardAssertions(page, { checkTestbenchMonitor = false
   return await page.evaluate(auditDomHardAssertions, {
     checkMonitor: checkTestbenchMonitor,
     standingKeys: STANDING_COPY_KEYS,
+    nonStandingRoles: NON_STANDING_SLOT_CLASSIFICATION,
+    validCopyRoles: VALID_COPY_ROLES,
   });
 }
 

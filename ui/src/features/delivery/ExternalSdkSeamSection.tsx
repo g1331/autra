@@ -57,7 +57,7 @@ export function ExternalSdkSeamSection({
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const hasPath = Boolean(externalSdkDirectory.trim());
   const normalizedArMinor = normalizeExternalMcalArMinor(externalMcalArMinor);
-  const effectiveProbe = build && !build.passed ? null : (probe ?? null);
+  const effectiveProbe = probeError || (build && !build.passed) ? null : (probe ?? null);
   const sdkStatus = deriveExternalSdkStatus({
     directory: externalSdkDirectory,
     probe: effectiveProbe,

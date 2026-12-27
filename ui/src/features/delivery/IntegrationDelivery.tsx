@@ -168,49 +168,75 @@ export function IntegrationDelivery({
   const verifiedOutcome = verified
     ? (verified.outcome ?? (verified.passed ? 'passed' : 'failed'))
     : null;
-  const guidance = busy
-    ? t('shell.busy', { operation: text(controller.busy) })
+  const guidanceInfo: {
+    text: string;
+    role: 'standing' | 'diagnostic' | 'data';
+    key?: string;
+  } = busy
+    ? { text: t('shell.busy', { operation: text(controller.busy) }), role: 'data' }
     : failed
-      ? t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) })
+      ? {
+          text: t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) }),
+          role: 'diagnostic',
+        }
       : !configOnly && verified && verifiedOutcome !== 'not_applicable'
-        ? verified.passed
-          ? t('shell.delivery.verified')
-          : t('shell.delivery.verifyFailed')
+        ? {
+            text: verified.passed ? t('shell.delivery.verified') : t('shell.delivery.verifyFailed'),
+            role: verified.passed ? 'data' : 'diagnostic',
+          }
         : !configOnly && built
-          ? t(hostNotApplicable ? 'shell.delivery.builtCustomProject' : 'shell.delivery.built', {
-              path: displayPath(built.binaryPath),
-            })
+          ? {
+              text: t(
+                hostNotApplicable ? 'shell.delivery.builtCustomProject' : 'shell.delivery.built',
+                {
+                  path: displayPath(built.binaryPath),
+                },
+              ),
+              role: 'data',
+            }
           : generated
-            ? (() => {
-                const preservedCount = generated.preservedFiles?.length ?? 0;
-                const directory = displayPath(generated.outputDirectory);
-                if (preservedCount > 0) {
+            ? {
+                text: (() => {
+                  const preservedCount = generated.preservedFiles?.length ?? 0;
+                  const directory = displayPath(generated.outputDirectory);
+                  if (preservedCount > 0) {
+                    return t(
+                      configOnly
+                        ? 'shell.delivery.generatedConfigOnlyWithPreserved'
+                        : 'shell.delivery.generatedWithPreserved',
+                      {
+                        count: generated.files.length,
+                        preserved: preservedCount,
+                        directory,
+                      },
+                    );
+                  }
                   return t(
-                    configOnly
-                      ? 'shell.delivery.generatedConfigOnlyWithPreserved'
-                      : 'shell.delivery.generatedWithPreserved',
+                    configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated',
                     {
                       count: generated.files.length,
-                      preserved: preservedCount,
                       directory,
                     },
                   );
-                }
-                return t(
-                  configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated',
-                  {
-                    count: generated.files.length,
-                    directory,
-                  },
-                );
-              })()
+                })(),
+                role: 'data',
+              }
             : preview
-              ? t('shell.delivery.previewed', { count: preview.files.length })
-              : t(
-                  configOnly
+              ? {
+                  text: t('shell.delivery.previewed', { count: preview.files.length }),
+                  role: 'data',
+                }
+              : {
+                  text: t(
+                    configOnly
+                      ? 'shell.delivery.directoryHintConfigOnly'
+                      : 'shell.delivery.directoryHint',
+                  ),
+                  role: 'standing',
+                  key: configOnly
                     ? 'shell.delivery.directoryHintConfigOnly'
                     : 'shell.delivery.directoryHint',
-                );
+                };
   const buildOrVerifySucceeded =
     !configOnly &&
     !busy &&
@@ -247,12 +273,15 @@ export function IntegrationDelivery({
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
   const externalSdkBuild = controller.externalSdkBuild ?? null;
+  const externalSdkProbeError = controller.externalSdkProbeError ?? null;
   const effectiveExternalSdkProbe =
-    externalSdkBuild && !externalSdkBuild.passed ? null : (controller.externalSdkProbe ?? null);
+    externalSdkProbeError || (externalSdkBuild && !externalSdkBuild.passed)
+      ? null
+      : (controller.externalSdkProbe ?? null);
   const externalSdkStatus = deriveExternalSdkStatus({
     directory: controller.externalSdkDirectory ?? '',
     probe: effectiveExternalSdkProbe,
-    probeError: controller.externalSdkProbeError ?? null,
+    probeError: externalSdkProbeError,
     build: externalSdkBuild,
   });
   const externalSdkCardTag = controller.externalSdkProbing
@@ -743,7 +772,9 @@ export function IntegrationDelivery({
               aria-hidden="true"
             />
           ) : null}
-          <span role="status">{guidance}</span>
+          <span role="status" data-copy-role={guidanceInfo.role} data-copy-key={guidanceInfo.key}>
+            {guidanceInfo.text}
+          </span>
         </div>
         <div className="delivery-result-actions">
           {!busy && !failed && ((!configOnly && built) || generated) ? (

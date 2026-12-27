@@ -176,59 +176,69 @@ function ModuleOverview({
   const isUnconfiguredLin = Boolean(
     unconfiguredHint && LIN_ARCH_MODULES.has(unconfiguredHint.moduleId),
   );
-  const unconfiguredBanner = unconfiguredHint ? (
-    <section
-      className="page-guidance unconfigured-module-guidance"
-      role="status"
-      data-testid="unconfigured-module-banner"
-      data-unconfigured-module={unconfiguredHint.moduleId}
-    >
-      <div className="unconfigured-module-copy">
-        <strong>
-          {isUnconfiguredLin
-            ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
-            : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
-        </strong>
-        <p
-          className="field-help"
-          data-copy-role={unconfiguredHint.reason === 'linError' ? 'diagnostic' : 'standing'}
-          data-copy-key={
-            isUnconfiguredLin
-              ? 'editor.arch.unconfiguredLinBody'
-              : unconfiguredHint.reason === 'linError'
-                ? 'editor.arch.unconfiguredBannerLinError'
-                : 'editor.arch.unconfiguredBannerBody'
+  const unconfiguredCopy = !unconfiguredHint
+    ? null
+    : isUnconfiguredLin
+      ? {
+          role: 'standing' as const,
+          key: 'editor.arch.unconfiguredLinBody',
+          text: t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId }),
+        }
+      : unconfiguredHint.reason === 'linError'
+        ? {
+            role: 'diagnostic' as const,
+            key: 'editor.arch.unconfiguredBannerLinError',
+            text: t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId }),
           }
-        >
-          {isUnconfiguredLin
-            ? t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId })
-            : unconfiguredHint.reason === 'linError'
-              ? t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId })
-              : t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId })}
-        </p>
-      </div>
-      <div className="unconfigured-module-actions">
-        {isUnconfiguredLin && c.openLdfImport ? (
+        : {
+            role: 'standing' as const,
+            key: 'editor.arch.unconfiguredBannerBody',
+            text: t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId }),
+          };
+  const unconfiguredBanner =
+    unconfiguredHint && unconfiguredCopy ? (
+      <section
+        className="page-guidance unconfigured-module-guidance"
+        role="status"
+        data-testid="unconfigured-module-banner"
+        data-unconfigured-module={unconfiguredHint.moduleId}
+      >
+        <div className="unconfigured-module-copy">
+          <strong>
+            {isUnconfiguredLin
+              ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
+              : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
+          </strong>
+          <p
+            className="field-help"
+            data-copy-role={unconfiguredCopy.role}
+            data-copy-key={unconfiguredCopy.key}
+          >
+            {unconfiguredCopy.text}
+          </p>
+        </div>
+        <div className="unconfigured-module-actions">
+          {isUnconfiguredLin && c.openLdfImport ? (
+            <button
+              type="button"
+              className="primary-button"
+              data-testid="unconfigured-lin-import-ldf"
+              disabled={Boolean(c.disabled || c.unapplied)}
+              onClick={() => c.openLdfImport?.()}
+            >
+              {t('action.importLdf')}
+            </button>
+          ) : null}
           <button
             type="button"
-            className="primary-button"
-            data-testid="unconfigured-lin-import-ldf"
-            disabled={Boolean(c.disabled || c.unapplied)}
-            onClick={() => c.openLdfImport?.()}
+            className="ghost-button"
+            onClick={() => c.setUnconfiguredModuleHint?.(null)}
           >
-            {t('action.importLdf')}
+            {t('action.close')}
           </button>
-        ) : null}
-        <button
-          type="button"
-          className="ghost-button"
-          onClick={() => c.setUnconfiguredModuleHint?.(null)}
-        >
-          {t('action.close')}
-        </button>
-      </div>
-    </section>
-  ) : null;
+        </div>
+      </section>
+    ) : null;
   if (!modules.length) {
     return (
       <div className="overview-stack">

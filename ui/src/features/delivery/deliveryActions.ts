@@ -25,6 +25,7 @@ import { projectNeedsSave } from '../project/state';
 import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
+  isExternalSdkCancelledError,
   isExternalSdkOnlyDiagnostic,
   normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
@@ -577,9 +578,24 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     const generation = epoch.current;
     void run(
       { kind: 'externalSdk', label: message('activity.verifyExternalSdkBuild') },
-      () => {
+      async () => {
         patchState({ externalSdkBuild: null });
-        return call('verify_external_sdk_build', { sdkDirectory, externalMcalArMinor });
+        try {
+          return await call('verify_external_sdk_build', { sdkDirectory, externalMcalArMinor });
+        } catch (error) {
+          if (
+            seq === externalSdkSeq.current &&
+            generation === epoch.current &&
+            !isExternalSdkCancelledError(error)
+          ) {
+            patchState({
+              externalSdkProbe: null,
+              externalSdkProbeError: buildExternalSdkProbeFailure(sdkDirectory, error),
+              externalSdkBuild: null,
+            });
+          }
+          throw error;
+        }
       },
       (report) => {
         if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
