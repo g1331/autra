@@ -370,7 +370,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
             {diag.dem.available ? <span className="role-tag role-gold">Dem</span> : null}
             {diag.nvm.available ? <span className="role-tag role-teal">NvM · Fee</span> : null}
           </h1>
-          <p className="stage-subtitle">
+          <p className="stage-subtitle" data-copy-role="data" data-copy-key="editor.diag.subtitle">
             {t('editor.diag.subtitle', { addressing: diag.addressingSummary })}
           </p>
         </div>

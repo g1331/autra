@@ -11,9 +11,6 @@
   margin-bottom: 6px;
   flex: none;
 }
-.comm-stage.is-matrix-layout > .stage-header .stage-subtitle {
-  display: none;
-}
 .comm-stage.is-matrix-layout > .comm-tab-strip {
   margin-bottom: 6px;
   flex: none;
@@ -1352,6 +1349,10 @@
   color: var(--muted);
 }
 .comm-nm-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: 5px;
   border: 1px solid var(--line);

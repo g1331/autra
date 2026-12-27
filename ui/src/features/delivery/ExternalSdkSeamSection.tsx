@@ -148,7 +148,6 @@ export function ExternalSdkSeamSection({
 
   const body = (
     <div className="sdk-seam-body">
-      <p className="field-help sdk-seam-subtitle">{t('shell.delivery.externalSdkSubtitle')}</p>
       <div className="form-fields">
         <label>
           {t('shell.delivery.externalSdkPathLabel')}
@@ -217,7 +216,11 @@ export function ExternalSdkSeamSection({
               ]}
             />
           </label>
-          <p className="field-help sdk-release-help">
+          <p
+            className="field-help sdk-release-help"
+            data-copy-role="standing"
+            data-copy-key="shell.delivery.externalSdkReleaseHelp"
+          >
             {t('shell.delivery.externalSdkReleaseHelp')}
           </p>
         </div>
@@ -290,7 +293,13 @@ export function ExternalSdkSeamSection({
             {probing
               ? t('shell.delivery.externalSdkStatusProbing')
               : sdkStatus === 'probe-passed'
-                ? t('shell.delivery.externalSdkStatusPassedDetail')
+                ? build
+                  ? build.passed
+                    ? t('shell.delivery.externalSdkStatusBuildPassed')
+                    : build.stage === 'probe'
+                      ? t('shell.delivery.externalSdkStatusBuildBlocked')
+                      : t('shell.delivery.externalSdkStatusBuildFailed')
+                  : t('shell.delivery.externalSdkStatusPassedDetail')
                 : sdkStatus === 'release-confirmation'
                   ? t('shell.delivery.externalSdkStatusReleaseNeeded')
                   : sdkStatus === 'probe-failed'
@@ -325,7 +334,12 @@ export function ExternalSdkSeamSection({
       </div>
 
       {!probing && sdkStatus === 'unprobed' ? (
-        <p className="field-help sdk-unprobed-hint" data-testid="external-sdk-unprobed-hint">
+        <p
+          className="field-help sdk-unprobed-hint"
+          data-testid="external-sdk-unprobed-hint"
+          data-copy-role="standing"
+          data-copy-key="shell.delivery.externalSdkUnprobedHint"
+        >
           {t('shell.delivery.externalSdkUnprobedHint')}
         </p>
       ) : null}
@@ -568,14 +582,26 @@ export function ExternalSdkSeamSection({
                   aria-hidden="true"
                 />
               )}
-              <span role="status">{build.summary}</span>
+              <span role="status">
+                {build.passed
+                  ? t('shell.delivery.externalSdkBuildPassedStatus')
+                  : build.stage === 'probe'
+                    ? t('shell.delivery.externalSdkVerifyBlockedProbe', {
+                        summary: build.summary,
+                      })
+                    : t('shell.delivery.externalSdkVerifyFailed', {
+                        summary: build.summary,
+                      })}
+              </span>
             </div>
-            <span className="sdk-chip mono">
-              {t('shell.delivery.externalSdkBuildUnits', {
-                units: build.compiledUnits,
-                ms: build.durationMs,
-              })}
-            </span>
+            {build.passed || build.stage !== 'probe' ? (
+              <span className="sdk-chip mono">
+                {t('shell.delivery.externalSdkBuildUnits', {
+                  units: build.compiledUnits,
+                  ms: build.durationMs,
+                })}
+              </span>
+            ) : null}
           </div>
           {build.log ? (
             <OwnedLog text={build.log} label={t('shell.delivery.externalSdkBuildLog')} />
@@ -585,8 +611,7 @@ export function ExternalSdkSeamSection({
 
       <div className="sdk-boundary-note" data-testid="external-sdk-boundary-notice">
         <Info size={iconSize.inline} aria-hidden="true" />
-        <p>
-          <strong>{t('shell.delivery.externalSdkBoundaryTitle')}</strong>
+        <p data-copy-role="standing" data-copy-key="shell.delivery.externalSdkBoundaryBody">
           {t('shell.delivery.externalSdkBoundaryBody')}
         </p>
       </div>

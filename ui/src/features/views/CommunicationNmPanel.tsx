@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import { HelpHint } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import { stageFieldLexeme, type CommNmChannelView, type NetworkManagementModel } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
@@ -1258,33 +1259,65 @@ export function CommunicationNmPanel({
               </div>
 
               <div className="comm-nm-summary mono" data-testid="comm-cansm-ladder-summary">
-                {borThreshold > 1
-                  ? t(
-                      canSm.demEventName
-                        ? 'editor.comm.nm.borLadderSummary'
-                        : 'editor.comm.nm.borLadderSummaryNoDem',
-                      {
-                        l1Count: borThreshold - 1,
-                        l1Ms: borL1Ms,
-                        l2Start: borThreshold,
-                        l2Ms: borL2Ms,
-                        ensuredMs: borEnsuredMs,
-                      },
-                    )
-                  : t(
-                      canSm.demEventName
-                        ? 'editor.comm.nm.borLadderDirectL2'
-                        : 'editor.comm.nm.borLadderDirectL2NoDem',
-                      {
-                        l2Ms: borL2Ms,
-                        ensuredMs: borEnsuredMs,
-                      },
-                    )}
+                <span data-copy-role="data">
+                  {borThreshold > 1
+                    ? t(
+                        canSm.demEventName
+                          ? 'editor.comm.nm.borLadderInline'
+                          : 'editor.comm.nm.borLadderInlineNoDem',
+                        {
+                          l1Count: borThreshold - 1,
+                          l1Ms: borL1Ms,
+                          l2Start: borThreshold,
+                          l2Ms: borL2Ms,
+                          ensuredMs: borEnsuredMs,
+                        },
+                      )
+                    : t(
+                        canSm.demEventName
+                          ? 'editor.comm.nm.borLadderDirectL2Inline'
+                          : 'editor.comm.nm.borLadderDirectL2InlineNoDem',
+                        {
+                          l2Ms: borL2Ms,
+                          ensuredMs: borEnsuredMs,
+                        },
+                      )}
+                </span>
+                <HelpHint
+                  label={t('editor.comm.nm.borLadderHelpLabel')}
+                  content={
+                    borThreshold > 1
+                      ? t(
+                          canSm.demEventName
+                            ? 'editor.comm.nm.borLadderSummary'
+                            : 'editor.comm.nm.borLadderSummaryNoDem',
+                          {
+                            l1Count: borThreshold - 1,
+                            l1Ms: borL1Ms,
+                            l2Start: borThreshold,
+                            l2Ms: borL2Ms,
+                            ensuredMs: borEnsuredMs,
+                          },
+                        )
+                      : t(
+                          canSm.demEventName
+                            ? 'editor.comm.nm.borLadderDirectL2'
+                            : 'editor.comm.nm.borLadderDirectL2NoDem',
+                          {
+                            l2Ms: borL2Ms,
+                            ensuredMs: borEnsuredMs,
+                          },
+                        )
+                  }
+                  testId="comm-cansm-ladder-help"
+                />
               </div>
             </div>
           ) : (
             <div className="scope-notice comm-nm-notice" data-testid="comm-cansm-cdd-notice">
-              <span>{t('editor.comm.nm.canSmCddNotice')}</span>
+              <span data-copy-role="standing" data-copy-key="editor.comm.nm.canSmCddNotice">
+                {t('editor.comm.nm.canSmCddNotice')}
+              </span>
               <button
                 type="button"
                 className="ghost-button comm-locate-btn"

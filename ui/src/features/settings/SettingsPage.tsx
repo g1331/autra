@@ -395,7 +395,11 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
           <section hidden={category !== 'appearance'}>
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
             <KeyValueList>
-              <KeyValueRow label={t('shell.settings.theme')} hint={t('shell.settings.previewHelp')}>
+              <KeyValueRow
+                label={t('shell.settings.theme')}
+                hint={t('shell.settings.previewHelp')}
+                hintKey="shell.settings.previewHelp"
+              >
                 <SelectField
                   ariaLabel={t('shell.settings.theme')}
                   name="appearance"
@@ -422,7 +426,12 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   ]}
                 />
               </KeyValueRow>
-              <KeyValueRow label={t('shell.settings.uiZoom')} hint={t('shell.settings.uiZoomHelp')}>
+              <KeyValueRow
+                label={t('shell.settings.uiZoom')}
+                helpLabel={t('shell.settings.uiZoomHelpLabel')}
+                helpContent={t('shell.settings.uiZoomHelp')}
+                helpTestId="settings-ui-zoom-help"
+              >
                 <SelectField
                   name="uiZoom"
                   ariaLabel={t('shell.settings.uiZoom')}
@@ -445,6 +454,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow
                 label={t('shell.settings.startupRestore')}
                 hint={t('shell.settings.autoReopenHelp')}
+                hintKey="shell.settings.autoReopenHelp"
               >
                 <label className="checkbox-field">
                   <input
@@ -482,7 +492,13 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 </KeyValueRow>
               </KeyValueList>
             ) : (
-              <p className="field-help">{t('shell.settings.noIdentity')}</p>
+              <p
+                className="field-help"
+                data-copy-role="standing"
+                data-copy-key="shell.settings.noIdentity"
+              >
+                {t('shell.settings.noIdentity')}
+              </p>
             )}
             <Disclosure
               label={t('shell.settings.coverage')}
@@ -525,6 +541,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow
                 label={t('shell.settings.extensions')}
                 hint={t('shell.settings.extensionHelp')}
+                hintKey="shell.settings.extensionHelp"
               >
                 <CommandButton command={acceptDefinitions} reasonId={`${reasonsId}-0`} />
               </KeyValueRow>
@@ -607,7 +624,13 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             <h3 className="settings-section-title settings-section-spaced">
               {t('shell.settings.savedTools')}
             </h3>
-            <p className="field-help">{t('shell.settings.toolsHelp')}</p>
+            <p
+              className="field-help"
+              data-copy-role="standing"
+              data-copy-key="shell.settings.toolsHelp"
+            >
+              {t('shell.settings.toolsHelp')}
+            </p>
             {c.capabilities?.toolError ? (
               <p className="notice info">
                 {t('shell.settings.toolMissing', { detail: text(c.capabilities.toolError) })}
@@ -744,6 +767,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow
                 label={t('shell.settings.updateChannel')}
                 hint={t('shell.settings.updatesHelp')}
+                hintKey="shell.settings.updatesHelp"
               >
                 <SelectField
                   name="updateChannel"
@@ -776,6 +800,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               <KeyValueRow
                 label={t('shell.settings.releaseHistory')}
                 hint={t('shell.settings.releaseHistoryHelp')}
+                hintKey="shell.settings.releaseHistoryHelp"
               >
                 <button
                   type="button"

@@ -2413,6 +2413,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Diagnostics · DID + Security + Dem + NvM + ODX-D Exportable',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2500,6 +2501,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'System & I/O · EcuM/WdgM/Gpt/IoHwAb/Dio/Adc/Pwm Overview',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2615,6 +2617,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · Config-Only + External SDK Missing Headers Alarm + Long Path',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2827,6 +2830,121 @@ export function buildAdvancedViewAndModalFixtures() {
         await page.evaluate(() => {
           const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
           if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/external-sdk-unprobed',
+      view: 'delivery',
+      state: 'external-sdk-unprobed',
+      kind: 'view',
+      title: 'Delivery · External SDK Path Entered (Unprobed)',
+      flagship: false,
+      en1080: true,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot: '/workspace/demo-ecu',
+              ecuOutputDirectory: '/workspace/demo-ecu/generated',
+              buildDirectory: '/workspace/demo-ecu/build',
+              dbcExportDirectory: '/workspace/demo-ecu/dbc',
+              externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+              ecuOutputIsDefault: true,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: null,
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-unprobed-hint"]');
+        await page.evaluate(() => {
+          const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
+          if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/external-sdk-compile-passed',
+      view: 'delivery',
+      state: 'external-sdk-compile-passed',
+      kind: 'view',
+      title: 'Delivery · External SDK Compile Passed (Localized Status, No Raw Seam Summary)',
+      flagship: false,
+      en1080: true,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot: '/workspace/demo-ecu',
+              ecuOutputDirectory: '/workspace/demo-ecu/generated',
+              buildDirectory: '/workspace/demo-ecu/build',
+              dbcExportDirectory: '/workspace/demo-ecu/dbc',
+              externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+              ecuOutputIsDefault: true,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: buildExternalSdkReleaseProbe({
+            sdkRoot: '/opt/vendor/s32k3-sdk',
+            detectedAutosarRelease: '4.7',
+            autosarReleaseDiagnostic: null,
+            readyForConfigOnlyBuild: true,
+            effectiveMinor: 7,
+          }),
+          externalSdkBuild: {
+            passed: true,
+            sdkRoot: '/opt/vendor/s32k3-sdk',
+            stage: 'passed',
+            durationMs: 120,
+            compiledUnits: 6,
+            missingRequiredHeaders: [],
+            summary:
+              'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
+            log: 'Build succeeded.',
+            boundaryNotice: 'Software probe only.',
+          },
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
+        await page.locator('[data-testid="external-sdk-probe-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-verify-btn"]:not([disabled])');
+        await page.locator('[data-testid="external-sdk-verify-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-build-result"]');
+        const resultText =
+          (await page.locator('[data-testid="external-sdk-build-result"]').textContent()) || '';
+        if (/\bseam\b|Config-Only GenData CMake/i.test(resultText)) {
+          throw new Error(`Raw English seam summary leaked into DOM: ${resultText}`);
+        }
+        await page.evaluate(() => {
+          const el = document.querySelector('[data-testid="external-sdk-boundary-notice"]');
+          if (el) el.scrollIntoView({ block: 'end', behavior: 'instant' });
         });
       },
     },
@@ -3182,6 +3300,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Testbench · Running + Collapsed Advanced Panels + Live Traffic + Notification Center',
       flagship: true,
+      en1080: true,
       localStorage: {
         'autra.shell.notifications.v1': {
           version: 1,
@@ -3467,6 +3586,77 @@ export function buildAdvancedViewAndModalFixtures() {
         await page.waitForSelector('[data-testid="sched-bind-event-btn"]');
         await page.locator('[data-testid="sched-bind-event-btn"]').click();
         await page.waitForSelector('[data-testid="event-bind-reserved-slots"]');
+      },
+    },
+    {
+      id: 'modal/can-channel-removal-last',
+      view: 'modal',
+      state: 'can-channel-removal-last',
+      kind: 'modal',
+      title: 'Modal · Remove Last CAN Channel (Zero-Channel State + Undoability)',
+      flagship: false,
+      en1080: true,
+      buildSession: ({ theme, language }) => {
+        const scenario = buildCanFdStressScenario({ withOverlap: false });
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          ...scenario,
+          dbcChannels: [
+            {
+              clusterPath: '/Extract/PowertrainFdChannel',
+              clusterShortName: 'PowertrainFdChannel',
+              channelName: 'PowertrainFdChannel',
+            },
+          ],
+          handlers: {
+            preview_can_channel_removal: async ({ inputFp, reply }) =>
+              reply(inputFp, {
+                revision: 'remove-last-1',
+                canApply: true,
+                channelName: 'PowertrainFdChannel',
+                clusterShortName: 'PowertrainFdChannel',
+                clusterPath: '/Extract/PowertrainFdChannel',
+                remainingChannels: 0,
+                stats: {
+                  channelName: 'PowertrainFdChannel',
+                  clusterPath: '/Extract/PowertrainFdChannel',
+                  removedFrames: 6,
+                  removedSignals: 18,
+                  removedSignalGroups: 1,
+                  removedObjects: 34,
+                  remainingChannels: 0,
+                  changedFiles: 2,
+                },
+                removedPaths: ['/Extract/PowertrainFdChannel', '/Config/Can/CanController_0'],
+                referenceImpacts: [],
+                findings: [],
+                preserved: {
+                  otherChannels: [],
+                  preservedModules: ['Dcm', 'Dem', 'Os', 'NvM'],
+                  diagnosticFrames: [],
+                },
+                files: [
+                  {
+                    path: 'extract.arxml',
+                    changed: true,
+                    before:
+                      '<CAN-CLUSTERS><CAN-CLUSTER>PowertrainFdChannel</CAN-CLUSTER></CAN-CLUSTERS>\n',
+                    after: '<CAN-CLUSTERS/>\n',
+                  },
+                ],
+              }),
+          },
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        await page.waitForSelector('[data-testid="comm-channel-tab-PowertrainFdChannel"]');
+        await page
+          .locator('[data-testid="comm-channel-tab-PowertrainFdChannel"]')
+          .click({ button: 'right' });
+        await page.waitForSelector('[data-testid="comm-channel-menu-remove-PowertrainFdChannel"]');
+        await page.locator('[data-testid="comm-channel-menu-remove-PowertrainFdChannel"]').click();
+        await page.waitForSelector('[data-testid="can-remove-zero-channel-hint"]');
       },
     },
   ];

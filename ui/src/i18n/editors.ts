@@ -54,12 +54,11 @@ export const editorResources: {
 } = {
   'zh-CN': {
     'editor.container.linked.transport-policy': '同步校验诊断帧格式和接收长度策略。',
-    'editor.container.linked.transport-length': '同步更新帧、N-PDU 和全局 PDU 的长度。',
+    'editor.container.linked.transport-length': '同步更新帧、N-PDU 和全局 PDU 长度',
     'editor.container.linked.signal-setting': '同时更新关联的信号配置字段。',
-    'editor.container.linked.can-id': '同时更新帧触发标识符和 CanIf PDU CAN ID。',
+    'editor.container.linked.can-id': '同时更新帧触发标识符和 CanIf PDU CAN ID',
     'editor.container.linked.application-period': '同时更新关联定时事件和 OS 触发器。',
-    'editor.container.linked.application-com-period':
-      '同时更新关联定时事件、OS 触发器和 Com 发送周期。',
+    'editor.container.linked.application-com-period': '同步更新定时事件、OS 触发器和 Com 发送周期',
     'editor.tools.automaticChecks': '自动检查（打开和编辑时运行）',
     'editor.objects.outOfRange': '超出允许范围 {{minimum}}–{{maximum}}，预览时会被拒绝。',
     'editor.dialog.copied': '已复制',
@@ -86,14 +85,14 @@ export const editorResources: {
     'editor.problems.hintRange': '建议修正：请填写允许范围 {{minimum}}..{{maximum}} 内的有效值',
     'editor.problems.hintEnum': '建议修正：请从可选值（{{choices}}）中选择',
     'editor.problems.hintDefault': '建议修正：可使用定义默认值 {{value}}',
-    'editor.problems.exportSummaryPass': '0 错误 · 放行通过（{{warnings}} 警告）',
-    'editor.problems.exportSummaryFail': '{{errors}} 错误 · 阻断放行（{{warnings}} 警告）',
+    'editor.problems.exportSummaryPass': '校验通过 · 0 个错误 · {{warnings}} 个警告',
+    'editor.problems.exportSummaryFail': '校验未通过 · {{errors}} 个错误 · {{warnings}} 个警告',
     'editor.problems.exportFormatHtml': 'HTML 签收报告',
-    'editor.problems.exportFormatHtmlDesc': '自包含单文件、零外链，适合离线归档与打印签收',
+    'editor.problems.exportFormatHtmlDesc': '自包含单文件，适合离线查看和打印',
     'editor.problems.exportFormatSarif': 'SARIF 2.1.0',
-    'editor.problems.exportFormatSarifDesc': 'OASIS 标准格式，接入 GitHub Code Scanning / CI 门禁',
+    'editor.problems.exportFormatSarifDesc': 'OASIS 标准格式，用于代码扫描和 CI',
     'editor.problems.exportFormatJson': '结构化 JSON',
-    'editor.problems.exportFormatJsonDesc': '含版本、规则集身份、输入 SHA-256 指纹与全部诊断明细',
+    'editor.problems.exportFormatJsonDesc': '版本、规则集、输入指纹和诊断明细',
     'editor.problems.fixInComm': '通信视图修复',
     'editor.problems.fixInDiag': '诊断视图修复',
     'editor.problems.fixInAssembly': '装配视图修复',
@@ -144,7 +143,9 @@ export const editorResources: {
       '{{channels}} 路 CAN 通道 · {{frames}} · {{signals}} · {{services}} · {{dids}} · {{tasks}}',
     'editor.arch.flowHint':
       '悬停任意已启用模块查看信号、诊断或调度通路；点击模块卡片直接进入对应主舞台，右键可直达标准模块树',
-    'editor.arch.legend': '绿点正常 · 虚线为后续规划',
+    'editor.arch.flowIdle': '悬停模块查看通路',
+    'editor.arch.flowHelpLabel': '查看模块连接和导航方式',
+    'editor.arch.legend': '绿点表示正常',
     'editor.arch.guideHeading': '4 步任务导览',
     'editor.arch.guideNextBadge': '下一步',
     'editor.arch.guideStepBus': '总线通信',
@@ -161,24 +162,23 @@ export const editorResources: {
     'editor.arch.scopeConfigured': '聚焦已配置 ({{configured}}/{{total}})',
     'editor.arch.scopeAll': '完整模块 ({{total}})',
     'editor.arch.unconfiguredLinTitle': 'LIN 模块（{{name}}）尚未配置',
-    'editor.arch.unconfiguredLinBody':
-      '当前工程尚未添加 LIN 通道。点击右侧按钮导入 .ldf 文件即可自动配置 Lin / LinIf / LinSM / LinTrcv，或在左侧标准模块树中手动添加。',
+    'editor.arch.unconfiguredLinBody': '导入 LDF 或在模块树中添加 LIN 通道',
     'editor.arch.statusOk': '校验正常',
     'editor.arch.notConfigured': '当前工程未配置',
-    'editor.arch.loadingState': '正在加载投影…',
-    'editor.arch.loadErrorState': '投影读取失败',
+    'editor.arch.loadingState': '正在加载配置…',
+    'editor.arch.loadErrorState': '配置加载失败',
     'editor.arch.errorsShort': '{{count}} 错误',
     'editor.arch.warningsShort': '{{count}} 提示',
     'editor.arch.openBusinessView': '打开业务视图',
     'editor.arch.openInEcucTree': '在标准模块树中精调',
     'editor.arch.inspectReferences': '查看引用关系',
-    'editor.arch.plannedTag': '后续规划',
-    'editor.arch.plannedShortTag': '规划',
+    'editor.arch.plannedTag': '说明',
+    'editor.arch.plannedShortTag': '暂不可用',
     'editor.arch.layer.application': '应用软件组件',
     'editor.arch.layer.rte': '运行时环境',
     'editor.arch.layer.bsw': '服务 / 抽象层',
     'editor.arch.layer.mcal': '微控制器驱动',
-    'editor.arch.layer.host': '主机运行底座',
+    'editor.arch.layer.host': '主机运行环境',
     'editor.arch.col.system': '系统 · 看门狗',
     'editor.arch.col.memory': '存储',
     'editor.arch.col.comm': '通信 · 诊断',
@@ -210,7 +210,7 @@ export const editorResources: {
     'editor.arch.portAssemblyForSwc': '为 {{name}} 打开端口装配',
     'editor.arch.appLayerSummary': '{{instances}} 个实例 · {{connectors}} 条连接',
     'editor.arch.pickInstanceTitle': '选择 {{name}} 实例',
-    'editor.arch.pickInstanceHint': '该组件类型存在多个实例，请选择要定位的具体实例：',
+    'editor.arch.pickInstanceHint': '选择要定位的组件实例',
     'editor.arch.rteTag': '跨层路由与周期调度',
     'editor.arch.rteMetric': '{{runnables}} · {{ports}} · {{tasks}}',
     'editor.arch.osMetric_one': '{{count}} 调度槽 · SC1 单核',
@@ -272,22 +272,19 @@ export const editorResources: {
     'editor.arch.linsmMetric_one': '{{channels}} 通道 · {{schedules}} 调度表',
     'editor.arch.linsmMetric_other': '{{channels}} 通道 · {{schedules}} 调度表',
     'editor.arch.pickLinChannelTitle': '选择 {{name}} 关联的 LIN 通道',
-    'editor.arch.pickLinChannelHint':
-      '{{name}} 在当前工程中关联了多条 LIN 通道，请选择要定位的具体通道：',
+    'editor.arch.pickLinChannelHint': '选择 {{name}} 关联的 LIN 通道',
     'editor.arch.pickLinChannelSearchPlaceholder': '按通道短名、通道号或路径筛选…',
     'editor.arch.pickLinChannelEmpty': '没有匹配的 LIN 通道',
     'editor.arch.pickLinScheduleSearchPlaceholder': '按调度表名称或路径筛选…',
     'editor.arch.pickLinScheduleEmpty': '没有匹配的调度表',
-    'editor.arch.linProjectionLoadingNotice': '{{module}} 的 LIN 通道投影正在加载，请稍候重试。',
+    'editor.arch.linProjectionLoadingNotice': '正在加载 {{module}} 的 LIN 通道，请稍后重试',
     'editor.arch.staleTargetNotice': '目标 {{target}} 在当前工程中已不存在或已变更，请重新选择。',
     'editor.arch.unconfiguredBannerTitle': '模块 {{name}} 尚未配置',
-    'editor.arch.unconfiguredBannerBody':
-      '当前工程中还没有 {{name}} 的模块配置根，已清空先前选中对象。可在左侧标准模块树或工程配置中添加后再精调参数。',
-    'editor.arch.unconfiguredBannerLinError':
-      '读取 {{name}} 的 LIN 通道投影失败，且当前工程未找到对应模块配置根。请检查工程诊断信息后重试。',
+    'editor.arch.unconfiguredBannerBody': '请在模块树中添加 {{name}} 配置',
+    'editor.arch.unconfiguredBannerLinError': '无法加载 {{name}} 的 LIN 通道，请检查诊断信息',
     'editor.arch.canMetric': '{{count}} ch · {{detail}}',
     'editor.arch.canMetricEmpty': '点击进入通信矩阵查看控制器配置',
-    'editor.arch.cddMetric': 'app/ 目录所有权保留',
+    'editor.arch.cddMetric': '自定义代码位于 app/',
     'editor.arch.hostReady': '点击进入交互测试台 →',
     'editor.arch.hostGenerated': '源码已生成 · 点击进入交互测试台构建运行 →',
     'editor.arch.hostBuilt': '二进制已就绪 · 点击进入交互测试台启动 →',
@@ -295,9 +292,8 @@ export const editorResources: {
     'editor.arch.hostRunning': '虚拟 ECU 运行中 · 点击观测总线与诊断 →',
     'editor.arch.hostStale': '配置已变动 · 旧构建已失效，点击重建 →',
     'editor.arch.plannedShort.MemIf': '直连 Fee · 未启用',
-    'editor.arch.planned.generic': '该模块属于后续阶段规划能力，当前不提供占位编辑表单。',
-    'editor.arch.planned.CDD':
-      '用户自定义驱动与算法保留在交付包 app/ 目录，受目录所有权保护，代码生成绝不静默覆盖。',
+    'editor.arch.planned.generic': '暂不支持编辑',
+    'editor.arch.planned.CDD': '生成时保留 app/ 中的自定义代码',
     'editor.arch.flow.SWC':
       '应用信号链路：{{name}} ↔ RTE ↔ Com ↔ PduR ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.RTE': 'RTE 与 BSW 调度枢纽：SWCs ↔ RTE ↔ Com / Dcm / Os',
@@ -364,19 +360,15 @@ export const editorResources: {
     'editor.arch.flow.CanTrcv': 'CAN 收发器抽象：CanIf ↔ CanTrcv ↔ Virtual Host 总线',
     'editor.arch.flow.Can':
       'CAN 驱动层 (MCAL)：Com / Dcm → PduR → LSduR → CanIf → Can ↔ Virtual Host',
-    'editor.arch.flow.VHOST': 'Virtual Host 运行底座：C99 协议栈 + FreeRTOS SC1 独立可执行工程',
+    'editor.arch.flow.VHOST': '主机仿真 · C99 / FreeRTOS SC1',
     'editor.comm.title': '通信与路由矩阵',
-    'editor.comm.subtitle':
-      '行内编辑可写报文与信号参数，下方 8/64 字节彩色信号位图实时联动检测位重叠与 DLC 越界',
     'editor.comm.exportChannelDbc': '按通道导出 DBC',
     'editor.comm.addChannel': '新增通道',
     'editor.comm.removeChannelTooltip': '预览并移除当前 CAN 通道 {{channel}}',
     'editor.comm.zeroChannelsTitle': '当前工程暂无 CAN 通道',
-    'editor.comm.zeroChannelsHint':
-      '工程已处于合法的 0 CAN 通道状态，其余模块配置保持完整；您可随时导入 DBC 新增通道，或按 Ctrl+Z 撤销上次移除。',
+    'editor.comm.zeroChannelsHint': '导入 DBC 添加通道，或按 Ctrl+Z 撤销',
     'editor.comm.zeroChannelsAddAction': '导入 DBC 新增 CAN 通道',
-    'editor.comm.linLoadingTitle': '正在加载 LIN 通道投影',
-    'editor.comm.linLoadingHint': '请稍候，加载完成后将自动定位到请求的 LIN 通道。',
+    'editor.comm.linLoadingTitle': '正在加载 LIN 通道',
     'editor.comm.linMissingTitle': '请求的 LIN 通道已失效或不存在',
     'editor.comm.linMissingHint':
       '当前工程中未找到通道 {{path}}，已保留当前页面而未自动跳至其他通道，请重新选择有效通道。',
@@ -385,7 +377,7 @@ export const editorResources: {
       '当前存在未应用的配置改动或时隙延迟草稿，请先应用或放弃后再切换 LIN 子页或调度表。',
     'editor.comm.lin.staleScheduleNotice':
       '请求的调度表 {{path}} 在当前 LIN 通道中不存在，请从下方列表中重新选择。',
-    'editor.comm.lin.multiSchedulePrompt': '该通道包含多张可选调度表，请选择要查看的具体调度表：',
+    'editor.comm.lin.multiSchedulePrompt': '选择要查看的调度表',
     'editor.comm.channelTabs': 'CAN 通道切换',
     'editor.comm.conflictBadge': '冲突',
     'editor.comm.gatewayTab': '跨通道路由网关',
@@ -413,14 +405,12 @@ export const editorResources: {
     'editor.comm.gw.clearTempFilter': '清除临时筛选',
     'editor.comm.gw.createFromSource': '以此来源新建映射',
     'editor.comm.gw.singleChannelTitle': '当前仅检测到 {{count}} 路 CAN 物理通道（只读查看）',
-    'editor.comm.gw.singleChannelHint':
-      '跨通道网关至少需要两路独立 CAN 物理通道。已有路由记录保持只读可查；请先通过 DBC 新增第二路 CAN 通道后再新建映射。',
-    'editor.comm.gw.comGenNoticeTitle': 'ARXML 配置已写 · 运行时代码生成暂未开放',
-    'editor.comm.gw.comGenNoticeBody':
-      'Com 信号级网关（ComGwMapping）支持完整 ARXML 预览、原子写入、撤销/重做与冲突校验；当前 C 运行时代码生成器尚未消费 ComGwMapping，导出/生成 ECU 时会显式拦截。',
+    'editor.comm.gw.singleChannelHint': '新建网关映射需要至少两路 CAN 通道',
+    'editor.comm.gw.comGenNoticeTitle': 'Com 信号网关',
+    'editor.comm.gw.comGenNoticeBody': '可编辑 ARXML，暂不支持生成或导出 ECU',
     'editor.comm.gw.configWrittenBadge': 'ARXML 已配置',
     'editor.comm.gw.genReadyBadge': 'C 生成可用',
-    'editor.comm.gw.genUnavailableBadge': 'C 生成暂未开放',
+    'editor.comm.gw.genUnavailableBadge': '不支持生成 C 代码',
     'editor.comm.gw.wholeFrameForward': '整包转发',
     'editor.comm.gw.signalMappingBadge': '信号映射',
     'editor.comm.gw.branchCount': '{{count}} 个目的分支',
@@ -444,7 +434,7 @@ export const editorResources: {
     'editor.comm.gw.emptyPduR': '当前筛选条件下暂无 PduR 跨通道直通路由。',
     'editor.comm.gw.emptyCom': '当前筛选条件下暂无 Com 信号级网关映射。',
     'editor.comm.gw.emptyOther': '当前工程暂无其他本地 PduR 路由。',
-    'editor.comm.gw.emptyFromSource': '该来源报文暂未配置跨通道网关映射，可直接带源新建。',
+    'editor.comm.gw.emptyFromSource': '此报文暂无跨通道映射',
     'editor.comm.gw.cycleBannerTitle': '检测到 {{count}} 条疑似转发回路',
     'editor.comm.gw.conflictCount': '{{count}} 项冲突',
     'editor.comm.gw.statusConnectable': '可连',
@@ -452,8 +442,7 @@ export const editorResources: {
     'editor.comm.gw.statusBlocked': '不可连',
     'editor.comm.gw.statusPending': '待核验',
     'editor.comm.gw.onlyConnectable': '仅看可连项',
-    'editor.comm.gw.switchToComHint':
-      '提示：该 PDU 归属 Com，如需按信号映射请切换「Com 信号」模式。',
+    'editor.comm.gw.switchToComHint': '按信号映射请切换到「Com 信号」模式',
     'editor.comm.gw.dialogCreatePduRTitle': '新增 PduR 直通网关路由',
     'editor.comm.gw.dialogCreateComTitle': '新增 Com 信号网关映射',
     'editor.comm.gw.dialogAddBranchTitle': '为 {{name}} 新增目的信号分支',
@@ -480,15 +469,13 @@ export const editorResources: {
     'editor.comm.gw.reloadView': '重新加载视图',
     'editor.comm.gw.staleReloadHint': '工程版本已变化，已保留当前草稿，请重新预览核验后再应用。',
     'editor.comm.gw.deleteScopeWhole':
-      '本次删除将移除整组网关配置及以下独占子对象（不删除共享 CanIf / Com 端点）：',
-    'editor.comm.gw.deleteScopeBranch': '本次仅移除所选目的分支 {{branch}}，其余分支保持不变：',
+      '将移除整组网关路由及以下独占对象，不删除共享 CanIf / Com 端点：',
+    'editor.comm.gw.deleteScopeBranch': '仅移除所选目的分支 {{branch}}，其余分支保持不变：',
     'editor.comm.gw.deleteBlockedTitle': '检测到全工程引用冲突，已阻止删除',
-    'editor.comm.gw.deleteScanning': '正在检查全工程引用与独占清理范围…',
-    'editor.comm.gw.preservedOtherSignalsNote':
-      '仅新增该信号映射，目标报文内的其余信号保持原样不变。',
+    'editor.comm.gw.deleteScanning': '正在检查引用和移除范围…',
+    'editor.comm.gw.preservedOtherSignalsNote': '仅新增此信号映射，目标报文其余信号不变',
     'editor.comm.gw.noDestCandidates': '其他物理通道暂无可选目的端点。',
-    'editor.comm.gw.selectSourceFirst':
-      '请先锁定来源（Rx）端点，系统将仅列出其他物理通道的可发送对象。',
+    'editor.comm.gw.selectSourceFirst': '先选择来源，再选择其他通道的发送端点',
     'editor.comm.gw.selectDestRequired': '请至少选择一个合法的目的（Tx）端点。',
     'editor.comm.gw.invalidShortName':
       '请输入合法的 AUTOSAR 短名（字母开头，仅含字母、数字与下划线）。',
@@ -556,8 +543,7 @@ export const editorResources: {
       'Nm 绑定冲突：NmChannelConfig/NmBusType 与当前通道配置不一致或包含冲突选项，请前往标准模块树修正 Nm 绑定。',
     'editor.comm.nm.nmBindingMissingWarning':
       '缺少 Nm 协议绑定：检测到 {{config}}，但 NmChannelConfig 尚未绑定对应的 NmBusType；请前往标准模块树补齐 Nm 绑定。',
-    'editor.comm.nm.busNmUnconfigured':
-      '当前通道尚未在 NmChannelConfig 中绑定 CanNm 或 OsekNm 网络管理协议；如需启用网络管理，请在标准模块树配置 Nm / ComM 与对应 BusNm 模块。',
+    'editor.comm.nm.busNmUnconfigured': '请在模块树中绑定 CanNm 或 OsekNm',
     'editor.comm.nm.osekBaseIdLabel': '基准 CAN ID (OsekNmBaseId)',
     'editor.comm.nm.osekNodeIdLabel': '本机节点 ID (OsekNmNodeId)',
     'editor.comm.nm.osekTxCanIdLabel': '计算发送 CAN ID (BaseId + NodeId)',
@@ -567,8 +553,7 @@ export const editorResources: {
     'editor.comm.nm.osekMetaDataVerified': 'CAN_ID_32 已配置',
     'editor.comm.nm.osekMetaDataRequired': '要求 CAN_ID_32',
     'editor.comm.nm.osekGlobalPassiveLabel': '全局被动模式 (OsekNmGlobalConfig)',
-    'editor.comm.nm.osekPassiveModeNote':
-      '由 {{count}} 个 OsekNm 通道共享。切换主动/被动模式须在标准模块树中同步匹配 ComM (ComMNmVariant)、Nm (NmPassiveModeEnabled) 与 OsekNmTxPdu。',
+    'editor.comm.nm.osekPassiveModeNote': '{{count}} 个 OsekNm 通道共用，改模式需同步配置',
     'editor.comm.nm.osekUserDataLabel': '用户数据开关 (OsekNmUserDataEnabled)',
     'editor.comm.nm.osekUserDataToggle': '启用 6 字节用户数据',
     'editor.comm.nm.osekTypTimeLabel': '令牌保持时间 T_Typ (OsekNmTypTime)',
@@ -614,8 +599,7 @@ export const editorResources: {
       '用户数据填充字节越界：OsekNmUserDataInitValue 须位于 0..255（0x00..0xFF）之间。',
     'editor.comm.nm.osekComControlWarning':
       'OsekNmComControlEnabled 当前为启用状态；UDS 0x28 暂不支持 OsekNm 通道，检验阶段将拒绝此配置。',
-    'editor.comm.nm.osekNmUnconfigured':
-      '当前通道已绑定 OsekNm，但尚未配置对应的 OsekNmChannelConfig；请在标准模块树补齐 OsekNm 通道配置。',
+    'editor.comm.nm.osekNmUnconfigured': '请在模块树中补齐 OsekNm 通道配置',
     'editor.comm.nm.nodeIdLabel': '节点 ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM 发送 CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM 接收 CAN ID',
@@ -624,8 +608,7 @@ export const editorResources: {
     'editor.comm.nm.passiveModeActive': '主动模式 (FULL)',
     'editor.comm.nm.passiveModePassive': '被动模式 (PASSIVE)',
     'editor.comm.nm.passiveAdjustInTree': '在标准模块树中调整',
-    'editor.comm.nm.passiveModeNote':
-      '切换主动/被动模式需同步增删 CanNmTxPdu 路由与发送周期参数，请在标准模块树中统一修改。',
+    'editor.comm.nm.passiveModeNote': '切换模式需同步修改 CanNmTxPdu 路由和周期',
     'editor.comm.nm.txPassiveReadonly': '被动模式下禁止发送 NM 报文（只读）',
     'editor.comm.nm.msgCycleLabel': '周期发送间隔 (CanNmMsgCycleTime)',
     'editor.comm.nm.repeatMsgLabel': '重复发送阶段 (CanNmRepeatMessageTime)',
@@ -635,8 +618,7 @@ export const editorResources: {
       '休眠路径：Ready Sleep → {{timeoutMs}} ms 超时 → Prepare Bus-Sleep → {{waitMs}} ms → Bus-Sleep（总计 {{totalMs}} ms）',
     'editor.comm.nm.timingWarning':
       '时序提示：建议满足 CanNmTimeoutTime ({{timeoutMs}} ms) > CanNmMsgCycleTime ({{cycleMs}} ms) 且 CanNmRepeatMessageTime ({{repeatMs}} ms) ≥ CanNmMsgCycleTime ({{cycleMs}} ms)，否则释放本地请求前可能提前触发超时。',
-    'editor.comm.nm.canNmUnconfigured':
-      '当前通道未配置 CanNm 网络管理模块；如需启用 5 态网络管理与休眠关机链路，请在标准模块树添加 CanNm / Nm / ComM 配置。',
+    'editor.comm.nm.canNmUnconfigured': '请在模块树中配置 CanNm、Nm 和 ComM',
     'editor.comm.nm.canSmTitle': 'CanSM L1 / L2 Bus-Off 恢复与故障上报',
     'editor.comm.nm.borL1Label': 'L1 快速恢复等待 (CanSMBorTimeL1)',
     'editor.comm.nm.borCounterLabel': 'L1 → L2 升级阈值 (CanSMBorCounterL1ToL2)',
@@ -653,8 +635,15 @@ export const editorResources: {
       '恢复阶梯：首次 Bus-Off 起即向 Dem 上报 PREFAILED（DTC 确认取决于 Dem 去抖/阈值），恢复等待直接采用 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数。',
     'editor.comm.nm.borLadderDirectL2NoDem':
       '恢复阶梯：首次 Bus-Off 起恢复等待直接采用 L2 ({{l2Ms}} ms)；稳定通信满 {{ensuredMs}} ms 后清零计数（当前未绑定 Dem 事件，不向 Dem 上报）。',
-    'editor.comm.nm.canSmCddNotice':
-      '当前通道处于传统 CDD / Ecu_HostBusSM 基础通道模式，未配置标准 CanSM L1/L2 Bus-Off 恢复参数；可前往标准模块树添加 CanSM 模块。',
+    'editor.comm.nm.borLadderHelpLabel': 'Bus-Off 恢复说明',
+    'editor.comm.nm.borLadderInline':
+      'L1 ×{{l1Count}} ({{l1Ms}} ms) → L2 #{{l2Start}}+ ({{l2Ms}} ms) · {{ensuredMs}} ms · Dem PREFAILED',
+    'editor.comm.nm.borLadderInlineNoDem':
+      'L1 ×{{l1Count}} ({{l1Ms}} ms) → L2 #{{l2Start}}+ ({{l2Ms}} ms) · {{ensuredMs}} ms · 未绑定 Dem',
+    'editor.comm.nm.borLadderDirectL2Inline': 'L2 ({{l2Ms}} ms) · {{ensuredMs}} ms · Dem PREFAILED',
+    'editor.comm.nm.borLadderDirectL2InlineNoDem':
+      'L2 ({{l2Ms}} ms) · {{ensuredMs}} ms · 未绑定 Dem',
+    'editor.comm.nm.canSmCddNotice': '未配置 CanSM 恢复策略，可在模块树添加',
     'editor.comm.nm.viewInEcucTree': '在标准模块树中定位',
     'editor.comm.routeAction': '精调',
     'editor.comm.searchPlaceholder': '搜索报文名、CAN ID (0x…) 或信号名…',
@@ -667,8 +656,8 @@ export const editorResources: {
     'editor.comm.statusOverflow': '超出 DLC',
     'editor.comm.statusNormal': '正常',
     'editor.comm.noFrames': '当前筛选条件下没有匹配的报文。',
-    'editor.comm.signalsSubtitle': '信号定义（可写字段支持行内直接编辑，Enter 应用）',
-    'editor.comm.placeBitHint': '提示：点选任意空闲位格可将当前选中信号快速移至该起始位',
+    'editor.comm.signalsSubtitle': '信号定义',
+    'editor.comm.placeBitHint': '点击空位移动所选信号',
     'editor.comm.signalName': '信号名称',
     'editor.comm.startBit': '起始位',
     'editor.comm.bitLength': '长度 (b)',
@@ -682,11 +671,9 @@ export const editorResources: {
     'editor.comm.firstTimeout': '首帧超时 (s)',
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
     'editor.comm.firstTimeoutZeroTag': '0=等首帧',
-    'editor.comm.firstTimeoutGuidance':
-      'ComFirstTimeout（秒）：填 0 表示禁用首帧超时，等待首帧到达后再按 ComTimeout 周期监控。',
+    'editor.comm.firstTimeoutGuidance': '0 = 禁用首帧超时，首帧后按ComTimeout监控',
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
-    'editor.comm.scaleReadonlyHint':
-      '物理缩放系数、偏移与单位仅只读展示；工作台与交互测试台按原始整型值收发，导出 DBC 时完整保留换算元数据。',
+    'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
     'editor.comm.frameCommentLabel': '报文说明',
     'editor.comm.valueTableLabel': '枚举值',
     'editor.comm.valueTableCount': '{{count}} 枚举值',
@@ -714,13 +701,11 @@ export const editorResources: {
     'editor.comm.exportDbcDisabledBackend': '工作台尚未就绪，暂无法导出 DBC',
     'editor.comm.exportDbcDisabledNoProject': '请先打开工程后再导出 DBC',
     'editor.comm.bitCellReadonlyHint': '当前信号起始位为只读或编辑受限，无法点选移动',
-    'editor.comm.gw.reloadingHint': '正在刷新网关投影，请稍候',
+    'editor.comm.gw.reloadingHint': '正在刷新网关路由…',
     'editor.comm.foldEmptyBytes': '折叠空白字节',
     'editor.comm.expandAllBytes': '展开全部 {{dlc}} B',
-    'editor.comm.emptyTailFold':
-      '未占用空白尾部：Byte {{start}} – Byte {{end}}（共 {{span}} 字节 · 点击展开全部 {{dlc}} B）',
-    'editor.comm.emptyRangeFold':
-      '未占用空白区段：Byte {{start}} – Byte {{end}}（共 {{span}} 字节 · 点击展开全部 {{dlc}} B）',
+    'editor.comm.emptyTailFold': '尾部 {{start}}–{{end}} · {{span}} 字节 · 展开 {{dlc}} B',
+    'editor.comm.emptyRangeFold': '空白 {{start}}–{{end}} · {{span}} 字节 · 展开 {{dlc}} B',
     'editor.comm.emptyBitTitle': 'Byte {{byte}} · Bit {{bit}} (Index {{absBit}}) — 空闲',
     'editor.comm.emptyBitPlaceTitle':
       'Byte {{byte}} · Bit {{bit}} (Index {{absBit}}) — 空闲，点击将 {{signal}} 起始位设为 {{absBit}}',
@@ -733,8 +718,7 @@ export const editorResources: {
     'editor.comm.overflowAlertTitle': '超出 DLC 边界：',
     'editor.comm.overflowAlertDetail': '有 {{outCount}} bit 越界（当前上限 {{dlc}} 字节）。',
     'editor.diag.title': '诊断与故障存储',
-    'editor.diag.subtitle':
-      '配置 {{addressing}} 连接参数、UDS 服务门禁、0x27 安全访问、0x31 例程与 Dem / NvM 故障存储',
+    'editor.diag.subtitle': '{{addressing}}',
     'editor.diag.notConfigured': '当前工程未包含 Dcm 或 CanTp 诊断配置。',
     'editor.diag.connectionSummary': 'DoCAN 诊断连接摘要',
     'editor.diag.reqId': '物理请求 ID (Rx)',
@@ -762,7 +746,7 @@ export const editorResources: {
     'editor.diag.tabDem': '故障事件与 DTC',
     'editor.diag.tabNvm': '掉电存储',
     'editor.diag.didName': '标识符名称',
-    'editor.diag.allowedSessions': '访问门槛（会话 / 安全）',
+    'editor.diag.allowedSessions': '访问条件（会话与安全等级）',
     'editor.diag.boundSignals': '绑定数据对象',
     'editor.diag.byteLength': '长度',
     'editor.diag.access': '权限',
@@ -788,17 +772,16 @@ export const editorResources: {
     'editor.diag.secColDelay': '冷却 / 上电延时',
     'editor.diag.secColPort': '接口与回调',
     'editor.diag.secAttemptDisabled': '未启用',
-    'editor.diag.noSecurityRows':
-      '当前工程未配置 0x27 安全等级（可在 ECUC 树 Dcm/DcmDsp/DcmDspSecurity 添加）。',
+    'editor.diag.noSecurityRows': '在 DcmDspSecurity 添加安全等级',
     'editor.diag.routineSectionTitle': '0x31 诊断例程',
     'editor.diag.routineBudgetFact': '控制选项上限 {{max}} B（受 Dcm {{buf}} B 缓冲约束）',
     'editor.diag.routineColId': 'Routine ID',
     'editor.diag.routineColName': '例程名称',
     'editor.diag.routineColSubfn': '支持子功能',
-    'editor.diag.routineColAccess': '访问门槛',
+    'editor.diag.routineColAccess': '访问条件',
     'editor.diag.routineColParams': '入参 / 出参',
     'editor.diag.routineExceedsBuffer': '例程入/出参超出当前 Dcm 缓冲上限 ({{max}} B)',
-    'editor.diag.noRoutines': '当前工程未配置 0x31 诊断例程（DcmDspRoutine）。',
+    'editor.diag.noRoutines': '暂无 0x31 诊断例程',
     'editor.diag.demNotConfigured': '当前工程未配置 Dem 故障管理模块。',
     'editor.diag.demMaskLabel': '状态可用掩码 (ISO)',
     'editor.diag.demCapacityLabel': '主故障容量 (Primary)',
@@ -843,7 +826,7 @@ export const editorResources: {
     'editor.diag.nvmMgmtNative': 'NATIVE 单槽',
     'editor.diag.nvmMgmtRedundant': 'REDUNDANT 双槽',
     'editor.diag.nvmRedundantConflict': '冲突：DatasetSelectionBits = 0 时不支持双槽 REDUNDANT',
-    'editor.diag.nvmDemLengthHint': '需等于 Dem 事件数 × 2 B（当前应为 {{expected}} B）',
+    'editor.diag.nvmDemLengthHint': 'Dem 事件数 × 2 B = {{expected}} B',
     'editor.diag.nvmRomInvalid': '无效 Hex：须为偶数位十六进制字符',
     'editor.diag.nvmRomLengthErr': '需 {{bytes}} 字节 / {{digits}} 位 Hex',
     'editor.diag.nvmRomDemNonZero': 'Dem 主故障块 ROM 默认值须全零',
@@ -896,7 +879,7 @@ export const editorResources: {
     'editor.diag.crud.didIdLabel': 'DID 编号 (Hex / Dec)',
     'editor.diag.crud.nameLabel': '标识符名称',
     'editor.diag.crud.didLengthLabel': '字节长度 (B)',
-    'editor.diag.crud.didReadGateLabel': '读访问门禁 (0x22)',
+    'editor.diag.crud.didReadGateLabel': '读取权限 (0x22)',
     'editor.diag.crud.didReadGateAllSessions': '读取默认绑定当前工程全部已配置会话。',
     'editor.diag.crud.didWriteSessionsLabel': '写允许会话 (0x2E)',
     'editor.diag.crud.writeSecurityLabel': '写安全等级 (0x27)',
@@ -907,7 +890,7 @@ export const editorResources: {
     'editor.diag.crud.writeCallbackLabel': '写回调符号（可选）',
     'editor.diag.crud.optionalAuto': '留空自动派生',
     'editor.diag.crud.allowedSessionsLabel': '允许会话',
-    'editor.diag.crud.securityGateLabel': '安全等级门禁',
+    'editor.diag.crud.securityGateLabel': '所需安全等级',
     'editor.diag.crud.maxBytesMeta': '单向最大 {{max}} B',
     'editor.diag.crud.routineInBytes': '入参 (B)',
     'editor.diag.crud.routineOutBytes': '出参 (B)',
@@ -935,7 +918,7 @@ export const editorResources: {
     'editor.diag.crud.deleteBlockedHeading': '存在 {{count}} 处外部引用，已阻断删除',
     'editor.diag.crud.deleteBlockedDesc': '请先解除下方对象的引用关系，再执行删除：',
     'editor.diag.crud.deleteReadyDesc':
-      '未发现外部引用。确认后将原子清理以下 {{count}} 个独占容器（支持 Ctrl+Z 一步撤销）：',
+      '未发现外部引用，将移除以下 {{count}} 个独占容器（可按 Ctrl+Z 撤销）：',
     'editor.diag.crud.errShortName':
       '名称须符合 AUTOSAR 标识符规范（字母开头，仅含字母、数字与下划线）。',
     'editor.diag.crud.errDidId':
@@ -959,8 +942,6 @@ export const editorResources: {
     'editor.diag.crud.errBlockId': 'NvM Block ID 须为 ≥ 2 的有效整数（2–65535）。',
     'editor.diag.crud.errBlockLength': '数据长度须为 1–4096 之间的整数（字节）。',
     'editor.testbench.title': '虚拟 ECU 交互测试台',
-    'editor.testbench.subtitle':
-      '在工作台内构建并运行虚拟 ECU，发送 CAN 帧、设置信号值，验证网络管理与 UDS 诊断功能',
     'editor.testbench.bannerUnsaved': '当前工程存在未保存更改，请先保存后再重新生成并构建',
     'editor.testbench.bannerExternalChanges': '检测到磁盘外部修改 · 请载入磁盘修改并重新构建',
     'editor.testbench.bannerExternalChangesRunning':
@@ -976,24 +957,21 @@ export const editorResources: {
     'editor.testbench.sessionExtended': '扩展会话 (0x03)',
     'editor.testbench.sessionOther': '会话 {{code}}',
     'editor.testbench.envUnavailable': '当前宿主环境暂无法原生构建或运行虚拟 ECU：{{reason}}',
-    'editor.testbench.appInitRequired':
-      '尚未初始化用户应用源码（app/），请先初始化用户应用后再构建虚拟 ECU。',
+    'editor.testbench.appInitRequired': '构建前请先初始化应用源码 (app/)',
     'editor.testbench.blockingErrors': '存在 {{count}} 项校验错误，请先在问题窗口修复后再构建。',
     'editor.testbench.buildFailureTitle': '虚拟 ECU 构建或启动失败',
     'editor.testbench.buildFailureHint':
       '请核对下方原始输出与执行工具配置（CMake / Ninja / C 编译器），修复后重新构建。',
     'editor.testbench.externalChangesTitle': '检测到外部修改的磁盘文件',
-    'editor.testbench.externalChangesHint':
-      '以下文件已在工作台之外被修改；旧二进制已失效，载入磁盘基线后可直接重新构建并测试，无需关闭工程。',
+    'editor.testbench.externalChangesHint': '磁盘文件已变更，旧构建已失效',
     'editor.testbench.externalChangesStartBlocked':
       '检测到磁盘外部修改，请先载入磁盘修改并重新构建后再启动。',
     'editor.testbench.externalDiffDialogTitle': '磁盘外部修改差异预览',
-    'editor.testbench.externalDiffEmpty': '未检测到磁盘差异，工作台基线与磁盘文件一致。',
+    'editor.testbench.externalDiffEmpty': '工作台与磁盘内容一致',
     'editor.testbench.externalUnsavedTitle': '检测到未保存的内存编辑',
     'editor.testbench.externalUnsavedBody':
-      '当前工程同时存在未保存的内存编辑与磁盘外部修改。请选择保留内存编辑（仅同步应用源码基线，不覆盖内存更改）、先比较磁盘差异，或取消以保持内存与磁盘原样不变。',
-    'editor.testbench.externalKeptNotice':
-      '已保留未保存的内存编辑，并同步磁盘应用源码基线；保存配置后即可重新构建。',
+      '存在未保存的编辑和磁盘外部修改；保留编辑时仅同步应用源码，也可先比较差异或取消。',
+    'editor.testbench.externalKeptNotice': '已保留编辑并载入应用源码，保存后可重新构建',
     'editor.testbench.externalKeptNoAppReloadNotice':
       '已保留未保存的内存编辑（无磁盘应用源码需同步）；保存配置后即可重新构建。',
     'editor.testbench.signalRawUnit': 'raw',
@@ -1004,8 +982,7 @@ export const editorResources: {
     'editor.testbench.signalWideSafeBoundsHint':
       '超过 32 位信号仅提供精确数值输入（raw）；支持无损安全整数范围 [{{min}}, {{max}}]',
     'editor.testbench.signalIntInvalid': '请输入有效的整数原始值（raw）。',
-    'editor.testbench.signalIntUnsafePrecision':
-      '数值超出 JavaScript 53 位安全整数精度范围 [{{min}}, {{max}}]，无法无损编码。',
+    'editor.testbench.signalIntUnsafePrecision': '请输入 {{min}} 到 {{max}} 之间可精确表示的整数',
     'editor.testbench.runtimeErrorTitle': '发帧参数或运行期请求错误',
     'editor.testbench.runtimeErrorHint':
       '虚拟 ECU 正在运行，无需修改执行工具配置；请按下方说明修正参数后重新发送。',
@@ -1050,8 +1027,7 @@ export const editorResources: {
     'editor.testbench.channelModesTitle': 'CAN 控制器模式',
     'editor.testbench.gatewayForwardHint': 'PduR 跨通道网关转发 → CAN{{channel}} ({{id}})',
     'editor.testbench.udsPaneTitle': 'UDS 诊断控制台',
-    'editor.testbench.udsNotConfigured':
-      '当前工程未配置 DoCAN（CanTp / Dcm）传输通道，UDS 控制台处于只读状态。',
+    'editor.testbench.udsNotConfigured': '未配置 DoCAN，UDS 控制台只读',
     'editor.testbench.udsDefaultSession': '默认会话 (Default)',
     'editor.testbench.udsProgrammingSession': '编程会话 (Programming)',
     'editor.testbench.udsProgrammingSessionDisabled': '编程会话 (未启用)',
@@ -1060,7 +1036,7 @@ export const editorResources: {
     'editor.testbench.udsCustomPlaceholder': '例: 22 F1 86 / 2E 10 01 00 00 01 90 / 19 02 FF',
     'editor.testbench.sendUds': '发送 UDS',
     'editor.testbench.nvResetConfirmText':
-      '将清空当前虚拟 ECU 的 --nv-store 持久镜像并恢复 ROM 默认值，运行中的 ECU 会冷重启。确认继续？',
+      '清空当前虚拟 ECU 的持久数据并恢复 ROM 默认值？运行中的 ECU 将冷重启。',
     'editor.testbench.nvResetConfirmBtn': '确认重置 NV',
     'editor.testbench.statusEpoch': 'Epoch: {{ms}} ms',
     'editor.testbench.statusSession': '会话: {{session}}',
@@ -1145,14 +1121,9 @@ export const editorResources: {
     'editor.testbench.rt.linDrops': 'LIN 事件丢弃',
     'editor.testbench.rt.bridgeDrops': '桥接丢帧',
     'editor.sysio.title': '系统服务与外设 I/O 总览',
-    'editor.sysio.subtitle':
-      '基于当前工程配置投影展示看门狗、定时器与外设抽象摘要，支持一键进入 ECUC 树精调。',
     'editor.sysio.configuredSummary': '已配置 {{configured}} / {{total}}',
     'editor.sysio.groupSystemWatchdog': '系统服务与看门狗',
-    'editor.sysio.groupSystemWatchdogSub':
-      'EcuM 生命周期、WdgM/WdgIf/Wdg 监控链路与 Gpt 硬件定时器',
     'editor.sysio.groupPeripheralIo': '外设 I/O 抽象与驱动',
-    'editor.sysio.groupPeripheralIoSub': 'IoHwAb 信号映射与 Dio / Adc / Pwm 外设通道',
     'editor.sysio.groupCount': '{{configured}} / {{total}} 已配置',
     'editor.sysio.statusConfigured': '已配置',
     'editor.sysio.statusNotConfigured': '未配置',
@@ -1161,17 +1132,17 @@ export const editorResources: {
     'editor.sysio.colKind': '类型',
     'editor.sysio.colDetails': '关键配置',
     'editor.sysio.colLink': '关联目标',
-    'editor.sysio.configuredNoContainers': '模块根节点已存在，当前尚无下级配置条目。',
-    'editor.sysio.notConfiguredHint': '当前工程未配置该模块，点击右上角可进入 ECUC 树查看或添加。',
-    'editor.sysio.desc.EcuM': 'ECU 启动、休眠模式、唤醒源与关机目标管理。',
-    'editor.sysio.desc.WdgM': '受监控实体（SE）、检查点与看门狗模式监督管理。',
-    'editor.sysio.desc.WdgIf': '看门狗硬件抽象接口与驱动设备路由。',
-    'editor.sysio.desc.Wdg': '片上／外置看门狗驱动超时窗口与触发模式配置。',
-    'editor.sysio.desc.Gpt': '通用硬件定时器通道、计数频率与预定义计时器配置。',
-    'editor.sysio.desc.IoHwAb': '数字、模拟与 PWM 业务信号到 MCAL 通道的抽象映射。',
-    'editor.sysio.desc.Dio': '数字量端口、引脚通道与通道组配置。',
-    'editor.sysio.desc.Adc': 'ADC 硬件单元、采样通道与转换组配置。',
-    'editor.sysio.desc.Pwm': 'PWM 输出通道周期、默认占空比与极性配置。',
+    'editor.sysio.configuredNoContainers': '模块已创建，暂无下级配置项',
+    'editor.sysio.notConfiguredHint': '未配置，可在 ECUC 树中添加',
+    'editor.sysio.desc.EcuM': '启动、休眠、唤醒与关机管理',
+    'editor.sysio.desc.WdgM': '受监控实体（SE）、检查点与模式监督',
+    'editor.sysio.desc.WdgIf': '看门狗抽象接口与驱动设备路由',
+    'editor.sysio.desc.Wdg': '看门狗超时窗口与触发模式',
+    'editor.sysio.desc.Gpt': '硬件定时器通道与计数频率',
+    'editor.sysio.desc.IoHwAb': '业务信号到外设通道的抽象映射',
+    'editor.sysio.desc.Dio': '数字端口、引脚通道与通道组',
+    'editor.sysio.desc.Adc': 'ADC 采样通道与转换组',
+    'editor.sysio.desc.Pwm': 'PWM 通道周期、占空比与极性',
     'editor.testbench.fault.paneTitle': '高频故障注入',
     'editor.testbench.fault.expand': '展开',
     'editor.testbench.fault.collapse': '收起',
@@ -1228,8 +1199,7 @@ export const editorResources: {
     'editor.testbench.ccTitle': '0x28 通信控制',
     'editor.testbench.ccDisabledBadge': '未启用',
     'editor.testbench.ccIdleBadge': '未发送',
-    'editor.testbench.ccNotConfigured':
-      '当前工程未在 DcmDsdServiceTable / DcmDspComControl 中启用 0x28 通信控制（需同步配置 ComM 通道与 CanNm/Nm 控制），已禁用快捷操作。',
+    'editor.testbench.ccNotConfigured': '未配置 0x28 通信控制',
     'editor.testbench.ccModeLabel': '控制模式',
     'editor.testbench.ccCommTypeLabel': '通信类型',
     'editor.testbench.ccSubnetLabel': '目标子网',
@@ -1257,14 +1227,11 @@ export const editorResources: {
     'editor.testbench.restartTimingBefore': '复位前响应 (BEFORE_RESET)',
     'editor.testbench.restartTimingAfter': '复位后响应 (AFTER_RESET)',
     'editor.testbench.bootEnterProgBtn': '进入编程会话 ({{hex}})',
-    'editor.testbench.progNotConfigured':
-      '当前工程未在 DcmDspSession 中配置 0x02 编程会话（DcmDspSessionForBoot ≠ DCM_NO_BOOT），已禁用 0x10 02 交接入口。',
+    'editor.testbench.progNotConfigured': '未启用 0x02 编程会话，无法交接',
     'editor.testbench.resetTypeLabel': '复位类型',
     'editor.testbench.resetSendBtn': '发送复位 ({{hex}})',
-    'editor.testbench.resetNotConfigured':
-      '当前工程未在 DcmDsdServiceTable / DcmDspEcuReset 中配置 0x11 复位类型，已禁用复位发送。',
-    'editor.testbench.resetAfterHint':
-      '当前所选项配置为复位后响应 (AFTER_RESET)：ECU 将先保留交接状态并等待重启后回送正响应。',
+    'editor.testbench.resetNotConfigured': '请先配置 0x11 复位类型',
+    'editor.testbench.resetAfterHint': 'ECU 重启后才返回正响应 (AFTER_RESET)',
     'editor.testbench.bootLastLabel': '最近交接/复位:',
     'editor.testbench.bootNoResultYet': '—（尚未发送 0x10 02 或 0x11）',
     'editor.testbench.bootPrecondHint':
@@ -1278,17 +1245,17 @@ export const editorResources: {
     'editor.testbench.udsPowerDownTime': '掉电延时 {{sec}} s ({{hex}})',
     'editor.testbench.udsPowerDownTimeNa': '掉电延时 未指定 (0xFF)',
     'editor.testbench.secTitle': '0x27 安全访问',
-    'editor.testbench.secNotConfigured': '当前工程未配置 DcmDspSecurityRow，0x27 安全访问未启用。',
+    'editor.testbench.secNotConfigured': '未配置 0x27 安全等级',
     'editor.testbench.secLevelLabel': '安全等级',
     'editor.testbench.secRequestSeed': '请求种子 ({{hex}})',
     'editor.testbench.secSendKey': '发送密钥 ({{hex}})',
     'editor.testbench.secLatestSeed': '最近种子 (Seed):',
     'editor.testbench.secNoSeedYet': '—（请先请求种子）',
     'editor.testbench.secAllZeroSeedHint': '当前已解锁，ECU 按 ISO 14229-1 返回全零种子',
-    'editor.testbench.secKeyPlaceholder': '输入 {{bytes}} B 密钥 Hex（由用户 app/ 算法计算）',
+    'editor.testbench.secKeyPlaceholder': '输入 {{bytes}} 字节十六进制密钥',
     'editor.testbench.secRecallKey': '回填上次密钥',
     'editor.testbench.copySeedAria': '复制当前种子 Hex',
-    'editor.testbench.secNoFakeKeygenHint': '密钥算法由用户 app/ 实现，工作台不内置伪造算 Key。',
+    'editor.testbench.secNoFakeKeygenHint': '请使用应用算法计算密钥',
     'editor.testbench.secSendKeyDisabledNotRunning':
       '请先启动虚拟 ECU 并确保配置已最新后再发送密钥。',
     'editor.testbench.secSendKeyDisabledEmpty': '请先输入由用户 app/ 算法计算的密钥 Hex 后再发送。',
@@ -1315,8 +1282,7 @@ export const editorResources: {
       '当前已锁定 {{did}}（预期 {{len}}），该 DID 尚未包含在当前构建中，请先重新生成并构建虚拟 ECU。',
     'editor.testbench.didReadDisabledNotInBuild': '请先重新生成并构建包含该 DID 的虚拟 ECU',
     'editor.testbench.didReadDisabledNotRunning': '请先启动虚拟 ECU 后再执行读取',
-    'editor.testbench.didReadOnlyHint':
-      '该 DID 仅配置了 0x22 读权限，如需测试写入拒绝可在「原始报文」发送 2E …',
+    'editor.testbench.didReadOnlyHint': '此 DID 只读，可用原始报文测试写入拒绝',
     'editor.testbench.didWriteLabel': '写入载荷 (0x2E Hex)',
     'editor.testbench.didFillLastRead': '填入当前读值',
     'editor.testbench.didWriteBtn': '写入 DID ({{hex}})',
@@ -1336,8 +1302,7 @@ export const editorResources: {
     'editor.testbench.routineRunBtn': '执行例程 ({{hex}})',
     'editor.testbench.routineLastStatus': '最近返回状态记录:',
     'editor.testbench.routineNotConfigured': '当前工程未配置 DcmDspRoutine。',
-    'editor.testbench.dtcDemMissingHint':
-      '当前工程未配置 Dem 模块；发送 0x19 / 0x14 / 0x85 将返回预期 NRC 0x11。',
+    'editor.testbench.dtcDemMissingHint': '未配置 Dem，故障服务预计返回 NRC 0x11',
     'editor.testbench.dtcSubfnLabel': '0x19 子功能',
     'editor.testbench.dtcSub02': '0x02 · 按状态掩码读 DTC 列表',
     'editor.testbench.dtcSub01': '0x01 · 按状态掩码统计数量',
@@ -1351,10 +1316,10 @@ export const editorResources: {
     'editor.testbench.dtcSnapshotBoundDidsLabel': '已绑定环境 DID',
     'editor.testbench.dtcSnapshotAgingTag': '老化阈值 {{count}} 循环',
     'editor.testbench.dtcSnapshotNoConfiguredDtc': '当前工程未配置带 DTC 编码的 Dem 事件。',
-    'editor.testbench.dtcSnapshotNoRecordsConfigured':
-      '该 DTC 未配置冻结帧记录号；发送 0xFF 仅返回当前 DTC 状态字节，发送特定记录号将返回 NRC 0x31。',
-    'editor.testbench.dtcSnapshotDisabledHint':
-      '当前工程未在 DcmDsdServiceTable (0x19) 中启用子功能 0x04（DCM_SNAPSHOT_SUPPORT = STD_OFF），已禁用 0x19 04 快照查询。',
+    'editor.testbench.dtcSnapshotNoRecordsConfigured': '未配置冻结帧记录',
+    'editor.testbench.dtcSnapshotReadoutAll': '0xFF → 仅状态字节',
+    'editor.testbench.dtcSnapshotReadoutSpecific': '指定记录号 → NRC 0x31',
+    'editor.testbench.dtcSnapshotDisabledHint': '未启用 0x19 04 快照查询',
     'editor.testbench.dtcSnapActionFf': '冻结帧',
     'editor.testbench.dtcSnapActionFfTitle': '查询该 DTC 的全部冻结帧快照 (19 04 {{dtc}} FF)',
     'editor.testbench.ffSnapTitle': '冻结帧快照 0x59 04（{{dtc}} · @ {{epoch}} ms）',
@@ -1436,10 +1401,8 @@ export const editorResources: {
     'editor.testbench.colPayload': '负载与解码',
     'editor.testbench.colAction': '位图',
     'editor.testbench.jumpBitGrid': '定位位图',
-    'editor.testbench.emptyTracesStopped':
-      '虚拟 ECU 未启动，暂无报文记录。请先启动虚拟 ECU 后发送报文或步进时钟。',
-    'editor.testbench.emptyTracesRunning':
-      '虚拟 ECU 运行中，暂无收发报文。发送 CAN 帧、步进时钟或执行 UDS 请求即可实时观测。',
+    'editor.testbench.emptyTracesStopped': '启动虚拟 ECU 后可记录报文',
+    'editor.testbench.emptyTracesRunning': '暂无报文，可发送帧或步进时钟',
     'editor.testbench.emptyTracesFiltered': '当前过滤条件（{{filter}}）下无匹配报文。',
     'editor.testbench.resetFilter': '显示全部',
     'editor.testbench.retainedTraceBadge': '已停机 · 保留上轮 {{count}} 条记录',
@@ -1464,7 +1427,7 @@ export const editorResources: {
     'editor.testbench.udsDecodedDid': 'DID 解码值',
     'editor.testbench.udsTiming': '会话时序参数',
     'editor.testbench.udsNrcExplain': 'NRC 诊断解释',
-    'editor.testbench.emptyUds': '尚未发送 UDS 诊断请求，点击左侧快捷按钮或输入自定义 Hex 测试。',
+    'editor.testbench.emptyUds': '暂无 UDS 请求',
     'editor.testbench.buildLogSection': 'CMake / Ninja 构建日志',
     'editor.testbench.hostLogSection': '虚拟 ECU 交互日志（最近记录）',
     'editor.testbench.emptyLogs': '暂无构建或交互日志。',
@@ -1489,10 +1452,8 @@ export const editorResources: {
     'editor.testbench.signalIntOutOfRange': '数值超出允许范围 [{{min}}, {{max}}]。',
     'editor.testbench.signalGroupMemberHint': '隶属 ComSignalGroup：{{group}}',
     'editor.sched.title': '组件与 OS 调度总览',
-    'editor.sched.subtitle': '单核 FreeRTOS SC1 周期调度节拍、软件组件端口与 Com / Dcm 映射',
-    'editor.sched.boundaryTag': 'SC1 调度边界',
-    'editor.sched.boundaryText':
-      '核心与代码生成已支持单核 SC1 多任务、优先级调度、多计数器 / 闹钟动作、调度表与 Cat1 / Cat2 ISR 绑定；当前总览页提供周期节拍预览与关联应用周期快速调整，多任务增删、优先级及闹钟 / ISR 详细参数可在标准模块树（Os）中配置。',
+    'editor.sched.boundaryTag': '任务设置',
+    'editor.sched.boundaryText': '任务、优先级、闹钟和中断请在 Os 模块中设置',
     'editor.sched.tickSummary': '{{tickMs}} ms System Tick · 抢占式优先级',
     'editor.sched.periodicTrackTitle': '{{periodMs}} ms 周期调度',
     'editor.sched.eventTrackTitle': '事件触发调度',
@@ -1557,26 +1518,22 @@ export const editorResources: {
     'editor.sched.events.noUnboundEvents': '当前无必须绑定但尚未分配任务的 RTE 事件。',
     'editor.sched.events.noDirectlyInvokedEvents': '当前无由 Rte.c 直接调用的服务回调事件。',
     'editor.sched.events.directlyInvokedBadge': '无需绑定任务',
-    'editor.sched.events.directlyInvokedDetailNote':
-      '该回调由生成的 Rte.c 在调用方上下文中直接同步调用，无需映射到 OS 任务。',
+    'editor.sched.events.directlyInvokedDetailNote': '当前同步调用，无需绑定任务',
     'editor.sched.events.directlyInvokedOptionalServerNote':
-      '当前由生成的 Rte.c 在调用方上下文中直接同步调用，无需绑定任务；如需隔离执行上下文，也可分配给高优先级专用服务端任务。',
+      '当前同步调用，无需绑定任务，也可分配专用任务',
     'editor.sched.events.refreshingProjection': '正在刷新装配与调度视图…',
     'editor.sched.events.assignServerTaskAction': '分配专用服务端任务',
-    'editor.sched.events.noCompatibleTasksHint':
-      '当前没有与该事件兼容的 OS 任务，请先创建满足约束的专用任务。',
-    'editor.sched.events.directlyInvokedBlockedHint':
-      '该回调由生成的 Rte.c 直接同步调用，不支持绑定到 OS 任务。',
+    'editor.sched.events.noCompatibleTasksHint': '请先创建兼容的 OS 任务',
+    'editor.sched.events.directlyInvokedBlockedHint': '此回调不支持绑定任务',
     'editor.sched.events.createCompatibleTaskCta': '创建专用兼容任务',
     'editor.sched.events.createTaskHeading': '新建专用兼容 OS 任务',
-    'editor.sched.events.createTaskSummary':
-      '将创建基础抢占式任务（OsTaskSchedule=FULL，OsTaskActivation=1，无自启动），创建后自动返回当前事件。',
+    'editor.sched.events.createTaskSummary': '基础抢占任务，激活上限 1，不自动启动',
     'editor.sched.events.createTaskNameLabel': '新任务短名（OsTask）',
     'editor.sched.events.createTaskNameInvalid':
       '请输入合法且未重名的 AUTOSAR 短名（英文字母开头，仅含字母、数字或下划线，长度不超过 128 字符）。',
     'editor.sched.events.createTaskPriorityLabel': '任务优先级（OsTaskPriority）',
     'editor.sched.events.createTaskPriorityMinHint':
-      '需高于主任务优先级 {{min}}（上限 4294967295）',
+      '须高于主任务优先级 {{min}}（上限 4294967295）',
     'editor.sched.events.createTaskPriorityRangeHint': '范围 1–4294967295',
     'editor.sched.events.createTaskPriorityInvalid':
       '请输入 {{min}}–4294967295 之间的十进制整数优先级。',
@@ -1590,8 +1547,7 @@ export const editorResources: {
     'editor.sched.events.confirmMove': '确认移位',
     'editor.sched.events.unbindDialogTitle': '解绑 RTE 事件',
     'editor.sched.events.confirmUnbind': '确认解绑',
-    'editor.sched.events.unbindPreservesHint':
-      '解绑仅移除任务映射关系，Runnable、RTE 事件与 OS Task 定义保持不变。',
+    'editor.sched.events.unbindPreservesHint': '仅解除映射，保留事件、任务和 Runnable',
     'editor.sched.events.selectEventLabel': '实例与 RTE 事件',
     'editor.sched.events.targetTaskLabel': '目标 OS Task',
     'editor.sched.events.osEventLabel': 'OS Event',
@@ -1632,9 +1588,8 @@ export const editorResources: {
     'editor.sched.assembly.removedToast': '已移除：{{name}}',
     'editor.sched.assembly.appliedReloadNeeded': '变更已应用，但刷新视图失败，请重新加载视图。',
     'editor.sched.assembly.genDiagnosticsTitle': '生成检查提示（{{count}} 项）· 配置仍可独立编辑',
-    'editor.sched.assembly.projectionUnavailable': '当前工程尚未载入组件装配数据。',
-    'editor.sched.assembly.noInstancesGuide':
-      '当前组合尚未添加软件组件实例，请先新增实例后再进行端口连线。',
+    'editor.sched.assembly.projectionUnavailable': '尚未加载组件装配',
+    'editor.sched.assembly.noInstancesGuide': '添加组件实例后即可连线',
     'editor.sched.assembly.searchLeftPlaceholder': '搜索实例、类型或起点端口…',
     'editor.sched.assembly.searchRightPlaceholder': '搜索目标实例或候选端口…',
     'editor.sched.assembly.searchDetailPlaceholder': '搜索连接名称、端点或接口…',
@@ -1667,13 +1622,12 @@ export const editorResources: {
     'editor.sched.assembly.hideDiff': '收起差异',
     'editor.sched.assembly.previewing': '正在预览…',
     'editor.sched.assembly.diffTitle': 'ARXML 变更差异',
-    'editor.sched.assembly.replaceSummary': '原子替换：{{old}} → {{next}}',
+    'editor.sched.assembly.replaceSummary': '替换 {{old}} → {{next}}',
     'editor.sched.assembly.focusWire': '高亮连线',
-    'editor.sched.assembly.noConnectors': '当前组合尚未建立 Assembly 或 Delegation 连接。',
+    'editor.sched.assembly.noConnectors': '暂无连接',
     'editor.sched.assembly.addInstanceTitle': '新增组件实例',
     'editor.sched.assembly.confirmAddInstance': '确认新增实例',
-    'editor.sched.assembly.addInstanceSharedHint':
-      '新实例仅引用所选 Application SWC 类型，不复制类型定义。',
+    'editor.sched.assembly.addInstanceSharedHint': '新实例共用所选组件类型',
     'editor.sched.assembly.swcTypeLabel': 'Application SWC 类型',
     'editor.sched.assembly.existingInstanceCount': '已有 {{count}} 个实例',
     'editor.sched.assembly.multipleNotSupported':
@@ -1684,8 +1638,7 @@ export const editorResources: {
     'editor.sched.assembly.generatedPathLabel': '生成路径预览',
     'editor.sched.assembly.addPortTitle': '为共享类型新增端口',
     'editor.sched.assembly.confirmAddPort': '确认新增端口',
-    'editor.sched.assembly.noInterfacesHint':
-      '当前工程尚无可用接口定义，请先在工程树中定义端口接口。',
+    'editor.sched.assembly.noInterfacesHint': '请先在工程树中定义端口接口',
     'editor.sched.assembly.locateTypeDefs': '定位类型定义',
     'editor.sched.assembly.ownerTypeLabel': '所属共享 SWC 类型',
     'editor.sched.assembly.affectedInstancesShort': '影响 {{count}} 个实例',
@@ -1700,7 +1653,7 @@ export const editorResources: {
     'editor.sched.assembly.portNameLabel': '端口短名',
     'editor.sched.assembly.interfaceLabel': '端口接口',
     'editor.sched.assembly.operationsHeading': '操作签名',
-    'editor.sched.assembly.dataElementsHeading': '数据元素与队列契约',
+    'editor.sched.assembly.dataElementsHeading': '数据元素和队列设置',
     'editor.sched.assembly.queuedBadge': '队列',
     'editor.sched.assembly.nonQueuedBadge': '非队列',
     'editor.sched.assembly.queueLengthLabel': '队列长度',
@@ -1716,15 +1669,14 @@ export const editorResources: {
     'editor.sched.assembly.instanceTag': '组件实例',
     'editor.sched.assembly.assemblyTag': 'Assembly',
     'editor.sched.assembly.delegationTag': 'Delegation',
-    'editor.sched.assembly.deleteInstancePreservesType':
-      '删除实例会保留共享组件类型与其他实例，不会级联删除共享定义。',
+    'editor.sched.assembly.deleteInstancePreservesType': '删除实例时保留共享组件类型与其他实例',
     'editor.sched.assembly.disconnectPreservesEndpoints':
       '仅移除此连接，两端端口与组件实例保持不变。',
     'editor.sched.assembly.checkingReferences': '正在检查全工程引用…',
     'editor.sched.assembly.deleteBlockedHeading': '存在 {{count}} 处引用阻塞移除，请先处理：',
-    'editor.sched.assembly.exclusiveCleanupScope': '无引用阻塞，本次将独占移除 {{count}} 项：',
+    'editor.sched.assembly.exclusiveCleanupScope': '无引用阻塞，将移除以下 {{count}} 项：',
     'editor.sched.assembly.previewConnectTitle': '预览端口连接 ARXML 差异',
-    'editor.sched.assembly.previewReplaceTitle': '预览原子替换连接 ARXML 差异',
+    'editor.sched.assembly.previewReplaceTitle': '预览连接替换差异',
     'editor.sched.assembly.confirmConnect': '确认连接',
     'editor.sched.assembly.confirmReplace': '确认替换',
     'editor.sched.timelineToggle': '时间轴',
@@ -1741,10 +1693,9 @@ export const editorResources: {
     'editor.sched.master.priorityShort': '优先级 {{priority}}',
     'editor.sched.master.periodShort': '周期 {{periodMs}} ms',
     'editor.sched.master.eventCountShort': '{{count}} 个事件',
-    'editor.sched.master.unboundDesc': '以下事件必须分配兼容的 OS 任务，才可完成调度生成',
-    'editor.sched.master.directlyInvokedDesc':
-      '以下服务与 DID 回调由生成的 Rte.c 直接同步调用，无需任务绑定，不计入待处理项',
-    'editor.sched.master.unknownDesc': '映射信息缺失或存在冲突，需在标准模块树中核对后再操作',
+    'editor.sched.master.unboundDesc': '生成前请为这些事件分配任务',
+    'editor.sched.master.directlyInvokedDesc': '同步调用回调无需强制绑定任务',
+    'editor.sched.master.unknownDesc': '请在模块树中核对事件映射',
     'editor.sched.seq.heading': '执行序列',
     'editor.sched.seq.eventListHeading': '事件列表',
     'editor.sched.seq.colOrder': '序号',
@@ -1754,8 +1705,7 @@ export const editorResources: {
     'editor.sched.seq.triggerSource': '触发来源',
     'editor.sched.seq.noEvents': '暂无事件',
     'editor.sched.timeline.title': '周期任务时间轴',
-    'editor.sched.timeline.subtitle':
-      '配置预览 · {{windowMs}} ms 窗口 · 竖线表示释放点，不表示执行时长',
+    'editor.sched.timeline.subtitle': '{{windowMs}} ms · 竖线标记释放时刻',
     'editor.sched.timeline.colTask': '任务',
     'editor.sched.timeline.colPeriod': '周期',
     'editor.sched.timeline.eventActivated': '按事件激活',
@@ -1766,7 +1716,7 @@ export const editorResources: {
     'editor.sched.assembly.routesHeading': '发送端 → 接收端',
     'editor.sched.assembly.relatedSeqHeading': '关联执行序列',
     'editor.sched.assembly.noRelatedSeq': '该实例暂无已关联的 Runnable 事件',
-    'editor.sched.assembly.noInstanceConnectors': '该实例当前无端口连接，点击“连接端口”开始装配。',
+    'editor.sched.assembly.noInstanceConnectors': '暂无端口连接',
     'editor.sched.assembly.composerHeading': '端口连线与候选核验',
     'editor.sched.assembly.selectOriginPrompt': '选择起点端口',
     'editor.sched.assembly.instanceConnCount': '{{count}} 条连接',
@@ -1894,24 +1844,31 @@ export const editorResources: {
     'editor.source.rulesReady': '内置规则已就绪',
     'editor.source.recommended': '推荐',
     'editor.source.demoTitle': '60 秒零配置体验虚拟 ECU',
-    'editor.source.demoDesc':
-      '内置预初始化应用骨架、CAN 信号与 UDS 诊断服务，一键打开直达交互测试台。',
-    'editor.source.initAppScaffold': '同步初始化用户应用骨架',
-    'editor.source.initAppScaffoldHelp':
-      '创建后自动生成 app/ 初始源码，免去手动初始化步骤即可直接构建与运行虚拟 ECU。',
+    'editor.source.demoDesc': '在测试台试用 CAN 信号和 UDS 诊断',
+    'editor.source.initAppScaffold': '初始化应用源码',
+    'editor.source.initAppScaffoldHelp': '创建工程时生成 app/ 初始源码',
     'editor.source.createNow': '立即创建工程',
     'editor.source.dropHint': '支持拖入 .autra · .dbc · .ldf · .arxml',
     'editor.source.pendingLdfNotice': '建完或打开工程后将自动导入：{{file}}',
-    'editor.source.entryDbcDesc': '从单路或多路 .dbc 文件推导收发方向，生成标准 ARXML 工程。',
-    'editor.source.entryTemplateDesc': '基于内置标准 ECU 模板快速建立可校验、可生成的单核工程。',
-    'editor.source.entryArxmlDesc': '导入已有单份或多份 R24-11 ARXML 配置并保留原字节结构。',
-    'editor.source.boundaryTitle': '当前工作台能力边界',
-    'editor.source.boundarySupportedLabel': '当前已交付能力',
-    'editor.source.boundarySupported':
-      '38 个 Classic AUTOSAR R24-11 BSW/MCAL 模块与 RTE：多任务抢占 SC1 OS 与图形化多 SWC 端口装配、多路 CAN / CAN FD 与无损 DBC 差量合入、LIN 协议栈与 LDF 工作台、物理 DoCAN UDS（0x10–0x85）与 Dem/FiM/Xcp/E2E 及 NvM/MemIf/Fee/MemAcc/Fls/Crc 掉电持久化、EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm、确定性虚拟 ECU 与开放虚拟总线桥接、autra 无头 CLI 及独立离线 CMake 工程交付。',
-    'editor.source.boundaryReadonlyLabel': '仿真边界与后续规划',
-    'editor.source.boundaryReadonly':
-      '协议栈、网络管理、看门狗、I/O 与掉电持久化均在确定性主机仿真（Host SIL）或开放虚拟总线中运行，用于验证协议行为、状态机与逻辑时序；物理缩放/单位用于展示与 DBC 透传，物理车规 MCU 电气特性、硬件中断延迟与硬实时签核属于后续实板里程碑规划。',
+    'editor.source.entryDbcDesc': '从 DBC 识别收发方向',
+    'editor.source.entryTemplateDesc': '从单核 ECU 模板开始',
+    'editor.source.entryArxmlDesc': '导入一个或多个 R24-11 文件',
+    'editor.source.boundaryTitle': '支持范围',
+    'editor.source.boundaryReadonlyLabel': '主机仿真',
+    'editor.source.boundaryReadonly': 'Host SIL 仿真，MCU 电气和实时性需实机验证',
+    'editor.source.boundarySupportedToggle': '查看支持的模块与功能',
+    'editor.source.boundaryGroupCoreLabel': 'BSW / MCAL / OS',
+    'editor.source.boundaryGroupCore':
+      '38 个 Classic AUTOSAR R24-11 模块、RTE、多任务抢占 SC1 OS 与图形化多 SWC 端口装配',
+    'editor.source.boundaryGroupBusLabel': 'CAN / LIN 通信',
+    'editor.source.boundaryGroupBus':
+      '多路 CAN / CAN FD、无损 DBC 差量合入、LIN 协议栈与 LDF 工作台',
+    'editor.source.boundaryGroupDiagLabel': '诊断与存储',
+    'editor.source.boundaryGroupDiag':
+      'DoCAN UDS (0x10–0x85)、Dem/FiM/Xcp/E2E、NvM/MemIf/Fee/MemAcc/Fls/Crc 掉电持久化',
+    'editor.source.boundaryGroupIoLabel': '系统、I/O 与交付',
+    'editor.source.boundaryGroupIo':
+      'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm、虚拟 ECU、开放虚拟总线、autra CLI 与离线 CMake 交付',
     'editor.dbc.channelCount': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_one': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_other': '已选择 {{count}} 路 DBC 通道',
@@ -1927,7 +1884,7 @@ export const editorResources: {
     'editor.dbc.channelMeta': '{{bitrate}} bps · {{rx}} Rx / {{tx}} Tx 报文',
     'editor.dbc.conflictsHeading': '阻断性冲突（{{count}}）',
     'editor.dbc.unsupportedHeading': '未支持项与提示（{{count}}）',
-    'editor.dbc.readyHint': '检查通过，可预览并生成标准 ARXML 工程。',
+    'editor.dbc.readyHint': '可预览 ARXML 工程',
     'editor.status.done': '完成',
     'editor.status.failed': '失败',
     'editor.status.not_run': '未执行',
@@ -1964,12 +1921,11 @@ export const editorResources: {
     'editor.tools.heading': '工具窗口',
     'editor.tools.hostFailed': '主机验证未通过',
     'editor.tools.hostPassed': '主机验证通过',
-    'editor.tools.logEmpty':
-      '暂无操作记录。执行打开、保存、导入、校验、生成或测试台操作后会记录在此。',
+    'editor.tools.logEmpty': '暂无操作记录',
     'editor.tools.noGeneration': '尚未生成。请在“源码交付”中预览源码。',
     'editor.tools.noProblems': '没有问题。各校验范围的执行状态见上方。',
     'editor.tools.preflightLabel': '编译预检 {{status}}',
-    'editor.tools.sessionHelp': '显示本次运行最近 100 次操作，关闭工作台后不保留。',
+    'editor.tools.sessionHelp': '本次运行最近 100 条，退出后清除',
     'editor.tools.supported': '支持',
     'editor.tools.tab.build': '构建',
     'editor.tools.tab.generation': '生成',
@@ -2074,7 +2030,7 @@ export const editorResources: {
     'editor.comm.lin.cycleSummary':
       '{{slots}} 个槽 · 配置周期 {{configured}} ms · 实际排程 {{effective}} ms',
     'editor.comm.lin.readonlyBannerTitle': '当前调度表为只读',
-    'editor.comm.lin.readonlyNullSchedule': '句柄 0 为保留空调度表 (NULL_SCHEDULE)，不可编辑。',
+    'editor.comm.lin.readonlyNullSchedule': '句柄 0 为保留空调度表，只读',
     'editor.comm.lin.readonlySlave': '从节点通道不主动驱动调度表，仅支持查看。',
     'editor.comm.lin.readonlyUnknownRole': '未声明通道节点角色，调度编辑已禁用。',
     'editor.comm.lin.timelineAria': '调度表时间比例条',
@@ -2150,7 +2106,7 @@ export const editorResources: {
     'editor.container.linked.transport-policy':
       'Validates the linked diagnostic frame format and receive length policy.',
     'editor.container.linked.transport-length':
-      'Updates the frame, N-PDU and global PDU length together.',
+      'Updates frame, N-PDU, and global PDU lengths together.',
     'editor.container.linked.signal-setting':
       'Updates the linked signal configuration fields together.',
     'editor.container.linked.can-id':
@@ -2158,7 +2114,7 @@ export const editorResources: {
     'editor.container.linked.application-period':
       'Updates linked timing events and OS triggers together.',
     'editor.container.linked.application-com-period':
-      'Updates linked timing events, OS triggers and Com transmit timing together.',
+      'Updates timing events, OS triggers, and Com transmit period together.',
     'editor.container.add': 'Add {{name}}',
     'editor.problems.actions': 'Actions',
     'editor.problems.allModules': 'All modules',
@@ -2182,17 +2138,16 @@ export const editorResources: {
     'editor.problems.hintRange': 'Suggested fix: enter a value within {{minimum}}..{{maximum}}',
     'editor.problems.hintEnum': 'Suggested fix: choose one of ({{choices}})',
     'editor.problems.hintDefault': 'Suggested fix: use defined default {{value}}',
-    'editor.problems.exportSummaryPass': '0 Errors · Gate passed ({{warnings}} warnings)',
-    'editor.problems.exportSummaryFail': '{{errors}} Errors · Gate blocked ({{warnings}} warnings)',
+    'editor.problems.exportSummaryPass': '0 Errors · Validation passed ({{warnings}} warnings)',
+    'editor.problems.exportSummaryFail':
+      '{{errors}} Errors · Validation failed ({{warnings}} warnings)',
     'editor.problems.exportFormatHtml': 'HTML Sign-off Report',
     'editor.problems.exportFormatHtmlDesc':
-      'Self-contained single file with zero external links for archival & print',
+      'Single self-contained file for offline viewing and printing',
     'editor.problems.exportFormatSarif': 'SARIF 2.1.0',
-    'editor.problems.exportFormatSarifDesc':
-      'OASIS standard report for GitHub Code Scanning and CI gates',
+    'editor.problems.exportFormatSarifDesc': 'OASIS standard format for code scanning and CI',
     'editor.problems.exportFormatJson': 'Structured JSON',
-    'editor.problems.exportFormatJsonDesc':
-      'Autra version, rule-set identity, input SHA-256 hashes, and diagnostics',
+    'editor.problems.exportFormatJsonDesc': 'Version, rule set, input hashes and diagnostics',
     'editor.problems.fixInComm': 'Fix in Comm',
     'editor.problems.fixInDiag': 'Fix in Diag',
     'editor.problems.fixInAssembly': 'Fix in Assembly',
@@ -2243,7 +2198,9 @@ export const editorResources: {
       '{{channels}} CAN ch · {{frames}} · {{signals}} · {{services}} · {{dids}} · {{tasks}}',
     'editor.arch.flowHint':
       'Hover any active module to highlight its signal, diagnostic or schedule path; click to open its workspace, right-click for the ECUC tree',
-    'editor.arch.legend': 'Green dot OK · Dashed = Planned',
+    'editor.arch.flowIdle': 'Hover a module to trace paths',
+    'editor.arch.flowHelpLabel': 'Module connections and navigation',
+    'editor.arch.legend': 'Green dots indicate normal status',
     'editor.arch.guideHeading': '4-step workflow guide',
     'editor.arch.guideNextBadge': 'Next',
     'editor.arch.guideStepBus': 'Bus & signals',
@@ -2260,24 +2217,23 @@ export const editorResources: {
     'editor.arch.scopeConfigured': 'Configured ({{configured}}/{{total}})',
     'editor.arch.scopeAll': 'All modules ({{total}})',
     'editor.arch.unconfiguredLinTitle': 'LIN module ({{name}}) not configured',
-    'editor.arch.unconfiguredLinBody':
-      'No LIN channels are configured in this project yet. Import an .ldf file to generate Lin / LinIf / LinSM / LinTrcv automatically, or add modules in the standard tree.',
+    'editor.arch.unconfiguredLinBody': 'Import an LDF or add a LIN channel in the module tree.',
     'editor.arch.statusOk': 'Validation clean',
     'editor.arch.notConfigured': 'Not configured in this project',
-    'editor.arch.loadingState': 'Loading projection…',
-    'editor.arch.loadErrorState': 'Projection read failed',
+    'editor.arch.loadingState': 'Loading configuration…',
+    'editor.arch.loadErrorState': 'Could not load configuration',
     'editor.arch.errorsShort': '{{count}} err',
     'editor.arch.warningsShort': '{{count}} warn',
     'editor.arch.openBusinessView': 'Open workspace view',
     'editor.arch.openInEcucTree': 'Fine-tune in module tree',
     'editor.arch.inspectReferences': 'Inspect references',
-    'editor.arch.plannedTag': 'Planned',
-    'editor.arch.plannedShortTag': 'Planned',
+    'editor.arch.plannedTag': 'About',
+    'editor.arch.plannedShortTag': 'Unavailable',
     'editor.arch.layer.application': 'Application SWCs',
     'editor.arch.layer.rte': 'Runtime Env',
     'editor.arch.layer.bsw': 'Services / BSW',
     'editor.arch.layer.mcal': 'MCAL Drivers',
-    'editor.arch.layer.host': 'Host Runtime',
+    'editor.arch.layer.host': 'Host environment',
     'editor.arch.col.system': 'System · Wdg',
     'editor.arch.col.memory': 'Memory',
     'editor.arch.col.comm': 'Comm & Diag',
@@ -2309,8 +2265,7 @@ export const editorResources: {
     'editor.arch.portAssemblyForSwc': 'Open port assembly for {{name}}',
     'editor.arch.appLayerSummary': '{{instances}} instances · {{connectors}} connectors',
     'editor.arch.pickInstanceTitle': 'Choose {{name}} instance',
-    'editor.arch.pickInstanceHint':
-      'Multiple instances share this component type. Choose the exact instance to inspect:',
+    'editor.arch.pickInstanceHint': 'Choose a component instance to inspect',
     'editor.arch.rteTag': 'Routing & scheduling',
     'editor.arch.rteMetric': '{{runnables}} · {{ports}} · {{tasks}}',
     'editor.arch.osMetric_one': '{{count}} slot · SC1 single-core',
@@ -2372,24 +2327,22 @@ export const editorResources: {
     'editor.arch.linsmMetric_one': '{{channels}} ch · {{schedules}} table',
     'editor.arch.linsmMetric_other': '{{channels}} ch · {{schedules}} tables',
     'editor.arch.pickLinChannelTitle': 'Choose LIN channel for {{name}}',
-    'editor.arch.pickLinChannelHint':
-      '{{name}} maps to multiple LIN channels in this project. Choose the exact channel to open:',
+    'editor.arch.pickLinChannelHint': 'Choose a LIN channel for {{name}}',
     'editor.arch.pickLinChannelSearchPlaceholder': 'Filter by short name, channel ID, or path…',
     'editor.arch.pickLinChannelEmpty': 'No matching LIN channels',
     'editor.arch.pickLinScheduleSearchPlaceholder': 'Filter by schedule table name or path…',
     'editor.arch.pickLinScheduleEmpty': 'No matching schedule tables',
     'editor.arch.linProjectionLoadingNotice':
-      'LIN channel projection for {{module}} is still loading. Try again shortly.',
+      'Loading LIN channels for {{module}}, try again shortly.',
     'editor.arch.staleTargetNotice':
       'Target {{target}} no longer exists in this project. Please select again.',
     'editor.arch.unconfiguredBannerTitle': '{{name}} is not configured',
-    'editor.arch.unconfiguredBannerBody':
-      'This project does not yet contain a {{name}} module root. Previous selection was cleared; add the module in the configuration tree before editing parameters.',
+    'editor.arch.unconfiguredBannerBody': 'Add {{name}} in the module tree.',
     'editor.arch.unconfiguredBannerLinError':
-      'Failed to read LIN channel projection for {{name}}, and no ECUC module root exists in this project. Check diagnostics and retry.',
+      'Could not load LIN channels for {{name}}, check diagnostics.',
     'editor.arch.canMetric': '{{count}} ch · {{detail}}',
     'editor.arch.canMetricEmpty': 'Open communication matrix to inspect controllers',
-    'editor.arch.cddMetric': 'app/ ownership preserved',
+    'editor.arch.cddMetric': 'Custom code in app/',
     'editor.arch.hostReady': 'Open interactive testbench →',
     'editor.arch.hostGenerated': 'Source generated · open testbench to build and run →',
     'editor.arch.hostBuilt': 'Binary ready · open testbench to start →',
@@ -2397,10 +2350,8 @@ export const editorResources: {
     'editor.arch.hostRunning': 'Virtual ECU running · inspect live bus & UDS →',
     'editor.arch.hostStale': 'Configuration changed · stale build, rebuild required →',
     'editor.arch.plannedShort.MemIf': 'Direct to Fee · inactive',
-    'editor.arch.planned.generic':
-      'Planned for a later milestone; no placeholder editing form is shown.',
-    'editor.arch.planned.CDD':
-      'Custom drivers and user code live in app/ with strict directory ownership protection; generation never overwrites user sources.',
+    'editor.arch.planned.generic': 'Editing unavailable',
+    'editor.arch.planned.CDD': 'Generation preserves custom code in app/.',
     'editor.arch.flow.SWC':
       'Application signal path: {{name}} ↔ RTE ↔ Com ↔ PduR ↔ CanIf ↔ Can ↔ Virtual Host',
     'editor.arch.flow.RTE': 'RTE & BSW Scheduler hub: SWCs ↔ RTE ↔ Com / Dcm / Os',
@@ -2478,20 +2429,15 @@ export const editorResources: {
     'editor.arch.flow.CanTrcv': 'CAN transceiver abstraction: CanIf ↔ CanTrcv ↔ Virtual Host bus',
     'editor.arch.flow.Can':
       'CAN MCAL driver: Com / Dcm → PduR → LSduR → CanIf → Can ↔ Virtual Host',
-    'editor.arch.flow.VHOST': 'Virtual Host runtime: C99 stack + FreeRTOS SC1 standalone project',
+    'editor.arch.flow.VHOST': 'Host simulation · C99 / FreeRTOS SC1',
     'editor.comm.title': 'Communication & Routing Matrix',
-    'editor.comm.subtitle':
-      'Edit writable frame and signal parameters inline; the 8/64-byte signal bit grid detects overlaps and DLC overflows live',
     'editor.comm.exportChannelDbc': 'Export channel DBC',
     'editor.comm.addChannel': 'Add channel',
     'editor.comm.removeChannelTooltip': 'Preview and remove CAN channel {{channel}}',
     'editor.comm.zeroChannelsTitle': 'No CAN channels in this project',
-    'editor.comm.zeroChannelsHint':
-      'The project is in a valid 0-channel state with other module configurations intact. Import a DBC to add a channel at any time, or press Ctrl+Z to undo the last removal.',
+    'editor.comm.zeroChannelsHint': 'Import a DBC to add a CAN channel, or press Ctrl+Z to undo.',
     'editor.comm.zeroChannelsAddAction': 'Import DBC to add CAN channel',
-    'editor.comm.linLoadingTitle': 'Loading LIN channel projection',
-    'editor.comm.linLoadingHint':
-      'The requested LIN channel will open automatically once projection finishes loading.',
+    'editor.comm.linLoadingTitle': 'Loading LIN channel',
     'editor.comm.linMissingTitle': 'Requested LIN channel was not found',
     'editor.comm.linMissingHint':
       'Channel {{path}} does not exist in this project. Current view was kept instead of guessing another channel.',
@@ -2500,8 +2446,7 @@ export const editorResources: {
       'Unapplied configuration changes or slot delay drafts are present. Apply or discard them before switching LIN sub-tabs or schedule tables.',
     'editor.comm.lin.staleScheduleNotice':
       'Schedule table {{path}} does not exist on this LIN channel. Choose a table below.',
-    'editor.comm.lin.multiSchedulePrompt':
-      'Multiple schedule tables are available on this channel. Choose one to inspect:',
+    'editor.comm.lin.multiSchedulePrompt': 'Choose a schedule table to inspect',
     'editor.comm.channelTabs': 'CAN channels',
     'editor.comm.conflictBadge': 'Conflict',
     'editor.comm.gatewayTab': 'Cross-channel gateway',
@@ -2529,14 +2474,13 @@ export const editorResources: {
     'editor.comm.gw.clearTempFilter': 'Clear temporary filter',
     'editor.comm.gw.createFromSource': 'Create mapping from this source',
     'editor.comm.gw.singleChannelTitle': 'Only {{count}} CAN physical channel detected (read-only)',
-    'editor.comm.gw.singleChannelHint':
-      'Cross-channel gateway authoring requires at least two CAN physical channels. Existing records remain readable; import a second CAN channel via DBC to create new mappings.',
-    'editor.comm.gw.comGenNoticeTitle': 'ARXML config writable · C runtime codegen not yet enabled',
+    'editor.comm.gw.singleChannelHint': 'New gateway mappings require at least two CAN channels.',
+    'editor.comm.gw.comGenNoticeTitle': 'Com signal gateway',
     'editor.comm.gw.comGenNoticeBody':
-      'Com signal gateway mappings (ComGwMapping) support full ARXML diff preview, atomic apply, Undo/Redo, and conflict validation. C code generation does not execute ComGwMapping yet and explicitly blocks ECU generation.',
+      'Editable in ARXML — ECU generation and export are not yet supported.',
     'editor.comm.gw.configWrittenBadge': 'ARXML configured',
     'editor.comm.gw.genReadyBadge': 'C codegen ready',
-    'editor.comm.gw.genUnavailableBadge': 'C codegen unavailable',
+    'editor.comm.gw.genUnavailableBadge': 'C generation unavailable',
     'editor.comm.gw.wholeFrameForward': 'Whole-frame pass-through',
     'editor.comm.gw.signalMappingBadge': 'Signal mapping',
     'editor.comm.gw.branchCount': '{{count}} destination branches',
@@ -2560,8 +2504,7 @@ export const editorResources: {
     'editor.comm.gw.emptyPduR': 'No PduR cross-channel direct routes match the current filter.',
     'editor.comm.gw.emptyCom': 'No Com signal gateway mappings match the current filter.',
     'editor.comm.gw.emptyOther': 'No other local PduR routes in this project.',
-    'editor.comm.gw.emptyFromSource':
-      'No cross-channel gateway mappings exist for this Rx frame yet.',
+    'editor.comm.gw.emptyFromSource': 'No cross-channel mappings for this frame',
     'editor.comm.gw.cycleBannerTitle': '{{count}} potential forwarding loop(s) detected',
     'editor.comm.gw.conflictCount': '{{count}} conflict(s)',
     'editor.comm.gw.statusConnectable': 'Connectable',
@@ -2569,8 +2512,7 @@ export const editorResources: {
     'editor.comm.gw.statusBlocked': 'Blocked',
     'editor.comm.gw.statusPending': 'Unverified',
     'editor.comm.gw.onlyConnectable': 'Connectable only',
-    'editor.comm.gw.switchToComHint':
-      'Tip: this PDU belongs to Com; use Com Signal mode for signal-level mapping.',
+    'editor.comm.gw.switchToComHint': 'Switch to Com Signal mode for signal-level mapping.',
     'editor.comm.gw.dialogCreatePduRTitle': 'Add PduR direct gateway route',
     'editor.comm.gw.dialogCreateComTitle': 'Add Com signal gateway mapping',
     'editor.comm.gw.dialogAddBranchTitle': 'Add destination signal branch to {{name}}',
@@ -2599,16 +2541,16 @@ export const editorResources: {
     'editor.comm.gw.staleReloadHint':
       'Project version changed. Draft preserved; preview again before applying.',
     'editor.comm.gw.deleteScopeWhole':
-      'This removes the gateway container and its exclusive sub-entries (shared CanIf/Com endpoints remain untouched):',
+      'Removes the gateway route group and these exclusive items, keeping shared CanIf / Com endpoints:',
     'editor.comm.gw.deleteScopeBranch':
-      'This removes only branch {{branch}}; remaining branches stay intact:',
+      'Removes only destination branch {{branch}}, leaving other branches unchanged:',
     'editor.comm.gw.deleteBlockedTitle': 'Project references block deletion',
-    'editor.comm.gw.deleteScanning': 'Scanning project references and exclusive cleanup scope…',
+    'editor.comm.gw.deleteScanning': 'Checking references and affected items…',
     'editor.comm.gw.preservedOtherSignalsNote':
-      'Adds only this signal mapping; sibling signals in the target frame remain unchanged.',
+      'Adds only this signal mapping, other destination signals stay unchanged.',
     'editor.comm.gw.noDestCandidates': 'No transmit candidates found on other physical channels.',
     'editor.comm.gw.selectSourceFirst':
-      'Lock a receive (Rx) source first to list transmit candidates on other physical channels.',
+      'Choose a source first, then a transmit endpoint on another channel.',
     'editor.comm.gw.selectDestRequired': 'Select at least one valid transmit (Tx) destination.',
     'editor.comm.gw.invalidShortName':
       'Enter a valid AUTOSAR short name (starts with a letter; letters, digits, underscore).',
@@ -2678,8 +2620,7 @@ export const editorResources: {
       'Nm binding conflict: NmChannelConfig/NmBusType is unrecognized or conflicts with this channel configuration. Fix the Nm binding in the ECUC tree.',
     'editor.comm.nm.nmBindingMissingWarning':
       'Missing Nm binding: {{config}} is present, but NmChannelConfig has no matching NmBusType binding. Add the Nm binding in the ECUC tree.',
-    'editor.comm.nm.busNmUnconfigured':
-      'No CanNm or OsekNm protocol is bound in NmChannelConfig for this channel. Configure Nm / ComM and the target BusNm module in the ECUC tree.',
+    'editor.comm.nm.busNmUnconfigured': 'Bind CanNm or OsekNm in the module tree.',
     'editor.comm.nm.osekBaseIdLabel': 'Base CAN ID (OsekNmBaseId)',
     'editor.comm.nm.osekNodeIdLabel': 'Local Node ID (OsekNmNodeId)',
     'editor.comm.nm.osekTxCanIdLabel': 'Computed Tx CAN ID (BaseId + NodeId)',
@@ -2690,7 +2631,7 @@ export const editorResources: {
     'editor.comm.nm.osekMetaDataRequired': 'Requires CAN_ID_32',
     'editor.comm.nm.osekGlobalPassiveLabel': 'Global Passive Mode (OsekNmGlobalConfig)',
     'editor.comm.nm.osekPassiveModeNote':
-      'Shared across {{count}} OsekNm channel(s). Switching Active/Passive mode requires matching ComM (ComMNmVariant), Nm (NmPassiveModeEnabled), and OsekNmTxPdu updates in the ECUC tree.',
+      'Shared by {{count}} OsekNm channel(s) — sync OsekNmTxPdu in the tree.',
     'editor.comm.nm.osekUserDataLabel': 'User Data (OsekNmUserDataEnabled)',
     'editor.comm.nm.osekUserDataToggle': '6-byte user data',
     'editor.comm.nm.osekTypTimeLabel': 'Token Hold T_Typ (OsekNmTypTime)',
@@ -2737,7 +2678,7 @@ export const editorResources: {
     'editor.comm.nm.osekComControlWarning':
       'OsekNmComControlEnabled is enabled; UDS 0x28 is not supported on OsekNm channels and validation will reject this setting.',
     'editor.comm.nm.osekNmUnconfigured':
-      'This channel is bound to OsekNm, but no matching OsekNmChannelConfig exists yet. Add the OsekNm channel configuration in the ECUC tree.',
+      'Add the missing OsekNm channel settings in the module tree.',
     'editor.comm.nm.nodeIdLabel': 'Node ID (CanNmNodeId)',
     'editor.comm.nm.txCanIdLabel': 'NM Tx CAN ID',
     'editor.comm.nm.rxCanIdLabel': 'NM Rx CAN ID',
@@ -2747,7 +2688,7 @@ export const editorResources: {
     'editor.comm.nm.passiveModePassive': 'Passive (PASSIVE)',
     'editor.comm.nm.passiveAdjustInTree': 'Adjust in ECUC Tree',
     'editor.comm.nm.passiveModeNote':
-      'Switching Active/Passive NM also requires adding or removing CanNmTxPdu routing and cycle parameters; edit in the ECUC tree.',
+      'Update CanNmTxPdu routes and periods in the module tree when switching modes.',
     'editor.comm.nm.txPassiveReadonly': 'NM Tx is disabled in passive mode (read-only)',
     'editor.comm.nm.msgCycleLabel': 'Message Cycle (CanNmMsgCycleTime)',
     'editor.comm.nm.repeatMsgLabel': 'Repeat Message (CanNmRepeatMessageTime)',
@@ -2757,8 +2698,7 @@ export const editorResources: {
       'Sleep path: Ready Sleep → {{timeoutMs}} ms timeout → Prepare Bus-Sleep → {{waitMs}} ms → Bus-Sleep ({{totalMs}} ms total)',
     'editor.comm.nm.timingWarning':
       'Timing hint: keep CanNmTimeoutTime ({{timeoutMs}} ms) > CanNmMsgCycleTime ({{cycleMs}} ms) and CanNmRepeatMessageTime ({{repeatMs}} ms) ≥ CanNmMsgCycleTime ({{cycleMs}} ms) to avoid premature timeout.',
-    'editor.comm.nm.canNmUnconfigured':
-      'CanNm is not configured on this channel. Add CanNm / Nm / ComM in the ECUC module tree to enable 5-state network management.',
+    'editor.comm.nm.canNmUnconfigured': 'Configure CanNm, Nm and ComM in the module tree.',
     'editor.comm.nm.canSmTitle': 'CanSM L1 / L2 Bus-Off Recovery & Fault Reporting',
     'editor.comm.nm.borL1Label': 'L1 Fast Recovery (CanSMBorTimeL1)',
     'editor.comm.nm.borCounterLabel': 'L1 → L2 Threshold (CanSMBorCounterL1ToL2)',
@@ -2775,8 +2715,16 @@ export const editorResources: {
       'Recovery ladder: Dem receives PREFAILED starting from the first Bus-Off (DTC confirmation depends on Dem debounce/threshold) and recovery wait uses L2 ({{l2Ms}} ms) immediately; counter resets after {{ensuredMs}} ms of healthy traffic.',
     'editor.comm.nm.borLadderDirectL2NoDem':
       'Recovery ladder: recovery wait uses L2 ({{l2Ms}} ms) immediately on the first Bus-Off; counter resets after {{ensuredMs}} ms of healthy traffic (no Dem event bound, so Dem fault reporting is skipped).',
+    'editor.comm.nm.borLadderHelpLabel': 'Bus-Off recovery details',
+    'editor.comm.nm.borLadderInline':
+      'L1 ×{{l1Count}} ({{l1Ms}} ms) → L2 #{{l2Start}}+ ({{l2Ms}} ms) · {{ensuredMs}} ms · Dem PREFAILED',
+    'editor.comm.nm.borLadderInlineNoDem':
+      'L1 ×{{l1Count}} ({{l1Ms}} ms) → L2 #{{l2Start}}+ ({{l2Ms}} ms) · {{ensuredMs}} ms · no Dem event bound',
+    'editor.comm.nm.borLadderDirectL2Inline': 'L2 ({{l2Ms}} ms) · {{ensuredMs}} ms · Dem PREFAILED',
+    'editor.comm.nm.borLadderDirectL2InlineNoDem':
+      'L2 ({{l2Ms}} ms) · {{ensuredMs}} ms · no Dem event bound',
     'editor.comm.nm.canSmCddNotice':
-      'This channel uses legacy CDD / Ecu_HostBusSM mode without CanSM L1/L2 Bus-Off recovery parameters. Add CanSM in the ECUC tree to configure structured recovery.',
+      'No CanSM recovery policy configured, add CanSM in the module tree.',
     'editor.comm.nm.viewInEcucTree': 'Locate in ECUC Tree',
     'editor.comm.routeAction': 'Inspect',
     'editor.comm.searchPlaceholder': 'Search frame name, CAN ID (0x…), or signal…',
@@ -2789,10 +2737,8 @@ export const editorResources: {
     'editor.comm.statusOverflow': 'DLC overflow',
     'editor.comm.statusNormal': 'OK',
     'editor.comm.noFrames': 'No frames match the current filter.',
-    'editor.comm.signalsSubtitle':
-      'Signal definitions (writable cells edit inline; press Enter to apply)',
-    'editor.comm.placeBitHint':
-      'Tip: click any empty bit cell to move the selected signal start bit',
+    'editor.comm.signalsSubtitle': 'Signals',
+    'editor.comm.placeBitHint': 'Select a free bit to move the signal',
     'editor.comm.signalName': 'Signal name',
     'editor.comm.startBit': 'Start bit',
     'editor.comm.bitLength': 'Length (b)',
@@ -2807,10 +2753,9 @@ export const editorResources: {
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
     'editor.comm.firstTimeoutZeroTag': '0=wait 1st',
     'editor.comm.firstTimeoutGuidance':
-      'ComFirstTimeout (s): 0 = disabled (waits for the first frame before arming periodic ComTimeout).',
+      '0 = disabled, then monitors with ComTimeout after the first frame.',
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
-    'editor.comm.scaleReadonlyHint':
-      'Scale, offset, and unit are read-only metadata; workbench and testbench transmit raw integer values while DBC export preserves physical scaling.',
+    'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
     'editor.comm.frameCommentLabel': 'Frame comment',
     'editor.comm.valueTableLabel': 'Values',
     'editor.comm.valueTableCount': '{{count}} values',
@@ -2840,13 +2785,11 @@ export const editorResources: {
     'editor.comm.exportDbcDisabledNoProject': 'Open a project first to export DBC files',
     'editor.comm.bitCellReadonlyHint':
       'Selected signal start bit is read-only or editing is blocked',
-    'editor.comm.gw.reloadingHint': 'Reloading gateway projection…',
+    'editor.comm.gw.reloadingHint': 'Refreshing gateway routes…',
     'editor.comm.foldEmptyBytes': 'Fold empty bytes',
     'editor.comm.expandAllBytes': 'Expand all {{dlc}} B',
-    'editor.comm.emptyTailFold':
-      'Unoccupied tail: Byte {{start}} – Byte {{end}} ({{span}} bytes · click to expand all {{dlc}} B)',
-    'editor.comm.emptyRangeFold':
-      'Unoccupied range: Byte {{start}} – Byte {{end}} ({{span}} bytes · click to expand all {{dlc}} B)',
+    'editor.comm.emptyTailFold': 'Unused tail {{start}}–{{end}} · {{span}} B · Expand {{dlc}} B',
+    'editor.comm.emptyRangeFold': 'Unused range {{start}}–{{end}} · {{span}} B · Expand {{dlc}} B',
     'editor.comm.emptyBitTitle': 'Byte {{byte}} · Bit {{bit}} (Index {{absBit}}) — empty',
     'editor.comm.emptyBitPlaceTitle':
       'Byte {{byte}} · Bit {{bit}} (Index {{absBit}}) — empty; click to move {{signal}} to bit {{absBit}}',
@@ -2860,8 +2803,7 @@ export const editorResources: {
     'editor.comm.overflowAlertDetail':
       '{{outCount}} bit(s) out of bounds (current limit {{dlc}} bytes).',
     'editor.diag.title': 'Diagnostics & Fault Storage',
-    'editor.diag.subtitle':
-      'Configure {{addressing}} transport, UDS services, 0x27 security, 0x31 routines, and Dem / NvM fault persistence',
+    'editor.diag.subtitle': '{{addressing}}',
     'editor.diag.notConfigured': 'This project does not configure Dcm or CanTp diagnostics.',
     'editor.diag.connectionSummary': 'DoCAN diagnostic connection summary',
     'editor.diag.reqId': 'Physical Request ID (Rx)',
@@ -2889,7 +2831,7 @@ export const editorResources: {
     'editor.diag.tabDem': 'Events & DTCs',
     'editor.diag.tabNvm': 'NV Storage',
     'editor.diag.didName': 'Identifier name',
-    'editor.diag.allowedSessions': 'Access gate (Session / Security)',
+    'editor.diag.allowedSessions': 'Access requirements (session & security)',
     'editor.diag.boundSignals': 'Bound data object',
     'editor.diag.byteLength': 'Length',
     'editor.diag.access': 'Access',
@@ -2916,17 +2858,16 @@ export const editorResources: {
     'editor.diag.secColDelay': 'Delay / Boot delay',
     'editor.diag.secColPort': 'Port & callbacks',
     'editor.diag.secAttemptDisabled': 'Disabled',
-    'editor.diag.noSecurityRows':
-      'No 0x27 security rows configured (add DcmDspSecurityRow in ECUC tree).',
+    'editor.diag.noSecurityRows': 'Add 0x27 security levels in DcmDspSecurity.',
     'editor.diag.routineSectionTitle': '0x31 Diagnostic Routines',
     'editor.diag.routineBudgetFact': 'Option record limit {{max}} B (Dcm {{buf}} B buffer)',
     'editor.diag.routineColId': 'Routine ID',
     'editor.diag.routineColName': 'Routine name',
     'editor.diag.routineColSubfn': 'Sub-functions',
-    'editor.diag.routineColAccess': 'Access gate',
+    'editor.diag.routineColAccess': 'Access requirements',
     'editor.diag.routineColParams': 'In / Out size',
     'editor.diag.routineExceedsBuffer': 'Routine payload exceeds Dcm buffer limit ({{max}} B)',
-    'editor.diag.noRoutines': 'No 0x31 routines (DcmDspRoutine) configured in this project.',
+    'editor.diag.noRoutines': 'No 0x31 routines configured',
     'editor.diag.demNotConfigured': 'Dem fault management is not configured in this project.',
     'editor.diag.demMaskLabel': 'Status Availability Mask',
     'editor.diag.demCapacityLabel': 'Primary Memory Capacity',
@@ -2973,7 +2914,7 @@ export const editorResources: {
     'editor.diag.nvmMgmtNative': 'NATIVE single',
     'editor.diag.nvmMgmtRedundant': 'REDUNDANT A/B',
     'editor.diag.nvmRedundantConflict': 'Conflict: REDUNDANT requires DatasetSelectionBits >= 1',
-    'editor.diag.nvmDemLengthHint': 'Must equal Dem events × 2 B (expected {{expected}} B)',
+    'editor.diag.nvmDemLengthHint': 'Dem events × 2 B = {{expected}} B',
     'editor.diag.nvmRomInvalid': 'Invalid hex: must be even number of hex digits',
     'editor.diag.nvmRomLengthErr': 'Requires {{bytes}} bytes / {{digits}} hex chars',
     'editor.diag.nvmRomDemNonZero': 'Dem primary block ROM default must be all zeros',
@@ -3033,7 +2974,7 @@ export const editorResources: {
     'editor.diag.crud.didIdLabel': 'DID Identifier (Hex / Dec)',
     'editor.diag.crud.nameLabel': 'Identifier Name',
     'editor.diag.crud.didLengthLabel': 'Byte Length (B)',
-    'editor.diag.crud.didReadGateLabel': 'Read Access Gate (0x22)',
+    'editor.diag.crud.didReadGateLabel': 'Read access (0x22)',
     'editor.diag.crud.didReadGateAllSessions':
       'Read access binds all configured diagnostic sessions by default.',
     'editor.diag.crud.didWriteSessionsLabel': 'Write Sessions (0x2E)',
@@ -3045,7 +2986,7 @@ export const editorResources: {
     'editor.diag.crud.writeCallbackLabel': 'Write Callback Symbol (optional)',
     'editor.diag.crud.optionalAuto': 'Leave empty to derive automatically',
     'editor.diag.crud.allowedSessionsLabel': 'Allowed Sessions',
-    'editor.diag.crud.securityGateLabel': 'Security Level Gate',
+    'editor.diag.crud.securityGateLabel': 'Required security level',
     'editor.diag.crud.maxBytesMeta': 'Max {{max}} B per direction',
     'editor.diag.crud.routineInBytes': 'In (B)',
     'editor.diag.crud.routineOutBytes': 'Out (B)',
@@ -3074,7 +3015,7 @@ export const editorResources: {
     'editor.diag.crud.deleteBlockedDesc':
       'Remove the references below before deleting this object:',
     'editor.diag.crud.deleteReadyDesc':
-      'No external references found. Confirming atomically removes {{count}} container(s) (undoable with Ctrl+Z):',
+      'No external references found; removes {{count}} exclusive container(s) (undo with Ctrl+Z):',
     'editor.diag.crud.errShortName':
       'Name must be a valid AUTOSAR short name (starts with a letter; letters, digits, and underscores only).',
     'editor.diag.crud.errDidId':
@@ -3101,8 +3042,6 @@ export const editorResources: {
     'editor.diag.crud.errBlockId': 'NvM Block ID must be an integer between 2 and 65535.',
     'editor.diag.crud.errBlockLength': 'Block length must be an integer between 1 and 4096 bytes.',
     'editor.testbench.title': 'Interactive Virtual ECU Testbench',
-    'editor.testbench.subtitle':
-      'Build and run the virtual ECU to send CAN frames, set signal values, and test network management and UDS diagnostics.',
     'editor.testbench.bannerUnsaved':
       'Unsaved configuration changes exist; save before regenerating and building',
     'editor.testbench.bannerExternalChanges':
@@ -3123,26 +3062,23 @@ export const editorResources: {
     'editor.testbench.sessionOther': 'Session {{code}}',
     'editor.testbench.envUnavailable':
       'Native virtual ECU build/run is unavailable on this host: {{reason}}',
-    'editor.testbench.appInitRequired':
-      'User application sources (app/) are not initialized yet; initialize them before building.',
+    'editor.testbench.appInitRequired': 'Initialize app sources (app/) before building.',
     'editor.testbench.blockingErrors':
       '{{count}} validation error(s) block building. Resolve them in Problems first.',
     'editor.testbench.buildFailureTitle': 'Virtual ECU build or launch failed',
     'editor.testbench.buildFailureHint':
       'Inspect the raw output below and verify CMake, Ninja, and C compiler settings before retrying.',
     'editor.testbench.externalChangesTitle': 'External disk changes detected',
-    'editor.testbench.externalChangesHint':
-      'The files below were modified on disk outside the workbench. Load the updated disk baseline to rebuild and test directly without reopening the project.',
+    'editor.testbench.externalChangesHint': 'Disk files changed, previous build is outdated.',
     'editor.testbench.externalChangesStartBlocked':
       'External disk changes detected; load disk changes and rebuild before starting.',
     'editor.testbench.externalDiffDialogTitle': 'External disk changes diff',
-    'editor.testbench.externalDiffEmpty':
-      'No external disk differences remain; the workbench baseline matches disk.',
+    'editor.testbench.externalDiffEmpty': 'Workspace matches the files on disk.',
     'editor.testbench.externalUnsavedTitle': 'Unsaved in-memory edits detected',
     'editor.testbench.externalUnsavedBody':
-      'This project has both unsaved in-memory edits and external disk modifications. Choose to keep your in-memory edits (syncing application sources without overwriting in-memory changes), compare the disk diff first, or cancel to leave both disk and memory untouched.',
+      'Unsaved edits and external disk changes both exist. Keeping edits reloads app sources only, or choose Compare diff or Cancel.',
     'editor.testbench.externalKeptNotice':
-      'Kept unsaved in-memory edits and synced disk application sources; save your configuration to rebuild.',
+      'Edits kept and app sources reloaded. Save before rebuilding.',
     'editor.testbench.externalKeptNoAppReloadNotice':
       'Kept unsaved in-memory edits (no disk application sources needed syncing); save your configuration to rebuild.',
     'editor.testbench.signalRawUnit': 'raw',
@@ -3154,8 +3090,7 @@ export const editorResources: {
     'editor.testbench.signalWideSafeBoundsHint':
       'Exact numeric input only (raw) for signals wider than 32 bits; lossless safe integer range [{{min}}, {{max}}]',
     'editor.testbench.signalIntInvalid': 'Enter a valid integer raw value.',
-    'editor.testbench.signalIntUnsafePrecision':
-      'Value exceeds JavaScript 53-bit safe integer precision [{{min}}, {{max}}] and cannot be encoded losslessly.',
+    'editor.testbench.signalIntUnsafePrecision': 'Enter an exact integer from {{min}} to {{max}}.',
     'editor.testbench.runtimeErrorTitle': 'Frame parameter or runtime request error',
     'editor.testbench.runtimeErrorHint':
       'The virtual ECU session is running; no toolchain changes are needed. Fix the frame parameters below and resend.',
@@ -3201,8 +3136,7 @@ export const editorResources: {
     'editor.testbench.channelModesTitle': 'CAN controller mode',
     'editor.testbench.gatewayForwardHint': 'PduR gateway forward → CAN{{channel}} ({{id}})',
     'editor.testbench.udsPaneTitle': 'UDS Diagnostic Console',
-    'editor.testbench.udsNotConfigured':
-      'No DoCAN (CanTp / Dcm) transport is configured in this project.',
+    'editor.testbench.udsNotConfigured': 'UDS console is read-only without DoCAN.',
     'editor.testbench.udsDefaultSession': 'Default Session',
     'editor.testbench.udsProgrammingSession': 'Programming Session',
     'editor.testbench.udsProgrammingSessionDisabled': 'Programming (Disabled)',
@@ -3211,7 +3145,7 @@ export const editorResources: {
     'editor.testbench.udsCustomPlaceholder': 'e.g. 22 F1 86 / 2E 10 01 00 00 01 90 / 19 02 FF',
     'editor.testbench.sendUds': 'Send UDS',
     'editor.testbench.nvResetConfirmText':
-      'Clear the virtual ECU --nv-store image and restore ROM defaults? A running ECU will cold-restart.',
+      "Clear the virtual ECU's persistent data and restore ROM defaults? A running ECU will cold-restart.",
     'editor.testbench.nvResetConfirmBtn': 'Confirm reset NV',
     'editor.testbench.statusEpoch': 'Epoch: {{ms}} ms',
     'editor.testbench.statusSession': 'Session: {{session}}',
@@ -3297,15 +3231,9 @@ export const editorResources: {
     'editor.testbench.rt.linDrops': 'LIN dropped events',
     'editor.testbench.rt.bridgeDrops': 'Bridge dropped frames',
     'editor.sysio.title': 'System & Peripheral I/O Overview',
-    'editor.sysio.subtitle':
-      'Client-side summary of watchdog, timer, and peripheral I/O modules with 1-click access to the ECUC tree.',
     'editor.sysio.configuredSummary': '{{configured}} / {{total}} Configured',
     'editor.sysio.groupSystemWatchdog': 'System & Watchdog',
-    'editor.sysio.groupSystemWatchdogSub':
-      'EcuM lifecycle, WdgM/WdgIf/Wdg supervision chain, and Gpt hardware timers',
     'editor.sysio.groupPeripheralIo': 'Peripheral I/O',
-    'editor.sysio.groupPeripheralIoSub':
-      'IoHwAb signal abstraction and Dio / Adc / Pwm peripheral channels',
     'editor.sysio.groupCount': '{{configured}} / {{total}} configured',
     'editor.sysio.statusConfigured': 'Configured',
     'editor.sysio.statusNotConfigured': 'Not Configured',
@@ -3314,22 +3242,17 @@ export const editorResources: {
     'editor.sysio.colKind': 'Kind',
     'editor.sysio.colDetails': 'Parameters',
     'editor.sysio.colLink': 'Target',
-    'editor.sysio.configuredNoContainers':
-      'Module root is present with no child entries configured yet.',
-    'editor.sysio.notConfiguredHint':
-      'Not configured in this workspace. Open the ECUC tree to inspect or add it.',
-    'editor.sysio.desc.EcuM': 'ECU startup, sleep modes, wakeup sources, and shutdown targets.',
-    'editor.sysio.desc.WdgM':
-      'Supervised entities (SE), checkpoints, and watchdog supervision modes.',
-    'editor.sysio.desc.WdgIf': 'Watchdog interface device index and driver mapping.',
-    'editor.sysio.desc.Wdg': 'Watchdog driver initial/max timeout window and trigger mode.',
-    'editor.sysio.desc.Gpt':
-      'General-purpose hardware timer channels, frequencies, and predef timers.',
-    'editor.sysio.desc.IoHwAb':
-      'Digital, analog, and PWM signal bindings to MCAL channels and RTE ports.',
-    'editor.sysio.desc.Dio': 'Digital I/O ports, pin channels, and channel groups.',
-    'editor.sysio.desc.Adc': 'ADC hardware units, analog channels, and conversion groups.',
-    'editor.sysio.desc.Pwm': 'PWM output channels, default period, duty cycle, and polarity.',
+    'editor.sysio.configuredNoContainers': 'Module present with no child entries',
+    'editor.sysio.notConfiguredHint': 'Not configured, add this module in the ECUC tree.',
+    'editor.sysio.desc.EcuM': 'Startup, sleep, wakeup and shutdown',
+    'editor.sysio.desc.WdgM': 'Supervised entities, checkpoints and mode supervision',
+    'editor.sysio.desc.WdgIf': 'Watchdog interface and driver routing',
+    'editor.sysio.desc.Wdg': 'Watchdog timeout windows and trigger modes',
+    'editor.sysio.desc.Gpt': 'Hardware timer channels and frequencies',
+    'editor.sysio.desc.IoHwAb': 'Signal-to-peripheral channel mapping',
+    'editor.sysio.desc.Dio': 'Digital ports, pin channels and groups',
+    'editor.sysio.desc.Adc': 'ADC sampling channels and conversion groups',
+    'editor.sysio.desc.Pwm': 'PWM period, duty cycle and polarity',
     'editor.testbench.fault.paneTitle': 'Fault Injection Controls',
     'editor.testbench.fault.expand': 'Expand',
     'editor.testbench.fault.collapse': 'Collapse',
@@ -3386,8 +3309,7 @@ export const editorResources: {
     'editor.testbench.ccTitle': '0x28 CommunicationControl',
     'editor.testbench.ccDisabledBadge': 'Disabled',
     'editor.testbench.ccIdleBadge': 'Idle',
-    'editor.testbench.ccNotConfigured':
-      'UDS 0x28 CommunicationControl is not enabled in DcmDsdServiceTable / DcmDspComControl (with ComM + CanNm/Nm control); quick controls are disabled.',
+    'editor.testbench.ccNotConfigured': '0x28 communication control is not configured.',
     'editor.testbench.ccModeLabel': 'Control mode',
     'editor.testbench.ccCommTypeLabel': 'Comm type',
     'editor.testbench.ccSubnetLabel': 'Target subnet',
@@ -3415,14 +3337,11 @@ export const editorResources: {
     'editor.testbench.restartTimingBefore': 'BEFORE_RESET',
     'editor.testbench.restartTimingAfter': 'AFTER_RESET',
     'editor.testbench.bootEnterProgBtn': 'Programming ({{hex}})',
-    'editor.testbench.progNotConfigured':
-      'Programming session (0x02, DcmDspSessionForBoot ≠ DCM_NO_BOOT) is not configured in DcmDspSession; 0x10 02 handoff is disabled.',
+    'editor.testbench.progNotConfigured': 'Enable programming session 0x02 for handoff.',
     'editor.testbench.resetTypeLabel': 'Reset type',
     'editor.testbench.resetSendBtn': 'Send Reset ({{hex}})',
-    'editor.testbench.resetNotConfigured':
-      'No 0x11 reset types are configured in DcmDsdServiceTable / DcmDspEcuReset; ECUReset controls are disabled.',
-    'editor.testbench.resetAfterHint':
-      'Configured with AFTER_RESET response timing: the ECU retains handoff state and emits the positive response after restart.',
+    'editor.testbench.resetNotConfigured': 'Configure 0x11 reset types first.',
+    'editor.testbench.resetAfterHint': 'ECU sends positive response after restart (AFTER_RESET).',
     'editor.testbench.bootLastLabel': 'Last handoff/reset:',
     'editor.testbench.bootNoResultYet': '— (no 0x10 02 or 0x11 sent yet)',
     'editor.testbench.bootPrecondHint':
@@ -3436,7 +3355,7 @@ export const editorResources: {
     'editor.testbench.udsPowerDownTime': 'powerDownTime {{sec}} s ({{hex}})',
     'editor.testbench.udsPowerDownTimeNa': 'powerDownTime N/A (0xFF)',
     'editor.testbench.secTitle': '0x27 Security Access',
-    'editor.testbench.secNotConfigured': 'No DcmDspSecurityRow is configured in this project.',
+    'editor.testbench.secNotConfigured': 'No 0x27 security levels configured',
     'editor.testbench.secLevelLabel': 'Security level',
     'editor.testbench.secRequestSeed': 'Request Seed ({{hex}})',
     'editor.testbench.secSendKey': 'Send Key ({{hex}})',
@@ -3444,11 +3363,10 @@ export const editorResources: {
     'editor.testbench.secNoSeedYet': '— (request seed first)',
     'editor.testbench.secAllZeroSeedHint':
       'Already unlocked; ECU returns an all-zero seed per ISO 14229-1.',
-    'editor.testbench.secKeyPlaceholder': 'Enter {{bytes}} B Key hex (computed by user app/)',
+    'editor.testbench.secKeyPlaceholder': 'Enter a {{bytes}}-byte key in hex',
     'editor.testbench.secRecallKey': 'Recall last key',
     'editor.testbench.copySeedAria': 'Copy latest seed hex',
-    'editor.testbench.secNoFakeKeygenHint':
-      'Key verification lives in user app/; the workbench never embeds a fake keygen.',
+    'editor.testbench.secNoFakeKeygenHint': 'Calculate the key with your application.',
     'editor.testbench.secSendKeyDisabledNotRunning':
       'Start the virtual ECU with up-to-date configuration before sending a key.',
     'editor.testbench.secSendKeyDisabledEmpty':
@@ -3480,7 +3398,7 @@ export const editorResources: {
       'Rebuild the virtual ECU to include this DID first',
     'editor.testbench.didReadDisabledNotRunning': 'Start the virtual ECU before reading',
     'editor.testbench.didReadOnlyHint':
-      'This DID is read-only (0x22). Use Raw UDS to send 2E … for negative testing.',
+      'Read-only DID, send a raw 2E request to test write rejection.',
     'editor.testbench.didWriteLabel': 'Write payload (0x2E Hex)',
     'editor.testbench.didFillLastRead': 'Fill last read',
     'editor.testbench.didWriteBtn': 'Write DID ({{hex}})',
@@ -3500,8 +3418,7 @@ export const editorResources: {
     'editor.testbench.routineRunBtn': 'Execute ({{hex}})',
     'editor.testbench.routineLastStatus': 'Last routine status record:',
     'editor.testbench.routineNotConfigured': 'No DcmDspRoutine is configured in this project.',
-    'editor.testbench.dtcDemMissingHint':
-      'Dem is not configured; sending 0x19 / 0x14 / 0x85 will verify expected NRC 0x11.',
+    'editor.testbench.dtcDemMissingHint': 'Without Dem, expect NRC 0x11 for 0x19, 0x14, and 0x85.',
     'editor.testbench.dtcSubfnLabel': '0x19 Sub-function',
     'editor.testbench.dtcSub02': '0x02 · reportDTCByStatusMask',
     'editor.testbench.dtcSub01': '0x01 · reportNumberOfDTCByStatusMask',
@@ -3515,10 +3432,10 @@ export const editorResources: {
     'editor.testbench.dtcSnapshotBoundDidsLabel': 'Bound env DIDs',
     'editor.testbench.dtcSnapshotAgingTag': 'Aging {{count}} cyc',
     'editor.testbench.dtcSnapshotNoConfiguredDtc': 'No Dem events with a DTC code are configured.',
-    'editor.testbench.dtcSnapshotNoRecordsConfigured':
-      'No freeze-frame records configured for this DTC; 0xFF returns status only and specific record numbers return NRC 0x31.',
-    'editor.testbench.dtcSnapshotDisabledHint':
-      'Sub-function 0x04 is not enabled under DcmDsdService 0x19 (DCM_SNAPSHOT_SUPPORT = STD_OFF); 0x19 04 snapshot queries are disabled.',
+    'editor.testbench.dtcSnapshotNoRecordsConfigured': 'No freeze-frame records configured',
+    'editor.testbench.dtcSnapshotReadoutAll': '0xFF → status byte only',
+    'editor.testbench.dtcSnapshotReadoutSpecific': 'Specific record → NRC 0x31',
+    'editor.testbench.dtcSnapshotDisabledHint': '0x19 04 snapshot queries are disabled.',
     'editor.testbench.dtcSnapActionFf': 'Snapshot',
     'editor.testbench.dtcSnapActionFfTitle':
       'Read all freeze-frame snapshots for this DTC (19 04 {{dtc}} FF)',
@@ -3603,10 +3520,8 @@ export const editorResources: {
     'editor.testbench.colPayload': 'Payload & decode',
     'editor.testbench.colAction': 'Grid',
     'editor.testbench.jumpBitGrid': 'Bit grid',
-    'editor.testbench.emptyTracesStopped':
-      'Virtual ECU is stopped with no recorded traces. Start the virtual ECU, then send frames or step time.',
-    'editor.testbench.emptyTracesRunning':
-      'Virtual ECU is running with no frames captured yet. Send a CAN frame, step time, or run a UDS request.',
+    'editor.testbench.emptyTracesStopped': 'Start the virtual ECU to capture frames.',
+    'editor.testbench.emptyTracesRunning': 'Send a frame or step the clock to start capture.',
     'editor.testbench.emptyTracesFiltered':
       'No captured frames match the active filter ({{filter}}).',
     'editor.testbench.resetFilter': 'Show all',
@@ -3632,8 +3547,7 @@ export const editorResources: {
     'editor.testbench.udsDecodedDid': 'Decoded DID value',
     'editor.testbench.udsTiming': 'Session timing',
     'editor.testbench.udsNrcExplain': 'NRC explanation',
-    'editor.testbench.emptyUds':
-      'No UDS requests sent yet. Use the quick buttons or enter raw hex bytes on the left.',
+    'editor.testbench.emptyUds': 'No UDS requests yet',
     'editor.testbench.buildLogSection': 'CMake / Ninja build log',
     'editor.testbench.hostLogSection': 'Recent virtual ECU session log',
     'editor.testbench.emptyLogs': 'No build or host session logs yet.',
@@ -3659,11 +3573,8 @@ export const editorResources: {
     'editor.testbench.signalIntOutOfRange': 'Value is outside allowed range [{{min}}, {{max}}].',
     'editor.testbench.signalGroupMemberHint': 'Member of ComSignalGroup: {{group}}',
     'editor.sched.title': 'Components & OS Schedule Overview',
-    'editor.sched.subtitle':
-      'Single-core FreeRTOS SC1 periodic schedule ruler, SWC ports, and Com / Dcm mappings',
-    'editor.sched.boundaryTag': 'SC1 scheduling scope',
-    'editor.sched.boundaryText':
-      'Core and codegen support single-core SC1 multi-tasking, priority scheduling, counters, alarm actions, schedule tables, and Cat1/Cat2 ISR bindings. This overview focuses on beat preview and linked application period tuning; configure task creation, priorities, alarms, and ISRs in the Os module tree.',
+    'editor.sched.boundaryTag': 'Task settings',
+    'editor.sched.boundaryText': 'Edit tasks, priorities, alarms, and interrupts in Os.',
     'editor.sched.tickSummary': '{{tickMs}} ms System Tick · Preemptive priority',
     'editor.sched.periodicTrackTitle': '{{periodMs}} ms periodic schedule',
     'editor.sched.eventTrackTitle': 'Event-driven schedule',
@@ -3733,25 +3644,22 @@ export const editorResources: {
       'No directly invoked service callbacks in this project.',
     'editor.sched.events.directlyInvokedBadge': 'No task required',
     'editor.sched.events.directlyInvokedDetailNote':
-      'Invoked synchronously by generated Rte.c in the caller context; no OS task binding is needed.',
+      'Invoked synchronously in caller without a task binding.',
     'editor.sched.events.directlyInvokedOptionalServerNote':
-      'Currently invoked synchronously by generated Rte.c in the caller context; no task binding is required. You may optionally assign it to a dedicated higher-priority server task.',
+      'Invoked synchronously without a task — optional dedicated server task.',
     'editor.sched.events.refreshingProjection': 'Refreshing scheduling view…',
     'editor.sched.events.assignServerTaskAction': 'Assign dedicated server task',
-    'editor.sched.events.noCompatibleTasksHint':
-      'No existing OS task is compatible with this event. Create a dedicated compatible task first.',
-    'editor.sched.events.directlyInvokedBlockedHint':
-      'Invoked synchronously by generated Rte.c; cannot be bound to an OS task.',
+    'editor.sched.events.noCompatibleTasksHint': 'Create a compatible OS task first.',
+    'editor.sched.events.directlyInvokedBlockedHint': 'This callback cannot be assigned to a task.',
     'editor.sched.events.createCompatibleTaskCta': 'Create dedicated compatible task',
     'editor.sched.events.createTaskHeading': 'New dedicated compatible OS task',
-    'editor.sched.events.createTaskSummary':
-      'Creates a Basic preemptive OsTask (OsTaskSchedule=FULL, OsTaskActivation=1, no autostart) and returns to this event.',
+    'editor.sched.events.createTaskSummary': 'Basic preemptive task, one activation, no autostart',
     'editor.sched.events.createTaskNameLabel': 'New task short name (OsTask)',
     'editor.sched.events.createTaskNameInvalid':
       'Enter a unique valid AUTOSAR short name (starts with a letter, alphanumeric/underscore, max 128 characters).',
     'editor.sched.events.createTaskPriorityLabel': 'Task priority (OsTaskPriority)',
     'editor.sched.events.createTaskPriorityMinHint':
-      'Must exceed owner task priority {{min}} (max 4294967295)',
+      'Must be > main task priority {{min}} (max 4294967295)',
     'editor.sched.events.createTaskPriorityRangeHint': 'Range 1–4294967295',
     'editor.sched.events.createTaskPriorityInvalid':
       'Enter a decimal integer priority between {{min}} and 4294967295.',
@@ -3766,7 +3674,7 @@ export const editorResources: {
     'editor.sched.events.unbindDialogTitle': 'Unbind RTE event',
     'editor.sched.events.confirmUnbind': 'Confirm unbind',
     'editor.sched.events.unbindPreservesHint':
-      'Unbinding only removes the task mapping; the Runnable, RTE event, and OS task remain intact.',
+      'Removes the task mapping only, keeping the Runnable, RTE event, and OS task.',
     'editor.sched.events.selectEventLabel': 'Instance & RTE event',
     'editor.sched.events.targetTaskLabel': 'Target OS Task',
     'editor.sched.events.osEventLabel': 'OS Event',
@@ -3811,10 +3719,8 @@ export const editorResources: {
       'Change was applied, but reloading the view failed. Please reload.',
     'editor.sched.assembly.genDiagnosticsTitle':
       'Generation diagnostics ({{count}}) · configuration editing remains available',
-    'editor.sched.assembly.projectionUnavailable':
-      'Component assembly projection is not loaded for this project.',
-    'editor.sched.assembly.noInstancesGuide':
-      'No software component instances exist in this composition yet. Add an instance to begin wiring ports.',
+    'editor.sched.assembly.projectionUnavailable': 'Component assembly not loaded',
+    'editor.sched.assembly.noInstancesGuide': 'Add a component instance to connect ports.',
     'editor.sched.assembly.searchLeftPlaceholder': 'Search instance, type, or origin port…',
     'editor.sched.assembly.searchRightPlaceholder': 'Search target instance or candidate port…',
     'editor.sched.assembly.searchDetailPlaceholder': 'Search connector, endpoint, or interface…',
@@ -3848,14 +3754,13 @@ export const editorResources: {
     'editor.sched.assembly.hideDiff': 'Hide diff',
     'editor.sched.assembly.previewing': 'Previewing…',
     'editor.sched.assembly.diffTitle': 'ARXML diff preview',
-    'editor.sched.assembly.replaceSummary': 'Atomic replace: {{old}} → {{next}}',
+    'editor.sched.assembly.replaceSummary': 'Replace {{old}} → {{next}}',
     'editor.sched.assembly.focusWire': 'Focus wire',
-    'editor.sched.assembly.noConnectors':
-      'No Assembly or Delegation connectors exist in this composition.',
+    'editor.sched.assembly.noConnectors': 'No connections',
     'editor.sched.assembly.addInstanceTitle': 'Add component instance',
     'editor.sched.assembly.confirmAddInstance': 'Confirm add instance',
     'editor.sched.assembly.addInstanceSharedHint':
-      'The new instance references the selected Application SWC type without duplicating its definition.',
+      'The new instance shares the selected component type.',
     'editor.sched.assembly.swcTypeLabel': 'Application SWC type',
     'editor.sched.assembly.existingInstanceCount': '{{count}} existing instances',
     'editor.sched.assembly.multipleNotSupported':
@@ -3866,8 +3771,7 @@ export const editorResources: {
     'editor.sched.assembly.generatedPathLabel': 'Generated path preview',
     'editor.sched.assembly.addPortTitle': 'Add port to shared type',
     'editor.sched.assembly.confirmAddPort': 'Confirm add port',
-    'editor.sched.assembly.noInterfacesHint':
-      'No port interfaces are defined in this project yet. Define an interface in the project tree first.',
+    'editor.sched.assembly.noInterfacesHint': 'Define port interfaces in the project tree first.',
     'editor.sched.assembly.locateTypeDefs': 'Locate type definitions',
     'editor.sched.assembly.ownerTypeLabel': 'Owning shared SWC type',
     'editor.sched.assembly.affectedInstancesShort': 'Affects {{count}} instances',
@@ -3882,7 +3786,7 @@ export const editorResources: {
     'editor.sched.assembly.portNameLabel': 'Port short name',
     'editor.sched.assembly.interfaceLabel': 'Port interface',
     'editor.sched.assembly.operationsHeading': 'Operation signatures',
-    'editor.sched.assembly.dataElementsHeading': 'Data elements & queue contract',
+    'editor.sched.assembly.dataElementsHeading': 'Data elements and queue settings',
     'editor.sched.assembly.queuedBadge': 'Queued',
     'editor.sched.assembly.nonQueuedBadge': 'Non-queued',
     'editor.sched.assembly.queueLengthLabel': 'Queue length',
@@ -3899,16 +3803,16 @@ export const editorResources: {
     'editor.sched.assembly.assemblyTag': 'Assembly',
     'editor.sched.assembly.delegationTag': 'Delegation',
     'editor.sched.assembly.deleteInstancePreservesType':
-      'Deleting this instance preserves the shared component type and all other instances.',
+      'Deleting this instance keeps the shared component type and other instances.',
     'editor.sched.assembly.disconnectPreservesEndpoints':
       'Only this connector will be removed; both endpoint ports and instances remain intact.',
     'editor.sched.assembly.checkingReferences': 'Checking project-wide references…',
     'editor.sched.assembly.deleteBlockedHeading':
       '{{count}} reference(s) block removal. Resolve them first:',
     'editor.sched.assembly.exclusiveCleanupScope':
-      'No blocking references. This will exclusively remove {{count}} item(s):',
+      'No blocking references, this removes {{count}} exclusive item(s):',
     'editor.sched.assembly.previewConnectTitle': 'Preview port connection ARXML diff',
-    'editor.sched.assembly.previewReplaceTitle': 'Preview atomic replacement ARXML diff',
+    'editor.sched.assembly.previewReplaceTitle': 'Preview connection changes',
     'editor.sched.assembly.confirmConnect': 'Confirm connect',
     'editor.sched.assembly.confirmReplace': 'Confirm replace',
     'editor.sched.timelineToggle': 'Timeline',
@@ -3925,12 +3829,10 @@ export const editorResources: {
     'editor.sched.master.priorityShort': 'Prio {{priority}}',
     'editor.sched.master.periodShort': 'Period {{periodMs}} ms',
     'editor.sched.master.eventCountShort': '{{count}} events',
-    'editor.sched.master.unboundDesc':
-      'Events that require a compatible OS task binding for scheduling generation',
+    'editor.sched.master.unboundDesc': 'Assign tasks to these events before generation.',
     'editor.sched.master.directlyInvokedDesc':
-      'Service and DID callbacks invoked synchronously by generated Rte.c; no task binding needed and excluded from pending counts',
-    'editor.sched.master.unknownDesc':
-      'Incomplete or conflicting mapping evidence; verify in the ECUC module tree before binding',
+      'Synchronously invoked callbacks do not require a task binding.',
+    'editor.sched.master.unknownDesc': 'Check event mappings in the module tree.',
     'editor.sched.seq.heading': 'Execution sequence',
     'editor.sched.seq.eventListHeading': 'Event list',
     'editor.sched.seq.colOrder': '#',
@@ -3940,8 +3842,7 @@ export const editorResources: {
     'editor.sched.seq.triggerSource': 'Trigger source',
     'editor.sched.seq.noEvents': 'No events',
     'editor.sched.timeline.title': 'Periodic task timeline',
-    'editor.sched.timeline.subtitle':
-      'Configuration preview · {{windowMs}} ms window · Vertical marks indicate release points, not execution duration',
+    'editor.sched.timeline.subtitle': '{{windowMs}} ms · Lines mark releases, not durations',
     'editor.sched.timeline.colTask': 'Task',
     'editor.sched.timeline.colPeriod': 'Period',
     'editor.sched.timeline.eventActivated': 'Event-triggered',
@@ -3952,8 +3853,7 @@ export const editorResources: {
     'editor.sched.assembly.routesHeading': 'Sender → Receiver',
     'editor.sched.assembly.relatedSeqHeading': 'Related execution sequence',
     'editor.sched.assembly.noRelatedSeq': 'No Runnable events linked to this instance',
-    'editor.sched.assembly.noInstanceConnectors':
-      'No port connectors on this instance yet. Click "Connect port" to wire.',
+    'editor.sched.assembly.noInstanceConnectors': 'No port connections',
     'editor.sched.assembly.composerHeading': 'Port wiring & candidate check',
     'editor.sched.assembly.selectOriginPrompt': 'Select origin port',
     'editor.sched.assembly.instanceConnCount': '{{count}} connections',
@@ -4091,28 +3991,33 @@ export const editorResources: {
     'editor.source.rulesReady': 'Built-in rules ready',
     'editor.source.recommended': 'Recommended',
     'editor.source.demoTitle': 'Zero-setup virtual ECU sandbox',
-    'editor.source.demoDesc':
-      'Opens a ready-to-run ECU with pre-initialized app scaffold, CAN signals, and UDS diagnostics straight in the testbench.',
-    'editor.source.initAppScaffold': 'Initialize user application scaffold',
-    'editor.source.initAppScaffoldHelp':
-      'Seeds starter app/ sources immediately so you can build and run the virtual ECU without an extra setup step.',
+    'editor.source.demoDesc': 'Try CAN signals and UDS diagnostics in the testbench',
+    'editor.source.initAppScaffold': 'Initialize app sources',
+    'editor.source.initAppScaffoldHelp': 'Create starter files in app/ with the project',
     'editor.source.createNow': 'Create project now',
     'editor.source.dropHint': 'Drop .autra · .dbc · .ldf · .arxml',
     'editor.source.pendingLdfNotice':
       'Will auto-import after opening or creating a project: {{file}}',
-    'editor.source.entryDbcDesc':
-      'Infer Tx/Rx direction from one or more .dbc channels and create a standard ARXML project.',
-    'editor.source.entryTemplateDesc':
-      'Start from the built-in single-core Standard ECU template ready for validation and generation.',
-    'editor.source.entryArxmlDesc':
-      'Import existing R24-11 ARXML files while preserving unmodified original bytes.',
-    'editor.source.boundaryTitle': 'Current workbench capability scope',
-    'editor.source.boundarySupportedLabel': 'Delivered capabilities',
-    'editor.source.boundarySupported':
-      '38 Classic AUTOSAR R24-11 BSW/MCAL modules + RTE: multi-task preemptive SC1 OS with visual multi-SWC port assembly, multi-channel CAN / CAN FD with lossless DBC delta merge, LIN stack & LDF workbench, DoCAN UDS (0x10–0x85) with Dem/FiM/Xcp/E2E and NvM/MemIf/Fee/MemAcc/Fls/Crc persistence, EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm, deterministic virtual ECU & open virtual bus bridge, autra headless CLI, and standalone offline CMake delivery.',
-    'editor.source.boundaryReadonlyLabel': 'Simulation boundary & upcoming',
+    'editor.source.entryDbcDesc': 'Infer message direction from DBC files',
+    'editor.source.entryTemplateDesc': 'Start with a single-core ECU template',
+    'editor.source.entryArxmlDesc': 'Import one or more R24-11 files',
+    'editor.source.boundaryTitle': 'Supported features',
+    'editor.source.boundaryReadonlyLabel': 'Host simulation',
     'editor.source.boundaryReadonly':
-      'Protocol stacks, network management, watchdog, I/O, and power-cycle persistence run in deterministic Host SIL or over the open virtual bus bridge to validate protocol behavior, state machines, and logical timing; physical scale/offset/unit are display and DBC pass-through only, while physical automotive MCU electrical, interrupt-latency, and hard real-time sign-off belong to upcoming hardware milestones.',
+      'Host SIL only — verify MCU electrical and real-time behavior on hardware.',
+    'editor.source.boundarySupportedToggle': 'View supported modules & features',
+    'editor.source.boundaryGroupCoreLabel': 'BSW / MCAL / OS',
+    'editor.source.boundaryGroupCore':
+      '38 Classic AUTOSAR R24-11 BSW/MCAL modules, RTE, multi-task preemptive SC1 OS, and visual multi-SWC port assembly',
+    'editor.source.boundaryGroupBusLabel': 'CAN / LIN bus',
+    'editor.source.boundaryGroupBus':
+      'Multi-channel CAN / CAN FD, lossless DBC delta merge, LIN stack, and LDF workbench',
+    'editor.source.boundaryGroupDiagLabel': 'Diagnostics & storage',
+    'editor.source.boundaryGroupDiag':
+      'DoCAN UDS (0x10–0x85), Dem/FiM/Xcp/E2E, and NvM/MemIf/Fee/MemAcc/Fls/Crc persistence',
+    'editor.source.boundaryGroupIoLabel': 'System, I/O & delivery',
+    'editor.source.boundaryGroupIo':
+      'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm, deterministic virtual ECU, open virtual bus bridge, autra CLI, and offline CMake delivery',
     'editor.dbc.channelCount': '{{count}} DBC channels selected',
     'editor.dbc.channelCount_one': '{{count}} DBC channel selected',
     'editor.dbc.channelCount_other': '{{count}} DBC channels selected',
@@ -4128,8 +4033,7 @@ export const editorResources: {
     'editor.dbc.channelMeta': '{{bitrate}} bps · {{rx}} Rx / {{tx}} Tx messages',
     'editor.dbc.conflictsHeading': 'Blocking conflicts ({{count}})',
     'editor.dbc.unsupportedHeading': 'Unsupported items & notices ({{count}})',
-    'editor.dbc.readyHint':
-      'Inspection passed; ready to preview and create the standard ARXML project.',
+    'editor.dbc.readyHint': 'Ready to preview the ARXML project',
     'editor.status.done': 'Done',
     'editor.status.failed': 'Failed',
     'editor.status.not_run': 'Not run',
@@ -4168,13 +4072,11 @@ export const editorResources: {
     'editor.tools.heading': 'Tool windows',
     'editor.tools.hostFailed': 'Host verification failed',
     'editor.tools.hostPassed': 'Host verification passed',
-    'editor.tools.logEmpty':
-      'No recorded actions yet. Open, save, import, validate, generate, or testbench actions will appear here.',
+    'editor.tools.logEmpty': 'No activity yet',
     'editor.tools.noGeneration': 'Nothing generated yet. Preview source in Source delivery.',
     'editor.tools.noProblems': 'No problems. See above for the status of each check.',
     'editor.tools.preflightLabel': 'Compilation preflight {{status}}',
-    'editor.tools.sessionHelp':
-      'Shows the latest 100 operations in this session; they are not kept after closing.',
+    'editor.tools.sessionHelp': 'Last 100 actions in this session, cleared on exit',
     'editor.tools.supported': 'Supported',
     'editor.tools.tab.build': 'Build',
     'editor.tools.tab.generation': 'Generation',
@@ -4280,8 +4182,7 @@ export const editorResources: {
     'editor.comm.lin.cycleSummary':
       '{{slots}} slots · Configured {{configured}} ms · Scheduled {{effective}} ms',
     'editor.comm.lin.readonlyBannerTitle': 'This schedule table is read-only',
-    'editor.comm.lin.readonlyNullSchedule':
-      'Handle 0 is the reserved NULL_SCHEDULE and cannot be edited.',
+    'editor.comm.lin.readonlyNullSchedule': 'Handle 0 is the read-only NULL_SCHEDULE.',
     'editor.comm.lin.readonlySlave': 'Slave channels do not drive schedules; view-only.',
     'editor.comm.lin.readonlyUnknownRole':
       'Channel node role is unspecified; schedule editing is disabled.',

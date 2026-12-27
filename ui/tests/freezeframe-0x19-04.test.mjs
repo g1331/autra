@@ -527,8 +527,8 @@ describe('TestbenchView UDS 0x19 04 console and snapshot monitor', () => {
       '04',
     );
 
-    expect(view.getByTestId('tb-dtc-snapshot-disabled').textContent).toContain(
-      'DCM_SNAPSHOT_SUPPORT = STD_OFF',
+    expect(view.getByTestId('tb-dtc-snapshot-disabled').textContent).toBe(
+      translate('editor.testbench.dtcSnapshotDisabledHint'),
     );
     const btn = view.getByTestId('tb-dtc-snapshot-read-btn');
     expect(btn.disabled).toBe(true);

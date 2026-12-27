@@ -47,12 +47,6 @@
   color: var(--text);
 }
 
-.sysio-group-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--secondary);
-}
-
 .sysio-pill-rail {
   display: flex;
   align-items: center;

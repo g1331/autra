@@ -579,11 +579,19 @@ export function CommunicationGatewayPanel({
             <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
               <span className="gw-notice-title">{t('editor.comm.gw.comGenNoticeTitle')}</span>
-              <span className="gw-notice-desc">{t('editor.comm.gw.comGenNoticeBody')}</span>
+              <span
+                className="gw-notice-desc"
+                data-copy-role="standing"
+                data-copy-key="editor.comm.gw.comGenNoticeBody"
+              >
+                {t('editor.comm.gw.comGenNoticeBody')}
+              </span>
             </div>
           </div>
           <div className="gw-notice-actions">
-            <span className="gw-pill ok">{t('editor.comm.gw.configWrittenBadge')}</span>
+            {model.comMappings.length > 0 ? (
+              <span className="gw-pill ok">{t('editor.comm.gw.configWrittenBadge')}</span>
+            ) : null}
             <span className="gw-pill warn">{t('editor.comm.gw.genUnavailableBadge')}</span>
           </div>
         </div>
@@ -598,7 +606,13 @@ export function CommunicationGatewayPanel({
               <span className="gw-notice-title">
                 {t('editor.comm.gw.singleChannelTitle', { count: model.channels.length })}
               </span>
-              <span className="gw-notice-desc">{t('editor.comm.gw.singleChannelHint')}</span>
+              <span
+                className="gw-notice-desc"
+                data-copy-role="standing"
+                data-copy-key="editor.comm.gw.singleChannelHint"
+              >
+                {t('editor.comm.gw.singleChannelHint')}
+              </span>
             </div>
           </div>
           <div className="gw-notice-actions">
@@ -629,7 +643,11 @@ export function CommunicationGatewayPanel({
                 {t('editor.comm.gw.cycleBannerTitle', { count: model.cycles.length })}
               </span>
               {model.cycles.map((cycle, idx) => (
-                <span key={`${cycle.kind}-${idx}`} className="gw-notice-desc mono">
+                <span
+                  key={`${cycle.kind}-${idx}`}
+                  className="gw-notice-desc mono"
+                  data-copy-role="diagnostic"
+                >
                   {cycle.chain.join(' → ')}
                 </span>
               ))}
@@ -645,7 +663,9 @@ export function CommunicationGatewayPanel({
             <MapPin size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
               <span className="gw-notice-title">{t('editor.comm.gw.tempFilterBanner')}</span>
-              <span className="gw-notice-desc mono">{sourcePduFilter.frameName}</span>
+              <span className="gw-notice-desc mono" data-copy-role="data">
+                {sourcePduFilter.frameName}
+              </span>
             </div>
           </div>
           <div className="gw-notice-actions">

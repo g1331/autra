@@ -594,9 +594,13 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
                 units: report.compiledUnits,
                 ms: report.durationMs,
               })
-            : message('shell.delivery.externalSdkVerifyFailed', {
-                summary: report.summary,
-              }),
+            : report.stage === 'probe'
+              ? message('shell.delivery.externalSdkVerifyBlockedProbe', {
+                  summary: report.summary,
+                })
+              : message('shell.delivery.externalSdkVerifyFailed', {
+                  summary: report.summary,
+                }),
         });
       },
     );

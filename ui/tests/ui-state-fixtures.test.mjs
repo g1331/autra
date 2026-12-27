@@ -265,6 +265,88 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       'button[data-testid="empty-desc-btn"]',
     ]);
   });
+
+  test('rejects multi-line, ellipsized, clipped, micro-font standing copy and unclassified slots (#1171)', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <main>
+          <p data-copy-role="standing" data-copy-key="good.line" data-testid="good-standing" style="font-size: 12px;">Single crisp line</p>
+          <p data-copy-role="standing" data-copy-key="bad.multiline" data-testid="bad-multiline" style="font-size: 12px;">Wrapped onto two visual lines</p>
+          <p data-copy-role="standing" data-copy-key="bad.ellipsis" data-testid="bad-ellipsis" style="font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">Cheating with ellipsis</p>
+          <p data-copy-role="standing" data-copy-key="bad.clipped" data-testid="bad-clipped" style="font-size: 12px;">Clipped horizontally</p>
+          <p data-copy-role="standing" data-copy-key="bad.micro" data-testid="bad-micro" style="font-size: 9px;">Too tiny font cheat</p>
+          <p class="stage-subtitle" data-testid="unclassified-subtitle">Forgotten standing subtitle</p>
+        </main>
+      `,
+    });
+
+    const goodEl = document.querySelector('[data-testid="good-standing"]');
+    const multiEl = document.querySelector('[data-testid="bad-multiline"]');
+    const ellipsisEl = document.querySelector('[data-testid="bad-ellipsis"]');
+    const clippedEl = document.querySelector('[data-testid="bad-clipped"]');
+    const microEl = document.querySelector('[data-testid="bad-micro"]');
+    const unclassifiedEl = document.querySelector('[data-testid="unclassified-subtitle"]');
+
+    let y = 20;
+    for (const el of [goodEl, multiEl, ellipsisEl, clippedEl, microEl, unclassifiedEl]) {
+      mockRect(el, { left: 20, top: y, right: 300, bottom: y + 18 });
+      y += 26;
+    }
+
+    Object.defineProperty(clippedEl, 'clientWidth', { configurable: true, value: 180 });
+    Object.defineProperty(clippedEl, 'scrollWidth', { configurable: true, value: 260 });
+
+    const origCreateRange = document.createRange.bind(document);
+    const createRangeSpy = () => {
+      const range = origCreateRange();
+      let selectedEl = null;
+      const origSelect = range.selectNodeContents.bind(range);
+      range.selectNodeContents = (node) => {
+        selectedEl = node;
+        return origSelect(node);
+      };
+      range.getClientRects = () => {
+        if (selectedEl === multiEl) {
+          return [
+            { left: 20, top: 46, right: 260, bottom: 64, width: 240, height: 18 },
+            { left: 20, top: 66, right: 180, bottom: 84, width: 160, height: 18 },
+          ];
+        }
+        return [{ left: 20, top: 20, right: 200, bottom: 38, width: 180, height: 18 }];
+      };
+      return range;
+    };
+    const prevCreateRange = document.createRange;
+    document.createRange = createRangeSpy;
+    try {
+      const audit = auditDomHardAssertions({ doc: document, win: window });
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-multiline')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="bad-multiline"]']);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-clipped')
+          .map((v) => v.selector),
+      ).toEqual([
+        'p[data-testid="bad-ellipsis"]',
+        'p[data-testid="bad-clipped"]',
+        'p[data-testid="bad-micro"]',
+      ]);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'unclassified-copy-slot')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="unclassified-subtitle"]']);
+    } finally {
+      document.createRange = prevCreateRange;
+    }
+  });
 });
 
 describe('Review runner directory safety validation (#1128)', () => {

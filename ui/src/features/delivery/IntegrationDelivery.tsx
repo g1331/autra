@@ -17,6 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
+import { HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { CommandActions } from '../../app/CommandActions';
@@ -227,18 +228,21 @@ export function IntegrationDelivery({
     title: string;
     tag: string;
     oneLiner: string;
+    copyKey: string;
   }[] = [
     {
       value: 'standalone-virtual-ecu',
       title: t('shell.delivery.modeStandalone'),
       tag: t('shell.delivery.modeCardHostSilTag'),
       oneLiner: t('shell.delivery.modeCardHostSil'),
+      copyKey: 'shell.delivery.modeCardHostSil',
     },
     {
       value: 'config-only',
       title: t('shell.delivery.modeConfigOnly'),
       tag: t('shell.delivery.modeCardConfigOnlyTag'),
       oneLiner: t('shell.delivery.modeCardConfigOnly'),
+      copyKey: 'shell.delivery.modeCardConfigOnly',
     },
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
@@ -292,9 +296,6 @@ export function IntegrationDelivery({
         <div>
           <p className="eyebrow">{t('shell.delivery.eyebrow')}</p>
           <h2>{t(configOnly ? 'shell.delivery.configOnlyTitle' : 'shell.delivery.title')}</h2>
-          <p>
-            {t(configOnly ? 'shell.delivery.configOnlyDescription' : 'shell.delivery.description')}
-          </p>
         </div>
         {projectPaths ? (
           <div className="section-actions">
@@ -349,7 +350,11 @@ export function IntegrationDelivery({
                       {option.tag}
                     </span>
                   </div>
-                  <span className="delivery-mode-card-line" title={option.oneLiner}>
+                  <span
+                    className="delivery-mode-card-line"
+                    data-copy-role="standing"
+                    data-copy-key={option.copyKey}
+                  >
                     {option.oneLiner}
                   </span>
                 </button>
@@ -378,7 +383,8 @@ export function IntegrationDelivery({
             </span>
             <span
               className="delivery-mode-card-line"
-              title={t('shell.delivery.modeCardExternalSdk')}
+              data-copy-role="standing"
+              data-copy-key="shell.delivery.modeCardExternalSdk"
             >
               {t('shell.delivery.modeCardExternalSdk')}
             </span>
@@ -402,7 +408,13 @@ export function IntegrationDelivery({
           );
         })}
       </ol>
-      <p className="field-help">{t('shell.delivery.outsideProduct')}</p>
+      <p
+        className="field-help"
+        data-copy-role="standing"
+        data-copy-key="shell.delivery.outsideProduct"
+      >
+        {t('shell.delivery.outsideProduct')}
+      </p>
       {controller.applicationWarnings.length || controller.applicationRecoveryFiles.length ? (
         <section className="delivery-step">
           <h3>{t('shell.delivery.liveSource')}</h3>
@@ -475,7 +487,13 @@ export function IntegrationDelivery({
             </div>
           </label>
           {projectPaths?.hasLocalOverride ? (
-            <p className="field-help">{t('shell.delivery.customPathHint')}</p>
+            <p
+              className="field-help"
+              data-copy-role="standing"
+              data-copy-key="shell.delivery.customPathHint"
+            >
+              {t('shell.delivery.customPathHint')}
+            </p>
           ) : null}
           <label className="checkbox-field">
             <input
@@ -501,7 +519,11 @@ export function IntegrationDelivery({
                 />
                 <span>{t('shell.delivery.withAppTests')}</span>
               </label>
-              <p className="field-help delivery-option-help">
+              <p
+                className="field-help delivery-option-help"
+                data-copy-role="standing"
+                data-copy-key="shell.delivery.withAppTestsHint"
+              >
                 {t('shell.delivery.withAppTestsHint')}
               </p>
             </div>
@@ -533,24 +555,34 @@ export function IntegrationDelivery({
             className="delivery-step delivery-boundary-section"
             data-testid="delivery-config-only-boundary"
           >
-            <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+            <div className="delivery-section-head-row">
+              <h3>{t('shell.delivery.configOnlyBoundaryTitle')}</h3>
+              <HelpHint
+                label={t('shell.delivery.configOnlyIntegrationHelpLabel')}
+                content={t('shell.delivery.configOnlyIntegrationHint')}
+                testId="delivery-config-only-integration-help"
+              />
+            </div>
             <div className="delivery-boundary-grid">
               <div className="delivery-boundary-card is-included">
                 <div className="delivery-boundary-head">
                   <Layers size={iconSize.inline} aria-hidden="true" />
                   <strong>{t('shell.delivery.configOnlyIncludedTitle')}</strong>
                 </div>
-                <p>{t('shell.delivery.configOnlyIncludedBody')}</p>
+                <p data-copy-role="standing" data-copy-key="shell.delivery.configOnlyIncludedBody">
+                  {t('shell.delivery.configOnlyIncludedBody')}
+                </p>
               </div>
               <div className="delivery-boundary-card is-excluded">
                 <div className="delivery-boundary-head">
                   <Ban size={iconSize.inline} aria-hidden="true" />
                   <strong>{t('shell.delivery.configOnlyExcludedTitle')}</strong>
                 </div>
-                <p>{t('shell.delivery.configOnlyExcludedBody')}</p>
+                <p data-copy-role="standing" data-copy-key="shell.delivery.configOnlyExcludedBody">
+                  {t('shell.delivery.configOnlyExcludedBody')}
+                </p>
               </div>
             </div>
-            <p className="field-help">{t('shell.delivery.configOnlyIntegrationHint')}</p>
           </section>
           <ExternalSdkSeamSection controller={controller} active={active} />
         </>

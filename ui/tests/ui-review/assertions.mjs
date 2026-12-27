@@ -1,7 +1,7 @@
 /**
  * Hard-fail geometric & runtime DOM assertions executed in real Chromium (#1128).
  *
- * 4 Hard-Fail Categories (exit != 0 on any violation):
+ * 5 Hard-Fail Categories (exit != 0 on any violation):
  *   1. Horizontal overflow: `scrollWidth <= clientWidth + 1` on root, main stage,
  *      modals, scroll containers, and notice rows (`data-allow-hscroll="true"` exempted).
  *   2. Viewport bounds & button bbox overlap: visible primary buttons, dialog footer
@@ -11,6 +11,12 @@
  *      and every visible `button[disabled]` has `title`, `aria-describedby`, `aria-description`,
  *      or a Tooltip / DisabledTooltip explanation.
  *   4. Testbench main monitor above the fold (`rect.top < vh * 0.72`).
+ *   5. Standing explanatory copy single-line & slot classification (#1171):
+ *      every visible `[data-copy-role="standing"]` leaf renders in at most 1 line
+ *      (via `Range.getClientRects()` merged by `top` within 1px tolerance, hard fail if > 1 line),
+ *      is unclipped/non-ellipsized (`scrollWidth <= clientWidth + 1`, `scrollHeight <= clientHeight + 1`,
+ *      no `text-overflow: ellipsis`, no line-clamp, `fontSize >= 11px`), and every visible
+ *      standing-slot selector carries an explicit `data-copy-role`.
  */
 
 /**
@@ -310,6 +316,102 @@ export function auditDomHardAssertions(options = {}) {
           detail: { top: Math.round(rect.top), maxTop: Math.round(maxTop), vh },
         });
       }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 5. Standing explanatory copy: <= 1 rendered line, no clipping/ellipsis/micro-font,
+  //    and zero unclassified standing-slot nodes (#1171)
+  // ------------------------------------------------------------------
+  const countRenderedLines = (el) => {
+    if (typeof doc.createRange === 'function') {
+      const range = doc.createRange();
+      range.selectNodeContents(el);
+      if (typeof range.getClientRects === 'function') {
+        const rawRects = [...range.getClientRects()].filter(
+          (r) => r && r.width > 0.5 && r.height > 0.5,
+        );
+        if (rawRects.length > 0) {
+          const lineTops = [];
+          for (const rect of rawRects) {
+            if (!lineTops.some((t) => Math.abs(t - rect.top) <= 1)) {
+              lineTops.push(rect.top);
+            }
+          }
+          return lineTops.length;
+        }
+      }
+    }
+    return 1;
+  };
+
+  for (const el of doc.querySelectorAll('[data-copy-role="standing"]')) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+
+    const copyKey = el.getAttribute('data-copy-key') || describeEl(el);
+    const lines = countRenderedLines(el);
+    if (lines > 1) {
+      violations.push({
+        category: 'standing-copy-multiline',
+        selector: describeEl(el),
+        message: `Standing copy (${copyKey}) wrapped onto ${lines} lines (hard limit: 1 line): "${text.slice(0, 80)}"`,
+        detail: { copyKey, lines, text: text.slice(0, 120) },
+      });
+    }
+
+    const style = win.getComputedStyle(el);
+    const fontSizePx = Number.parseFloat(style.fontSize || '12');
+    const isEllipsized = style.textOverflow === 'ellipsis';
+    const rawLineClamp =
+      style.webkitLineClamp || style.getPropertyValue('-webkit-line-clamp') || '';
+    const isLineClamped = Boolean(rawLineClamp && rawLineClamp !== 'none' && rawLineClamp !== '0');
+    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
+    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1;
+    const isMicroFont = Number.isFinite(fontSizePx) && fontSizePx < 10.95;
+
+    if (isEllipsized || isLineClamped || isClippedX || isClippedY || isMicroFont) {
+      const reasons = [];
+      if (isEllipsized) reasons.push('text-overflow: ellipsis');
+      if (isLineClamped) reasons.push(`line-clamp: ${rawLineClamp}`);
+      if (isClippedX)
+        reasons.push(`scrollWidth (${el.scrollWidth}) > clientWidth (${el.clientWidth})`);
+      if (isClippedY)
+        reasons.push(`scrollHeight (${el.scrollHeight}) > clientHeight (${el.clientHeight})`);
+      if (isMicroFont) reasons.push(`fontSize (${fontSizePx}px) < 11px`);
+      violations.push({
+        category: 'standing-copy-clipped',
+        selector: describeEl(el),
+        message: `Standing copy (${copyKey}) failed legibility/clipping check (${reasons.join(', ')}): "${text.slice(0, 80)}"`,
+        detail: { copyKey, reasons },
+      });
+    }
+  }
+
+  const standingSlotSelector = [
+    '.stage-subtitle',
+    '.kv-sub',
+    '.entry-card-desc',
+    '.delivery-mode-card-line',
+    '.sysio-group-subtitle',
+    '.sdk-seam-subtitle',
+    '.sched-detail-subtitle',
+    '.gw-notice-desc',
+  ].join(',');
+
+  for (const el of doc.querySelectorAll(standingSlotSelector)) {
+    if (!isVisible(el)) continue;
+    if (activeDialog && !activeDialog.contains(el)) continue;
+    const text = (el.textContent || '').trim();
+    if (!text) continue;
+    if (!el.getAttribute('data-copy-role')) {
+      violations.push({
+        category: 'unclassified-copy-slot',
+        selector: describeEl(el),
+        message: `Unclassified standing-slot node lacks data-copy-role: "${text.slice(0, 80)}"`,
+      });
     }
   }
 

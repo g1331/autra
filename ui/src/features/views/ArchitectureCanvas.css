@@ -260,11 +260,11 @@
 }
 .arch-flow-text {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .arch-flow-text.is-active {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 .arch-flow-legend {

@@ -187,7 +187,9 @@ export function CanChannelRemovalDialog({
               data-testid="can-remove-zero-channel-hint"
             >
               <Info size={iconSize.control} aria-hidden="true" />
-              <span>{t('workflow.dbc.removeZeroChannelHint')}</span>
+              <span data-copy-role="standing" data-copy-key="workflow.dbc.removeZeroChannelHint">
+                {t('workflow.dbc.removeZeroChannelHint')}
+              </span>
             </div>
           ) : null}
 

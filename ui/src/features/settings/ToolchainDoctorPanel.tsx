@@ -143,14 +143,32 @@ export function ToolchainDoctorPanel({
         </div>
       </div>
 
-      {!c.native ? <p className="field-help">{t('shell.doctor.desktopOnly')}</p> : null}
+      {!c.native ? (
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="shell.doctor.desktopOnly"
+        >
+          {t('shell.doctor.desktopOnly')}
+        </p>
+      ) : null}
 
       {report?.usingDraftOverrides ? (
-        <p className="doctor-draft-hint" data-testid="doctor-draft-notice">
+        <p
+          className="doctor-draft-hint"
+          data-testid="doctor-draft-notice"
+          data-copy-role="standing"
+          data-copy-key="shell.doctor.draftNotice"
+        >
           {t('shell.doctor.draftNotice')}
         </p>
       ) : usingDraft ? (
-        <p className="doctor-draft-hint" data-testid="doctor-draft-pending-notice">
+        <p
+          className="doctor-draft-hint"
+          data-testid="doctor-draft-pending-notice"
+          data-copy-role="standing"
+          data-copy-key="shell.doctor.draftPendingNotice"
+        >
           {t('shell.doctor.draftPendingNotice')}
         </p>
       ) : null}

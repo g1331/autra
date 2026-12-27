@@ -14,9 +14,25 @@ import {
   translate,
 } from '../src/i18n';
 import { actionResources } from '../src/i18n/actions';
+import { shellResources } from '../src/i18n/shell';
+import { editorResources } from '../src/i18n/editors';
+import { workflowResources } from '../src/i18n/workflow';
+import { controllerResources } from '../src/i18n/controller';
 import { NoticeBanner } from '../src/shared/ui/Dialog';
+import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { headline } from '../src/shared/ui/forms';
+import { ExternalSdkSeamSection } from '../src/features/delivery/ExternalSdkSeamSection';
+import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGatewayPanel';
+import { CanChannelRemovalDialog } from '../src/features/project/CanChannelRemovalDialog';
+import { useLocale } from '../src/i18n';
 import App from '../src/app/App';
+import {
+  STANDING_COPY_KEYS,
+  findInternalCopyViolations,
+  findUnclassifiedStandingSlotKeys,
+  validateStandingCopyText,
+} from './copy-guardrails.mjs';
+import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
 
 const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
@@ -81,6 +97,91 @@ test('interface copy never names internal identifiers such as objectId, batch ke
       expect(text, key).not.toMatch(/objectId|changeId|批次键|batch key|\bIPC\b|\bDTO\b/i);
     }
   }
+});
+
+test('Layer 1 guardrail: zero internal governance, license, repo, milestone, or seam copy in UI & shared catalogs', () => {
+  const failures = [];
+  for (const language of languages) {
+    for (const [key, text] of Object.entries(catalogs.ui[language])) {
+      const hits = findInternalCopyViolations(text, key);
+      if (hits.length > 0) {
+        failures.push(`${language} / ${key}: [${hits.join(', ')}] -> ${text}`);
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
+test('Layer 1 guardrail self-tests: allows Cortex-M4 hardware and seam paths while rejecting forbidden internal copy', () => {
+  // Positive counterexamples that MUST PASS
+  expect(findInternalCopyViolations('Cortex-M4 hardware target setup')).toEqual([]);
+  expect(findInternalCopyViolations('Check /opt/vendor/integration-seam/sdk headers')).toEqual([]);
+  expect(findInternalCopyViolations('Inspect C:\\vendor\\seam_sdk\\Can.h')).toEqual([]);
+  expect(findInternalCopyViolations('仅检查目录、头文件和编译，未在实机运行')).toEqual([]);
+
+  // Negative counterexamples that MUST FAIL
+  for (const sample of [
+    'Apache-2.0 stack isolation',
+    'Apache\u20112.0 stack isolation',
+    'Apache License 2.0 compliance',
+    '不写入工程仓库',
+    '排除主机胶水代码',
+    'Config-Only CMake seam compiled cleanly',
+    '留待 M5 实物板卡取证',
+    'Deferred to M5 hardware verification',
+    '运行编译冒烟',
+  ]) {
+    expect(
+      findInternalCopyViolations(sample).length,
+      `expected rejection for: ${sample}`,
+    ).toBeGreaterThan(0);
+  }
+});
+
+test('Layer 2 guardrail: standing explanatory keys satisfy <=28 zh / <=110 en code points, <=1 sentence, and exhaustive slot classification', () => {
+  const frontendKeySet = new Set([
+    ...Object.keys(actionResources['zh-CN']),
+    ...Object.keys(shellResources['zh-CN']),
+    ...Object.keys(editorResources['zh-CN']),
+    ...Object.keys(workflowResources['zh-CN']),
+    ...Object.keys(controllerResources['zh-CN']),
+  ]);
+
+  // Every standing-slot key must be explicitly classified
+  expect(findUnclassifiedStandingSlotKeys([...frontendKeySet])).toEqual([]);
+
+  const failures = [];
+  for (const key of STANDING_COPY_KEYS) {
+    for (const language of languages) {
+      const text = catalogs.ui[language][key];
+      if (typeof text !== 'string') {
+        failures.push(`${language} / ${key}: missing from catalog`);
+        continue;
+      }
+      for (const err of validateStandingCopyText(language, text)) {
+        failures.push(`${language} / ${key}: ${err}`);
+      }
+    }
+  }
+  expect(failures).toEqual([]);
+});
+
+test('Layer 2 guardrail self-tests: rejects 29-char zh, 111-char en, multi-sentence copy, and unclassified slot keys', () => {
+  expect(validateStandingCopyText('zh-CN', '一'.repeat(28))).toEqual([]);
+  expect(validateStandingCopyText('zh-CN', '一'.repeat(29)).length).toBeGreaterThan(0);
+  expect(validateStandingCopyText('en', 'a'.repeat(110))).toEqual([]);
+  expect(validateStandingCopyText('en', 'a'.repeat(111)).length).toBeGreaterThan(0);
+
+  expect(validateStandingCopyText('zh-CN', '第一句。第二句').length).toBeGreaterThan(0);
+  expect(validateStandingCopyText('zh-CN', '前半句；后半句').length).toBeGreaterThan(0);
+  expect(validateStandingCopyText('en', 'First sentence. Second sentence.').length).toBeGreaterThan(
+    0,
+  );
+  expect(validateStandingCopyText('en', 'First clause; second clause.').length).toBeGreaterThan(0);
+
+  expect(findUnclassifiedStandingSlotKeys(['editor.fake.newStandingSubtitle'])).toEqual([
+    'editor.fake.newStandingSubtitle',
+  ]);
 });
 
 // Stage, tab and owner names and dialog titles name things; they may share a word with a command.
@@ -453,5 +554,294 @@ test.each(languages)(
     expectLabelsMatchNames(view.container, 'source delivery');
     for (const key of ['shell.delivery.output', 'shell.delivery.buildDirectory'])
       expect(view.getByRole('textbox', { name: translate(key) })).toBeTruthy();
+  },
+);
+
+test.each(languages)(
+  '%s: Settings and Help dialogs keep operational details accessible without internal jargon',
+  async (language) => {
+    const view = await importWorkbench(language);
+
+    // Settings dialog: uiZoomHelp moved to keyboard-focusable `?` trigger; zero smoke/master jargon
+    await act(async () => {
+      fireEvent.click(view.getByRole('button', { name: translate('shell.settings.title') }));
+    });
+    const settings = await waitFor(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      return dialog;
+    });
+    const zoomHelpBtn = within(settings).getByTestId('settings-ui-zoom-help');
+    expect(zoomHelpBtn.tagName).toBe('BUTTON');
+    expect(zoomHelpBtn.getAttribute('aria-label')).toBe(
+      translate('shell.settings.uiZoomHelpLabel'),
+    );
+
+    for (const category of ['appearance', 'definitions', 'tools', 'updates']) {
+      fireEvent.click(
+        within(settings).getByRole('tab', { name: translate(`shell.settings.${category}`) }),
+      );
+      expect(findInternalCopyViolations(settings.textContent ?? '')).toEqual([]);
+    }
+    fireEvent.click(within(settings).getByRole('button', { name: translate('action.cancel') }));
+
+    // Help dialog: keeps full instructions & shortcuts, zero controlled-target / raw-byte jargon
+    const helpItem = openMenu(view, 'help').getByRole('menuitem', {
+      name: translate('shell.command.help'),
+    });
+    await act(async () => {
+      fireEvent.click(helpItem);
+    });
+    const helpDialog = await waitFor(() => {
+      const dialog = document.querySelector('[role="dialog"]');
+      expect(dialog).not.toBeNull();
+      return dialog;
+    });
+    expect(helpDialog.textContent).toContain('Ctrl+Shift+S');
+    expect(helpDialog.textContent).toContain(translate('shell.help.instructions'));
+    expect(helpDialog.textContent).not.toMatch(/受控目标|controlled target|原字节|byte for byte/i);
+    expect(findInternalCopyViolations(helpDialog.textContent ?? '')).toEqual([]);
+  },
+);
+
+test.each(languages)(
+  '%s: ExternalSdkSeamSection distinguishes unprobed, probe-passed unbuilt, compile-passed, probe-blocked, and compile-failed cleanly',
+  (language) => {
+    previewLanguage(language);
+    const readyProbe = {
+      schema: 'autra-external-sdk-probe-v1',
+      formatVersion: 1,
+      sdkRoot: '/opt/vendor/s32k3-sdk',
+      readyForConfigOnlyBuild: true,
+      scannedEntries: 18,
+      skippedSymlinks: 0,
+      truncated: false,
+      enabledModules: ['Platform', 'Can'],
+      requiredHeaders: [
+        {
+          header: 'Platform_Types.h',
+          module: 'Platform',
+          required: true,
+          found: true,
+          relativePaths: ['include/Platform_Types.h'],
+        },
+      ],
+      optionalHeaders: [],
+      missingRequiredHeaders: [],
+      startupFiles: [],
+      linkerScripts: [],
+      cmakeFiles: [],
+      discoveredIncludeDirs: ['include'],
+      toolchains: [],
+      cmakeIntegrationSnippet: 'set(AUTRA_EXTERNAL_SDK_DIR "/opt/vendor/s32k3-sdk")',
+      boundaryNotice: 'Software probe only.',
+    };
+
+    const renderSdk = (overrides) =>
+      render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ExternalSdkSeamSection, {
+            controller: mockController({
+              workspace: mockWorkspace(),
+              capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+              deliveryMode: 'config-only',
+              externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+              ...overrides,
+            }),
+          }),
+        ),
+      );
+
+    // 1. Unprobed
+    const unprobed = renderSdk({ externalSdkProbe: null, externalSdkBuild: null });
+    expect(unprobed.container.querySelector('.sdk-seam-subtitle')).toBeNull();
+    expect(unprobed.getByTestId('external-sdk-unprobed-hint').textContent).toBe(
+      translate('shell.delivery.externalSdkUnprobedHint'),
+    );
+    expect(unprobed.container.textContent).not.toMatch(/Apache|工程仓|接缝|\bseam\b/i);
+    cleanup();
+
+    // 2. Probe passed, build not run yet
+    const probePassed = renderSdk({ externalSdkProbe: readyProbe, externalSdkBuild: null });
+    expect(probePassed.getByTestId('external-sdk-status-badge').textContent).toBe(
+      language === 'zh-CN' ? '必需头文件齐全 · 未编译' : 'Required headers found · Not compiled',
+    );
+    cleanup();
+
+    // 3. Build passed: must NOT render raw English seam summary and must show unit/ms once
+    const compilePassed = renderSdk({
+      externalSdkProbe: readyProbe,
+      externalSdkBuild: {
+        passed: true,
+        sdkRoot: '/opt/vendor/s32k3-sdk',
+        stage: 'passed',
+        durationMs: 145,
+        compiledUnits: 6,
+        missingRequiredHeaders: [],
+        summary:
+          'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
+        log: 'Build succeeded.',
+        boundaryNotice: 'Software probe only.',
+      },
+    });
+    const passBar = compilePassed.getByTestId('external-sdk-build-result');
+    expect(passBar.textContent).not.toMatch(/\bseam\b|Config-Only GenData CMake/i);
+    expect(passBar.textContent).toContain(translate('shell.delivery.externalSdkBuildPassedStatus'));
+    expect((passBar.textContent?.match(/145 ms/g) ?? []).length).toBe(1);
+    expect(compilePassed.getByTestId('external-sdk-status-badge').textContent).not.toContain(
+      language === 'zh-CN' ? '未编译' : 'Not compiled',
+    );
+    cleanup();
+
+    // 4. Blocked during probe stage: states Build not started + cause
+    const probeBlocked = renderSdk({
+      externalSdkProbe: readyProbe,
+      externalSdkBuild: {
+        passed: false,
+        sdkRoot: '/opt/vendor/s32k3-sdk',
+        stage: 'probe',
+        durationMs: 12,
+        compiledUnits: 0,
+        missingRequiredHeaders: ['Can.h'],
+        summary: 'Missing required external SDK header(s): Can.h',
+        log: 'Missing Can.h',
+        boundaryNotice: 'Software probe only.',
+      },
+    });
+    expect(probeBlocked.getByTestId('external-sdk-build-result').textContent).toContain(
+      language === 'zh-CN' ? '未开始编译' : 'Build not started',
+    );
+    expect(probeBlocked.getByTestId('external-sdk-build-result').textContent).toContain('Can.h');
+    cleanup();
+
+    // 5. Compilation actually started and failed: states Build failed + preserves diagnostics & log
+    const compileFailed = renderSdk({
+      externalSdkProbe: readyProbe,
+      externalSdkBuild: {
+        passed: false,
+        sdkRoot: '/opt/vendor/s32k3-sdk',
+        stage: 'build',
+        durationMs: 310,
+        compiledUnits: 0,
+        missingRequiredHeaders: [],
+        summary: 'Can_PBcfg.c:42: error: undeclared Can_ConfigType',
+        log: 'stderr: Can_PBcfg.c:42: error: undeclared Can_ConfigType',
+        boundaryNotice: 'Software probe only.',
+      },
+    });
+    const failBar = compileFailed.getByTestId('external-sdk-build-result');
+    expect(failBar.textContent).toContain(language === 'zh-CN' ? '编译失败' : 'Build failed');
+    expect(failBar.textContent).toContain('Can_ConfigType');
+    cleanup();
+  },
+);
+
+test.each(languages)(
+  '%s: Com gateway mode never claims ARXML configured when 0 mappings exist, and last CAN channel removal preserves risk & undo scope',
+  (language) => {
+    previewLanguage(language);
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+    });
+    const emptyComModel = {
+      projected: true,
+      channels: [
+        { id: 'CAN0', name: 'CAN0', controllerId: 0 },
+        { id: 'CAN1', name: 'CAN1', controllerId: 1 },
+      ],
+      pdurRoutes: [],
+      comMappings: [],
+      otherRoutes: [],
+      cycles: [],
+      pdurEndpoints: [],
+      comSignals: [],
+      pdurCount: 0,
+      comMappingCount: 0,
+      otherCount: 0,
+      canAuthorPdur: true,
+      pdurAuthorBlockedReason: null,
+      canAuthorComGw: true,
+      comGwAuthorBlockedReason: null,
+      comGwGenerationSupported: false,
+      comGwGenerationNotice: '',
+    };
+
+    const gwView = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(CommunicationGatewayPanel, {
+          controller,
+          model: emptyComModel,
+          idRadix: 'hex',
+          gwMode: 'com',
+          onChangeGwMode: vi.fn(),
+          sourceChannelFilter: 'all',
+          onChangeSourceChannel: vi.fn(),
+          targetChannelFilter: 'all',
+          onChangeTargetChannel: vi.fn(),
+          sourcePduFilter: null,
+          onClearSourcePduFilter: vi.fn(),
+          selectedRouteId: null,
+          onSelectRouteId: vi.fn(),
+          onLocateMatrix: vi.fn(),
+          onOpenAddChannel: vi.fn(),
+          dbcActionReasonText: '',
+        }),
+      ),
+    );
+    const notice = gwView.getByTestId('gw-com-generation-notice');
+    expect(notice.textContent).toContain(translate('editor.comm.gw.comGenNoticeTitle'));
+    expect(notice.textContent).toContain(translate('editor.comm.gw.comGenNoticeBody'));
+    expect(notice.textContent).not.toContain(translate('editor.comm.gw.configWrittenBadge'));
+    cleanup();
+
+    function RemovalHarness() {
+      const locale = useLocale();
+      return React.createElement(CanChannelRemovalDialog, {
+        locale,
+        controller: {
+          ...controller,
+          canChannelRemovalOpen: true,
+          canChannelRemovalTarget: { channelName: 'CAN0', clusterPath: '/Extract/CAN0' },
+          canChannelRemovalPreview: {
+            revision: 'rev-1',
+            canApply: true,
+            channelName: 'CAN0',
+            clusterShortName: 'CAN0',
+            clusterPath: '/Extract/CAN0',
+            remainingChannels: 0,
+            stats: {
+              channelName: 'CAN0',
+              clusterPath: '/Extract/CAN0',
+              removedFrames: 2,
+              removedSignals: 6,
+              removedSignalGroups: 0,
+              removedObjects: 12,
+              remainingChannels: 0,
+              changedFiles: 1,
+            },
+            removedPaths: ['/Extract/CAN0'],
+            referenceImpacts: [],
+            findings: [],
+            preserved: { otherChannels: [], preservedModules: ['Os', 'Dcm'], diagnosticFrames: [] },
+            files: [{ path: 'ecu.arxml', changed: true, before: '<A/>', after: '<B/>' }],
+          },
+          closeCanChannelRemoval: vi.fn(),
+          confirmCanChannelRemoval: vi.fn(),
+          setCanChannelRemovalDiffPath: vi.fn(),
+          canChannelRemovalDiffPath: 'ecu.arxml',
+        },
+      });
+    }
+
+    const removalView = render(React.createElement(RemovalHarness));
+    const zeroHint = removalView.getByTestId('can-remove-zero-channel-hint');
+    expect(zeroHint.textContent).toBe(translate('workflow.dbc.removeZeroChannelHint'));
+    expect(zeroHint.textContent).toMatch(/Ctrl\+Z/);
+    expect(findInternalCopyViolations(removalView.container.textContent ?? '')).toEqual([]);
   },
 );

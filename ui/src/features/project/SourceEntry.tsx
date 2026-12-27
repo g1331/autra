@@ -335,7 +335,13 @@ export function SourceEntry({
                 </div>
               ) : null}
               {dbcInspection.canImport ? (
-                <p className="field-help">{t('editor.dbc.readyHint')}</p>
+                <p
+                  className="field-help"
+                  data-copy-role="standing"
+                  data-copy-key="editor.dbc.readyHint"
+                >
+                  {t('editor.dbc.readyHint')}
+                </p>
               ) : null}
             </div>
           ) : null}
@@ -424,7 +430,13 @@ export function SourceEntry({
                 />
                 <span>{t('editor.source.initAppScaffold')}</span>
               </label>
-              <p className="field-help">{t('editor.source.initAppScaffoldHelp')}</p>
+              <p
+                className="field-help"
+                data-copy-role="standing"
+                data-copy-key="editor.source.initAppScaffoldHelp"
+              >
+                {t('editor.source.initAppScaffoldHelp')}
+              </p>
             </div>
           ) : null}
           {!saveAs && pendingLdfName ? (
@@ -633,7 +645,9 @@ export function SourceEntry({
                     <strong>{t('editor.source.demoTitle')}</strong>
                     <span className="role-tag mono">CAN · UDS · FreeRTOS SC1</span>
                   </div>
-                  <p>{t('editor.source.demoDesc')}</p>
+                  <p data-copy-role="standing" data-copy-key="editor.source.demoDesc">
+                    {t('editor.source.demoDesc')}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -667,7 +681,13 @@ export function SourceEntry({
                           {meta}
                         </span>
                       </div>
-                      <p className="entry-card-desc">{t(descKey)}</p>
+                      <p
+                        className="entry-card-desc"
+                        data-copy-role="standing"
+                        data-copy-key={descKey}
+                      >
+                        {t(descKey)}
+                      </p>
                       <div className="entry-card-cta">
                         <button
                           type="button"
@@ -838,17 +858,40 @@ export function SourceEntry({
               </div>
 
               <section className="welcome-boundary" aria-label={t('editor.source.boundaryTitle')}>
-                <h2 className="settings-section-title">{t('editor.source.boundaryTitle')}</h2>
-                <div className="boundary-grid">
-                  <div className="boundary-item">
-                    <strong>{t('editor.source.boundarySupportedLabel')}</strong>
-                    <p>{t('editor.source.boundarySupported')}</p>
-                  </div>
-                  <div className="boundary-item">
-                    <strong>{t('editor.source.boundaryReadonlyLabel')}</strong>
-                    <p>{t('editor.source.boundaryReadonly')}</p>
+                <div className="welcome-boundary-head">
+                  <h2 className="settings-section-title">{t('editor.source.boundaryTitle')}</h2>
+                  <div className="boundary-sim-note">
+                    <span className="role-tag">{t('editor.source.boundaryReadonlyLabel')}</span>
+                    <p data-copy-role="standing" data-copy-key="editor.source.boundaryReadonly">
+                      {t('editor.source.boundaryReadonly')}
+                    </p>
                   </div>
                 </div>
+                <Disclosure
+                  variant="inline"
+                  label={t('editor.source.boundarySupportedToggle')}
+                  testId="welcome-supported-disclosure"
+                  className="welcome-supported-disclosure"
+                >
+                  <dl className="boundary-group-list">
+                    <div className="boundary-group-row">
+                      <dt>{t('editor.source.boundaryGroupCoreLabel')}</dt>
+                      <dd>{t('editor.source.boundaryGroupCore')}</dd>
+                    </div>
+                    <div className="boundary-group-row">
+                      <dt>{t('editor.source.boundaryGroupBusLabel')}</dt>
+                      <dd>{t('editor.source.boundaryGroupBus')}</dd>
+                    </div>
+                    <div className="boundary-group-row">
+                      <dt>{t('editor.source.boundaryGroupDiagLabel')}</dt>
+                      <dd>{t('editor.source.boundaryGroupDiag')}</dd>
+                    </div>
+                    <div className="boundary-group-row">
+                      <dt>{t('editor.source.boundaryGroupIoLabel')}</dt>
+                      <dd>{t('editor.source.boundaryGroupIo')}</dd>
+                    </div>
+                  </dl>
+                </Disclosure>
               </section>
             </div>
           </div>

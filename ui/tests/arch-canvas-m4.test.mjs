@@ -310,21 +310,26 @@ describe('#995/#1009 (1): delivered module parity with coverage.py, unique ancho
     }
   });
 
-  test('ExternalSdkSeamSection uses localized punctuation without Chinese colon in English', () => {
+  test('ExternalSdkSeamSection uses localized concise scope notice without internal prefix or hardware pass claim', () => {
     const controller = mockController({ workspace: mockWorkspace() });
 
     previewLanguage('zh-CN');
     const zhView = render(React.createElement(ExternalSdkSeamSection, { controller }));
     const zhText = zhView.getByTestId('external-sdk-boundary-notice').textContent ?? '';
-    expect(zhText).toMatch(/^诚实验证边界：此处仅完成/);
-    expect((zhText.match(/诚实验证边界：/g) ?? []).length).toBe(1);
+    expect(zhText).toBe('仅检查目录、头文件和编译，未在实机运行');
+    expect(zhText).not.toContain('诚实验证边界');
+    expect(zhText).not.toContain('M5');
     expect(zhText).not.toContain('：：');
     cleanup();
 
     previewLanguage('en');
     const enView = render(React.createElement(ExternalSdkSeamSection, { controller }));
     const enText = enView.getByTestId('external-sdk-boundary-notice').textContent ?? '';
-    expect(enText).toMatch(/^Verification scope boundary: Verifies local SDK/);
+    expect(enText).toBe(
+      'Checks cover folders, headers and compilation only, without hardware testing.',
+    );
+    expect(enText).not.toContain('Verification scope boundary');
+    expect(enText).not.toContain('M5');
     expect(enText).not.toContain('：');
     expect(enText).not.toContain('::');
   });

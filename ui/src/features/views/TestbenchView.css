@@ -768,6 +768,11 @@
   color: var(--secondary);
   line-height: 1.45;
 }
+.tb-snapshot-unconfigured {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 /* Pinned DTC Snapshot & ISO 14229-1 Bit Badges */
 .tb-dtc-snapshot {
   border-bottom: 1px solid var(--line);

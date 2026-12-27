@@ -99,7 +99,6 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
   const renderGroupSection = (
     groupId: 'system-watchdog' | 'peripheral-io',
     titleKey: string,
-    subtitleKey: string,
     items: readonly SystemIoModuleOverview[],
   ) => {
     const configuredInGroup = items.filter((item) => item.configured).length;
@@ -113,10 +112,7 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
         <div className="sysio-group-head">
           <div className="sysio-group-title-wrap">
             <GroupIcon size={iconSize.control} aria-hidden="true" className="sysio-group-icon" />
-            <div>
-              <h2>{t(titleKey)}</h2>
-              <p className="sysio-group-subtitle">{t(subtitleKey)}</p>
-            </div>
+            <h2>{t(titleKey)}</h2>
           </div>
           <span className="role-tag mono">
             {t('editor.sysio.groupCount', {
@@ -208,7 +204,13 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                   </button>
                 </header>
 
-                <p className="sysio-card-role">{t(`editor.sysio.desc.${mod.id}`)}</p>
+                <p
+                  className="sysio-card-role"
+                  data-copy-role="standing"
+                  data-copy-key={`editor.sysio.desc.${mod.id}`}
+                >
+                  {t(`editor.sysio.desc.${mod.id}`)}
+                </p>
 
                 {mod.configured ? (
                   <>
@@ -289,11 +291,23 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                         </table>
                       </div>
                     ) : (
-                      <p className="sysio-empty-note">{t('editor.sysio.configuredNoContainers')}</p>
+                      <p
+                        className="sysio-empty-note"
+                        data-copy-role="standing"
+                        data-copy-key="editor.sysio.configuredNoContainers"
+                      >
+                        {t('editor.sysio.configuredNoContainers')}
+                      </p>
                     )}
                   </>
                 ) : (
-                  <p className="sysio-empty-note">{t('editor.sysio.notConfiguredHint')}</p>
+                  <p
+                    className="sysio-empty-note"
+                    data-copy-role="standing"
+                    data-copy-key="editor.sysio.notConfiguredHint"
+                  >
+                    {t('editor.sysio.notConfiguredHint')}
+                  </p>
                 )}
               </article>
             );
@@ -318,7 +332,6 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
               })}
             </span>
           </h1>
-          <p className="stage-subtitle">{t('editor.sysio.subtitle')}</p>
         </div>
         <div className="stage-actions">
           <button
@@ -344,15 +357,9 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
         {renderGroupSection(
           'system-watchdog',
           'editor.sysio.groupSystemWatchdog',
-          'editor.sysio.groupSystemWatchdogSub',
           model.systemWatchdog,
         )}
-        {renderGroupSection(
-          'peripheral-io',
-          'editor.sysio.groupPeripheralIo',
-          'editor.sysio.groupPeripheralIoSub',
-          model.peripheralIo,
-        )}
+        {renderGroupSection('peripheral-io', 'editor.sysio.groupPeripheralIo', model.peripheralIo)}
       </div>
 
       <BatchBar controller={c} />

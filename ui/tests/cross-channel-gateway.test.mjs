@@ -741,10 +741,11 @@ describe('CommunicationView GW dual-pane UI, round-trip navigation, and authorin
     fireEvent.click(view.getByTestId('comm-matrix-return-gw-btn'));
     expect(view.getByTestId('comm-gateway-panel')).toBeTruthy();
 
-    // Switch to Com Signal mode -> explicit "ARXML 配置已写 · 运行时代码生成暂未开放" banner visible!
+    // Switch to Com Signal mode -> concise Com signal gateway limitation banner visible
     fireEvent.click(view.getByTestId('gw-mode-com'));
+    expect(view.getByTestId('gw-com-generation-notice').textContent).toContain('Com 信号网关');
     expect(view.getByTestId('gw-com-generation-notice').textContent).toContain(
-      'ARXML 配置已写 · 运行时代码生成暂未开放',
+      '可编辑 ARXML，暂不支持生成或导出 ECU',
     );
     expect(view.getByTestId('gw-com-strategy-bridge').textContent).toContain('20 ms');
 

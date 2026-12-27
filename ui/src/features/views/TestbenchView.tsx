@@ -1116,7 +1116,6 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               C99 + FreeRTOS SC1
             </span>
           </h1>
-          <p className="stage-subtitle">{t('editor.testbench.subtitle')}</p>
         </div>
         <div className="stage-actions">
           <TestbenchDoctorChip controller={c} />
