@@ -1,6 +1,6 @@
 # Runtime C99 开发指南
 
-先读 [C 编码规范](../docs/development/c-coding-standard.md)、[misra-c2012](../.agents/skills/misra-c2012/SKILL.md)、[标准基线](../docs/standards/README.md) 与 [验证、调查与审查](../docs/development/testing/verification-and-review.md)。
+先读 [C 编码规范](../docs/development/c-coding-standard.md)、[标准基线](../docs/standards/README.md) 与 [验证、调查与审查](../docs/development/testing/verification-and-review.md)。
 
 ## 硬红线
 

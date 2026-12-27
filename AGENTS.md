@@ -20,7 +20,7 @@ uv run --locked python -m autosar_tooling requirements
 | --- | --- |
 | 所有开发／重构 | [验证、调查与审查](docs/development/testing/verification-and-review.md)（基线对照、调查、证伪、审查） |
 | 核心／生成／工作台 | [状态与所有权不变量](docs/architecture/invariants.md) |
-| C 源码／模板／emitter | [runtime/AGENTS.md](runtime/AGENTS.md)、[C 规范](docs/development/c-coding-standard.md)、[misra-c2012](.agents/skills/misra-c2012/SKILL.md)、[生成 C 检查](docs/development/testing/generated-c.md) |
+| C 源码／模板／emitter | [runtime/AGENTS.md](runtime/AGENTS.md)、[C 规范](docs/development/c-coding-standard.md)、[生成 C 检查](docs/development/testing/generated-c.md) |
 | BSW／RTE／OS 规范 | [标准基线](docs/standards/README.md) 及对应模块篇 |
 | 独占区与并发 | [运行时架构 · 独占区协议](docs/architecture/runtime.md#独占区协议) |
 | CMake 交付／原生／进程 | [原生测试](docs/development/testing/native.md)、[Windows 进程](docs/development/testing/windows-processes.md) |
