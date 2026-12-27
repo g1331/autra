@@ -719,7 +719,9 @@ export function EventBindingDialog({
     >
       <div className="diag-create-body" data-testid="event-bind-dialog-body">
         {hasDraftChanges ? (
-          <p className="field-help error-text">{t('shell.reason.draft')}</p>
+          <p className="field-help error-text" data-copy-role="diagnostic">
+            {t('shell.reason.draft')}
+          </p>
         ) : null}
 
         <div className="diag-form-stack">

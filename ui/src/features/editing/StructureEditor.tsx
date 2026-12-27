@@ -287,7 +287,9 @@ export function StructureEditor({
                           {t('editor.structure.updatePath')}
                         </button>
                       ) : null}
-                      <p className="field-help">{t('editor.structure.referenceHelp')}</p>
+                      <p className="field-help" data-copy-role="help-detail">
+                        {t('editor.structure.referenceHelp')}
+                      </p>
                     </>
                   ) : descriptor.kind === 'boolean' || descriptor.enumeration.length ? (
                     <SelectField
@@ -331,7 +333,7 @@ export function StructureEditor({
                       }
                     />
                   )}
-                  <p className="field-help">
+                  <p className="field-help" data-copy-role="data">
                     {descriptor.minimum !== null || descriptor.maximum !== null
                       ? t('editor.structure.range', {
                           minimum: descriptor.minimum ?? t('editor.common.unlimited'),

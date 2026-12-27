@@ -246,22 +246,34 @@ export function IntegrationDelivery({
     },
   ];
   const hasExternalSdkPath = Boolean(controller.externalSdkDirectory?.trim());
+  const externalSdkBuild = controller.externalSdkBuild ?? null;
+  const effectiveExternalSdkProbe =
+    externalSdkBuild && !externalSdkBuild.passed ? null : (controller.externalSdkProbe ?? null);
   const externalSdkStatus = deriveExternalSdkStatus({
     directory: controller.externalSdkDirectory ?? '',
-    probe: controller.externalSdkProbe ?? null,
+    probe: effectiveExternalSdkProbe,
     probeError: controller.externalSdkProbeError ?? null,
+    build: externalSdkBuild,
   });
   const externalSdkCardTag = controller.externalSdkProbing
     ? t('shell.delivery.externalSdkStatusProbing')
-    : externalSdkStatus === 'probe-passed'
-      ? t('shell.delivery.externalSdkStatusPassed')
-      : externalSdkStatus === 'release-confirmation'
-        ? t('shell.delivery.externalSdkStatusReleaseCard')
-        : externalSdkStatus === 'probe-failed'
-          ? t('shell.delivery.externalSdkStatusFailed')
-          : externalSdkStatus === 'unprobed'
-            ? t('shell.delivery.externalSdkStatusUnprobed')
-            : t('shell.delivery.externalSdkStatusUnbound');
+    : externalSdkStatus === 'build-passed'
+      ? t('shell.delivery.externalSdkStatusBuildPassedCard')
+      : externalSdkStatus === 'build-failed'
+        ? externalSdkBuild?.stage === 'stage'
+          ? t('shell.delivery.externalSdkStatusStageFailedCard')
+          : externalSdkBuild?.stage === 'configure'
+            ? t('shell.delivery.externalSdkStatusConfigureFailedCard')
+            : t('shell.delivery.externalSdkStatusBuildFailedCard')
+        : externalSdkStatus === 'probe-passed'
+          ? t('shell.delivery.externalSdkStatusPassed')
+          : externalSdkStatus === 'release-confirmation'
+            ? t('shell.delivery.externalSdkStatusReleaseCard')
+            : externalSdkStatus === 'probe-failed'
+              ? t('shell.delivery.externalSdkStatusFailed')
+              : externalSdkStatus === 'unprobed'
+                ? t('shell.delivery.externalSdkStatusUnprobed')
+                : t('shell.delivery.externalSdkStatusUnbound');
   const openExternalSdkSeam = () => {
     if (!configOnly) {
       void controller.changeDeliveryMode?.('config-only');

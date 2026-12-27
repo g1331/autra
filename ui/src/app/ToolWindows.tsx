@@ -195,7 +195,9 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
             {visibleWindow === 'problems' ? (
               <div>
                 <div className="validation-scopes">
-                  <p className="field-help">{t('editor.tools.automaticChecks')}</p>
+                  <p className="field-help" data-copy-role="detail">
+                    {t('editor.tools.automaticChecks')}
+                  </p>
                   {c.projection?.validation.map((scope) => (
                     <Disclosure
                       key={scope.scope}
@@ -328,7 +330,13 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
             {visibleWindow === 'log' ? (
               <div className="tool-log-panel">
                 <div className="tool-log-bar">
-                  <p className="field-help">{t('editor.tools.sessionHelp')}</p>
+                  <p
+                    className="field-help"
+                    data-copy-role="standing"
+                    data-copy-key="editor.tools.sessionHelp"
+                  >
+                    {t('editor.tools.sessionHelp')}
+                  </p>
                   {recentLogs.length > 0 ? (
                     <CopyText
                       text={() =>

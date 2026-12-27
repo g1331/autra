@@ -101,7 +101,7 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
   const batch = c.objectSelection.length > 1;
   return (
     <>
-      <p className="field-help">
+      <p className="field-help" data-copy-role="data">
         {t('editor.objects.selectedCount', { count: c.objectSelection.length })}
       </p>
       <label className="search-field">
@@ -315,7 +315,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
       <div className="object-inspector">
         {c.changes.length > 0 ? (
           <>
-            <p className="field-help">
+            <p className="field-help" data-copy-role="data">
               {t('editor.objects.pendingCount', { count: c.changes.length })}
             </p>
             <div className="drawer-diff-list">
@@ -361,7 +361,13 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
         )}
         {dirty ? (
           <div className="drawer-unsaved-box">
-            <p className="field-help">{t('shell.app.unsavedProjectHint')}</p>
+            <p
+              className="field-help"
+              data-copy-role="standing"
+              data-copy-key="shell.app.unsavedProjectHint"
+            >
+              {t('shell.app.unsavedProjectHint')}
+            </p>
             <CommandButton command={saveCommand} className="primary-button" />
           </div>
         ) : null}
@@ -410,7 +416,11 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
               {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
             </span>
           </div>
-          {object.reason ? <p className="field-help">{text(object.reason ?? '')}</p> : null}
+          {object.reason ? (
+            <p className="field-help" data-copy-role="diagnostic">
+              {text(object.reason ?? '')}
+            </p>
+          ) : null}
           {activeTab === 'help' ? (
             <>
               {field ? <FieldDetails controller={c} field={field} /> : null}
@@ -508,7 +518,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                         {t('editor.objects.locateTarget', { name: target.shortName })}
                       </button>
                     ) : (
-                      <p className="field-help">
+                      <p className="field-help" data-copy-role="diagnostic">
                         {edge.reason ? text(edge.reason) : t('editor.objects.unresolved')}
                       </p>
                     )}
@@ -665,7 +675,11 @@ function FieldDetails({
               <p>
                 {t(editorSeverityKeys[issue.severity])} · {issue.code} · {text(issue.message)}
               </p>
-              {text(issue.remedy) ? <p className="field-help">{text(issue.remedy)}</p> : null}
+              {text(issue.remedy) ? (
+                <p className="field-help" data-copy-role="diagnostic">
+                  {text(issue.remedy)}
+                </p>
+              ) : null}
             </div>
           ))}
         </div>

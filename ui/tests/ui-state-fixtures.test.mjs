@@ -266,18 +266,39 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     ]);
   });
 
-  test('rejects multi-line, ellipsized, clipped, micro-font standing copy and unclassified slots (#1171)', () => {
+  test('rejects multi-line, ellipsized, clipped, micro-font, parent-clipped, missing/unknown-key standing copy, unclassified slots, and clipped DID locate buttons (#1171)', () => {
     setupSyntheticDom({
       vw: 1080,
       vh: 720,
       html: `
         <main>
-          <p data-copy-role="standing" data-copy-key="good.line" data-testid="good-standing" style="font-size: 12px;">Single crisp line</p>
-          <p data-copy-role="standing" data-copy-key="bad.multiline" data-testid="bad-multiline" style="font-size: 12px;">Wrapped onto two visual lines</p>
-          <p data-copy-role="standing" data-copy-key="bad.ellipsis" data-testid="bad-ellipsis" style="font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">Cheating with ellipsis</p>
-          <p data-copy-role="standing" data-copy-key="bad.clipped" data-testid="bad-clipped" style="font-size: 12px;">Clipped horizontally</p>
-          <p data-copy-role="standing" data-copy-key="bad.micro" data-testid="bad-micro" style="font-size: 9px;">Too tiny font cheat</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="good-standing" style="font-size: 12px;">Single crisp line</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-multiline" style="font-size: 12px;">Wrapped onto two visual lines</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-ellipsis" style="font-size: 12px; text-overflow: ellipsis; overflow: hidden; white-space: nowrap;">Cheating with ellipsis</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-clipped" style="font-size: 12px;">Clipped horizontally</p>
+          <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-micro" style="font-size: 9px;">Too tiny font cheat</p>
+          <div data-testid="clip-parent" style="overflow: hidden;">
+            <span data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="bad-parent-clipped" style="font-size: 12px;">Clipped by parent overflow hidden</span>
+          </div>
+          <p data-copy-role="standing" data-testid="bad-missing-key" style="font-size: 12px;">Missing standing key</p>
+          <p data-copy-role="standing" data-copy-key="editor.unknown.unregisteredKey" data-testid="bad-unknown-key" style="font-size: 12px;">Unknown standing key</p>
           <p class="stage-subtitle" data-testid="unclassified-subtitle">Forgotten standing subtitle</p>
+          <p class="field-help" data-testid="unclassified-field-help">Forgotten field help</p>
+          <p class="dbc-mode-hint" data-testid="unclassified-dbc-hint">Forgotten dbc hint</p>
+          <div class="eng-table-wrap" data-allow-hscroll="true" data-testid="did-table-wrap">
+            <table class="eng-table diag-did-table">
+              <tbody>
+                <tr>
+                  <td>0xF190</td>
+                  <td><button type="button" data-testid="did-locate-clipped">定位</button></td>
+                </tr>
+                <tr>
+                  <td>0x2201</td>
+                  <td><button type="button" data-testid="did-locate-ok">定位</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </main>
       `,
     });
@@ -287,13 +308,40 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     const ellipsisEl = document.querySelector('[data-testid="bad-ellipsis"]');
     const clippedEl = document.querySelector('[data-testid="bad-clipped"]');
     const microEl = document.querySelector('[data-testid="bad-micro"]');
+    const clipParent = document.querySelector('[data-testid="clip-parent"]');
+    const parentClippedEl = document.querySelector('[data-testid="bad-parent-clipped"]');
+    const missingKeyEl = document.querySelector('[data-testid="bad-missing-key"]');
+    const unknownKeyEl = document.querySelector('[data-testid="bad-unknown-key"]');
     const unclassifiedEl = document.querySelector('[data-testid="unclassified-subtitle"]');
+    const unclassifiedFieldHelp = document.querySelector('[data-testid="unclassified-field-help"]');
+    const unclassifiedDbcHint = document.querySelector('[data-testid="unclassified-dbc-hint"]');
+    const didWrap = document.querySelector('[data-testid="did-table-wrap"]');
+    const didTable = document.querySelector('.diag-did-table');
+    const didClippedBtn = document.querySelector('[data-testid="did-locate-clipped"]');
+    const didOkBtn = document.querySelector('[data-testid="did-locate-ok"]');
 
     let y = 20;
-    for (const el of [goodEl, multiEl, ellipsisEl, clippedEl, microEl, unclassifiedEl]) {
+    for (const el of [
+      goodEl,
+      multiEl,
+      ellipsisEl,
+      clippedEl,
+      microEl,
+      missingKeyEl,
+      unknownKeyEl,
+      unclassifiedEl,
+      unclassifiedFieldHelp,
+      unclassifiedDbcHint,
+    ]) {
       mockRect(el, { left: 20, top: y, right: 300, bottom: y + 18 });
-      y += 26;
+      y += 24;
     }
+    mockRect(clipParent, { left: 20, top: 300, right: 160, bottom: 324 });
+    mockRect(parentClippedEl, { left: 20, top: 302, right: 240, bottom: 320 });
+    mockRect(didWrap, { left: 20, top: 360, right: 760, bottom: 480 });
+    mockRect(didTable, { left: 20, top: 360, right: 800, bottom: 480 });
+    mockRect(didClippedBtn, { left: 730, top: 380, right: 790, bottom: 404 });
+    mockRect(didOkBtn, { left: 680, top: 410, right: 750, bottom: 434 });
 
     Object.defineProperty(clippedEl, 'clientWidth', { configurable: true, value: 180 });
     Object.defineProperty(clippedEl, 'scrollWidth', { configurable: true, value: 260 });
@@ -321,7 +369,11 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     const prevCreateRange = document.createRange;
     document.createRange = createRangeSpy;
     try {
-      const audit = auditDomHardAssertions({ doc: document, win: window });
+      const audit = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        standingKeys: ['editor.source.subtitle'],
+      });
       expect(
         audit.violations
           .filter((v) => v.category === 'standing-copy-multiline')
@@ -336,13 +388,28 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
         'p[data-testid="bad-ellipsis"]',
         'p[data-testid="bad-clipped"]',
         'p[data-testid="bad-micro"]',
+        'span[data-testid="bad-parent-clipped"]',
       ]);
+
+      expect(
+        audit.violations
+          .filter((v) => v.category === 'standing-copy-unregistered-key')
+          .map((v) => v.selector),
+      ).toEqual(['p[data-testid="bad-missing-key"]', 'p[data-testid="bad-unknown-key"]']);
 
       expect(
         audit.violations
           .filter((v) => v.category === 'unclassified-copy-slot')
           .map((v) => v.selector),
-      ).toEqual(['p[data-testid="unclassified-subtitle"]']);
+      ).toEqual([
+        'p[data-testid="unclassified-subtitle"]',
+        'p[data-testid="unclassified-field-help"]',
+        'p[data-testid="unclassified-dbc-hint"]',
+      ]);
+
+      expect(
+        audit.violations.filter((v) => v.category === 'did-action-clipped').map((v) => v.selector),
+      ).toEqual(['button[data-testid="did-locate-clipped"]']);
     } finally {
       document.createRange = prevCreateRange;
     }

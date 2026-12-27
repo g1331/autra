@@ -1493,7 +1493,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             </button>
           }
         >
-          <p className="field-help">{t('editor.arch.pickInstanceHint')}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key="editor.arch.pickInstanceHint"
+          >
+            {t('editor.arch.pickInstanceHint')}
+          </p>
           <div className="arch-instance-picker-list" data-testid="arch-instance-picker-list">
             {instancePicker.instances.map((inst) => (
               <button

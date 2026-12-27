@@ -1,9 +1,19 @@
 import { isLocalizedText, type Text } from '../../i18n';
-import type { ExternalSdkProbeReport, PlanDiagnostic } from '../../ipc/types';
+import type {
+  ExternalSdkBuildReport,
+  ExternalSdkProbeReport,
+  PlanDiagnostic,
+} from '../../ipc/types';
 import { errorText, headline } from '../../shared/ui/forms';
 
 export type ExternalSdkStatus =
-  'unbound' | 'unprobed' | 'probe-failed' | 'release-confirmation' | 'probe-passed';
+  | 'unbound'
+  | 'unprobed'
+  | 'probe-failed'
+  | 'release-confirmation'
+  | 'probe-passed'
+  | 'build-passed'
+  | 'build-failed';
 
 export type ExternalMcalArMinorValue = 4 | 7 | 10;
 
@@ -65,18 +75,38 @@ function isPlanDiagnosticList(error: unknown): error is PlanDiagnostic[] {
   );
 }
 
+export function isBuildProbeReleaseConflict(
+  build: ExternalSdkBuildReport | null | undefined,
+  probe?: ExternalSdkProbeReport | null,
+): boolean {
+  if (!build || build.passed || build.stage !== 'probe') return false;
+  if (build.missingRequiredHeaders.length > 0) return false;
+  if (probe?.autosarReleaseDiagnostic) return true;
+  return /AUTOSAR|release|version|版本/i.test(build.summary);
+}
+
 /**
- * Honest probe-only status for the External Chip SDK seam.
- * Strictly reflects local directory/header/release probe status — never implies build or hardware
- * pass, never treats a non-empty path string as verified, and cleanly distinguishes AUTOSAR
- * release confirmation blocks from missing required headers.
+ * Unified status for the External Chip SDK check derived from the latest check report
+ * (`build` when present, otherwise `probeError` / `probe`). Never lets a stale probe mask a
+ * newer failed or passed build check, and cleanly distinguishes probe/release blocks from
+ * configure/stage/build failures.
  */
 export function deriveExternalSdkStatus(input: {
   directory: string;
   probe: ExternalSdkProbeReport | null;
   probeError: ExternalSdkProbeFailure | null;
+  build?: ExternalSdkBuildReport | null;
 }): ExternalSdkStatus {
   if (!input.directory.trim()) return 'unbound';
+  if (input.build) {
+    if (input.build.passed || input.build.stage === 'passed') return 'build-passed';
+    if (input.build.stage === 'probe') {
+      return isBuildProbeReleaseConflict(input.build, input.probe)
+        ? 'release-confirmation'
+        : 'probe-failed';
+    }
+    return 'build-failed';
+  }
   if (input.probeError) return 'probe-failed';
   if (input.probe) {
     if (input.probe.readyForConfigOnlyBuild) return 'probe-passed';

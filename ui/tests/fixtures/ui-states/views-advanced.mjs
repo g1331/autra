@@ -2012,6 +2012,7 @@ export function buildAdvancedViewAndModalFixtures() {
     generationPreviewFiles: overrides.generationPreviewFiles || {},
     savePreview: overrides.savePreview || makeSavePreview(),
     externalSdkProbe: overrides.externalSdkProbe || null,
+    externalSdkBuild: overrides.externalSdkBuild || null,
     pendingExternalOpen: {
       kind: 'project',
       paths: ['/workspace/ecu-projects/demo-body-ecu/VehicleBodyEcu.autra'],
@@ -2414,6 +2415,9 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Diagnostics · DID + Security + Dem + NvM + ODX-D Exportable',
       flagship: false,
       en1080: true,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2917,11 +2921,11 @@ export function buildAdvancedViewAndModalFixtures() {
             passed: true,
             sdkRoot: '/opt/vendor/s32k3-sdk',
             stage: 'passed',
-            durationMs: 120,
-            compiledUnits: 6,
+            durationMs: 345,
+            compiledUnits: 9,
             missingRequiredHeaders: [],
             summary:
-              'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
+              'Config-Only GenData CMake seam compiled 9 unit(s) cleanly against external SDK headers.',
             log: 'Build succeeded.',
             boundaryNotice: 'Software probe only.',
           },
@@ -2941,6 +2945,9 @@ export function buildAdvancedViewAndModalFixtures() {
           (await page.locator('[data-testid="external-sdk-build-result"]').textContent()) || '';
         if (/\bseam\b|Config-Only GenData CMake/i.test(resultText)) {
           throw new Error(`Raw English seam summary leaked into DOM: ${resultText}`);
+        }
+        if (!resultText.includes('9') || !resultText.includes('345 ms')) {
+          throw new Error(`Fixture externalSdkBuild did not pass through to DOM: ${resultText}`);
         }
         await page.evaluate(() => {
           const el = document.querySelector('[data-testid="external-sdk-boundary-notice"]');

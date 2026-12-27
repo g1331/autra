@@ -409,7 +409,9 @@ export function TestbenchLinStimulus({
             ) : null}
           </>
         ) : (
-          <p className="field-help">{t('editor.testbench.lin.noRxFrames')}</p>
+          <p className="field-help" data-copy-role="detail">
+            {t('editor.testbench.lin.noRxFrames')}
+          </p>
         )}
       </div>
 

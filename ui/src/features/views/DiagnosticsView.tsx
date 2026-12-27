@@ -6,6 +6,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import type { DiagFocusTab } from '../../app/shellState';
 import { BatchBar } from '../editing/ObjectEditor';
 import { SelectField } from '../../shared/ui/SelectField';
+import { HelpHint } from '../../shared/ui/Primitives';
 import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier, parseNonNegativeInt } from './bitLayout';
@@ -601,7 +602,14 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         {t('editor.diag.access')}
                       </th>
                       <th scope="col" className="col-did-sessions">
-                        {t('editor.diag.allowedSessions')}
+                        <span className="diag-th-with-help">
+                          <span>{t('editor.diag.allowedSessions')}</span>
+                          <HelpHint
+                            label={t('editor.diag.allowedSessionsHelpLabel')}
+                            content={t('editor.diag.allowedSessionsHelp')}
+                            testId="diag-did-access-help"
+                          />
+                        </span>
                       </th>
                       <th scope="col" className="col-did-signals">
                         {t('editor.diag.boundSignals')}

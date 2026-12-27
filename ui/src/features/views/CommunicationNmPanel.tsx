@@ -465,6 +465,8 @@ export function CommunicationNmPanel({
                             <p
                               className="comm-nm-passive-note"
                               data-testid="comm-oseknm-global-passive-note"
+                              data-copy-role="standing"
+                              data-copy-key="editor.comm.nm.osekPassiveModeNote"
                             >
                               {t('editor.comm.nm.osekPassiveModeNote', {
                                 count: nm.osekNmCount,
@@ -1059,6 +1061,8 @@ export function CommunicationNmPanel({
                           <p
                             className="comm-nm-passive-note"
                             data-testid="comm-nm-global-passive-note"
+                            data-copy-role="standing"
+                            data-copy-key="editor.comm.nm.passiveModeNote"
                           >
                             {t('editor.comm.nm.passiveModeNote')}
                           </p>

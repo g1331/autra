@@ -289,7 +289,8 @@ label.checkbox-field > input[type='checkbox'] {
   border-color: var(--border-control);
   background: var(--card);
 }
-.delivery-mode-card.is-sdk-seam.is-sdk-probe-failed {
+.delivery-mode-card.is-sdk-seam.is-sdk-probe-failed,
+.delivery-mode-card.is-sdk-seam.is-sdk-build-failed {
   border-style: solid;
   border-color: color-mix(in srgb, var(--error) 44%, var(--line));
   background: var(--error-bg);
@@ -299,7 +300,8 @@ label.checkbox-field > input[type='checkbox'] {
   border-color: color-mix(in srgb, var(--warning) 44%, var(--line));
   background: var(--warning-bg);
 }
-.delivery-mode-card.is-sdk-seam.is-sdk-probe-passed {
+.delivery-mode-card.is-sdk-seam.is-sdk-probe-passed,
+.delivery-mode-card.is-sdk-seam.is-sdk-build-passed {
   border-style: solid;
   border-color: color-mix(in srgb, var(--teal) 46%, var(--line));
   background: var(--success-bg);
@@ -326,13 +328,15 @@ label.checkbox-field > input[type='checkbox'] {
   flex: none;
   color: var(--secondary);
 }
-.delivery-mode-card.is-sdk-probe-failed .delivery-mode-card-title > svg {
+.delivery-mode-card.is-sdk-probe-failed .delivery-mode-card-title > svg,
+.delivery-mode-card.is-sdk-build-failed .delivery-mode-card-title > svg {
   color: var(--error);
 }
 .delivery-mode-card.is-sdk-release-confirmation .delivery-mode-card-title > svg {
   color: var(--warning);
 }
-.delivery-mode-card.is-sdk-probe-passed .delivery-mode-card-title > svg {
+.delivery-mode-card.is-sdk-probe-passed .delivery-mode-card-title > svg,
+.delivery-mode-card.is-sdk-build-passed .delivery-mode-card-title > svg {
   color: var(--teal);
 }
 .delivery-mode-card-tag {
@@ -348,12 +352,14 @@ label.checkbox-field > input[type='checkbox'] {
   color: var(--secondary);
   border: 1px solid var(--line);
 }
-.delivery-mode-card-tag.is-status-probe-passed {
+.delivery-mode-card-tag.is-status-probe-passed,
+.delivery-mode-card-tag.is-status-build-passed {
   color: var(--success);
   background: var(--success-bg);
   border-color: color-mix(in srgb, var(--success) 32%, var(--line));
 }
-.delivery-mode-card-tag.is-status-probe-failed {
+.delivery-mode-card-tag.is-status-probe-failed,
+.delivery-mode-card-tag.is-status-build-failed {
   color: var(--error);
   background: var(--error-bg);
   border-color: color-mix(in srgb, var(--error) 36%, var(--line));

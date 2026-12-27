@@ -19,11 +19,52 @@ export const INTERNAL_COPY_RE =
   /Apache[- \u2010-\u2015]?2(?:\.0)?|Apache\s+License\s+2\.0|\bSPDX\b|工程仓(?:库)?|代码仓(?:库)?|协议栈核|闭源商业|主机胶水|零反向依赖|诚实验证边界|实物板卡取证|后续规划|主干更新|目录所有权|占位编辑表单|接缝|\bseams?\b|\bin-tree\b|\bmonorepo\b|\bclean[- ]room\b|\b(?:closed[- ]source|proprietary)\s+(?:vendor\s+)?SDKs?\b|M5\s*(?:实物板卡|里程碑)|后续实板里程碑|\bM5\s+hardware\s+(?:verification|milestone)\b|单源(?:维护|生成|事实)|防漂移|编译冒烟|\bcompile\s+smoke(?:\s+test)?\b|受控目标|\bcontrolled\s+target\b|单测支架|\bunit\s+test\s+scaffold\b|\b(?:application|app)\s+scaffold\b|\b(?:wave|epic)\s*#?\d+\b/giu;
 
 /**
- * Masks file-system paths (POSIX `/foo/bar-seam/baz` or Windows `C:\foo\seam\bar.h`)
+ * Masks file-system paths — Windows (`C:\foo\seam\bar.h`), POSIX absolute (`/foo/bar-seam/baz`),
+ * and relative paths (`./seam/Can.h`, `../seam/Can.h`, `mcal/seam/Can.h`) —
  * so legitimate paths containing `seam` do not trigger false positives.
  */
 const FILE_PATH_RE =
-  /(?:[A-Za-z]:\\(?:[^\s"'`<>|]+\\)*[^\s"'`<>|]+|(?:^|[\s(["'`])\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/gu;
+  /(?:[A-Za-z]:\\(?:[^\s"'`<>|]+\\)*[^\s"'`<>|]+|(?:^|[\s(["'`])(?:\.\.?\/[A-Za-z0-9_./-]+|\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+|[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,8}\b))/gu;
+
+/**
+ * High-precision regex for scanning hardcoded user-visible JSX text and visible attributes in TSX files.
+ * Catches unmistakable internal governance/license/architecture/jargon phrases while letting
+ * code identifiers, CSS classes, comments, logs, and file paths pass.
+ */
+const TSX_VISIBLE_ATTR_RE =
+  /\b(?:title|aria-label|placeholder|alt|label|content)\s*=\s*"([^"]+)"/gu;
+
+/**
+ * Strips comments and extracts hardcoded JSX text + visible string attributes from a TSX source file,
+ * returning any internal copy violations with context.
+ */
+export function findHardcodedInternalCopyInTsx(source) {
+  const withoutBlockComments = String(source ?? '').replace(/\/\*[\s\S]*?\*\//gu, ' ');
+  const withoutLineComments = withoutBlockComments.replace(/(^|[^\w:'"\\])\/\/[^\n]*/gmu, '$1');
+  const violations = [];
+
+  for (const match of withoutLineComments.matchAll(TSX_VISIBLE_ATTR_RE)) {
+    const value = match[1];
+    const hits = findInternalCopyViolations(value);
+    if (hits.length > 0) {
+      violations.push({ context: 'attr', hits, snippet: value.slice(0, 80) });
+    }
+  }
+
+  // Extract raw JSX text nodes between `>` and `<` (strip inline `{...}` expressions first).
+  for (const match of withoutLineComments.matchAll(/>([^<>]+)</gu)) {
+    const raw = match[1].replace(/\{[^{}]*\}/gu, ' ').trim();
+    if (!raw) continue;
+    // Skip TypeScript arrow/generic fragments that are not prose
+    if (/^[=?:|&()[\];,.\d+\-*/\s]+$/u.test(raw)) continue;
+    const hits = findInternalCopyViolations(raw);
+    if (hits.length > 0) {
+      violations.push({ context: 'jsx-text', hits, snippet: raw.slice(0, 80) });
+    }
+  }
+
+  return violations;
+}
 
 /**
  * Explicit per-key exemptions (only for genuine legal/verification-only keys if ever added).
@@ -218,7 +259,11 @@ export const STANDING_COPY_KEYS = [
   'workflow.handoff.sourceHelp',
   'workflow.ldf.subtitle',
   'workflow.ldf.sourceEmptyHint',
+  'editor.container.overviewHint',
+  'editor.container.linked.transport-policy',
+  'editor.container.linked.signal-setting',
   'editor.container.linked.can-id',
+  'editor.container.linked.application-period',
   'editor.container.linked.application-com-period',
   'editor.container.linked.transport-length',
   'workflow.generation.explanation',
@@ -244,6 +289,7 @@ export const STANDING_COPY_KEYS = [
   'editor.testbench.emptyTracesStopped',
   'editor.testbench.emptyTracesRunning',
   'editor.testbench.emptyUds',
+  'shell.app.sourceReadonly',
   'shell.app.sourceTransaction',
   'editor.tools.sessionHelp',
 ];
@@ -262,6 +308,7 @@ export const STANDING_SLOT_SUFFIX_RE = /(?:Subtitle|Description|Hint|Help|Body|D
 export const NON_STANDING_SLOT_CLASSIFICATION = {
   // On-demand `?` help tooltips & help-dialog / expandable details
   'editor.arch.flowHint': 'help-detail',
+  'editor.diag.allowedSessionsHelp': 'help-detail',
   'shell.delivery.configOnlyIntegrationHint': 'help-detail',
   'shell.settings.uiZoomHelp': 'help-detail',
   'editor.container.help': 'help-detail',
@@ -304,7 +351,6 @@ export const NON_STANDING_SLOT_CLASSIFICATION = {
   'editor.arch.noSwcHint': 'detail',
   'editor.comm.lin.delayEquivalentNote': 'detail',
   'editor.comm.lin.delayQuantizedHint': 'detail',
-  'editor.container.overviewHint': 'detail',
   'editor.diag.crud.demPrimaryResizeHint': 'detail',
   'editor.diag.crud.romDigitsHint': 'detail',
   'editor.sched.assembly.lockSourceHint': 'detail',

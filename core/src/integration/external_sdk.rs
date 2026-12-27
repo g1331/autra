@@ -1404,6 +1404,14 @@ pub fn verify_external_sdk_config_only_build_with_options(
             } else {
                 ExternalSdkVerifyStage::Build
             };
+            let summary = match stage {
+                ExternalSdkVerifyStage::Configure => {
+                    "CMake configuration failed before compilation started; see log."
+                }
+                _ => {
+                    "Config-Only GenData compilation against external SDK failed; see compiler log."
+                }
+            };
             Ok(ExternalSdkBuildReport {
                 passed: false,
                 sdk_root: probe.sdk_root,
@@ -1411,9 +1419,7 @@ pub fn verify_external_sdk_config_only_build_with_options(
                 duration_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
                 compiled_units: 0,
                 missing_required_headers: Vec::new(),
-                summary:
-                    "Config-Only GenData compilation against external SDK failed; see compiler log."
-                        .to_owned(),
+                summary: summary.to_owned(),
                 log: log_text,
                 boundary_notice: EXTERNAL_SDK_BOUNDARY_NOTICE.to_owned(),
             })

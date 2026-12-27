@@ -20,6 +20,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import {
   deriveExternalSdkStatus,
   formatAutosarReleaseDisplay,
+  isBuildProbeReleaseConflict,
   normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
 
@@ -56,16 +57,28 @@ export function ExternalSdkSeamSection({
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const hasPath = Boolean(externalSdkDirectory.trim());
   const normalizedArMinor = normalizeExternalMcalArMinor(externalMcalArMinor);
+  const effectiveProbe = build && !build.passed ? null : (probe ?? null);
   const sdkStatus = deriveExternalSdkStatus({
     directory: externalSdkDirectory,
-    probe: probe ?? null,
+    probe: effectiveProbe,
     probeError: probeError ?? null,
+    build: build ?? null,
   });
-  const missingHeaderCount = probe?.missingRequiredHeaders.length ?? 0;
-  const detectedReleaseDisplay = formatAutosarReleaseDisplay(probe?.detectedAutosarRelease);
+  const buildProbeBlocked = Boolean(build && !build.passed && build.stage === 'probe');
+  const buildReleaseConflict = isBuildProbeReleaseConflict(build, probe);
+  const missingHeaders = buildProbeBlocked
+    ? (build?.missingRequiredHeaders ?? [])
+    : (effectiveProbe?.missingRequiredHeaders ?? []);
+  const missingHeaderCount = missingHeaders.length;
+  const releaseDiagnosticText =
+    effectiveProbe?.autosarReleaseDiagnostic ??
+    (buildReleaseConflict ? (build?.summary ?? null) : null);
+  const detectedReleaseDisplay = formatAutosarReleaseDisplay(
+    effectiveProbe?.detectedAutosarRelease,
+  );
   const overrideReleaseDisplay = formatAutosarReleaseDisplay(normalizedArMinor);
   const releaseBadge = (() => {
-    if (!probe) return null;
+    if (!effectiveProbe) return null;
     if (overrideReleaseDisplay) {
       return {
         isOverride: true,
@@ -82,7 +95,7 @@ export function ExternalSdkSeamSection({
         }),
       };
     }
-    if (!probe.autosarReleaseDiagnostic) {
+    if (!effectiveProbe.autosarReleaseDiagnostic) {
       return {
         isOverride: false,
         label: t('shell.delivery.externalSdkReleaseDefaultTag', {
@@ -92,9 +105,11 @@ export function ExternalSdkSeamSection({
     }
     return null;
   })();
-  const foundOptionalHeaders = probe?.optionalHeaders.filter((item) => item.found) ?? [];
+  const foundOptionalHeaders = effectiveProbe?.optionalHeaders.filter((item) => item.found) ?? [];
   const verifyBlockedByProbe = Boolean(
-    (probe !== null && !probe.readyForConfigOnlyBuild) || probeError !== null,
+    (effectiveProbe !== null && !effectiveProbe.readyForConfigOnlyBuild) ||
+    probeError !== null ||
+    buildProbeBlocked,
   );
   const verifyDisabled = busy || probing || !native || !hasPath || verifyBlockedByProbe;
   const verifyDisabledTitle = !verifyDisabled
@@ -114,6 +129,57 @@ export function ExternalSdkSeamSection({
                 : missingHeaderCount > 0
                   ? t('shell.delivery.externalSdkVerifyBlockedMissingHeaders')
                   : t('shell.delivery.externalSdkVerifyBlockedProbeError');
+  const badgeVariant: 'is-ready' | 'is-missing' | 'is-failed' | 'is-neutral' = probing
+    ? 'is-neutral'
+    : sdkStatus === 'build-passed' || sdkStatus === 'probe-passed'
+      ? 'is-ready'
+      : sdkStatus === 'release-confirmation'
+        ? 'is-missing'
+        : sdkStatus === 'probe-failed'
+          ? missingHeaderCount > 0
+            ? 'is-missing'
+            : 'is-failed'
+          : sdkStatus === 'build-failed'
+            ? 'is-failed'
+            : 'is-neutral';
+  const badgeIconKind: 'spinner' | 'check' | 'alert' | 'x' | 'dashed' = probing
+    ? 'spinner'
+    : badgeVariant === 'is-ready'
+      ? 'check'
+      : badgeVariant === 'is-missing'
+        ? 'alert'
+        : badgeVariant === 'is-failed'
+          ? 'x'
+          : 'dashed';
+  const badgeText = probing
+    ? t('shell.delivery.externalSdkStatusProbing')
+    : sdkStatus === 'build-passed'
+      ? effectiveProbe
+        ? t('shell.delivery.externalSdkStatusBuildPassed')
+        : t('shell.delivery.externalSdkBuildPassedStatus')
+      : sdkStatus === 'probe-passed'
+        ? t('shell.delivery.externalSdkStatusPassedDetail')
+        : sdkStatus === 'build-failed'
+          ? build?.stage === 'stage'
+            ? t('shell.delivery.externalSdkStatusStageFailed')
+            : build?.stage === 'configure'
+              ? t('shell.delivery.externalSdkStatusConfigureFailed')
+              : t('shell.delivery.externalSdkStatusBuildFailed')
+          : sdkStatus === 'release-confirmation'
+            ? buildProbeBlocked
+              ? `${t('shell.delivery.externalSdkStatusReleaseNeeded')} · ${t('shell.delivery.externalSdkStatusBuildBlocked')}`
+              : t('shell.delivery.externalSdkStatusReleaseNeeded')
+            : sdkStatus === 'probe-failed'
+              ? buildProbeBlocked
+                ? missingHeaderCount > 0
+                  ? `${t('shell.delivery.externalSdkStatusBuildBlocked')} · ${t('shell.delivery.externalSdkStatusMissing', { count: missingHeaderCount })}`
+                  : `${t('shell.delivery.externalSdkStatusFailed')} · ${t('shell.delivery.externalSdkStatusBuildBlocked')}`
+                : probeError || missingHeaderCount === 0
+                  ? t('shell.delivery.externalSdkStatusFailed')
+                  : `${t('shell.delivery.externalSdkStatusFailed')} · ${t('shell.delivery.externalSdkStatusMissing', { count: missingHeaderCount })}`
+              : sdkStatus === 'unprobed'
+                ? t('shell.delivery.externalSdkStatusUnprobedDetail')
+                : t('shell.delivery.externalSdkStatusUnbound');
 
   const focusSdkInput = useCallback(() => {
     const section = sectionRef.current;
@@ -258,61 +324,23 @@ export function ExternalSdkSeamSection({
         data-sdk-status={sdkStatus}
       >
         <span
-          className={`sdk-status-badge ${
-            probing
-              ? 'is-neutral'
-              : sdkStatus === 'probe-passed'
-                ? 'is-ready'
-                : sdkStatus === 'release-confirmation'
-                  ? 'is-missing'
-                  : sdkStatus === 'probe-failed'
-                    ? probeError || missingHeaderCount === 0
-                      ? 'is-failed'
-                      : 'is-missing'
-                    : 'is-neutral'
-          }`}
+          className={`sdk-status-badge ${badgeVariant}`}
           data-testid="external-sdk-status-badge"
           data-sdk-status={sdkStatus}
+          data-sdk-icon={badgeIconKind}
         >
-          {probing ? (
+          {badgeIconKind === 'spinner' ? (
             <LoaderCircle size={iconSize.inline} className="sdk-spin" aria-hidden="true" />
-          ) : sdkStatus === 'probe-passed' ? (
+          ) : badgeIconKind === 'check' ? (
             <CircleCheck size={iconSize.inline} aria-hidden="true" />
-          ) : sdkStatus === 'release-confirmation' ? (
+          ) : badgeIconKind === 'alert' ? (
             <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-          ) : sdkStatus === 'probe-failed' ? (
-            probeError || missingHeaderCount === 0 ? (
-              <CircleX size={iconSize.inline} aria-hidden="true" />
-            ) : (
-              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-            )
+          ) : badgeIconKind === 'x' ? (
+            <CircleX size={iconSize.inline} aria-hidden="true" />
           ) : (
             <CircleDashed size={iconSize.inline} aria-hidden="true" />
           )}
-          <span>
-            {probing
-              ? t('shell.delivery.externalSdkStatusProbing')
-              : sdkStatus === 'probe-passed'
-                ? build
-                  ? build.passed
-                    ? t('shell.delivery.externalSdkStatusBuildPassed')
-                    : build.stage === 'probe'
-                      ? t('shell.delivery.externalSdkStatusBuildBlocked')
-                      : t('shell.delivery.externalSdkStatusBuildFailed')
-                  : t('shell.delivery.externalSdkStatusPassedDetail')
-                : sdkStatus === 'release-confirmation'
-                  ? t('shell.delivery.externalSdkStatusReleaseNeeded')
-                  : sdkStatus === 'probe-failed'
-                    ? probeError || missingHeaderCount === 0
-                      ? t('shell.delivery.externalSdkStatusFailed')
-                      : `${t('shell.delivery.externalSdkStatusFailed')} · ${t(
-                          'shell.delivery.externalSdkStatusMissing',
-                          { count: missingHeaderCount },
-                        )}`
-                    : sdkStatus === 'unprobed'
-                      ? t('shell.delivery.externalSdkStatusUnprobedDetail')
-                      : t('shell.delivery.externalSdkStatusUnbound')}
-          </span>
+          <span>{badgeText}</span>
         </span>
         {!probing && releaseBadge ? (
           <span
@@ -322,13 +350,13 @@ export function ExternalSdkSeamSection({
             {releaseBadge.label}
           </span>
         ) : null}
-        {probe ? (
+        {effectiveProbe ? (
           <span className="sdk-scan-meta">
             {t('shell.delivery.externalSdkScanSummary', {
-              entries: probe.scannedEntries,
-              symlinks: probe.skippedSymlinks,
+              entries: effectiveProbe.scannedEntries,
+              symlinks: effectiveProbe.skippedSymlinks,
             })}
-            {probe.truncated ? ` · ${t('shell.delivery.externalSdkTruncated')}` : ''}
+            {effectiveProbe.truncated ? ` · ${t('shell.delivery.externalSdkTruncated')}` : ''}
           </span>
         ) : null}
       </div>
@@ -369,75 +397,69 @@ export function ExternalSdkSeamSection({
         </div>
       ) : null}
 
-      {probe ? (
-        <div className="sdk-probe-panel" data-testid="external-sdk-probe-result">
-          {probe.missingRequiredHeaders.length > 0 ? (
-            <div
-              className="sdk-missing-callout"
-              role="alert"
-              data-testid="external-sdk-missing-list"
-            >
-              <div className="sdk-missing-head">
-                <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-                <strong>{t('shell.delivery.externalSdkMissingTitle')}</strong>
-              </div>
-              <div className="sdk-chip-row">
-                {probe.missingRequiredHeaders.map((header) => (
-                  <span key={header} className="sdk-chip is-missing mono">
-                    {header}
-                  </span>
-                ))}
-              </div>
-              <p>{t('shell.delivery.externalSdkMissingHint')}</p>
+      {!probing && missingHeaders.length > 0 ? (
+        <div className="sdk-missing-callout" role="alert" data-testid="external-sdk-missing-list">
+          <div className="sdk-missing-head">
+            <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+            <strong>{t('shell.delivery.externalSdkMissingTitle')}</strong>
+          </div>
+          <div className="sdk-chip-row">
+            {missingHeaders.map((header) => (
+              <span key={header} className="sdk-chip is-missing mono">
+                {header}
+              </span>
+            ))}
+          </div>
+          <p>{t('shell.delivery.externalSdkMissingHint')}</p>
+        </div>
+      ) : null}
+
+      {!probing && releaseDiagnosticText ? (
+        normalizedArMinor === null ? (
+          <div
+            className="sdk-release-callout"
+            role="alert"
+            data-testid="external-sdk-release-diagnostic"
+          >
+            <div className="sdk-release-callout-head">
+              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+              <strong>{t('shell.delivery.externalSdkReleaseDiagnosticTitle')}</strong>
             </div>
-          ) : null}
+            <p className="sdk-release-diagnostic-message">{releaseDiagnosticText}</p>
+            <p className="sdk-release-diagnostic-hint">
+              {t('shell.delivery.externalSdkReleaseDiagnosticHint')}
+            </p>
+          </div>
+        ) : (
+          <div
+            className="sdk-release-callout is-overridden"
+            data-testid="external-sdk-release-override-note"
+          >
+            <div className="sdk-release-callout-head">
+              <Info size={iconSize.inline} aria-hidden="true" />
+              <strong>
+                {t('shell.delivery.externalSdkReleaseOverriddenTitle', {
+                  release: overrideReleaseDisplay ?? '',
+                })}
+              </strong>
+            </div>
+            <div className="sdk-release-original-diagnostic">
+              <span className="sdk-release-original-label">
+                {t('shell.delivery.externalSdkReleaseOriginalDiagnosticLabel')}
+              </span>
+              <p className="sdk-release-diagnostic-message is-muted">{releaseDiagnosticText}</p>
+            </div>
+          </div>
+        )
+      ) : null}
 
-          {probe.autosarReleaseDiagnostic ? (
-            normalizedArMinor === null ? (
-              <div
-                className="sdk-release-callout"
-                role="alert"
-                data-testid="external-sdk-release-diagnostic"
-              >
-                <div className="sdk-release-callout-head">
-                  <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-                  <strong>{t('shell.delivery.externalSdkReleaseDiagnosticTitle')}</strong>
-                </div>
-                <p className="sdk-release-diagnostic-message">{probe.autosarReleaseDiagnostic}</p>
-                <p className="sdk-release-diagnostic-hint">
-                  {t('shell.delivery.externalSdkReleaseDiagnosticHint')}
-                </p>
-              </div>
-            ) : (
-              <div
-                className="sdk-release-callout is-overridden"
-                data-testid="external-sdk-release-override-note"
-              >
-                <div className="sdk-release-callout-head">
-                  <Info size={iconSize.inline} aria-hidden="true" />
-                  <strong>
-                    {t('shell.delivery.externalSdkReleaseOverriddenTitle', {
-                      release: overrideReleaseDisplay ?? '',
-                    })}
-                  </strong>
-                </div>
-                <div className="sdk-release-original-diagnostic">
-                  <span className="sdk-release-original-label">
-                    {t('shell.delivery.externalSdkReleaseOriginalDiagnosticLabel')}
-                  </span>
-                  <p className="sdk-release-diagnostic-message is-muted">
-                    {probe.autosarReleaseDiagnostic}
-                  </p>
-                </div>
-              </div>
-            )
-          ) : null}
-
+      {effectiveProbe ? (
+        <div className="sdk-probe-panel" data-testid="external-sdk-probe-result">
           <div className="sdk-inventory-grid">
             <div className="sdk-inventory-card">
               <h4>{t('shell.delivery.externalSdkRequiredHeadersTitle')}</h4>
               <ul className="sdk-header-list">
-                {probe.requiredHeaders.map((item) => {
+                {effectiveProbe.requiredHeaders.map((item) => {
                   const firstPath = item.relativePaths[0] ?? '';
                   return (
                     <li key={item.header} className="sdk-header-row">
@@ -495,11 +517,12 @@ export function ExternalSdkSeamSection({
                   <dd
                     className="mono"
                     title={
-                      probe.startupFiles.join(', ') || t('shell.delivery.externalSdkNoneDetected')
+                      effectiveProbe.startupFiles.join(', ') ||
+                      t('shell.delivery.externalSdkNoneDetected')
                     }
                   >
-                    {probe.startupFiles.length > 0
-                      ? probe.startupFiles.slice(0, 3).join(', ')
+                    {effectiveProbe.startupFiles.length > 0
+                      ? effectiveProbe.startupFiles.slice(0, 3).join(', ')
                       : t('shell.delivery.externalSdkNoneDetected')}
                   </dd>
                 </div>
@@ -508,11 +531,12 @@ export function ExternalSdkSeamSection({
                   <dd
                     className="mono"
                     title={
-                      probe.linkerScripts.join(', ') || t('shell.delivery.externalSdkNoneDetected')
+                      effectiveProbe.linkerScripts.join(', ') ||
+                      t('shell.delivery.externalSdkNoneDetected')
                     }
                   >
-                    {probe.linkerScripts.length > 0
-                      ? probe.linkerScripts.slice(0, 3).join(', ')
+                    {effectiveProbe.linkerScripts.length > 0
+                      ? effectiveProbe.linkerScripts.slice(0, 3).join(', ')
                       : t('shell.delivery.externalSdkNoneDetected')}
                   </dd>
                 </div>
@@ -521,11 +545,12 @@ export function ExternalSdkSeamSection({
                   <dd
                     className="mono"
                     title={
-                      probe.cmakeFiles.join(', ') || t('shell.delivery.externalSdkNoneDetected')
+                      effectiveProbe.cmakeFiles.join(', ') ||
+                      t('shell.delivery.externalSdkNoneDetected')
                     }
                   >
-                    {probe.cmakeFiles.length > 0
-                      ? probe.cmakeFiles.slice(0, 3).join(', ')
+                    {effectiveProbe.cmakeFiles.length > 0
+                      ? effectiveProbe.cmakeFiles.slice(0, 3).join(', ')
                       : t('shell.delivery.externalSdkNoneDetected')}
                   </dd>
                 </div>
@@ -535,7 +560,7 @@ export function ExternalSdkSeamSection({
                   {t('shell.delivery.externalSdkToolchainsTitle')}
                 </span>
                 <ul className="sdk-toolchain-list">
-                  {probe.toolchains.map((tool) => (
+                  {effectiveProbe.toolchains.map((tool) => (
                     <li key={tool.name} className="sdk-toolchain-row">
                       <span className="mono sdk-toolchain-name">{tool.name}</span>
                       <span
@@ -556,9 +581,9 @@ export function ExternalSdkSeamSection({
           <div className="sdk-snippet-block" data-testid="external-sdk-cmake-snippet">
             <div className="sdk-snippet-head">
               <span>{t('shell.delivery.externalSdkCmakeSnippetTitle')}</span>
-              <CopyText text={probe.cmakeIntegrationSnippet} label={t('action.copy')} />
+              <CopyText text={effectiveProbe.cmakeIntegrationSnippet} label={t('action.copy')} />
             </div>
-            <pre className="sdk-snippet-code mono">{probe.cmakeIntegrationSnippet}</pre>
+            <pre className="sdk-snippet-code mono">{effectiveProbe.cmakeIntegrationSnippet}</pre>
           </div>
         </div>
       ) : null}
@@ -583,23 +608,36 @@ export function ExternalSdkSeamSection({
                 />
               )}
               <span role="status">
-                {build.passed
+                {build.passed || build.stage === 'passed'
                   ? t('shell.delivery.externalSdkBuildPassedStatus')
                   : build.stage === 'probe'
                     ? t('shell.delivery.externalSdkVerifyBlockedProbe', {
                         summary: build.summary,
                       })
-                    : t('shell.delivery.externalSdkVerifyFailed', {
-                        summary: build.summary,
-                      })}
+                    : build.stage === 'stage'
+                      ? t('shell.delivery.externalSdkVerifyStageFailed')
+                      : build.stage === 'configure'
+                        ? t('shell.delivery.externalSdkVerifyConfigureFailed')
+                        : t('shell.delivery.externalSdkVerifyBuildFailed')}
               </span>
             </div>
-            {build.passed || build.stage !== 'probe' ? (
+            {build.passed || build.stage === 'passed' ? (
               <span className="sdk-chip mono">
                 {t('shell.delivery.externalSdkBuildUnits', {
                   units: build.compiledUnits,
                   ms: build.durationMs,
                 })}
+              </span>
+            ) : build.stage !== 'probe' ? (
+              <span className="sdk-chip mono">
+                {build.stage === 'build' && build.compiledUnits > 0
+                  ? t('shell.delivery.externalSdkBuildUnits', {
+                      units: build.compiledUnits,
+                      ms: build.durationMs,
+                    })
+                  : t('shell.delivery.externalSdkBuildDurationOnly', {
+                      ms: build.durationMs,
+                    })}
               </span>
             ) : null}
           </div>

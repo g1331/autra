@@ -21,18 +21,23 @@ import { controllerResources } from '../src/i18n/controller';
 import { NoticeBanner } from '../src/shared/ui/Dialog';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { headline } from '../src/shared/ui/forms';
-import { ExternalSdkSeamSection } from '../src/features/delivery/ExternalSdkSeamSection';
+import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
+import { createDeliveryActions } from '../src/features/delivery/deliveryActions';
+import { createWorkbenchStore } from '../src/app/workbenchStore';
+import { createOperationRunner } from '../src/app/operationRunner';
 import { CommunicationGatewayPanel } from '../src/features/views/CommunicationGatewayPanel';
 import { CanChannelRemovalDialog } from '../src/features/project/CanChannelRemovalDialog';
 import { useLocale } from '../src/i18n';
 import App from '../src/app/App';
 import {
   STANDING_COPY_KEYS,
+  findHardcodedInternalCopyInTsx,
   findInternalCopyViolations,
   findUnclassifiedStandingSlotKeys,
   validateStandingCopyText,
 } from './copy-guardrails.mjs';
 import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
+import { withCommands } from './support/commands.mjs';
 
 const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
@@ -112,9 +117,12 @@ test('Layer 1 guardrail: zero internal governance, license, repo, milestone, or 
   expect(failures).toEqual([]);
 });
 
-test('Layer 1 guardrail self-tests: allows Cortex-M4 hardware and seam paths while rejecting forbidden internal copy', () => {
+test('Layer 1 guardrail self-tests: allows Cortex-M4/target hardware and relative/absolute seam paths while rejecting forbidden internal copy & hardcoded TSX jargon', () => {
   // Positive counterexamples that MUST PASS
   expect(findInternalCopyViolations('Cortex-M4 hardware target setup')).toEqual([]);
+  expect(findInternalCopyViolations('Verify timing on target hardware.')).toEqual([]);
+  expect(findInternalCopyViolations('Check ./seam/Can.h before compiling')).toEqual([]);
+  expect(findInternalCopyViolations('Check ../external-seam/Platform_Types.h')).toEqual([]);
   expect(findInternalCopyViolations('Check /opt/vendor/integration-seam/sdk headers')).toEqual([]);
   expect(findInternalCopyViolations('Inspect C:\\vendor\\seam_sdk\\Can.h')).toEqual([]);
   expect(findInternalCopyViolations('仅检查目录、头文件和编译，未在实机运行')).toEqual([]);
@@ -136,6 +144,37 @@ test('Layer 1 guardrail self-tests: allows Cortex-M4 hardware and seam paths whi
       `expected rejection for: ${sample}`,
     ).toBeGreaterThan(0);
   }
+
+  // TSX static scan self-tests: reject hardcoded user-visible jargon, allow CSS/testid/comments/paths
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `import './sdk-seam.css';
+       // seam internal implementation note
+       console.error('seam build log');
+       export const Ok = () => <div className="sdk-seam-body" data-testid="delivery-external-sdk-seam">./seam/Can.h</div>;`,
+    ),
+  ).toEqual([]);
+  expect(
+    findHardcodedInternalCopyInTsx(`export const BadText = () => <p>排除主机胶水逻辑</p>;`).length,
+  ).toBeGreaterThan(0);
+  expect(
+    findHardcodedInternalCopyInTsx(
+      `export const BadAttr = () => <span title="Apache-2.0 闭源商业">ok</span>;`,
+    ).length,
+  ).toBeGreaterThan(0);
+
+  // Full TSX scan across ui/src/**/*.tsx
+  const tsxFiles = readdirSync('src', { recursive: true }).filter((file) => /\.tsx$/u.test(file));
+  const tsxViolations = [];
+  for (const file of tsxFiles) {
+    const hits = findHardcodedInternalCopyInTsx(readFileSync(`src/${file}`, 'utf8'));
+    for (const hit of hits) {
+      tsxViolations.push(
+        `src/${file} (${hit.context}): [${hit.hits.join(', ')}] -> ${hit.snippet}`,
+      );
+    }
+  }
+  expect(tsxViolations).toEqual([]);
 });
 
 test('Layer 2 guardrail: standing explanatory keys satisfy <=28 zh / <=110 en code points, <=1 sentence, and exhaustive slot classification', () => {
@@ -179,8 +218,16 @@ test('Layer 2 guardrail self-tests: rejects 29-char zh, 111-char en, multi-sente
   );
   expect(validateStandingCopyText('en', 'First clause; second clause.').length).toBeGreaterThan(0);
 
-  expect(findUnclassifiedStandingSlotKeys(['editor.fake.newStandingSubtitle'])).toEqual([
+  expect(
+    findUnclassifiedStandingSlotKeys([
+      'editor.fake.newStandingSubtitle',
+      'editor.demo.newStandingHint',
+      'shell.demo.extraHelp',
+    ]),
+  ).toEqual([
+    'editor.demo.newStandingHint',
     'editor.fake.newStandingSubtitle',
+    'shell.demo.extraHelp',
   ]);
 });
 
@@ -605,8 +652,8 @@ test.each(languages)(
 );
 
 test.each(languages)(
-  '%s: ExternalSdkSeamSection distinguishes unprobed, probe-passed unbuilt, compile-passed, probe-blocked, and compile-failed cleanly',
-  (language) => {
+  '%s: External SDK unified status drives top badge, icon, color, mode card, bottom result, and toast across stale-probe, direct-pass, configure/stage/build failures',
+  async (language) => {
     previewLanguage(language);
     const readyProbe = {
       schema: 'autra-external-sdk-probe-v1',
@@ -625,6 +672,13 @@ test.each(languages)(
           found: true,
           relativePaths: ['include/Platform_Types.h'],
         },
+        {
+          header: 'Can.h',
+          module: 'Can',
+          required: true,
+          found: true,
+          relativePaths: ['mcal/Can/include/Can.h'],
+        },
       ],
       optionalHeaders: [],
       missingRequiredHeaders: [],
@@ -637,25 +691,28 @@ test.each(languages)(
       boundaryNotice: 'Software probe only.',
     };
 
-    const renderSdk = (overrides) =>
+    const renderDelivery = (overrides) =>
       render(
         React.createElement(
           TooltipProvider,
           null,
-          React.createElement(ExternalSdkSeamSection, {
-            controller: mockController({
-              workspace: mockWorkspace(),
-              capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
-              deliveryMode: 'config-only',
-              externalSdkDirectory: '/opt/vendor/s32k3-sdk',
-              ...overrides,
-            }),
+          React.createElement(IntegrationDelivery, {
+            controller: withCommands(
+              mockController({
+                workspace: mockWorkspace({ integrationCandidate: true }),
+                capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+                deliveryMode: 'config-only',
+                externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+                ...overrides,
+              }),
+            ),
+            active: true,
           }),
         ),
       );
 
-    // 1. Unprobed
-    const unprobed = renderSdk({ externalSdkProbe: null, externalSdkBuild: null });
+    // 0. Unprobed baseline
+    const unprobed = renderDelivery({ externalSdkProbe: null, externalSdkBuild: null });
     expect(unprobed.container.querySelector('.sdk-seam-subtitle')).toBeNull();
     expect(unprobed.getByTestId('external-sdk-unprobed-hint').textContent).toBe(
       translate('shell.delivery.externalSdkUnprobedHint'),
@@ -663,40 +720,18 @@ test.each(languages)(
     expect(unprobed.container.textContent).not.toMatch(/Apache|工程仓|接缝|\bseam\b/i);
     cleanup();
 
-    // 2. Probe passed, build not run yet
-    const probePassed = renderSdk({ externalSdkProbe: readyProbe, externalSdkBuild: null });
-    expect(probePassed.getByTestId('external-sdk-status-badge').textContent).toBe(
+    // 1. Probe passed, build not run yet
+    const probePassed = renderDelivery({ externalSdkProbe: readyProbe, externalSdkBuild: null });
+    const probeBadge = probePassed.getByTestId('external-sdk-status-badge');
+    expect(probeBadge.textContent).toBe(
       language === 'zh-CN' ? '必需头文件齐全 · 未编译' : 'Required headers found · Not compiled',
     );
+    expect(probeBadge.className).toContain('is-ready');
+    expect(probeBadge.getAttribute('data-sdk-icon')).toBe('check');
     cleanup();
 
-    // 3. Build passed: must NOT render raw English seam summary and must show unit/ms once
-    const compilePassed = renderSdk({
-      externalSdkProbe: readyProbe,
-      externalSdkBuild: {
-        passed: true,
-        sdkRoot: '/opt/vendor/s32k3-sdk',
-        stage: 'passed',
-        durationMs: 145,
-        compiledUnits: 6,
-        missingRequiredHeaders: [],
-        summary:
-          'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
-        log: 'Build succeeded.',
-        boundaryNotice: 'Software probe only.',
-      },
-    });
-    const passBar = compilePassed.getByTestId('external-sdk-build-result');
-    expect(passBar.textContent).not.toMatch(/\bseam\b|Config-Only GenData CMake/i);
-    expect(passBar.textContent).toContain(translate('shell.delivery.externalSdkBuildPassedStatus'));
-    expect((passBar.textContent?.match(/145 ms/g) ?? []).length).toBe(1);
-    expect(compilePassed.getByTestId('external-sdk-status-badge').textContent).not.toContain(
-      language === 'zh-CN' ? '未编译' : 'Not compiled',
-    );
-    cleanup();
-
-    // 4. Blocked during probe stage: states Build not started + cause
-    const probeBlocked = renderSdk({
+    // 2. Old ready probe -> Can.h removed -> probe-blocked build invalidates stale ready state & details
+    const probeBlocked = renderDelivery({
       externalSdkProbe: readyProbe,
       externalSdkBuild: {
         passed: false,
@@ -710,14 +745,74 @@ test.each(languages)(
         boundaryNotice: 'Software probe only.',
       },
     });
-    expect(probeBlocked.getByTestId('external-sdk-build-result').textContent).toContain(
+    const blockedBadge = probeBlocked.getByTestId('external-sdk-status-badge');
+    expect(blockedBadge.getAttribute('data-sdk-status')).toBe('probe-failed');
+    expect(blockedBadge.getAttribute('data-sdk-icon')).toBe('alert');
+    expect(blockedBadge.className).toContain('is-missing');
+    expect(blockedBadge.className).not.toContain('is-ready');
+    expect(blockedBadge.textContent).not.toContain(
+      language === 'zh-CN' ? '必需头文件齐全' : 'Required headers found',
+    );
+    expect(blockedBadge.textContent).toContain(
       language === 'zh-CN' ? '未开始编译' : 'Build not started',
     );
-    expect(probeBlocked.getByTestId('external-sdk-build-result').textContent).toContain('Can.h');
+    expect(probeBlocked.queryByTestId('external-sdk-probe-result')).toBeNull();
+    expect(probeBlocked.getByTestId('external-sdk-missing-list').textContent).toContain('Can.h');
+    const blockedCard = probeBlocked.getByTestId('delivery-mode-external-sdk');
+    expect(blockedCard.getAttribute('data-sdk-status')).toBe('probe-failed');
+    expect(blockedCard.className).toContain('is-sdk-probe-failed');
+    expect(probeBlocked.getByTestId('delivery-mode-external-sdk-status').className).toContain(
+      'is-status-probe-failed',
+    );
+    const blockedBottom = probeBlocked.getByTestId('external-sdk-build-result');
+    expect(blockedBottom.querySelector('.delivery-result-bar')?.className).toContain('error');
+    expect(blockedBottom.textContent).toContain(
+      language === 'zh-CN' ? '未开始编译' : 'Build not started',
+    );
+    expect(blockedBottom.textContent).toContain('Can.h');
+    expect(blockedBottom.textContent).not.toMatch(/0 个编译单元|0 units/);
     cleanup();
 
-    // 5. Compilation actually started and failed: states Build failed + preserves diagnostics & log
-    const compileFailed = renderSdk({
+    // 3. Direct compile-check pass with NO prior probe enters passed state cleanly (never shows Unprobed)
+    const directPassed = renderDelivery({
+      externalSdkProbe: null,
+      externalSdkBuild: {
+        passed: true,
+        sdkRoot: '/opt/vendor/s32k3-sdk',
+        stage: 'passed',
+        durationMs: 185,
+        compiledUnits: 7,
+        missingRequiredHeaders: [],
+        summary:
+          'Config-Only GenData CMake seam compiled 7 unit(s) cleanly against external SDK headers.',
+        log: 'Build succeeded.',
+        boundaryNotice: 'Software probe only.',
+      },
+    });
+    const directBadge = directPassed.getByTestId('external-sdk-status-badge');
+    expect(directBadge.getAttribute('data-sdk-status')).toBe('build-passed');
+    expect(directBadge.getAttribute('data-sdk-icon')).toBe('check');
+    expect(directBadge.className).toContain('is-ready');
+    expect(directBadge.textContent).toBe(translate('shell.delivery.externalSdkBuildPassedStatus'));
+    expect(directBadge.textContent).not.toMatch(/未探测|Unprobed/);
+    expect(directPassed.queryByTestId('external-sdk-unprobed-hint')).toBeNull();
+    const directCard = directPassed.getByTestId('delivery-mode-external-sdk');
+    expect(directCard.getAttribute('data-sdk-status')).toBe('build-passed');
+    expect(directCard.className).toContain('is-sdk-build-passed');
+    expect(directPassed.getByTestId('delivery-mode-external-sdk-status').textContent).toBe(
+      translate('shell.delivery.externalSdkStatusBuildPassedCard'),
+    );
+    const directBottom = directPassed.getByTestId('external-sdk-build-result');
+    expect(directBottom.querySelector('.delivery-result-bar')?.className).toContain('success');
+    expect(directBottom.textContent).not.toMatch(/\bseam\b|Config-Only GenData CMake/i);
+    expect(directBottom.textContent).toContain(
+      translate('shell.delivery.externalSdkBuildPassedStatus'),
+    );
+    expect((directBottom.textContent?.match(/185 ms/g) ?? []).length).toBe(1);
+    cleanup();
+
+    // 4. Actual build failure invalidates stale ready probe and uses red X across badge, mode card, and bottom bar
+    const compileFailed = renderDelivery({
       externalSdkProbe: readyProbe,
       externalSdkBuild: {
         passed: false,
@@ -726,15 +821,173 @@ test.each(languages)(
         durationMs: 310,
         compiledUnits: 0,
         missingRequiredHeaders: [],
-        summary: 'Can_PBcfg.c:42: error: undeclared Can_ConfigType',
+        summary: 'Config-Only GenData compilation against external SDK failed; see compiler log.',
         log: 'stderr: Can_PBcfg.c:42: error: undeclared Can_ConfigType',
         boundaryNotice: 'Software probe only.',
       },
     });
-    const failBar = compileFailed.getByTestId('external-sdk-build-result');
-    expect(failBar.textContent).toContain(language === 'zh-CN' ? '编译失败' : 'Build failed');
-    expect(failBar.textContent).toContain('Can_ConfigType');
+    const failBadge = compileFailed.getByTestId('external-sdk-status-badge');
+    expect(failBadge.getAttribute('data-sdk-status')).toBe('build-failed');
+    expect(failBadge.getAttribute('data-sdk-icon')).toBe('x');
+    expect(failBadge.className).toContain('is-failed');
+    expect(failBadge.className).not.toContain('is-ready');
+    expect(failBadge.textContent).toBe(translate('shell.delivery.externalSdkStatusBuildFailed'));
+    expect(compileFailed.queryByTestId('external-sdk-probe-result')).toBeNull();
+    const failCard = compileFailed.getByTestId('delivery-mode-external-sdk');
+    expect(failCard.getAttribute('data-sdk-status')).toBe('build-failed');
+    expect(failCard.className).toContain('is-sdk-build-failed');
+    expect(compileFailed.getByTestId('delivery-mode-external-sdk-status').textContent).toBe(
+      translate('shell.delivery.externalSdkStatusBuildFailedCard'),
+    );
+    const failBottom = compileFailed.getByTestId('external-sdk-build-result');
+    expect(failBottom.querySelector('.delivery-result-bar')?.className).toContain('error');
+    const failStatusText = failBottom.querySelector('[role="status"]')?.textContent ?? '';
+    expect(failStatusText).toBe(translate('shell.delivery.externalSdkVerifyBuildFailed'));
+    expect(failBottom.textContent).not.toMatch(/0 个编译单元|0 units/);
+    expect(failBottom.textContent).toContain('Can_ConfigType');
     cleanup();
+
+    // 5. Configure failure & Stage failure: NEVER say Build failed / 0 units / raw generic compilation summary; preserve stderr
+    for (const [stage, badgeKey, cardKey, statusKey, rawStderr] of [
+      [
+        'configure',
+        'shell.delivery.externalSdkStatusConfigureFailed',
+        'shell.delivery.externalSdkStatusConfigureFailedCard',
+        'shell.delivery.externalSdkVerifyConfigureFailed',
+        'CMake Error at CMakeLists.txt:14: compiler not found',
+      ],
+      [
+        'stage',
+        'shell.delivery.externalSdkStatusStageFailed',
+        'shell.delivery.externalSdkStatusStageFailedCard',
+        'shell.delivery.externalSdkVerifyStageFailed',
+        'Failed to stage gendata/Can_Cfg.c: permission denied',
+      ],
+    ]) {
+      const stageView = renderDelivery({
+        externalSdkProbe: readyProbe,
+        externalSdkBuild: {
+          passed: false,
+          sdkRoot: '/opt/vendor/s32k3-sdk',
+          stage,
+          durationMs: 42,
+          compiledUnits: 0,
+          missingRequiredHeaders: [],
+          summary: 'Config-Only GenData compilation against external SDK failed; see compiler log.',
+          log: rawStderr,
+          boundaryNotice: 'Software probe only.',
+        },
+      });
+      const stBadge = stageView.getByTestId('external-sdk-status-badge');
+      expect(stBadge.getAttribute('data-sdk-status')).toBe('build-failed');
+      expect(stBadge.getAttribute('data-sdk-icon')).toBe('x');
+      expect(stBadge.className).toContain('is-failed');
+      expect(stBadge.textContent).toBe(translate(badgeKey));
+      expect(stBadge.textContent).not.toMatch(/编译失败|Build failed/);
+      expect(stageView.queryByTestId('external-sdk-probe-result')).toBeNull();
+      expect(stageView.getByTestId('delivery-mode-external-sdk-status').textContent).toBe(
+        translate(cardKey),
+      );
+      const stBottom = stageView.getByTestId('external-sdk-build-result');
+      const stStatus = stBottom.querySelector('[role="status"]')?.textContent ?? '';
+      expect(stStatus).toBe(translate(statusKey));
+      expect(stStatus).not.toMatch(/编译失败|Build failed|compilation.*failed/i);
+      expect(stBottom.textContent).not.toMatch(/0 个编译单元|0 units/);
+      expect(stBottom.textContent).toContain(rawStderr);
+      cleanup();
+    }
+
+    // 6. deliveryActions.verifyExternalSdkBuild invalidates stale probe and keeps Toast aligned with bottom bar
+    const runActionReport = async (report) => {
+      const store = createWorkbenchStore();
+      const stateRef = {
+        current: store.patch({
+          workspace: mockWorkspace({ integrationCandidate: true }),
+          deliveryMode: 'config-only',
+          externalSdkDirectory: '/opt/vendor/s32k3-sdk',
+          externalSdkProbe: readyProbe,
+          capabilities: mockCapabilities({ hasWorkspace: true, deliveryMode: 'config-only' }),
+        }),
+      };
+      const patchState = (patch) => {
+        stateRef.current = store.patch(patch);
+      };
+      const session = {
+        get state() {
+          return stateRef.current;
+        },
+        stateRef,
+        capabilitiesRef: { current: stateRef.current.capabilities },
+        epoch: { current: 1 },
+        running: { current: false },
+        externalSdkSeq: { current: 0 },
+        pendingGuard: { current: null },
+        pendingReplacement: { current: null },
+        changeConfirmation: { current: null },
+        catalogDecision: { current: null },
+        field: (key) => (next) => {
+          const prev = stateRef.current[key];
+          patchState({ [key]: typeof next === 'function' ? next(prev) : next });
+        },
+        patchState,
+        call: vi.fn(async () => report),
+      };
+      const markStage = vi.fn();
+      const run = createOperationRunner(session, async () => {}, markStage);
+      const actions = createDeliveryActions(session, {
+        run,
+        acceptView: vi.fn(),
+        markStage,
+        continueReplacement: vi.fn(async () => {}),
+        unapplied: false,
+        invalidateAfterEdit: vi.fn(),
+        applyProject: vi.fn(),
+        guardContext: vi.fn(async () => {}),
+        replaceProject: vi.fn(async () => {}),
+        acceptIntegration: vi.fn(),
+      });
+      actions.verifyExternalSdkBuild();
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      return stateRef.current;
+    };
+
+    const afterConfigure = await runActionReport({
+      passed: false,
+      sdkRoot: '/opt/vendor/s32k3-sdk',
+      stage: 'configure',
+      durationMs: 38,
+      compiledUnits: 0,
+      missingRequiredHeaders: [],
+      summary: 'Config-Only GenData compilation against external SDK failed; see compiler log.',
+      log: 'CMake Error: missing generator',
+      boundaryNotice: 'Software probe only.',
+    });
+    expect(afterConfigure.externalSdkProbe).toBeNull();
+    expect(localize(afterConfigure.notice.text)).toBe(
+      translate('shell.delivery.externalSdkVerifyConfigureFailed'),
+    );
+    expect(localize(afterConfigure.notice.text)).not.toMatch(/编译失败|Build failed/);
+    expect(localize(afterConfigure.notice.detail)).toContain('CMake Error: missing generator');
+
+    const afterBuildFail = await runActionReport({
+      passed: false,
+      sdkRoot: '/opt/vendor/s32k3-sdk',
+      stage: 'build',
+      durationMs: 240,
+      compiledUnits: 0,
+      missingRequiredHeaders: [],
+      summary: 'Config-Only GenData compilation against external SDK failed; see compiler log.',
+      log: 'Can_PBcfg.c:12: error: syntax error',
+      boundaryNotice: 'Software probe only.',
+    });
+    expect(afterBuildFail.externalSdkProbe).toBeNull();
+    expect(localize(afterBuildFail.notice.text)).toBe(
+      translate('shell.delivery.externalSdkVerifyBuildFailed'),
+    );
+    expect(localize(afterBuildFail.notice.detail)).toContain('Can_PBcfg.c:12: error: syntax error');
   },
 );
 

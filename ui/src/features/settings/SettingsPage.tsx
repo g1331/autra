@@ -592,7 +592,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     source: extension.source ?? t('shell.settings.noSource'),
                   })}
                 </p>
-                <p className="field-help">{text(extension.reason)}</p>
+                <p className="field-help" data-copy-role="diagnostic">
+                  {text(extension.reason)}
+                </p>
                 <h4 className="settings-sub-title">{t('shell.settings.consumers')}</h4>
                 {extension.consumers.length ? (
                   <ul className="settings-list">
@@ -603,7 +605,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     ))}
                   </ul>
                 ) : (
-                  <p className="field-help">{t('shell.settings.noConsumers')}</p>
+                  <p className="field-help" data-copy-role="detail">
+                    {t('shell.settings.noConsumers')}
+                  </p>
                 )}
                 <CopyText text={JSON.stringify(extension, null, 2)} label={t('action.copy')} />
               </Disclosure>
@@ -718,7 +722,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   ))}
                 </ul>
               ) : (
-                <p className="field-help">{t('shell.settings.noEnvironment')}</p>
+                <p className="field-help" data-copy-role="detail">
+                  {t('shell.settings.noEnvironment')}
+                </p>
               )}
             </Disclosure>
           </section>

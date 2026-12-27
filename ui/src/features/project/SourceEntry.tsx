@@ -188,7 +188,9 @@ export function SourceEntry({
               ))}
             </ul>
           ) : (
-            <p className="field-help">{t('editor.dbc.noFiles')}</p>
+            <p className="field-help" data-copy-role="detail">
+              {t('editor.dbc.noFiles')}
+            </p>
           )}
           <Disclosure label={t('editor.source.pastePaths')}>
             <label>
@@ -381,13 +383,17 @@ export function SourceEntry({
               {t('editor.source.previewFiles')}
             </button>
           </div>
-          {createReason ? <p className="field-help">{text(createReason)}</p> : null}
+          {createReason ? (
+            <p className="field-help" data-copy-role="diagnostic">
+              {text(createReason)}
+            </p>
+          ) : null}
           {notice}
         </div>
       ) : c.source !== 'import' ? (
         <div className="form-fields">
           {saveAs ? (
-            <p className="field-help">
+            <p className="field-help" data-copy-role="detail">
               {t('editor.source.saveAsHelp', { name: c.workspace?.name ?? '' })}
             </p>
           ) : (
@@ -491,10 +497,14 @@ export function SourceEntry({
           </div>
           {saveAs ? (
             c.actionReason('save') ? (
-              <p className="field-help">{text(c.actionReason('save'))}</p>
+              <p className="field-help" data-copy-role="diagnostic">
+                {text(c.actionReason('save'))}
+              </p>
             ) : null
           ) : createReason ? (
-            <p className="field-help">{text(createReason)}</p>
+            <p className="field-help" data-copy-role="diagnostic">
+              {text(createReason)}
+            </p>
           ) : null}
           {notice}
         </div>
@@ -551,7 +561,11 @@ export function SourceEntry({
               {t('action.import')}
             </button>
           </div>
-          {openReason ? <p className="field-help">{text(openReason)}</p> : null}
+          {openReason ? (
+            <p className="field-help" data-copy-role="diagnostic">
+              {text(openReason)}
+            </p>
+          ) : null}
           {notice}
         </div>
       )}
@@ -623,7 +637,9 @@ export function SourceEntry({
               <header className="welcome-hero">
                 <div className="welcome-hero-copy">
                   <h1>{t('editor.source.welcomeHeading')}</h1>
-                  <p>{t('editor.source.subtitle')}</p>
+                  <p data-copy-role="standing" data-copy-key="editor.source.subtitle">
+                    {t('editor.source.subtitle')}
+                  </p>
                 </div>
                 {release && !c.capabilities?.ruleError ? (
                   <span className="role-tag welcome-rules-badge">

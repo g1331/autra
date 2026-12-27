@@ -583,13 +583,16 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       },
       (report) => {
         if (seq !== externalSdkSeq.current || generation !== epoch.current) return;
+        const passed = report.passed || report.stage === 'passed';
         patchState({
           externalSdkDirectory: report.sdkRoot,
+          externalSdkProbeError: null,
+          ...(passed ? {} : { externalSdkProbe: null }),
           externalSdkBuild: report,
         });
         setNotice({
-          tone: report.passed ? 'success' : 'error',
-          text: report.passed
+          tone: passed ? 'success' : 'error',
+          text: passed
             ? message('shell.delivery.externalSdkVerifyPassed', {
                 units: report.compiledUnits,
                 ms: report.durationMs,
@@ -598,9 +601,14 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
               ? message('shell.delivery.externalSdkVerifyBlockedProbe', {
                   summary: report.summary,
                 })
-              : message('shell.delivery.externalSdkVerifyFailed', {
-                  summary: report.summary,
-                }),
+              : report.stage === 'stage'
+                ? message('shell.delivery.externalSdkVerifyStageFailed')
+                : report.stage === 'configure'
+                  ? message('shell.delivery.externalSdkVerifyConfigureFailed')
+                  : message('shell.delivery.externalSdkVerifyBuildFailed'),
+          ...(!passed && (report.log || report.summary)
+            ? { detail: report.log || report.summary }
+            : {}),
         });
       },
     );

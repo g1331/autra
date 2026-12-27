@@ -19,13 +19,16 @@
  *      standing-slot selector carries an explicit `data-copy-role`.
  */
 
+import { STANDING_COPY_KEYS } from '../copy-guardrails.mjs';
+
 /**
  * Pure, self-contained DOM hard-assertion evaluator.
- * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, { checkMonitor })`)
- * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win })`).
+ * Runs identically inside Chromium (`page.evaluate(auditDomHardAssertions, { checkMonitor, standingKeys })`)
+ * and inside jsdom unit tests (`auditDomHardAssertions({ doc, win, standingKeys })`).
  */
 export function auditDomHardAssertions(options = {}) {
-  const { checkMonitor = false } = options;
+  const { checkMonitor = false, standingKeys = null } = options;
+  const knownStandingKeys = Array.isArray(standingKeys) ? new Set(standingKeys) : null;
   const doc = options.doc || document;
   const win = options.win || window;
   const vw = win.innerWidth;
@@ -320,21 +323,25 @@ export function auditDomHardAssertions(options = {}) {
   }
 
   // ------------------------------------------------------------------
-  // 5. Standing explanatory copy: <= 1 rendered line, no clipping/ellipsis/micro-font,
-  //    and zero unclassified standing-slot nodes (#1171)
+  // 5. Standing explanatory copy: <= 1 rendered line, valid registered key,
+  //    no self or ancestor clipping/ellipsis/micro-font, and zero unclassified
+  //    standing-slot nodes (#1171)
   // ------------------------------------------------------------------
+  const LINE_TOP_MERGE_TOLERANCE_PX = 2;
+  const CLIP_TOLERANCE_PX = 1;
+
   const countRenderedLines = (el) => {
     if (typeof doc.createRange === 'function') {
       const range = doc.createRange();
       range.selectNodeContents(el);
       if (typeof range.getClientRects === 'function') {
-        const rawRects = [...range.getClientRects()].filter(
-          (r) => r && r.width > 0.5 && r.height > 0.5,
-        );
+        const rawRects = [...range.getClientRects()]
+          .filter((r) => r && r.width > 0.5 && r.height > 0.5)
+          .sort((a, b) => a.top - b.top);
         if (rawRects.length > 0) {
           const lineTops = [];
           for (const rect of rawRects) {
-            if (!lineTops.some((t) => Math.abs(t - rect.top) <= 1)) {
+            if (!lineTops.some((t) => Math.abs(t - rect.top) <= LINE_TOP_MERGE_TOLERANCE_PX)) {
               lineTops.push(rect.top);
             }
           }
@@ -351,7 +358,23 @@ export function auditDomHardAssertions(options = {}) {
     const text = (el.textContent || '').trim();
     if (!text) continue;
 
-    const copyKey = el.getAttribute('data-copy-key') || describeEl(el);
+    const rawCopyKey = (el.getAttribute('data-copy-key') || '').trim();
+    if (!rawCopyKey) {
+      violations.push({
+        category: 'standing-copy-unregistered-key',
+        selector: describeEl(el),
+        message: `Standing copy lacks data-copy-key: "${text.slice(0, 80)}"`,
+      });
+    } else if (knownStandingKeys && !knownStandingKeys.has(rawCopyKey)) {
+      violations.push({
+        category: 'standing-copy-unregistered-key',
+        selector: describeEl(el),
+        message: `Standing copy uses unregistered data-copy-key "${rawCopyKey}": "${text.slice(0, 80)}"`,
+        detail: { copyKey: rawCopyKey },
+      });
+    }
+
+    const copyKey = rawCopyKey || describeEl(el);
     const lines = countRenderedLines(el);
     if (lines > 1) {
       violations.push({
@@ -368,11 +391,67 @@ export function auditDomHardAssertions(options = {}) {
     const rawLineClamp =
       style.webkitLineClamp || style.getPropertyValue('-webkit-line-clamp') || '';
     const isLineClamped = Boolean(rawLineClamp && rawLineClamp !== 'none' && rawLineClamp !== '0');
-    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1;
-    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1;
+    const isClippedX = el.clientWidth > 0 && el.scrollWidth > el.clientWidth + CLIP_TOLERANCE_PX;
+    const isClippedY = el.clientHeight > 0 && el.scrollHeight > el.clientHeight + CLIP_TOLERANCE_PX;
     const isMicroFont = Number.isFinite(fontSizePx) && fontSizePx < 10.95;
 
-    if (isEllipsized || isLineClamped || isClippedX || isClippedY || isMicroFont) {
+    // Ancestor overflow: hidden/clip check so wrapper elements cannot silently clip standing copy
+    const ancestorClipReasons = [];
+    const elRect = el.getBoundingClientRect();
+    if (elRect.width > 0 && elRect.height > 0) {
+      const stopRoot = activeDialog || doc.body;
+      let checkX = true;
+      let checkY = true;
+      let parent = el.parentElement;
+      while (
+        parent &&
+        (checkX || checkY) &&
+        parent !== stopRoot &&
+        parent !== doc.documentElement
+      ) {
+        const pStyle = win.getComputedStyle(parent);
+        const ov = pStyle.overflow || '';
+        const ovX = pStyle.overflowX || '';
+        const ovY = pStyle.overflowY || '';
+        if (ovX === 'auto' || ovX === 'scroll') checkX = false;
+        if (ovY === 'auto' || ovY === 'scroll') checkY = false;
+        const clipsX =
+          checkX && (ov === 'hidden' || ov === 'clip' || ovX === 'hidden' || ovX === 'clip');
+        const clipsY =
+          checkY && (ov === 'hidden' || ov === 'clip' || ovY === 'hidden' || ovY === 'clip');
+        if (clipsX || clipsY) {
+          const pRect = parent.getBoundingClientRect();
+          if (pRect.width > 0 && pRect.height > 0) {
+            if (
+              clipsX &&
+              (elRect.right > pRect.right + CLIP_TOLERANCE_PX ||
+                elRect.left < pRect.left - CLIP_TOLERANCE_PX)
+            ) {
+              ancestorClipReasons.push(`clipped horizontally by ancestor ${describeEl(parent)}`);
+              break;
+            }
+            if (
+              clipsY &&
+              (elRect.bottom > pRect.bottom + CLIP_TOLERANCE_PX ||
+                elRect.top < pRect.top - CLIP_TOLERANCE_PX)
+            ) {
+              ancestorClipReasons.push(`clipped vertically by ancestor ${describeEl(parent)}`);
+              break;
+            }
+          }
+        }
+        parent = parent.parentElement;
+      }
+    }
+
+    if (
+      isEllipsized ||
+      isLineClamped ||
+      isClippedX ||
+      isClippedY ||
+      isMicroFont ||
+      ancestorClipReasons.length > 0
+    ) {
       const reasons = [];
       if (isEllipsized) reasons.push('text-overflow: ellipsis');
       if (isLineClamped) reasons.push(`line-clamp: ${rawLineClamp}`);
@@ -381,6 +460,7 @@ export function auditDomHardAssertions(options = {}) {
       if (isClippedY)
         reasons.push(`scrollHeight (${el.scrollHeight}) > clientHeight (${el.clientHeight})`);
       if (isMicroFont) reasons.push(`fontSize (${fontSizePx}px) < 11px`);
+      reasons.push(...ancestorClipReasons);
       violations.push({
         category: 'standing-copy-clipped',
         selector: describeEl(el),
@@ -399,6 +479,10 @@ export function auditDomHardAssertions(options = {}) {
     '.sdk-seam-subtitle',
     '.sched-detail-subtitle',
     '.gw-notice-desc',
+    '.field-help',
+    '.dbc-mode-hint',
+    '.comm-nm-passive-note',
+    '.preview-banner-note',
   ].join(',');
 
   for (const el of doc.querySelectorAll(standingSlotSelector)) {
@@ -415,6 +499,45 @@ export function auditDomHardAssertions(options = {}) {
     }
   }
 
+  // ------------------------------------------------------------------
+  // 6. DID table last-column action button full-visibility hard check (#1171 P1-3)
+  //    Never skipped by data-allow-hscroll so narrow 1080×720 zh/en tree-open
+  //    regressions cannot clip the Locate / 定位 button.
+  // ------------------------------------------------------------------
+  for (const table of doc.querySelectorAll('.diag-did-table')) {
+    if (!isVisible(table)) continue;
+    if (activeDialog && !activeDialog.contains(table)) continue;
+    const wrap = table.closest('.eng-table-wrap') || table.parentElement;
+    const wrapRect = wrap ? wrap.getBoundingClientRect() : null;
+    for (const btn of table.querySelectorAll('tbody tr td:last-child button')) {
+      if (!isVisible(btn)) continue;
+      const btnRect = btn.getBoundingClientRect();
+      const clippedViewport = btnRect.right > vw + CLIP_TOLERANCE_PX || btnRect.left < -1;
+      const clippedWrap = Boolean(
+        wrapRect &&
+        wrapRect.width > 0 &&
+        (btnRect.right > wrapRect.right + CLIP_TOLERANCE_PX ||
+          btnRect.left < wrapRect.left - CLIP_TOLERANCE_PX),
+      );
+      const clippedSelf =
+        btn.clientWidth > 0 && btn.scrollWidth > btn.clientWidth + CLIP_TOLERANCE_PX;
+      if (clippedViewport || clippedWrap || clippedSelf) {
+        violations.push({
+          category: 'did-action-clipped',
+          selector: describeEl(btn),
+          message: `DID table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
+          detail: {
+            btnRight: Math.round(btnRect.right),
+            wrapRight: wrapRect ? Math.round(wrapRect.right) : null,
+            vw,
+            scrollWidth: btn.scrollWidth,
+            clientWidth: btn.clientWidth,
+          },
+        });
+      }
+    }
+  }
+
   return {
     viewport: { width: vw, height: vh },
     testbenchMonitorTop,
@@ -426,7 +549,10 @@ export function auditDomHardAssertions(options = {}) {
  * Evaluates all DOM-based hard assertions inside the browser context.
  */
 export async function runDomHardAssertions(page, { checkTestbenchMonitor = false } = {}) {
-  return await page.evaluate(auditDomHardAssertions, { checkMonitor: checkTestbenchMonitor });
+  return await page.evaluate(auditDomHardAssertions, {
+    checkMonitor: checkTestbenchMonitor,
+    standingKeys: STANDING_COPY_KEYS,
+  });
 }
 
 /**

@@ -763,7 +763,7 @@
     grid-template-columns: 1fr;
   }
   .welcome-body-grid,
-  .boundary-grid {
+  .boundary-group-list {
     grid-template-columns: 1fr;
   }
 }

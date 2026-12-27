@@ -1342,7 +1342,12 @@ export function TestbenchUdsConsole({
                       })()}
                     </>
                   ) : (
-                    <p className="field-help" data-testid="tb-sec-not-configured">
+                    <p
+                      className="field-help"
+                      data-testid="tb-sec-not-configured"
+                      data-copy-role="standing"
+                      data-copy-key="editor.testbench.secNotConfigured"
+                    >
                       {t('editor.testbench.secNotConfigured')}
                     </p>
                   )}
@@ -1881,7 +1886,11 @@ export function TestbenchUdsConsole({
                     })()}
                   </>
                 ) : (
-                  <p className="field-help" data-testid="tb-routine-not-configured">
+                  <p
+                    className="field-help"
+                    data-testid="tb-routine-not-configured"
+                    data-copy-role="detail"
+                  >
                     {t('editor.testbench.routineNotConfigured')}
                   </p>
                 )}
@@ -2227,7 +2236,13 @@ export function TestbenchUdsConsole({
             ) : null}
           </>
         ) : (
-          <p className="field-help">{t('editor.testbench.udsNotConfigured')}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key="editor.testbench.udsNotConfigured"
+          >
+            {t('editor.testbench.udsNotConfigured')}
+          </p>
         )}
       </div>
     </section>

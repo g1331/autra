@@ -375,7 +375,15 @@ function GenerationPreviewDialog({
         <span className="preview-banner-main mono" title={outputDir}>
           {outputDir}
         </span>
-        <p className="preview-banner-note">
+        <p
+          className="preview-banner-note"
+          data-copy-role="standing"
+          data-copy-key={
+            configOnly
+              ? 'workflow.generation.configOnlyExplanation'
+              : 'workflow.generation.explanation'
+          }
+        >
           {configOnly
             ? t('workflow.generation.configOnlyExplanation')
             : t('workflow.generation.explanation')}
@@ -490,7 +498,13 @@ export function renderHandoffImport(
             </div>
           </label>
         </div>
-        <p className="field-help">{t('workflow.handoff.sourceHelp')}</p>
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="workflow.handoff.sourceHelp"
+        >
+          {t('workflow.handoff.sourceHelp')}
+        </p>
       </Dialog>
     );
   }

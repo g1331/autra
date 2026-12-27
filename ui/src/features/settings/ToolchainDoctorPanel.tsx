@@ -428,7 +428,7 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
               })}
             </div>
           ) : (
-            <p className="field-help tb-doctor-popover-msg">
+            <p className="field-help tb-doctor-popover-msg" data-copy-role="detail">
               {c.doctorChecking ? t('shell.doctor.checking') : t('shell.doctor.overallIdle')}
             </p>
           )}

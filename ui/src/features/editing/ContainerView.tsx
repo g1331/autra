@@ -189,7 +189,17 @@ function ModuleOverview({
             ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
             : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
         </strong>
-        <p className="field-help">
+        <p
+          className="field-help"
+          data-copy-role={unconfiguredHint.reason === 'linError' ? 'diagnostic' : 'standing'}
+          data-copy-key={
+            isUnconfiguredLin
+              ? 'editor.arch.unconfiguredLinBody'
+              : unconfiguredHint.reason === 'linError'
+                ? 'editor.arch.unconfiguredBannerLinError'
+                : 'editor.arch.unconfiguredBannerBody'
+          }
+        >
           {isUnconfiguredLin
             ? t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId })
             : unconfiguredHint.reason === 'linError'
@@ -376,7 +386,13 @@ function ModuleOverview({
 
       <section className="container-section">
         <h2>{t('editor.tree.group.modules')}</h2>
-        <p className="field-help">{t('editor.container.overviewHint')}</p>
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="editor.container.overviewHint"
+        >
+          {t('editor.container.overviewHint')}
+        </p>
         <div className="table-wrap">
           <table className="data-table">
             <thead>
@@ -1096,10 +1112,16 @@ function ParameterRow({
         ) : null}
         <small>{field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind}</small>
         {field.linkedEdit ? (
-          <p className="field-help">{t(`editor.container.linked.${field.linkedEdit.kind}`)}</p>
+          <p
+            className="field-help"
+            data-copy-role="standing"
+            data-copy-key={`editor.container.linked.${field.linkedEdit.kind}`}
+          >
+            {t(`editor.container.linked.${field.linkedEdit.kind}`)}
+          </p>
         ) : null}
         {field.description ? (
-          <p id={helpId} className="field-help" hidden={!helpOpen}>
+          <p id={helpId} className="field-help" data-copy-role="help-detail" hidden={!helpOpen}>
             {text(field.description)}
           </p>
         ) : null}
