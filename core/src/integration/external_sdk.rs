@@ -1470,6 +1470,10 @@ fn verify_external_sdk_config_only_build_internal(
         Err(failure) if failure.cancelled => Err(failure.summary),
         Err(failure) => {
             let (stage, summary) = match failure.step {
+                handoff::CmakeStep::Stage => (
+                    ExternalSdkVerifyStage::Stage,
+                    "Failed to prepare or launch external SDK build verification before compilation started; see log.",
+                ),
                 handoff::CmakeStep::Configure => (
                     ExternalSdkVerifyStage::Configure,
                     "CMake configuration failed before compilation started; see log.",
@@ -1923,6 +1927,65 @@ exit 0
             report.log.contains("LAST_BUILD_ERR_MARKER_1171"),
             "build report.log missing last error line: len={}",
             report.log.len()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_pre_launch_build_expiry_returns_stage_not_build_failure() {
+        let (_cleanup, root, workspace, plan, sdk_dir) =
+            setup_minimal_external_sdk_verify_fixture();
+        let temp_root = root.join("tmp");
+        fs::create_dir_all(&temp_root).unwrap();
+        let fake_cmake = write_executable_fake_cmake(
+            &root,
+            "fake-cmake-ok-configure.sh",
+            r#"#!/bin/sh
+if [ "$1" = "--build" ]; then
+  echo "SHOULD_NEVER_LAUNCH_BUILD_1184" >&2
+  exit 1
+fi
+echo "CONFIGURE_OK_PRE_LAUNCH_1184"
+exit 0
+"#,
+        );
+        let settings = test_execution_settings();
+        let owner = ProcessOwner::new().unwrap();
+
+        // Configure succeeds, then build_timeout = ZERO triggers expired_before_launch before
+        // `cmake --build` ever spawns -> must report Stage (never Build / compilation failed).
+        let report = verify_external_sdk_config_only_build_internal(
+            &ExternalSdkVerifyContext {
+                workspace: &workspace,
+                plan: &plan,
+                target: BuildTarget::LinuxX64ControlledV1,
+                settings: &settings,
+                owner: &owner,
+            },
+            &sdk_dir,
+            ExternalSdkVerifyRunOptions {
+                seam: ExternalSdkSeamOptions::default(),
+                temp_root: &temp_root,
+                cmake: handoff::CmakeRunOptions {
+                    cmake_override: Some(Ok(fake_cmake)),
+                    configure_timeout: std::time::Duration::from_secs(30),
+                    build_timeout: std::time::Duration::ZERO,
+                },
+            },
+        )
+        .unwrap();
+
+        assert!(!report.passed);
+        assert_eq!(report.stage, ExternalSdkVerifyStage::Stage);
+        assert_eq!(report.compiled_units, 0);
+        assert!(report.log.contains("CONFIGURE_OK_PRE_LAUNCH_1184"));
+        assert!(!report.log.contains("SHOULD_NEVER_LAUNCH_BUILD_1184"));
+        assert!(
+            !report
+                .summary
+                .contains("compilation against external SDK failed"),
+            "pre-launch failure must not claim compilation failed: {}",
+            report.summary
         );
     }
 }

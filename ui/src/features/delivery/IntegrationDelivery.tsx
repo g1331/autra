@@ -289,11 +289,13 @@ export function IntegrationDelivery({
     : externalSdkStatus === 'build-passed'
       ? t('shell.delivery.externalSdkStatusBuildPassedCard')
       : externalSdkStatus === 'build-failed'
-        ? externalSdkBuild?.stage === 'stage'
-          ? t('shell.delivery.externalSdkStatusStageFailedCard')
-          : externalSdkBuild?.stage === 'configure'
-            ? t('shell.delivery.externalSdkStatusConfigureFailedCard')
-            : t('shell.delivery.externalSdkStatusBuildFailedCard')
+        ? externalSdkProbeError?.kind === 'context'
+          ? t('shell.delivery.externalSdkStatusCheckBlockedCard')
+          : externalSdkBuild?.stage === 'stage'
+            ? t('shell.delivery.externalSdkStatusStageFailedCard')
+            : externalSdkBuild?.stage === 'configure'
+              ? t('shell.delivery.externalSdkStatusConfigureFailedCard')
+              : t('shell.delivery.externalSdkStatusBuildFailedCard')
         : externalSdkStatus === 'probe-passed'
           ? t('shell.delivery.externalSdkStatusPassed')
           : externalSdkStatus === 'release-confirmation'

@@ -385,17 +385,19 @@ export function auditDomHardAssertions(options = {}) {
     const text = (el.textContent || '').trim();
     if (!text) continue;
 
-    const role = (el.getAttribute('data-copy-role') || '').trim();
-    const rawCopyKey = (el.getAttribute('data-copy-key') || '').trim();
-    if (!allowedCopyRoles.has(role)) {
+    const rawRole = el.getAttribute('data-copy-role') ?? '';
+    const rawCopyKeyAttr = el.getAttribute('data-copy-key');
+    const rawCopyKey = rawCopyKeyAttr ?? '';
+    if (!allowedCopyRoles.has(rawRole)) {
       violations.push({
         category: 'invalid-copy-role',
         selector: describeEl(el),
-        message: `Unknown or malformed data-copy-role "${role}" on "${text.slice(0, 80)}"`,
-        detail: { role, copyKey: rawCopyKey || null },
+        message: `Unknown or malformed data-copy-role "${rawRole}" on "${text.slice(0, 80)}"`,
+        detail: { role: rawRole, copyKey: rawCopyKey || null },
       });
       continue;
     }
+    const role = rawRole;
 
     if (rawCopyKey) {
       if (
@@ -438,17 +440,20 @@ export function auditDomHardAssertions(options = {}) {
     const text = (el.textContent || '').trim();
     if (!text) continue;
 
-    const rawCopyKey = (el.getAttribute('data-copy-key') || '').trim();
-    if (!rawCopyKey) {
+    const rawCopyKey = el.getAttribute('data-copy-key') ?? '';
+    if (!rawCopyKey.trim()) {
       violations.push({
         category: 'standing-copy-unregistered-key',
         selector: describeEl(el),
         message: `Standing copy lacks data-copy-key: "${text.slice(0, 80)}"`,
       });
     } else if (
-      knownStandingKeys &&
-      !knownStandingKeys.has(rawCopyKey) &&
-      !(nonStandingRoleMap && Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey))
+      rawCopyKey !== rawCopyKey.trim() ||
+      (knownStandingKeys &&
+        !knownStandingKeys.has(rawCopyKey) &&
+        !(
+          nonStandingRoleMap && Object.prototype.hasOwnProperty.call(nonStandingRoleMap, rawCopyKey)
+        ))
     ) {
       violations.push({
         category: 'standing-copy-unregistered-key',
@@ -587,7 +592,8 @@ export function auditDomHardAssertions(options = {}) {
     if (activeDialog && !activeDialog.contains(el)) continue;
     const text = (el.textContent || '').trim();
     if (!text) continue;
-    if (!el.getAttribute('data-copy-role')) {
+    const rawRoleAttr = el.getAttribute('data-copy-role');
+    if (rawRoleAttr === null || !rawRoleAttr.trim()) {
       violations.push({
         category: 'unclassified-copy-slot',
         selector: describeEl(el),

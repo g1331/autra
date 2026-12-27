@@ -1143,10 +1143,83 @@ test.each(languages)(
     );
     expect(dismissedRejectView.queryByTestId('external-sdk-probe-result')).toBeNull();
     const rejectCallout = dismissedRejectView.getByTestId('external-sdk-probe-error');
+    expect(rejectCallout.textContent).toContain(
+      translate('shell.delivery.externalSdkProbeFailedTitle'),
+    );
     expect(rejectCallout.textContent).toContain('/opt/vendor/s32k3-sdk');
     expect(rejectCallout.textContent).toContain('External SDK directory does not exist');
     expect(rejectCallout.textContent).toContain('Choose an existing external chip SDK directory.');
+    expect(dismissedRejectView.getByTestId('external-sdk-verify-btn').disabled).toBe(true);
     cleanup();
+
+    // Non-directory rejections (SOURCE_CHANGED & WORKBENCH_CONTEXT) must clear stale green check,
+    // retain actual diagnostic cause, NEVER claim SDK directory probe failed, and keep Verify retry enabled.
+    for (const [diagCode, diagMessage, diagRemedy] of [
+      [
+        'SOURCE_CHANGED',
+        'Project source files changed externally on disk.',
+        'Reload external changes and retry build verification.',
+      ],
+      [
+        'WORKBENCH_CONTEXT',
+        'Execution tools are not configured for this build target.',
+        'Configure CMake and a C compiler in Settings and retry.',
+      ],
+    ]) {
+      const nonDirDiagnostic = [
+        {
+          category: diagCode === 'SOURCE_CHANGED' ? 'input' : 'tool',
+          code: diagCode,
+          file: diagCode === 'SOURCE_CHANGED' ? 'app/App.c' : null,
+          object: null,
+          message: diagMessage,
+          remedy: diagRemedy,
+        },
+      ];
+      const afterContextReject = await runActionRejection(nonDirDiagnostic);
+      expect(afterContextReject.externalSdkProbe).toBeNull();
+      expect(afterContextReject.externalSdkBuild).toBeNull();
+      expect(afterContextReject.externalSdkProbeError?.kind).toBe('context');
+
+      const contextView = renderDelivery({
+        externalSdkProbe: afterContextReject.externalSdkProbe,
+        externalSdkProbeError: afterContextReject.externalSdkProbeError,
+        externalSdkBuild: afterContextReject.externalSdkBuild,
+        notice: null,
+      });
+      const ctxBadge = contextView.getByTestId('external-sdk-status-badge');
+      expect(ctxBadge.getAttribute('data-sdk-status')).toBe('build-failed');
+      expect(ctxBadge.getAttribute('data-sdk-icon')).toBe('x');
+      expect(ctxBadge.className).toContain('is-failed');
+      expect(ctxBadge.className).not.toContain('is-ready');
+      expect(ctxBadge.textContent).toBe(translate('shell.delivery.externalSdkStatusCheckBlocked'));
+      expect(ctxBadge.textContent).not.toContain(
+        translate('shell.delivery.externalSdkStatusFailed'),
+      );
+      expect(ctxBadge.textContent).not.toContain(
+        translate('shell.delivery.externalSdkStatusBuildFailed'),
+      );
+      const ctxCard = contextView.getByTestId('delivery-mode-external-sdk');
+      expect(ctxCard.getAttribute('data-sdk-status')).toBe('build-failed');
+      expect(ctxCard.className).toContain('is-sdk-build-failed');
+      expect(contextView.getByTestId('delivery-mode-external-sdk-status').textContent).toBe(
+        translate('shell.delivery.externalSdkStatusCheckBlockedCard'),
+      );
+      expect(contextView.queryByTestId('external-sdk-probe-result')).toBeNull();
+      const ctxCallout = contextView.getByTestId('external-sdk-probe-error');
+      expect(ctxCallout.textContent).toContain(
+        translate('shell.delivery.externalSdkCheckFailedTitle'),
+      );
+      expect(ctxCallout.textContent).not.toContain(
+        translate('shell.delivery.externalSdkProbeFailedTitle'),
+      );
+      expect(ctxCallout.textContent).toContain(diagMessage);
+      expect(ctxCallout.textContent).toContain(diagRemedy);
+      expect(contextView.queryByTestId('external-sdk-probe-error-path')).toBeNull();
+      expect(contextView.queryByTestId('external-sdk-error-focus-btn')).toBeNull();
+      expect(contextView.getByTestId('external-sdk-verify-btn').disabled).toBe(false);
+      cleanup();
+    }
 
     // Stale seq rejection must NOT clobber newer probe state
     const afterStaleSeq = await runActionRejection(missingDirDiagnostic, (s) => {
@@ -1162,10 +1235,45 @@ test.each(languages)(
     expect(afterEpochBump.externalSdkProbe).toEqual(readyProbe);
     expect(afterEpochBump.externalSdkProbeError).toBeNull();
 
-    // Backend cancellation error must NOT clobber ready probe into a fake probeError
-    const afterCancelled = await runActionRejection(message('backend.execution.owner_cancelled'));
-    expect(afterCancelled.externalSdkProbe).toEqual(readyProbe);
-    expect(afterCancelled.externalSdkProbeError).toBeNull();
+    // Backend cancellation errors (direct localized message AND PlanDiagnostic-wrapped command_failed
+    // with status=Cancelled / owner_cancelled) must NOT clobber ready probe into a fake probeError.
+    for (const cancelledError of [
+      message('backend.execution.owner_cancelled'),
+      [
+        {
+          category: 'tool',
+          code: 'EXTERNAL_SDK_DIRECTORY',
+          file: null,
+          object: null,
+          message: message('backend.execution.command_failed', {
+            command: 'cmake --build',
+            cwd: '/tmp/sdk',
+            status: 'Cancelled',
+            exitCode: 'None',
+            scope: 'scope-1',
+            pid: '123',
+            stdout: '/tmp/out',
+            stderr: '/tmp/err',
+            output: '',
+          }),
+          remedy: message('backend.external_sdk.directory_remedy'),
+        },
+      ],
+      [
+        {
+          category: 'tool',
+          code: 'WORKBENCH_CONTEXT',
+          file: null,
+          object: null,
+          message: message('backend.workbench.operation_cancelled'),
+          remedy: message('backend.workbench.resolve_context'),
+        },
+      ],
+    ]) {
+      const afterCancelled = await runActionRejection(cancelledError);
+      expect(afterCancelled.externalSdkProbe).toEqual(readyProbe);
+      expect(afterCancelled.externalSdkProbeError).toBeNull();
+    }
   },
 );
 

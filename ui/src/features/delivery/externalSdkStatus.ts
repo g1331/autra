@@ -43,7 +43,10 @@ export function formatAutosarReleaseDisplay(
   }
 }
 
+export type ExternalSdkFailureKind = 'directory' | 'context';
+
 export type ExternalSdkProbeFailure = {
+  kind?: ExternalSdkFailureKind;
   path: string;
   message: Text;
   remedy: Text | null;
@@ -107,7 +110,9 @@ export function deriveExternalSdkStatus(input: {
     }
     return 'build-failed';
   }
-  if (input.probeError) return 'probe-failed';
+  if (input.probeError) {
+    return input.probeError.kind === 'context' ? 'build-failed' : 'probe-failed';
+  }
   if (input.probe) {
     if (input.probe.readyForConfigOnlyBuild) return 'probe-passed';
     if (
@@ -129,13 +134,29 @@ export function hasRealConfigBlockingDiagnostics(error: unknown): error is PlanD
   return isPlanDiagnosticList(error) && error.some((issue) => !isExternalSdkOnlyDiagnostic(issue));
 }
 
+const CANCELLED_MESSAGE_KEYS = new Set([
+  'backend.execution.owner_cancelled',
+  'backend.execution.cancelled_before_release',
+  'backend.workbench.operation_cancelled',
+]);
+
 export function isExternalSdkCancelledError(error: unknown): boolean {
   if (error instanceof ProductError) {
     return isExternalSdkCancelledError(error.text);
   }
+  if (isPlanDiagnosticList(error)) {
+    return error.some(
+      (issue) => /CANCEL/i.test(issue.code) || isExternalSdkCancelledError(issue.message),
+    );
+  }
   if (isLocalizedText(error)) {
     if (typeof error === 'object' && error !== null && !Array.isArray(error) && 'key' in error) {
-      return error.key === 'backend.execution.owner_cancelled';
+      if (CANCELLED_MESSAGE_KEYS.has(error.key)) return true;
+      if (error.key === 'backend.execution.command_failed') {
+        const status = String(error.params?.status ?? '').toLowerCase();
+        if (status === 'cancelled') return true;
+      }
+      return false;
     }
     if (Array.isArray(error)) {
       return error.some((part) => isExternalSdkCancelledError(part));
@@ -147,11 +168,14 @@ export function isExternalSdkCancelledError(error: unknown): boolean {
 export function buildExternalSdkProbeFailure(
   path: string,
   error: unknown,
+  defaultKind: ExternalSdkFailureKind = 'directory',
 ): ExternalSdkProbeFailure {
   const detail = errorText(error);
   if (isPlanDiagnosticList(error) && error.length > 0) {
     const first = error[0];
+    const isDirectoryError = error.some((issue) => issue.code === 'EXTERNAL_SDK_DIRECTORY');
     return {
+      kind: isDirectoryError ? 'directory' : 'context',
       path,
       message: first.message,
       remedy: first.remedy ?? null,
@@ -159,6 +183,7 @@ export function buildExternalSdkProbeFailure(
     };
   }
   return {
+    kind: defaultKind,
     path,
     message: headline(error),
     remedy: null,

@@ -231,6 +231,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkStatusBuildPassedCard': '编译通过',
     'shell.delivery.externalSdkStatusBuildPassed': '必需头文件齐全 · 编译通过',
     'shell.delivery.externalSdkStatusBuildBlocked': '未开始编译',
+    'shell.delivery.externalSdkStatusCheckBlockedCard': '检查受阻',
+    'shell.delivery.externalSdkStatusCheckBlocked': '检查未完成 · 未开始编译',
     'shell.delivery.externalSdkStatusStageFailedCard': '准备失败',
     'shell.delivery.externalSdkStatusStageFailed': '准备失败 · 未开始编译',
     'shell.delivery.externalSdkStatusConfigureFailedCard': '配置失败',
@@ -256,6 +258,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkVerifyBlockedProbeError':
       '目录探测失败；请修正外置芯片 SDK 目录并重新探测后再执行编译校验',
     'shell.delivery.externalSdkProbeFailedTitle': '外置芯片 SDK 目录探测失败',
+    'shell.delivery.externalSdkCheckFailedTitle': '外置 SDK 编译检查未开始',
     'shell.delivery.externalSdkProbeFailedPath': '目标路径：{{path}}',
     'shell.delivery.externalSdkUnprobedHint': '探测 SDK 以检查必需的头文件',
     'shell.delivery.externalSdkStatusMissing': '缺失 {{count}} 项必选头',
@@ -890,6 +893,8 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkStatusBuildPassedCard': 'Build passed',
     'shell.delivery.externalSdkStatusBuildPassed': 'Required headers found · Build passed',
     'shell.delivery.externalSdkStatusBuildBlocked': 'Build not started',
+    'shell.delivery.externalSdkStatusCheckBlockedCard': 'Check blocked',
+    'shell.delivery.externalSdkStatusCheckBlocked': 'Check blocked · Build not started',
     'shell.delivery.externalSdkStatusStageFailedCard': 'Prep failed',
     'shell.delivery.externalSdkStatusStageFailed': 'Preparation failed · Build not started',
     'shell.delivery.externalSdkStatusConfigureFailedCard': 'Config failed',
@@ -918,6 +923,7 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.delivery.externalSdkVerifyBlockedProbeError':
       'Directory probe failed; fix the external chip SDK directory and re-probe before verifying the build',
     'shell.delivery.externalSdkProbeFailedTitle': 'External chip SDK directory probe failed',
+    'shell.delivery.externalSdkCheckFailedTitle': 'External SDK build check not started',
     'shell.delivery.externalSdkProbeFailedPath': 'Target path: {{path}}',
     'shell.delivery.externalSdkUnprobedHint': 'Scan the SDK for required headers.',
     'shell.delivery.externalSdkStatusMissing': 'Missing {{count}} required header(s)',

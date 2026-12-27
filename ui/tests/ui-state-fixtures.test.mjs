@@ -443,8 +443,10 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
           <!-- Self-overflow 0px tolerance boundary: scrollWidth = clientWidth + 1 must fail -->
           <p data-copy-role="standing" data-copy-key="editor.source.subtitle" data-testid="self-overflow-1px-fail" style="font-size: 12px;">One pixel self overflow</p>
 
-          <!-- Role hygiene: typo role, standing key downgraded to diagnostic, non-standing key promoted to standing -->
+          <!-- Role hygiene: typo role, whitespace-padded role bypass, standing key downgraded to diagnostic, non-standing key promoted to standing -->
           <p data-copy-role="standng" data-copy-key="editor.source.subtitle" data-testid="typo-role-fail" style="font-size: 12px;">Typo role</p>
+          <p data-copy-role="standing " data-copy-key="editor.source.subtitle" data-testid="trailing-ws-role-fail" style="font-size: 12px;">Trailing space bypass attempt</p>
+          <p data-copy-role=" standing" data-copy-key="editor.source.subtitle" data-testid="leading-ws-role-fail" style="font-size: 12px;">Leading space bypass attempt</p>
           <p data-copy-role="diagnostic" data-copy-key="editor.source.subtitle" data-testid="downgraded-standing-key-fail" style="font-size: 12px;">Standing key marked diagnostic</p>
           <p data-copy-role="standing" data-copy-key="editor.diag.subtitle" data-testid="promoted-nonstanding-key-fail" style="font-size: 12px;">Data key marked standing</p>
           <p data-copy-role="detail" data-copy-key="editor.arch.unconfiguredBannerLinError" data-testid="wrong-nonstanding-role-fail" style="font-size: 12px;">Diagnostic key marked detail</p>
@@ -464,6 +466,8 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     const line15Fail = document.querySelector('[data-testid="line-top-1.5px-fail"]');
     const self1pxFail = document.querySelector('[data-testid="self-overflow-1px-fail"]');
     const typoFail = document.querySelector('[data-testid="typo-role-fail"]');
+    const trailingWsRoleFail = document.querySelector('[data-testid="trailing-ws-role-fail"]');
+    const leadingWsRoleFail = document.querySelector('[data-testid="leading-ws-role-fail"]');
     const downgradedFail = document.querySelector('[data-testid="downgraded-standing-key-fail"]');
     const promotedFail = document.querySelector('[data-testid="promoted-nonstanding-key-fail"]');
     const wrongNonStandingFail = document.querySelector(
@@ -486,6 +490,8 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       line15Fail,
       self1pxFail,
       typoFail,
+      trailingWsRoleFail,
+      leadingWsRoleFail,
       downgradedFail,
       promotedFail,
       wrongNonStandingFail,
@@ -553,6 +559,8 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
         audit.violations.filter((v) => v.category === 'invalid-copy-role').map((v) => v.selector),
       ).toEqual([
         'p[data-testid="typo-role-fail"]',
+        'p[data-testid="trailing-ws-role-fail"]',
+        'p[data-testid="leading-ws-role-fail"]',
         'p[data-testid="downgraded-standing-key-fail"]',
         'p[data-testid="promoted-nonstanding-key-fail"]',
         'p[data-testid="wrong-nonstanding-role-fail"]',

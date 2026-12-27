@@ -590,7 +590,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           ) {
             patchState({
               externalSdkProbe: null,
-              externalSdkProbeError: buildExternalSdkProbeFailure(sdkDirectory, error),
+              externalSdkProbeError: buildExternalSdkProbeFailure(sdkDirectory, error, 'context'),
               externalSdkBuild: null,
             });
           }

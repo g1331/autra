@@ -106,9 +106,11 @@ export function ExternalSdkSeamSection({
     return null;
   })();
   const foundOptionalHeaders = effectiveProbe?.optionalHeaders.filter((item) => item.found) ?? [];
+  const isDirectoryProbeError = Boolean(probeError && probeError.kind !== 'context');
+  const isContextCheckError = Boolean(probeError && probeError.kind === 'context');
   const verifyBlockedByProbe = Boolean(
     (effectiveProbe !== null && !effectiveProbe.readyForConfigOnlyBuild) ||
-    probeError !== null ||
+    isDirectoryProbeError ||
     buildProbeBlocked,
   );
   const verifyDisabled = busy || probing || !native || !hasPath || verifyBlockedByProbe;
@@ -124,7 +126,7 @@ export function ExternalSdkSeamSection({
             ? t('shell.delivery.externalSdkVerifyNeedPath')
             : sdkStatus === 'release-confirmation'
               ? t('shell.delivery.externalSdkVerifyBlockedRelease')
-              : probeError
+              : isDirectoryProbeError
                 ? t('shell.delivery.externalSdkVerifyBlockedProbeError')
                 : missingHeaderCount > 0
                   ? t('shell.delivery.externalSdkVerifyBlockedMissingHeaders')
@@ -160,11 +162,13 @@ export function ExternalSdkSeamSection({
       : sdkStatus === 'probe-passed'
         ? t('shell.delivery.externalSdkStatusPassedDetail')
         : sdkStatus === 'build-failed'
-          ? build?.stage === 'stage'
-            ? t('shell.delivery.externalSdkStatusStageFailed')
-            : build?.stage === 'configure'
-              ? t('shell.delivery.externalSdkStatusConfigureFailed')
-              : t('shell.delivery.externalSdkStatusBuildFailed')
+          ? isContextCheckError
+            ? t('shell.delivery.externalSdkStatusCheckBlocked')
+            : build?.stage === 'stage'
+              ? t('shell.delivery.externalSdkStatusStageFailed')
+              : build?.stage === 'configure'
+                ? t('shell.delivery.externalSdkStatusConfigureFailed')
+                : t('shell.delivery.externalSdkStatusBuildFailed')
           : sdkStatus === 'release-confirmation'
             ? buildProbeBlocked
               ? `${t('shell.delivery.externalSdkStatusReleaseNeeded')} · ${t('shell.delivery.externalSdkStatusBuildBlocked')}`
@@ -376,24 +380,32 @@ export function ExternalSdkSeamSection({
         <div className="sdk-error-callout" role="alert" data-testid="external-sdk-probe-error">
           <div className="sdk-error-head">
             <CircleX size={iconSize.inline} aria-hidden="true" />
-            <strong>{t('shell.delivery.externalSdkProbeFailedTitle')}</strong>
+            <strong>
+              {isDirectoryProbeError
+                ? t('shell.delivery.externalSdkProbeFailedTitle')
+                : t('shell.delivery.externalSdkCheckFailedTitle')}
+            </strong>
           </div>
-          <p className="sdk-error-path mono" data-testid="external-sdk-probe-error-path">
-            {t('shell.delivery.externalSdkProbeFailedPath', {
-              path: displayPath(probeError.path),
-            })}
-          </p>
+          {isDirectoryProbeError ? (
+            <p className="sdk-error-path mono" data-testid="external-sdk-probe-error-path">
+              {t('shell.delivery.externalSdkProbeFailedPath', {
+                path: displayPath(probeError.path),
+              })}
+            </p>
+          ) : null}
           <p className="sdk-error-message">{text(probeError.message)}</p>
           {probeError.remedy ? <p className="sdk-error-remedy">{text(probeError.remedy)}</p> : null}
-          <div className="sdk-error-actions">
-            <button
-              type="button"
-              data-testid="external-sdk-error-focus-btn"
-              onClick={focusSdkInput}
-            >
-              {t('action.focusExternalSdkInput')}
-            </button>
-          </div>
+          {isDirectoryProbeError ? (
+            <div className="sdk-error-actions">
+              <button
+                type="button"
+                data-testid="external-sdk-error-focus-btn"
+                onClick={focusSdkInput}
+              >
+                {t('action.focusExternalSdkInput')}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
