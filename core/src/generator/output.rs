@@ -1,11 +1,17 @@
-use crate::model::{GenerationPreview, GenerationPreviewFile, GenerationReport, Issue};
+use crate::model::{
+    GenerationPreview, GenerationPreviewFile, GenerationPreviewFileContent, GenerationReport,
+    Issue, PreviewFileContentStatus,
+};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
+
+const MAX_PREVIEW_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
 pub const BUILD_MARKER_FILE: &str = ".autra-build.json";
 const BUILD_MARKER_FORMAT: u32 = 1;
@@ -489,6 +495,279 @@ pub(super) fn output_path(output: &Path) -> Result<PathBuf, crate::LocalizedText
     Ok(parent.join(output_name))
 }
 
+fn hash_path_metadata(digest: &mut Sha256, rel: &str, meta: &fs::Metadata) {
+    digest.update((rel.len() as u64).to_le_bytes());
+    digest.update(rel.as_bytes());
+    let file_kind: u8 = if meta.file_type().is_file() {
+        1
+    } else if meta.file_type().is_dir() {
+        2
+    } else {
+        3
+    };
+    digest.update([file_kind]);
+    digest.update(meta.len().to_le_bytes());
+    if let Ok(modified) = meta.modified() {
+        match modified.duration_since(SystemTime::UNIX_EPOCH) {
+            Ok(duration) => {
+                digest.update([1]);
+                digest.update(duration.as_secs().to_le_bytes());
+                digest.update(duration.subsec_nanos().to_le_bytes());
+            }
+            Err(error) => {
+                let duration = error.duration();
+                digest.update([2]);
+                digest.update(duration.as_secs().to_le_bytes());
+                digest.update(duration.subsec_nanos().to_le_bytes());
+            }
+        }
+    } else {
+        digest.update([0]);
+    }
+}
+
+fn collect_tree_entries(
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    for entry in fs::read_dir(dir).map_err(|e| crate::LocalizedText::from(e.to_string()))? {
+        let entry = entry.map_err(|e| crate::LocalizedText::from(e.to_string()))?;
+        let path = entry.path();
+        let child_name = entry
+            .file_name()
+            .to_str()
+            .ok_or_else(|| crate::product_message!("backend.generation.output_name_not_utf8"))?
+            .to_owned();
+        let rel = if prefix.is_empty() {
+            child_name
+        } else {
+            format!("{prefix}/{child_name}")
+        };
+        let metadata =
+            fs::symlink_metadata(&path).map_err(|e| crate::LocalizedText::from(e.to_string()))?;
+        if is_reparse_point(&metadata) {
+            return Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => rel),
+            );
+        }
+        if metadata.file_type().is_dir() {
+            collect_tree_entries(&path, &rel, out)?;
+        } else {
+            out.push((rel, metadata));
+        }
+    }
+    Ok(())
+}
+
+fn collect_layer_files(
+    output: &Path,
+    layer: &str,
+    out: &mut Vec<(String, fs::Metadata)>,
+) -> Result<(), crate::LocalizedText> {
+    let path = output.join(layer);
+    let Some(metadata) = metadata_if_present(&path).map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    if is_reparse_point(&metadata) {
+        return Err(
+            crate::product_message!("backend.generation.output_link_refused", "path" => layer),
+        );
+    }
+    if metadata.file_type().is_dir() {
+        collect_tree_entries(&path, layer, out)?;
+    } else {
+        out.push((layer.to_owned(), metadata));
+    }
+    Ok(())
+}
+
+fn validate_preview_relative_path(
+    relative_path: &str,
+) -> Result<Vec<String>, crate::LocalizedText> {
+    if relative_path.is_empty()
+        || relative_path.starts_with('/')
+        || relative_path.ends_with('/')
+        || relative_path.contains('\\')
+        || relative_path.contains(':')
+        || relative_path.contains('\0')
+    {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    let mut segments = Vec::new();
+    for component in Path::new(relative_path).components() {
+        match component {
+            Component::Normal(part) => {
+                let Some(part) = part.to_str() else {
+                    return Err(crate::product_message!(
+                        "backend.delivery.portable_path_unsafe",
+                        "path" => relative_path
+                    ));
+                };
+                if part.is_empty() || part == "." || part == ".." {
+                    return Err(crate::product_message!(
+                        "backend.delivery.portable_path_unsafe",
+                        "path" => relative_path
+                    ));
+                }
+                segments.push(part.to_owned());
+            }
+            _ => {
+                return Err(crate::product_message!(
+                    "backend.delivery.portable_path_unsafe",
+                    "path" => relative_path
+                ));
+            }
+        }
+    }
+    if segments.is_empty() {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => relative_path),
+        );
+    }
+    Ok(segments)
+}
+
+/// On-demand lazy reader for a single removed or preserved file inside a verified
+/// Autra delivery directory. Safely handles binary, oversized, and deleted files.
+pub fn read_preview_file(
+    output: &Path,
+    relative_path: &str,
+) -> Result<GenerationPreviewFileContent, crate::LocalizedText> {
+    let output = output_path(output)?;
+    let segments = validate_preview_relative_path(relative_path)?;
+    let normalized = segments.join("/");
+    let output_meta = metadata_if_present(&output).map_err(|error| error.to_string())?;
+    if output_meta.is_none() {
+        return Ok(GenerationPreviewFileContent {
+            path: normalized,
+            status: PreviewFileContentStatus::Missing,
+            byte_size: 0,
+            content: None,
+        });
+    }
+    verify_output_directory(&output, false)?;
+    let manages_common = common_is_delivered(&output)
+        || metadata_if_present(&output.join(CLANGD))
+            .map_err(|error| error.to_string())?
+            .is_some();
+    let top_layer = segments[0].as_str();
+    let allowed =
+        top_layer == "app" || owned_layers(manages_common).any(|layer| layer == top_layer);
+    if !allowed {
+        return Err(
+            crate::product_message!("backend.delivery.portable_path_unsafe", "path" => normalized),
+        );
+    }
+    let mut current = output;
+    for (index, segment) in segments.iter().enumerate() {
+        current = current.join(segment);
+        let Some(meta) = metadata_if_present(&current).map_err(|error| error.to_string())? else {
+            return Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::Missing,
+                byte_size: 0,
+                content: None,
+            });
+        };
+        if is_reparse_point(&meta) {
+            return Err(
+                crate::product_message!("backend.generation.output_link_refused", "path" => normalized),
+            );
+        }
+        let is_last = index + 1 == segments.len();
+        if !is_last {
+            if !meta.file_type().is_dir() {
+                return Ok(GenerationPreviewFileContent {
+                    path: normalized,
+                    status: PreviewFileContentStatus::Missing,
+                    byte_size: 0,
+                    content: None,
+                });
+            }
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            return Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::Missing,
+                byte_size: 0,
+                content: None,
+            });
+        }
+        let byte_size = meta.len();
+        if byte_size > MAX_PREVIEW_FILE_BYTES {
+            return Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::TooLarge,
+                byte_size,
+                content: None,
+            });
+        }
+        let file = match fs::File::open(&current) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(GenerationPreviewFileContent {
+                    path: normalized,
+                    status: PreviewFileContentStatus::Missing,
+                    byte_size: 0,
+                    content: None,
+                });
+            }
+            Err(error) => {
+                return Err(
+                    crate::product_message!("backend.generation.previous_file_unreadable", "path" => current.display(), "error" => error.to_string()),
+                );
+            }
+        };
+        let mut bytes = Vec::with_capacity(usize::try_from(byte_size).unwrap_or(0));
+        file.take(MAX_PREVIEW_FILE_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| {
+                crate::product_message!("backend.generation.previous_file_unreadable", "path" => current.display(), "error" => error.to_string())
+            })?;
+        let actual_size = bytes.len() as u64;
+        if actual_size > MAX_PREVIEW_FILE_BYTES {
+            return Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::TooLarge,
+                byte_size: actual_size,
+                content: None,
+            });
+        }
+        if bytes.contains(&0) {
+            return Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::Binary,
+                byte_size: actual_size,
+                content: None,
+            });
+        }
+        return match String::from_utf8(bytes) {
+            Ok(content) => Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::Text,
+                byte_size: actual_size,
+                content: Some(content),
+            }),
+            Err(_) => Ok(GenerationPreviewFileContent {
+                path: normalized,
+                status: PreviewFileContentStatus::Binary,
+                byte_size: actual_size,
+                content: None,
+            }),
+        };
+    }
+    Ok(GenerationPreviewFileContent {
+        path: normalized,
+        status: PreviewFileContentStatus::Missing,
+        byte_size: 0,
+        content: None,
+    })
+}
+
 fn inspect_prepared(
     files: &[(String, Vec<u8>)],
     output: &Path,
@@ -500,7 +779,12 @@ fn inspect_prepared(
         guard.verify(Some(output))?;
     }
     let output = output_path(output)?;
-    verify_output_directory(&output, files.iter().any(|(name, _)| name == CLANGD))?;
+    let emits_clangd = files.iter().any(|(name, _)| name == CLANGD);
+    verify_output_directory(&output, emits_clangd)?;
+    let output_exists = metadata_if_present(&output)
+        .map_err(|error| error.to_string())?
+        .is_some();
+    let manages_common = emits_clangd || (output_exists && common_is_delivered(&output));
     let target_id = files
         .iter()
         .find(|(path, _)| path == "target.json")
@@ -519,6 +803,7 @@ fn inspect_prepared(
     let app_tests_populated =
         app_tests_already_populated(&output).map_err(|error| error.to_string())?;
     let mut changes = Vec::new();
+    let mut emitted_app_paths = BTreeSet::new();
     for (name, after) in files {
         let path = output.join(name);
         if name == GITIGNORE
@@ -527,6 +812,32 @@ fn inspect_prepared(
                 .is_some()
         {
             continue;
+        }
+        if is_user_owned(name) {
+            let existing_meta = metadata_if_present(&path).map_err(|error| error.to_string())?;
+            if is_app_test_seed(name) && existing_meta.is_none() && app_tests_populated {
+                continue;
+            }
+            if let Some(meta) = existing_meta {
+                // Existing files under user-owned `app/` are preserved without eager reads.
+                emitted_app_paths.insert(name.clone());
+                digest.update([2]);
+                hash_path_metadata(&mut digest, name, &meta);
+                if include_changes {
+                    let (owner, producer_id, snapshot_of) =
+                        super::delivery::ownership::classify_path(name, &target_id, false, slots);
+                    changes.push(GenerationPreviewFile {
+                        owner: has_ownership.then(|| owner.as_str().to_owned()),
+                        producer_id: has_ownership.then_some(producer_id),
+                        snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                        path: name.clone(),
+                        status: "preserved".into(),
+                        before: None,
+                        after: None,
+                    });
+                }
+                continue;
+            }
         }
         let before = match fs::read(&path) {
             Ok(bytes) => Some(bytes),
@@ -540,13 +851,6 @@ fn inspect_prepared(
         if is_app_test_seed(name) && before.is_none() && app_tests_populated {
             continue;
         }
-        // Existing files under user-owned `app/` are preserved on regeneration.
-        let preserved_user = is_user_owned(name) && before.is_some();
-        let effective_after = if preserved_user {
-            before.as_deref().unwrap_or(after)
-        } else {
-            after.as_slice()
-        };
         digest.update((name.len() as u64).to_le_bytes());
         digest.update(name.as_bytes());
         if let Some(bytes) = &before {
@@ -556,14 +860,14 @@ fn inspect_prepared(
         } else {
             digest.update([0]);
         }
-        digest.update((effective_after.len() as u64).to_le_bytes());
-        digest.update(effective_after);
+        digest.update((after.len() as u64).to_le_bytes());
+        digest.update(after);
         if !include_changes {
             continue;
         }
         let status = if before.is_none() {
             "new"
-        } else if before.as_deref() == Some(effective_after) {
+        } else if before.as_deref() == Some(after.as_slice()) {
             "unchanged"
         } else {
             "changed"
@@ -585,13 +889,71 @@ fn inspect_prepared(
             },
             after: if status != "unchanged" {
                 Some(
-                    String::from_utf8(effective_after.to_vec())
+                    String::from_utf8(after.to_vec())
                         .map_err(|_| crate::product_message!("backend.generation.new_file_not_utf8", "path" => name))?,
                 )
             } else {
                 None
             },
         });
+    }
+    if output_exists {
+        let prepared_paths: BTreeSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
+        let mut removed_entries = Vec::new();
+        for layer in owned_layers(manages_common) {
+            collect_layer_files(&output, layer, &mut removed_entries)?;
+        }
+        removed_entries.retain(|(rel, _)| !prepared_paths.contains(rel.as_str()));
+        removed_entries.sort_by(|left, right| left.0.cmp(&right.0));
+
+        let mut preserved_app_entries = Vec::new();
+        collect_layer_files(&output, "app", &mut preserved_app_entries)?;
+        preserved_app_entries.retain(|(rel, _)| !emitted_app_paths.contains(rel.as_str()));
+        preserved_app_entries.sort_by(|left, right| left.0.cmp(&right.0));
+
+        digest.update(b"\0removed\0");
+        for (rel, meta) in &removed_entries {
+            hash_path_metadata(&mut digest, rel, meta);
+        }
+        digest.update(b"\0preserved\0");
+        for (rel, meta) in &preserved_app_entries {
+            hash_path_metadata(&mut digest, rel, meta);
+        }
+
+        if include_changes {
+            let target_label = if target_id.is_empty() {
+                "autosar-target"
+            } else {
+                target_id.as_str()
+            };
+            for (rel, _) in removed_entries {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(&rel, target_label, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: rel,
+                    status: "removed".into(),
+                    before: None,
+                    after: None,
+                });
+            }
+            for (rel, _) in preserved_app_entries {
+                let (owner, producer_id, snapshot_of) =
+                    super::delivery::ownership::classify_path(&rel, &target_id, false, slots);
+                changes.push(GenerationPreviewFile {
+                    owner: has_ownership.then(|| owner.as_str().to_owned()),
+                    producer_id: has_ownership.then_some(producer_id),
+                    snapshot_of: has_ownership.then_some(snapshot_of).flatten(),
+                    path: rel,
+                    status: "preserved".into(),
+                    before: None,
+                    after: None,
+                });
+            }
+            changes.sort_by(|left, right| left.path.cmp(&right.path));
+        }
     }
     Ok(GenerationPreview {
         output_directory: output.display().to_string(),

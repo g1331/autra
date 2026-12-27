@@ -1,13 +1,34 @@
-import { FolderOpen } from 'lucide-react';
-import type { useLocale } from '../../i18n';
+import { FolderOpen, RefreshCw } from 'lucide-react';
+import type { Text, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { displayPath } from '../../pathDisplay';
 import { CopyText, Dialog, TextSnapshot } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import { targetLabel } from '../../shared/ui/labels';
-import { GenerationPreviewViewer } from './GenerationPreviewViewer';
+import {
+  GenerationPreviewViewer,
+  summarizeGenerationPreviewFiles,
+} from './GenerationPreviewViewer';
 import { GitDiffViewer } from './GitDiffViewer';
+
+const STALE_PREVIEW_KEYS = new Set([
+  'backend.generation.preview_stale',
+  'backend.generation.confirmation_stale',
+]);
+
+function containsStalePreviewKey(value: Text | undefined): boolean {
+  if (!value) return false;
+  if (typeof value === 'string') return false;
+  if (Array.isArray(value)) return value.some((item) => containsStalePreviewKey(item));
+  if (typeof value === 'object' && 'key' in value) {
+    if (STALE_PREVIEW_KEYS.has(value.key)) return true;
+    if ('messages' in value && value.messages) {
+      return Object.values(value.messages).some((item) => containsStalePreviewKey(item));
+    }
+  }
+  return false;
+}
 
 export function renderApplicationPreview(
   c: Pick<
@@ -240,6 +261,8 @@ export function renderGenerationPreview(
     | 'generationPreview'
     | 'generationPreviewPath'
     | 'notice'
+    | 'previewEcu'
+    | 'readGenerationPreviewFile'
     | 'setGenerationPreview'
     | 'setGenerationPreviewPath'
   >,
@@ -254,6 +277,12 @@ export function renderGenerationPreview(
     const close = () => c.setGenerationPreview(null);
     const outputDir = displayPath(preview.outputDirectory);
     const configOnly = c.deliveryMode === 'config-only';
+    const counts = summarizeGenerationPreviewFiles(preview.files);
+    const targetName = configOnly ? t('shell.delivery.modeConfigOnly') : targetLabel(c.buildTarget);
+    const previewStale =
+      c.notice?.tone === 'error' &&
+      (containsStalePreviewKey(c.notice.text) || containsStalePreviewKey(c.notice.detail));
+    const hasRemovalsOrPreserved = counts.removed > 0 || counts.preserved > 0;
     return (
       <Dialog
         size="preview"
@@ -270,22 +299,43 @@ export function renderGenerationPreview(
         onClose={close}
         footer={
           <>
-            <span>
-              {t('workflow.generation.writeSummary', {
-                count: preview.files.length,
-                directory: outputDir,
-                target: configOnly
-                  ? t('shell.delivery.modeConfigOnly')
-                  : targetLabel(c.buildTarget),
-              })}
+            <span data-testid="gen-preview-footer-summary">
+              {hasRemovalsOrPreserved
+                ? t('workflow.generation.modeSwitchSummary', {
+                    resulting: counts.resulting,
+                    added: counts.added,
+                    modified: counts.modified,
+                    removed: counts.removed,
+                    preserved: counts.preserved,
+                    target: targetName,
+                  })
+                : t('workflow.generation.writeSummary', {
+                    count: preview.files.length,
+                    directory: outputDir,
+                    target: targetName,
+                  })}
             </span>
             <button type="button" disabled={Boolean(c.busy)} onClick={close}>
               {t('action.cancel')}
             </button>
+            {previewStale ? (
+              <button
+                type="button"
+                className="primary-button"
+                data-testid="gen-preview-repreview"
+                disabled={Boolean(c.busy)}
+                onClick={() => void c.previewEcu()}
+              >
+                <RefreshCw size={iconSize.inline} aria-hidden="true" />
+                {t('action.repreviewSource')}
+              </button>
+            ) : null}
             <button
               type="button"
-              className="primary-button"
-              disabled={Boolean(c.busy)}
+              className={previewStale ? undefined : 'primary-button'}
+              data-testid="gen-preview-confirm"
+              disabled={Boolean(c.busy) || previewStale}
+              title={previewStale ? t('workflow.generation.staleConfirmDisabled') : undefined}
               onClick={() => void c.generateEcu()}
             >
               {c.generationKind === 'handoff'
@@ -309,6 +359,9 @@ export function renderGenerationPreview(
           files={preview.files}
           selectedPath={file?.path ?? ''}
           onSelectPath={c.setGenerationPreviewPath}
+          outputDirectory={preview.outputDirectory}
+          revision={preview.revision}
+          onLoadFileContent={c.readGenerationPreviewFile}
         />
       </Dialog>
     );

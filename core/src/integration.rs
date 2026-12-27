@@ -28,7 +28,9 @@ pub use emit::app_tests::{APP_TEST_EXAMPLE_PATH, TEST_MOCKS_DIR};
 pub use emit::contracts::ComponentContractFiles;
 pub use emit::ecu::EcuIntegrationFiles;
 pub use emit::handoff::{
-    build_ecu_project, relative_built_binary_path, resolve_built_binary_path, verify_ecu_project,
+    HostVerificationApplicability, HostVerificationPrerequisite, HostVerificationPrerequisiteCode,
+    build_ecu_project, host_verification_applicability, relative_built_binary_path,
+    resolve_built_binary_path, verify_ecu_project,
 };
 #[cfg(test)]
 pub(crate) use emit::outputs::template_of;

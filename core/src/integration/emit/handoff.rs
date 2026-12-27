@@ -6,7 +6,8 @@ use crate::target::{
     BuildTarget, ExecutionSettings, is_executable_file, is_msvc_cl_compiler,
     strip_windows_verbatim_prefix,
 };
-use crate::{BuildReport, RunReport};
+use crate::{BuildReport, RunReport, VerificationOutcome};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
@@ -16,6 +17,261 @@ use std::time::Duration;
 
 pub(crate) const MULTI_CONFIG_BUILD_CONFIG: &str = "Debug";
 const MULTI_CONFIG_SUBDIRS: [&str; 4] = ["Debug", "Release", "RelWithDebInfo", "MinSizeRel"];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum HostVerificationPrerequisiteCode {
+    SingleApplicationComponent,
+    SinglePeriodicRunnable,
+    SingleFourByteRxSignal,
+    SingleFourByteTxSignal,
+    SingleFourByteApplicationDid,
+    NoAdditionalUdsServices,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct HostVerificationPrerequisite {
+    pub code: HostVerificationPrerequisiteCode,
+    pub satisfied: bool,
+    pub message: crate::message::LocalizedText,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct HostVerificationApplicability {
+    pub applicable: bool,
+    pub summary: crate::message::LocalizedText,
+    pub prerequisites: Vec<HostVerificationPrerequisite>,
+}
+
+fn is_reference_u32_signal(signal: &super::SignalChannel) -> bool {
+    signal.dlc == 4
+        && signal.pdu_length == 4
+        && signal.frame_offset == 0
+        && signal.start_bit == 0
+        && signal.bit_length == 32
+        && !signal.big_endian
+        && signal.native_type == "uint32"
+}
+
+/// Evaluates upfront whether the validated plan matches the reference echo
+/// topology checked by the independent built-in host verifier.
+pub fn host_verification_applicability(
+    plan: &ValidatedIntegrationPlan,
+) -> HostVerificationApplicability {
+    let d = plan.description();
+    let slots = plan.application_slot_descriptors().ok();
+    let slot_count = slots.as_ref().map_or(0, Vec::len);
+    let single_component = slots.as_deref().and_then(|entries| match entries {
+        [slot] => d
+            .composition
+            .as_ref()?
+            .components
+            .iter()
+            .find(|component| component.component == slot.component_path),
+        _ => None,
+    });
+
+    let swc_prereq = if let Some(component) = single_component {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleApplicationComponent,
+            satisfied: true,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_single_swc_ok",
+                "component" => component.component
+            ),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleApplicationComponent,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_single_swc_missing",
+                "count" => slot_count
+            ),
+        }
+    };
+
+    let periodic_prereq = if let Some(component) = single_component {
+        let periodic: Vec<u32> = component
+            .runnables
+            .iter()
+            .filter_map(|runnable| runnable.period_ms)
+            .collect();
+        if let [period_ms] = periodic.as_slice() {
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+                satisfied: true,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_single_periodic_ok",
+                    "period" => period_ms
+                ),
+            }
+        } else {
+            HostVerificationPrerequisite {
+                code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+                satisfied: false,
+                message: crate::product_message!(
+                    "backend.integration.handoff.prereq_single_periodic_missing",
+                    "count" => periodic.len()
+                ),
+            }
+        }
+    } else {
+        let total_periodic = d.composition.as_ref().map_or(0, |comp| {
+            comp.components
+                .iter()
+                .flat_map(|component| component.runnables.iter())
+                .filter(|runnable| runnable.period_ms.is_some())
+                .count()
+        });
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SinglePeriodicRunnable,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_single_periodic_missing",
+                "count" => total_periodic
+            ),
+        }
+    };
+
+    let (receive, transmit): (Vec<_>, Vec<_>) = d.signals.iter().partition(|signal| signal.receive);
+    let rx_matched = match receive.as_slice() {
+        [rx] if is_reference_u32_signal(rx)
+            && single_component.is_some_and(|component| {
+                component
+                    .data_ports
+                    .iter()
+                    .any(|port| port.read && port.path == rx.port)
+            }) =>
+        {
+            Some(rx.port.as_str())
+        }
+        _ => None,
+    };
+    let rx_prereq = if let Some(port) = rx_matched {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteRxSignal,
+            satisfied: true,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_rx_signal_ok",
+                "port" => port
+            ),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteRxSignal,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_rx_signal_missing",
+                "count" => receive.len()
+            ),
+        }
+    };
+
+    let tx_matched = match transmit.as_slice() {
+        [tx] if is_reference_u32_signal(tx)
+            && single_component.is_some_and(|component| {
+                component
+                    .data_ports
+                    .iter()
+                    .any(|port| !port.read && port.path == tx.port)
+            }) =>
+        {
+            Some(tx.port.as_str())
+        }
+        _ => None,
+    };
+    let tx_prereq = if let Some(port) = tx_matched {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteTxSignal,
+            satisfied: true,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_tx_signal_ok",
+                "port" => port
+            ),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteTxSignal,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_tx_signal_missing",
+                "count" => transmit.len()
+            ),
+        }
+    };
+
+    let read_dids = d
+        .diagnostic_transport
+        .as_ref()
+        .map(|tp| tp.uds.reads.as_slice())
+        .unwrap_or(&[]);
+    let did_prereq = match (&d.diagnostic, read_dids) {
+        (Some(diagnostic), [read]) if read.length == 4 => HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+            satisfied: true,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_did_ok",
+                "did" => format!("{:04X}", diagnostic.did)
+            ),
+        },
+        _ => HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::SingleFourByteApplicationDid,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_did_missing",
+                "count" => read_dids.len()
+            ),
+        },
+    };
+
+    let extra_uds_services = d
+        .diagnostic_transport
+        .as_ref()
+        .map_or(0, |tp| tp.uds.services.len());
+    let uds_prereq = if extra_uds_services == 0 {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: true,
+            message: crate::product_message!("backend.integration.handoff.prereq_no_extra_uds_ok"),
+        }
+    } else {
+        HostVerificationPrerequisite {
+            code: HostVerificationPrerequisiteCode::NoAdditionalUdsServices,
+            satisfied: false,
+            message: crate::product_message!(
+                "backend.integration.handoff.prereq_no_extra_uds_missing",
+                "count" => extra_uds_services
+            ),
+        }
+    };
+
+    let prerequisites = vec![
+        swc_prereq,
+        periodic_prereq,
+        rx_prereq,
+        tx_prereq,
+        did_prereq,
+        uds_prereq,
+    ];
+    let applicable = prerequisites.iter().all(|item| item.satisfied);
+    debug_assert_eq!(applicable, reference_shape(plan).is_some());
+    let summary = if applicable {
+        crate::product_message!("backend.integration.handoff.applicability_supported")
+    } else {
+        crate::product_message!("backend.integration.handoff.applicability_not_applicable")
+    };
+    HostVerificationApplicability {
+        applicable,
+        summary,
+        prerequisites,
+    }
+}
 
 /// The single reference echo application shape checked by the independent
 /// verifier: one application component with one periodic runnable, exactly one
@@ -69,15 +325,7 @@ pub(in crate::integration) fn reference_shape(
         .data_ports
         .iter()
         .find(|port| !port.read && port.path == tx.port)?;
-    if [rx, tx].iter().any(|signal| {
-        signal.dlc != 4
-            || signal.pdu_length != 4
-            || signal.frame_offset != 0
-            || signal.start_bit != 0
-            || signal.bit_length != 32
-            || signal.big_endian
-            || signal.native_type != "uint32"
-    }) {
+    if !is_reference_u32_signal(rx) || !is_reference_u32_signal(tx) {
         return None;
     }
     Some(ReferenceShape {
@@ -948,6 +1196,8 @@ pub fn verify_ecu_project(
     fs::remove_dir_all(scratch).map_err(|error| error.to_string())?;
     Ok(RunReport {
         passed: true,
+        outcome: VerificationOutcome::Passed,
+        applicability: None,
         log: log.into(),
         events: vec![crate::product_message!(
             "backend.integration.handoff.host_behavior_checks_passed"

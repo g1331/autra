@@ -413,6 +413,7 @@ fn inspection(
         Ok(plan) => IntegrationInspection {
             connections: crate::integration::editor_connections::choices(plan.description()),
             layers: None,
+            host_verification: Some(crate::integration::host_verification_applicability(&plan)),
             profile: plan.description().profile.clone(),
             description: Some(plan.description().clone()),
             diagnostics: Vec::new(),
@@ -420,6 +421,7 @@ fn inspection(
         Err(diagnostics) => IntegrationInspection {
             connections: Vec::new(),
             layers: None,
+            host_verification: None,
             profile: crate::integration::PROFILE.into(),
             description: None,
             diagnostics,

@@ -1,13 +1,16 @@
+import { invoke } from '@tauri-apps/api/core';
 import { composedMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Value } from '../../ipc';
 import type {
   DeliveryMode,
+  GenerationPreviewFileContent,
   IntegrationInspection,
   ProjectPreferencePatch,
   SavePreview,
   WorkspaceView,
 } from '../../ipc/types';
+import { errorText } from '../../shared/ui/forms';
 
 type ProjectSaveOutcome = Value<'save_project'>;
 import type { Stage, StageState } from './stages';
@@ -107,6 +110,21 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const setGenerationPreview = session.field('generationPreview');
   const setGenerationPreviewPath = session.field('generationPreviewPath');
 
+  const CUSTOM_TEST_DOCS_URL =
+    'https://github.com/g1331/autra/blob/master/docs/development/testing/native.md';
+
+  function initialVirtualStage(modeOverride?: DeliveryMode) {
+    const mode = modeOverride ?? stateRef.current.deliveryMode;
+    const applicability = stateRef.current.integrationInspection?.hostVerification ?? null;
+    if (mode !== 'config-only' && applicability && !applicability.applicable) {
+      return {
+        state: 'not_applicable' as const,
+        detail: applicability.summary,
+      };
+    }
+    return stageDefaults.virtual;
+  }
+
   function finishProjectSave(preview: SavePreview, result: ProjectSaveOutcome) {
     acceptView(result.workspace);
     if (result.error) {
@@ -119,6 +137,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       setStages({
         ...stageDefaults,
         save: { state: 'done', detail: message('workflow.stage.projectSaved') },
+        virtual: initialVirtualStage(),
       });
       setNotice({
         tone: 'success',
@@ -244,6 +263,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
               ? message('workflow.stage.projectUnsaved')
               : message('workflow.stage.integrationSaved')),
         },
+        virtual: initialVirtualStage(),
       },
       integrationNotice: result.error ?? message('workflow.integration.savedNotGenerated'),
     });
@@ -352,7 +372,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         ...stateRef.current.stages,
         generate: stageDefaults.generate,
         build: stageDefaults.build,
-        virtual: stageDefaults.virtual,
+        virtual: initialVirtualStage(),
       },
     });
     if (persist) {
@@ -373,7 +393,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       stages: {
         ...stateRef.current.stages,
         build: stageDefaults.build,
-        virtual: stageDefaults.virtual,
+        virtual: initialVirtualStage(),
       },
     });
     if (persist) {
@@ -599,7 +619,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             ...stateRef.current.stages,
             generate: stageDefaults.generate,
             build: stageDefaults.build,
-            virtual: stageDefaults.virtual,
+            virtual: initialVirtualStage(mode),
           },
         });
       },
@@ -630,7 +650,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             ...stateRef.current.stages,
             generate: stageDefaults.generate,
             build: stageDefaults.build,
-            virtual: stageDefaults.virtual,
+            virtual: initialVirtualStage(),
           },
         });
       },
@@ -679,7 +699,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             ...stateRef.current.stages,
             generate: stageDefaults.generate,
             build: stageDefaults.build,
-            virtual: stageDefaults.virtual,
+            virtual: initialVirtualStage(caps?.deliveryMode ?? 'standalone-virtual-ecu'),
           },
         });
         setNotice({ tone: 'info', text: message('controller.delivery.defaultsRestored') });
@@ -703,10 +723,44 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       ({ inspection, preview }) => {
         acceptIntegration(inspection);
         setGenerationPreview(preview);
-        setGenerationPreviewPath(preview.files[0]?.path ?? '');
+        const preferred =
+          preview.files.find(
+            (item) => item.status !== 'unchanged' && item.status !== 'preserved',
+          ) ?? preview.files[0];
+        setGenerationPreviewPath(preferred?.path ?? '');
         markStage('validate', 'done', message('workflow.stage.integrationValidated'));
       },
     );
+  }
+
+  async function readGenerationPreviewFile(
+    relativePath: string,
+  ): Promise<GenerationPreviewFileContent> {
+    const preview = stateRef.current.generationPreview;
+    if (!native || !preview) {
+      return { path: relativePath, status: 'missing', byteSize: 0, content: null };
+    }
+    return call('read_generation_preview_file', {
+      outputDirectory: preview.outputDirectory,
+      relativePath,
+    });
+  }
+
+  async function openCustomTestDocs() {
+    if (!native) {
+      window.open(CUSTOM_TEST_DOCS_URL, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    try {
+      await invoke('open_custom_test_docs');
+    } catch (error) {
+      setNotice({
+        tone: 'error',
+        text: composedMessage('shell.delivery.openCustomTestDocsFailed', {
+          detail: errorText(error),
+        }),
+      });
+    }
   }
 
   function generateEcu() {
@@ -732,7 +786,12 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           value.outputDirectory,
         );
         markStage('build', 'pending', message('workflow.stage.currentNotBuilt'));
-        markStage('virtual', 'pending', message('workflow.stage.currentNotVerified'));
+        const nextVirtual = initialVirtualStage();
+        if (nextVirtual.state === 'not_applicable') {
+          markStage('virtual', 'not_applicable', nextVirtual.detail);
+        } else {
+          markStage('virtual', 'pending', message('workflow.stage.currentNotVerified'));
+        }
       },
       'generate',
     );
@@ -774,7 +833,12 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       () => {
         setBuilt(null);
         setVirtualResult(null);
-        markStage('virtual', 'stale', message('workflow.stage.rebuilding'));
+        const nextVirtual = initialVirtualStage();
+        if (nextVirtual.state === 'not_applicable') {
+          markStage('virtual', 'not_applicable', nextVirtual.detail);
+        } else {
+          markStage('virtual', 'stale', message('workflow.stage.rebuilding'));
+        }
         return call('build_ecu', {
           outputDirectory: generated.outputDirectory,
           buildDirectory,
@@ -784,7 +848,12 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         setBuilt(value);
         setVirtualResult(null);
         markStage('build', 'done', value.binaryPath);
-        markStage('virtual', 'pending', message('workflow.stage.buildNotVerified'));
+        const nextVirtual = initialVirtualStage();
+        if (nextVirtual.state === 'not_applicable') {
+          markStage('virtual', 'not_applicable', nextVirtual.detail);
+        } else {
+          markStage('virtual', 'pending', message('workflow.stage.buildNotVerified'));
+        }
       },
       'build',
     );
@@ -800,13 +869,18 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       },
       (value) => {
         setVirtualResult(value);
-        markStage(
-          'virtual',
-          value.passed ? 'done' : 'failed',
-          value.passed
-            ? message('workflow.stage.ecuVerified')
-            : message('workflow.stage.ecuFailed'),
-        );
+        const outcome = value.outcome ?? (value.passed ? 'passed' : 'failed');
+        if (outcome === 'not_applicable') {
+          markStage(
+            'virtual',
+            'not_applicable',
+            value.applicability?.summary ?? message('workflow.stage.hostNotApplicable'),
+          );
+        } else if (outcome === 'passed') {
+          markStage('virtual', 'done', message('workflow.stage.ecuVerified'));
+        } else {
+          markStage('virtual', 'failed', message('workflow.stage.ecuFailed'));
+        }
       },
       'virtual',
     );
@@ -907,6 +981,8 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     previewIntegrationSave,
     saveIntegration,
     previewEcu,
+    readGenerationPreviewFile,
+    openCustomTestDocs,
     generateEcu,
     preflightEcu,
     buildEcu,

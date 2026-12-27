@@ -65,3 +65,9 @@
 .stage.stale .stage-pill svg {
   color: var(--warning);
 }
+.stage.not_applicable .stage-pill {
+  color: var(--secondary);
+}
+.stage.not_applicable .stage-pill svg {
+  color: var(--muted);
+}

@@ -4,6 +4,7 @@ import { displayPath } from '../pathDisplay';
 import { editorScopeKeys, editorStatusKeys } from '../i18n/editors';
 import type { Message } from '../i18n';
 import {
+  Ban,
   ChevronDown,
   ChevronUp,
   CircleCheck,
@@ -74,6 +75,9 @@ function ToolStatusIcon({ status }: { status: string }) {
         aria-hidden="true"
       />
     );
+  }
+  if (status === 'not_applicable') {
+    return <Ban size={iconSize.inline} className="tool-status-icon is-muted" aria-hidden="true" />;
   }
   if (status === 'not_run' || status === 'pending') {
     return (
@@ -309,7 +313,7 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
                   </span>
                 </p>
                 <CommandActions actions={[{ command: commandById(c, 'verify-ecu') }]} />
-                {c.virtualResult ? (
+                {c.virtualResult && c.virtualResult.outcome !== 'not_applicable' ? (
                   <OwnedLog
                     text={c.virtualResult.log}
                     label={

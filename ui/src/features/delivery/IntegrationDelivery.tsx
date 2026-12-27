@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Ban,
+  BookOpen,
   CircleCheck,
   CircleDashed,
   CircleX,
@@ -9,6 +10,7 @@ import {
   ExternalLink,
   FolderOpen,
   History,
+  Info,
   Layers,
   LoaderCircle,
   RotateCcw,
@@ -113,6 +115,7 @@ export function IntegrationDelivery({
     done: t('shell.stage.done'),
     failed: t('shell.stage.failed'),
     stale: t('shell.stage.stale'),
+    not_applicable: t('shell.stage.notApplicable'),
   };
   const icons = {
     pending: CircleDashed,
@@ -120,14 +123,22 @@ export function IntegrationDelivery({
     done: CircleCheck,
     failed: CircleX,
     stale: History,
+    not_applicable: Ban,
   };
-  const downstream = (state: StageState): StageState => (sourceReady ? state : 'stale');
+  const hostApplicability =
+    verified?.applicability ?? controller.integrationInspection?.hostVerification ?? null;
+  const hostNotApplicable = !configOnly && hostApplicability?.applicable === false;
+  const virtualStageState: StageState = hostNotApplicable
+    ? 'not_applicable'
+    : controller.stages.virtual.state;
+  const downstream = (state: StageState): StageState =>
+    state === 'not_applicable' ? 'not_applicable' : sourceReady ? state : 'stale';
   const pipelineTail = configOnly
     ? ([['shell.stage.generate', controller.stages.generate.state]] as const)
     : ([
         ['shell.stage.generate', controller.stages.generate.state],
         ['shell.stage.build', controller.stages.build.state],
-        ['shell.stage.host', controller.stages.virtual.state],
+        ['shell.stage.host', virtualStageState],
       ] as const);
   const stages: [string, StageState, string][] = [
     [
@@ -149,18 +160,25 @@ export function IntegrationDelivery({
   // The latest result of this page's own steps; never a hint left over from before.
   const trackedStages = configOnly
     ? (['generate'] as const)
-    : (['virtual', 'build', 'generate'] as const);
+    : hostNotApplicable
+      ? (['build', 'generate'] as const)
+      : (['virtual', 'build', 'generate'] as const);
   const failed = trackedStages.find((key) => controller.stages[key].state === 'failed');
+  const verifiedOutcome = verified
+    ? (verified.outcome ?? (verified.passed ? 'passed' : 'failed'))
+    : null;
   const guidance = busy
     ? t('shell.busy', { operation: text(controller.busy) })
     : failed
       ? t('shell.delivery.failedStage', { detail: text(controller.stages[failed].detail) })
-      : !configOnly && verified
+      : !configOnly && verified && verifiedOutcome !== 'not_applicable'
         ? verified.passed
           ? t('shell.delivery.verified')
           : t('shell.delivery.verifyFailed')
         : !configOnly && built
-          ? t('shell.delivery.built', { path: displayPath(built.binaryPath) })
+          ? t(hostNotApplicable ? 'shell.delivery.builtCustomProject' : 'shell.delivery.built', {
+              path: displayPath(built.binaryPath),
+            })
           : generated
             ? t(configOnly ? 'shell.delivery.generatedConfigOnly' : 'shell.delivery.generated', {
                 count: generated.files.length,
@@ -181,7 +199,7 @@ export function IntegrationDelivery({
       verified?.passed ||
       built ||
       controller.stages.build.state === 'done' ||
-      controller.stages.virtual.state === 'done',
+      virtualStageState === 'done',
     );
   const guidanceSuccess =
     !busy && !failed && Boolean((!configOnly && (verified?.passed || built)) || generated);
@@ -566,16 +584,88 @@ export function IntegrationDelivery({
               ]}
             />
           </section>
-          <section className="delivery-step">
-            <h3>{t('shell.stage.host')}</h3>
-            <CommandActions
-              actions={[
-                {
-                  command: command('verify-ecu'),
-                  className: 'primary-button',
-                },
-              ]}
-            />
+          <section className="delivery-step" data-testid="delivery-host-verify-section">
+            <div className="host-verify-section-head">
+              <h3>{t('shell.stage.host')}</h3>
+              {hostNotApplicable ? (
+                <span
+                  className="host-verify-state-badge is-neutral"
+                  data-testid="host-verify-applicability-badge"
+                >
+                  <Ban size={iconSize.inline} aria-hidden="true" />
+                  <span>{t('shell.stage.notApplicable')}</span>
+                </span>
+              ) : null}
+            </div>
+            {hostNotApplicable && hostApplicability ? (
+              <div
+                className="host-verify-applicability-card"
+                data-testid="host-verify-not-applicable-card"
+              >
+                <div className="host-verify-applicability-top">
+                  <div className="host-verify-applicability-title-row">
+                    <Info size={iconSize.control} aria-hidden="true" />
+                    <strong>{t('shell.delivery.hostVerifyNotApplicableTitle')}</strong>
+                  </div>
+                  <span className="host-verify-prereq-summary mono">
+                    {t('shell.delivery.hostVerifyPrereqSummary', {
+                      met: hostApplicability.prerequisites.filter((item) => item.satisfied).length,
+                      total: hostApplicability.prerequisites.length,
+                    })}
+                  </span>
+                </div>
+                <ul className="host-verify-prereq-list" data-testid="host-verify-prerequisites">
+                  {hostApplicability.prerequisites.map((item) => (
+                    <li
+                      key={item.code}
+                      className={`host-verify-prereq-item${item.satisfied ? ' is-met' : ' is-unmet'}`}
+                      data-prereq-code={item.code}
+                      data-satisfied={item.satisfied ? 'true' : 'false'}
+                    >
+                      {item.satisfied ? (
+                        <CircleCheck size={iconSize.inline} aria-hidden="true" />
+                      ) : (
+                        <CircleDashed size={iconSize.inline} aria-hidden="true" />
+                      )}
+                      <span>{text(item.message)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="host-verify-applicability-actions">
+                  <button
+                    type="button"
+                    className={
+                      buildOrVerifySucceeded
+                        ? 'delivery-testbench-cta'
+                        : 'primary-button delivery-testbench-cta'
+                    }
+                    data-testid="host-verify-open-testbench"
+                    onClick={() => controller.openDocument({ kind: 'testbench' })}
+                  >
+                    <Cpu size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('action.openTestbench')}</span>
+                    <ArrowRight size={iconSize.inline} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="host-verify-custom-test-docs"
+                    onClick={() => void controller.openCustomTestDocs?.()}
+                  >
+                    <BookOpen size={iconSize.inline} aria-hidden="true" />
+                    <span>{t('action.openCustomTestDocs')}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <CommandActions
+                actions={[
+                  {
+                    command: command('verify-ecu'),
+                    className: 'primary-button',
+                  },
+                ]}
+              />
+            )}
           </section>
         </>
       )}
@@ -633,7 +723,7 @@ export function IntegrationDelivery({
         </div>
       </div>
       {!configOnly && built && <OwnedLog text={built.log} label={t('shell.delivery.buildLog')} />}
-      {!configOnly && verified && (
+      {!configOnly && verified && verifiedOutcome !== 'not_applicable' && (
         <OwnedLog text={verified.log} label={t('shell.delivery.behaviorLog')} />
       )}
     </div>

@@ -26,6 +26,8 @@ pub struct IntegrationInspection {
     pub layers: Option<VariantEditor>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub connections: Vec<super::ConnectionChoice>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub host_verification: Option<crate::integration::HostVerificationApplicability>,
     pub profile: String,
     pub description: Option<PlanDescription>,
     pub diagnostics: Vec<PlanDiagnostic>,

@@ -753,3 +753,399 @@ fn exported_readme_and_rte_schm_memmap_hygiene_contracts() {
         );
     }
 }
+
+fn sha256_tree(root: &Path) -> std::collections::BTreeMap<String, String> {
+    use sha2::{Digest, Sha256};
+
+    fn walk(dir: &Path, root: &Path, out: &mut std::collections::BTreeMap<String, String>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, root, out);
+            } else {
+                let rel = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let bytes = fs::read(&path).unwrap();
+                out.insert(rel, hex::encode(Sha256::digest(&bytes)));
+            }
+        }
+    }
+
+    let mut map = std::collections::BTreeMap::new();
+    walk(root, root, &mut map);
+    map
+}
+
+#[test]
+fn standalone_config_only_standalone_removal_preview_round_trip_and_staleness() {
+    use autosar_config_core::PreviewFileContentStatus;
+    use autosar_config_core::generator::read_preview_file;
+
+    let scratch = Scratch::new();
+    let workspace = standard_named(&scratch.0.join("Live"), "RoundTrip");
+    let plan = workspace.saved_integration_plan().unwrap();
+    let target = BuildTarget::LinuxX64ControlledV1;
+    let out = scratch.0.join("shared-roundtrip");
+
+    // 1. Generate initial Standalone Virtual ECU and record baseline SHA-256 of managed files.
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate(&out)
+    .unwrap();
+
+    // Plant custom user callbacks in `app/` that must survive every transition untouched.
+    let app_existing_rel = sha256_tree(&out)
+        .into_keys()
+        .find(|p| p.starts_with("app/") && p.ends_with(".c"))
+        .expect("standalone delivery must seed app/*.c");
+    let custom_callback_bytes = b"/* custom user callback preserved across modes */\n";
+    let custom_helper_rel = "app/user_custom_callback.c";
+    let custom_helper_bytes = b"/* extra user helper file */\n";
+    fs::write(out.join(&app_existing_rel), custom_callback_bytes).unwrap();
+    fs::write(out.join(custom_helper_rel), custom_helper_bytes).unwrap();
+
+    let standalone_baseline_hashes = sha256_tree(&out);
+    assert!(
+        standalone_baseline_hashes.len() > 250,
+        "expected full standalone tree (>250 files), got {}",
+        standalone_baseline_hashes.len()
+    );
+
+    // 2. Preview Standalone -> Config-Only: verify Added / Modified / Removed / Preserved.
+    let to_cfg_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+
+    let added: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "new")
+        .map(|f| f.path.as_str())
+        .collect();
+    let modified: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "changed")
+        .map(|f| f.path.as_str())
+        .collect();
+    let removed: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed")
+        .map(|f| f.path.as_str())
+        .collect();
+    let preserved: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "preserved")
+        .map(|f| f.path.as_str())
+        .collect();
+    let unchanged: BTreeSet<&str> = to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "unchanged")
+        .map(|f| f.path.as_str())
+        .collect();
+
+    assert!(
+        removed.len() > 150,
+        "expected >150 removed managed runtime files, got {}",
+        removed.len()
+    );
+    for expected_removed in [
+        "target.json",
+        ".clangd",
+        "LICENSE",
+        "NOTICE",
+        "meta/verification-inputs.json",
+    ] {
+        assert!(
+            removed.contains(expected_removed),
+            "expected {expected_removed} in removed preview list"
+        );
+    }
+    assert!(removed.iter().any(|p| p.starts_with("bsw/")));
+    assert!(removed.iter().any(|p| p.starts_with("os/")));
+    assert!(removed.iter().any(|p| p.starts_with("kernel/")));
+    assert!(removed.iter().any(|p| p.starts_with("integration/")));
+    assert!(removed.iter().any(|p| p.starts_with("common/")));
+
+    // Removed and preserved entries must NEVER eagerly read disk contents during inspect_prepared.
+    for entry in to_cfg_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed" || f.status == "preserved")
+    {
+        assert!(
+            entry.before.is_none() && entry.after.is_none(),
+            "lazy entry {} must not eagerly populate before/after",
+            entry.path
+        );
+        assert!(entry.owner.is_some(), "entry {} missing owner", entry.path);
+    }
+
+    // Preserved user-owned `app/` files must both be surfaced explicitly.
+    assert!(preserved.contains(app_existing_rel.as_str()));
+    assert!(preserved.contains(custom_helper_rel));
+    assert!(added.contains("autra_gendata.cmake"));
+    assert!(added.contains(GENDATA_MANIFEST_PATH));
+    assert!(modified.contains("CMakeLists.txt"));
+    assert!(modified.contains(INTEGRATION_PATH));
+
+    // 3. Cancel no-op: dropping staged generation leaves output directory 100% untouched.
+    let staged_cancel = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &to_cfg_preview.revision)
+    .unwrap();
+    drop(staged_cancel);
+    assert_eq!(sha256_tree(&out), standalone_baseline_hashes);
+
+    // 4. On-demand lazy preview file reader: text, preserved, missing, binary, too-large, and traversal rejection.
+    let target_read = read_preview_file(&out, "target.json").unwrap();
+    assert_eq!(target_read.status, PreviewFileContentStatus::Text);
+    assert!(
+        target_read
+            .content
+            .as_deref()
+            .unwrap()
+            .contains("linux-x64")
+    );
+
+    let preserved_read = read_preview_file(&out, custom_helper_rel).unwrap();
+    assert_eq!(preserved_read.status, PreviewFileContentStatus::Text);
+    assert_eq!(
+        preserved_read.content.as_deref(),
+        Some("/* extra user helper file */\n")
+    );
+
+    let missing_read = read_preview_file(&out, "bsw/does_not_exist.c").unwrap();
+    assert_eq!(missing_read.status, PreviewFileContentStatus::Missing);
+    assert!(missing_read.content.is_none());
+
+    // Traversal and out-of-layer paths must be refused.
+    assert!(read_preview_file(&out, "../outside.c").is_err());
+    assert!(read_preview_file(&out, ".git/HEAD").is_err());
+
+    // 5. Mid-preview mutation of a removed file invalidates preview revision!
+    let binary_probe = out.join("bsw/binary_probe.bin");
+    fs::write(&binary_probe, [0x7fu8, b'E', b'L', b'F', 0x00, 0x01]).unwrap();
+    let binary_read = read_preview_file(&out, "bsw/binary_probe.bin").unwrap();
+    assert_eq!(binary_read.status, PreviewFileContentStatus::Binary);
+    assert!(binary_read.content.is_none());
+
+    let stale_err = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .stage_previewed(&out, &to_cfg_preview.revision)
+    .err()
+    .expect("mutating a managed layer after preview must fail staleness check");
+    assert_eq!(
+        serde_json::to_value(&stale_err).unwrap()["key"],
+        "backend.generation.preview_stale"
+    );
+
+    // Also test oversized file (> 2 MiB) returns TooLarge without failing.
+    let huge_probe = out.join("bsw/huge_probe.txt");
+    fs::write(&huge_probe, vec![b'A'; 2 * 1024 * 1024 + 64]).unwrap();
+    let huge_read = read_preview_file(&out, "bsw/huge_probe.txt").unwrap();
+    assert_eq!(huge_read.status, PreviewFileContentStatus::TooLarge);
+    assert!(huge_read.content.is_none());
+    fs::remove_file(&binary_probe).unwrap();
+    fs::remove_file(&huge_probe).unwrap();
+
+    // 6. Fresh preview & commit Standalone -> Config-Only.
+    let fresh_to_cfg = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+    let expected_resulting_count = fresh_to_cfg
+        .files
+        .iter()
+        .filter(|f| f.status != "removed")
+        .count();
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .generate_previewed(&out, &fresh_to_cfg.revision)
+    .unwrap();
+
+    let post_cfg_hashes = sha256_tree(&out);
+    let actual_non_gitignore = post_cfg_hashes
+        .keys()
+        .filter(|p| p.as_str() != ".gitignore")
+        .count();
+    assert_eq!(
+        actual_non_gitignore, expected_resulting_count,
+        "post-commit directory count must match preview (added + modified + unchanged + preserved)"
+    );
+    for removed_path in &removed {
+        assert!(
+            !out.join(removed_path).exists(),
+            "removed path {removed_path} still exists after commit"
+        );
+    }
+    assert_eq!(
+        fs::read(out.join(&app_existing_rel)).unwrap(),
+        custom_callback_bytes
+    );
+    assert_eq!(
+        fs::read(out.join(custom_helper_rel)).unwrap(),
+        custom_helper_bytes
+    );
+    assert!(!unchanged.is_empty());
+
+    // 7. Round-trip back: Config-Only -> Standalone!
+    let to_standalone_preview = prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .preview(&out)
+    .unwrap();
+
+    let return_removed: BTreeSet<&str> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "removed")
+        .map(|f| f.path.as_str())
+        .collect();
+    let return_added: BTreeSet<&str> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "new")
+        .map(|f| f.path.as_str())
+        .collect();
+    let return_preserved: BTreeSet<&str> = to_standalone_preview
+        .files
+        .iter()
+        .filter(|f| f.status == "preserved")
+        .map(|f| f.path.as_str())
+        .collect();
+
+    assert!(return_removed.contains("autra_gendata.cmake"));
+    assert!(return_removed.contains(GENDATA_MANIFEST_PATH));
+    assert!(return_added.contains("target.json"));
+    assert!(return_added.contains(".clangd"));
+    assert!(return_added.iter().any(|p| p.starts_with("bsw/")));
+    assert!(return_preserved.contains(app_existing_rel.as_str()));
+    assert!(return_preserved.contains(custom_helper_rel));
+
+    prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        target,
+        DeliveryMode::StandaloneVirtualEcu,
+        false,
+    )
+    .unwrap()
+    .generate_previewed(&out, &to_standalone_preview.revision)
+    .unwrap();
+
+    // Every single file (including preserved user callbacks AND all restored managed files)
+    // must match the original Standalone SHA-256 map identically!
+    assert_eq!(sha256_tree(&out), standalone_baseline_hashes);
+}
+
+#[test]
+fn host_verification_applicability_distinguishes_reference_and_custom_topologies() {
+    use autosar_config_core::dbc::{DbcChannelInput, DbcProjectCreationRequest};
+    use autosar_config_core::integration::{
+        HostVerificationPrerequisiteCode, host_verification_applicability,
+    };
+
+    let scratch = Scratch::new();
+
+    // 1. Reference single-SWC + 4-byte Rx/Tx + DID project -> applicable = true.
+    let ref_ws = standard_named(&scratch.0.join("RefDemo"), "DemoEcu");
+    let ref_plan = ref_ws.saved_integration_plan().unwrap();
+    let ref_app = host_verification_applicability(&ref_plan);
+    assert!(ref_app.applicable, "reference project must be applicable");
+    assert_eq!(ref_app.prerequisites.len(), 6);
+    assert!(ref_app.prerequisites.iter().all(|item| item.satisfied));
+    let ref_inspection = ref_ws.inspect_integration();
+    assert_eq!(ref_inspection.host_verification.as_ref(), Some(&ref_app));
+
+    // 2. Non-reference custom DBC project (`Body`) -> applicable = false with explicit unmet prerequisites.
+    let dbc = r#"VERSION ""
+NS_ :
+BS_:
+BU_: BodyEcu Gateway
+BO_ 256 BodyDoorStatus: 8 Gateway
+ SG_ DoorLockState : 0|8@1+ (1,0) [0|255] "" BodyEcu
+ SG_ WindowPosPct : 8|8@1+ (1,0) [0|100] "%" BodyEcu
+BO_ 272 BodyLampCmd: 8 BodyEcu
+ SG_ HeadLampOn : 0|1@1+ (1,0) [0|1] "" Gateway
+"#;
+    let dbc_path = scratch.0.join("body.dbc");
+    fs::write(&dbc_path, dbc).unwrap();
+    let body_dir = scratch.0.join("Body");
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: body_dir.to_string_lossy().into_owned(),
+        name: "Body".into(),
+        ecu_node: "BodyEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "BodyCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    let body_ws = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let body_plan = body_ws.saved_integration_plan().unwrap();
+    let body_app = host_verification_applicability(&body_plan);
+    assert!(
+        !body_app.applicable,
+        "custom Body project must not be applicable"
+    );
+    assert!(body_app.prerequisites.iter().any(|p| {
+        p.code == HostVerificationPrerequisiteCode::SingleFourByteRxSignal && !p.satisfied
+    }));
+    assert!(body_app.prerequisites.iter().any(|p| {
+        p.code == HostVerificationPrerequisiteCode::SingleFourByteTxSignal && !p.satisfied
+    }));
+    let body_inspection = body_ws.inspect_integration();
+    assert_eq!(body_inspection.host_verification.as_ref(), Some(&body_app));
+}

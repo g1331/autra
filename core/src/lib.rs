@@ -23,8 +23,9 @@ pub mod verification;
 pub use arxml::{DeliveryMode, ExternalSdkBinding, Workspace};
 pub use message::LocalizedText;
 pub use model::{
-    BuildReport, GenerationPreview, GenerationPreviewFile, GenerationReport, Issue, RunReport,
-    SavePreview, SavePreviewFile, WorkspaceHistoryState, WorkspaceView,
+    BuildReport, GenerationPreview, GenerationPreviewFile, GenerationPreviewFileContent,
+    GenerationReport, Issue, PreviewFileContentStatus, RunReport, SavePreview, SavePreviewFile,
+    VerificationOutcome, WorkspaceHistoryState, WorkspaceView,
 };
 pub use network_text::{
     DecodedNetworkText, NetworkTextEncoding, decode as decode_network_text,

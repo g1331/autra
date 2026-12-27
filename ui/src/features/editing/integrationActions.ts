@@ -7,6 +7,7 @@ import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
 import type { RunOperation } from '../../app/operationRunner';
 import type { WorkbenchSession } from '../../app/session';
 import type { Stage, StageState } from '../delivery/stages';
+import { stageDefaults } from '../delivery/stages';
 import { errorText } from '../../shared/ui/forms';
 import { applicationPeriodDraft, applicationPeriodMs } from './applicationPeriod';
 import { formatHexIdentifier } from '../views/bitLayout';
@@ -19,13 +20,39 @@ interface Dependencies {
 }
 
 export function createIntegrationActions(session: WorkbenchSession, dependencies: Dependencies) {
-  const { state, patchState, call, field, epoch } = session;
+  const { state, stateRef, patchState, call, field, epoch } = session;
   const { run, markStage, acceptView, invalidateAfterEdit } = dependencies;
   const setNotice = field('notice');
   const setIntegrationNotice = field('integrationNotice');
 
   function acceptIntegration(report: IntegrationInspection) {
+    const currentStages = stateRef.current.stages;
+    const hostApplicability = report.hostVerification ?? null;
+    let stagesPatch: { stages: typeof currentStages } | Record<string, never> = {};
+    if (
+      stateRef.current.deliveryMode !== 'config-only' &&
+      hostApplicability &&
+      !hostApplicability.applicable
+    ) {
+      stagesPatch = {
+        stages: {
+          ...currentStages,
+          virtual: {
+            state: 'not_applicable',
+            detail: hostApplicability.summary,
+          },
+        },
+      };
+    } else if (hostApplicability?.applicable && currentStages.virtual.state === 'not_applicable') {
+      stagesPatch = {
+        stages: {
+          ...currentStages,
+          virtual: stageDefaults.virtual,
+        },
+      };
+    }
     patchState({
+      ...stagesPatch,
       integrationInspection: report,
       integrationIssues: report.diagnostics,
       integrationPreview: null,

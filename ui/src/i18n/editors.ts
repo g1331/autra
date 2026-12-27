@@ -17,6 +17,7 @@ export const editorStatusKeys = {
   passed: 'editor.status.passed',
   unsupported: 'editor.status.unsupported',
   not_run: 'editor.status.not_run',
+  not_applicable: 'editor.status.not_applicable',
 } as const;
 
 export const editorScopeKeys = {
@@ -1930,6 +1931,7 @@ export const editorResources: {
     'editor.status.done': '完成',
     'editor.status.failed': '失败',
     'editor.status.not_run': '未执行',
+    'editor.status.not_applicable': '不适用',
     'editor.status.passed': '通过',
     'editor.status.pending': '尚未执行',
     'editor.status.running': '正在执行',
@@ -4131,6 +4133,7 @@ export const editorResources: {
     'editor.status.done': 'Done',
     'editor.status.failed': 'Failed',
     'editor.status.not_run': 'Not run',
+    'editor.status.not_applicable': 'Not applicable',
     'editor.status.passed': 'Passed',
     'editor.status.pending': 'Not run',
     'editor.status.running': 'Running',

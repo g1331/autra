@@ -18,8 +18,14 @@ export type {
   SavePreview,
   GenerationReport as GenerateResult,
   GenerationPreview,
+  GenerationPreviewFileContent,
+  PreviewFileContentStatus,
+  HostVerificationApplicability,
+  HostVerificationPrerequisite,
+  HostVerificationPrerequisiteCode,
   BuildReport as BuildResult,
-  RunReport as VirtualResult,
+  RunReport_Serialize as VirtualResult,
+  VerificationOutcome,
 } from './bindings';
 export type {
   Appearance,

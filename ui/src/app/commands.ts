@@ -52,6 +52,10 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
   // Standalone delivery compiles the user application; config-only emits pure GenData without app/.
   const configOnly = c.deliveryMode === 'config-only';
   const configOnlyHostReason: Text = configOnly ? message('shell.reason.configOnlyNoHost') : '';
+  const hostVerifyNotApplicableReason: Text =
+    !configOnly && c.integrationInspection?.hostVerification?.applicable === false
+      ? message('shell.reason.hostVerifyNotApplicable')
+      : '';
   const initializeReason = message('backend.prepared.application_initialization_required');
   const deliveryReason: Text =
     sourceReason ||
@@ -538,6 +542,7 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
       menu: 'tools',
       reason:
         configOnlyHostReason ||
+        hostVerifyNotApplicableReason ||
         sourceReason ||
         toolReason ||
         (!c.built || c.stages.build.state !== 'done' ? message('shell.reason.buildFirst') : ''),
@@ -606,6 +611,8 @@ export function workbenchCommands(c: WorkbenchController): Command[] {
     if (command.reason && command.reason === toolReason && c.capabilities?.toolError)
       command.remedy = byId('execution-tools');
     else if (command.reason === initializeReason) command.remedy = byId('initialize-application');
+    else if (command.reason && command.reason === hostVerifyNotApplicableReason)
+      command.remedy = byId('testbench');
   }
   return commands;
 }
