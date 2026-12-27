@@ -10,7 +10,12 @@
 
 ## 界面前后对比
 
-涉及 UI 布局、交互或视觉改动时必填（非 UI 改动可删除本节）。请使用外部托管图片链接（例如 GitHub Gist 原始链接 `https://gist.githubusercontent.com/.../raw/...`）内嵌深浅双主题对比图，切勿将评审截图二进制文件提交进仓库。
+涉及 UI 布局、交互或视觉改动时，请在下表嵌入深浅双主题截图。非 UI 改动可删除本节。
+
+<!-- 将 PNG 拖入 GitHub PR 描述框，把生成的图片引用填入表格。使用 gh v2.99.0 及以上版本时，
+在正文文件的表格中写相对路径，如 ![Before](./before-dark.png)，用 gh pr create 或 gh pr edit
+传入 --body-file pr.md，并为每张图传入 --attach 文件路径。确认引用已改写为 GitHub user-attachments
+附件且图片可见。请勿将评审截图提交到 Git。 -->
 
 | 主题 | Before | After |
 | --- | --- | --- |

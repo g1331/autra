@@ -7,10 +7,13 @@
 1. **禁止原生 `<select>`**：下拉与选单统一使用工作台交互原语与自有样式 token，不使用浏览器原生 `<select>`。
 2. **布局防挤占折行**：禁止角标与顶栏折行、禁止字段名截断、禁止长标识符把右侧徽章或按钮顶出越界。
 3. **Diff 预览与无假脏**：保存／变更预览明确区分红绿增删改；等价数值改写（进制、前导零、等效小数）不得触发假脏标记。
-4. **PR 对比截图**：涉及布局、交互或视觉变更的 PR 须在 GitHub PR 正文内嵌外部托管的 Before / After 对比截图（由 CI 自动校验；补齐正文后点击 `Re-run failed jobs` 即可仅重跑本项检查转绿，无需重新触发全量构建）：
-   - 推荐用无头 Chromium 截取深浅双主题关键画面，上传至公开或私有 GitHub Gist，并在 PR 正文引用 `https://gist.githubusercontent.com/.../raw/...` 原始图片链接，按 `| 主题 | Before | After |` 表格（参考 PR #928）呈现；全新页面或弹窗附深浅双主题关键状态图；
-   - **严禁**将评审截图二进制文件提交进仓库，也严禁仅在本地 `/tmp` 留图而不在 PR 正文内嵌展示；
-   - 若触及 `.tsx` 但确属无视觉变化的纯逻辑重构，须在 PR 正文单行注明 `UI-Screenshot: exempt (<具体原因>)` 方可放行。
+4. **PR 对比截图**：涉及布局、交互或视觉变更时，用 GitHub 原生附件在 PR 正文按 `| 主题 | Before | After |` 展示深浅双主题对比图。推荐用无头 Chromium 截取 PNG。全新页面或弹窗附双主题关键状态图。
+   - 网页端将 PNG 拖入 GitHub PR 描述框，把生成的图片引用放入对应单元格。
+   - 命令行使用 GitHub CLI v2.99.0 或更新版本。将正文 `pr.md` 和 PNG 放在同一目录，在表格中写相对路径，如 `![Before](./before-dark.png)`。在该目录运行 `gh pr create --body-file pr.md --attach ./before-dark.png --attach ./after-dark.png --attach ./before-light.png --attach ./after-light.png`。更新已有 PR 时改用 `gh pr edit`，正文文件须包含完整描述。
+   - 每个文件指定一次 `--attach`，单次最多 50 个文件。`gh` 上传后会将对应路径改写为 `https://github.com/user-attachments/assets/...`。部分上传失败时 PR 仍可能已保存，请逐张确认图片可见。
+   - 禁止为评审截图创建 GitHub Gist 或临时公开仓库，禁止将截图提交到 Git。仅保留本地路径无法展示截图。
+   - 若触及 `.tsx` 但确属无视觉变化的纯逻辑重构，须在 PR 正文单行注明 `UI-Screenshot: exempt (<具体原因>)`。
+   - 补齐正文并保存后，在 `UI PR screenshot check` 中点击 `Re-run failed jobs`，无需推送空提交。
 5. **动态交互视频核验**：涉及过渡动效、面板／抽屉展开收起或拖拽重排的 UI 变更，须通过 Playwright `recordVideo` 与 `ffmpeg` 导出至 `/tmp/*.mp4` 与 `/tmp/*.gif`（24–30 fps）并慢放抽帧核查（导航轨图标零横向跳变、过渡期文字零折行、拖拽分割线零迟滞、`prefers-reduced-motion` 0ms 回退），严禁将 `.gif` / `.mp4` / `.webm` 等二进制媒体文件提交进 Git。
 6. **浮层与动效原语统一**：
    - 新增下拉框、气泡（Popover）、菜单须使用 `SelectField` 或 Radix Content 并挂载 `autra-overlay-in / out` 与 `transform-origin`，禁止零动画裸浮层；
