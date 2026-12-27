@@ -20,7 +20,7 @@
 
 | 约束 | 依据 | 核心要求 |
 | --- | --- | --- |
-| MISRA 基线 | [ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md) / [0023](../adr/0023-autosar-required-conflict-disposition.md) / [0025](../adr/0025-misra-layered-scope.md) / [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 固定 **MISRA C:2012 + AMD1–4 + TC1–2**、C99；指导见 [misra-c2012](../../.agents/skills/misra-c2012/SKILL.md)，单树检查见 [generated-c.md](testing/generated-c.md) |
+| MISRA 基线 | [ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md) / [0023](../adr/0023-autosar-required-conflict-disposition.md) / [0025](../adr/0025-misra-layered-scope.md) / [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 固定 **MISRA C:2012 + AMD1–4 + TC1–2**、C99；单树检查见 [generated-c.md](testing/generated-c.md) |
 | BSW 模块头隔离 | `SWS_BSW_00006` / `00103` / `00036`、`quality` | `runtime/bsw/` 禁止 `#include "*Host*"`；BSW 与 MCAL 模块必须拥有独立 `<Mip>_MemMap.h` 与 `<Mip>_Version.h`（不借用 `Rte_MemMap.h`），并执行 `SWS_BSW_00036` 版本互检 |
 | 数据类型分层 | `SWS_BSW_00120`、Dir 4.6 | `runtime/bsw/`、`runtime/mcal/` 与 OS 模块核心使用 `Platform_Types.h` 的 AUTOSAR 类型（不用裸 `int`/`char`）；仅 `runtime/host/`、`runtime/ecu/` 及 OS 平台边界在调用原生 API 时转换 |
 | 编译开关 | `SWS_BSW_00123` | 一律比较定义值（`#if (X == STD_ON)`），不用 `#ifdef` |
@@ -53,6 +53,8 @@
 - `<Mip>_Version.h` 独立声明模块版本发布宏（`SWS_BSW_00059`）与跨模块兼容检查，不可为消除 `R2.5` 删去标准要求发布的版本宏。
 
 ## MISRA 偏离注释
+
+- `R15.5`（单出口）在本项目内为 **Disapplied**。
 
 - 遵循 `SWS_BSW_00115`，在源码违规行上方紧邻写独立注释：
   `/* cppcheck-suppress misra-c2012-X.Y ; MR12 RULE X.Y VIOLATION: <技术理由与风险控制> */`
