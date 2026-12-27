@@ -1128,7 +1128,7 @@
 }
 .tb-gw-hint {
   font-size: 11.5px;
-  color: var(--role-teal);
+  color: var(--data-teal-fg);
   padding: 5px 8px;
   border-radius: 4px;
   background: var(--surface);
@@ -1520,11 +1520,11 @@
   white-space: nowrap;
 }
 .tb-dir-tx {
-  color: var(--role-blue);
+  color: var(--direction-tx-fg);
   font-weight: 600;
 }
 .tb-dir-rx {
-  color: var(--role-teal);
+  color: var(--direction-rx-fg);
   font-weight: 600;
 }
 .tb-dir-sys {
@@ -1712,7 +1712,7 @@
   padding: 6px 10px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--surface-subtle, var(--surface));
+  background: var(--surface);
   font-size: 12px;
   min-width: 0;
 }
@@ -1741,7 +1741,7 @@
 .tb-did-readback-panel {
   border: 1px solid var(--line);
   border-radius: 5px;
-  background: var(--surface-subtle, var(--surface));
+  background: var(--surface);
   padding: 7px 9px;
   display: flex;
   flex-direction: column;

@@ -249,8 +249,8 @@ td.severity-info > svg,
   text-align: left;
   cursor: pointer;
   transition:
-    background var(--motion-fast) var(--motion-ease-out),
-    border-color var(--motion-fast) var(--motion-ease-out);
+    background var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 .problems-export-option:hover,
 .problems-export-option:focus-visible {

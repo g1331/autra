@@ -32,6 +32,14 @@
   --selection-text: #16181d;
   --blue: #2762d9;
   --teal: #0f766e;
+  --info-fg: #164ca9;
+  --data-teal-fg: #005d59;
+  --info-bg: color-mix(in srgb, var(--info-fg) 12%, var(--canvas));
+  --data-teal-bg: color-mix(in srgb, var(--data-teal-fg) 12%, var(--canvas));
+  --direction-rx-fg: var(--info-fg);
+  --direction-tx-fg: var(--data-teal-fg);
+  --direction-rx-bg: color-mix(in srgb, var(--direction-rx-fg) 12%, var(--canvas));
+  --direction-tx-bg: color-mix(in srgb, var(--direction-tx-fg) 12%, var(--canvas));
   --purple: #6d28d9;
   --gold: #9a5b13;
   --success: #1f7f4f;
@@ -114,6 +122,8 @@
   --selection-text: #f2f4f8;
   --blue: #5c92f7;
   --teal: #56b8c4;
+  --info-fg: #8cb6ff;
+  --data-teal-fg: #70ddda;
   --purple: #a78bfa;
   --gold: #d49a3a;
   --success: #3ea872;
