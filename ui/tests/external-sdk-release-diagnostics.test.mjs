@@ -171,6 +171,7 @@ function createHarness(callImpl) {
     epoch: { current: 1 },
     running: { current: false },
     externalSdkSeq: { current: 0 },
+    preferencePersistQueue: { current: { tail: Promise.resolve(), pending: 0 } },
     pendingGuard: { current: null },
     pendingReplacement: { current: null },
     changeConfirmation: { current: null },
@@ -181,7 +182,7 @@ function createHarness(callImpl) {
   };
   const markStage = vi.fn();
   const run = createOperationRunner(session, async () => {}, markStage);
-  const actions = createDeliveryActions(session, {
+  const deliveryDeps = {
     run,
     acceptView: vi.fn(),
     markStage,
@@ -192,7 +193,9 @@ function createHarness(callImpl) {
     guardContext: vi.fn(async () => {}),
     replaceProject: vi.fn(async () => {}),
     acceptIntegration: vi.fn(),
-  });
+  };
+  const createActions = () => createDeliveryActions(session, deliveryDeps);
+  const actions = createActions();
   const projectActions = createProjectActions(session, {
     invalidateOperation: () => {
       session.epoch.current += 1;
@@ -242,6 +245,7 @@ function createHarness(callImpl) {
     stateRef,
     session,
     actions,
+    createActions,
     projectActions,
     call,
     chooseDirectory,
@@ -835,34 +839,202 @@ describe('#1159 External SDK AUTOSAR release diagnostics & Radix override seam',
     },
   );
 
-  test('persistProjectPaths serializes overlapping blur and clear preference writes in FIFO order', async () => {
-    const firstWrite = deferred();
-    const sentPatches = [];
-    const harness = createHarness((cmd, payload) => {
-      if (cmd === 'update_project_preferences') {
-        sentPatches.push(payload.patch.externalSdkDirectory);
-        if (sentPatches.length === 1) return firstWrite.promise;
+  test.each([
+    {
+      name: 'backslash UNC to mixed-slash UNC via direct input',
+      initialPath: '\\\\server\\share\\sdk',
+      equivalentPath: '//server/share\\sdk',
+      control: 'direct-input',
+    },
+    {
+      name: 'mixed-slash UNC to backslash UNC via browse picker',
+      initialPath: '//server/share\\sdk',
+      equivalentPath: '\\\\server\\share\\sdk',
+      control: 'browse-picker',
+    },
+    {
+      name: 'backslash UNC to mixed-slash UNC via browse picker',
+      initialPath: '\\\\server\\share\\sdk',
+      equivalentPath: '//server/share\\sdk',
+      control: 'browse-picker',
+    },
+    {
+      name: 'mixed-slash UNC to backslash UNC via direct input',
+      initialPath: '//server/share\\sdk',
+      equivalentPath: '\\\\server\\share\\sdk',
+      control: 'direct-input',
+    },
+  ])(
+    'mixed Windows UNC separators preserve externalMcalArMinor ($name) while switching to another UNC share resets it',
+    async ({ initialPath, equivalentPath, control }) => {
+      previewLanguage('en');
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'probe_external_sdk') {
+          return makeReleaseProbeReport({
+            sdkRoot: payload.sdkDirectory,
+            readyForConfigOnlyBuild: payload.externalMcalArMinor === 7,
+            missingRequiredHeaders: [],
+            detectedAutosarRelease: null,
+            autosarReleaseDiagnostic: CONFLICT_DIAGNOSTIC,
+            effectiveMinor: payload.externalMcalArMinor,
+          });
+        }
+        return null;
+      });
+      harness.chooseDirectory.mockImplementation(async (onChoose) => {
+        onChoose(equivalentPath);
+      });
+
+      harness.actions.changeExternalSdkDirectory(initialPath);
+      harness.actions.changeExternalMcalArMinor(7);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+
+      const view = render(harness.renderDelivery());
+      if (control === 'direct-input') {
+        fireEvent.change(view.getByTestId('external-sdk-path-input'), {
+          target: { value: equivalentPath },
+        });
+      } else {
+        fireEvent.click(view.getByTestId('external-sdk-browse-btn'));
+        await act(async () => {
+          await Promise.resolve();
+        });
       }
-      return Promise.resolve(null);
-    });
+      view.rerender(harness.renderDelivery());
 
-    const blurWrite = harness.actions.persistProjectPaths({
-      ecuOutputDirectory: null,
-      buildDirectory: null,
-      dbcExportDirectory: null,
-      externalSdkDirectory: '/opt/sdk/a',
-    });
-    harness.actions.clearExternalSdkDirectory();
+      expect(harness.stateRef.current.externalSdkDirectory).toBe(equivalentPath);
+      expect(harness.stateRef.current.externalMcalArMinor).toBe(7);
+      expect(
+        view.container
+          .querySelector('[data-select-name="externalMcalArMinor"]')
+          ?.getAttribute('data-select-value'),
+      ).toBe('7');
 
-    // Clear write must wait for in-flight blur write so '' cannot overtake '/opt/sdk/a' and lose on disk.
-    expect(sentPatches).toEqual(['/opt/sdk/a']);
-    firstWrite.resolve(null);
-    await blurWrite;
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(sentPatches).toEqual(['/opt/sdk/a', '']);
+      // Switching to a genuinely different UNC directory still resets override to null.
+      fireEvent.change(view.getByTestId('external-sdk-path-input'), {
+        target: { value: '\\\\server\\share\\other-sdk' },
+      });
+      expect(harness.stateRef.current.externalMcalArMinor).toBeNull();
+    },
+  );
+
+  test('session-owned preference FIFO queue serializes Browse -> Clear and Browse -> Restore Defaults across recreated createDeliveryActions factories and skips stale-epoch writes', async () => {
+    // 1. Browse to SDK A on factory 1 -> recreate factory 2 -> Clear on factory 2
+    {
+      const browseWriteA = deferred();
+      const dispatched = [];
+      let persistedSdk = null;
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'update_project_preferences') {
+          const next = payload.patch.externalSdkDirectory;
+          dispatched.push(`update:${next}`);
+          if (dispatched.length === 1) {
+            await browseWriteA.promise;
+          }
+          persistedSdk = next ? next : null;
+        }
+        return null;
+      });
+
+      const actionsRender1 = harness.createActions();
+      actionsRender1.changeExternalSdkDirectory('/opt/sdk/a', true);
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+
+      // Simulate React re-render recreating createDeliveryActions with the same session
+      const actionsRender2 = harness.createActions();
+      actionsRender2.clearExternalSdkDirectory();
+
+      // Clear MUST wait until Browse-to-A settles so A can never overwrite Clear on disk
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+
+      browseWriteA.resolve(null);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(dispatched).toEqual(['update:/opt/sdk/a', 'update:']);
+      expect(persistedSdk).toBeNull();
+    }
+
+    // 2. Browse to SDK A on factory 1 -> recreate factory 2 -> Restore Defaults on factory 2
+    {
+      const browseWriteA = deferred();
+      const dispatched = [];
+      let persistedSdk = null;
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'update_project_preferences') {
+          const next = payload.patch.externalSdkDirectory;
+          dispatched.push(`update:${next}`);
+          await browseWriteA.promise;
+          persistedSdk = next ? next : null;
+        } else if (cmd === 'reset_project_preferences') {
+          dispatched.push('reset');
+          persistedSdk = null;
+        }
+        return null;
+      });
+
+      const actionsRender1 = harness.createActions();
+      actionsRender1.changeExternalSdkDirectory('/opt/sdk/a', true);
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+
+      // Recreate delivery actions across render and trigger Restore Defaults
+      const actionsRender2 = harness.createActions();
+      actionsRender2.restoreDeliveryDefaults();
+
+      // Reset MUST NOT dispatch before in-flight Browse-to-A finishes
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+
+      browseWriteA.resolve(null);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(dispatched).toEqual(['update:/opt/sdk/a', 'reset']);
+      expect(persistedSdk).toBeNull();
+    }
+
+    // 3. Workspace switch (epoch bump) drops queued preference mutations from the older epoch
+    {
+      const browseWriteA = deferred();
+      const dispatched = [];
+      const harness = createHarness(async (cmd, payload) => {
+        if (cmd === 'update_project_preferences') {
+          dispatched.push(`update:${payload.patch.externalSdkDirectory}`);
+          if (dispatched.length === 1) {
+            await browseWriteA.promise;
+          }
+        }
+        return null;
+      });
+
+      const actionsRender1 = harness.createActions();
+      actionsRender1.changeExternalSdkDirectory('/opt/sdk/a', true);
+
+      const actionsRender2 = harness.createActions();
+      actionsRender2.clearExternalSdkDirectory();
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+
+      // Workspace switch bumps session.epoch before write A finishes
+      harness.session.epoch.current += 1;
+      browseWriteA.resolve(null);
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      expect(dispatched).toEqual(['update:/opt/sdk/a']);
+    }
   });
 
   test('Verify button stays enabled when unprobed, disables on release-confirmation / missing-headers / probe-error, re-enables on 4.7 override, and disables again when reverted to Auto', async () => {

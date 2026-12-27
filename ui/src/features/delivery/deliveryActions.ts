@@ -16,7 +16,7 @@ import type { RunOperation } from '../../app/operationRunner';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { native } from '../../ipc/native';
 import { displayPath } from '../../pathDisplay';
-import type { WorkbenchSession } from '../../app/session';
+import type { PreferencePersistQueue, WorkbenchSession } from '../../app/session';
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
 import {
@@ -37,6 +37,45 @@ interface Dependencies {
   guardContext: (title: Text, action: () => void | Promise<void>) => Promise<void>;
   replaceProject: (title: Text, action: () => void | Promise<void>) => Promise<void>;
   acceptIntegration: (report: IntegrationInspection) => void;
+}
+
+const fallbackPreferencePersistQueues = new WeakMap<WorkbenchSession, PreferencePersistQueue>();
+
+function getPreferencePersistQueue(session: WorkbenchSession): PreferencePersistQueue {
+  if (session.preferencePersistQueue) {
+    return session.preferencePersistQueue.current;
+  }
+  let queue = fallbackPreferencePersistQueues.get(session);
+  if (!queue) {
+    queue = { tail: Promise.resolve(), pending: 0 };
+    fallbackPreferencePersistQueues.set(session, queue);
+  }
+  return queue;
+}
+
+function enqueuePreferenceMutation<T>(
+  session: WorkbenchSession,
+  task: () => Promise<T>,
+): Promise<T> {
+  const queue = getPreferencePersistQueue(session);
+  const startTask = (): Promise<T> => {
+    try {
+      return task();
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  };
+  const resultPromise = queue.pending === 0 ? startTask() : queue.tail.then(startTask);
+  queue.pending += 1;
+  queue.tail = resultPromise.then(
+    () => {
+      queue.pending -= 1;
+    },
+    () => {
+      queue.pending -= 1;
+    },
+  );
+  return resultPromise;
 }
 
 export function createDeliveryActions(session: WorkbenchSession, dependencies: Dependencies) {
@@ -283,13 +322,10 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     );
   }
 
-  let persistChain: Promise<void> = Promise.resolve();
-  let persistPendingCount = 0;
-
   async function persistProjectPaths(patch: ProjectPreferencePatch) {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
     const generation = epoch.current;
-    const send = async () => {
+    await enqueuePreferenceMutation(session, async () => {
       if (
         !native ||
         generation !== epoch.current ||
@@ -302,22 +338,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       } catch {
         // Best-effort local preference persistence should never interrupt editing.
       }
-    };
-    if (persistPendingCount === 0) {
-      persistPendingCount += 1;
-      const task = send().finally(() => {
-        persistPendingCount -= 1;
-      });
-      persistChain = task;
-      await task;
-      return;
-    }
-    persistPendingCount += 1;
-    const task = persistChain.then(send).finally(() => {
-      persistPendingCount -= 1;
     });
-    persistChain = task;
-    await task;
   }
 
   function changeEcuOutput(path: string, persist = false) {
@@ -369,8 +390,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     const trimmed = raw.trim();
     if (!trimmed) return '';
     const normalized = displayPath(trimmed);
-    const isWindowsStyle = /^[A-Za-z]:[\\/]/.test(normalized) || /^\\\\/.test(normalized);
-    if (isWindowsStyle) {
+    const isWindowsDrive = /^[A-Za-z]:[\\/]/.test(normalized);
+    const isWindowsUnc = /^\\\\/.test(normalized) || /^\/\/[^/\\]+[/\\]/.test(normalized);
+    if (isWindowsDrive || isWindowsUnc) {
       const folded = normalized.replaceAll('\\', '/');
       if (/^[A-Za-z]:\/+$/.test(folded)) return `${folded.slice(0, 2)}/`;
       if (/^\/\/+$/.test(folded)) return '//';
@@ -617,9 +639,20 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   function restoreDeliveryDefaults() {
     if (!native || running.current || !session.capabilitiesRef.current?.projectPaths) return;
+    const generation = epoch.current;
     void run(
       { kind: 'action', label: message('activity.restoreProjectPaths') },
-      () => call('reset_project_preferences'),
+      () =>
+        enqueuePreferenceMutation(session, async () => {
+          if (
+            !native ||
+            generation !== epoch.current ||
+            !session.capabilitiesRef.current?.projectPaths
+          ) {
+            return undefined;
+          }
+          return call('reset_project_preferences');
+        }),
       () => {
         externalSdkSeq.current += 1;
         const caps = session.capabilitiesRef.current;
