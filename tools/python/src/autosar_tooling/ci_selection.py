@@ -4,8 +4,6 @@ from __future__ import annotations
 
 DOCUMENTATION = (
     "docs/",
-    ".agents/",
-    ".claude/",
     ".github/ISSUE_TEMPLATE/",
 )
 DEPENDENCY_FILES = {

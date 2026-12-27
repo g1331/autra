@@ -147,7 +147,7 @@ class CiSelectionTests(unittest.TestCase):
         selected = select_changes([
             {"filename": "README.md", "status": "modified"},
             {"filename": "docs/adr/0034-example.md", "status": "added"},
-            {"filename": ".agents/skills/misra-c2012/SKILL.md", "status": "modified"},
+            {"filename": "docs/development/c-coding-standard.md", "status": "modified"},
             {"filename": "runtime/AGENTS.md", "status": "modified"},
             {"filename": "runtime/README.md", "status": "modified"},
             {"filename": "ui/README.md", "status": "modified"},
