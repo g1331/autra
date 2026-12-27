@@ -1030,7 +1030,6 @@ test('P2-06 & P2-03: SettingsPage allows closing during external build, gates on
     updateCheck: availableUpdate,
     capabilities: mockCapabilities({ appVersion: '0.1.0' }),
     setSettingsOpen,
-    setAppearanceDraft: vi.fn(),
     setLanguageDraft: vi.fn(),
     setUpdateChannelDraft: vi.fn(),
     setToolDraft: vi.fn(),

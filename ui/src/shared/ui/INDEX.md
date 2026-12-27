@@ -1,6 +1,6 @@
 # Shared UI Index (`ui/src/shared/ui`)
 
-Authoritative exports live in [index.ts](index.ts) (verified by `tsc` via `ui/tests/shared-ui-exports.test.ts`). Tokens live in [base.css](base.css) (Direction A Graphite-Coral).
+Authoritative exports live in [index.ts](index.ts) (verified by `tsc` via `ui/tests/shared-ui-exports.test.ts`). Tokens live in [base.css](base.css) (Harbor default + 4 built-in dark/light presets).
 
 | Component                                                                               | Import                        | Contract                                                                                                                                                                                          | Forbidden substitutes                              |
 | --------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |

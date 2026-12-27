@@ -553,7 +553,7 @@ test('SettingsPage Radix SelectField synchronizes with shortcuts and View menu b
   await waitFor(() => {
     expect(document.documentElement.dataset.uiZoom).toBe('175');
   });
-  fireEvent.click(within(settingsDialog).getByRole('button', { name: translate('action.cancel') }));
+  fireEvent.click(within(settingsDialog).getByRole('button', { name: translate('action.close') }));
   expect(document.documentElement.dataset.uiZoom).toBe('175');
   expect(localStorage.getItem(UI_ZOOM_STORAGE_KEY)).toBe('175');
 

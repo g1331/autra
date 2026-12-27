@@ -49,82 +49,82 @@
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
 
-  /* Direction A "Graphite-Coral" — Warm Paper Light Theme */
-  --shell: #e6e3db;
-  --well: #f1eee7;
-  --surface: #f1eee7;
-  --canvas: #fcfbf6;
-  --raised: #eae7de;
-  --card: #eae7de;
-  --overlay: #eae7de;
-  --control: #fcfbf6;
-  --input: #fcfbf6;
-  --hover: #e5e1d7;
-  --active: #dbd6ca;
-  --line: #d3d0c6;
-  --grid: #e9e6dc;
-  --border-control: #6e726b;
-  --border-strong: #6e726b;
-  --text: #222321;
-  --secondary: #535750;
-  --muted: #5c6059;
-  --primary: #ae3821;
-  --primary-hover: #962f1b;
-  --primary-active: #7f2716;
+  /* Built-in default preset: Harbor (雾港) — Light Theme */
+  --shell: #e7ecf3;
+  --well: #f1f5fa;
+  --surface: #f1f5fa;
+  --canvas: #fdfeff;
+  --raised: #e9eff7;
+  --card: #e9eff7;
+  --overlay: #e9eff7;
+  --control: #fdfeff;
+  --input: #fdfeff;
+  --hover: #e2e8f0;
+  --active: #d9dee6;
+  --line: #cfd8e5;
+  --grid: #e8edf3;
+  --border-control: #65758b;
+  --border-strong: #65758b;
+  --text: #182538;
+  --secondary: #48596e;
+  --muted: #4e5f74;
+  --primary: #895407;
+  --primary-hover: #7e4d06;
+  --primary-active: #734706;
   --primary-text: #ffffff;
-  --selection: #f8e3d8;
-  --selection-text: #222321;
-  --focus: #5f3ab5;
+  --selection: #deebfb;
+  --selection-text: #182538;
+  --focus: #195bb5;
   --danger: #a71f48;
-  --danger-hover: #8f193d;
-  --danger-active: #781432;
+  --danger-hover: #9a1d42;
+  --danger-active: #8c1a3c;
   --danger-text: #ffffff;
 
-  /* Direction vs non-direction semantic separation (12% sRGB premixed on canvas). */
+  /* Locked engineering semantics (12% sRGB premixed on canvas; never overridden by theme). */
   --info-fg: #164ca9;
-  --info-bg: #e0e6ed;
+  --info-bg: #e1e9f5;
   --data-teal-fg: #005d59;
-  --data-teal-bg: #dee8e3;
+  --data-teal-bg: #dfebeb;
   --direction-rx-fg: #164ca9;
-  --direction-rx-bg: #e0e6ed;
+  --direction-rx-bg: #e1e9f5;
   --direction-tx-fg: #005d59;
-  --direction-tx-bg: #dee8e3;
+  --direction-tx-bg: #dfebeb;
 
-  /* Compatibility semantic aliases mapped to Direction A Warm Paper palette. */
+  /* Compatibility semantic aliases bound to locked engineering colors. */
   --blue: #164ca9;
   --teal: #005d59;
   --purple: #634397;
   --gold: #815300;
   --success: #12633f;
-  --success-bg: #e0e9e0;
-  --warning: #815300;
-  --warning-bg: #ede7d8;
+  --success-bg: #e1ebe8;
+  --warning: #855000;
+  --warning-bg: #efe9e0;
   --error: #a71f48;
-  --error-bg: #f2e1e1;
+  --error-bg: #f3e3e9;
 
   /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
   --conflict-fg: #a71f48;
-  --conflict-fill: #e7d1d1;
-  --conflict-fill-canvas: #f0dcde;
+  --conflict-fill: #e7d7e1;
+  --conflict-fill-canvas: #f1dfe5;
 
   /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well).
      Data boundaries only — never borrow for interactive button accents. */
   --signal-wheat: #815300;
-  --signal-wheat-fill: #e6dfd0;
-  --signal-wheat-swatch: #cfc0a2;
+  --signal-wheat-fill: #e6e5e1;
+  --signal-wheat-swatch: #cfc4af;
   --signal-lavender: #634397;
-  --signal-lavender-fill: #e3dddf;
-  --signal-lavender-swatch: #c6bbcf;
+  --signal-lavender-fill: #e3e3f0;
+  --signal-lavender-swatch: #c6c0dc;
   --signal-terracotta: #80442b;
-  --signal-terracotta-fill: #e6ddd4;
-  --signal-terracotta-swatch: #cfbbaf;
+  --signal-terracotta-fill: #e6e3e5;
+  --signal-terracotta-swatch: #cfc0bc;
   --signal-slate: #48596a;
-  --signal-slate-fill: #e0dfdb;
-  --signal-slate-swatch: #bec1c2;
+  --signal-slate-fill: #e0e5ec;
+  --signal-slate-swatch: #bec6cf;
 
   /* Compatibility soft primary & overlay shadow tokens. */
-  --primary-soft: #f4e7e0;
-  --primary-ring: rgb(174 56 33 / 0.24);
+  --primary-soft: #f1ede6;
+  --primary-ring: rgb(137 84 7 / 0.24);
   --scrim: rgb(0 0 0 / 0.44);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
@@ -155,6 +155,17 @@
   --sig-7-bd: var(--signal-slate-swatch);
   --sig-7-fg: var(--signal-slate);
 
+  /* Isolated preview & accent swatch token defaults (overridden on [data-theme-scope] / [data-accent-swatch]). */
+  --preview-shell: var(--shell);
+  --preview-well: var(--well);
+  --preview-canvas: var(--canvas);
+  --preview-text: var(--text);
+  --preview-secondary: var(--secondary);
+  --preview-line: var(--line);
+  --preview-border: var(--border-control);
+  --preview-primary: var(--primary);
+  --accent-swatch-color: var(--primary);
+
   --conflict-hatch: repeating-linear-gradient(
     -45deg,
     var(--well),
@@ -164,7 +175,7 @@
   );
   --hatch-err: var(--conflict-hatch);
 
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535750' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2348596e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 
   --tree-width: 244px;
@@ -186,7 +197,468 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Direction A "Graphite-Coral" — Graphite Dark Theme */
+  /* Built-in default preset: Harbor (雾港) — Dark Theme */
+  --shell: #191f2b;
+  --well: #1e2532;
+  --surface: #1e2532;
+  --canvas: #242b39;
+  --raised: #2c3545;
+  --card: #2c3545;
+  --overlay: #2c3545;
+  --control: #2c3545;
+  --input: #1e2532;
+  --hover: #394150;
+  --active: #434b59;
+  --line: #3b475b;
+  --grid: #2e3848;
+  --border-control: #8999b1;
+  --border-strong: #8999b1;
+  --text: #e5ebf5;
+  --secondary: #b2bfd3;
+  --muted: #a9b7cc;
+  --primary: #f6c879;
+  --primary-hover: #f7cc84;
+  --primary-active: #f7d18e;
+  --primary-text: #262014;
+  --selection: #313f54;
+  --selection-text: #e5ebf5;
+  --focus: #9cd8ff;
+  --danger: #ffadbc;
+  --danger-hover: #ffb4c1;
+  --danger-active: #ffbac7;
+  --danger-text: #2e0b16;
+
+  /* Locked engineering semantics (12% sRGB premixed on canvas). */
+  --info-fg: #8cb6ff;
+  --info-bg: #303c51;
+  --data-teal-fg: #70ddda;
+  --data-teal-bg: #2d404c;
+  --direction-rx-fg: #8cb6ff;
+  --direction-rx-bg: #303c51;
+  --direction-tx-fg: #70ddda;
+  --direction-tx-bg: #2d404c;
+
+  /* Compatibility semantic aliases bound to locked engineering colors. */
+  --blue: #8cb6ff;
+  --teal: #70ddda;
+  --purple: #ceb7ff;
+  --gold: #f1ca7e;
+  --success: #96dfaf;
+  --success-bg: #324147;
+  --warning: #ffd080;
+  --warning-bg: #3e3f42;
+  --error: #ffadbc;
+  --error-bg: #3e3b49;
+
+  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
+  --conflict-fg: #ffadbc;
+  --conflict-fill: #3e3845;
+  --conflict-fill-canvas: #433d4b;
+
+  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well). */
+  --signal-wheat: #f1ca7e;
+  --signal-wheat-fill: #33363a;
+  --signal-wheat-swatch: #5d5749;
+  --signal-lavender: #ceb7ff;
+  --signal-lavender-fill: #303447;
+  --signal-lavender-swatch: #535170;
+  --signal-terracotta: #edb996;
+  --signal-terracotta-fill: #33343c;
+  --signal-terracotta-swatch: #5c5150;
+  --signal-slate: #b8c7d5;
+  --signal-slate-fill: #2d3542;
+  --signal-slate-swatch: #4c5663;
+
+  /* Compatibility soft primary & overlay shadow tokens. */
+  --primary-soft: #393b3f;
+  --primary-ring: rgb(246 200 121 / 0.34);
+  --scrim: rgb(0 0 0 / 0.56);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2bfd3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23262014' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='slate'] {
+  color-scheme: light;
+
+  /* Built-in preset: Slate (岩蓝) — Light Theme */
+  --shell: #e2e8f0;
+  --well: #ebf0f6;
+  --surface: #ebf0f6;
+  --canvas: #f7f9fd;
+  --raised: #e6edf6;
+  --card: #e6edf6;
+  --overlay: #e6edf6;
+  --control: #f7f9fd;
+  --input: #f7f9fd;
+  --hover: #dfe6ef;
+  --active: #d6dce5;
+  --line: #cbd4e1;
+  --grid: #e3e8f0;
+  --border-control: #607188;
+  --border-strong: #607188;
+  --text: #182235;
+  --secondary: #46566c;
+  --muted: #4c5c72;
+  --primary: #1559bb;
+  --primary-hover: #1352ac;
+  --primary-active: #124b9d;
+  --primary-text: #ffffff;
+  --selection: #dfeafe;
+  --selection-text: #182235;
+  --focus: #6b35b1;
+  --danger: #a71f48;
+  --danger-hover: #9a1d42;
+  --danger-active: #8c1a3c;
+  --danger-text: #ffffff;
+  --info-fg: #164ca9;
+  --info-bg: #dce4f3;
+  --data-teal-fg: #005d59;
+  --data-teal-bg: #d9e6e9;
+  --direction-rx-fg: #164ca9;
+  --direction-rx-bg: #dce4f3;
+  --direction-tx-fg: #005d59;
+  --direction-tx-bg: #d9e6e9;
+  --blue: #164ca9;
+  --teal: #005d59;
+  --purple: #634397;
+  --gold: #815300;
+  --success: #12633f;
+  --success-bg: #dce7e6;
+  --warning: #855000;
+  --warning-bg: #e9e5df;
+  --error: #a71f48;
+  --error-bg: #eddfe7;
+  --conflict-fg: #a71f48;
+  --conflict-fill: #e1d3de;
+  --conflict-fill-canvas: #ecdae4;
+  --signal-wheat: #815300;
+  --signal-wheat-fill: #e0e0dd;
+  --signal-wheat-swatch: #cbc1ac;
+  --signal-lavender: #634397;
+  --signal-lavender-fill: #dddfed;
+  --signal-lavender-swatch: #c2bcda;
+  --signal-terracotta: #80442b;
+  --signal-terracotta-fill: #e0dfe2;
+  --signal-terracotta-swatch: #cbbcb9;
+  --signal-slate: #48596a;
+  --signal-slate-fill: #dbe1e8;
+  --signal-slate-swatch: #bac3cc;
+  --primary-soft: #e0e9f6;
+  --primary-ring: rgb(21 89 187 / 0.24);
+  --scrim: rgb(0 0 0 / 0.44);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2346566c' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='slate'][data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Built-in preset: Slate (岩蓝) — Dark Theme */
+  --shell: #191b20;
+  --well: #20232a;
+  --surface: #20232a;
+  --canvas: #282c34;
+  --raised: #303640;
+  --card: #303640;
+  --overlay: #303640;
+  --control: #303640;
+  --input: #20232a;
+  --hover: #3c424b;
+  --active: #474c55;
+  --line: #414956;
+  --grid: #333943;
+  --border-control: #949faf;
+  --border-strong: #949faf;
+  --text: #e6eaf0;
+  --secondary: #b7c0ce;
+  --muted: #afb9c7;
+  --primary: #82bdff;
+  --primary-hover: #8cc2ff;
+  --primary-active: #96c8ff;
+  --primary-text: #112235;
+  --selection: #2d4157;
+  --selection-text: #e6eaf0;
+  --focus: #c1adff;
+  --danger: #ffadbc;
+  --danger-hover: #ffb4c1;
+  --danger-active: #ffbac7;
+  --danger-text: #2e0b16;
+  --info-fg: #8cb6ff;
+  --info-bg: #343d4c;
+  --data-teal-fg: #70ddda;
+  --data-teal-bg: #314148;
+  --direction-rx-fg: #8cb6ff;
+  --direction-rx-bg: #343d4c;
+  --direction-tx-fg: #70ddda;
+  --direction-tx-bg: #314148;
+  --blue: #8cb6ff;
+  --teal: #70ddda;
+  --purple: #ceb7ff;
+  --gold: #f1ca7e;
+  --success: #96dfaf;
+  --success-bg: #354143;
+  --warning: #ffd080;
+  --warning-bg: #42403d;
+  --error: #ffadbc;
+  --error-bg: #423b44;
+  --conflict-fg: #ffadbc;
+  --conflict-fill: #3f363e;
+  --conflict-fill-canvas: #463e47;
+  --signal-wheat: #f1ca7e;
+  --signal-wheat-fill: #353432;
+  --signal-wheat-swatch: #5f5543;
+  --signal-lavender: #ceb7ff;
+  --signal-lavender-fill: #31323f;
+  --signal-lavender-swatch: #544f6a;
+  --signal-terracotta: #edb996;
+  --signal-terracotta-fill: #353235;
+  --signal-terracotta-swatch: #5e504a;
+  --signal-slate: #b8c7d5;
+  --signal-slate-fill: #2f333b;
+  --signal-slate-swatch: #4e545d;
+  --primary-soft: #313b48;
+  --primary-ring: rgb(130 189 255 / 0.34);
+  --scrim: rgb(0 0 0 / 0.56);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b7c0ce' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23112235' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='mono'] {
+  color-scheme: light;
+
+  /* Built-in preset: Mono (素银) — Light Theme */
+  --shell: #ebebeb;
+  --well: #f6f6f6;
+  --surface: #f6f6f6;
+  --canvas: #ffffff;
+  --raised: #eeeeee;
+  --card: #eeeeee;
+  --overlay: #eeeeee;
+  --control: #ffffff;
+  --input: #ffffff;
+  --hover: #e7e7e7;
+  --active: #dddddd;
+  --line: #dadada;
+  --grid: #eeeeee;
+  --border-control: #707070;
+  --border-strong: #707070;
+  --text: #181818;
+  --secondary: #525252;
+  --muted: #595959;
+  --primary: #252525;
+  --primary-hover: #222222;
+  --primary-active: #1f1f1f;
+  --primary-text: #ffffff;
+  --selection: #e5e5e5;
+  --selection-text: #181818;
+  --focus: #245fac;
+  --danger: #a71f48;
+  --danger-hover: #9a1d42;
+  --danger-active: #8c1a3c;
+  --danger-text: #ffffff;
+  --info-fg: #164ca9;
+  --info-bg: #e3eaf5;
+  --data-teal-fg: #005d59;
+  --data-teal-bg: #e0eceb;
+  --direction-rx-fg: #164ca9;
+  --direction-rx-bg: #e3eaf5;
+  --direction-tx-fg: #005d59;
+  --direction-tx-bg: #e0eceb;
+  --blue: #164ca9;
+  --teal: #005d59;
+  --purple: #634397;
+  --gold: #815300;
+  --success: #12633f;
+  --success-bg: #e3ece8;
+  --warning: #855000;
+  --warning-bg: #f0eae0;
+  --error: #a71f48;
+  --error-bg: #f4e4e9;
+  --conflict-fg: #a71f48;
+  --conflict-fill: #ebd8de;
+  --conflict-fill-canvas: #f3e0e5;
+  --signal-wheat: #815300;
+  --signal-wheat-fill: #eae6dd;
+  --signal-wheat-swatch: #d3c5ac;
+  --signal-lavender: #634397;
+  --signal-lavender-fill: #e7e4ed;
+  --signal-lavender-swatch: #cac0da;
+  --signal-terracotta: #80442b;
+  --signal-terracotta-fill: #eae4e2;
+  --signal-terracotta-swatch: #d3c1b9;
+  --signal-slate: #48596a;
+  --signal-slate-fill: #e5e6e8;
+  --signal-slate-swatch: #c2c7cc;
+  --primary-soft: #e9e9e9;
+  --primary-ring: rgb(37 37 37 / 0.24);
+  --scrim: rgb(0 0 0 / 0.44);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23525252' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='mono'][data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Built-in preset: Mono (素银) — Dark Theme */
+  --shell: #101010;
+  --well: #181818;
+  --surface: #181818;
+  --canvas: #202020;
+  --raised: #2a2a2a;
+  --card: #2a2a2a;
+  --overlay: #2a2a2a;
+  --control: #2a2a2a;
+  --input: #181818;
+  --hover: #373737;
+  --active: #414141;
+  --line: #3d3d3d;
+  --grid: #2d2d2d;
+  --border-control: #929292;
+  --border-strong: #929292;
+  --text: #f4f4f4;
+  --secondary: #bcbdbe;
+  --muted: #b3b4b4;
+  --primary: #eaeaea;
+  --primary-hover: #ececec;
+  --primary-active: #ededed;
+  --primary-text: #191919;
+  --selection: #373737;
+  --selection-text: #f4f4f4;
+  --focus: #abd3ff;
+  --danger: #ffadbc;
+  --danger-hover: #ffb4c1;
+  --danger-active: #ffbac7;
+  --danger-text: #2e0b16;
+  --info-fg: #8cb6ff;
+  --info-bg: #2d323b;
+  --data-teal-fg: #70ddda;
+  --data-teal-bg: #2a3736;
+  --direction-rx-fg: #8cb6ff;
+  --direction-rx-bg: #2d323b;
+  --direction-tx-fg: #70ddda;
+  --direction-tx-bg: #2a3736;
+  --blue: #8cb6ff;
+  --teal: #70ddda;
+  --purple: #ceb7ff;
+  --gold: #f1ca7e;
+  --success: #96dfaf;
+  --success-bg: #2e3731;
+  --warning: #ffd080;
+  --warning-bg: #3b352c;
+  --error: #ffadbc;
+  --error-bg: #3b3133;
+  --conflict-fg: #ffadbc;
+  --conflict-fill: #382d2f;
+  --conflict-fill-canvas: #3f3436;
+  --signal-wheat: #f1ca7e;
+  --signal-wheat-fill: #2e2a22;
+  --signal-wheat-swatch: #594d37;
+  --signal-lavender: #ceb7ff;
+  --signal-lavender-fill: #2a282f;
+  --signal-lavender-swatch: #4f485d;
+  --signal-terracotta: #edb996;
+  --signal-terracotta-fill: #2d2825;
+  --signal-terracotta-swatch: #58483e;
+  --signal-slate: #b8c7d5;
+  --signal-slate-fill: #282a2b;
+  --signal-slate-swatch: #484d51;
+  --primary-soft: #343434;
+  --primary-ring: rgb(234 234 234 / 0.34);
+  --scrim: rgb(0 0 0 / 0.56);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23bcbdbe' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23191919' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='coral'] {
+  color-scheme: light;
+
+  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Light Theme */
+  --shell: #e6e3db;
+  --well: #f1eee7;
+  --surface: #f1eee7;
+  --canvas: #fcfbf6;
+  --raised: #eae7de;
+  --card: #eae7de;
+  --overlay: #eae7de;
+  --control: #fcfbf6;
+  --input: #fcfbf6;
+  --hover: #e3e0d7;
+  --active: #dad7ce;
+  --line: #d3d0c6;
+  --grid: #eae8e0;
+  --border-control: #6e726b;
+  --border-strong: #6e726b;
+  --text: #222321;
+  --secondary: #535750;
+  --muted: #595d56;
+  --primary: #ae3821;
+  --primary-hover: #a0341e;
+  --primary-active: #922f1c;
+  --primary-text: #ffffff;
+  --selection: #f8e3d8;
+  --selection-text: #222321;
+  --focus: #5f3ab5;
+  --danger: #a71f48;
+  --danger-hover: #9a1d42;
+  --danger-active: #8c1a3c;
+  --danger-text: #ffffff;
+  --info-fg: #164ca9;
+  --info-bg: #e0e6ed;
+  --data-teal-fg: #005d59;
+  --data-teal-bg: #dee8e3;
+  --direction-rx-fg: #164ca9;
+  --direction-rx-bg: #e0e6ed;
+  --direction-tx-fg: #005d59;
+  --direction-tx-bg: #dee8e3;
+  --blue: #164ca9;
+  --teal: #005d59;
+  --purple: #634397;
+  --gold: #815300;
+  --success: #12633f;
+  --success-bg: #e0e9e0;
+  --warning: #855000;
+  --warning-bg: #eee6d8;
+  --error: #a71f48;
+  --error-bg: #f2e1e1;
+  --conflict-fg: #a71f48;
+  --conflict-fill: #e7d1d1;
+  --conflict-fill-canvas: #f0dcde;
+  --signal-wheat: #815300;
+  --signal-wheat-fill: #e6dfd0;
+  --signal-wheat-swatch: #cfc0a2;
+  --signal-lavender: #634397;
+  --signal-lavender-fill: #e3dddf;
+  --signal-lavender-swatch: #c6bbcf;
+  --signal-terracotta: #80442b;
+  --signal-terracotta-fill: #e6ddd4;
+  --signal-terracotta-swatch: #cfbbaf;
+  --signal-slate: #48596a;
+  --signal-slate-fill: #e0dfdb;
+  --signal-slate-swatch: #bec1c2;
+  --primary-soft: #f4e8e1;
+  --primary-ring: rgb(174 56 33 / 0.24);
+  --scrim: rgb(0 0 0 / 0.44);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23535750' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='coral'][data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Dark Theme */
   --shell: #151616;
   --well: #1b1c1c;
   --surface: #1b1c1c;
@@ -196,28 +668,26 @@
   --overlay: #2c2d2d;
   --control: #2c2d2d;
   --input: #1b1c1c;
-  --hover: #343636;
-  --active: #3d3f3f;
+  --hover: #393a3a;
+  --active: #434444;
   --line: #414443;
-  --grid: #333635;
+  --grid: #303231;
   --border-control: #969b98;
   --border-strong: #969b98;
   --text: #f5f2ea;
   --secondary: #b9b9b4;
-  --muted: #a5a8a3;
+  --muted: #b1b2ae;
   --primary: #ff896e;
-  --primary-hover: #ff9d86;
-  --primary-active: #f27458;
+  --primary-hover: #ff927a;
+  --primary-active: #ff9c85;
   --primary-text: #29160e;
   --selection: #45332e;
   --selection-text: #f5f2ea;
   --focus: #ffd684;
   --danger: #ffadbc;
-  --danger-hover: #ffc0cc;
-  --danger-active: #f594a7;
+  --danger-hover: #ffb4c1;
+  --danger-active: #ffbac7;
   --danger-text: #2e0b16;
-
-  /* Direction vs non-direction semantic separation (12% sRGB premixed on canvas). */
   --info-fg: #8cb6ff;
   --info-bg: #2f353d;
   --data-teal-fg: #70ddda;
@@ -226,25 +696,19 @@
   --direction-rx-bg: #2f353d;
   --direction-tx-fg: #70ddda;
   --direction-tx-bg: #2b3939;
-
-  /* Compatibility semantic aliases mapped to Direction A Graphite Dark palette. */
   --blue: #8cb6ff;
   --teal: #70ddda;
   --purple: #ceb7ff;
   --gold: #f1ca7e;
   --success: #96dfaf;
   --success-bg: #303a34;
-  --warning: #f1ca7e;
-  --warning-bg: #3b372e;
+  --warning: #ffd080;
+  --warning-bg: #3d382e;
   --error: #ffadbc;
   --error-bg: #3d3435;
-
-  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
   --conflict-fg: #ffadbc;
   --conflict-fill: #3b3032;
   --conflict-fill-canvas: #413638;
-
-  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well). */
   --signal-wheat: #f1ca7e;
   --signal-wheat-fill: #302d26;
   --signal-wheat-swatch: #5b5039;
@@ -257,16 +721,119 @@
   --signal-slate: #b8c7d5;
   --signal-slate-fill: #2b2d2f;
   --signal-slate-swatch: #4a4f54;
-
-  /* Compatibility soft primary & overlay shadow tokens. */
   --primary-soft: #382d2b;
   --primary-ring: rgb(255 137 110 / 0.34);
   --scrim: rgb(0 0 0 / 0.56);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
-
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b9b9b4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2329160e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+/* Isolated theme-preview token scopes for Settings -> Appearance miniature preset cards.
+   Locked to the 8 built-in palettes above (verified by visual-foundation.test.mjs). */
+[data-theme-scope='harbor'][data-theme='light'] {
+  --preview-shell: #e7ecf3;
+  --preview-well: #f1f5fa;
+  --preview-canvas: #fdfeff;
+  --preview-text: #182538;
+  --preview-secondary: #48596e;
+  --preview-line: #cfd8e5;
+  --preview-border: #65758b;
+  --preview-primary: #895407;
+}
+[data-theme-scope='harbor'][data-theme='dark'] {
+  --preview-shell: #191f2b;
+  --preview-well: #1e2532;
+  --preview-canvas: #242b39;
+  --preview-text: #e5ebf5;
+  --preview-secondary: #b2bfd3;
+  --preview-line: #3b475b;
+  --preview-border: #8999b1;
+  --preview-primary: #f6c879;
+}
+[data-theme-scope='slate'][data-theme='light'] {
+  --preview-shell: #e2e8f0;
+  --preview-well: #ebf0f6;
+  --preview-canvas: #f7f9fd;
+  --preview-text: #182235;
+  --preview-secondary: #46566c;
+  --preview-line: #cbd4e1;
+  --preview-border: #607188;
+  --preview-primary: #1559bb;
+}
+[data-theme-scope='slate'][data-theme='dark'] {
+  --preview-shell: #191b20;
+  --preview-well: #20232a;
+  --preview-canvas: #282c34;
+  --preview-text: #e6eaf0;
+  --preview-secondary: #b7c0ce;
+  --preview-line: #414956;
+  --preview-border: #949faf;
+  --preview-primary: #82bdff;
+}
+[data-theme-scope='mono'][data-theme='light'] {
+  --preview-shell: #ebebeb;
+  --preview-well: #f6f6f6;
+  --preview-canvas: #ffffff;
+  --preview-text: #181818;
+  --preview-secondary: #525252;
+  --preview-line: #dadada;
+  --preview-border: #707070;
+  --preview-primary: #252525;
+}
+[data-theme-scope='mono'][data-theme='dark'] {
+  --preview-shell: #101010;
+  --preview-well: #181818;
+  --preview-canvas: #202020;
+  --preview-text: #f4f4f4;
+  --preview-secondary: #bcbdbe;
+  --preview-line: #3d3d3d;
+  --preview-border: #929292;
+  --preview-primary: #eaeaea;
+}
+[data-theme-scope='coral'][data-theme='light'] {
+  --preview-shell: #e6e3db;
+  --preview-well: #f1eee7;
+  --preview-canvas: #fcfbf6;
+  --preview-text: #222321;
+  --preview-secondary: #535750;
+  --preview-line: #d3d0c6;
+  --preview-border: #6e726b;
+  --preview-primary: #ae3821;
+}
+[data-theme-scope='coral'][data-theme='dark'] {
+  --preview-shell: #151616;
+  --preview-well: #1b1c1c;
+  --preview-canvas: #222323;
+  --preview-text: #f5f2ea;
+  --preview-secondary: #b9b9b4;
+  --preview-line: #414443;
+  --preview-border: #969b98;
+  --preview-primary: #ff896e;
+}
+
+/* Authorized 7 quick accent swatch dots for Settings -> Appearance. */
+[data-accent-swatch='gold'] {
+  --accent-swatch-color: #f6c879;
+}
+[data-accent-swatch='sky'] {
+  --accent-swatch-color: #72b6ff;
+}
+[data-accent-swatch='violet'] {
+  --accent-swatch-color: #a591ff;
+}
+[data-accent-swatch='rose'] {
+  --accent-swatch-color: #ee94cb;
+}
+[data-accent-swatch='coral'] {
+  --accent-swatch-color: #f87f67;
+}
+[data-accent-swatch='mint'] {
+  --accent-swatch-color: #54ccb1;
+}
+[data-accent-swatch='slate'] {
+  --accent-swatch-color: #9098a6;
 }
 
 @media (max-width: 1250px) {

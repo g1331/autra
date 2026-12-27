@@ -3,10 +3,11 @@ import { composedMessage, isMessage, message, persistLanguagePreference } from '
 import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
 import { native } from '../../ipc/native';
-import type { BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
+import type { Appearance, BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
 import { errorText } from '../../shared/ui/forms';
 import type { WorkbenchSession } from '../../app/session';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
+import { appearanceStore } from '../../app/useAppearance';
 import { stageDefaults } from '../delivery/stages';
 import { isUpdateProgressEvent, RELEASES_PAGE_URL, UPDATE_PROGRESS_EVENT } from './updateFormat';
 
@@ -250,13 +251,15 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
     }
   }
 
-  async function configureAppearance() {
+  async function configureAppearance(
+    appearance: Appearance = appearanceStore.getSnapshot().prefs.mode,
+  ) {
     if (running.current) return;
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.saveAppearance'));
     try {
-      await call('configure_appearance', { appearance: stateRef.current.appearanceDraft });
+      await call('configure_appearance', { appearance });
       setSettingsNotice({ tone: 'success', text: message('controller.settings.appearanceSaved') });
     } catch (error) {
       setSettingsNotice({ tone: 'error', text: errorText(error) });
