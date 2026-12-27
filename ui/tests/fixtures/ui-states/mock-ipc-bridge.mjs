@@ -211,6 +211,9 @@ export function createMockIpcDispatcher(sessionConfig) {
     externalSdkProbe: sessionConfig.externalSdkProbe
       ? structuredClone(sessionConfig.externalSdkProbe)
       : null,
+    externalSdkBuild: sessionConfig.externalSdkBuild
+      ? structuredClone(sessionConfig.externalSdkBuild)
+      : null,
     pendingExternalOpen: sessionConfig.pendingExternalOpen
       ? structuredClone(sessionConfig.pendingExternalOpen)
       : null,
@@ -435,8 +438,55 @@ export function createMockIpcDispatcher(sessionConfig) {
       case 'preview_dbc_delta_update':
         return reply(inputFp, state.dbcDeltaPreview);
 
-      case 'probe_external_sdk':
-        return reply(inputFp, state.externalSdkProbe);
+      case 'probe_external_sdk': {
+        if (typeof sessionConfig.resolveExternalSdkProbe === 'function') {
+          return reply(inputFp, sessionConfig.resolveExternalSdkProbe(args, state));
+        }
+        if (!state.externalSdkProbe) {
+          return reply(inputFp, null);
+        }
+        const report = structuredClone(state.externalSdkProbe);
+        const minor = args.externalMcalArMinor ?? null;
+        if (minor === 4 || minor === 7 || minor === 10) {
+          if ((report.missingRequiredHeaders || []).length === 0) {
+            report.readyForConfigOnlyBuild = true;
+          }
+          const stripped = String(report.cmakeIntegrationSnippet || '').replace(
+            /^set\(AUTRA_EXTERNAL_MCAL_AR_MINOR\s+"[^"]+"\s+CACHE\s+STRING\s+""\s+FORCE\)\r?\n?/gm,
+            '',
+          );
+          if (minor === 4 || minor === 7) {
+            const line = `set(AUTRA_EXTERNAL_MCAL_AR_MINOR "${minor}" CACHE STRING "" FORCE)\n`;
+            report.cmakeIntegrationSnippet = stripped.includes('include(')
+              ? stripped.replace('include(', `${line}include(`)
+              : `${stripped.replace(/\n*$/, '\n')}${line}`;
+          } else {
+            report.cmakeIntegrationSnippet = stripped;
+          }
+        }
+        return reply(inputFp, report);
+      }
+
+      case 'verify_external_sdk_build': {
+        if (typeof sessionConfig.resolveExternalSdkBuild === 'function') {
+          return reply(inputFp, sessionConfig.resolveExternalSdkBuild(args, state));
+        }
+        return reply(
+          inputFp,
+          state.externalSdkBuild || {
+            passed: true,
+            sdkRoot: args.sdkDirectory || state.externalSdkProbe?.sdkRoot || '',
+            stage: 'passed',
+            durationMs: 120,
+            compiledUnits: 6,
+            missingRequiredHeaders: [],
+            summary:
+              'Config-Only GenData CMake seam compiled 6 unit(s) cleanly against external SDK headers.',
+            log: 'Build succeeded.',
+            boundaryNotice: 'Software seam probe only.',
+          },
+        );
+      }
 
       case 'select_delivery_mode': {
         state.capabilities.deliveryMode = args.mode || 'standalone-virtual-ecu';

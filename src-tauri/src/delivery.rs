@@ -6,10 +6,12 @@ use crate::{integration_background, integration_failure};
 use autosar_config_core::generator::StagedBuild;
 use autosar_config_core::integration::testbench::{TestbenchCatalog, plan_build_fingerprint};
 use autosar_config_core::integration::{
-    DiagnosticCategory, ExternalSdkBuildReport, ExternalSdkProbeReport, FORMAT_VERSION,
-    INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic, ValidatedIntegrationPlan,
-    build_ecu_project, probe_external_sdk as core_probe_external_sdk, relative_built_binary_path,
-    verify_ecu_project, verify_external_sdk_config_only_build,
+    DiagnosticCategory, ExternalMcalArMinor, ExternalSdkBuildReport, ExternalSdkProbeReport,
+    ExternalSdkSeamOptions, FORMAT_VERSION, INTEGRATION_FORMAT, INTEGRATION_PATH, PlanDiagnostic,
+    ValidatedIntegrationPlan, build_ecu_project,
+    probe_external_sdk_with_options as core_probe_external_sdk_with_options,
+    relative_built_binary_path, verify_ecu_project,
+    verify_external_sdk_config_only_build_with_options,
 };
 use autosar_config_core::target::BuildTarget;
 use autosar_config_core::{BuildReport, GenerationPreview, GenerationReport, RunReport};
@@ -406,42 +408,134 @@ fn external_sdk_failure(
     }]
 }
 
+fn parse_external_mcal_ar_minor(
+    minor: Option<u8>,
+) -> Result<ExternalSdkSeamOptions, Vec<PlanDiagnostic>> {
+    let external_mcal_ar_minor = match minor {
+        None => None,
+        Some(4) => Some(ExternalMcalArMinor::R4_4),
+        Some(7) => Some(ExternalMcalArMinor::R21_11),
+        Some(10) => Some(ExternalMcalArMinor::R24_11),
+        Some(invalid) => {
+            return Err(vec![PlanDiagnostic {
+                category: DiagnosticCategory::Tool,
+                code: "EXTERNAL_SDK_AUTOSAR_RELEASE".into(),
+                file: None,
+                object: None,
+                message: autosar_config_core::product_message!(
+                    "backend.external_sdk.autosar_release_invalid",
+                    "minor" => invalid
+                ),
+                remedy: autosar_config_core::product_message!(
+                    "backend.external_sdk.autosar_release_remedy"
+                ),
+            }]);
+        }
+    };
+    Ok(ExternalSdkSeamOptions {
+        external_mcal_ar_minor,
+    })
+}
+
+pub(crate) fn run_probe_external_sdk(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    sdk_directory: &str,
+    external_mcal_ar_minor: Option<u8>,
+) -> Result<Reply<ExternalSdkProbeReport>, Vec<PlanDiagnostic>> {
+    let seam_options = parse_external_mcal_ar_minor(external_mcal_ar_minor)?;
+    let operation = state
+        .begin(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.probe_external_sdk"),
+            OperationKind::Read,
+        )
+        .map_err(integration_failure)?;
+    let plan = ecu_plan(&operation)?;
+    let report = core_probe_external_sdk_with_options(
+        &plan,
+        Path::new(sdk_directory.trim()),
+        operation.snapshot.tools.as_deref(),
+        seam_options,
+    )
+    .map_err(external_sdk_failure)?;
+    operation
+        .commit(|session| {
+            operation.snapshot.workspace()?.verify_saved_sources()?;
+            state.record_project_paths_locked(
+                session,
+                ProjectPreferencePatch {
+                    external_sdk_directory: Some(report.sdk_root.clone()),
+                    ..Default::default()
+                },
+                None,
+            );
+            Ok(report)
+        })
+        .map_err(integration_failure)
+}
+
+pub(crate) fn run_verify_external_sdk_build(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    sdk_directory: &str,
+    external_mcal_ar_minor: Option<u8>,
+) -> Result<Reply<ExternalSdkBuildReport>, Vec<PlanDiagnostic>> {
+    let seam_options = parse_external_mcal_ar_minor(external_mcal_ar_minor)?;
+    let operation = state
+        .begin(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.verify_external_sdk_build"),
+            OperationKind::Native,
+        )
+        .map_err(integration_failure)?;
+    let plan = ecu_plan(&operation)?;
+    let workspace = operation
+        .snapshot
+        .workspace()
+        .map_err(integration_failure)?;
+    let tools = operation.snapshot.tools.as_deref().ok_or_else(|| {
+        integration_failure(autosar_config_core::product_message!(
+            "backend.workbench.execution_tools_missing"
+        ))
+    })?;
+    let owner = operation.native_owner().map_err(integration_failure)?;
+    let report = verify_external_sdk_config_only_build_with_options(
+        workspace,
+        &plan,
+        operation.snapshot.target,
+        Path::new(sdk_directory.trim()),
+        tools,
+        owner,
+        seam_options,
+    )
+    .map_err(external_sdk_failure)?;
+    operation
+        .commit(|session| {
+            operation.snapshot.workspace()?.verify_saved_sources()?;
+            state.record_project_paths_locked(
+                session,
+                ProjectPreferencePatch {
+                    external_sdk_directory: Some(report.sdk_root.clone()),
+                    ..Default::default()
+                },
+                None,
+            );
+            Ok(report)
+        })
+        .map_err(integration_failure)
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn probe_external_sdk(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     sdk_directory: String,
+    external_mcal_ar_minor: Option<u8>,
 ) -> Result<Reply<ExternalSdkProbeReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!("backend.operation.probe_external_sdk"),
-                OperationKind::Read,
-            )
-            .map_err(integration_failure)?;
-        let plan = ecu_plan(&operation)?;
-        let report = core_probe_external_sdk(
-            &plan,
-            Path::new(sdk_directory.trim()),
-            operation.snapshot.tools.as_deref(),
-        )
-        .map_err(external_sdk_failure)?;
-        operation
-            .commit(|session| {
-                operation.snapshot.workspace()?.verify_saved_sources()?;
-                state.record_project_paths_locked(
-                    session,
-                    ProjectPreferencePatch {
-                        external_sdk_directory: Some(report.sdk_root.clone()),
-                        ..Default::default()
-                    },
-                    None,
-                );
-                Ok(report)
-            })
-            .map_err(integration_failure)
+        run_probe_external_sdk(&state, &fingerprint, &sdk_directory, external_mcal_ar_minor)
     })
     .await
 }
@@ -452,51 +546,10 @@ pub(super) async fn verify_external_sdk_build(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     sdk_directory: String,
+    external_mcal_ar_minor: Option<u8>,
 ) -> Result<Reply<ExternalSdkBuildReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!(
-                    "backend.operation.verify_external_sdk_build"
-                ),
-                OperationKind::Native,
-            )
-            .map_err(integration_failure)?;
-        let plan = ecu_plan(&operation)?;
-        let workspace = operation
-            .snapshot
-            .workspace()
-            .map_err(integration_failure)?;
-        let tools = operation.snapshot.tools.as_deref().ok_or_else(|| {
-            integration_failure(autosar_config_core::product_message!(
-                "backend.workbench.execution_tools_missing"
-            ))
-        })?;
-        let owner = operation.native_owner().map_err(integration_failure)?;
-        let report = verify_external_sdk_config_only_build(
-            workspace,
-            &plan,
-            operation.snapshot.target,
-            Path::new(sdk_directory.trim()),
-            tools,
-            owner,
-        )
-        .map_err(external_sdk_failure)?;
-        operation
-            .commit(|session| {
-                operation.snapshot.workspace()?.verify_saved_sources()?;
-                state.record_project_paths_locked(
-                    session,
-                    ProjectPreferencePatch {
-                        external_sdk_directory: Some(report.sdk_root.clone()),
-                        ..Default::default()
-                    },
-                    None,
-                );
-                Ok(report)
-            })
-            .map_err(integration_failure)
+        run_verify_external_sdk_build(&state, &fingerprint, &sdk_directory, external_mcal_ar_minor)
     })
     .await
 }
@@ -504,6 +557,162 @@ pub(super) async fn verify_external_sdk_build(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use autosar_config_core::Workspace;
+    use autosar_config_core::integration::ExternalSdkVerifyStage;
+    use std::fs;
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(prefix: &str) -> Self {
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "autra-desktop-delivery-{prefix}-{}-{id}",
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn write_conditional_r47_external_sdk(sdk_dir: &Path) {
+        fs::create_dir_all(sdk_dir.join("include")).unwrap();
+        fs::create_dir_all(sdk_dir.join("mcal/Can/include")).unwrap();
+        // Macro-guarded multi-release Platform_Types.h triggers static release conflict
+        // (4.4 + 4.7) under Auto-detect while compiling cleanly as R21-11 (4.7) when
+        // explicitly overridden via external_mcal_ar_minor = Some(7).
+        fs::write(
+            sdk_dir.join("include/Platform_Types.h"),
+            r#"#ifndef PLATFORM_TYPES_H
+#define PLATFORM_TYPES_H
+#include <stdbool.h>
+#include <stdint.h>
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
+#if 0
+#define PLATFORM_AR_RELEASE_MINOR_VERSION 4U
+#else
+#define PLATFORM_AR_RELEASE_MINOR_VERSION 7U
+#endif
+#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
+#define CPU_TYPE_32 32u
+#define CPU_TYPE CPU_TYPE_32
+#define LSB_FIRST 1u
+#define CPU_BIT_ORDER LSB_FIRST
+#define LOW_BYTE_FIRST 1u
+#define CPU_BYTE_ORDER LOW_BYTE_FIRST
+#ifndef TRUE
+#define TRUE true
+#endif
+#ifndef FALSE
+#define FALSE false
+#endif
+typedef _Bool boolean;
+typedef int8_t sint8;
+typedef int16_t sint16;
+typedef int32_t sint32;
+typedef int64_t sint64;
+typedef uint8_t uint8;
+typedef uint16_t uint16;
+typedef uint32_t uint32;
+typedef uint64_t uint64;
+typedef int_least8_t sint8_least;
+typedef int_least16_t sint16_least;
+typedef int_least32_t sint32_least;
+typedef uint_least8_t uint8_least;
+typedef uint_least16_t uint16_least;
+typedef uint_least32_t uint32_least;
+typedef float float32;
+typedef double float64;
+#endif
+"#,
+        )
+        .unwrap();
+        fs::write(
+            sdk_dir.join("include/Compiler.h"),
+            r#"#ifndef COMPILER_H
+#define COMPILER_H
+#define COMPILER_AR_RELEASE_MAJOR_VERSION 4U
+#define COMPILER_AR_RELEASE_MINOR_VERSION 7U
+#define AUTOMATIC
+#define TYPEDEF
+#define STATIC static
+#define INLINE inline
+#define LOCAL_INLINE static inline
+#define FUNC(rettype, memclass) rettype
+#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
+#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
+#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
+#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
+#define CONST(consttype, memclass) const consttype
+#define VAR(vartype, memclass) vartype
+#endif
+"#,
+        )
+        .unwrap();
+        fs::write(
+            sdk_dir.join("include/Std_Types.h"),
+            r#"#ifndef STD_TYPES_H
+#define STD_TYPES_H
+#include "Platform_Types.h"
+#include "Compiler.h"
+#define STD_AR_RELEASE_MAJOR_VERSION 4U
+#define STD_AR_RELEASE_MINOR_VERSION 7U
+#define STD_AR_RELEASE_REVISION_VERSION 0U
+#define NULL_PTR ((void *)0)
+#define E_OK 0x00u
+#define E_NOT_OK 0x01u
+#define STD_HIGH 0x01u
+#define STD_LOW 0x00u
+#define STD_ACTIVE 0x01u
+#define STD_IDLE 0x00u
+#define STD_ON 0x01u
+#define STD_OFF 0x00u
+typedef uint8 Std_ReturnType;
+#ifndef STATUSTYPEDEFINED
+#define STATUSTYPEDEFINED
+typedef uint8 StatusType;
+#endif
+typedef struct {
+    uint16 vendorID;
+    uint16 moduleID;
+    uint8 sw_major_version;
+    uint8 sw_minor_version;
+    uint8 sw_patch_version;
+} Std_VersionInfoType;
+#endif
+"#,
+        )
+        .unwrap();
+        fs::write(
+            sdk_dir.join("mcal/Can/include/Can.h"),
+            r#"#ifndef CAN_H
+#define CAN_H
+#include "Std_Types.h"
+#include "Can_GeneralTypes.h"
+#define CAN_AR_RELEASE_MAJOR_VERSION 4U
+#define CAN_AR_RELEASE_MINOR_VERSION 7U
+#define CAN_AR_RELEASE_REVISION_VERSION 0U
+typedef struct { uint8 controller_count; } Can_ConfigType;
+void Can_Init(const Can_ConfigType *Config);
+Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
+Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
+Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
+Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
+#endif
+"#,
+        )
+        .unwrap();
+    }
 
     #[test]
     fn external_sdk_failure_uses_sdk_code_remedy_and_interpolated_paths() {
@@ -547,5 +756,169 @@ mod tests {
                 .to_string()
                 .contains("stale-operation conflict")
         );
+    }
+
+    #[test]
+    fn parse_external_mcal_ar_minor_accepts_supported_values_and_rejects_invalid_minor() {
+        assert_eq!(
+            parse_external_mcal_ar_minor(None).unwrap(),
+            ExternalSdkSeamOptions {
+                external_mcal_ar_minor: None
+            }
+        );
+        assert_eq!(
+            parse_external_mcal_ar_minor(Some(4)).unwrap(),
+            ExternalSdkSeamOptions {
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R4_4)
+            }
+        );
+        assert_eq!(
+            parse_external_mcal_ar_minor(Some(7)).unwrap(),
+            ExternalSdkSeamOptions {
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R21_11)
+            }
+        );
+        assert_eq!(
+            parse_external_mcal_ar_minor(Some(10)).unwrap(),
+            ExternalSdkSeamOptions {
+                external_mcal_ar_minor: Some(ExternalMcalArMinor::R24_11)
+            }
+        );
+
+        let err = parse_external_mcal_ar_minor(Some(9)).unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].category, DiagnosticCategory::Tool);
+        assert_eq!(err[0].code, "EXTERNAL_SDK_AUTOSAR_RELEASE");
+        assert!(err[0].message.to_string().contains('9'));
+        assert!(!err[0].message.to_string().contains("{minor}"));
+        assert!(err[0].remedy.to_string().contains("4.7"));
+    }
+
+    #[test]
+    fn probe_and_verify_external_sdk_wire_autosar_release_override_and_reject_invalid_minor() {
+        let dir = TempDir::new("sdk-release-override");
+        let state = AppState::new(dir.0.join("settings.json")).unwrap();
+        let creation = Workspace::preview_project_creation(
+            &dir.0.join("StandardEcu"),
+            "StandardEcu",
+            "standard-ecu",
+        )
+        .unwrap();
+        let workspace = Workspace::create_project_previewed(&creation).unwrap();
+        let initial_fp = state.capabilities().unwrap().fingerprint;
+        let open_op = state
+            .begin(
+                &initial_fp,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        open_op
+            .commit(move |session| {
+                session.workspace = Some(Arc::new(workspace));
+                Ok(())
+            })
+            .unwrap();
+
+        let sdk_dir = dir.0.join("external-sdk-mixed");
+        write_conditional_r47_external_sdk(&sdk_dir);
+        let sdk_str = sdk_dir.to_string_lossy().into_owned();
+        let fp = state.capabilities().unwrap().fingerprint;
+
+        // 1. Auto-detect (None): required headers present, blocked by release diagnostic.
+        let probe_auto = run_probe_external_sdk(&state, &fp, &sdk_str, None)
+            .unwrap()
+            .value;
+        assert!(probe_auto.missing_required_headers.is_empty());
+        assert!(!probe_auto.ready_for_config_only_build);
+        assert_eq!(probe_auto.detected_autosar_release, None);
+        assert!(
+            probe_auto
+                .autosar_release_diagnostic
+                .as_deref()
+                .is_some_and(|diag| diag.contains("4.4") && diag.contains("4.7"))
+        );
+        assert!(
+            !probe_auto
+                .cmake_integration_snippet
+                .contains("AUTRA_EXTERNAL_MCAL_AR_MINOR")
+        );
+
+        // 2. Explicit override Some(7): unblocks readiness and injects CMake release minor 7.
+        let fp = state.capabilities().unwrap().fingerprint;
+        let probe_r21 = run_probe_external_sdk(&state, &fp, &sdk_str, Some(7))
+            .unwrap()
+            .value;
+        assert!(probe_r21.missing_required_headers.is_empty());
+        assert!(probe_r21.ready_for_config_only_build);
+        assert!(probe_r21.autosar_release_diagnostic.is_some());
+        assert!(
+            probe_r21
+                .cmake_integration_snippet
+                .contains(r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)"#)
+        );
+
+        // 3. Explicit override Some(4) & Some(10) also honor CMake snippet contract.
+        let fp = state.capabilities().unwrap().fingerprint;
+        let probe_r44 = run_probe_external_sdk(&state, &fp, &sdk_str, Some(4))
+            .unwrap()
+            .value;
+        assert!(probe_r44.ready_for_config_only_build);
+        assert!(
+            probe_r44
+                .cmake_integration_snippet
+                .contains(r#"set(AUTRA_EXTERNAL_MCAL_AR_MINOR "4" CACHE STRING "" FORCE)"#)
+        );
+
+        let fp = state.capabilities().unwrap().fingerprint;
+        let probe_r24 = run_probe_external_sdk(&state, &fp, &sdk_str, Some(10))
+            .unwrap()
+            .value;
+        assert!(probe_r24.ready_for_config_only_build);
+        assert!(
+            !probe_r24
+                .cmake_integration_snippet
+                .contains("AUTRA_EXTERNAL_MCAL_AR_MINOR")
+        );
+
+        // 4. Invalid minor is rejected cleanly before invoking core probe or verify.
+        let fp = state.capabilities().unwrap().fingerprint;
+        let Err(probe_invalid) = run_probe_external_sdk(&state, &fp, &sdk_str, Some(9)) else {
+            panic!("expected invalid minor 9 to be rejected by probe_external_sdk");
+        };
+        assert_eq!(probe_invalid[0].code, "EXTERNAL_SDK_AUTOSAR_RELEASE");
+        assert_eq!(probe_invalid[0].category, DiagnosticCategory::Tool);
+
+        let Err(verify_invalid) = run_verify_external_sdk_build(&state, &fp, &sdk_str, Some(9))
+        else {
+            panic!("expected invalid minor 9 to be rejected by verify_external_sdk_build");
+        };
+        assert_eq!(verify_invalid[0].code, "EXTERNAL_SDK_AUTOSAR_RELEASE");
+        assert_eq!(verify_invalid[0].category, DiagnosticCategory::Tool);
+
+        // 5. Verify build with None is blocked at Probe stage by release diagnostic;
+        //    with Some(7) it unblocks Probe stage and compiles cleanly when host tools exist.
+        if state.capabilities().unwrap().execution_tools.is_some() {
+            let fp = state.capabilities().unwrap().fingerprint;
+            let verify_auto = run_verify_external_sdk_build(&state, &fp, &sdk_str, None)
+                .unwrap()
+                .value;
+            assert!(!verify_auto.passed);
+            assert_eq!(verify_auto.stage, ExternalSdkVerifyStage::Probe);
+            assert!(verify_auto.missing_required_headers.is_empty());
+            assert!(verify_auto.summary.contains("4.4") && verify_auto.summary.contains("4.7"));
+
+            let fp = state.capabilities().unwrap().fingerprint;
+            let verify_r21 = run_verify_external_sdk_build(&state, &fp, &sdk_str, Some(7))
+                .unwrap()
+                .value;
+            assert!(
+                verify_r21.passed,
+                "expected Some(7) override verify build to pass, got stage={:?}, summary={}, log={}",
+                verify_r21.stage, verify_r21.summary, verify_r21.log
+            );
+            assert_eq!(verify_r21.stage, ExternalSdkVerifyStage::Passed);
+            assert!(verify_r21.compiled_units > 0);
+        }
     }
 }

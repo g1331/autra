@@ -214,11 +214,13 @@ export function IntegrationDelivery({
     ? t('shell.delivery.externalSdkStatusProbing')
     : externalSdkStatus === 'probe-passed'
       ? t('shell.delivery.externalSdkStatusPassed')
-      : externalSdkStatus === 'probe-failed'
-        ? t('shell.delivery.externalSdkStatusFailed')
-        : externalSdkStatus === 'unprobed'
-          ? t('shell.delivery.externalSdkStatusUnprobed')
-          : t('shell.delivery.externalSdkStatusUnbound');
+      : externalSdkStatus === 'release-confirmation'
+        ? t('shell.delivery.externalSdkStatusReleaseCard')
+        : externalSdkStatus === 'probe-failed'
+          ? t('shell.delivery.externalSdkStatusFailed')
+          : externalSdkStatus === 'unprobed'
+            ? t('shell.delivery.externalSdkStatusUnprobed')
+            : t('shell.delivery.externalSdkStatusUnbound');
   const openExternalSdkSeam = () => {
     if (!configOnly) {
       void controller.changeDeliveryMode?.('config-only');

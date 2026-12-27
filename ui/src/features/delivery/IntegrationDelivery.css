@@ -176,6 +176,11 @@ label.checkbox-field > input[type='checkbox'] {
   border-color: color-mix(in srgb, var(--error) 44%, var(--line));
   background: var(--error-bg);
 }
+.delivery-mode-card.is-sdk-seam.is-sdk-release-confirmation {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--warning) 44%, var(--line));
+  background: var(--warning-bg);
+}
 .delivery-mode-card.is-sdk-seam.is-sdk-probe-passed {
   border-style: solid;
   border-color: color-mix(in srgb, var(--teal) 46%, var(--line));
@@ -206,6 +211,9 @@ label.checkbox-field > input[type='checkbox'] {
 .delivery-mode-card.is-sdk-probe-failed .delivery-mode-card-title > svg {
   color: var(--error);
 }
+.delivery-mode-card.is-sdk-release-confirmation .delivery-mode-card-title > svg {
+  color: var(--warning);
+}
 .delivery-mode-card.is-sdk-probe-passed .delivery-mode-card-title > svg {
   color: var(--teal);
 }
@@ -231,6 +239,11 @@ label.checkbox-field > input[type='checkbox'] {
   color: var(--error);
   background: var(--error-bg);
   border-color: color-mix(in srgb, var(--error) 36%, var(--line));
+}
+.delivery-mode-card-tag.is-status-release-confirmation {
+  color: var(--warning);
+  background: var(--warning-bg);
+  border-color: color-mix(in srgb, var(--warning) 36%, var(--line));
 }
 .delivery-mode-card-tag.is-status-unprobed {
   color: var(--text);
@@ -304,6 +317,26 @@ label.checkbox-field > input[type='checkbox'] {
 .sdk-seam-body > .form-fields {
   max-width: var(--stage-width-form);
 }
+.sdk-release-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.sdk-release-field > label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
+.sdk-release-field > label > .select-trigger.sdk-release-select {
+  width: 260px;
+  max-width: 100%;
+}
+.sdk-release-help {
+  margin: 0;
+  max-width: 72ch;
+}
 .sdk-seam-subtitle {
   margin: 0;
   max-width: 72ch;
@@ -361,6 +394,24 @@ label.checkbox-field > input[type='checkbox'] {
   color: var(--secondary);
   background: var(--surface);
   border-color: var(--line);
+}
+.sdk-release-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+}
+.sdk-release-badge.is-override {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 34%, var(--line));
 }
 .sdk-unprobed-hint {
   margin: 0;
@@ -440,6 +491,46 @@ label.checkbox-field > input[type='checkbox'] {
 .sdk-missing-callout > p {
   margin: 0;
   font-size: 12px;
+  color: var(--ink-muted, var(--muted));
+}
+.sdk-release-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--line));
+  background: var(--warning-bg);
+  min-width: 0;
+}
+.sdk-release-callout.is-overridden {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.sdk-release-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--warning);
+}
+.sdk-release-callout.is-overridden .sdk-release-callout-head {
+  color: var(--text);
+}
+.sdk-release-callout-head > svg {
+  flex: none;
+}
+.sdk-release-diagnostic-message {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sdk-release-diagnostic-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--ink-muted, var(--muted));
 }
 .sdk-inventory-grid {

@@ -371,15 +371,25 @@ export const commands = {
     __TAURI_INVOKE<Reply<RunReport>>('verify_ecu', { fingerprint, outputDirectory }),
   preflightEcu: (fingerprint: string, handoff: boolean) =>
     __TAURI_INVOKE<Reply<PreflightReport>>('preflight_ecu', { fingerprint, handoff }),
-  probeExternalSdk: (fingerprint: string, sdkDirectory: string) =>
+  probeExternalSdk: (
+    fingerprint: string,
+    sdkDirectory: string,
+    externalMcalArMinor: number | null,
+  ) =>
     __TAURI_INVOKE<Reply<ExternalSdkProbeReport>>('probe_external_sdk', {
       fingerprint,
       sdkDirectory,
+      externalMcalArMinor,
     }),
-  verifyExternalSdkBuild: (fingerprint: string, sdkDirectory: string) =>
+  verifyExternalSdkBuild: (
+    fingerprint: string,
+    sdkDirectory: string,
+    externalMcalArMinor: number | null,
+  ) =>
     __TAURI_INVOKE<Reply<ExternalSdkBuildReport>>('verify_external_sdk_build', {
       fingerprint,
       sdkDirectory,
+      externalMcalArMinor,
     }),
   testbenchStatus: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('testbench_status', { fingerprint }),
@@ -5267,6 +5277,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.probeExternalSdk>[0];
       sdkDirectory: Parameters<typeof commands.probeExternalSdk>[1];
+      externalMcalArMinor: Parameters<typeof commands.probeExternalSdk>[2];
     };
     result: Awaited<ReturnType<typeof commands.probeExternalSdk>>;
   };
@@ -5274,6 +5285,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.verifyExternalSdkBuild>[0];
       sdkDirectory: Parameters<typeof commands.verifyExternalSdkBuild>[1];
+      externalMcalArMinor: Parameters<typeof commands.verifyExternalSdkBuild>[2];
     };
     result: Awaited<ReturnType<typeof commands.verifyExternalSdkBuild>>;
   };

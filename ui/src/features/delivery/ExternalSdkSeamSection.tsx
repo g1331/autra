@@ -12,11 +12,16 @@ import {
   X,
 } from 'lucide-react';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
+import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import type { Workbench } from '../../app/useWorkbench';
-import { deriveExternalSdkStatus } from './externalSdkStatus';
+import {
+  deriveExternalSdkStatus,
+  formatAutosarReleaseDisplay,
+  normalizeExternalMcalArMinor,
+} from './externalSdkStatus';
 
 export function ExternalSdkSeamSection({
   controller,
@@ -31,6 +36,7 @@ export function ExternalSdkSeamSection({
   const {
     native,
     externalSdkDirectory,
+    externalMcalArMinor = null,
     externalSdkProbe: probe,
     externalSdkProbeError: probeError = null,
     externalSdkProbing: probing = false,
@@ -40,6 +46,7 @@ export function ExternalSdkSeamSection({
     chooseDirectory,
     changeExternalSdkDirectory,
     clearExternalSdkDirectory,
+    changeExternalMcalArMinor,
     probeExternalSdk,
     verifyExternalSdkBuild,
     persistProjectPaths,
@@ -48,11 +55,43 @@ export function ExternalSdkSeamSection({
   const busy = Boolean(controller.busy);
   const projectPaths = controller.capabilities?.projectPaths ?? null;
   const hasPath = Boolean(externalSdkDirectory.trim());
+  const normalizedArMinor = normalizeExternalMcalArMinor(externalMcalArMinor);
   const sdkStatus = deriveExternalSdkStatus({
     directory: externalSdkDirectory,
     probe: probe ?? null,
     probeError: probeError ?? null,
   });
+  const missingHeaderCount = probe?.missingRequiredHeaders.length ?? 0;
+  const detectedReleaseDisplay = formatAutosarReleaseDisplay(probe?.detectedAutosarRelease);
+  const overrideReleaseDisplay = formatAutosarReleaseDisplay(normalizedArMinor);
+  const releaseBadge = (() => {
+    if (!probe) return null;
+    if (overrideReleaseDisplay) {
+      return {
+        isOverride: true,
+        label: t('shell.delivery.externalSdkReleaseOverrideTag', {
+          release: overrideReleaseDisplay,
+        }),
+      };
+    }
+    if (detectedReleaseDisplay) {
+      return {
+        isOverride: false,
+        label: t('shell.delivery.externalSdkReleaseAutoTag', {
+          release: detectedReleaseDisplay,
+        }),
+      };
+    }
+    if (!probe.autosarReleaseDiagnostic) {
+      return {
+        isOverride: false,
+        label: t('shell.delivery.externalSdkReleaseDefaultTag', {
+          release: 'R24-11 (4.10)',
+        }),
+      };
+    }
+    return null;
+  })();
   const foundOptionalHeaders = probe?.optionalHeaders.filter((item) => item.found) ?? [];
 
   const focusSdkInput = useCallback(() => {
@@ -135,6 +174,32 @@ export function ExternalSdkSeamSection({
             </button>
           </div>
         </label>
+        <div className="sdk-release-field">
+          <label>
+            {t('shell.delivery.externalSdkReleaseLabel')}
+            <SelectField
+              id="external-sdk-ar-release"
+              name="externalMcalArMinor"
+              ariaLabel={t('shell.delivery.externalSdkReleaseLabel')}
+              value={normalizedArMinor === null ? 'auto' : String(normalizedArMinor)}
+              disabled={busy || probing || !native}
+              className="sdk-release-select"
+              onValueChange={(next) => {
+                const parsed = next === 'auto' ? null : Number.parseInt(next, 10);
+                changeExternalMcalArMinor?.(Number.isNaN(parsed) ? null : parsed);
+              }}
+              options={[
+                { value: 'auto', label: t('shell.delivery.externalSdkReleaseAuto') },
+                { value: '4', label: 'R4.4 (4.4)' },
+                { value: '7', label: 'R21-11 (4.7)' },
+                { value: '10', label: 'R24-11 (4.10)' },
+              ]}
+            />
+          </label>
+          <p className="field-help sdk-release-help">
+            {t('shell.delivery.externalSdkReleaseHelp')}
+          </p>
+        </div>
       </div>
       <div className="section-actions sdk-seam-actions">
         <button
@@ -173,11 +238,13 @@ export function ExternalSdkSeamSection({
               ? 'is-neutral'
               : sdkStatus === 'probe-passed'
                 ? 'is-ready'
-                : sdkStatus === 'probe-failed'
-                  ? probeError
-                    ? 'is-failed'
-                    : 'is-missing'
-                  : 'is-neutral'
+                : sdkStatus === 'release-confirmation'
+                  ? 'is-missing'
+                  : sdkStatus === 'probe-failed'
+                    ? probeError || missingHeaderCount === 0
+                      ? 'is-failed'
+                      : 'is-missing'
+                    : 'is-neutral'
           }`}
           data-testid="external-sdk-status-badge"
           data-sdk-status={sdkStatus}
@@ -186,8 +253,10 @@ export function ExternalSdkSeamSection({
             <LoaderCircle size={iconSize.inline} className="sdk-spin" aria-hidden="true" />
           ) : sdkStatus === 'probe-passed' ? (
             <CircleCheck size={iconSize.inline} aria-hidden="true" />
+          ) : sdkStatus === 'release-confirmation' ? (
+            <AlertTriangle size={iconSize.inline} aria-hidden="true" />
           ) : sdkStatus === 'probe-failed' ? (
-            probeError ? (
+            probeError || missingHeaderCount === 0 ? (
               <CircleX size={iconSize.inline} aria-hidden="true" />
             ) : (
               <AlertTriangle size={iconSize.inline} aria-hidden="true" />
@@ -200,18 +269,28 @@ export function ExternalSdkSeamSection({
               ? t('shell.delivery.externalSdkStatusProbing')
               : sdkStatus === 'probe-passed'
                 ? t('shell.delivery.externalSdkStatusPassedDetail')
-                : sdkStatus === 'probe-failed'
-                  ? probeError
-                    ? t('shell.delivery.externalSdkStatusFailed')
-                    : `${t('shell.delivery.externalSdkStatusFailed')} · ${t(
-                        'shell.delivery.externalSdkStatusMissing',
-                        { count: probe?.missingRequiredHeaders.length ?? 0 },
-                      )}`
-                  : sdkStatus === 'unprobed'
-                    ? t('shell.delivery.externalSdkStatusUnprobedDetail')
-                    : t('shell.delivery.externalSdkStatusUnbound')}
+                : sdkStatus === 'release-confirmation'
+                  ? t('shell.delivery.externalSdkStatusReleaseNeeded')
+                  : sdkStatus === 'probe-failed'
+                    ? probeError || missingHeaderCount === 0
+                      ? t('shell.delivery.externalSdkStatusFailed')
+                      : `${t('shell.delivery.externalSdkStatusFailed')} · ${t(
+                          'shell.delivery.externalSdkStatusMissing',
+                          { count: missingHeaderCount },
+                        )}`
+                    : sdkStatus === 'unprobed'
+                      ? t('shell.delivery.externalSdkStatusUnprobedDetail')
+                      : t('shell.delivery.externalSdkStatusUnbound')}
           </span>
         </span>
+        {!probing && releaseBadge ? (
+          <span
+            className={`sdk-release-badge mono${releaseBadge.isOverride ? ' is-override' : ''}`}
+            data-testid="external-sdk-release-badge"
+          >
+            {releaseBadge.label}
+          </span>
+        ) : null}
         {probe ? (
           <span className="sdk-scan-meta">
             {t('shell.delivery.externalSdkScanSummary', {
@@ -275,6 +354,40 @@ export function ExternalSdkSeamSection({
               </div>
               <p>{t('shell.delivery.externalSdkMissingHint')}</p>
             </div>
+          ) : null}
+
+          {probe.autosarReleaseDiagnostic ? (
+            normalizedArMinor === null ? (
+              <div
+                className="sdk-release-callout"
+                role="alert"
+                data-testid="external-sdk-release-diagnostic"
+              >
+                <div className="sdk-release-callout-head">
+                  <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                  <strong>{t('shell.delivery.externalSdkReleaseDiagnosticTitle')}</strong>
+                </div>
+                <p className="sdk-release-diagnostic-message">{probe.autosarReleaseDiagnostic}</p>
+                <p className="sdk-release-diagnostic-hint">
+                  {t('shell.delivery.externalSdkReleaseDiagnosticHint')}
+                </p>
+              </div>
+            ) : (
+              <div
+                className="sdk-release-callout is-overridden"
+                data-testid="external-sdk-release-override-note"
+              >
+                <div className="sdk-release-callout-head">
+                  <Info size={iconSize.inline} aria-hidden="true" />
+                  <strong>
+                    {t('shell.delivery.externalSdkReleaseOverriddenTitle', {
+                      release: overrideReleaseDisplay ?? '',
+                    })}
+                  </strong>
+                </div>
+                <p className="sdk-release-diagnostic-message">{probe.autosarReleaseDiagnostic}</p>
+              </div>
+            )
           ) : null}
 
           <div className="sdk-inventory-grid">

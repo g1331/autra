@@ -2,7 +2,7 @@
  * UI State Fixtures for Views 5-8 + 3 Heavy Modal Sub-States:
  *   5. diagnostics (empty, stress-full, stress-dem, stress-nvm)
  *   6. system-io (normal, stress-tree)
- *   7. delivery (standalone, config-only-sdk)
+ *   7. delivery (standalone, config-only-sdk, external-sdk-release-diagnostic, external-sdk-release-override, external-sdk-release-ready)
  *   8. testbench (blocked, running-stress)
  *   9. modal (dbc-delta, export-handoff, event-binding)
  */
@@ -1666,7 +1666,7 @@ export function buildTestbenchHandlers() {
 
 export function buildExternalSdkMissingHeadersProbe() {
   return {
-    schema: 'autra-external-sdk-probe',
+    schema: 'autra-external-sdk-probe-v1',
     formatVersion: 1,
     sdkRoot:
       '/workspace/vendor-sdks/nxp-s32k144-autosar-r44-platform-sdk-v2.18.0-long-integration-path',
@@ -1679,28 +1679,45 @@ export function buildExternalSdkMissingHeadersProbe() {
       {
         header: 'Std_Types.h',
         module: 'Common',
+        required: true,
         found: true,
         relativePaths: ['include/Std_Types.h'],
       },
       {
         header: 'Platform_Types.h',
         module: 'Common',
+        required: true,
         found: true,
         relativePaths: ['include/Platform_Types.h'],
       },
       {
         header: 'Compiler.h',
         module: 'Common',
+        required: true,
         found: true,
         relativePaths: ['include/Compiler.h'],
       },
-      { header: 'Can_43_FLEXCAN.h', module: 'Can', found: false, relativePaths: [] },
-      { header: 'Mcu.h', module: 'Mcu', found: false, relativePaths: [] },
+      {
+        header: 'Can_43_FLEXCAN.h',
+        module: 'Can',
+        required: true,
+        found: false,
+        relativePaths: [],
+      },
+      { header: 'Mcu.h', module: 'Mcu', required: true, found: false, relativePaths: [] },
     ],
     optionalHeaders: [
-      { header: 'Det.h', module: 'Det', found: true, relativePaths: ['include/Det.h'] },
+      {
+        header: 'Det.h',
+        module: 'Det',
+        required: false,
+        found: true,
+        relativePaths: ['include/Det.h'],
+      },
     ],
     missingRequiredHeaders: ['Can_43_FLEXCAN.h', 'Mcu.h'],
+    detectedAutosarRelease: '4.4',
+    autosarReleaseDiagnostic: null,
     startupFiles: ['startup/startup_S32K144.S'],
     linkerScripts: ['linker/S32K144_64_flash.ld'],
     cmakeFiles: ['CMakeLists.txt'],
@@ -1708,14 +1725,131 @@ export function buildExternalSdkMissingHeadersProbe() {
     toolchains: [
       {
         name: 'arm-none-eabi-gcc',
+        role: 'arm-cross-compiler',
         found: true,
         path: '/opt/arm-gnu/bin/arm-none-eabi-gcc',
-        version: '13.3.1',
       },
     ],
     cmakeIntegrationSnippet: 'target_include_directories(app PRIVATE ${AUTRA_GENDATA_DIR})',
     boundaryNotice:
       'Autra exports Config-Only GenData; vendor MCAL drivers remain owned by the external SDK.',
+  };
+}
+
+export function buildExternalSdkReleaseProbe({
+  sdkRoot = '/workspace/汽车电子平台工程组/external-sdks/cortex-m4-autosar-classic-mcal-sdk-v2.18.0-mixed-release-integration-seam',
+  detectedAutosarRelease = null,
+  autosarReleaseDiagnostic = null,
+  readyForConfigOnlyBuild = true,
+  effectiveMinor = null,
+} = {}) {
+  const minorLine =
+    effectiveMinor === 4 || effectiveMinor === 7
+      ? `set(AUTRA_EXTERNAL_MCAL_AR_MINOR "${effectiveMinor}" CACHE STRING "" FORCE)\n`
+      : '';
+  return {
+    schema: 'autra-external-sdk-probe-v1',
+    formatVersion: 1,
+    sdkRoot,
+    readyForConfigOnlyBuild,
+    scannedEntries: 1284,
+    skippedSymlinks: 0,
+    truncated: false,
+    enabledModules: ['Platform', 'Os', 'Can', 'CanIf', 'PduR', 'Com', 'Fls', 'Dcm'],
+    requiredHeaders: [
+      {
+        header: 'Platform_Types.h',
+        module: 'Platform',
+        required: true,
+        found: true,
+        relativePaths: ['platform/include/Platform_Types.h'],
+      },
+      {
+        header: 'Compiler.h',
+        module: 'Platform',
+        required: true,
+        found: true,
+        relativePaths: ['platform/include/Compiler.h'],
+      },
+      {
+        header: 'Can.h',
+        module: 'Can',
+        required: true,
+        found: true,
+        relativePaths: ['mcal/Can/include/Can.h'],
+      },
+      {
+        header: 'Fls.h',
+        module: 'Fls',
+        required: true,
+        found: true,
+        relativePaths: ['mcal/Fls/include/Fls.h'],
+      },
+    ],
+    optionalHeaders: [
+      {
+        header: 'Std_Types.h',
+        module: 'Platform',
+        required: false,
+        found: true,
+        relativePaths: ['platform/include/Std_Types.h'],
+      },
+      {
+        header: 'ComStack_Types.h',
+        module: 'Platform',
+        required: false,
+        found: true,
+        relativePaths: ['platform/include/ComStack_Types.h'],
+      },
+      {
+        header: 'Os.h',
+        module: 'Os',
+        required: false,
+        found: true,
+        relativePaths: ['os/include/Os.h'],
+      },
+      {
+        header: 'Can_GeneralTypes.h',
+        module: 'Can',
+        required: false,
+        found: true,
+        relativePaths: ['mcal/Can/include/Can_GeneralTypes.h'],
+      },
+    ],
+    missingRequiredHeaders: [],
+    detectedAutosarRelease,
+    autosarReleaseDiagnostic,
+    startupFiles: ['startup/startup_cortex_m4_vectors.s'],
+    linkerScripts: ['linker/cortex_m4_512k_flash.ld'],
+    cmakeFiles: ['cmake/external_mcal_sdk.cmake'],
+    discoveredIncludeDirs: [
+      'platform/include',
+      'os/include',
+      'mcal/Can/include',
+      'mcal/Fls/include',
+    ],
+    toolchains: [
+      { name: 'cmake', role: 'build-system', found: true, path: '/usr/bin/cmake' },
+      { name: 'cc', role: 'host-c-compiler', found: true, path: '/usr/bin/gcc' },
+      {
+        name: 'arm-none-eabi-gcc',
+        role: 'arm-cross-compiler',
+        found: true,
+        path: '/opt/arm-gnu/bin/arm-none-eabi-gcc',
+      },
+    ],
+    cmakeIntegrationSnippet:
+      `# Autra Config-Only GenData + External Vendor SDK CMake seam\n` +
+      `set(AUTRA_EXTERNAL_SDK_DIR "${sdkRoot}")\n` +
+      `set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS\n` +
+      `  "\${AUTRA_EXTERNAL_SDK_DIR}/platform/include"\n` +
+      `  "\${AUTRA_EXTERNAL_SDK_DIR}/mcal/Can/include"\n` +
+      `)\n` +
+      minorLine +
+      `include("\${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")\n` +
+      `target_link_libraries(my_ecu_firmware PRIVATE autra_gendata)\n`,
+    boundaryNotice:
+      'Software seam probe only: verifies local SDK directory layout, standard MCAL/platform header contracts, and Config-Only CMake compilation.',
   };
 }
 
@@ -2133,6 +2267,181 @@ export function buildAdvancedViewAndModalFixtures() {
         await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
         await page.locator('[data-testid="external-sdk-probe-btn"]').click();
         await page.waitForSelector('[data-testid="external-sdk-missing-list"]');
+        await page.evaluate(() => {
+          const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
+          if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/external-sdk-release-diagnostic',
+      view: 'delivery',
+      state: 'external-sdk-release-diagnostic',
+      kind: 'view',
+      title: 'Delivery · External SDK Release Diagnostic Blocking (Headers Complete + Conflict)',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
+              ecuOutputDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/config-only-gendata',
+              buildDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/build',
+              dbcExportDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/dbc',
+              externalSdkDirectory:
+                '/workspace/汽车电子平台工程组/external-sdks/cortex-m4-autosar-classic-mcal-sdk-v2.18.0-mixed-release-integration-seam',
+              ecuOutputIsDefault: false,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: buildExternalSdkReleaseProbe({
+            detectedAutosarRelease: null,
+            autosarReleaseDiagnostic:
+              'Conflicting external SDK AUTOSAR releases detected: 4.4 (platform/include/Platform_Types.h); 4.7 (mcal/Can/include/Can.h). Align external SDK headers to a single supported release: 4.4 (R4.4), 4.7 (R21-11), or 4.10 (R24-11).',
+            readyForConfigOnlyBuild: false,
+            effectiveMinor: null,
+          }),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
+        await page.locator('[data-testid="external-sdk-probe-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-release-diagnostic"]');
+        await page.evaluate(() => {
+          const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
+          if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/external-sdk-release-override',
+      view: 'delivery',
+      state: 'external-sdk-release-override',
+      kind: 'view',
+      title: 'Delivery · External SDK Explicit R21-11 (4.7) Override Unblocking Diagnostic',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
+              ecuOutputDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/config-only-gendata',
+              buildDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/build',
+              dbcExportDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/dbc',
+              externalSdkDirectory:
+                '/workspace/汽车电子平台工程组/external-sdks/cortex-m4-autosar-classic-mcal-sdk-v2.18.0-mixed-release-integration-seam',
+              ecuOutputIsDefault: false,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: buildExternalSdkReleaseProbe({
+            detectedAutosarRelease: null,
+            autosarReleaseDiagnostic:
+              'Conflicting external SDK AUTOSAR releases detected: 4.4 (platform/include/Platform_Types.h); 4.7 (mcal/Can/include/Can.h). Align external SDK headers to a single supported release: 4.4 (R4.4), 4.7 (R21-11), or 4.10 (R24-11).',
+            readyForConfigOnlyBuild: false,
+            effectiveMinor: null,
+          }),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
+        await page.locator('[data-testid="external-sdk-probe-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-release-diagnostic"]');
+        await page.locator('[data-select-name="externalMcalArMinor"]').click();
+        await page.locator('[data-select-option-value="7"]').click();
+        await page.waitForSelector(
+          '[data-testid="external-sdk-status-badge"][data-sdk-status="probe-passed"]',
+        );
+        await page.waitForSelector('[data-testid="external-sdk-release-badge"]');
+        await page.evaluate(() => {
+          const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
+          if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
+        });
+      },
+    },
+    {
+      id: 'delivery/external-sdk-release-ready',
+      view: 'delivery',
+      state: 'external-sdk-release-ready',
+      kind: 'view',
+      title: 'Delivery · External SDK Auto-Detected R21-11 (4.7) Ready',
+      flagship: false,
+      localStorage: {
+        'autra.layout.treeVisible': 'true',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: {
+            appearance: theme,
+            language,
+            deliveryMode: 'config-only',
+            projectPaths: {
+              projectRoot:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
+              ecuOutputDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/config-only-gendata',
+              buildDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/build',
+              dbcExportDirectory:
+                '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程/out/dbc',
+              externalSdkDirectory:
+                '/workspace/汽车电子平台工程组/external-sdks/cortex-m4-autosar-classic-mcal-sdk-v2.18.0-r21-11-coherent-seam',
+              ecuOutputIsDefault: false,
+              buildIsDefault: true,
+              dbcExportIsDefault: true,
+            },
+          },
+          ...buildCanFdStressScenario({ withOverlap: false }),
+          externalSdkProbe: buildExternalSdkReleaseProbe({
+            sdkRoot:
+              '/workspace/汽车电子平台工程组/external-sdks/cortex-m4-autosar-classic-mcal-sdk-v2.18.0-r21-11-coherent-seam',
+            detectedAutosarRelease: '4.7',
+            autosarReleaseDiagnostic: null,
+            readyForConfigOnlyBuild: true,
+            effectiveMinor: 7,
+          }),
+        }),
+      navigate: async (page) => {
+        const deliveryNav = page
+          .locator('.tool-rail .nav-rail-item')
+          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
+          .first();
+        await deliveryNav.click();
+        await page.waitForSelector('[data-testid="external-sdk-probe-btn"]');
+        await page.locator('[data-testid="external-sdk-probe-btn"]').click();
+        await page.waitForSelector('[data-testid="external-sdk-release-badge"]');
         await page.evaluate(() => {
           const seam = document.querySelector('[data-testid="delivery-external-sdk-seam"]');
           if (seam) seam.scrollIntoView({ block: 'start', behavior: 'instant' });
