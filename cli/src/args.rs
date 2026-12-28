@@ -1,8 +1,8 @@
-use autosar_config_core::DeliveryMode;
 use autosar_config_core::integration::external_sdk::ExternalMcalArMinor;
 use autosar_config_core::integration::testbench::{TestbenchBridgeTransport, TestbenchTraceFormat};
 use autosar_config_core::report::ReportFormat;
 use autosar_config_core::target::BuildTarget;
+use autosar_config_core::{DeliveryMode, NetworkTextEncoding};
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +43,20 @@ impl ValidateOutputFormat {
             Self::Html => Some(ReportFormat::Html),
         }
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum DbcMode {
+    Check,
+    Create {
+        out: String,
+        ecu: Option<String>,
+    },
+    Sync {
+        project: PathBuf,
+        channel: Option<String>,
+        write: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -99,6 +113,12 @@ pub(crate) enum Command {
         external_mcal_ar_minor: Option<ExternalMcalArMinor>,
         json: bool,
         verify_build: bool,
+    },
+    ImportDbc {
+        paths: Vec<String>,
+        mode: DbcMode,
+        encoding: NetworkTextEncoding,
+        json: bool,
     },
     ImportLdf {
         ldf: PathBuf,
@@ -175,6 +195,7 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
                 Some("bridge") => Some("bridge"),
                 Some("replay") => Some("replay"),
                 Some("sdk-check") => Some("sdk-check"),
+                Some("import-dbc") => Some("import-dbc"),
                 Some("import-ldf") => Some("import-ldf"),
                 Some(unknown) => {
                     return Err(format!("unknown subcommand '{unknown}'"));
@@ -200,10 +221,11 @@ pub(crate) fn parse_args(raw_args: &[String]) -> Result<Command, String> {
         "bridge" => parse_bridge(&raw_args[1..]),
         "replay" => parse_replay(&raw_args[1..]),
         "sdk-check" => parse_sdk_check(&raw_args[1..]),
+        "import-dbc" => parse_import_dbc(&raw_args[1..]),
         "import-ldf" => parse_import_ldf(&raw_args[1..]),
         other if other.starts_with('-') => Err(format!("unknown option '{other}'")),
         other => Err(format!(
-            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, replay, sdk-check, or import-ldf)"
+            "unknown subcommand '{other}' (expected validate, generate, export-dbc, export-odx, inspect, bridge, replay, sdk-check, import-dbc, or import-ldf)"
         )),
     }
 }
@@ -762,6 +784,84 @@ fn parse_sdk_check(args: &[String]) -> Result<Command, String> {
     })
 }
 
+fn parse_import_dbc(args: &[String]) -> Result<Command, String> {
+    let mut paths = Vec::new();
+    let (mut out, mut project, mut ecu, mut channel) = (None, None, None, None);
+    let (mut check, mut write, mut json) = (false, false, false);
+    let mut encoding = NetworkTextEncoding::Auto;
+    let mut index = 0;
+    while index < args.len() {
+        let token = &args[index];
+        if token == "--" {
+            paths.extend_from_slice(&args[index + 1..]);
+            break;
+        }
+        if !token.starts_with('-') {
+            paths.push(token.clone());
+            index += 1;
+            continue;
+        }
+        let (flag, inline) = split_long_flag(token);
+        match flag {
+            "-h" | "--help" => return Ok(Command::Help(Some("import-dbc"))),
+            "--check" | "--write" | "--json" if inline.is_some() => {
+                return Err(format!("option '{flag}' does not accept a value"));
+            }
+            "--check" => check = true,
+            "--write" => write = true,
+            "--json" => json = true,
+            "--out" | "-o" | "--project" | "-p" | "--ecu" | "--channel" | "--encoding" => {
+                let value = take_flag_value(args, &mut index, flag, inline)?;
+                if value.trim().is_empty() || (inline.is_none() && value.starts_with('-')) {
+                    return Err(format!("option '{flag}' requires a value"));
+                }
+                match flag {
+                    "--out" | "-o" => out = Some(value),
+                    "--project" | "-p" => project = Some(PathBuf::from(value)),
+                    "--ecu" => ecu = Some(value),
+                    "--channel" => channel = Some(value),
+                    _ => {
+                        encoding = NetworkTextEncoding::parse_str(&value)
+                            .ok_or_else(|| format!("unknown --encoding '{value}'"))?
+                    }
+                }
+            }
+            _ => return Err(format!("unknown option '{flag}' for import-dbc")),
+        }
+        index += 1;
+    }
+    if paths.is_empty() {
+        return Err("missing required <file.dbc> path".into());
+    }
+    if (write || channel.is_some()) && project.is_none() {
+        return Err("--write and --channel require --project".into());
+    }
+    if ecu.is_some() && out.is_none() {
+        return Err("--ecu requires --out".into());
+    }
+    let mode = match (check, out, project) {
+        (true, None, None) => DbcMode::Check,
+        (false, Some(out), None) => DbcMode::Create { out, ecu },
+        (false, None, Some(project)) => {
+            if paths.len() != 1 {
+                return Err("--project requires exactly one DBC file".into());
+            }
+            DbcMode::Sync {
+                project,
+                channel,
+                write,
+            }
+        }
+        _ => return Err("specify exactly one of --check, --out, or --project".into()),
+    };
+    Ok(Command::ImportDbc {
+        paths,
+        mode,
+        encoding,
+        json,
+    })
+}
+
 fn parse_import_ldf(args: &[String]) -> Result<Command, String> {
     let mut ldf: Option<PathBuf> = None;
     let mut project: Option<PathBuf> = None;
@@ -934,6 +1034,22 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                2  Invalid CLI arguments\n  \
                3  Failed to load project or probe SDK directory\n"
         }
+        Some("import-dbc") => {
+            "Usage: autra import-dbc <file.dbc>... --check
+       autra import-dbc <file.dbc>... --out <dir> [--ecu <name>]
+       autra import-dbc <file.dbc> --project <path> [--channel <name>] [--write]
+
+  --check          Inspect frames, signals, encodings and diagnostics without writing.
+  -o, --out        Create a project with one channel per file stem. By default select
+                   the first ECU with mapped receive signals in name order.
+  -p, --project    Preview changes to the matching or sole channel. An explicit new
+                   channel name adds a channel. Only --write saves changes.
+
+All modes accept --json and --encoding <mode> (auto, utf-8, gb18030, windows-1252,
+utf-16le, utf-16be, shift_jis, big5). Auto detects BOMs.
+Exit codes: 0 success, 1 invalid DBC or conflict, 2 usage, 3 I/O or project failure.
+"
+        }
         Some("import-ldf") => {
             "Usage: autra import-ldf <file.ldf> [--project <path> | --out <dir>] [--check | --write] [--json]\n\n\
              Parse a LIN 2.1 / 2.2 LDF file and preview or write standard AUTOSAR R24-11 LIN ECUC ARXML.\n\n\
@@ -951,13 +1067,14 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                3  Failed to read LDF, load project, or write output\n"
         }
         _ => {
-            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, LDF import, virtual bus bridge, and offline generation\n\n\
+            "Autra headless CLI — AUTOSAR Classic validation, inspection, DBC/ODX export, DBC/LDF import, virtual bus bridge, and offline generation\n\n\
              Usage: autra <command> [options]\n\n\
              Commands:\n  \
                validate     Validate a project and emit text/JSON/SARIF 2.1.0/HTML reports\n  \
                generate     Generate an offline C99 ECU delivery package\n  \
                export-dbc   Export per-channel .dbc files from a project\n  \
                export-odx   Export an ISO 22901-1 (ODX 2.2.0) .odx-d diagnostic database\n  \
+               import-dbc   Check CAN DBC files, create a project or sync a channel\n  \
                import-ldf   Parse a LIN 2.1/2.2 LDF and preview/write AUTOSAR R24-11 LIN ECUC ARXML\n  \
                inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n  \
                bridge       Bridge a virtual ECU to Linux SocketCAN or cross-platform TCP/JSONL\n  \

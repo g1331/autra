@@ -62,6 +62,13 @@ pub struct DbcTextInput {
     pub bytes: Vec<u8>,
 }
 
+/// Read bounded DBC inputs once for repeated in-memory inspection with different ECU nodes.
+pub fn read_dbc_channel_inputs(
+    channels: &[DbcChannelInput],
+) -> Result<Vec<DbcTextInput>, LocalizedText> {
+    parse::read_channel_inputs(channels)
+}
+
 /// Request to preview or create an AUTOSAR R24-11 project from one or more DBC channels.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

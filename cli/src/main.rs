@@ -4,6 +4,7 @@
 )]
 
 mod args;
+mod import_dbc;
 
 use args::{Command, ValidateOutputFormat, parse_args, usage_text};
 use autosar_config_core::execution::ProcessOwner;
@@ -1269,6 +1270,12 @@ fn main() -> ExitCode {
             json,
             verify_build,
         ),
+        Ok(Command::ImportDbc {
+            paths,
+            mode,
+            encoding,
+            json,
+        }) => import_dbc::run(paths, mode, encoding, json),
         Ok(Command::ImportLdf {
             ldf,
             project,
