@@ -237,3 +237,20 @@ tbody tr:not([aria-current='true']):hover {
   overflow-wrap: anywhere;
   white-space: normal;
 }
+
+/* Keep the active document and close targets visible before scrolling a long tab strip. */
+@media (max-width: 760px) {
+  .document-tabs [role='presentation']:not(.active) {
+    max-width: max(96px, 17vw);
+  }
+  .document-tabs [role='presentation']:not(.active) [role='tab'] {
+    display: block;
+    min-width: 0;
+    padding-inline: var(--space-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .document-tabs .tab-close {
+    flex: none;
+  }
+}
