@@ -25,26 +25,27 @@
   gap: 5px;
   min-width: 0;
 }
-.help-hint-btn {
+.autra-btn.help-hint-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 18px;
+  min-width: 18px;
   height: 18px;
   min-height: 18px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-round);
-  background: transparent;
+  background-color: transparent;
   color: var(--muted);
   flex: none;
   cursor: help;
 }
-.help-hint-btn:hover {
-  background: var(--hover);
+button.autra-btn.autra-btn-ghost.help-hint-btn:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--hover);
   color: var(--text);
 }
-.help-hint-btn:focus-visible {
+button.autra-btn.autra-btn-ghost.help-hint-btn:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: 1px;
   color: var(--text);
@@ -87,20 +88,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.copy-inline > button {
+.copy-inline > button.autra-btn {
+  height: auto;
   min-height: 20px;
+  min-width: 0;
   padding: 1px 6px;
   border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--secondary);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   flex: none;
   white-space: nowrap;
 }
-.copy-inline > button:hover:not(:disabled) {
-  background: var(--hover);
+.copy-inline > button.autra-btn:not(:disabled):not([aria-disabled='true']):hover {
+  background-color: var(--hover);
+  border-color: var(--line);
   color: var(--text);
 }
 .collapsible-grid {
@@ -132,19 +136,37 @@
 .disclosure {
   border-bottom: 1px solid var(--line);
 }
-.disclosure-trigger {
+.autra-btn.disclosure-trigger {
   width: 100%;
+  height: auto;
   min-height: 34px;
+  min-width: 0;
   padding: 6px 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
+  background-color: transparent;
   color: var(--secondary);
-  justify-content: space-between;
-  font-size: 12px;
+  justify-content: flex-start;
+  white-space: normal;
+  text-align: left;
+  font-size: var(--font-size-sm);
 }
-.disclosure-trigger:hover:not(:disabled) {
-  background: transparent;
+.disclosure-trigger > .autra-btn-content {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.disclosure-trigger .autra-btn-label {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+}
+.disclosure
+  > button.autra-btn.autra-btn-ghost.disclosure-trigger:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: transparent;
   color: var(--text);
 }
 .disclosure-label {
@@ -156,6 +178,7 @@
 .disclosure-meta {
   font-size: 11px;
   color: var(--muted);
+  flex: none;
 }
 .disclosure-panel {
   padding: 4px 0 12px;
@@ -163,13 +186,21 @@
 .disclosure.is-inline {
   border-bottom: 0;
 }
-.disclosure.is-inline > .disclosure-trigger {
+.disclosure.is-inline > .autra-btn.disclosure-trigger {
   width: auto;
   min-height: 24px;
   padding: 3px 0;
   justify-content: flex-start;
   gap: 6px;
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
+}
+.disclosure.is-inline > .autra-btn.disclosure-trigger > .autra-btn-content {
+  width: auto;
+}
+.disclosure.is-inline > .autra-btn.disclosure-trigger .autra-btn-label {
+  flex: none;
+  justify-content: flex-start;
+  gap: 6px;
 }
 .disclosure.is-inline .disclosure-panel {
   padding: 4px 0 6px;

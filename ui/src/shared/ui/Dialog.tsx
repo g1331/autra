@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { AlertDialog, Dialog as RadixDialog } from 'radix-ui';
 import type { ReactNode, RefObject } from 'react';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
+import { Button } from './Button';
 import { Disclosure } from './Collapsible';
 import { CopyText } from './CopyText';
 import { iconSize } from './icons';
@@ -44,19 +45,19 @@ export function NoticeBanner({
         <div className="notice-body">
           <span title={headline.slice(0, 3000)}>{headline.slice(0, 3000)}</span>
         </div>
-        <button type="button" onClick={onDetails}>
+        <Button variant="secondary" size="sm" onClick={onDetails}>
           {t('action.viewDetails')}
-        </button>
+        </Button>
         {onDismiss ? (
-          <button
-            type="button"
-            className="icon-button"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="notice-dismiss-btn"
             aria-label={t('editor.dialog.dismiss')}
             title={t('editor.dialog.dismiss')}
             onClick={onDismiss}
-          >
-            <X size={iconSize.inline} aria-hidden="true" />
-          </button>
+            icon={<X size={iconSize.inline} aria-hidden="true" />}
+          />
         ) : null}
       </div>
     );
@@ -79,15 +80,15 @@ export function NoticeBanner({
         <CopyText text={detail || full} label={t('action.copyDetails')} />
       ) : null}
       {onDismiss ? (
-        <button
-          type="button"
-          className="icon-button"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="notice-dismiss-btn"
           aria-label={t('editor.dialog.dismiss')}
           title={t('editor.dialog.dismiss')}
           onClick={onDismiss}
-        >
-          <X size={iconSize.inline} aria-hidden="true" />
-        </button>
+          icon={<X size={iconSize.inline} aria-hidden="true" />}
+        />
       ) : null}
     </div>
   );
@@ -294,17 +295,17 @@ export function Dialog({
           >
             <header>
               <Primitive.Title>{text(title)}</Primitive.Title>
-              <button
-                type="button"
-                className="icon-button"
+              <Button
+                variant="ghost"
+                size="md"
+                className="dialog-close-btn"
                 disabled={blocked}
                 aria-describedby={blocked ? busyId : undefined}
                 aria-label={t('editor.dialog.closeLabel', { title: text(title) })}
                 title={t('editor.dialog.closeLabel', { title: text(title) })}
                 onClick={requestClose}
-              >
-                <X size={iconSize.control} aria-hidden="true" />
-              </button>
+                icon={<X size={iconSize.control} aria-hidden="true" />}
+              />
             </header>
             {alert ? <AlertDialog.Description asChild>{body}</AlertDialog.Description> : body}
             {notice ? <NoticeBanner notice={notice} /> : null}
@@ -313,9 +314,9 @@ export function Dialog({
                 <span className="busy-indicator" aria-hidden="true" />
                 <span>{t('editor.dialog.closeBlocked', { operation: text(busy ?? '') })}</span>
                 {onCancelBusy ? (
-                  <button type="button" onClick={onCancelBusy}>
+                  <Button variant="secondary" size="sm" onClick={onCancelBusy}>
                     {t('action.cancelOperation')}
-                  </button>
+                  </Button>
                 ) : null}
               </p>
             ) : null}

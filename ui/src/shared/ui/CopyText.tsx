@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
 import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
+import { Button } from './Button';
 import { iconSize } from './icons';
 
 export function CopyText({
@@ -21,8 +22,10 @@ export function CopyText({
   const copied = isMessage(result) && result.key === 'editor.dialog.copied';
   return (
     <>
-      <button
-        type="button"
+      <Button
+        variant="secondary"
+        size="md"
+        icon={copied ? <Check size={iconSize.inline} aria-hidden="true" /> : undefined}
         onClick={() => {
           void navigator.clipboard
             .writeText(typeof text === 'function' ? text() : text)
@@ -30,9 +33,8 @@ export function CopyText({
             .catch(() => setResult(message('editor.dialog.copyFailed')));
         }}
       >
-        {copied ? <Check size={iconSize.inline} aria-hidden="true" /> : null}
         {renderText(copied ? result : label)}
-      </button>
+      </Button>
       <span role="status" className={result && !copied ? 'error-text' : 'visually-hidden'}>
         {renderText(result)}
       </span>
