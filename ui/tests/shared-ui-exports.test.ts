@@ -32,6 +32,11 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
 
     const documented = [
       'Button',
+      'PageHeader',
+      'Section',
+      'Card',
+      'Badge',
+      'Banner',
       'SelectField',
       'Dialog',
       'NoticeBanner',

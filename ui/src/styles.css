@@ -1,6 +1,7 @@
 /* Keep the workbench cascade in this order. */
 @import './shared/ui/base.css';
 @import './shared/ui/Button.css';
+@import './shared/ui/Surfaces.css';
 @import './shared/ui/Primitives.css';
 @import './shared/ui/SelectField.css';
 @import './app/Shell.css';
