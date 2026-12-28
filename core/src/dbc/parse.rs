@@ -65,6 +65,7 @@ pub(crate) struct ParsedMessage {
     pub fd: bool,
     pub dlc: u8,
     pub transmitter: String,
+    pub has_regular_receivers: bool,
     pub direction: DbcDirection,
     pub cycle_time_ms: Option<u32>,
     pub comment: Option<String>,
@@ -93,6 +94,58 @@ pub(crate) struct ParsedChannel {
 pub(crate) struct ParsedDbcBundle {
     pub channels: Vec<ParsedChannel>,
     pub report: DbcInspectionReport,
+}
+
+/// Parsed input snapshot reusable across ECU selection, preview and publication.
+/// This owns the source bytes and syntax trees; it is never serialized over IPC.
+pub struct DbcImportSession {
+    pub(super) inputs: Vec<DbcTextInput>,
+    pub(super) channels: Vec<DbcChannelInput>,
+    databases: Vec<(Dbc, NetworkTextEncoding)>,
+    pub(super) encoding: NetworkTextEncoding,
+}
+
+impl DbcImportSession {
+    /// Read and parse each input exactly once.
+    pub fn read(
+        channels: &[DbcChannelInput],
+        encoding: NetworkTextEncoding,
+    ) -> Result<Self, LocalizedText> {
+        let inputs = read_channel_inputs(channels)?;
+        let databases = inputs
+            .iter()
+            .map(|input| parse_single_dbc(input, encoding))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            channels: channels.to_vec(),
+            inputs,
+            databases,
+            encoding,
+        })
+    }
+
+    pub(super) fn bundle(&self, ecu: Option<&str>) -> Result<ParsedDbcBundle, LocalizedText> {
+        summarize_dbc_bundle(
+            &self.inputs,
+            self.databases.iter().map(|(dbc, enc)| Ok((dbc, *enc))),
+            ecu,
+            true,
+        )
+    }
+
+    /// Source signal totals in input channel order, including omitted messages.
+    pub fn channel_signal_counts(&self) -> impl Iterator<Item = u32> + '_ {
+        self.databases.iter().map(|(dbc, _)| {
+            dbc.messages.iter().fold(0u32, |total, message| {
+                total.saturating_add(u32::try_from(message.signals.len()).unwrap_or(u32::MAX))
+            })
+        })
+    }
+
+    /// Inspect a candidate without repeating decoding or syntax parsing.
+    pub fn inspect(&self, ecu: Option<&str>) -> Result<DbcInspectionReport, LocalizedText> {
+        Ok(self.bundle(ecu)?.report)
+    }
 }
 
 /// Inspect one or more `.dbc` files on disk and return a structured pre-import report.
@@ -171,6 +224,9 @@ pub(crate) fn read_channel_inputs(
     Ok(inputs)
 }
 
+#[cfg(test)]
+thread_local! { static SYNTAX_PARSE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
 fn parse_single_dbc(
     input: &DbcTextInput,
     encoding: NetworkTextEncoding,
@@ -187,6 +243,8 @@ fn parse_single_dbc(
             "error" => "empty file"
         ));
     }
+    #[cfg(test)]
+    SYNTAX_PARSE_COUNT.with(|count| count.set(count.get() + 1));
     let dbc = Dbc::try_from(text.as_ref()).map_err(|error| {
         crate::product_message!(
             "backend.dbc.parse_failed",
@@ -245,9 +303,13 @@ fn parse_dbc_bundle_with_options(
     require_rx_signals: bool,
     encoding: NetworkTextEncoding,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
+    let databases = inputs
+        .iter()
+        .map(|input| parse_single_dbc(input, encoding))
+        .collect::<Result<Vec<_>, _>>()?;
     summarize_dbc_bundle(
         inputs,
-        inputs.iter().map(|input| parse_single_dbc(input, encoding)),
+        databases.iter().map(|(dbc, enc)| Ok((dbc, *enc))),
         ecu_node,
         require_rx_signals,
     )
@@ -272,16 +334,16 @@ pub(super) fn parse_dbc_for_channel_addition(
         });
     let bundle = summarize_dbc_bundle(
         std::slice::from_ref(input),
-        std::iter::once(Ok((dbc, detected_encoding))),
+        std::iter::once(Ok((&dbc, detected_encoding))),
         selected,
         false,
     )?;
     Ok((bundle, matched))
 }
 
-fn summarize_dbc_bundle(
+fn summarize_dbc_bundle<'a>(
     inputs: &[DbcTextInput],
-    databases: impl Iterator<Item = Result<(Dbc, NetworkTextEncoding), LocalizedText>>,
+    databases: impl Iterator<Item = Result<(&'a Dbc, NetworkTextEncoding), LocalizedText>>,
     ecu_node: Option<&str>,
     require_rx_signals: bool,
 ) -> Result<ParsedDbcBundle, LocalizedText> {
@@ -298,6 +360,7 @@ fn summarize_dbc_bundle(
     let mut all_nodes = BTreeSet::new();
     let mut seen_channels = BTreeSet::new();
     let mut parsed_channels = Vec::with_capacity(inputs.len());
+    let mut source_signal_count = 0u32;
 
     for (input, dbc) in inputs.iter().zip(databases) {
         let channel_name = input.channel_name.trim().to_owned();
@@ -321,11 +384,15 @@ fn summarize_dbc_bundle(
             });
         }
         let (dbc, detected_encoding) = dbc?;
+        for message in &dbc.messages {
+            source_signal_count = source_signal_count
+                .saturating_add(u32::try_from(message.signals.len()).unwrap_or(u32::MAX));
+        }
         let channel = analyze_channel(
             &channel_name,
             &input.file_name,
             detected_encoding,
-            &dbc,
+            dbc,
             selected_ecu.as_deref(),
             &mut unsupported_items,
             &mut conflicts,
@@ -383,7 +450,7 @@ fn summarize_dbc_bundle(
 
     let mut channel_summaries = Vec::with_capacity(parsed_channels.len());
     let mut total_messages = 0u32;
-    let mut total_signals = 0u32;
+    let total_signals = source_signal_count;
     let mut rx_messages = 0u32;
     let mut tx_messages = 0u32;
     let mut rx_signals = 0u32;
@@ -401,7 +468,6 @@ fn summarize_dbc_bundle(
             let mut mapped_sig_count = 0u32;
             let mut sig_summaries = Vec::with_capacity(message.signals.len());
             for signal in &message.signals {
-                total_signals = total_signals.saturating_add(1);
                 if signal.supported && signal.direction != DbcDirection::Ignored {
                     mapped_sig_count = mapped_sig_count.saturating_add(1);
                     match signal.direction {
@@ -488,7 +554,15 @@ fn summarize_dbc_bundle(
                     "ecu" => ecu
                 ),
             });
-        } else if require_rx_signals && rx_signals == 0 {
+        } else if require_rx_signals
+            && rx_signals == 0
+            && parsed_channels.iter().any(|channel| {
+                channel
+                    .messages
+                    .iter()
+                    .any(|message| message.has_regular_receivers)
+            })
+        {
             conflicts.push(DbcFinding {
                 severity: DbcNoticeSeverity::Error,
                 code: DbcFindingCode::MissingRxSignals,
@@ -506,6 +580,16 @@ fn summarize_dbc_bundle(
     let can_import =
         selected_ecu.is_some() && conflicts.is_empty() && (rx_signals > 0 || tx_signals > 0);
 
+    let imported_signal_count = if selected_ecu.is_some() {
+        rx_signals.saturating_add(tx_signals)
+    } else {
+        parsed_channels
+            .iter()
+            .flat_map(|c| &c.messages)
+            .flat_map(|m| &m.signals)
+            .filter(|s| s.supported)
+            .count() as u32
+    };
     let report = DbcInspectionReport {
         nodes: all_nodes.into_iter().collect(),
         selected_ecu_node: selected_ecu,
@@ -513,6 +597,8 @@ fn summarize_dbc_bundle(
         channels: channel_summaries,
         total_messages,
         total_signals,
+        imported_signal_count,
+        skipped_signal_count: total_signals.saturating_sub(imported_signal_count),
         rx_messages,
         tx_messages,
         rx_signals,
@@ -836,6 +922,12 @@ fn analyze_channel(
             unsupported,
         );
 
+        let has_regular_receivers = parsed_signals.iter().any(|signal| {
+            signal.supported
+                && signal.receivers.iter().any(|receiver| {
+                    receiver != &transmitter && !extra_transmitters.contains(receiver)
+                })
+        });
         messages.push(ParsedMessage {
             name: msg.name.clone(),
             source_id: frame_source_id(channel_name, extended, can_id),
@@ -844,6 +936,7 @@ fn analyze_channel(
             fd: msg_fd,
             dlc,
             transmitter,
+            has_regular_receivers,
             direction,
             cycle_time_ms,
             comment: dbc.message_comment(msg.id).map(str::to_owned),
@@ -1482,6 +1575,53 @@ pub(crate) fn format_f64(value: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn many_candidates_preview_and_create_share_one_syntax_parse() {
+        let root = std::env::temp_dir().join(format!("dbc-session-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut source = String::from("VERSION \"\"\nBS_:\nBU_: Sender ZReceiver");
+        for node in 0..128 {
+            source.push_str(&format!(" Candidate{node:03}"));
+        }
+        source.push('\n');
+        for id in 1..=256 {
+            source.push_str(&format!("BO_ {id} Frame{id}: 8 Sender\n SG_ Value{id} : 0|8@1+ (1,0) [0|255] \"\" ZReceiver\n"));
+        }
+        let path = root.join("bus.dbc");
+        std::fs::write(&path, source).unwrap();
+        let channels = vec![DbcChannelInput {
+            channel_name: "Bus".into(),
+            path: path.to_string_lossy().into_owned(),
+        }];
+        SYNTAX_PARSE_COUNT.with(|count| count.set(0));
+        let session = DbcImportSession::read(&channels, NetworkTextEncoding::Auto).unwrap();
+        // The owned snapshot must also avoid reading the original file again.
+        std::fs::remove_file(path).unwrap();
+        let all = session.inspect(None).unwrap();
+        let selected = all
+            .nodes
+            .iter()
+            .find(|node| session.inspect(Some(node)).unwrap().can_import)
+            .unwrap();
+        assert_eq!(selected, "ZReceiver");
+        let request = super::super::DbcProjectCreationRequest {
+            directory: root.join("output").to_string_lossy().into_owned(),
+            name: "Receiver".into(),
+            ecu_node: selected.clone(),
+            channels,
+            encoding: Some(NetworkTextEncoding::Auto),
+        };
+        let preview = session.preview(&request).unwrap();
+        let mut changed = preview.clone();
+        changed.project.files[0].contents.push(' ');
+        assert!(session.create(&changed).is_err());
+        let workspace = session.create(&preview).unwrap();
+        assert!(workspace.project_manifest_path().unwrap().is_file());
+        SYNTAX_PARSE_COUNT.with(|count| assert_eq!(count.get(), 1));
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn import_and_delta_preserve_frame_and_signal_comments() {

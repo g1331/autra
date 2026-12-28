@@ -1514,6 +1514,10 @@ export type DbcInspectionReport_Deserialize = {
   channels: DbcChannelSummary_Deserialize[];
   totalMessages: number;
   totalSignals: number;
+  /**  Supported signals retained for the selected ECU (all supported signals when unselected). */
+  importedSignalCount?: number;
+  /**  Source signals omitted due to unsupported features or ECU filtering. */
+  skippedSignalCount?: number;
   rxMessages: number;
   txMessages: number;
   rxSignals: number;
@@ -1531,6 +1535,10 @@ export type DbcInspectionReport_Serialize = {
   channels: DbcChannelSummary_Serialize[];
   totalMessages: number;
   totalSignals: number;
+  /**  Supported signals retained for the selected ECU (all supported signals when unselected). */
+  importedSignalCount: number;
+  /**  Source signals omitted due to unsupported features or ECU filtering. */
+  skippedSignalCount: number;
   rxMessages: number;
   txMessages: number;
   rxSignals: number;

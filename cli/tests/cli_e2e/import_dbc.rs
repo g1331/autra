@@ -302,3 +302,262 @@ fn blocked_sync_reports_plain_reference_and_manifest_without_writing() {
     assert_eq!(snapshot(&project), before);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn tx_only_self_received_and_placeholder_sources_validate_and_generate() {
+    let dir = temp_dir("dbc-tx-only");
+    for (index, receivers) in ["Sender,Vector__XXX", "Sender", "Vector__XXX"]
+        .iter()
+        .enumerate()
+    {
+        let dbc = format!(
+            "VERSION \"\"\nBS_:\nBU_: Sender Vector__XXX\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" {receivers}\n"
+        );
+        fs::write(dir.join("Bus.dbc"), dbc).unwrap();
+        for explicit in [false, true] {
+            let out = format!("ecu{index}-{explicit}");
+            let mut args = vec!["Bus.dbc", "--out", &out];
+            if explicit {
+                args.extend(["--ecu", "Sender"]);
+            }
+            let report = import(&dir, &args, 0);
+            assert_eq!(report["stats"]["ecu"], "Sender");
+            assert_eq!(report["stats"]["importedSignalCount"], 1);
+            assert_eq!(report["stats"]["skippedSignalCount"], 0);
+            let project = report["project"].as_str().unwrap();
+            run(&dir, &["validate", project], 0);
+            run(
+                &dir,
+                &[
+                    "generate",
+                    project,
+                    "--out",
+                    &format!("gen{index}-{explicit}"),
+                    "--mode",
+                    "config-only",
+                ],
+                0,
+            );
+            let extract = fs::read_to_string(dir.join(&out).join("extract.arxml")).unwrap();
+            assert!(extract.contains("<COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>"));
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn check_and_create_report_retained_and_skipped_signals_in_text_and_json() {
+    let dir = temp_dir("dbc-skipped");
+    let dbc = "VERSION \"\"\nBS_:\nBU_: Sender Receiver\nBO_ 321 Status: 16 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Receiver\n SG_ Wide : 8|64@1+ (1,0) [0|100] \"\" Receiver\n SG_ Mux M : 72|8@1+ (1,0) [0|255] \"\" Receiver\n SG_ Branch m1 : 80|8@1+ (1,0) [0|255] \"\" Receiver\n";
+    fs::write(dir.join("Bus.dbc"), dbc).unwrap();
+    for args in [vec!["Bus.dbc", "--check"], vec!["Bus.dbc", "--out", "json"]] {
+        let report = import(&dir, &args, 0);
+        assert_eq!(report["stats"]["signals"], 4);
+        assert_eq!(report["stats"]["importedSignalCount"], 1);
+        assert_eq!(report["stats"]["skippedSignalCount"], 3);
+        for code in ["signalBitWidth", "multiplexedSignal"] {
+            assert!(
+                report["diagnostics"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|d| d["code"] == code)
+            );
+        }
+    }
+    for args in [
+        vec!["import-dbc", "Bus.dbc", "--check"],
+        vec!["import-dbc", "Bus.dbc", "--out", "text"],
+    ] {
+        let text = String::from_utf8(run(&dir, &args, 0).stdout).unwrap();
+        assert!(text.contains("importedSignalCount=1"));
+        assert!(text.contains("skippedSignalCount=3"));
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn large_candidate_set_keeps_regular_receiver_priority() {
+    let dir = temp_dir("dbc-many-candidates");
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: ASender ZReceiver");
+    for node in 0..128 {
+        dbc.push_str(&format!(" Candidate{node:03}"));
+    }
+    dbc.push('\n');
+    for id in 1..=256 {
+        dbc.push_str(&format!(
+            "BO_ {id} Frame{id}: 8 ASender\n SG_ Value{id} : 0|8@1+ (1,0) [0|255] \"\" ZReceiver\n"
+        ));
+    }
+    fs::write(dir.join("Bus.dbc"), dbc).unwrap();
+    let report = import(&dir, &["Bus.dbc", "--out", "ecu"], 0);
+    assert_eq!(report["stats"]["ecu"], "ZReceiver");
+    assert_eq!(report["stats"]["importedSignalCount"], 256);
+    run(&dir, &["validate", report["project"].as_str().unwrap()], 0);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn additional_sender_can_create_when_all_receivers_are_senders() {
+    let dir = temp_dir("dbc-additional-sender");
+    fs::write(dir.join("Bus.dbc"), "VERSION \"\"\nBS_:\nBU_: Sender Extra\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Extra\nBO_TX_BU_ 321 : Sender,Extra;\n").unwrap();
+    let report = import(&dir, &["Bus.dbc", "--out", "ecu"], 0);
+    assert_eq!(report["stats"]["ecu"], "Extra");
+    run(&dir, &["validate", report["project"].as_str().unwrap()], 0);
+    run(
+        &dir,
+        &[
+            "generate",
+            report["project"].as_str().unwrap(),
+            "--out",
+            "gen",
+            "--mode",
+            "config-only",
+        ],
+        0,
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+const TX_ONLY_DBC: &str = "VERSION \"\"\nBS_:\nBU_: Sender Vector__XXX\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Vector__XXX\n";
+
+#[test]
+#[cfg(unix)]
+fn tx_only_config_only_rte_compiles_with_strict_c99() {
+    let dir = temp_dir("dbc-tx-c99");
+    fs::write(dir.join("Bus.dbc"), TX_ONLY_DBC).unwrap();
+    let report = import(&dir, &["Bus.dbc", "--out", "ecu"], 0);
+    run(
+        &dir,
+        &[
+            "generate",
+            report["project"].as_str().unwrap(),
+            "--out",
+            "gen",
+            "--mode",
+            "config-only",
+        ],
+        0,
+    );
+    let generated = dir.join("gen");
+    let mut compiler = Command::new(
+        autosar_config_core::target::ExecutionSettings::from_environment()
+            .unwrap()
+            .compiler,
+    );
+    compiler.args(["-std=c99", "-Wall", "-Wextra", "-Werror", "-c"]);
+    // Generated RTE contracts take precedence over SDK fallback headers.
+    compiler.arg("-I").arg(generated.join("generated/include"));
+    let mut pending = vec![
+        generated.clone(),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../runtime"),
+    ];
+    let mut includes = Vec::new();
+    while let Some(parent) = pending.pop() {
+        for entry in fs::read_dir(parent).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                if path.file_name().unwrap() == "include" {
+                    includes.push(path.clone());
+                }
+                pending.push(path);
+            }
+        }
+    }
+    includes.sort();
+    for include in includes {
+        compiler.arg("-I").arg(include);
+    }
+    let object = dir.join("Rte.o");
+    let result = compiler
+        .arg(generated.join("generated/src/Rte.c"))
+        .arg("-o")
+        .arg(&object)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert!(object.is_file());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn tx_only_delta_sync_updates_and_preserves_missing_rx_boundaries() {
+    let dir = temp_dir("dbc-tx-sync");
+    fs::write(dir.join("Bus.dbc"), TX_ONLY_DBC).unwrap();
+    let created = import(&dir, &["Bus.dbc", "--out", "ecu"], 0);
+    let project = created["project"].as_str().unwrap();
+    let updated = format!(
+        "{TX_ONLY_DBC}BO_ 322 Extra: 8 Sender\n SG_ Other : 0|8@1+ (1,0) [0|255] \"\" Vector__XXX\n"
+    );
+    fs::write(dir.join("Bus.dbc"), &updated).unwrap();
+    let preview = import(&dir, &["Bus.dbc", "--project", project], 0);
+    assert_eq!(preview["stats"]["addedMessages"], 1);
+    let applied = import(&dir, &["Bus.dbc", "--project", project, "--write"], 0);
+    assert_eq!(applied["written"], true);
+    run(&dir, &["validate", project], 0);
+    run(
+        &dir,
+        &["generate", project, "--out", "gen", "--mode", "config-only"],
+        0,
+    );
+    // Cross-node receivers retain the existing Rx requirement; an empty input
+    // must not silently clear the ECU's last mapped traffic either.
+    for invalid in [
+        updated.replace("Vector__XXX", "Peer"),
+        "VERSION \"\"\nBS_:\nBU_: Sender\n".to_owned(),
+    ] {
+        fs::write(dir.join("Bus.dbc"), invalid).unwrap();
+        let before = snapshot(&dir.join("ecu"));
+        let blocked = import(&dir, &["Bus.dbc", "--project", project, "--write"], 1);
+        assert_eq!(blocked["written"], false);
+        assert!(
+            blocked["diagnostics"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|d| d["code"] == "missingRxSignals" && d["channel"] == "Bus")
+        );
+        assert_eq!(snapshot(&dir.join("ecu")), before);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn channel_signal_totals_include_independent_messages() {
+    let dir = temp_dir("dbc-channel-counts");
+    let source = format!(
+        "{TX_ONLY_DBC}BO_ 322 VECTOR__INDEPENDENT_SIG_MSG: 8 Vector__XXX\n SG_ Independent : 0|8@1+ (1,0) [0|255] \"\" Vector__XXX\n"
+    );
+    for bus in ["One.dbc", "Two.dbc"] {
+        fs::write(dir.join(bus), &source).unwrap();
+    }
+    for mode in [vec!["--check"], vec!["--out", "ecu"]] {
+        let mut args = vec!["One.dbc", "Two.dbc"];
+        args.extend(mode);
+        let report = import(&dir, &args, 0);
+        assert_eq!(report["stats"]["signals"], 4);
+        assert_eq!(report["stats"]["skippedSignalCount"], 2);
+        let totals: Vec<_> = report["stats"]["channels"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|channel| channel["signals"].as_u64().unwrap())
+            .collect();
+        assert_eq!(totals, vec![2, 2]);
+        assert_eq!(
+            totals.iter().sum::<u64>(),
+            report["stats"]["signals"].as_u64().unwrap()
+        );
+    }
+    let text =
+        String::from_utf8(run(&dir, &["import-dbc", "One.dbc", "--check"], 0).stdout).unwrap();
+    assert!(
+        text.lines()
+            .any(|line| line.contains("channel=One") && line.contains("signals=2"))
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
