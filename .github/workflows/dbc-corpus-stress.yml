@@ -1,0 +1,56 @@
+name: DBC corpus stress
+
+on:
+  schedule:
+    - cron: '30 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      opendbc_ref:
+        description: Optional opendbc revision (defaults to the benchmark pin)
+        type: string
+        required: false
+      jobs:
+        description: Parallel CLI processes
+        type: number
+        default: 4
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release -p autra-cli --locked
+      - name: Benchmark opendbc
+        env:
+          OPENDBC_REF: ${{ inputs.opendbc_ref }}
+          JOBS: ${{ inputs.jobs || 4 }}
+        run: |
+          args=()
+          if [[ -n "$OPENDBC_REF" ]]; then
+            args+=("--opendbc-ref=$OPENDBC_REF")
+          fi
+          python3 scripts/benchmark_opendbc.py --autra-bin target/release/autra \
+            "${args[@]}" --jobs="$JOBS" --min-pass-count 96 --max-timeouts 0 --max-crashes 0 \
+            --json-out benchmark.json --markdown-out benchmark.md
+      - name: Summarize results
+        if: always() && hashFiles('benchmark.md') != ''
+        run: cat benchmark.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dbc-corpus-stress
+          path: |
+            benchmark.json
+            benchmark.md
+          if-no-files-found: error
