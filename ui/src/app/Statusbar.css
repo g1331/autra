@@ -24,6 +24,9 @@
   font-size: 11px;
   min-height: 20px;
   padding: 0 6px;
+}
+.statusbar button,
+.statusbar button.autra-btn {
   color: var(--secondary);
 }
 .statusbar-item,
@@ -126,18 +129,24 @@
 .statusbar-validation .autra-btn-label {
   gap: var(--space-1);
 }
-@container (max-width: 1280px) {
+/* Reserve space for both severity counts, unapplied edits, updates and the notification badge. */
+@container (max-width: 1360px) {
   .bottom-bar-tools:has(.tool-tabs) ~ .statusbar-release,
   .bottom-bar-tools:has(.tool-tabs) ~ .statusbar-update-btn > span {
     display: none;
   }
 }
-@container (max-width: 1040px) {
+@container (max-width: 1240px) {
   .bottom-bar-tools:has(.tool-tabs) ~ [data-native-state] {
     display: none;
   }
 }
-@container (max-width: 800px) {
+@container (max-width: 980px) {
+  .bottom-bar-tools:has(.tool-tabs) ~ .statusbar-validation .statusbar-validation-label {
+    display: none;
+  }
+}
+@container (max-width: 880px) {
   .statusbar-validation-label,
   .statusbar-update-btn > span,
   .statusbar-release {

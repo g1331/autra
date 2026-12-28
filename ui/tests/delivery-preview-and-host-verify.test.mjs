@@ -1715,6 +1715,19 @@ describe('Host Verification applicability & neutral not_applicable stage (#1135)
   });
 });
 
+test('background validation failure updates the stage without opening a tool window', async () => {
+  nativeMock.invoke.mockResolvedValue(mockCapabilities({ hasWorkspace: true }));
+  const { result } = renderHook(() => {
+    const session = useWorkbenchSession();
+    return { session, ...createStageActions(session) };
+  });
+  await act(async () => {
+    result.current.markStage('validate', 'failed', 'Background inspection failed');
+  });
+  expect(result.current.session.state.stages.validate.state).toBe('failed');
+  expect(result.current.session.state.toolWindow).toBeNull();
+});
+
 test.each([
   ['validate', 'problems'],
   ['generate', 'generation'],

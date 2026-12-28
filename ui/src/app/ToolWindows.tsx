@@ -137,6 +137,8 @@ export function ToolWindows({
   }, [c.toolWindow, retainedWindow]);
   const visibleWindow = c.toolWindow ?? retainedWindow;
   const open = c.toolWindow !== null;
+  // Detach only on unmount. During a move the next layout effect still needs the focused button.
+  useLayoutEffect(() => () => strip.remove(), [strip]);
   useLayoutEffect(() => {
     const dock = open ? header.current : (bottomBar ?? header.current);
     const focused = document.activeElement;
@@ -232,13 +234,14 @@ export function ToolWindows({
                   )}
                   aria-pressed={isMaximized}
                   onClick={() => setMaximized((previous) => !previous)}
-                >
-                  {isMaximized ? (
-                    <Minimize2 size={iconSize.inline} aria-hidden="true" />
-                  ) : (
-                    <Maximize2 size={iconSize.inline} aria-hidden="true" />
-                  )}
-                </Button>
+                  icon={
+                    isMaximized ? (
+                      <Minimize2 size={iconSize.inline} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={iconSize.inline} aria-hidden="true" />
+                    )
+                  }
+                />
               </Tooltip>
             ) : null}
             <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
@@ -251,13 +254,14 @@ export function ToolWindows({
                 aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
                 aria-expanded={open}
                 onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
-              >
-                {open ? (
-                  <ChevronDown size={iconSize.control} aria-hidden="true" />
-                ) : (
-                  <ChevronUp size={iconSize.control} aria-hidden="true" />
-                )}
-              </Button>
+                icon={
+                  open ? (
+                    <ChevronDown size={iconSize.control} aria-hidden="true" />
+                  ) : (
+                    <ChevronUp size={iconSize.control} aria-hidden="true" />
+                  )
+                }
+              />
             </Tooltip>
           </div>
         </nav>,

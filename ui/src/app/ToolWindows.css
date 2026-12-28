@@ -44,6 +44,8 @@
   padding: 0 var(--space-2);
   align-self: center;
   white-space: nowrap;
+}
+.tool-tabs-list > button.autra-btn {
   color: var(--secondary);
 }
 .tool-tabs-list > button:hover:not(:disabled):not([aria-disabled='true']) {
@@ -70,8 +72,8 @@
   padding: 0 4px;
   flex: none;
 }
-.tool-tabs-maximize,
-.tool-tabs-toggle {
+.autra-btn.tool-tabs-maximize,
+.autra-btn.tool-tabs-toggle {
   width: 24px;
   height: 24px;
   min-height: 24px;
@@ -350,6 +352,7 @@
   align-self: center;
 }
 .tool-header {
+  flex: none;
   container-type: inline-size;
 }
 @container (max-width: 900px) {
@@ -359,7 +362,7 @@
   }
 }
 
-@container (max-width: 800px) {
+@container (max-width: 880px) {
   .tool-header-actions .tool-header-validate > span {
     position: absolute;
     width: 1px;
@@ -371,7 +374,7 @@
 .tool-tab-icon {
   display: none;
 }
-@container (max-width: 660px) {
+@container (max-width: 800px) {
   .tool-tabs-list .tool-tab-label {
     position: absolute;
     width: 1px;
