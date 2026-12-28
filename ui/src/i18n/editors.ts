@@ -717,7 +717,7 @@ export const editorResources: {
     'editor.comm.overlapAlertTitle': '检测到信号位重叠：',
     'editor.comm.overlapAlertDetail':
       '在 {{count}} 个位上发生冲突（红框斜线格）。修改起始位或点击空位即可解除。',
-    'editor.comm.quickMoveBit': '一键移至 Bit {{bit}}',
+    'editor.comm.quickMoveBit': '将 {{signal}} 移至 Bit {{bit}}',
     'editor.comm.overflowAlertTitle': '超出 DLC 边界：',
     'editor.comm.overflowAlertDetail': '有 {{outCount}} bit 越界（当前上限 {{dlc}} 字节）。',
     'editor.diag.title': '诊断与故障存储',
@@ -2805,7 +2805,7 @@ export const editorResources: {
     'editor.comm.overlapAlertTitle': 'Signal bit overlap detected:',
     'editor.comm.overlapAlertDetail':
       'colliding on {{count}} bit(s) (red hatched cells). Adjust start bit or click an empty cell to resolve.',
-    'editor.comm.quickMoveBit': 'Move to Bit {{bit}}',
+    'editor.comm.quickMoveBit': 'Move {{signal}} to Bit {{bit}}',
     'editor.comm.overflowAlertTitle': 'Signal exceeds DLC capacity:',
     'editor.comm.overflowAlertDetail':
       '{{outCount}} bit(s) out of bounds (current limit {{dlc}} bytes).',

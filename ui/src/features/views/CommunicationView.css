@@ -290,7 +290,7 @@
 
 .comm-master-detail.is-narrow .comm-master-pane {
   flex: none;
-  max-height: 156px;
+  max-height: 124px;
 }
 
 .comm-master-detail.is-narrow .comm-master-toolbar {
@@ -1990,22 +1990,55 @@
   min-width: 0;
 }
 
-.bitgrid-conflict-range {
-  font-variant-numeric: tabular-nums;
-  font-variant-ligatures: none;
+.bitgrid-alert-names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
-/* Wrapping Signal Legend (zero horizontal scroll!) */
+.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--control-height-sm);
+  padding: 2px var(--space-2);
+  white-space: normal;
+  text-align: left;
+  flex-shrink: 1;
+}
+
+.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn .autra-btn-label {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.autra-badge.bitgrid-conflict-range {
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: var(--line-height-sm);
+  padding-block: 2px;
+}
+
+/* Wrapping Signal Legend (height-bounded to 2 rows with vertical scroll so 64-signal frames never starve bitgrid-body) */
 .bitgrid-legend {
   display: flex;
   align-items: center;
+  align-content: flex-start;
   gap: var(--space-1);
   flex-wrap: wrap;
   padding: 3px var(--space-2);
   border-bottom: var(--border-width) solid var(--line);
   background: var(--canvas);
   font-size: var(--font-size-xs);
-  flex: none;
+  flex: 0 1 auto;
+  max-height: 54px;
+  overflow-y: auto;
+  overflow-x: hidden;
   min-width: 0;
 }
 
@@ -2380,6 +2413,16 @@
   font-size: var(--font-size-xs);
 }
 
+.bit-ruler-conflict-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+
 .bit-ruler-signal-readout {
   font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
@@ -2387,9 +2430,17 @@
   text-align: right;
 }
 
-.bit-ruler-conflict-badge {
+.autra-badge.bit-ruler-conflict-badge {
   font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  line-height: var(--line-height-sm);
+  padding-block: 2px;
 }
 
 .bit-ruler-grid {

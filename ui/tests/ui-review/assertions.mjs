@@ -777,8 +777,8 @@ export function auditDomHardAssertions(options = {}) {
     },
   };
 
-  if (expectedDirTokens.rx.fg && expectedDirTokens.tx.fg) {
-    const dirNodes = doc.querySelectorAll(
+  const dirNodes = [
+    ...doc.querySelectorAll(
       [
         '.dir-badge.rx',
         '.dir-badge.tx',
@@ -789,58 +789,94 @@ export function auditDomHardAssertions(options = {}) {
         '[data-direction="rx"]',
         '[data-direction="tx"]',
       ].join(','),
-    );
+    ),
+  ].filter((el) => isVisible(el) && (!activeDialog || activeDialog.contains(el)));
 
-    for (const el of dirNodes) {
-      if (!isVisible(el)) continue;
-      if (activeDialog && !activeDialog.contains(el)) continue;
-      const attrDir = (el.getAttribute('data-direction') || '').toLowerCase();
-      const dir =
-        attrDir === 'rx' || el.classList.contains('rx') || el.classList.contains('tb-dir-rx')
-          ? 'rx'
-          : attrDir === 'tx' || el.classList.contains('tx') || el.classList.contains('tb-dir-tx')
-            ? 'tx'
-            : null;
-      if (!dir) continue;
+  const requireDirectionTokens =
+    dirNodes.length > 0 || Boolean(doc.querySelector('[data-testid="app-shell"]'));
+  if (requireDirectionTokens) {
+    const missingTokens = [];
+    if (!expectedDirTokens.rx.fg) missingTokens.push('--direction-rx-fg');
+    if (!expectedDirTokens.rx.bg) missingTokens.push('--direction-rx-bg');
+    if (!expectedDirTokens.tx.fg) missingTokens.push('--direction-tx-fg');
+    if (!expectedDirTokens.tx.bg) missingTokens.push('--direction-tx-bg');
+    if (missingTokens.length > 0) {
+      violations.push({
+        category: 'direction-color-mismatch',
+        selector: ':root',
+        message: `Missing required direction CSS token(s) on :root: ${missingTokens.join(', ')}`,
+        detail: { missingTokens },
+      });
+    }
+  }
 
-      const style = win.getComputedStyle(el);
-      const actualFg = normalizeRgbColor(style.color);
-      const expectedFg = expectedDirTokens[dir].fg;
-      if (actualFg && actualFg !== expectedFg) {
+  for (const el of dirNodes) {
+    const attrDir = (el.getAttribute('data-direction') || '').toLowerCase();
+    const dir =
+      attrDir === 'rx' || el.classList.contains('rx') || el.classList.contains('tb-dir-rx')
+        ? 'rx'
+        : attrDir === 'tx' || el.classList.contains('tx') || el.classList.contains('tb-dir-tx')
+          ? 'tx'
+          : null;
+    if (!dir) continue;
+
+    const style = win.getComputedStyle(el);
+    const actualFg = normalizeRgbColor(style.color);
+    const expectedFg = expectedDirTokens[dir].fg;
+    if (expectedFg && actualFg !== expectedFg) {
+      violations.push({
+        category: 'direction-color-mismatch',
+        selector: describeEl(el),
+        message: `Direction "${dir.toUpperCase()}" foreground color (${actualFg || 'unset'}) does not match --direction-${dir}-fg (${expectedFg})`,
+        detail: { dir, prop: 'color', actual: actualFg, expected: expectedFg },
+      });
+    }
+
+    const isFilledBadge =
+      el.classList.contains('dir-badge') ||
+      el.classList.contains('gw-chip-dir') ||
+      el.classList.contains('autra-badge');
+    const expectedBg = expectedDirTokens[dir].bg;
+    if (isFilledBadge && expectedBg) {
+      const actualBg = normalizeRgbColor(style.backgroundColor);
+      if (actualBg !== expectedBg) {
         violations.push({
           category: 'direction-color-mismatch',
           selector: describeEl(el),
-          message: `Direction "${dir.toUpperCase()}" foreground color (${actualFg}) does not match --direction-${dir}-fg (${expectedFg})`,
-          detail: { dir, prop: 'color', actual: actualFg, expected: expectedFg },
+          message: `Direction "${dir.toUpperCase()}" badge background (${actualBg || 'unset'}) does not match --direction-${dir}-bg (${expectedBg})`,
+          detail: { dir, prop: 'backgroundColor', actual: actualBg, expected: expectedBg },
         });
       }
+    }
 
-      const isFilledBadge =
-        el.classList.contains('dir-badge') ||
-        el.classList.contains('gw-chip-dir') ||
-        el.classList.contains('autra-badge');
-      const expectedBg = expectedDirTokens[dir].bg;
-      if (isFilledBadge && expectedBg) {
-        const actualBg = normalizeRgbColor(style.backgroundColor);
-        if (actualBg && actualBg !== expectedBg) {
-          violations.push({
-            category: 'direction-color-mismatch',
-            selector: describeEl(el),
-            message: `Direction "${dir.toUpperCase()}" badge background (${actualBg}) does not match --direction-${dir}-bg (${expectedBg})`,
-            detail: { dir, prop: 'backgroundColor', actual: actualBg, expected: expectedBg },
-          });
-        }
-      }
-
-      const labelText = (el.textContent || '').trim();
-      if (!new RegExp(`\\b${dir}\\b`, 'i').test(labelText)) {
+    // Verify embedded direction arrow icon matches the locked direction foreground color
+    const iconSvg = el.querySelector('svg');
+    if (iconSvg && expectedFg) {
+      const svgStyle = win.getComputedStyle(iconSvg);
+      const svgColor = normalizeRgbColor(svgStyle.color);
+      const svgStrokeRaw = (svgStyle.stroke || '').trim().toLowerCase();
+      const svgStroke =
+        svgStrokeRaw && svgStrokeRaw !== 'none' && svgStrokeRaw !== 'currentcolor'
+          ? normalizeRgbColor(svgStrokeRaw)
+          : '';
+      if ((svgColor && svgColor !== expectedFg) || (svgStroke && svgStroke !== expectedFg)) {
         violations.push({
           category: 'direction-color-mismatch',
           selector: describeEl(el),
-          message: `Direction "${dir.toUpperCase()}" badge lacks explicit "${dir.toUpperCase()}" text encoding (got "${labelText.slice(0, 40)}")`,
-          detail: { dir, text: labelText.slice(0, 40) },
+          message: `Direction "${dir.toUpperCase()}" icon color/stroke (${svgStroke || svgColor}) does not match --direction-${dir}-fg (${expectedFg})`,
+          detail: { dir, prop: 'icon', actual: svgStroke || svgColor, expected: expectedFg },
         });
       }
+    }
+
+    const labelText = (el.textContent || '').trim();
+    if (!new RegExp(`\\b${dir}\\b`, 'i').test(labelText)) {
+      violations.push({
+        category: 'direction-color-mismatch',
+        selector: describeEl(el),
+        message: `Direction "${dir.toUpperCase()}" badge lacks explicit "${dir.toUpperCase()}" text encoding (got "${labelText.slice(0, 40)}")`,
+        detail: { dir, text: labelText.slice(0, 40) },
+      });
     }
   }
 

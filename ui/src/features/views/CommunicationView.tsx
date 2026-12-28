@@ -382,6 +382,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     filteredFrames[0] ??
     null;
 
+  const explicitSignalSelected = Boolean(
+    activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
+  );
+
   const activeSignal: CommSignalView | null = activeFrame
     ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
       activeFrame.signals[0] ??
@@ -462,7 +466,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       setSelectedFrameId(matchedFrame.id);
       if (target.signalPath) {
         const matchedSig = matchedFrame.signals.find((s) => s.comSignalPath === target.signalPath);
-        if (matchedSig) setSelectedSignalId(matchedSig.id);
+        setSelectedSignalId(matchedSig ? matchedSig.id : null);
+      } else {
+        setSelectedSignalId(null);
       }
     }
   };
@@ -492,8 +498,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
-    if (frame.signals.length && !frame.signals.some((s) => s.id === requestedSignalId)) {
-      setSelectedSignalId(frame.signals[0].id);
+    if (!frame.signals.some((s) => s.id === requestedSignalId)) {
+      setSelectedSignalId(null);
     }
     if (c.commFocus) c.setCommFocus(null);
   };
@@ -1184,6 +1190,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     controller={c}
                     frame={activeFrame}
                     selectedSignal={activeSignal}
+                    hasExplicitSignalSelection={explicitSignalSelected}
                     onSelectSignal={chooseSignal}
                     editBlocked={editBlocked}
                     handleFieldKeyDown={handleFieldKeyDown}

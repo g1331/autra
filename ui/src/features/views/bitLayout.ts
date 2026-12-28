@@ -29,6 +29,12 @@ export type BitOverlap = {
   bits: number[];
 };
 
+export type BitConflictGroup = {
+  key: string;
+  signals: BitSignalInput[];
+  bits: number[];
+};
+
 export type BitOverflow = {
   signal: BitSignalInput;
   outCount: number;
@@ -178,6 +184,36 @@ export function analyzeFrameBitLayout(
   }
 
   return { bitMap, overlaps, overflows, maxBits, emptyBytes };
+}
+
+/**
+ * Groups overlapping bits within a single byte strictly by their exact owner-signal set,
+ * preventing independent collisions in the same byte (e.g. A×B on b0..b1 and C×D on b6..b7)
+ * from being merged into one misleading combined group.
+ */
+export function groupByteConflicts(
+  bitMap: ReadonlyMap<number, readonly BitOwner[]>,
+  byteIndex: number,
+): BitConflictGroup[] {
+  const byOwners = new Map<string, BitConflictGroup>();
+  for (let bit = 0; bit < 8; bit += 1) {
+    const absBit = byteIndex * 8 + bit;
+    const owners = bitMap.get(absBit);
+    if (!owners || owners.length < 2) continue;
+    const ordered = [...owners].sort((a, b) => a.signalIndex - b.signalIndex);
+    const key = ordered.map((owner) => owner.signal.id).join('|');
+    let group = byOwners.get(key);
+    if (!group) {
+      group = {
+        key,
+        signals: ordered.map((owner) => owner.signal),
+        bits: [],
+      };
+      byOwners.set(key, group);
+    }
+    group.bits.push(absBit);
+  }
+  return [...byOwners.values()].sort((a, b) => (a.bits[0] ?? 0) - (b.bits[0] ?? 0));
 }
 
 /**

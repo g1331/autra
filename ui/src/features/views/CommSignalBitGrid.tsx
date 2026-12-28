@@ -3,7 +3,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Grid3x3 } from 'lucide-react'
 import { useLocale } from '../../i18n';
 import { Badge, Banner, Button, Section } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
-import { findNextFreeStartBit, formatBitRanges } from './bitLayout';
+import { findNextFreeStartBit, formatBitRanges, groupByteConflicts } from './bitLayout';
 import type { CommFrameView, CommSignalView } from './model';
 
 const BITS_DESC = [7, 6, 5, 4, 3, 2, 1, 0] as const;
@@ -13,6 +13,7 @@ const COL_OFFSETS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 export function CommSignalBitGrid({
   frame,
   selectedSignal,
+  hasExplicitSignalSelection = false,
   onSelectSignal,
   overlapIds,
   overflowIds,
@@ -22,6 +23,7 @@ export function CommSignalBitGrid({
 }: {
   frame: CommFrameView;
   selectedSignal: CommSignalView | null;
+  hasExplicitSignalSelection?: boolean;
   onSelectSignal: (signalId: string) => void;
   overlapIds: ReadonlySet<string>;
   overflowIds: ReadonlySet<string>;
@@ -36,12 +38,25 @@ export function CommSignalBitGrid({
   const [manualSelection, setManualSelection] = useState<{
     frameId: string;
     signalId: string | null;
+    explicitSignal: boolean;
     byteIndex: number;
   } | null>(null);
 
+  const firstConflictByte = useMemo(() => {
+    let minBit = Number.POSITIVE_INFINITY;
+    for (const ov of analysis.overlaps) {
+      for (const bit of ov.bits) {
+        if (bit < minBit) minBit = bit;
+      }
+    }
+    return Number.isFinite(minBit)
+      ? Math.min(Math.max(0, frame.dlc - 1), Math.floor(minBit / 8))
+      : null;
+  }, [analysis.overlaps, frame.dlc]);
+
   const defaultByte = useMemo(() => {
     const maxByte = Math.max(0, frame.dlc - 1);
-    if (selectedSignal) {
+    if (hasExplicitSignalSelection && selectedSignal) {
       const selectedOverlap = analysis.overlaps.find((ov) =>
         ov.signals.some((sig) => sig.id === selectedSignal.id),
       );
@@ -50,16 +65,20 @@ export function CommSignalBitGrid({
       }
       return Math.min(maxByte, Math.max(0, Math.floor(selectedSignal.startBit / 8)));
     }
-    if (analysis.overlaps.length > 0 && analysis.overlaps[0]!.bits.length > 0) {
-      return Math.min(maxByte, Math.floor(analysis.overlaps[0]!.bits[0]! / 8));
+    if (firstConflictByte !== null) {
+      return firstConflictByte;
+    }
+    if (selectedSignal) {
+      return Math.min(maxByte, Math.max(0, Math.floor(selectedSignal.startBit / 8)));
     }
     return 0;
-  }, [analysis.overlaps, frame.dlc, selectedSignal]);
+  }, [analysis.overlaps, firstConflictByte, frame.dlc, hasExplicitSignalSelection, selectedSignal]);
 
   const activeByte =
     manualSelection &&
     manualSelection.frameId === frame.id &&
-    manualSelection.signalId === selectedSignalId
+    manualSelection.signalId === selectedSignalId &&
+    manualSelection.explicitSignal === hasExplicitSignalSelection
       ? Math.min(Math.max(0, frame.dlc - 1), Math.max(0, manualSelection.byteIndex))
       : defaultByte;
 
@@ -68,6 +87,7 @@ export function CommSignalBitGrid({
     setManualSelection({
       frameId: frame.id,
       signalId: selectedSignalId,
+      explicitSignal: hasExplicitSignalSelection,
       byteIndex: clamped,
     });
   };
@@ -81,18 +101,12 @@ export function CommSignalBitGrid({
   }, [frame.dlc]);
 
   const activeByteSummary = useMemo(() => {
-    const conflictBits: number[] = [];
-    const conflictSignalNames = new Set<string>();
+    const conflictGroups = groupByteConflicts(analysis.bitMap, activeByte);
     const signalBits = new Map<string, { name: string; bits: number[] }>();
     for (const bit of BITS_DESC) {
       const absBit = activeByte * 8 + bit;
       const owners = analysis.bitMap.get(absBit) ?? [];
-      if (owners.length > 1) {
-        conflictBits.push(absBit);
-        for (const owner of owners) {
-          conflictSignalNames.add(owner.signal.name);
-        }
-      } else if (owners.length === 1) {
+      if (owners.length === 1) {
         const owner = owners[0]!;
         let entry = signalBits.get(owner.signal.id);
         if (!entry) {
@@ -103,16 +117,37 @@ export function CommSignalBitGrid({
       }
     }
     return {
-      conflictBits,
-      conflictNames: [...conflictSignalNames],
+      conflictGroups,
       signals: [...signalBits.values()],
     };
   }, [activeByte, analysis.bitMap]);
 
-  const primaryOverlap = analysis.overlaps[0] ?? null;
-  const primaryOverlapTarget = primaryOverlap
-    ? (frame.signals.find((s) => s.id === primaryOverlap.signals[1]?.id) ?? null)
-    : null;
+  const primaryOverlap = useMemo(() => {
+    if (analysis.overlaps.length === 0) return null;
+    if (hasExplicitSignalSelection && selectedSignal) {
+      const selOv = analysis.overlaps.find((ov) =>
+        ov.signals.some((sig) => sig.id === selectedSignal.id),
+      );
+      if (selOv) return selOv;
+    }
+    const activeByteOv = analysis.overlaps.find((ov) =>
+      ov.bits.some((bit) => Math.floor(bit / 8) === activeByte),
+    );
+    return activeByteOv ?? analysis.overlaps[0] ?? null;
+  }, [activeByte, analysis.overlaps, hasExplicitSignalSelection, selectedSignal]);
+
+  const primaryOverlapTarget = useMemo(() => {
+    if (!primaryOverlap) return null;
+    const candidates = [...primaryOverlap.signals.slice(1), primaryOverlap.signals[0]].filter(
+      Boolean,
+    );
+    for (const candidate of candidates) {
+      const view = frame.signals.find((s) => s.id === candidate!.id);
+      if (view?.startBitField?.writable) return view;
+    }
+    return frame.signals.find((s) => s.id === primaryOverlap.signals[1]?.id) ?? null;
+  }, [frame.signals, primaryOverlap]);
+
   const suggestedFreeBit =
     primaryOverlapTarget && primaryOverlapTarget.startBitField?.writable && !editBlocked
       ? findNextFreeStartBit(frame.dlc, frame.signals, primaryOverlapTarget.id)
@@ -143,7 +178,9 @@ export function CommSignalBitGrid({
         <Banner tone="error" className="bitgrid-alert" data-testid="bitgrid-overlap-alert">
           <div className="bitgrid-alert-copy">
             <strong>{t('editor.comm.overlapAlertTitle')}</strong>{' '}
-            <span className="mono">{primaryOverlap.signals.map((s) => s.name).join(' × ')}</span>{' '}
+            <span className="mono bitgrid-alert-names">
+              {primaryOverlap.signals.map((s) => s.name).join(' × ')}
+            </span>{' '}
             <Badge
               tone="error"
               icon={<AlertTriangle size={11} />}
@@ -160,9 +197,20 @@ export function CommSignalBitGrid({
             <Button
               variant="danger"
               size="sm"
+              className="bitgrid-quick-move-btn"
+              data-testid="bitgrid-quick-move-btn"
+              data-target-signal={primaryOverlapTarget.id}
+              data-target-bit={suggestedFreeBit}
+              title={t('editor.comm.quickMoveBit', {
+                signal: primaryOverlapTarget.name,
+                bit: suggestedFreeBit,
+              })}
               onClick={() => onMoveSignalToBit(primaryOverlapTarget, suggestedFreeBit)}
             >
-              {t('editor.comm.quickMoveBit', { bit: suggestedFreeBit })}
+              {t('editor.comm.quickMoveBit', {
+                signal: primaryOverlapTarget.name,
+                bit: suggestedFreeBit,
+              })}
             </Button>
           ) : null}
         </Banner>
@@ -170,7 +218,7 @@ export function CommSignalBitGrid({
         <Banner tone="error" className="bitgrid-alert" data-testid="bitgrid-overflow-alert">
           <div className="bitgrid-alert-copy">
             <strong>{t('editor.comm.overflowAlertTitle')}</strong>{' '}
-            <span className="mono">{analysis.overflows[0]!.signal.name}</span>{' '}
+            <span className="mono bitgrid-alert-names">{analysis.overflows[0]!.signal.name}</span>{' '}
             <span>
               {t('editor.comm.overflowAlertDetail', {
                 outCount: analysis.overflows[0]!.outCount,
@@ -226,7 +274,7 @@ export function CommSignalBitGrid({
         </div>
       ) : null}
 
-      <div className="bitgrid-body">
+      <div className="bitgrid-body" data-testid="bitgrid-body">
         {/* 8-Column Byte Overview: separated row base + column offset, 8 short ticks per byte */}
         <div
           className="bit-overview"
@@ -265,7 +313,6 @@ export function CommSignalBitGrid({
                   let hasConflict = false;
                   let hasSelectedSignal = false;
                   let hasGroupPeer = false;
-                  const byteConflictBits: number[] = [];
 
                   const ticks = BITS_DESC.map((bit) => {
                     const absBit = b * 8 + bit;
@@ -273,7 +320,6 @@ export function CommSignalBitGrid({
                     if (owners.length > 1) {
                       occupiedCount += 1;
                       hasConflict = true;
-                      byteConflictBits.push(absBit);
                       return {
                         absBit,
                         bit,
@@ -321,14 +367,23 @@ export function CommSignalBitGrid({
                   });
 
                   const isActiveByte = b === activeByte;
-                  const byteLabel = hasConflict
-                    ? t('editor.comm.rulerByteConflict', {
-                        byte: b,
-                        ranges: formatBitRanges(byteConflictBits),
-                      })
-                    : occupiedCount > 0
-                      ? t('editor.comm.rulerByteSummary', { byte: b, count: occupiedCount })
-                      : `Byte ${b} · ${t('editor.comm.rulerByteEmpty')}`;
+                  const byteConflictGroups = hasConflict
+                    ? groupByteConflicts(analysis.bitMap, b)
+                    : [];
+                  const byteLabel =
+                    byteConflictGroups.length > 0
+                      ? t('editor.comm.rulerByteConflict', {
+                          byte: b,
+                          ranges: byteConflictGroups
+                            .map(
+                              (group) =>
+                                `${formatBitRanges(group.bits)} (${group.signals.map((s) => s.name).join(' × ')})`,
+                            )
+                            .join('; '),
+                        })
+                      : occupiedCount > 0
+                        ? t('editor.comm.rulerByteSummary', { byte: b, count: occupiedCount })
+                        : `Byte ${b} · ${t('editor.comm.rulerByteEmpty')}`;
 
                   return (
                     <Button
@@ -431,16 +486,21 @@ export function CommSignalBitGrid({
             </div>
 
             <div className="bit-ruler-readout">
-              {activeByteSummary.conflictBits.length > 0 ? (
-                <Badge
-                  tone="error"
-                  icon={<AlertTriangle size={11} />}
-                  className="mono bit-ruler-conflict-badge"
-                  data-testid="bit-ruler-conflict-readout"
-                >
-                  {formatBitRanges(activeByteSummary.conflictBits)} ·{' '}
-                  {activeByteSummary.conflictNames.join(' × ')}
-                </Badge>
+              {activeByteSummary.conflictGroups.length > 0 ? (
+                <div className="bit-ruler-conflict-list" data-testid="bit-ruler-conflict-readout">
+                  {activeByteSummary.conflictGroups.map((group) => (
+                    <Badge
+                      key={group.key}
+                      tone="error"
+                      icon={<AlertTriangle size={11} />}
+                      className="mono bit-ruler-conflict-badge"
+                      data-testid="bit-ruler-conflict-group"
+                      data-conflict-group={group.key}
+                    >
+                      {formatBitRanges(group.bits)} · {group.signals.map((s) => s.name).join(' × ')}
+                    </Badge>
+                  ))}
+                </div>
               ) : activeByteSummary.signals.length > 0 ? (
                 <span className="bit-ruler-signal-readout mono secondary">
                   {activeByteSummary.signals
@@ -492,7 +552,8 @@ export function CommSignalBitGrid({
               }
 
               if (owners.length > 1) {
-                const names = owners.map((o) => o.signal.name).join(' × ');
+                const orderedOwners = [...owners].sort((a, b) => a.signalIndex - b.signalIndex);
+                const names = orderedOwners.map((o) => o.signal.name).join(' × ');
                 return (
                   <div key={absBit} className="bit-ruler-col">
                     <span className="bit-ruler-col-label mono" aria-hidden="true">
@@ -511,7 +572,7 @@ export function CommSignalBitGrid({
                         absBit,
                         names,
                       })}
-                      onClick={() => onSelectSignal(owners[1]!.signal.id)}
+                      onClick={() => onSelectSignal(orderedOwners[1]!.signal.id)}
                     >
                       <span className="mono">! {absBit}</span>
                     </Button>

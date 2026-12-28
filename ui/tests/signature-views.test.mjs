@@ -1219,10 +1219,10 @@ test('CommunicationView supports 64B precision bit ruler, collapsible frame tabl
   expect(view.container.querySelectorAll('[data-bit-overlap="true"]')).toHaveLength(2);
   expect(view.getByTestId('bit-overview-byte-1').getAttribute('data-byte-conflict')).toBe('true');
 
-  // Clicking one-click resolve stages ComBitPosition = 16 into shared c.changes
+  // Clicking one-click resolve names the exact target signal and stages ComBitPosition = 16
   fireEvent.click(
     within(view.getByTestId('bitgrid-overlap-alert')).getByRole('button', {
-      name: /Move to Bit 16/,
+      name: /Move Sig_TurnSignal to Bit 16/,
     }),
   );
   expect(c.stageChange).toHaveBeenCalledWith(

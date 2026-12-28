@@ -65,6 +65,7 @@ export function CommFrameDetailPane({
   controller: c,
   frame,
   selectedSignal,
+  hasExplicitSignalSelection = false,
   onSelectSignal,
   editBlocked,
   handleFieldKeyDown,
@@ -76,6 +77,7 @@ export function CommFrameDetailPane({
   controller: Workbench;
   frame: CommFrameView;
   selectedSignal: CommSignalView | null;
+  hasExplicitSignalSelection?: boolean;
   onSelectSignal: (signalId: string) => void;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
@@ -1159,6 +1161,7 @@ export function CommFrameDetailPane({
           <CommSignalBitGrid
             frame={frame}
             selectedSignal={selectedSignal}
+            hasExplicitSignalSelection={hasExplicitSignalSelection}
             onSelectSignal={onSelectSignal}
             overlapIds={overlapIds}
             overflowIds={overflowIds}
