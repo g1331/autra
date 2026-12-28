@@ -480,7 +480,7 @@ describe('#911: DX Node engine range, SchedulingView boundary copy, welcome card
     expect(css).toMatch(/\.project-chip\s*\{[^}]*flex:\s*0 3 auto;/s);
     expect(css).toMatch(/\.crumb-active\s*\{[^}]*flex:\s*0 0\.5 auto;/s);
     expect(css).toMatch(
-      /@media\s*\(max-width:\s*1320px\)\s*\{[\s\S]*\.toolbar-search\s*>\s*kbd\s*\{\s*display:\s*none;/,
+      /@media\s*\(max-width:\s*1320px\)\s*\{[\s\S]*\.toolbar-search\s+kbd\s*\{\s*display:\s*none;/,
     );
   });
 

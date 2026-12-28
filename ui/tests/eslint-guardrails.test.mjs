@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, test } from 'vitest';
@@ -17,49 +17,9 @@ async function lintSnippet(code, relPath) {
 }
 
 describe('ESLint flat config anti-drift guardrails', () => {
-  test('legacy allowlist contains only real existing files with no duplicates or phantom paths', () => {
-    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST.length).toBeGreaterThan(0);
-    expect(new Set(LEGACY_UI_PRIMITIVE_ALLOWLIST).size).toBe(LEGACY_UI_PRIMITIVE_ALLOWLIST.length);
-    const missing = LEGACY_UI_PRIMITIVE_ALLOWLIST.filter(
-      (rel) => !existsSync(resolve(UI_ROOT, rel)),
-    );
-    expect(missing).toEqual([]);
-    expect(
-      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/delivery/')),
-    ).toEqual([]);
-    expect(
-      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/editing/')),
-    ).toEqual([]);
-    expect(
-      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/settings/')),
-    ).toEqual([]);
-    for (const enrolledFile of [
-      'src/features/views/CommFrameDetailPane.tsx',
-      'src/features/views/CommFrameListPane.tsx',
-      'src/features/views/CommSignalBitGrid.tsx',
-      'src/features/views/CommunicationGatewayPanel.tsx',
-      'src/features/views/CommunicationNmPanel.tsx',
-      'src/features/views/CommunicationView.tsx',
-      'src/features/views/GatewayAuthoringDialogs.tsx',
-      'src/features/views/LinChannelPane.tsx',
-      'src/features/views/LinChannelPickerDialog.tsx',
-      'src/features/views/DiagnosticsView.tsx',
-      'src/features/views/DiagnosticsAuthoringControls.tsx',
-      'src/features/views/DiagnosticsCreateDialog.tsx',
-      'src/features/views/DiagnosticsCreateFields.tsx',
-      'src/features/views/DiagnosticsDeleteDialog.tsx',
-      'src/features/views/DiagnosticsStoragePanels.tsx',
-      'src/features/views/SchedulingView.tsx',
-      'src/features/views/SchedulingTasksPanel.tsx',
-      'src/features/views/PortAssemblyPanel.tsx',
-      'src/features/views/AssemblyAuthoringDialogs.tsx',
-      'src/features/views/TaskEventDialogs.tsx',
-    ]) {
-      expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain(enrolledFile);
-    }
-    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/main.tsx');
-    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/Button.tsx');
-    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/SelectField.tsx');
+  test('legacy allowlist is permanently locked at 0 entries across the entire ui/src tree', () => {
+    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toEqual([]);
+    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toHaveLength(0);
   });
 
   test('default-strict coverage catches brand-new feature, shared/ui, and root src/main.tsx files automatically', async () => {
@@ -106,25 +66,49 @@ describe('ESLint flat config anti-drift guardrails', () => {
     }
   });
 
-  test('legacy allowlist permits existing unmigrated feature files to keep legacy <button>, while still banning <select>', async () => {
-    const legacyFile = 'src/app/CommandPalette.tsx';
-    expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toContain(legacyFile);
+  test('formerly allowlisted app shell and shared/ui files enforce strict raw <button>, role="button", visual style, and <select> bans', async () => {
+    const sample = [
+      'export function StrictCheck() {',
+      '  return (',
+      '    <div>',
+      '      <select aria-label="x"><option>A</option></select>',
+      '      <button type="button">Raw</button>',
+      '      <div role="button" tabIndex={0}>Fake</div>',
+      "      <span style={{ color: 'red' }}>Inline</span>",
+      '    </div>',
+      '  );',
+      '}',
+      '',
+    ].join('\n');
 
-    const legacyButton = await lintSnippet(
-      'export function Legacy() { return <button type="button">Legacy</button>; }\n',
-      legacyFile,
-    );
-    expect(legacyButton).toEqual([]);
-
-    const legacySelect = await lintSnippet(
-      'export function BadLegacy() { return <select aria-label="x"><option>A</option></select>; }\n',
-      legacyFile,
-    );
-    expect(
-      legacySelect.some(
-        (m) => m.ruleId === 'no-restricted-syntax' && m.message.includes('SelectField'),
-      ),
-    ).toBe(true);
+    for (const target of [
+      'src/app/App.tsx',
+      'src/app/CommandActions.tsx',
+      'src/app/CommandPalette.tsx',
+      'src/app/NoticeToast.tsx',
+      'src/app/NotificationCenter.tsx',
+      'src/app/Problems.tsx',
+      'src/app/ToolWindows.tsx',
+      'src/app/WindowControls.tsx',
+      'src/shared/ui/Collapsible.tsx',
+      'src/shared/ui/CopyText.tsx',
+      'src/shared/ui/Dialog.tsx',
+      'src/shared/ui/Primitives.tsx',
+      'src/shared/ui/VirtualCodeViewer.tsx',
+    ]) {
+      expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain(target);
+      const msgs = await lintSnippet(sample, target);
+      const restricted = msgs.filter((m) => m.ruleId === 'no-restricted-syntax');
+      expect(
+        restricted.map((m) => m.message),
+        target,
+      ).toEqual([
+        expect.stringContaining('SelectField'),
+        expect.stringContaining('Button'),
+        expect.stringContaining('Button'),
+        expect.stringContaining('Visual inline style'),
+      ]);
+    }
   });
 
   test('config override order: strict scope preserves global <select> ban alongside <button>, role="button", and visual style', async () => {
@@ -209,6 +193,8 @@ describe('ESLint flat config anti-drift guardrails', () => {
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--lin-slot-weight');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--sched-tick-left');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--vcv-gutter-ch');
+    expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--vcv-spacer-height');
+    expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--vcv-window-offset-y');
 
     const valid = await lintSnippet(
       [
