@@ -5,11 +5,11 @@ const {
   check,
   evaluate,
   key,
-  pointer,
   until,
   invoke,
   projection,
   click,
+  clickSelector,
   input,
   refreshSurface,
   sourceBytes,
@@ -46,17 +46,7 @@ check('create-project-and-source-surface', async () => {
 
   // Navigate from the living architecture overview into the communication bit-grid view and back.
   await click('架构全景', "document.querySelector('.document-tabs')");
-  await until(
-    `Boolean(document.querySelector('[data-testid="architecture-canvas"] .mod-card[data-mod="Com"]'))`,
-    'living architecture Com card ready',
-  );
-  const comCard = await evaluate(`(() => {
-    const node = document.querySelector('[data-testid="architecture-canvas"] .mod-card[data-mod="Com"]');
-    node.scrollIntoView({block:'nearest',inline:'nearest'});
-    const box = node.getBoundingClientRect();
-    return {x:box.x+box.width/2,y:box.y+box.height/2};
-  })()`);
-  await pointer(comCard.x, comCard.y);
+  await clickSelector('[data-testid="architecture-canvas"] .mod-card[data-mod="Com"]');
   await until(
     `Boolean(document.querySelector('[data-testid="communication-view"]') && document.querySelector('[data-testid="signal-bit-grid"]'))`,
     'communication bit-grid view opened from architecture card',
