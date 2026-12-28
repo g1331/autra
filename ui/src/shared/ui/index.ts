@@ -33,6 +33,7 @@ export {
   PageHeader,
   Section,
   Card,
+  FilterBar,
   Badge,
   Banner,
   type PageHeaderProps,

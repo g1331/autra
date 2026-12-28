@@ -2,7 +2,7 @@
 import { createElement as h } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { PageHeader, Section, Card, Badge, Banner, Button } from '../src/shared/ui';
+import { PageHeader, Section, Card, FilterBar, Badge, Banner, Button } from '../src/shared/ui';
 afterEach(cleanup);
 
 test('page heading, optional context and action stay distinct from section content', () => {
@@ -51,4 +51,18 @@ test('banners announce routine status politely and errors as alerts', () => {
   expect(view.getByRole('status').textContent).toBe('Checking');
   view.rerender(h(Banner, { tone: 'error' }, 'Missing file'));
   expect(view.getByRole('alert').textContent).toBe('Missing file');
+});
+test('filter bars group controls and rx/tx badges expose locked direction tones', () => {
+  const view = render(
+    h(
+      FilterBar,
+      { 'data-testid': 'filters' },
+      h(Badge, { tone: 'rx', 'data-direction': 'rx' }, 'RX'),
+      h(Badge, { tone: 'tx', 'data-direction': 'tx' }, 'TX'),
+    ),
+  );
+  const bar = view.getByTestId('filters');
+  expect(bar.className).toContain('autra-filter-bar');
+  expect(bar.querySelector('[data-tone="rx"]')?.textContent).toBe('RX');
+  expect(bar.querySelector('[data-tone="tx"]')?.textContent).toBe('TX');
 });

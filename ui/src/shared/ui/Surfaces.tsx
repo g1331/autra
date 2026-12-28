@@ -40,7 +40,11 @@ export function Card({ className = '', ...props }: SurfaceProps<'div'>) {
   return <div className={`autra-card ${className}`.trim()} {...props} />;
 }
 
-export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'teal';
+export function FilterBar({ className = '', ...props }: SurfaceProps<'div'>) {
+  return <div className={`autra-filter-bar ${className}`.trim()} {...props} />;
+}
+
+export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'teal' | 'rx' | 'tx';
 export function Badge({
   tone = 'neutral',
   icon,

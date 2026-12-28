@@ -48,6 +48,13 @@
 .autra-banner {
   padding: var(--space-2) var(--space-3);
 }
+.autra-filter-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
 .autra-badge {
   display: inline-flex;
   align-items: center;
@@ -87,4 +94,12 @@
 :is(.autra-badge, .autra-banner)[data-tone='error'] {
   color: var(--error);
   background: var(--error-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='rx'] {
+  color: var(--direction-rx-fg);
+  background: var(--direction-rx-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='tx'] {
+  color: var(--direction-tx-fg);
+  background: var(--direction-tx-bg);
 }

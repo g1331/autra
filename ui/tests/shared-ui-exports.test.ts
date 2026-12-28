@@ -6,6 +6,7 @@ import {
   Badge,
   Banner,
   Card,
+  FilterBar,
   PageHeader,
   Section,
   Button,
@@ -46,6 +47,7 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
       'PageHeader',
       'Section',
       'Card',
+      'FilterBar',
       'Badge',
       'Banner',
       'SelectField',
@@ -91,6 +93,8 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
     const buttonEl = createElement(Button, buttonProps, 'Run');
     const selectEl = createElement(SelectField, selectProps);
     const tone: Tone = 'success';
+    const rxTone: Tone = 'rx';
+    const txTone: Tone = 'tx';
     const headerProps: PageHeaderProps = {
       as: 'h1',
       title: createElement('span', null, 'Artifacts'),
@@ -99,6 +103,10 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
       actions: buttonEl,
     };
     expect(createElement(PageHeader, headerProps).type).toBe(PageHeader);
+    expect(createElement(FilterBar, null, createElement(Badge, { tone: rxTone }, 'RX')).type).toBe(
+      FilterBar,
+    );
+    expect(createElement(Badge, { tone: txTone }, 'TX').type).toBe(Badge);
     const card = createElement(Card, null, createElement(Banner, { tone }, 'Built'));
     expect(createElement(Section, null, card).type).toBe(Section);
     expect(buttonEl.type).toBe(Button);
