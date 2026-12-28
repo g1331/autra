@@ -8,6 +8,12 @@ import { initialSettingsState } from '../features/settings/state';
 import type { SettingsState } from '../features/settings/state';
 import { initialShellState } from './shellState';
 import type { ShellState } from './shellState';
+import {
+  defaultTreeModeForGroup,
+  resolveEffectiveTreeVisible,
+  resolveTreeProjectKey,
+  treeContextGroupForDocument,
+} from './layoutPersistence';
 import { recordNotification } from './notifications';
 
 export type WorkbenchState = ProjectState &
@@ -37,6 +43,21 @@ export function workbenchSnapshot({
   shell,
 }: WorkbenchDomains): WorkbenchState {
   return { ...project, ...editing, ...delivery, ...settings, ...shell };
+}
+
+function projectKeyFromParts(
+  capabilities: ShellState['capabilities'],
+  memberProjectPath: ProjectState['memberProjectPath'],
+  projection: ProjectState['projection'],
+  workspace: ProjectState['workspace'],
+): string {
+  return resolveTreeProjectKey({
+    projectRoot: capabilities?.projectPaths?.projectRoot,
+    memberProjectPath,
+    projectionProjectPath: projection?.projectPath,
+    workspaceFiles: workspace?.files,
+    workspaceName: workspace?.name,
+  });
 }
 
 function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): WorkbenchPatch {
@@ -78,9 +99,144 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
     hasNotificationPatch = true;
   }
 
+  // Three-layer contextual project-tree state reconciliation (Wave 2A-1, #1210).
+  const treePatch: Partial<ShellState> = {};
+  let hasTreePatch = false;
+  const prevDoc = state.project.activeDocument;
+  const nextDoc = patch.activeDocument ?? prevDoc;
+  const docChanged = nextDoc.kind !== prevDoc.kind || nextDoc.sourceId !== prevDoc.sourceId;
+  const prevGroup = treeContextGroupForDocument(prevDoc.kind);
+  const nextGroup = treeContextGroupForDocument(nextDoc.kind);
+  const groupChanged = nextGroup !== prevGroup;
+
+  const prevWorkspace = state.project.workspace;
+  const nextWorkspace = Object.hasOwn(patch, 'workspace')
+    ? (patch.workspace ?? null)
+    : prevWorkspace;
+  const prevCapabilities = state.shell.capabilities;
+  const nextCapabilities = Object.hasOwn(patch, 'capabilities')
+    ? (patch.capabilities ?? null)
+    : prevCapabilities;
+  const prevMemberPath = state.project.memberProjectPath;
+  const nextMemberPath = Object.hasOwn(patch, 'memberProjectPath')
+    ? (patch.memberProjectPath ?? null)
+    : prevMemberPath;
+  const prevProjection = state.project.projection;
+  const nextProjection = Object.hasOwn(patch, 'projection')
+    ? (patch.projection ?? null)
+    : prevProjection;
+
+  const prevProjectKey = projectKeyFromParts(
+    prevCapabilities,
+    prevMemberPath,
+    prevProjection,
+    prevWorkspace,
+  );
+  const nextProjectKey = projectKeyFromParts(
+    nextCapabilities,
+    nextMemberPath,
+    nextProjection,
+    nextWorkspace,
+  );
+  const workspaceBoundaryChanged =
+    Boolean(prevWorkspace) !== Boolean(nextWorkspace) || nextProjectKey !== prevProjectKey;
+
+  const prevNarrowViewport = state.shell.treeNarrowViewport;
+  const nextNarrowViewport = Object.hasOwn(patch, 'treeNarrowViewport')
+    ? Boolean(patch.treeNarrowViewport)
+    : prevNarrowViewport;
+  const narrowViewportChanged = nextNarrowViewport !== prevNarrowViewport;
+
+  const nextManualPrefs = Object.hasOwn(patch, 'treeManualPreferences')
+    ? (patch.treeManualPreferences ?? state.shell.treeManualPreferences)
+    : state.shell.treeManualPreferences;
+
+  let nextRevealOverride = Object.hasOwn(patch, 'treeRevealOverride')
+    ? Boolean(patch.treeRevealOverride)
+    : state.shell.treeRevealOverride;
+  let nextNarrowOpen = Object.hasOwn(patch, 'treeNarrowOpen')
+    ? Boolean(patch.treeNarrowOpen)
+    : state.shell.treeNarrowOpen;
+
+  if (docChanged || workspaceBoundaryChanged) {
+    if (!Object.hasOwn(patch, 'treeRevealOverride') && nextRevealOverride) {
+      nextRevealOverride = false;
+      treePatch.treeRevealOverride = false;
+      hasTreePatch = true;
+    }
+    if (!Object.hasOwn(patch, 'treeNarrowOpen') && nextNarrowOpen) {
+      nextNarrowOpen = false;
+      treePatch.treeNarrowOpen = false;
+      hasTreePatch = true;
+    }
+    if (!Object.hasOwn(patch, 'treeRevealRequest') && state.shell.treeRevealRequest !== null) {
+      treePatch.treeRevealRequest = null;
+      hasTreePatch = true;
+    }
+    if (
+      ((docChanged && nextDoc.kind !== 'configuration') || workspaceBoundaryChanged) &&
+      !Object.hasOwn(patch, 'treeRevealId') &&
+      state.shell.treeRevealId !== null
+    ) {
+      treePatch.treeRevealId = null;
+      hasTreePatch = true;
+    }
+    if ((groupChanged || workspaceBoundaryChanged) && !Object.hasOwn(patch, 'treeMode')) {
+      const defaultMode = defaultTreeModeForGroup(nextGroup);
+      if (defaultMode !== null && defaultMode !== state.shell.treeMode) {
+        treePatch.treeMode = defaultMode;
+        hasTreePatch = true;
+      }
+    }
+  }
+
+  if (narrowViewportChanged) {
+    if (!Object.hasOwn(patch, 'treeNarrowOpen') && nextNarrowOpen) {
+      nextNarrowOpen = false;
+      treePatch.treeNarrowOpen = false;
+      hasTreePatch = true;
+    }
+    if (!Object.hasOwn(patch, 'treeRevealOverride') && nextRevealOverride) {
+      nextRevealOverride = false;
+      treePatch.treeRevealOverride = false;
+      hasTreePatch = true;
+    }
+  }
+
+  if (
+    nextNarrowViewport &&
+    Object.hasOwn(patch, 'treeNarrowOpen') &&
+    !nextNarrowOpen &&
+    !Object.hasOwn(patch, 'treeRevealOverride') &&
+    nextRevealOverride
+  ) {
+    nextRevealOverride = false;
+    treePatch.treeRevealOverride = false;
+    hasTreePatch = true;
+  }
+
+  const treeLayerInputsChanged =
+    docChanged ||
+    workspaceBoundaryChanged ||
+    narrowViewportChanged ||
+    Object.hasOwn(patch, 'treeManualPreferences') ||
+    Object.hasOwn(patch, 'treeRevealOverride') ||
+    Object.hasOwn(patch, 'treeNarrowOpen');
+
+  if (treeLayerInputsChanged && !Object.hasOwn(patch, 'treeVisible')) {
+    const resolvedVisible = nextNarrowViewport
+      ? nextNarrowOpen || nextRevealOverride
+      : resolveEffectiveTreeVisible(nextGroup, nextProjectKey, nextManualPrefs, nextRevealOverride);
+    if (resolvedVisible !== state.shell.treeVisible) {
+      treePatch.treeVisible = resolvedVisible;
+      hasTreePatch = true;
+    }
+  }
+
   return {
     ...patch,
     ...(hasNotificationPatch ? notificationPatch : {}),
+    ...(hasTreePatch ? treePatch : {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null

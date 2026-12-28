@@ -5,6 +5,23 @@
 
 export const FROZEN_TIMESTAMP_ISO = '2026-12-25T08:00:00.000Z';
 export const FROZEN_TIMESTAMP_MS = Date.parse(FROZEN_TIMESTAMP_ISO);
+export const DEFAULT_FIXTURE_PROJECT_PATH =
+  '/workspace/ecu-projects/demo-body-ecu/VehicleBodyEcu.autra';
+
+/**
+ * Seeds a per-project manual preference keeping the project tree expanded on domain views
+ * for explicit tree-open stress fixtures (Wave 2A-1, #1210).
+ */
+export function makeTreeOpenLocalStorage(projectPath = DEFAULT_FIXTURE_PROJECT_PATH) {
+  return {
+    'autra.shell.treePrefs.v1': {
+      version: 1,
+      projects: {
+        [`project:${projectPath}`]: { domain: true },
+      },
+    },
+  };
+}
 
 export function makeCapabilities(overrides = {}) {
   return {

@@ -306,3 +306,56 @@
     padding-left: 4px;
   }
 }
+/* Narrow-viewport project-tree overlay drawer (<= 960px, Wave 2A-1 #1210):
+   keeps .tool-rail accessible on the left and floats .project-tree above .central-workspace
+   without compressing main stage tables or writing desktop manual preferences. */
+.workspace-frame.is-islands.is-tree-overlay > .left-sidebar-island {
+  overflow: visible;
+}
+.workspace-frame.is-islands.is-tree-overlay > .left-sidebar-island > .tool-rail {
+  border-radius: var(--radius-overlay);
+}
+.workspace-frame.is-islands.is-tree-overlay .project-tree {
+  position: absolute;
+  top: 0;
+  left: 60px;
+  bottom: 4px;
+  z-index: 15;
+  width: min(var(--panel-tree-width, var(--tree-width)), 320px, calc(100% - 66px));
+  max-width: calc(100% - 66px);
+  background: var(--overlay);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
+  transform: translateX(0);
+  opacity: 1;
+  transition:
+    transform var(--motion-panel) var(--motion-ease-out),
+    opacity var(--motion-overlay) var(--motion-ease-out);
+}
+.workspace-frame.is-islands.is-tree-overlay .project-tree.is-collapsed {
+  width: min(var(--panel-tree-width, var(--tree-width)), 320px, calc(100% - 66px));
+  max-width: calc(100% - 66px);
+  transform: translateX(calc(-100% - 12px));
+  opacity: 0;
+  pointer-events: none;
+  box-shadow: none;
+  transition:
+    transform var(--motion-panel) var(--motion-ease-exit),
+    opacity var(--motion-instant) var(--motion-ease-exit);
+}
+.workspace-frame.is-islands.is-tree-overlay .project-tree .project-tree-inner {
+  width: 100%;
+}
+.workspace-frame.is-islands.is-tree-overlay > .panel-resize-tree {
+  display: none;
+}
+.tree-overlay-backdrop {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  bottom: 4px;
+  left: 60px;
+  z-index: 14;
+  background: transparent;
+}

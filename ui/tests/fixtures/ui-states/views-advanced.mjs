@@ -18,6 +18,7 @@ import {
   makeRefField,
   makeSavePreview,
   makeToolchainDoctorReport,
+  makeTreeOpenLocalStorage,
   makeWorkspace,
 } from './helpers.mjs';
 import {
@@ -2415,9 +2416,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Diagnostics · DID + Security + Dem + NvM + ODX-D Exportable',
       flagship: false,
       en1080: true,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2477,9 +2476,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Diagnostics · DID Detail with Read-in-Testbench CTA',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2527,9 +2524,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'System & I/O + Project Tree · 310+ Nodes Sticky Scroll & Filter',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2669,9 +2664,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Release Diagnostic Blocking (Headers Complete + Conflict)',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2725,9 +2718,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Explicit R21-11 (4.7) Override Unblocking Diagnostic',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2787,9 +2778,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Auto-Detected R21-11 (4.7) Ready',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2845,9 +2834,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Delivery · External SDK Path Entered (Unprobed)',
       flagship: false,
       en1080: true,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2889,9 +2876,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Delivery · External SDK Compile Passed (Localized Status, No Raw Seam Summary)',
       flagship: false,
       en1080: true,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2962,9 +2947,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · Custom Body Project Green Build + Neutral Host Verify Not Applicable',
       flagship: true,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const bodyInspection = buildBodyHostVerifyNotApplicableInspection();
         return makeAutoOpenSession({
@@ -3042,9 +3025,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · Reference DemoEcu Host Verification Passed',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const refInspection = makeIntegrationInspection({
           hostVerification: {
@@ -3145,9 +3126,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · Reference DemoEcu Build Green + Host Verification Assertion Failed',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const refInspection = makeIntegrationInspection({
           hostVerification: {
@@ -3463,9 +3442,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'modal',
       title: 'Modal · Mode-Switch Managed File Removal Preview (~227 Removed + Preserved app/)',
       flagship: true,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const { generationPreview, generationPreviewFiles } =
           buildModeSwitchRemovalPreviewFixture();
@@ -3519,9 +3496,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title:
         'Modal · Mode-Switch Preview Invalidated by Missing File (Confirm Disabled + Re-preview)',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const { generationPreview, generationPreviewFiles } =
           buildModeSwitchRemovalPreviewFixture();

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
@@ -30,7 +30,12 @@ import { createProjectProjection } from '../features/project/projection';
 import { createSettingsActions } from '../features/settings/settingsActions';
 import { workbenchCommands } from './commands';
 import { problemSummary } from './feedback';
-import { writePersistedTreeVisible } from './layoutPersistence';
+import {
+  resolveTreeProjectKey,
+  setProjectGroupTreePreference,
+  treeContextGroupForDocument,
+  writePersistedTreePreferences,
+} from './layoutPersistence';
 import {
   collapseNotificationItem,
   markAllNotificationsReadList,
@@ -51,6 +56,7 @@ import { useWorkbenchSession } from './useWorkbenchSession';
 function useWorkbenchController() {
   const session = useWorkbenchSession();
   const { state, field, call, invalidateOperation, cancelOperation } = session;
+  const treeRevealSeqRef = useRef(0);
 
   const { acceptView, refreshProjection } = createProjectProjection(session);
   const { invalidateAfterEdit, markStage } = createStageActions(session);
@@ -359,10 +365,34 @@ function useWorkbenchController() {
       });
     },
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.treeVisible) : next;
-      writePersistedTreeVisible(resolved);
-      field('treeVisible')(resolved);
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.treeVisible) : next;
+      if (current.treeNarrowViewport) {
+        session.patchState({
+          treeNarrowOpen: resolved,
+          treeRevealOverride: false,
+        });
+        return;
+      }
+      const projectKey = resolveTreeProjectKey({
+        projectRoot: current.capabilities?.projectPaths?.projectRoot,
+        memberProjectPath: current.memberProjectPath,
+        projectionProjectPath: current.projection?.projectPath,
+        workspaceFiles: current.workspace?.files,
+        workspaceName: current.workspace?.name,
+      });
+      const group = treeContextGroupForDocument(current.activeDocument.kind);
+      const nextPreferences = setProjectGroupTreePreference(
+        current.treeManualPreferences,
+        projectKey,
+        group,
+        resolved,
+      );
+      writePersistedTreePreferences(nextPreferences);
+      session.patchState({
+        treeManualPreferences: nextPreferences,
+        treeRevealOverride: false,
+      });
     },
     setNavExpanded: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =
@@ -408,13 +438,31 @@ function useWorkbenchController() {
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),
     setTreeRevealId: (next: string | null) => {
+      if (next === null) {
+        session.patchState({ treeRevealId: null, treeRevealRequest: null });
+        return;
+      }
+      const current = session.stateRef.current;
+      const nextSeq = Math.max(treeRevealSeqRef.current, current.treeRevealRequest?.seq ?? 0) + 1;
+      treeRevealSeqRef.current = nextSeq;
       session.patchState({
         treeRevealId: next,
-        ...(next === null ? { treeRevealRequest: null } : {}),
+        treeRevealRequest: { kind: 'object', id: next, seq: nextSeq },
       });
     },
-    revealInProjectTree: (kind: 'object' | 'source', id: string) => {
+    consumeTreeRevealRequest: (seq: number) => {
+      if (session.stateRef.current.treeRevealRequest?.seq === seq) {
+        session.patchState({ treeRevealRequest: null });
+      }
+    },
+    revealInProjectTree: (
+      kind: 'object' | 'source',
+      id: string,
+      options?: { openNarrowOverlay?: boolean },
+    ) => {
       const current = session.stateRef.current;
+      const openNarrowOverlay = options?.openNarrowOverlay ?? true;
+      const shouldOpenTree = !current.treeNarrowViewport || openNarrowOverlay;
       const query = current.treeFilter.trim().toLocaleLowerCase();
       let clearFilter = false;
       if (query) {
@@ -445,10 +493,18 @@ function useWorkbenchController() {
           clearFilter = !object || !haystack.includes(query);
         }
       }
-      const nextSeq = (current.treeRevealRequest?.seq ?? 0) + 1;
-      writePersistedTreeVisible(true);
+      const nextSeq = Math.max(treeRevealSeqRef.current, current.treeRevealRequest?.seq ?? 0) + 1;
+      treeRevealSeqRef.current = nextSeq;
       session.patchState({
-        treeVisible: true,
+        ...(shouldOpenTree
+          ? {
+              treeRevealOverride: true,
+              ...(current.treeNarrowViewport ? { treeNarrowOpen: true } : {}),
+            }
+          : {
+              treeRevealOverride: false,
+              treeNarrowOpen: false,
+            }),
         treeMode: kind === 'source' ? 'files' : 'objects',
         ...(clearFilter ? { treeFilter: '' } : {}),
         treeRevealId: kind === 'object' ? id : current.treeRevealId,

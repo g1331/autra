@@ -15,6 +15,7 @@ import { useWindowTitle } from './useWindowTitle';
 import { writePersistedNotifications } from './notifications';
 import { isSilentOperationCommand, shouldRecordOperationLog } from './operationLog';
 import { applyUiZoom } from './uiZoom';
+import { isNarrowTreeViewport } from './layoutPersistence';
 import { createWorkbenchStore, useWorkbenchState, type WorkbenchStore } from './workbenchStore';
 import type { WorkbenchState } from './state';
 import type { CapturedUdsEntryMeta, PreferencePersistQueue, WorkbenchSession } from './session';
@@ -44,6 +45,18 @@ export function useWorkbenchSession(): WorkbenchSession & {
   useLayoutEffect(() => {
     void applyUiZoom(state.uiZoom);
   }, [state.uiZoom]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncNarrowViewport = () => {
+      const narrow = isNarrowTreeViewport();
+      if (stateRef.current.treeNarrowViewport !== narrow) {
+        patchState({ treeNarrowViewport: narrow });
+      }
+    };
+    syncNarrowViewport();
+    window.addEventListener('resize', syncNarrowViewport);
+    return () => window.removeEventListener('resize', syncNarrowViewport);
+  }, [patchState]);
   const persistedNotificationsRef = useRef(state.notifications);
   useEffect(() => {
     if (persistedNotificationsRef.current === state.notifications) return;

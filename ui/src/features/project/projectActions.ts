@@ -131,7 +131,6 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   } = dependencies;
   const {
     stateRef,
-    field,
     patchState,
     call,
     running,
@@ -1324,7 +1323,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   function applyProject(
     view: WorkspaceView,
     reopened = false,
-    options?: { initialDocument?: DocumentTab },
+    options?: { initialDocument?: DocumentTab; memberProjectPath?: string | null },
   ) {
     const previousKind = stateRef.current.activeDocument.kind;
     const keepIntegration = reopened && view.integrationCandidate && previousKind === 'integration';
@@ -1401,7 +1400,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       tabs: initialTabs,
       activeDocument: initialActiveDocument,
       preflight: null,
-      memberProjectPath: null,
+      memberProjectPath: options?.memberProjectPath ?? null,
       integrationSavePending: false,
       dbcEncoding: 'auto',
       dbcExportPreview: null,
@@ -1529,6 +1528,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         changes: [],
         sourceText: null,
         activeSourceId: null,
+        memberProjectPath: null,
         commFocus: null,
         diagFocus: null,
         schedFocus: null,
@@ -2269,18 +2269,28 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
-  async function selectObject(objectId: string, multiple = false) {
+  async function selectObject(
+    objectId: string,
+    multiple = false,
+    options?: { onSelected?: () => void },
+  ): Promise<boolean> {
     const object = stateRef.current.projection?.objects.find((item) => item.objectId === objectId);
-    if (!object) return;
+    if (!object) return false;
+    let selected = false;
     const select = () => {
       const current = stateRef.current;
+      const currentObject = current.projection?.objects.find((item) => item.objectId === objectId);
+      if (!currentObject) return;
       patchState({
         activeObjectId: objectId,
         activeFieldId: current.activeObjectId === objectId ? current.activeFieldId : null,
-        activeSourceId: object.sourceId,
+        activeSourceId: currentObject.sourceId,
         unconfiguredModuleHint: null,
         treeMode: 'objects',
         treeRevealId: objectId,
+        ...(!multiple && current.treeNarrowViewport
+          ? { treeNarrowOpen: false, treeRevealOverride: false }
+          : {}),
         objectSelection: multiple
           ? current.objectSelection.includes(objectId)
             ? current.objectSelection.filter((id) => id !== objectId)
@@ -2288,9 +2298,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           : [objectId],
       });
       openDocument({ kind: 'configuration' });
+      selected = true;
+      options?.onSelected?.();
     };
     if (multiple) select();
     else await guardContext(message('activity.chooseConfiguration'), select);
+    return selected;
   }
 
   function clearActiveObject() {
@@ -2321,7 +2334,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.readSource'));
-    patchState({ activeSourceId: sourceId, sourceText: null, treeMode: 'files' });
+    patchState({
+      activeSourceId: sourceId,
+      sourceText: null,
+      treeMode: 'files',
+      ...(stateRef.current.treeNarrowViewport
+        ? { treeNarrowOpen: false, treeRevealOverride: false }
+        : {}),
+    });
     openDocument({ kind: 'source', sourceId }, options);
     try {
       const contents = await call('read_project_source', { sourceId });
@@ -2435,8 +2455,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         { kind: 'action', label: message('activity.openProject') },
         () => call('open_member_project', { path }),
         (view) => {
-          applyProject(view);
-          field('memberProjectPath')(path);
+          applyProject(view, false, { memberProjectPath: path });
         },
       );
     });
@@ -2540,8 +2559,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           { kind: 'action', label: message('activity.openProject') },
           () => call('open_member_project', { path: entry.path }),
           (view) => {
-            applyProject(view);
-            field('memberProjectPath')(entry.path);
+            applyProject(view, false, { memberProjectPath: entry.path });
           },
         );
       } else {
@@ -2576,8 +2594,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         { kind: 'action', label: message('activity.openProject') },
         () => call('open_member_project', { path }),
         (view) => {
-          applyProject(view);
-          field('memberProjectPath')(path);
+          applyProject(view, false, { memberProjectPath: path });
         },
       );
     });
@@ -2628,8 +2645,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             : call('save_as_project_previewed', { preview }),
       (view) => {
         const manifest = preview.files.find((file) => isProjectManifestPath(file.path));
+        const resolvedManifestPath = manifest
+          ? /^(?:[A-Za-z]:[\\/]|[\\/])/.test(manifest.path)
+            ? manifest.path
+            : `${preview.directory.replace(/[\\/]$/, '')}/${manifest.path}`
+          : null;
         patchState({ projectPreview: null, dbcProjectPreview: null });
-        applyProject(view);
+        applyProject(view, false, { memberProjectPath: resolvedManifestPath });
         setNotice({
           tone: 'success',
           text: message(
@@ -2639,12 +2661,6 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             { name: view.name, directory: preview.directory },
           ),
         });
-        if (manifest)
-          field('memberProjectPath')(
-            /^(?:[A-Za-z]:[\\/]|[\\/])/.test(manifest.path)
-              ? manifest.path
-              : `${preview.directory.replace(/[\\/]$/, '')}/${manifest.path}`,
-          );
       },
     );
   }
@@ -2662,8 +2678,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
                 paths: workspace.files.map((file) => file.path),
               }),
         (view) => {
-          applyProject(view, true);
-          field('memberProjectPath')(path);
+          applyProject(view, true, { memberProjectPath: path });
         },
       ),
     );

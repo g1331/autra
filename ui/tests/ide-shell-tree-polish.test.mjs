@@ -322,9 +322,18 @@ test('F4: left and right panel resize handles live in the L0 island gutter outsi
   const frame = view.container.querySelector('.workspace-frame.is-islands');
   const leftIsland = view.getByTestId('left-sidebar-island');
   const central = view.getByTestId('central-workspace');
-  const treeHandle = frame.querySelector(':scope > .panel-resize-tree');
 
-  expect(treeHandle).not.toBeNull();
+  // Architecture overview (domain group) collapses the project tree by default (#1210),
+  // so no tree resize handle is mounted until the user expands the tree.
+  expect(frame.querySelector(':scope > .panel-resize-tree')).toBeNull();
+
+  fireEvent.click(view.getByTestId('layout-toggle-left'));
+  const treeHandle = await waitFor(() => {
+    const handle = frame.querySelector(':scope > .panel-resize-tree');
+    expect(handle).not.toBeNull();
+    return handle;
+  });
+
   expect(leftIsland.querySelector('.panel-resize-tree')).toBeNull();
   expect(leftIsland.nextElementSibling).toBe(treeHandle);
   expect(treeHandle.nextElementSibling).toBe(central);

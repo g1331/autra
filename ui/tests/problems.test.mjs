@@ -83,6 +83,7 @@ function controller(extra = {}) {
     setActiveFieldId: vi.fn(),
     readSource: vi.fn(),
     setTreeVisible: vi.fn(),
+    revealInProjectTree: vi.fn(),
     setInspectorVisible: vi.fn(),
     setInspectorTab: vi.fn(),
     setTreeFilter: vi.fn(),
@@ -160,17 +161,28 @@ test('a problem row is marked by click and located by double-click, Enter or its
   fireEvent.doubleClick(period);
   await vi.waitFor(() => expect(c.setActiveFieldId).toHaveBeenCalledWith('period'));
   expect(c.selectObject).toHaveBeenCalledWith('com');
+  expect(c.revealInProjectTree).toHaveBeenCalledWith('object', 'com', {
+    openNarrowOverlay: false,
+  });
+  expect(c.setTreeVisible).not.toHaveBeenCalled();
   expect(c.setTreeFilter).toHaveBeenCalledWith('');
 
   fireEvent.keyDown(view.container.querySelector('[data-problem-code="CANIF_ERROR"]'), {
     key: 'Enter',
   });
   await vi.waitFor(() => expect(c.selectObject).toHaveBeenCalledWith('canif'));
+  expect(c.revealInProjectTree).toHaveBeenCalledWith('object', 'canif', {
+    openNarrowOverlay: false,
+  });
 
-  // A standard-input problem without an object opens its file.
+  // A standard-input problem without an object opens its file and temporarily reveals it in the tree.
   const standard = view.container.querySelector('[data-problem-code="STANDARD_INPUT · Input"]');
   fireEvent.click(within(standard).getByRole('button', { name: 'View source' }));
   await vi.waitFor(() => expect(c.readSource).toHaveBeenCalledWith('source'));
+  expect(c.revealInProjectTree).toHaveBeenCalledWith('source', 'source', {
+    openNarrowOverlay: false,
+  });
+  expect(c.setTreeVisible).not.toHaveBeenCalled();
 });
 
 // The shape `prepare_configuration_change` returns when a creation exceeds the upper bound.

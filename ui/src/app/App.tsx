@@ -634,18 +634,40 @@ export default function App() {
       linProjection: c.linProjection,
       linProjectionStatus: c.linProjectionStatus,
     };
-    if (item.kind === 'module') {
-      const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
-      executeModuleNavigation(c, target, {
-        translate: (key) => t(key),
-        onPickLinChannel: (picker) => {
-          setQuickOpenLinPicker({
-            moduleId: picker.moduleId,
-            targetSubTab: picker.targetSubTab,
-            channels: picker.channels,
-          });
+    const selectQuickOpenObject = (target: { objectId: string; clearTreeFilter?: boolean }) => {
+      c.setPlannedModuleHelp(null);
+      c.setUnconfiguredModuleHint(null);
+      if (target.clearTreeFilter && c.treeFilter) {
+        c.setTreeFilter('');
+      }
+      void c.selectObject(target.objectId, false, {
+        onSelected: () => {
+          const snapshot = c.store.getSnapshot();
+          if (
+            snapshot.activeDocument.kind === 'configuration' &&
+            snapshot.activeObjectId === target.objectId
+          ) {
+            c.revealInProjectTree('object', target.objectId, { openNarrowOverlay: false });
+          }
         },
       });
+    };
+    if (item.kind === 'module') {
+      const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
+      if (target.kind === 'select-object') {
+        selectQuickOpenObject(target);
+      } else {
+        executeModuleNavigation(c, target, {
+          translate: (key) => t(key),
+          onPickLinChannel: (picker) => {
+            setQuickOpenLinPicker({
+              moduleId: picker.moduleId,
+              targetSubTab: picker.targetSubTab,
+              channels: picker.channels,
+            });
+          },
+        });
+      }
     } else if (item.kind === 'lin-channel') {
       const target = resolveLinChannelTarget(
         item.linChannelPath,
@@ -679,7 +701,11 @@ export default function App() {
         { moduleId: item.title, objectId: item.objectId },
         navContext,
       );
-      executeModuleNavigation(c, target, { translate: (key) => t(key) });
+      if (target.kind === 'select-object') {
+        selectQuickOpenObject(target);
+      } else {
+        executeModuleNavigation(c, target, { translate: (key) => t(key) });
+      }
     } else if (item.kind === 'can-frame') {
       c.focusCommunication({ channel: item.channelId, frameId: item.frameId });
     } else if (item.kind === 'can-signal') {
@@ -703,7 +729,16 @@ export default function App() {
         nvmBlockId: item.blockObjectId,
       });
     } else if (item.kind === 'source') {
-      void c.readSource(item.sourceId);
+      void Promise.resolve(c.readSource(item.sourceId)).then((opened) => {
+        if (opened === false) return;
+        const snapshot = c.store.getSnapshot();
+        if (
+          snapshot.activeDocument.kind === 'source' &&
+          snapshot.activeDocument.sourceId === item.sourceId
+        ) {
+          c.revealInProjectTree('source', item.sourceId, { openNarrowOverlay: false });
+        }
+      });
     }
   };
   // Preview dialogs show the current notice inside themselves (see PreviewDialogs).
@@ -861,10 +896,29 @@ export default function App() {
       return;
     }
 
-    // Keys typed into a field belong to the field, Escape included (open menus and dialogs handle their own).
-    if (inEditableField) return;
     if (event.key === 'Escape') {
       if (modal) return;
+      const isTreeSearchTarget = (target: EventTarget | null) =>
+        target instanceof Element && Boolean(target.closest('.project-tree .search-field'));
+      const inTreeSearch =
+        isTreeSearchTarget(event.target) || isTreeSearchTarget(document.activeElement);
+      const hasFloatingPopup = Boolean(
+        document.querySelector('[role="menu"], [role="listbox"]') || c.notificationCenterOpen,
+      );
+      if (inTreeSearch && c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        c.setTreeVisible(false);
+        return;
+      }
+      if (inEditableField) return;
+      if (c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
+        event.preventDefault();
+        c.setTreeVisible(false);
+        return;
+      }
       if (c.inspectorVisible) {
         event.preventDefault();
         c.setInspectorVisible(false);
@@ -877,6 +931,9 @@ export default function App() {
       }
       return;
     }
+
+    // Keys typed into a field belong to the field (open menus and dialogs handle their own).
+    if (inEditableField) return;
     if (modal) return;
     // `code` is the physical key, so shortcuts also work with non-Latin keyboard layouts.
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
@@ -1339,7 +1396,12 @@ export default function App() {
             ) : null}
           </header>
           <main
-            className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}
+            className={
+              c.workspace
+                ? `workspace-frame is-islands${c.treeNarrowViewport ? ' is-tree-overlay' : ''}`
+                : 'workspace-frame is-welcome'
+            }
+            data-tree-overlay={c.workspace && c.treeNarrowViewport ? 'true' : undefined}
           >
             {c.workspace ? (
               <div className="left-sidebar-island" data-testid="left-sidebar-island">
@@ -1564,7 +1626,17 @@ export default function App() {
                 <ProjectTree controller={c} />
               </div>
             ) : null}
-            {c.workspace && c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
+            {c.workspace && c.treeNarrowViewport && c.treeVisible ? (
+              <div
+                className="tree-overlay-backdrop"
+                data-testid="tree-overlay-backdrop"
+                aria-hidden="true"
+                onClick={() => c.setTreeVisible(false)}
+              />
+            ) : null}
+            {c.workspace && c.treeVisible && !c.treeNarrowViewport ? (
+              <PanelResizeHandle kind="tree" />
+            ) : null}
             <section className="central-workspace" data-testid="central-workspace">
               {c.workspace ? (
                 <>
