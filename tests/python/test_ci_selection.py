@@ -356,6 +356,8 @@ class CiSelectionTests(unittest.TestCase):
             "Cargo.lock",
             "rust-toolchain.toml",
             "core/src/prepared.rs",
+            "core/src/ipc.rs",
+            "core/src/ipc/types.rs",
             "core/src/project_model.rs",
             "core/src/messages.json",
         ):
