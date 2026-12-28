@@ -542,10 +542,9 @@ describe('#911: DX Node engine range, SchedulingView boundary copy, welcome card
     const nameCell = view.container.querySelector('tr[data-did-row="did-long"] td.col-did-name');
     expect(nameCell).not.toBeNull();
     expect(nameCell.getAttribute('title')).toBe(longDidName);
-    expect(nameCell.querySelector('.cell-ellipsis')?.textContent).toBe(longDidName);
-    expect(css).toMatch(
-      /\.diag-did-table\s+\.col-did-name\s+\.cell-ellipsis\s*\{[^}]*max-width:\s*clamp\(/s,
-    );
+    expect(nameCell.querySelector('.diag-wrap-name')?.textContent).toBe(longDidName);
+    expect(css).toMatch(/\.eng-table\.diag-did-table\s*\{[^}]*table-layout:\s*fixed;/s);
+    expect(css).toMatch(/\.diag-wrap-name\s*\{[^}]*overflow-wrap:\s*anywhere;/s);
   });
 
   test('ArchitectureCanvas renders grammatically correct English singular and plural metrics for NvM and sibling cards', () => {

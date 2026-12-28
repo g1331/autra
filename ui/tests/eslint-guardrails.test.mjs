@@ -27,7 +27,7 @@ describe('ESLint flat config anti-drift guardrails', () => {
     expect(
       LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/delivery/')),
     ).toEqual([]);
-    for (const commFile of [
+    for (const enrolledFile of [
       'src/features/views/CommFrameDetailPane.tsx',
       'src/features/views/CommFrameListPane.tsx',
       'src/features/views/CommSignalBitGrid.tsx',
@@ -37,8 +37,19 @@ describe('ESLint flat config anti-drift guardrails', () => {
       'src/features/views/GatewayAuthoringDialogs.tsx',
       'src/features/views/LinChannelPane.tsx',
       'src/features/views/LinChannelPickerDialog.tsx',
+      'src/features/views/DiagnosticsView.tsx',
+      'src/features/views/DiagnosticsAuthoringControls.tsx',
+      'src/features/views/DiagnosticsCreateDialog.tsx',
+      'src/features/views/DiagnosticsCreateFields.tsx',
+      'src/features/views/DiagnosticsDeleteDialog.tsx',
+      'src/features/views/DiagnosticsStoragePanels.tsx',
+      'src/features/views/SchedulingView.tsx',
+      'src/features/views/SchedulingTasksPanel.tsx',
+      'src/features/views/PortAssemblyPanel.tsx',
+      'src/features/views/AssemblyAuthoringDialogs.tsx',
+      'src/features/views/TaskEventDialogs.tsx',
     ]) {
-      expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain(commFile);
+      expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain(enrolledFile);
     }
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/main.tsx');
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/Button.tsx');
@@ -63,7 +74,11 @@ describe('ESLint flat config anti-drift guardrails', () => {
     for (const target of [
       'src/features/project/SourceEntry.tsx',
       ...readdirSync(resolve(UI_ROOT, 'src/features/views'))
-        .filter((name) => /^Testbench.*\.tsx$/.test(name))
+        .filter((name) =>
+          /^(?:Testbench|Diagnostics|Scheduling|PortAssembly|AssemblyAuthoring|TaskEvent).*\.tsx$/.test(
+            name,
+          ),
+        )
         .map((name) => 'src/features/views/' + name),
       'src/features/demo/NewFeature.tsx',
       'src/shared/ui/NewPrimitive.tsx',
@@ -186,6 +201,7 @@ describe('ESLint flat config anti-drift guardrails', () => {
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--comm-signals-ratio');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--comm-spacer-height');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--lin-slot-weight');
+    expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--sched-tick-left');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--vcv-gutter-ch');
 
     const valid = await lintSnippet(
@@ -242,13 +258,13 @@ describe('ESLint flat config anti-drift guardrails', () => {
     ).toBe(true);
     expect(strictBypass.some((m) => m.ruleId === 'autra/no-guardrail-disable')).toBe(true);
 
-    // 3. SchedulingTasksPanel.tsx: permits ONLY `// eslint-disable-next-line react-hooks/exhaustive-deps`
-    //    and blocks `/* eslint no-restricted-syntax: "off" */` and file-level `/* eslint-disable */`.
+    // 3. SchedulingTasksPanel.tsx is now fully enrolled under strict noInlineConfig: true
+    //    with zero inline eslint-disable waivers (including react-hooks/exhaustive-deps).
     const schedPath = 'src/features/views/SchedulingTasksPanel.tsx';
-    const schedAllowed = await lintSnippet(
+    const schedInlineDisable = await lintSnippet(
       [
         "import { useEffect } from 'react';",
-        'export function OkSched({ id }: { id: string }) {',
+        'export function BadSchedInline({ id }: { id: string }) {',
         '  useEffect(() => {',
         '    void id;',
         '    // eslint-disable-next-line react-hooks/exhaustive-deps',
@@ -259,7 +275,7 @@ describe('ESLint flat config anti-drift guardrails', () => {
       ].join('\n'),
       schedPath,
     );
-    expect(schedAllowed).toEqual([]);
+    expect(schedInlineDisable.some((m) => m.message.includes('noInlineConfig'))).toBe(true);
 
     const schedRuleOff = await lintSnippet(
       [
@@ -269,9 +285,6 @@ describe('ESLint flat config anti-drift guardrails', () => {
       ].join('\n'),
       schedPath,
     );
-    expect(
-      schedRuleOff.some((m) => m.ruleId === 'autra/no-guardrail-disable' && m.severity === 2),
-    ).toBe(true);
     expect(
       schedRuleOff.some(
         (m) =>

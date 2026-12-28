@@ -1585,7 +1585,11 @@ describe('PR #1145 Round-1 fixes: exact NRC matching, historical length separati
     expect(view.getByTestId('diag-did-detail-callback').textContent).not.toContain('ModuleB.c');
     const ambBtn = view.getByTestId('diag-did-implement-callback');
     expect(ambBtn.disabled).toBe(true);
-    expect(ambBtn.getAttribute('title')).toContain('多个回调源文件');
+    expect(ambBtn.closest('.disabled-tooltip-wrap')?.tabIndex).toBe(0);
+    expect(document.getElementById(ambBtn.getAttribute('aria-describedby'))?.textContent).toContain(
+      '多个回调源文件',
+    );
+    expect(ambBtn.hasAttribute('title')).toBe(false);
     fireEvent.click(ambBtn);
     expect(openInFileManager).not.toHaveBeenCalled();
   });
@@ -1644,7 +1648,11 @@ describe('PR #1145 Round-1 fixes: exact NRC matching, historical length separati
 
     const implBtn = view.getByTestId('diag-did-implement-callback');
     expect(implBtn.disabled).toBe(true);
-    expect(implBtn.getAttribute('title')).toContain('未解析到唯一的回调源文件');
+    expect(implBtn.closest('.disabled-tooltip-wrap')?.tabIndex).toBe(0);
+    expect(
+      document.getElementById(implBtn.getAttribute('aria-describedby'))?.textContent,
+    ).toContain('未解析到唯一的回调源文件');
+    expect(implBtn.hasAttribute('title')).toBe(false);
     fireEvent.click(implBtn);
     expect(openInFileManager).not.toHaveBeenCalled();
   });
@@ -1682,7 +1690,11 @@ describe('PR #1145 Round-1 fixes: exact NRC matching, historical length separati
     fireEvent.click(view.getByText('CustomBuildId'));
     const implBtn = view.getByTestId('diag-did-implement-callback');
     expect(implBtn.disabled).toBe(true);
-    expect(implBtn.getAttribute('title')).toContain('无法打开回调源文件');
+    expect(implBtn.closest('.disabled-tooltip-wrap')?.tabIndex).toBe(0);
+    expect(
+      document.getElementById(implBtn.getAttribute('aria-describedby'))?.textContent,
+    ).toContain('无法打开回调源文件');
+    expect(implBtn.hasAttribute('title')).toBe(false);
     fireEvent.click(implBtn);
     expect(openInFileManager).not.toHaveBeenCalled();
     expect(readSource).not.toHaveBeenCalled();
