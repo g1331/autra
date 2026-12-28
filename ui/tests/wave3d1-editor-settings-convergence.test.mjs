@@ -222,6 +222,27 @@ function verifyFullStylesCascade(overrides = {}) {
     'flex-direction': 'column',
   });
 
+  // P1-2: Long status badges inside ParameterGrid wrap cleanly at word boundaries without clipping.
+  verifyNode(
+    desktopRules,
+    'parameter-status-badges.autra-badge',
+    {
+      tag: 'span',
+      classes: ['autra-badge'],
+      ancestors: [
+        { classes: ['parameter-grid'] },
+        { tag: 'td', classes: ['parameter-status'] },
+        { classes: ['parameter-status-stack'] },
+        { classes: ['parameter-status-badges'] },
+      ],
+    },
+    {
+      'white-space': 'normal',
+      'word-break': 'keep-all',
+      'max-width': '100%',
+    },
+  );
+
   // P2-4: TestbenchDoctorChip popover remedies follow tool severity (warning vs missing/blocked).
   verifyNode(
     desktopRules,
