@@ -1714,3 +1714,51 @@ describe('Host Verification applicability & neutral not_applicable stage (#1135)
     }
   });
 });
+
+test('background validation failure updates the stage without opening a tool window', async () => {
+  nativeMock.invoke.mockResolvedValue(mockCapabilities({ hasWorkspace: true }));
+  const { result } = renderHook(() => {
+    const session = useWorkbenchSession();
+    return { session, ...createStageActions(session) };
+  });
+  await act(async () => {
+    result.current.markStage('validate', 'failed', 'Background inspection failed');
+  });
+  expect(result.current.session.state.stages.validate.state).toBe('failed');
+  expect(result.current.session.state.toolWindow).toBeNull();
+});
+
+test.each([
+  ['validate', 'problems'],
+  ['generate', 'generation'],
+  ['build', 'build'],
+])('a rejected %s operation opens %s only for the current project', async (stage, tab) => {
+  nativeMock.invoke.mockResolvedValue(mockCapabilities({ hasWorkspace: true }));
+  const { result } = renderHook(() => {
+    const session = useWorkbenchSession();
+    const { markStage } = createStageActions(session);
+    return { session, run: createOperationRunner(session, vi.fn(), markStage) };
+  });
+  const fail = () =>
+    result.current.run(
+      { kind: 'action', label: 'Test' },
+      async () => {
+        throw new Error('Operation failed');
+      },
+      vi.fn(),
+      stage,
+    );
+  await act(async () => {
+    const pending = fail();
+    result.current.session.epoch.current++;
+    await pending;
+  });
+  expect(result.current.session.state.toolWindow).toBeNull();
+  await act(async () => {
+    result.current.session.running.current = false;
+    await fail();
+  });
+  expect(result.current.session.state.stages[stage].state).toBe('failed');
+  expect(result.current.session.state.toolWindow).toBe(tab);
+  expect(result.current.session.state.lastToolWindow).toBe(tab);
+});

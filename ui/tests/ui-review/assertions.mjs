@@ -110,6 +110,8 @@ export function auditDomHardAssertions(options = {}) {
       [
         '.app-shell',
         '.workspace-frame',
+        '.statusbar',
+        '.bottom-bar-tools .tool-tabs-list',
         '.central-workspace',
         '.document-content',
         '.document-page',
@@ -128,6 +130,26 @@ export function auditDomHardAssertions(options = {}) {
       ].join(','),
     ),
   ]);
+
+  const footer = doc.querySelector('.statusbar');
+  const drawer = doc.querySelector('.bottom-tools');
+  if (footer && drawer) {
+    const open = drawer.classList.contains('is-open');
+    const dock = open ? drawer : footer;
+    if (
+      doc.querySelectorAll('.tool-tabs').length !== 1 ||
+      dock.querySelectorAll('.tool-tabs-list > button').length !== 5 ||
+      (!open && (footer.offsetHeight !== 30 || drawer.offsetHeight !== 0))
+    ) {
+      violations.push({
+        category: 'bottom-bar-layout',
+        selector: '.statusbar',
+        message:
+          'Expected a single five-button strip in the drawer header or a 30px collapsed footer',
+        detail: { open, footerHeight: footer.offsetHeight, drawerHeight: drawer.offsetHeight },
+      });
+    }
+  }
 
   // Also include any visible element whose computed overflowX or overflowY is auto/scroll
   for (const el of doc.querySelectorAll('div, section, main, aside, nav, ul')) {
@@ -241,7 +263,22 @@ export function auditDomHardAssertions(options = {}) {
     return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
   });
 
-  const rects = overlapPool.map((btn) => ({ btn, rect: btn.getBoundingClientRect() }));
+  // A scrollable document can place an off-screen action behind the footer in layout
+  // coordinates. Only the part painted inside its scrollport can overlap another button.
+  const rects = overlapPool.map((btn) => {
+    const rect = btn.getBoundingClientRect();
+    const scrollport = findVerticalScrollAncestor(btn)?.getBoundingClientRect();
+    if (!scrollport) return { btn, rect };
+    return {
+      btn,
+      rect: {
+        left: rect.left,
+        right: rect.right,
+        top: Math.max(rect.top, scrollport.top),
+        bottom: Math.min(rect.bottom, scrollport.bottom),
+      },
+    };
+  });
   for (let i = 0; i < rects.length; i += 1) {
     for (let j = i + 1; j < rects.length; j += 1) {
       const a = rects[i];

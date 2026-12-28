@@ -437,7 +437,18 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
 
   // Open 'build' tool window, then collapse via bottom toggle and re-open via topbar toggle -> remembers 'build'
   const buildTabBtn = view.container.querySelectorAll('.tool-tabs-list > button')[2];
+  const footer = view.getByTestId('workbench-statusbar');
+  const strip = footer.querySelector('.tool-tabs');
+  expect(strip.querySelectorAll('.tool-tabs-list > button')).toHaveLength(5);
+  expect(view.container.querySelector('.bottom-tools .tool-tabs')).toBeNull();
+  buildTabBtn.focus();
   fireEvent.click(buildTabBtn);
+  expect(document.activeElement).toBe(buildTabBtn);
+  expect(view.container.querySelector('.bottom-tools .tool-tabs')).toBe(strip);
+  expect(footer.querySelector('.tool-tabs')).toBeNull();
+  expect(view.container.querySelectorAll('.tool-tabs')).toHaveLength(1);
+  fireEvent.click(view.getByTestId('bottom-panel-maximize'));
+  expect(strip.closest('.bottom-tools.is-maximized')).toBeTruthy();
   expect(toolContent.classList.contains('is-collapsed')).toBe(false);
   expect(bottomToggle.getAttribute('aria-expanded')).toBe('true');
   expect(topBottomToggle.getAttribute('aria-pressed')).toBe('true');
@@ -447,7 +458,11 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
     toolContent.querySelector(`header button[aria-label="${translate('editor.tools.collapse')}"]`),
   ).toBeNull();
 
+  bottomToggle.focus();
   fireEvent.click(bottomToggle);
+  expect(document.activeElement).toBe(bottomToggle);
+  expect(footer.querySelector('.tool-tabs')).toBe(strip);
+  expect(view.container.querySelector('.bottom-tools.is-maximized')).toBeNull();
   expect(toolContent.classList.contains('is-collapsed')).toBe(true);
   expect(bottomToggle.getAttribute('aria-expanded')).toBe('false');
   expect(topBottomToggle.getAttribute('aria-pressed')).toBe('false');
@@ -461,6 +476,24 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   fireEvent.click(topBottomToggle);
   expect(toolContent.classList.contains('is-collapsed')).toBe(true);
   expect(bottomToggle.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.keyDown(window, { key: 'j', code: 'KeyJ', ctrlKey: true });
+  expect(buildTabBtn.getAttribute('aria-pressed')).toBe('true');
+  const popup = document.createElement('div');
+  popup.setAttribute('role', 'listbox');
+  document.body.append(popup);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(bottomToggle.getAttribute('aria-expanded')).toBe('true');
+  popup.remove();
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(footer.querySelector('.tool-tabs')).toBe(strip);
+  topBottomToggle.focus();
+  fireEvent.keyDown(window, { key: '4', code: 'Digit4', altKey: true });
+  view.getByTestId('bottom-panel-maximize').focus();
+  expect(buildTabBtn.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(document.activeElement).toBe(topBottomToggle);
+  expect(footer.querySelector('.tool-tabs')).toBe(strip);
 
   // 4. Vertical wheel on overflowing .document-tabs pans scrollLeft and updates fade mask classes
   const tabShell = view.container.querySelector('.document-tabs-shell');

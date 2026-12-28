@@ -191,6 +191,56 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     document.body.innerHTML = '';
   });
 
+  test('rejects a stacked, duplicated or incorrectly sized bottom bar at narrow width', () => {
+    setupSyntheticDom({
+      vw: 860,
+      html: `<section class="bottom-tools"></section>
+        <footer class="statusbar"><nav class="tool-tabs"><div class="tool-tabs-list">
+          ${'<button>Tool</button>'.repeat(5)}
+        </div></nav></footer>`,
+    });
+    const footer = document.querySelector('.statusbar');
+    const drawer = document.querySelector('.bottom-tools');
+    const hasViolation = () =>
+      auditDomHardAssertions({ doc: document, win: window }).violations.some(
+        (v) => v.category === 'bottom-bar-layout',
+      );
+    Object.defineProperty(footer, 'offsetHeight', { configurable: true, value: 30 });
+    expect(hasViolation()).toBe(false);
+    Object.defineProperty(drawer, 'offsetHeight', { configurable: true, value: 31 });
+    expect(hasViolation()).toBe(true);
+    drawer.classList.add('is-open');
+    drawer.append(footer.firstElementChild.cloneNode(true));
+    expect(hasViolation()).toBe(true);
+    footer.replaceChildren();
+    expect(hasViolation()).toBe(false);
+    drawer.classList.remove('is-open');
+    footer.append(drawer.firstElementChild);
+    Object.defineProperty(drawer, 'offsetHeight', { value: 0 });
+    Object.defineProperty(footer, 'offsetHeight', { value: 24 });
+    expect(hasViolation()).toBe(true);
+  });
+
+  test('checks overlap against the painted part of a scrolled primary action', () => {
+    setupSyntheticDom({
+      html: `<main style="overflow-y: auto"><button class="primary-button">Verify</button></main>
+        <footer class="statusbar"><button>Build</button></footer>`,
+    });
+    const main = document.querySelector('main');
+    Object.defineProperties(main, { scrollHeight: { value: 800 }, clientHeight: { value: 680 } });
+    mockRect(main, { left: 0, right: 1080, top: 0, bottom: 680 });
+    mockRect(main.querySelector('button'), { left: 20, right: 120, top: 670, bottom: 700 });
+    const tab = document.querySelector('footer button');
+    const overlaps = () =>
+      auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+        (v) => v.category === 'button-overlap',
+      );
+    mockRect(tab, { left: 20, right: 120, top: 690, bottom: 714 });
+    expect(overlaps()).toHaveLength(0);
+    mockRect(tab, { left: 20, right: 120, top: 675, bottom: 699 });
+    expect(overlaps()).toHaveLength(1);
+  });
+
   test('rejects vertical bottom clipping and horizontal clipping on visible primary buttons', () => {
     setupSyntheticDom({
       vw: 1080,

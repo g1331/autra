@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Button } from '../shared/ui/Button';
 import { message, useLocale } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import { editorScopeKeys, editorStatusKeys } from '../i18n/editors';
@@ -11,6 +13,10 @@ import {
   CircleDashed,
   CircleX,
   History,
+  Hammer,
+  FileCode,
+  MonitorCheck,
+  ListChecks,
   LoaderCircle,
   Maximize2,
   Minimize2,
@@ -42,6 +48,15 @@ export const toolLabels: Record<ToolWindow, Message> = {
   host: message('editor.tools.tab.host'),
   log: message('editor.tools.tab.log'),
 };
+
+const toolIcons = {
+  problems: ListChecks,
+  generation: FileCode,
+  build: Hammer,
+  host: MonitorCheck,
+  log: History,
+};
+const toolStages = { generation: 'generate', build: 'build', host: 'virtual' } as const;
 
 function ToolStatusIcon({ status }: { status: string }) {
   if (status === 'done' || status === 'passed') {
@@ -93,7 +108,16 @@ function ToolStatusIcon({ status }: { status: string }) {
   );
 }
 
-export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) {
+export function ToolWindows({
+  controller: c,
+  bottomBar,
+}: {
+  controller: ToolWindowsView;
+  bottomBar?: HTMLDivElement | null;
+}) {
+  const header = useRef<HTMLDivElement>(null);
+  // Keep the same controls (and their focus) when docking the tab strip in the footer.
+  const [strip] = useState(() => document.createElement('div'));
   const { t, text } = useLocale();
   const [retainedWindow, setRetainedWindow] = useState<ToolWindow | null>(c.toolWindow);
   const [maximized, setMaximized] = useState(false);
@@ -113,6 +137,15 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
   }, [c.toolWindow, retainedWindow]);
   const visibleWindow = c.toolWindow ?? retainedWindow;
   const open = c.toolWindow !== null;
+  // Detach only on unmount. During a move the next layout effect still needs the focused button.
+  useLayoutEffect(() => () => strip.remove(), [strip]);
+  useLayoutEffect(() => {
+    const dock = open ? header.current : (bottomBar ?? header.current);
+    const focused = document.activeElement;
+    dock?.appendChild(strip);
+    if (focused instanceof HTMLElement && strip.contains(focused))
+      focused.focus({ preventScroll: true });
+  }, [bottomBar, open, strip]);
   const isMaximized = open && maximized;
   const recentLogs = (c.operationLog ?? []).slice(-100);
   const validateCommand = c.commands?.find((entry) => entry.id === 'validate');
@@ -123,66 +156,117 @@ export function ToolWindows({ controller: c }: { controller: ToolWindowsView }) 
       aria-label={t('editor.tools.heading')}
     >
       {open && !isMaximized ? <PanelResizeHandle kind="tools" /> : null}
-      <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
-        <div className="tool-tabs-list">
-          {(Object.keys(toolLabels) as ToolWindow[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              className="ghost-button"
-              aria-pressed={c.toolWindow === key}
-              onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
-            >
-              {text(toolLabels[key])}
-              {key === 'problems' ? <small>{c.problemCount}</small> : null}
-            </button>
-          ))}
-        </div>
-        <div className="tool-tabs-actions">
-          {open && visibleWindow === 'problems' ? (
-            <div className="tool-header-actions">
-              <ProblemsExportReportAction controller={c} />
-              <ProblemsValidateAction controller={c} />
-            </div>
-          ) : null}
-          {open ? (
-            <Tooltip
-              label={t(isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize')}
-            >
-              <button
-                type="button"
-                className="ghost-button icon-button tool-tabs-maximize"
-                data-testid="bottom-panel-maximize"
-                aria-label={t(isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize')}
-                aria-pressed={isMaximized}
-                onClick={() => setMaximized((previous) => !previous)}
+      <div ref={header} className="tool-header" />
+      {createPortal(
+        <nav className="tool-tabs" aria-label={t('editor.tools.bottom')}>
+          <div className="tool-tabs-list">
+            {(Object.keys(toolLabels) as ToolWindow[]).map((key) => {
+              const Icon = toolIcons[key];
+              const label = text(toolLabels[key]);
+              const stage = key === 'problems' || key === 'log' ? null : c.stages[toolStages[key]];
+              return (
+                <Tooltip
+                  key={key}
+                  label={stage ? label + ' · ' + t(editorStatusKeys[stage.state]) : label}
+                  side="top"
+                >
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    type="button"
+                    aria-pressed={c.toolWindow === key}
+                    onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
+                  >
+                    <span className="tool-tab-icon" aria-hidden="true">
+                      <Icon size={iconSize.inline} />
+                    </span>
+                    <span className="tool-tab-label">{label}</span>
+
+                    {key === 'problems' ? (
+                      <>
+                        <small>{c.problemCount}</small>
+                        {c.errorCount > 0 ? (
+                          <span
+                            className="tool-count is-error"
+                            aria-label={t('editor.tree.errors', { count: c.errorCount })}
+                          >
+                            <CircleX size={12} aria-hidden="true" />
+                            {c.errorCount}
+                          </span>
+                        ) : null}
+                        {c.warningCount > 0 ? (
+                          <span
+                            className="tool-count is-warning"
+                            aria-label={t('editor.tree.warnings', { count: c.warningCount })}
+                          >
+                            <TriangleAlert size={12} aria-hidden="true" />
+                            {c.warningCount}
+                          </span>
+                        ) : null}
+                      </>
+                    ) : stage ? (
+                      <ToolStatusIcon status={stage.state} />
+                    ) : null}
+                  </Button>
+                </Tooltip>
+              );
+            })}
+          </div>
+          <div className="tool-tabs-actions">
+            {open && visibleWindow === 'problems' ? (
+              <div className="tool-header-actions">
+                <ProblemsExportReportAction controller={c} />
+                <ProblemsValidateAction controller={c} />
+              </div>
+            ) : null}
+            {open ? (
+              <Tooltip
+                label={t(isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize')}
               >
-                {isMaximized ? (
-                  <Minimize2 size={iconSize.inline} aria-hidden="true" />
-                ) : (
-                  <Maximize2 size={iconSize.inline} aria-hidden="true" />
-                )}
-              </button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  className="tool-tabs-maximize"
+                  data-testid="bottom-panel-maximize"
+                  aria-label={t(
+                    isMaximized ? 'editor.tools.restoreHeight' : 'editor.tools.maximize',
+                  )}
+                  aria-pressed={isMaximized}
+                  onClick={() => setMaximized((previous) => !previous)}
+                  icon={
+                    isMaximized ? (
+                      <Minimize2 size={iconSize.inline} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={iconSize.inline} aria-hidden="true" />
+                    )
+                  }
+                />
+              </Tooltip>
+            ) : null}
+            <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                className="tool-tabs-toggle"
+                data-testid="bottom-panel-toggle"
+                aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
+                aria-expanded={open}
+                onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
+                icon={
+                  open ? (
+                    <ChevronDown size={iconSize.control} aria-hidden="true" />
+                  ) : (
+                    <ChevronUp size={iconSize.control} aria-hidden="true" />
+                  )
+                }
+              />
             </Tooltip>
-          ) : null}
-          <Tooltip label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}>
-            <button
-              type="button"
-              className="ghost-button icon-button tool-tabs-toggle"
-              data-testid="bottom-panel-toggle"
-              aria-label={t(open ? 'editor.tools.collapse' : 'editor.tools.expand')}
-              aria-expanded={open}
-              onClick={() => c.setToolWindow(open ? null : (c.lastToolWindow ?? 'problems'))}
-            >
-              {open ? (
-                <ChevronDown size={iconSize.control} aria-hidden="true" />
-              ) : (
-                <ChevronUp size={iconSize.control} aria-hidden="true" />
-              )}
-            </button>
-          </Tooltip>
-        </div>
-      </nav>
+          </div>
+        </nav>,
+        strip,
+      )}
       <div
         className={`tool-content${open ? '' : ' is-collapsed'}`}
         role={open ? 'region' : undefined}

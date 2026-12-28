@@ -130,7 +130,7 @@ export function findButton(root, text) {
   return (
     nodes.find((node) => {
       const label = node.cloneNode(true);
-      label.querySelectorAll('small,kbd').forEach((extra) => extra.remove());
+      label.querySelectorAll('small,kbd,.tool-count').forEach((extra) => extra.remove());
       return label.textContent.trim() === text || node.getAttribute('aria-label') === text;
     }) ?? null
   );
