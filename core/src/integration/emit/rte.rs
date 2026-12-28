@@ -1305,9 +1305,7 @@ RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
 {owner_void_guard}"#
             ));
         }
-        if timeout && receivers.iter().all(|receiver| !receiver.expired) {
-            source.push_str("    (void)handle;\n");
-        }
+        let mut handle_used = false;
         for reception in &com.receptions {
             let mut visited = BTreeSet::new();
             let matching_networks: Vec<_> = composition
@@ -1336,6 +1334,7 @@ RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
                     }
                 })
                 .collect::<Result<Vec<_>, _>>()?;
+            handle_used |= !matching_networks.is_empty() || reception.timeout_event.is_some();
             if config_only && matching_networks.is_empty() && reception.timeout_event.is_none() {
                 continue;
             }
@@ -1461,6 +1460,9 @@ RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
             if config_only {
                 source.push_str("    }\n");
             }
+        }
+        if !handle_used {
+            source.push_str("    (void)handle;\n");
         }
         if config_only {
             source.push_str("    }\n");

@@ -7,8 +7,8 @@ use autosar_config_core::{
     dbc::{
         DbcChannelAdditionRequest, DbcChannelInput, DbcDeltaRequest, DbcFinding, DbcImportSession,
         DbcInspectionReport, DbcProjectCreationRequest, apply_dbc_channel_addition,
-        apply_dbc_delta_update, inspect_dbc_files_with_encoding, list_workspace_dbc_channels,
-        preview_dbc_channel_addition, preview_dbc_delta_update,
+        apply_dbc_delta_update, list_workspace_dbc_channels, preview_dbc_channel_addition,
+        preview_dbc_delta_update,
     },
 };
 use serde_json::{Value, json};
@@ -185,9 +185,14 @@ fn execute(
         .collect::<Result<_, Failure>>()?;
     match mode {
         DbcMode::Check => {
-            let report =
-                inspect_dbc_files_with_encoding(&channels, None, encoding).map_err(validation)?;
-            Ok(inspection(report, vec![], None))
+            let session = DbcImportSession::read(&channels, encoding).map_err(validation)?;
+            let report = session.inspect(None).map_err(validation)?;
+            Ok(inspection(
+                report,
+                vec![],
+                None,
+                session.channel_signal_counts(),
+            ))
         }
         DbcMode::Create { out, ecu } => {
             let session = DbcImportSession::read(&channels, encoding).map_err(validation)?;
@@ -210,7 +215,12 @@ fn execute(
                     }
                     let selected = selected.or(fallback);
                     if selected.is_none() && !report.conflicts.is_empty() {
-                        return Ok(inspection(report, vec![], None));
+                        return Ok(inspection(
+                            report,
+                            vec![],
+                            None,
+                            session.channel_signal_counts(),
+                        ));
                     }
                     selected.ok_or_else(|| {
                         (
@@ -248,6 +258,7 @@ fn execute(
                     .map(|f| f.path)
                     .collect(),
                 manifest,
+                session.channel_signal_counts(),
             ))
         }
         DbcMode::Sync {
@@ -258,16 +269,22 @@ fn execute(
     }
 }
 
-fn inspection(report: DbcInspectionReport, files: Vec<String>, manifest: Option<String>) -> Report {
+fn inspection(
+    report: DbcInspectionReport,
+    files: Vec<String>,
+    manifest: Option<String>,
+    signal_counts: impl Iterator<Item = u32>,
+) -> Report {
     let channels: Vec<_> = report
         .channels
         .iter()
-        .map(|c| {
+        .zip(signal_counts)
+        .map(|(c, signal_count)| {
             json!({
                 "channel": c.channel_name,
                 "encoding": c.detected_encoding,
                 "frames": c.total_messages,
-                "signals": c.messages.iter().map(|m| m.total_signal_count).sum::<u32>(),
+                "signals": signal_count,
             })
         })
         .collect();

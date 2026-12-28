@@ -358,8 +358,8 @@ fn compute_delta(
         }
     }
 
-    // Check total workspace Rx signals after merge (must retain at least 1 Rx signal across all channels,
-    // including any preserved hand-authored non-DBC frames on the target channel).
+    // Preserve the last-Rx guard unless the incoming source can form a valid
+    // Tx-only ECU without regular cross-node receivers, as during creation.
     let other_channels_rx_signals: usize = model
         .clusters
         .iter()
@@ -379,6 +379,11 @@ fn compute_delta(
     let incoming_rx_signals = usize::try_from(bundle.report.rx_signals).unwrap_or(0);
     if other_channels_rx_signals + preserved_target_hand_authored_rx_signals + incoming_rx_signals
         == 0
+        && (bundle.report.tx_signals == 0
+            || incoming_channel
+                .messages
+                .iter()
+                .any(|message| message.has_regular_receivers))
         && !conflicts.iter().any(|c| {
             matches!(
                 c.code,

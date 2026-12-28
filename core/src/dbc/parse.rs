@@ -133,6 +133,15 @@ impl DbcImportSession {
         )
     }
 
+    /// Source signal totals in input channel order, including omitted messages.
+    pub fn channel_signal_counts(&self) -> impl Iterator<Item = u32> + '_ {
+        self.databases.iter().map(|(dbc, _)| {
+            dbc.messages.iter().fold(0u32, |total, message| {
+                total.saturating_add(u32::try_from(message.signals.len()).unwrap_or(u32::MAX))
+            })
+        })
+    }
+
     /// Inspect a candidate without repeating decoding or syntax parsing.
     pub fn inspect(&self, ecu: Option<&str>) -> Result<DbcInspectionReport, LocalizedText> {
         Ok(self.bundle(ecu)?.report)
