@@ -5,7 +5,13 @@ import {
   emptyNavigationHistory,
   type NavigationHistory,
 } from '../features/project/navigationHistory';
-import { readPersistedTreeVisible } from './layoutPersistence';
+import {
+  DEFAULT_TREE_PROJECT_KEY,
+  isNarrowTreeViewport,
+  readPersistedTreePreferences,
+  resolveEffectiveTreeVisible,
+  type PersistedTreePreferencesMap,
+} from './layoutPersistence';
 import {
   readPersistedNotifications,
   readPersistedNotificationsMuted,
@@ -120,6 +126,10 @@ export type ShellState = {
   toolWindow: ToolWindow | null;
   lastToolWindow: ToolWindow;
   treeVisible: boolean;
+  treeManualPreferences: PersistedTreePreferencesMap;
+  treeRevealOverride: boolean;
+  treeNarrowViewport: boolean;
+  treeNarrowOpen: boolean;
   navExpanded: boolean;
   uiZoom: UiZoomPercent;
   inspectorVisible: boolean;
@@ -151,6 +161,8 @@ function initialNavExpanded(): boolean {
 }
 
 export function initialShellState(): ShellState {
+  const treeManualPreferences = readPersistedTreePreferences();
+  const treeNarrowViewport = isNarrowTreeViewport();
   return {
     capabilities: null,
     operationGeneration: 0,
@@ -165,7 +177,18 @@ export function initialShellState(): ShellState {
     operationLog: [],
     toolWindow: null,
     lastToolWindow: 'problems',
-    treeVisible: readPersistedTreeVisible(),
+    treeVisible: treeNarrowViewport
+      ? false
+      : resolveEffectiveTreeVisible(
+          'configuration',
+          DEFAULT_TREE_PROJECT_KEY,
+          treeManualPreferences,
+          false,
+        ),
+    treeManualPreferences,
+    treeRevealOverride: false,
+    treeNarrowViewport,
+    treeNarrowOpen: false,
     navExpanded: initialNavExpanded(),
     uiZoom: readPersistedUiZoom(),
     inspectorVisible: false,

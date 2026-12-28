@@ -2281,6 +2281,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         unconfiguredModuleHint: null,
         treeMode: 'objects',
         treeRevealId: objectId,
+        ...(!multiple && current.treeNarrowViewport ? { treeNarrowOpen: false } : {}),
         objectSelection: multiple
           ? current.objectSelection.includes(objectId)
             ? current.objectSelection.filter((id) => id !== objectId)
@@ -2321,7 +2322,12 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const generation = epoch.current;
     running.current = true;
     setBusy(message('activity.readSource'));
-    patchState({ activeSourceId: sourceId, sourceText: null, treeMode: 'files' });
+    patchState({
+      activeSourceId: sourceId,
+      sourceText: null,
+      treeMode: 'files',
+      ...(stateRef.current.treeNarrowViewport ? { treeNarrowOpen: false } : {}),
+    });
     openDocument({ kind: 'source', sourceId }, options);
     try {
       const contents = await call('read_project_source', { sourceId });

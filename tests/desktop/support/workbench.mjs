@@ -623,14 +623,20 @@ export async function openWorkbench(name, options) {
       assert.deepEqual(saved.applicationInputs, []);
     }
     await access(path.join(directory, '.gitignore'));
-    // A new project lands on architecture overview with the object tree grouped by category.
+    // A new project lands on architecture overview with the project tree collapsed by default
+    // (Wave 2A-1), and switching to configuration auto-expands the grouped object tree.
     await until(
       `[...document.querySelectorAll('.document-tabs [role=tab][aria-selected=true]')].some(node => node.textContent.trim() === '架构全景') && Boolean(document.querySelector('[data-testid="architecture-canvas"]'))`,
       'architecture landing',
     );
     await until(
-      `Boolean(document.querySelector('[role=treeitem][aria-level="1"]'))`,
-      'grouped object tree',
+      `document.querySelector('[data-testid="layout-toggle-left"]')?.getAttribute('aria-pressed') === 'false'`,
+      'project tree collapsed by default on architecture overview',
+    );
+    await click('配置对象', "document.querySelector('.document-tabs')");
+    await until(
+      `Boolean(document.querySelector('aside[aria-label="工程树"]:not([hidden]) [role=treeitem][aria-level="1"]'))`,
+      'grouped object tree expanded on configuration view',
     );
     const groups = await evaluate(
       `[...document.querySelectorAll('[role=treeitem][aria-level="1"]')].map(node => node.getAttribute('aria-label'))`,
@@ -698,11 +704,48 @@ export async function openWorkbench(name, options) {
     assert.equal(view.projectPath, manifest);
     return view;
   }
+  /** Ensures the left project tree is expanded before interacting with tree tabs/items. */
+  async function ensureProjectTreeOpen() {
+    const isCollapsed = await evaluate(
+      `document.querySelector('[data-testid="layout-toggle-left"]')?.getAttribute('aria-pressed') !== 'true'`,
+    );
+    if (isCollapsed) {
+      await pointer(
+        ...(await (async () => {
+          const pt = await until(
+            `((stable) => () => stable(() => document.querySelector('[data-testid="layout-toggle-left"]')))(${stableClickPoint.toString()})`,
+            'project tree toggle ready',
+            60000,
+            evaluate,
+            [],
+          );
+          return [pt.x, pt.y];
+        })()),
+      );
+    }
+    await until(
+      `Boolean(document.querySelector('aside[aria-label="工程树"]:not([hidden]):not([aria-hidden="true"])'))`,
+      'project tree expanded',
+    );
+  }
   /**
    * Chooses an object as users do: in the project tree, or for objects the tree does not show
    * (packages) in the “全部对象” view; the configuration document then shows its container view.
    */
   async function selectObject(objectId) {
+    if (
+      await evaluate(
+        `document.querySelector('[data-testid="layout-toggle-left"]')?.getAttribute('aria-pressed') !== 'true'`,
+      )
+    ) {
+      const hasConfigTab = await evaluate(
+        `[...document.querySelectorAll('.document-tabs [role=tab]')].some(node => node.textContent.trim() === '配置对象')`,
+      );
+      if (hasConfigTab) {
+        await click('配置对象', "document.querySelector('.document-tabs')");
+      }
+      await ensureProjectTreeOpen();
+    }
     await click('对象', "document.querySelector('[aria-label=" + json('工程树视图') + "]')");
     await input(label('搜索工程树名称、路径、定义、值'), '');
     const target = `[...document.querySelectorAll('[role=tree] [data-object-id]')].find(node => node.dataset.objectId === ${json(objectId)})?.querySelector('.tree-name')`;
@@ -745,6 +788,7 @@ export async function openWorkbench(name, options) {
     await click(name, "document.querySelector('[aria-label=" + json('配置视图') + "]')");
   }
   async function sourceSurface(view) {
+    await ensureProjectTreeOpen();
     await click('文件', "document.querySelector('[aria-label=" + json('工程树视图') + "]')");
     const source = view.sources[0];
     await click(

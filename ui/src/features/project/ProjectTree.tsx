@@ -134,7 +134,12 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       return () => window.clearTimeout(timer);
     }
     const onTransitionEnd = (event: TransitionEvent) => {
-      if (event.target === node && event.propertyName === 'width') finish();
+      if (
+        event.target === node &&
+        (event.propertyName === 'width' || event.propertyName === 'transform')
+      ) {
+        finish();
+      }
     };
     node?.addEventListener('transitionend', onTransitionEnd);
     const timer = window.setTimeout(finish, 180);
@@ -781,6 +786,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     <aside
       ref={asideRef}
       className={`project-tree${treeCollapsed ? ' is-collapsed' : ''}`}
+      data-tree-overlay={c.treeNarrowViewport ? 'true' : undefined}
       aria-label={t('editor.tree.heading')}
       hidden={treeHidden}
       aria-hidden={!c.treeVisible || undefined}

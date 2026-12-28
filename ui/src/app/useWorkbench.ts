@@ -30,7 +30,12 @@ import { createProjectProjection } from '../features/project/projection';
 import { createSettingsActions } from '../features/settings/settingsActions';
 import { workbenchCommands } from './commands';
 import { problemSummary } from './feedback';
-import { writePersistedTreeVisible } from './layoutPersistence';
+import {
+  resolveTreeProjectKey,
+  setProjectGroupTreePreference,
+  treeContextGroupForDocument,
+  writePersistedTreePreferences,
+} from './layoutPersistence';
 import {
   collapseNotificationItem,
   markAllNotificationsReadList,
@@ -359,10 +364,34 @@ function useWorkbenchController() {
       });
     },
     setTreeVisible: (next: boolean | ((previous: boolean) => boolean)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.treeVisible) : next;
-      writePersistedTreeVisible(resolved);
-      field('treeVisible')(resolved);
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.treeVisible) : next;
+      if (current.treeNarrowViewport) {
+        session.patchState({
+          treeNarrowOpen: resolved,
+          treeRevealOverride: false,
+        });
+        return;
+      }
+      const projectKey = resolveTreeProjectKey({
+        projectRoot: current.capabilities?.projectPaths?.projectRoot,
+        memberProjectPath: current.memberProjectPath,
+        projectionProjectPath: current.projection?.projectPath,
+        workspaceFiles: current.workspace?.files,
+        workspaceName: current.workspace?.name,
+      });
+      const group = treeContextGroupForDocument(current.activeDocument.kind);
+      const nextPreferences = setProjectGroupTreePreference(
+        current.treeManualPreferences,
+        projectKey,
+        group,
+        resolved,
+      );
+      writePersistedTreePreferences(nextPreferences);
+      session.patchState({
+        treeManualPreferences: nextPreferences,
+        treeRevealOverride: false,
+      });
     },
     setNavExpanded: (next: boolean | ((previous: boolean) => boolean)) => {
       const resolved =
@@ -446,9 +475,9 @@ function useWorkbenchController() {
         }
       }
       const nextSeq = (current.treeRevealRequest?.seq ?? 0) + 1;
-      writePersistedTreeVisible(true);
       session.patchState({
-        treeVisible: true,
+        treeRevealOverride: true,
+        ...(current.treeNarrowViewport ? { treeNarrowOpen: true } : {}),
         treeMode: kind === 'source' ? 'files' : 'objects',
         ...(clearFilter ? { treeFilter: '' } : {}),
         treeRevealId: kind === 'object' ? id : current.treeRevealId,

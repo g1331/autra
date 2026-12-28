@@ -679,7 +679,24 @@ export default function App() {
         { moduleId: item.title, objectId: item.objectId },
         navContext,
       );
-      executeModuleNavigation(c, target, { translate: (key) => t(key) });
+      if (target.kind === 'select-object') {
+        c.setPlannedModuleHelp(null);
+        c.setUnconfiguredModuleHint(null);
+        if (target.clearTreeFilter && c.treeFilter) {
+          c.setTreeFilter('');
+        }
+        void Promise.resolve(c.selectObject(target.objectId)).then(() => {
+          const snapshot = c.store.getSnapshot();
+          if (
+            snapshot.activeDocument.kind === 'configuration' &&
+            snapshot.activeObjectId === target.objectId
+          ) {
+            c.revealInProjectTree('object', target.objectId);
+          }
+        });
+      } else {
+        executeModuleNavigation(c, target, { translate: (key) => t(key) });
+      }
     } else if (item.kind === 'can-frame') {
       c.focusCommunication({ channel: item.channelId, frameId: item.frameId });
     } else if (item.kind === 'can-signal') {
@@ -703,7 +720,16 @@ export default function App() {
         nvmBlockId: item.blockObjectId,
       });
     } else if (item.kind === 'source') {
-      void c.readSource(item.sourceId);
+      void Promise.resolve(c.readSource(item.sourceId)).then((opened) => {
+        if (opened === false) return;
+        const snapshot = c.store.getSnapshot();
+        if (
+          snapshot.activeDocument.kind === 'source' &&
+          snapshot.activeDocument.sourceId === item.sourceId
+        ) {
+          c.revealInProjectTree('source', item.sourceId);
+        }
+      });
     }
   };
   // Preview dialogs show the current notice inside themselves (see PreviewDialogs).
@@ -865,6 +891,11 @@ export default function App() {
     if (inEditableField) return;
     if (event.key === 'Escape') {
       if (modal) return;
+      if (c.treeNarrowViewport && c.treeVisible) {
+        event.preventDefault();
+        c.setTreeVisible(false);
+        return;
+      }
       if (c.inspectorVisible) {
         event.preventDefault();
         c.setInspectorVisible(false);
@@ -1339,7 +1370,12 @@ export default function App() {
             ) : null}
           </header>
           <main
-            className={c.workspace ? 'workspace-frame is-islands' : 'workspace-frame is-welcome'}
+            className={
+              c.workspace
+                ? `workspace-frame is-islands${c.treeNarrowViewport ? ' is-tree-overlay' : ''}`
+                : 'workspace-frame is-welcome'
+            }
+            data-tree-overlay={c.workspace && c.treeNarrowViewport ? 'true' : undefined}
           >
             {c.workspace ? (
               <div className="left-sidebar-island" data-testid="left-sidebar-island">
@@ -1564,7 +1600,17 @@ export default function App() {
                 <ProjectTree controller={c} />
               </div>
             ) : null}
-            {c.workspace && c.treeVisible ? <PanelResizeHandle kind="tree" /> : null}
+            {c.workspace && c.treeNarrowViewport && c.treeVisible ? (
+              <div
+                className="tree-overlay-backdrop"
+                data-testid="tree-overlay-backdrop"
+                aria-hidden="true"
+                onClick={() => c.setTreeVisible(false)}
+              />
+            ) : null}
+            {c.workspace && c.treeVisible && !c.treeNarrowViewport ? (
+              <PanelResizeHandle kind="tree" />
+            ) : null}
             <section className="central-workspace" data-testid="central-workspace">
               {c.workspace ? (
                 <>

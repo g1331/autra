@@ -15,16 +15,18 @@ import {
   clampTreeWidth,
   clearPersistedToolsHeight,
   clearPersistedTreeWidth,
+  DEFAULT_TREE_PROJECT_KEY,
   readPersistedToolsHeight,
-  readPersistedTreeVisible,
+  readPersistedTreePreferences,
   readPersistedTreeWidth,
+  setProjectGroupTreePreference,
   TOOLS_HEIGHT_MIN,
   TOOLS_HEIGHT_STORAGE_KEY,
-  TREE_VISIBLE_STORAGE_KEY,
+  TREE_PREFERENCES_STORAGE_KEY,
   TREE_WIDTH_MIN,
   TREE_WIDTH_STORAGE_KEY,
   writePersistedToolsHeight,
-  writePersistedTreeVisible,
+  writePersistedTreePreferences,
   writePersistedTreeWidth,
 } from '../src/app/layoutPersistence';
 import { initialShellState } from '../src/app/shellState';
@@ -1720,10 +1722,12 @@ test('Layout persistence clamps unsafe values, persists tree visibility/width an
 
   writePersistedTreeWidth(312);
   writePersistedToolsHeight(275);
-  writePersistedTreeVisible(false);
+  writePersistedTreePreferences(
+    setProjectGroupTreePreference({}, DEFAULT_TREE_PROJECT_KEY, 'configuration', false),
+  );
   expect(readPersistedTreeWidth(1440)).toBe(312);
   expect(readPersistedToolsHeight(900)).toBe(275);
-  expect(readPersistedTreeVisible()).toBe(false);
+  expect(readPersistedTreePreferences()[DEFAULT_TREE_PROJECT_KEY]?.configuration).toBe(false);
   expect(initialShellState().treeVisible).toBe(false);
 
   // App hydrates persisted CSS vars (clamped) on mount!
@@ -1745,7 +1749,7 @@ test('Layout persistence clamps unsafe values, persists tree visibility/width an
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: prevH });
   }
 
-  // Controller setTreeVisible writes to localStorage
+  // Controller setTreeVisible writes per-project contextual preferences to localStorage
   localStorage.clear();
   native.invoke.mockResolvedValue(mockCapabilities({ language: 'en' }));
   const { result } = renderHook(() => useWorkbench());
@@ -1753,7 +1757,12 @@ test('Layout persistence clamps unsafe values, persists tree visibility/width an
   expect(result.current.treeVisible).toBe(true);
   act(() => result.current.setTreeVisible(false));
   expect(result.current.treeVisible).toBe(false);
-  expect(localStorage.getItem(TREE_VISIBLE_STORAGE_KEY)).toBe('false');
+  expect(JSON.parse(localStorage.getItem(TREE_PREFERENCES_STORAGE_KEY))).toEqual({
+    version: 1,
+    projects: {
+      [DEFAULT_TREE_PROJECT_KEY]: { configuration: false },
+    },
+  });
 
   // PanelResizeHandle keyboard resize persists width & double-click resets and clears storage
   const host = render(

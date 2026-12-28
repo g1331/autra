@@ -14,6 +14,7 @@ import {
   makeProjection,
   makeRefField,
   makeSavePreview,
+  makeTreeOpenLocalStorage,
   makeWorkspace,
 } from './helpers.mjs';
 
@@ -2010,9 +2011,7 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Communication · Dual-BusNm OsekNm Panel on CanCh1',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const objects = [
           makeModuleObject('Can'),
@@ -2572,9 +2571,7 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Scheduling · Directly-Invoked C/S Events Filtered Out of Task Bind Queue',
       flagship: false,
-      localStorage: {
-        'autra.layout.treeVisible': 'true',
-      },
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) => {
         const directAssembly = structuredClone(multiSwcAssembly);
         directAssembly.events.push(

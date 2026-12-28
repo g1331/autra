@@ -483,11 +483,16 @@ test('App wires wheel horizontal scroll on overflowing document-tabs, keeps nav-
   expect(tabShell.classList.contains('has-overflow-left')).toBe(true);
   expect(tabShell.classList.contains('has-overflow-right')).toBe(true);
 
-  // 5. Collapse project tree via topbar layout-toggle-left -> applies .is-collapsed + aria-hidden + inert and settles with [hidden]
+  // 5. Architecture overview collapses project tree by default (#1210); toggling expands,
+  // then collapsing applies .is-collapsed + aria-hidden + inert and settles with [hidden].
   const leftToggle = view.getByTestId('layout-toggle-left');
+  const tree = view.container.querySelector('.project-tree');
+  expect(leftToggle.getAttribute('aria-pressed')).toBe('false');
+  expect(tree.hidden).toBe(true);
+  fireEvent.click(leftToggle);
+  await waitFor(() => expect(tree.hidden).toBe(false));
   expect(leftToggle.getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(leftToggle);
-  const tree = view.container.querySelector('.project-tree');
   expect(tree.classList.contains('is-collapsed')).toBe(true);
   expect(tree.getAttribute('aria-hidden')).toBe('true');
   expect(tree.hasAttribute('inert')).toBe(true);

@@ -1860,10 +1860,15 @@ test('#801: menus use content-adaptive compact width, right-aligned real shortcu
   await act(async () => {
     fireEvent.click(appView.getByText('CanDemo').closest('button'));
   });
-  await waitFor(() =>
-    expect(appView.container.querySelector('.project-tree [role="treeitem"]')).toBeTruthy(),
+  // Switch to Configuration objects tab so the object tree expands by default (#1210),
+  // then select CanController0 in the tree.
+  const initialConfigTab = await waitFor(() =>
+    appView.getByRole('tab', { name: translate('shell.document.configuration') }),
   );
-  // Select CanController0 in tree -> opens Configuration objects tab as active
+  fireEvent.click(initialConfigTab);
+  await waitFor(() =>
+    expect(appView.getByRole('treeitem', { name: 'CanController0' })).toBeTruthy(),
+  );
   await act(async () => {
     fireEvent.click(appView.getByRole('treeitem', { name: 'CanController0' }));
   });
