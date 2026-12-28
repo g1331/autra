@@ -1053,6 +1053,26 @@ export function buildSystemIoProjection({ stressTreeCount = 0 } = {}) {
     ),
   ];
 
+  for (const bus of ['CanTrcv', 'LinTrcv']) {
+    const channel = `${bus}Channel`;
+    const id = `mod-${bus.toLowerCase()}`;
+    const definition = `/AUTOSAR/EcucDefs/${bus}/${bus}ConfigSet/${channel}`;
+    objects.push(
+      makeModuleObject(bus),
+      makeObject(
+        channel,
+        id,
+        `/Configuration/${bus}/Powertrain`,
+        `Powertrain${channel}`,
+        definition,
+      ),
+    );
+    fields.push(
+      makeField(`${bus}-id`, channel, `${definition}/${bus}ChannelId`, 'integer', '0'),
+      makeField(`${bus}-wake`, channel, `${definition}/${bus}WakeupByBusUsed`, 'boolean', 'false'),
+    );
+  }
+
   // Add 300+ nested ComSignal / DioChannel nodes when stressTreeCount > 0 so ProjectTree triggers Sticky Scroll
   if (stressTreeCount > 0) {
     objects.push(makeModuleObject('Com'));

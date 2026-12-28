@@ -243,6 +243,17 @@ describe('#995/#1009 (1): delivered module parity with coverage.py, unique ancho
     const view = render(React.createElement(ArchitectureCanvas, { controller }));
 
     const allCards = [...view.container.querySelectorAll('.mod-card[data-mod]')];
+    expect(DELIVERED_ARCH_MODULES).toHaveLength(38);
+    expect(DELIVERED_ARCH_MODULES).toEqual(expect.arrayContaining(['E2E', 'FiM', 'Xcp']));
+    expect(view.container.querySelector('.autra-page-header h1')).toBeTruthy();
+    expect(view.container.querySelectorAll('.autra-section.arch-layer')).toHaveLength(5);
+    expect(
+      view.getByTestId('arch-module-scope-toggle').classList.contains('autra-filter-bar'),
+    ).toBe(true);
+    expect(
+      view.container.querySelectorAll('.autra-btn-primary,.autra-btn-danger').length,
+    ).toBeLessThanOrEqual(1);
+    for (const card of allCards) expect(card.matches('button.autra-btn')).toBe(true);
     const modIds = allCards.map((el) => el.getAttribute('data-mod'));
 
     // Every data-mod is unique across the entire canvas (zero cross-layer duplication)
@@ -281,7 +292,7 @@ describe('#995/#1009 (1): delivered module parity with coverage.py, unique ancho
     for (const lang of ['zh-CN', 'en']) {
       expect(resources[lang].translation['editor.arch.plannedShort.CanTrcv']).toBeUndefined();
       expect(resources[lang].translation['editor.arch.plannedShort.IoHwAb']).toBeUndefined();
-      expect(resources[lang].translation['editor.arch.plannedShort.MemIf']).toBeDefined();
+      expect(resources[lang].translation['editor.arch.plannedShort.MemIf']).toBeUndefined();
     }
 
     for (const lang of ['zh-CN', 'en']) {

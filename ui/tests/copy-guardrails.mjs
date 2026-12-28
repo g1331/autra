@@ -316,6 +316,8 @@ export const STANDING_COPY_KEYS = [
   'editor.sysio.desc.Dio',
   'editor.sysio.desc.Adc',
   'editor.sysio.desc.Pwm',
+  'editor.sysio.desc.CanTrcv',
+  'editor.sysio.desc.LinTrcv',
 
   // Scheduling / Assembly
   'editor.sched.boundaryText',

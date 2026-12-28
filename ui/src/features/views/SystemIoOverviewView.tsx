@@ -1,3 +1,4 @@
+import { Badge, Button, Banner, PageHeader, FilterBar, Section, Card } from '../../shared/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -89,7 +90,7 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
   if (!c.projection) {
     return (
       <div className="document-page stage-fluid">
-        <p className="empty-state">{t('editor.tree.loading')}</p>
+        <Banner>{t('editor.tree.loading')}</Banner>
       </div>
     );
   }
@@ -104,7 +105,7 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
     const configuredInGroup = items.filter((item) => item.configured).length;
     const GroupIcon = groupId === 'system-watchdog' ? ShieldCheck : Cpu;
     return (
-      <section
+      <Section
         className="sysio-group"
         aria-label={t(titleKey)}
         data-testid={`sysio-group-${groupId}`}
@@ -114,25 +115,26 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
             <GroupIcon size={iconSize.control} aria-hidden="true" className="sysio-group-icon" />
             <h2>{t(titleKey)}</h2>
           </div>
-          <span className="role-tag mono">
+          <Badge tone="neutral">
             {t('editor.sysio.groupCount', {
               configured: configuredInGroup,
               total: items.length,
             })}
-          </span>
+          </Badge>
         </div>
 
         {/* Compact quick-jump module rail for this group */}
-        <div className="sysio-pill-rail" role="tablist" aria-label={t(titleKey)}>
+        <FilterBar className="sysio-pill-rail" role="tablist" aria-label={t(titleKey)}>
           {items.map((mod) => {
             const focused = selectedMod === mod.id;
             return (
-              <button
+              <Button
                 key={mod.id}
-                type="button"
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={focused}
-                className={`sysio-mod-pill${focused ? ' is-focused' : ''}${mod.configured ? ' is-configured' : ' is-unconfigured'}`}
+                className="sysio-mod-pill"
                 data-testid={`sysio-pill-${mod.id}`}
                 onClick={() => setSelectedMod(mod.id)}
               >
@@ -140,22 +142,23 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                 <span className="sysio-mod-pill-metric mono">
                   {mod.configured ? mod.headlineMetric : t('editor.sysio.statusNotConfigured')}
                 </span>
-              </button>
+              </Button>
             );
           })}
-        </div>
+        </FilterBar>
 
         {/* Structured module cards */}
         <div className="sysio-card-grid">
           {items.map((mod) => {
             const focused = selectedMod === mod.id;
             return (
-              <article
+              <Card
+                role="article"
                 key={mod.id}
                 ref={(el) => {
                   cardRefs.current[mod.id] = el;
                 }}
-                className={`sysio-card${focused ? ' is-focused' : ''}${mod.configured ? ' is-configured' : ' is-unconfigured'}`}
+                className={`sysio-card${focused ? ' is-focused' : ''}`}
                 data-testid={`sysio-card-${mod.id}`}
                 data-mod={mod.id}
                 data-configured={mod.configured ? 'true' : 'false'}
@@ -165,43 +168,37 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                 <header className="sysio-card-head">
                   <div className="sysio-card-title-row">
                     <span className="sysio-card-name mono">{mod.id}</span>
-                    <span
-                      className={`sysio-status-badge${mod.configured ? ' is-configured' : ' is-unconfigured'}`}
+                    <Badge
+                      tone={mod.configured ? 'success' : 'neutral'}
                       data-testid={`sysio-status-${mod.id}`}
+                      icon={mod.configured ? <CircleCheck size={12} /> : <CircleDashed size={12} />}
                     >
-                      {mod.configured ? (
-                        <CircleCheck size={12} aria-hidden="true" />
-                      ) : (
-                        <CircleDashed size={12} aria-hidden="true" />
-                      )}
-                      <span>
-                        {mod.configured
-                          ? t('editor.sysio.statusConfigured')
-                          : t('editor.sysio.statusNotConfigured')}
-                      </span>
-                    </span>
+                      {mod.configured
+                        ? t('editor.sysio.statusConfigured')
+                        : t('editor.sysio.statusNotConfigured')}
+                    </Badge>
                     {mod.errors > 0 ? (
-                      <span className="status-pill-err">
+                      <Badge tone="error">
                         {t('editor.arch.errorsShort', { count: mod.errors })}
-                      </span>
+                      </Badge>
                     ) : mod.warnings > 0 ? (
-                      <span className="status-pill-warn">
+                      <Badge tone="warning">
                         {t('editor.arch.warningsShort', { count: mod.warnings })}
-                      </span>
+                      </Badge>
                     ) : null}
                   </div>
-                  <button
-                    type="button"
-                    className="ghost-button sysio-ecuc-btn"
+                  <Button
+                    icon={<FolderTree size={iconSize.inline - 1} aria-hidden="true" />}
+                    variant="ghost"
+                    size="sm"
                     data-testid={`sysio-open-ecuc-${mod.id}`}
                     onClick={(event) => {
                       event.stopPropagation();
                       openModuleInEcucTree(mod);
                     }}
                   >
-                    <FolderTree size={iconSize.inline - 1} aria-hidden="true" />
                     <span>{t('editor.sysio.viewInEcucTree')}</span>
-                  </button>
+                  </Button>
                 </header>
 
                 <p
@@ -219,22 +216,23 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                         {mod.keyParams.map((param) => (
                           <span key={param.label} className="sysio-kv-chip mono">
                             <span className="sysio-kv-k">{param.label}</span>
-                            <span className="sysio-kv-v">{param.value}</span>
+                            <span>{param.value}</span>
                           </span>
                         ))}
                         {mod.linkedModules.map((linkedId) => (
-                          <button
+                          <Button
+                            icon={<ArrowRight size={11} aria-hidden="true" />}
                             key={linkedId}
-                            type="button"
+                            variant="ghost"
+                            size="sm"
                             className="sysio-link-chip mono"
                             onClick={(event) => {
                               event.stopPropagation();
                               setSelectedMod(linkedId);
                             }}
                           >
-                            <ArrowRight size={11} aria-hidden="true" />
                             <span>{linkedId}</span>
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     ) : null}
@@ -262,9 +260,10 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                                       : undefined
                                 }
                               >
-                                <td className="sysio-cell-name">
-                                  <button
-                                    type="button"
+                                <td>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
                                     className="sysio-row-link mono"
                                     title={row.name}
                                     onClick={(event) => {
@@ -273,10 +272,10 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                                     }}
                                   >
                                     {row.name}
-                                  </button>
+                                  </Button>
                                 </td>
                                 <td className="sysio-cell-kind mono">{row.kind}</td>
-                                <td className="sysio-cell-summary mono" title={row.summary}>
+                                <td className="mono" title={row.summary}>
                                   {row.summary}
                                 </td>
                                 <td
@@ -309,59 +308,57 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                     {t('editor.sysio.notConfiguredHint')}
                   </p>
                 )}
-              </article>
+              </Card>
             );
           })}
         </div>
-      </section>
+      </Section>
     );
   };
 
   return (
     <div className="document-page stage-fluid sysio-stage" data-testid="system-io-overview">
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text">
-              {projectName} · {t('editor.sysio.title')}
-            </span>
-            <span className="role-tag mono">
-              {t('editor.sysio.configuredSummary', {
-                configured: model.configuredCount,
-                total: model.totalCount,
-              })}
-            </span>
-          </h1>
-        </div>
-        <div className="stage-actions">
-          <button
-            type="button"
-            onClick={() => c.openDocument({ kind: 'architecture' })}
-            data-testid="sysio-back-arch"
-          >
-            <ArrowLeft size={iconSize.inline} aria-hidden="true" />
-            <span>{t('shell.document.architecture')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => c.openDocument({ kind: 'configuration' })}
-            data-testid="sysio-open-ecuc-all"
-          >
-            <FolderTree size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.views.ecucTree')}</span>
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        as="h1"
+        title={`${projectName} · ${t('editor.sysio.title')}`}
+        meta={
+          <Badge className="mono">
+            {t('editor.sysio.configuredSummary', {
+              configured: model.configuredCount,
+              total: model.totalCount,
+            })}
+          </Badge>
+        }
+        actions={
+          <>
+            <Button
+              icon={<ArrowLeft size={iconSize.inline} aria-hidden="true" />}
+              variant="ghost"
+              size="sm"
+              onClick={() => c.openDocument({ kind: 'architecture' })}
+              data-testid="sysio-back-arch"
+            >
+              <span>{t('shell.document.architecture')}</span>
+            </Button>
+            <Button
+              icon={<FolderTree size={iconSize.inline} aria-hidden="true" />}
+              variant="ghost"
+              size="sm"
+              onClick={() => c.openDocument({ kind: 'configuration' })}
+              data-testid="sysio-open-ecuc-all"
+            >
+              <span>{t('editor.views.ecucTree')}</span>
+            </Button>
+          </>
+        }
+      />
 
-      <div className="sysio-groups">
-        {renderGroupSection(
-          'system-watchdog',
-          'editor.sysio.groupSystemWatchdog',
-          model.systemWatchdog,
-        )}
-        {renderGroupSection('peripheral-io', 'editor.sysio.groupPeripheralIo', model.peripheralIo)}
-      </div>
-
+      {renderGroupSection(
+        'system-watchdog',
+        'editor.sysio.groupSystemWatchdog',
+        model.systemWatchdog,
+      )}
+      {renderGroupSection('peripheral-io', 'editor.sysio.groupPeripheralIo', model.peripheralIo)}
       <BatchBar controller={c} />
     </div>
   );

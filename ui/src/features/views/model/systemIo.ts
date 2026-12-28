@@ -27,6 +27,8 @@ export const SYSTEM_IO_MODULE_IDS = [
   'Dio',
   'Adc',
   'Pwm',
+  'CanTrcv',
+  'LinTrcv',
 ] as const;
 
 export type SystemIoModuleId = (typeof SYSTEM_IO_MODULE_IDS)[number];
@@ -43,7 +45,14 @@ export const SYSTEM_WATCHDOG_IDS: readonly SystemIoModuleId[] = [
   'Gpt',
 ];
 
-export const PERIPHERAL_IO_IDS: readonly SystemIoModuleId[] = ['IoHwAb', 'Dio', 'Adc', 'Pwm'];
+export const PERIPHERAL_IO_IDS: readonly SystemIoModuleId[] = [
+  'IoHwAb',
+  'Dio',
+  'Adc',
+  'Pwm',
+  'CanTrcv',
+  'LinTrcv',
+];
 
 export type SystemIoKeyParam = {
   label: string;
@@ -734,6 +743,39 @@ export function buildSystemIoModel(
   });
   const pwmMetric = pwmConfigured ? `${pwmChannels.length} Ch` : '—';
 
+  // Transceivers also appear here without changing their architecture navigation targets.
+  const transceiver = (id: 'CanTrcv' | 'LinTrcv') => {
+    const configured = Boolean(roots.get(id));
+    const kind = `${id}Channel`;
+    const rows = byDef(descendantsByMod.get(id) ?? [], kind).map((obj) => {
+      const channel = fieldValue(lookup, obj.objectId, changes, `${id}ChannelId`);
+      const used = fieldValue(lookup, obj.objectId, changes, `${id}ChannelUsed`);
+      const wakeup = fieldValue(lookup, obj.objectId, changes, `${id}WakeupByBusUsed`);
+      const source = firstRefTarget(lookup, obj.objectId, changes, `${id}WakeupSourceRef`);
+      return makeRow(
+        obj,
+        kind,
+        [
+          channel && `Ch #${channel}`,
+          used && `ChannelUsed=${used}`,
+          wakeup && `WakeupByBusUsed=${wakeup}`,
+        ],
+        source.label,
+        marks,
+        lookup,
+        changes,
+      );
+    });
+    return buildEntry(
+      id,
+      'peripheral-io',
+      configured,
+      configured ? `${rows.length} Ch` : '—',
+      [],
+      rows,
+    );
+  };
+
   const modules: Record<SystemIoModuleId, SystemIoModuleOverview> = {
     EcuM: buildEntry(
       'EcuM',
@@ -757,6 +799,8 @@ export function buildSystemIoModel(
     IoHwAb: buildEntry('IoHwAb', 'peripheral-io', ioConfigured, ioMetric, [], ioRows),
     Dio: buildEntry('Dio', 'peripheral-io', dioConfigured, dioMetric, [], dioRows),
     Adc: buildEntry('Adc', 'peripheral-io', adcConfigured, adcMetric, [], adcRows),
+    CanTrcv: transceiver('CanTrcv'),
+    LinTrcv: transceiver('LinTrcv'),
     Pwm: buildEntry('Pwm', 'peripheral-io', pwmConfigured, pwmMetric, [], pwmRows),
   };
 

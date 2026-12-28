@@ -5,11 +5,12 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
+import { buildSystemIoProjection } from './fixtures/ui-states/views-advanced.mjs';
 import { SystemIoOverviewView } from '../src/features/views/SystemIoOverviewView';
 import { CommunicationView } from '../src/features/views/CommunicationView';
 import { TestbenchRuntimePanel } from '../src/features/views/TestbenchRuntimePanel';
 import {
-  SYSTEM_IO_MODULE_IDS,
+  SYSTEM_IO_OVERVIEW_MODULES,
   buildSystemIoModel,
   buildCommunicationModel,
   resolveModuleNavigation,
@@ -295,10 +296,10 @@ describe('#1052 (1): Lightweight System & Peripheral I/O Overview', () => {
     return mockProjection({ objects, fields });
   }
 
-  test('projects real ECUC containers and cross-links for all 9 M4 modules with honest Configured/Not Configured status', () => {
+  test('projects real ECUC containers and cross-links for all 11 overview modules with honest Configured/Not Configured status', () => {
     const projection = buildSampleSystemIoProjection();
     const model = buildSystemIoModel(projection, new Map(), null, []);
-    expect(model.totalCount).toBe(9);
+    expect(model.totalCount).toBe(11);
     expect(model.configuredCount).toBe(8);
     expect(model.modules.WdgM.configured).toBe(true);
     expect(model.modules.WdgM.linkedModules).toEqual(['WdgIf']);
@@ -307,6 +308,29 @@ describe('#1052 (1): Lightweight System & Peripheral I/O Overview', () => {
     expect(model.modules.Gpt.rows[0].summary).toContain('1 MHz');
     expect(model.modules.Pwm.configured).toBe(false);
     expect(model.modules.Pwm.rows).toEqual([]);
+  });
+
+  test('keeps both transceiver channel links, including zero and false values, on shared surfaces', () => {
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection: buildSystemIoProjection(),
+    });
+    const view = render(React.createElement(SystemIoOverviewView, { controller }));
+    expect(view.container.querySelector('.autra-page-header h1')).toBeTruthy();
+    expect(view.container.querySelectorAll('.autra-section .autra-filter-bar')).toHaveLength(2);
+    expect(view.container.querySelectorAll('.autra-card.sysio-card')).toHaveLength(11);
+    expect(
+      view.container.querySelectorAll('.autra-btn-primary,.autra-btn-danger').length,
+    ).toBeLessThanOrEqual(1);
+    for (const bus of ['CanTrcv', 'LinTrcv']) {
+      const card = view.getByTestId(`sysio-card-${bus}`);
+      expect(
+        view.getByTestId(`sysio-status-${bus}`).matches('.autra-badge[data-tone="success"]'),
+      ).toBe(true);
+      expect(card.textContent).toContain('Ch #0 · WakeupByBusUsed=false');
+      fireEvent.click(within(card).getByRole('button', { name: `Powertrain${bus}Channel` }));
+      expect(controller.selectObject).toHaveBeenCalledWith(`${bus}Channel`);
+    }
   });
 
   test('renders System & Watchdog vs Peripheral I/O groups, highlights focused module, and navigates 1-click to ECUC Tree', () => {
@@ -358,7 +382,8 @@ describe('#1052 (1): Lightweight System & Peripheral I/O Overview', () => {
 
   test('resolveModuleNavigation routes all 9 System & I/O modules to focus-system-io and leaves MemAcc/CanTrcv on ECUC tree', () => {
     const projection = buildSampleSystemIoProjection();
-    for (const modId of SYSTEM_IO_MODULE_IDS) {
+    expect(SYSTEM_IO_OVERVIEW_MODULES.size).toBe(9);
+    for (const modId of SYSTEM_IO_OVERVIEW_MODULES) {
       const target = resolveModuleNavigation(
         { moduleId: modId },
         { projection, linProjection: null },

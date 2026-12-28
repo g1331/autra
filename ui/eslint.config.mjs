@@ -264,8 +264,6 @@ export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
   'src/features/project/Tabs.tsx',
   'src/features/settings/SettingsPage.tsx',
   'src/features/settings/ToolchainDoctorPanel.tsx',
-  'src/features/views/ArchitectureCanvas.tsx',
-  'src/features/views/SystemIoOverviewView.tsx',
   'src/shared/ui/Collapsible.tsx',
   'src/shared/ui/CopyText.tsx',
   'src/shared/ui/Dialog.tsx',
