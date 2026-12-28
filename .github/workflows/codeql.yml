@@ -1,7 +1,7 @@
 name: CodeQL
 # Scheduled and post-merge static security analysis on master (not run on pull requests
-# so required PR checks stay fast). All selected languages use build-mode: none with zero
-# extra compilation overhead.
+# so required PR checks stay fast). The four-language matrix uses build-mode: none.
+# C/C++ compilation and analysis run only on the weekly schedule or manual dispatch.
 on:
   push:
     branches: [master]
@@ -43,3 +43,31 @@ jobs:
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: /language:${{ matrix.language }}
+
+  c-cpp-weekly:
+    name: Analyze (c-cpp weekly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: c-cpp
+          build-mode: manual
+          queries: security-and-quality
+      - name: Build C99 runtime
+        run: |
+          cmake -S tests/c -B build/codeql-c-cpp -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/codeql-c-cpp --target bsw_reference runtime_ide_index
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          category: /language:c-cpp-weekly
