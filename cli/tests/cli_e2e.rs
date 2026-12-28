@@ -29,9 +29,10 @@ fn temp_dir(label: &str) -> PathBuf {
     dir
 }
 
-fn create_dbc_project(dir: &Path, name: &str, init_app: bool) -> (PathBuf, Workspace) {
-    fs::create_dir_all(dir).unwrap();
-    let dbc = r#"VERSION ""
+#[path = "cli_e2e/import_dbc.rs"]
+mod import_dbc;
+
+const BODY_DBC: &str = r#"VERSION ""
 NS_ :
 BS_:
 BU_: BodyEcu Sensor
@@ -40,8 +41,11 @@ BO_ 256 SpeedMsg: 8 Sensor
 BO_ 512 StatusMsg: 8 BodyEcu
  SG_ State : 0|8@1+ (1,0) [0|255] "" Sensor
 "#;
+
+fn create_dbc_project(dir: &Path, name: &str, init_app: bool) -> (PathBuf, Workspace) {
+    fs::create_dir_all(dir).unwrap();
     let dbc_path = dir.join("body.dbc");
-    fs::write(&dbc_path, dbc).unwrap();
+    fs::write(&dbc_path, BODY_DBC).unwrap();
 
     let project_dir = dir.join("project");
     let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
