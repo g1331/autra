@@ -8,7 +8,7 @@
   <p>
     <a href="https://github.com/g1331/autra/releases"><img src="https://img.shields.io/github/v/release/g1331/autra?label=Release&color=2563eb" alt="GitHub Release"></a>
     <a href="https://github.com/g1331/autra/releases"><img src="https://img.shields.io/badge/Nightly-Windows%20%7C%20Linux-0f766e" alt="Nightly Builds"></a>
-    <a href="https://github.com/g1331/autra/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://img.shields.io/actions/workflows/checks.yml/badge.svg?branch=master" alt="Development checks on master"></a>
+    <a href="https://github.com/g1331/autra/actions/workflows/checks.yml?query=branch%3Amaster"><img src="https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master" alt="Development checks on master"></a>
     <a href="https://g1331.github.io/autra/footprint/"><img src="https://g1331.github.io/autra/footprint/badge-s32k144.svg" alt="S32K144 stack Flash and static SRAM footprint"></a>
     <img src="https://img.shields.io/badge/Classic%20AUTOSAR-R24--11-334155" alt="Classic AUTOSAR R24-11">
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-475569" alt="License Apache-2.0"></a>

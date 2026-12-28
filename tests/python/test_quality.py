@@ -809,6 +809,40 @@ class QualityTests(unittest.TestCase):
                     self.assertEqual(target.read_bytes(), working)
                     self.assertEqual(git("show", f":{path.as_posix()}").stdout.encode(), indexed)
 
+    def test_markdown_badge_gate_rejects_malformed_urls_with_file_and_line(self):
+        bad = "https://img.shields.io/" + "actions/workflows/checks.yml/badge.svg?branch=master"
+        files = {
+            "README.md": f'<img src="{bad}">\n',
+            "README.zh-CN.md": f'# 简体中文\n![CI]({bad})\n',
+            "docs/nested/ci.MD": f'[badge]: {bad}\n',
+            "docs/valid.md": (
+                '![CI](https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master)\n'
+                '![CI](https://img.shields.io/github/actions/workflow/status/g1331/autra/checks.yml?branch=master)\n'
+                '![License](https://img.shields.io/badge/License-Apache--2.0-blue)\n'
+            ),
+            "fixture.py": bad,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name, content in files.items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(content, encoding="utf-8")
+            paths = [Path(name) for name in files] + [Path("deleted.md")]
+            with patch.object(quality, "ROOT", root), patch.object(
+                quality, "repository_paths", return_value=paths,
+            ):
+                errors = quality.markdown_badge_errors()
+        guidance = (
+            "malformed workflow badge URL; "
+            "use github.com/<owner>/<repo>/actions/workflows/<workflow>/badge.svg"
+        )
+        self.assertEqual(errors, [
+            f"README.md:1: {guidance}",
+            f"README.zh-CN.md:2: {guidance}",
+            f"docs/nested/ci.MD:1: {guidance}",
+        ])
+
     def test_oversized_documents_fail_outside_exempt_records(self):
         limit = quality.DOCUMENT_LIMIT
         agents_limit = quality.AGENTS_LIMIT
