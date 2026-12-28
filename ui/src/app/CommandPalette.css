@@ -18,23 +18,39 @@
   gap: 4px;
   padding: 8px 10px 0;
 }
-.palette-mode-btn {
+.palette-mode-bar button.autra-btn.autra-btn-ghost.palette-mode-btn {
   height: 24px;
   min-height: 24px;
   padding: 0 8px;
-  gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
   transition:
     background-color var(--motion-control) var(--motion-ease-out),
     color var(--motion-control) var(--motion-ease-out),
     border-color var(--motion-control) var(--motion-ease-out);
 }
+.palette-mode-bar button.autra-btn.autra-btn-ghost.palette-mode-btn .autra-btn-label {
+  gap: 6px;
+}
+.palette-mode-bar
+  button.autra-btn.autra-btn-ghost.palette-mode-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  color: var(--text);
+}
+.palette-mode-bar button.autra-btn.autra-btn-ghost.palette-mode-btn[aria-pressed='true'],
+.palette-mode-bar
+  button.autra-btn.autra-btn-ghost.palette-mode-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
+  color: var(--selection-text);
+}
 .palette-mode-btn kbd {
-  font-size: 10.5px;
+  font-size: var(--font-size-xs);
   padding: 0 4px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius-control);
 }
 .command-palette .search-field {
   margin: 8px 10px 10px;
@@ -70,7 +86,7 @@
   column-gap: 12px;
   row-gap: 2px;
   padding: 6px 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   min-width: 0;
 }

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLocale } from '../i18n';
+import { Button } from '../shared/ui/Button';
 import { CopyText } from '../shared/ui/Dialog';
 import { Disclosure } from '../shared/ui/Primitives';
 import { Tooltip } from '../shared/ui/Tooltip';
@@ -210,14 +211,43 @@ export function NotificationCenter({
     handleOpenChange(false);
   };
 
+  const markAllReadLabel = t('shell.notifications.markAllRead');
+  const clearAllLabel = t('shell.notifications.clearAll');
+  const markAllReadBtn = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="notification-center-action"
+      data-testid="notifications-mark-read"
+      aria-label={markAllReadLabel}
+      disabled={unreadCount === 0}
+      disabledReason={unreadCount === 0 ? markAllReadLabel : undefined}
+      icon={<CheckCheck size={iconSize.inline} aria-hidden="true" />}
+      onClick={handleMarkAllRead}
+    />
+  );
+  const clearAllBtn = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="notification-center-action"
+      data-testid="notifications-clear-all"
+      aria-label={clearAllLabel}
+      disabled={items.length === 0}
+      disabledReason={items.length === 0 ? clearAllLabel : undefined}
+      icon={<Trash2 size={iconSize.inline} aria-hidden="true" />}
+      onClick={onClearAll}
+    />
+  );
+
   return (
     <Popover.Root open={open} onOpenChange={handleOpenChange}>
       <Tooltip side="top" label={bellTooltip}>
         <Popover.Trigger asChild>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             className={[
-              'ghost-button',
               'statusbar-status-btn',
               'statusbar-notif-trigger',
               unreadSeverity === 'error' ? 'is-error' : '',
@@ -234,12 +264,14 @@ export function NotificationCenter({
             aria-label={bellTooltip}
             aria-haspopup="dialog"
             aria-expanded={open}
+            icon={
+              muted ? (
+                <BellOff size={13} className="statusbar-notif-icon" aria-hidden="true" />
+              ) : (
+                <Bell size={13} className="statusbar-notif-icon" aria-hidden="true" />
+              )
+            }
           >
-            {muted ? (
-              <BellOff size={13} className="statusbar-notif-icon" aria-hidden="true" />
-            ) : (
-              <Bell size={13} className="statusbar-notif-icon" aria-hidden="true" />
-            )}
             {unreadCount > 0 ? (
               <span
                 className="statusbar-notif-badge mono"
@@ -249,7 +281,7 @@ export function NotificationCenter({
                 {badgeText}
               </span>
             ) : null}
-          </button>
+          </Button>
         </Popover.Trigger>
       </Tooltip>
       <Popover.Portal>
@@ -288,57 +320,49 @@ export function NotificationCenter({
                   muted ? 'action.disableNotificationsDnd' : 'action.enableNotificationsDnd',
                 )}
               >
-                <button
-                  type="button"
-                  className="icon-button notification-center-action"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="notification-center-action"
                   data-testid="notifications-dnd-toggle"
                   aria-label={t(
                     muted ? 'action.disableNotificationsDnd' : 'action.enableNotificationsDnd',
                   )}
                   aria-pressed={muted}
+                  icon={
+                    muted ? (
+                      <BellOff size={iconSize.inline} aria-hidden="true" />
+                    ) : (
+                      <Bell size={iconSize.inline} aria-hidden="true" />
+                    )
+                  }
                   onClick={onToggleMuted}
-                >
-                  {muted ? (
-                    <BellOff size={iconSize.inline} aria-hidden="true" />
-                  ) : (
-                    <Bell size={iconSize.inline} aria-hidden="true" />
-                  )}
-                </button>
+                />
               </Tooltip>
-              <Tooltip side="top" label={t('shell.notifications.markAllRead')}>
-                <button
-                  type="button"
-                  className="icon-button notification-center-action"
-                  data-testid="notifications-mark-read"
-                  aria-label={t('shell.notifications.markAllRead')}
-                  disabled={unreadCount === 0}
-                  onClick={handleMarkAllRead}
-                >
-                  <CheckCheck size={iconSize.inline} aria-hidden="true" />
-                </button>
-              </Tooltip>
-              <Tooltip side="top" label={t('shell.notifications.clearAll')}>
-                <button
-                  type="button"
-                  className="icon-button notification-center-action"
-                  data-testid="notifications-clear-all"
-                  aria-label={t('shell.notifications.clearAll')}
-                  disabled={items.length === 0}
-                  onClick={onClearAll}
-                >
-                  <Trash2 size={iconSize.inline} aria-hidden="true" />
-                </button>
-              </Tooltip>
+              {unreadCount === 0 ? (
+                markAllReadBtn
+              ) : (
+                <Tooltip side="top" label={markAllReadLabel}>
+                  {markAllReadBtn}
+                </Tooltip>
+              )}
+              {items.length === 0 ? (
+                clearAllBtn
+              ) : (
+                <Tooltip side="top" label={clearAllLabel}>
+                  {clearAllBtn}
+                </Tooltip>
+              )}
               <Tooltip side="top" label={t('shell.notifications.closeCenter')}>
-                <button
-                  type="button"
-                  className="icon-button notification-center-action"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="notification-center-action"
                   data-testid="notifications-close"
                   aria-label={t('shell.notifications.closeCenter')}
+                  icon={<ChevronDown size={iconSize.inline} aria-hidden="true" />}
                   onClick={handleClose}
-                >
-                  <ChevronDown size={iconSize.inline} aria-hidden="true" />
-                </button>
+                />
               </Tooltip>
             </div>
           </header>
@@ -349,24 +373,26 @@ export function NotificationCenter({
               aria-label={t('shell.notifications.filterLabel')}
               data-testid="notifications-filter-bar"
             >
-              <button
-                type="button"
-                className="ghost-button notification-filter-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="notification-filter-btn"
                 data-testid="notifications-filter-all"
                 aria-pressed={effectiveFilter === 'all'}
                 onClick={() => setFilter('all')}
               >
                 {t('shell.notifications.filterAll', { count: items.length })}
-              </button>
-              <button
-                type="button"
-                className="ghost-button notification-filter-btn"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="notification-filter-btn"
                 data-testid="notifications-filter-alerts"
                 aria-pressed={effectiveFilter === 'alerts'}
                 onClick={() => setFilter('alerts')}
               >
                 {t('shell.notifications.filterAlerts', { count: alertItems.length })}
-              </button>
+              </Button>
             </div>
           ) : null}
           {visibleItems.length === 0 ? (
@@ -442,15 +468,15 @@ export function NotificationCenter({
                           {formatRelativeTimestamp(item.updatedAt, now, t)}
                         </time>
                         <Tooltip side="top" label={t('shell.notifications.removeItem')}>
-                          <button
-                            type="button"
-                            className="icon-button notification-item-remove"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="notification-item-remove"
                             data-testid="notification-item-remove"
                             aria-label={t('shell.notifications.removeItem')}
+                            icon={<X size={12} aria-hidden="true" />}
                             onClick={() => onRemove(item.id)}
-                          >
-                            <X size={12} aria-hidden="true" />
-                          </button>
+                          />
                         </Tooltip>
                       </div>
                     </div>
@@ -471,8 +497,9 @@ export function NotificationCenter({
                     >
                       <CopyText text={copyPayload} label={t('action.copy')} />
                       {showRejectionAction ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => {
                             handleMarkItemRead(item.id);
                             handleClose();
@@ -480,12 +507,13 @@ export function NotificationCenter({
                           }}
                         >
                           {t('action.viewDetails')}
-                        </button>
+                        </Button>
                       ) : item.focusAction === 'external-sdk-input' &&
                         hasWorkspace &&
                         onFocusExternalSdkInput ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           data-testid="notification-item-focus-sdk"
                           onClick={() => {
                             skipCloseAutoFocusRef.current = true;
@@ -495,10 +523,11 @@ export function NotificationCenter({
                           }}
                         >
                           {t('action.focusExternalSdkInput')}
-                        </button>
+                        </Button>
                       ) : alertItem && hasWorkspace && hasProblems ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           onClick={() => {
                             handleMarkItemRead(item.id);
                             handleClose();
@@ -506,20 +535,21 @@ export function NotificationCenter({
                           }}
                         >
                           {t('shell.toast.openProblems')}
-                        </button>
+                        </Button>
                       ) : null}
                       {alertItem && hasWorkspace ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<ScrollText size={iconSize.inline - 1} aria-hidden="true" />}
                           onClick={() => {
                             handleMarkItemRead(item.id);
                             handleClose();
                             onOpenLog();
                           }}
                         >
-                          <ScrollText size={iconSize.inline - 1} aria-hidden="true" />
-                          <span>{t('shell.toast.openLog')}</span>
-                        </button>
+                          {t('shell.toast.openLog')}
+                        </Button>
                       ) : null}
                     </div>
                   </li>

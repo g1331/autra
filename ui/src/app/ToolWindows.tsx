@@ -175,11 +175,13 @@ export function ToolWindows({
                     size="sm"
                     type="button"
                     aria-pressed={c.toolWindow === key}
+                    icon={
+                      <span className="tool-tab-icon" aria-hidden="true">
+                        <Icon size={iconSize.inline} />
+                      </span>
+                    }
                     onClick={() => c.setToolWindow(c.toolWindow === key ? null : key)}
                   >
-                    <span className="tool-tab-icon" aria-hidden="true">
-                      <Icon size={iconSize.inline} />
-                    </span>
                     <span className="tool-tab-label">{label}</span>
 
                     {key === 'problems' ? (

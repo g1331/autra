@@ -19,6 +19,7 @@ import { message, useLocale } from '../i18n';
 import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
 import type { Workbench } from './useWorkbench';
+import { Button } from '../shared/ui/Button';
 import { CopyText } from '../shared/ui/Dialog';
 import { EmptyState } from '../shared/ui/Primitives';
 import { SelectField } from '../shared/ui/SelectField';
@@ -474,14 +475,15 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
     const Arrow = sort.ascending ? ArrowUp : ArrowDown;
     return (
       <th scope="col" aria-sort={active ? (sort.ascending ? 'ascending' : 'descending') : 'none'}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           className="sort-button"
+          icon={active ? <Arrow size={iconSize.inline} aria-hidden="true" /> : undefined}
           onClick={() => setSort({ key, ascending: active ? !sort.ascending : true })}
         >
           {label}
-          {active ? <Arrow size={iconSize.inline} aria-hidden="true" /> : null}
-        </button>
+        </Button>
       </th>
     );
   };
@@ -491,11 +493,13 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
         {severities.map((severity) => {
           const Icon = severityIcons[severity];
           return (
-            <button
+            <Button
               key={severity}
-              type="button"
-              className={`ghost-button severity-${severity}`}
+              variant="ghost"
+              size="sm"
+              className={`problem-severity-btn severity-${severity}`}
               aria-pressed={shown.has(severity)}
+              icon={<Icon size={iconSize.inline} aria-hidden="true" />}
               onClick={() =>
                 setShown((previous) => {
                   const next = new Set(previous);
@@ -505,10 +509,9 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                 })
               }
             >
-              <Icon size={iconSize.inline} aria-hidden="true" />
               {t(editorSeverityKeys[severity])}
               <small>{counts[severity]}</small>
-            </button>
+            </Button>
           );
         })}
         <SelectField
@@ -529,7 +532,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
         />
       </div>
       {rows.length ? (
-        <div className="table-wrap">
+        <div className="table-wrap" data-allow-hscroll="true">
           <table className="data-table problems-table">
             <colgroup>
               <col className="col-severity" />
@@ -611,8 +614,9 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                     <td className="problem-actions">
                       {row.smartFix ? (
                         <>
-                          <button
-                            type="button"
+                          <Button
+                            variant="secondary"
+                            size="sm"
                             data-testid="problem-smart-fix-btn"
                             onClick={(event) => {
                               event.stopPropagation();
@@ -620,11 +624,11 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                             }}
                           >
                             {t(row.smartFix.labelKey)}
-                          </button>
+                          </Button>
                           {row.locate ? (
-                            <button
-                              type="button"
-                              className="ghost-button"
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               data-testid="problem-ecuc-tree-btn"
                               title={t('editor.problems.viewInEcucTree')}
                               onClick={(event) => {
@@ -633,20 +637,28 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                               }}
                             >
                               {t('editor.problems.inEcucTree')}
-                            </button>
+                            </Button>
                           ) : null}
                         </>
                       ) : row.locate ? (
-                        <button type="button" onClick={goTree}>
+                        <Button variant="secondary" size="sm" onClick={goTree}>
                           {row.locate.objectId ? t('action.locate') : t('editor.common.viewSource')}
-                        </button>
+                        </Button>
                       ) : (
                         <small>{t('editor.tools.unqualifiedTarget')}</small>
                       )}
                       {row.field && row.defaultFixValue && c.stageChange ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={Boolean(c.updateInstalling || c.busy)}
+                          disabledReason={
+                            c.busy
+                              ? t('shell.busy', { operation: text(c.busy) })
+                              : c.updateInstalling
+                                ? t('shell.app.updateInstallingShort')
+                                : undefined
+                          }
                           onClick={(event) => {
                             event.stopPropagation();
                             c.stageChange({
@@ -660,7 +672,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                           }}
                         >
                           {t('editor.objects.useDefault')}
-                        </button>
+                        </Button>
                       ) : null}
                       <CopyText
                         text={JSON.stringify(row.detail, null, 2)}
@@ -708,12 +720,14 @@ export function ProblemsValidateAction({ controller: c }: { controller: Problems
       <Tooltip label={tooltipLabel}>
         <CommandButton
           command={validateCommand}
-          className="ghost-button tool-header-validate"
+          variant="ghost"
+          size="sm"
+          className="tool-header-validate"
           data-testid="problems-validate-btn"
           reasonId={reason ? reasonId : undefined}
+          icon={<ListChecks size={iconSize.inline} aria-hidden="true" />}
         >
-          <ListChecks size={iconSize.inline} aria-hidden="true" />
-          <span>{text(validateCommand.label)}</span>
+          <span className="tool-header-validate-label">{text(validateCommand.label)}</span>
         </CommandButton>
       </Tooltip>
       {reason ? (
@@ -793,24 +807,25 @@ export function ProblemsExportReportAction({ controller: c }: { controller: Prob
       >
         <Tooltip label={tooltipLabel}>
           <Popover.Trigger asChild>
-            <button
-              type="button"
-              className="ghost-button tool-header-validate tool-header-export-report"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="tool-header-validate tool-header-export-report"
               data-testid="problems-export-report-btn"
               aria-disabled={disabled ? 'true' : undefined}
               aria-describedby={reason ? reasonId : undefined}
               aria-haspopup="dialog"
               aria-expanded={disabled ? false : open}
+              icon={<FileDown size={iconSize.inline} aria-hidden="true" />}
               onClick={(event) => {
                 if (disabled) {
                   event.preventDefault();
                 }
               }}
             >
-              <FileDown size={iconSize.inline} aria-hidden="true" />
-              <span>{text(exportCommand.label)}</span>
-              <ChevronDown size={12} aria-hidden="true" />
-            </button>
+              <span className="tool-header-validate-label">{text(exportCommand.label)}</span>
+              <ChevronDown size={12} className="tool-header-export-caret" aria-hidden="true" />
+            </Button>
           </Popover.Trigger>
         </Tooltip>
         <Popover.Portal>
@@ -851,16 +866,19 @@ export function ProblemsExportReportAction({ controller: c }: { controller: Prob
               aria-label={text(exportCommand.label)}
             >
               {REPORT_FORMAT_OPTIONS.map(({ format, ext, titleKey, descKey, Icon }) => (
-                <button
+                <Button
                   key={format}
-                  type="button"
+                  variant="ghost"
+                  size="md"
                   className="problems-export-option"
                   data-testid={`problems-export-option-${format}`}
+                  icon={
+                    <span className="problems-export-option-icon" aria-hidden="true">
+                      <Icon size={15} />
+                    </span>
+                  }
                   onClick={() => handleSelectFormat(format)}
                 >
-                  <span className="problems-export-option-icon" aria-hidden="true">
-                    <Icon size={15} />
-                  </span>
                   <span className="problems-export-option-copy">
                     <span className="problems-export-option-head">
                       <span className="problems-export-option-title">{t(titleKey)}</span>
@@ -868,7 +886,7 @@ export function ProblemsExportReportAction({ controller: c }: { controller: Prob
                     </span>
                     <span className="problems-export-option-desc">{t(descKey)}</span>
                   </span>
-                </button>
+                </Button>
               ))}
             </div>
           </Popover.Content>
@@ -929,9 +947,9 @@ export function RejectionDetails({ controller: c }: { controller: ProblemsView }
           ))}
         </dl>
         {target ? (
-          <button type="button" onClick={() => void locate(target)}>
+          <Button variant="secondary" size="sm" onClick={() => void locate(target)}>
             {target.objectId ? t('action.locate') : t('editor.common.viewSource')}
-          </button>
+          </Button>
         ) : null}
       </div>
     );

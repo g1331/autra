@@ -1,17 +1,27 @@
 import { useId } from 'react';
-import type { ComponentProps } from 'react';
+import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Command } from './commands';
+import { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from '../shared/ui/Button';
 import { iconSize } from '../shared/ui/icons';
 
-type CommandButtonProps = Omit<ComponentProps<'button'>, 'onClick' | 'disabled'> & {
+type CommandButtonProps = Omit<ButtonProps, 'onClick' | 'disabled'> & {
   command: Command;
   /** Runs instead of `command.run`, e.g. with a value from the page's own field. */
   run?: () => unknown;
   /** Id of the visible element that states `command.reason`. */
   reasonId?: string;
 };
+
+function inferButtonVariant(className: string | undefined): ButtonVariant {
+  if (!className) return 'secondary';
+  const tokens = className.split(/\s+/);
+  if (tokens.includes('primary-button')) return 'primary';
+  if (tokens.includes('danger-button')) return 'danger';
+  if (tokens.includes('ghost-button')) return 'ghost';
+  return 'secondary';
+}
 
 /**
  * An unavailable command stays focusable (`aria-disabled`) so keyboard and screen-reader
@@ -22,23 +32,32 @@ export function CommandButton({
   command,
   run = command.run,
   reasonId,
+  variant,
+  size = 'md',
+  className,
   children,
   ...props
 }: CommandButtonProps) {
   const { text } = useLocale();
   const unavailable = Boolean(command.reason);
+  const resolvedVariant = variant ?? inferButtonVariant(className);
+  const resolvedClassName = [className, unavailable ? 'is-command-unavailable' : '']
+    .filter(Boolean)
+    .join(' ');
   return (
-    <button
-      type="button"
+    <Button
+      variant={resolvedVariant}
+      size={size}
       {...props}
+      className={resolvedClassName || undefined}
       aria-disabled={unavailable || undefined}
       aria-describedby={unavailable ? reasonId : undefined}
       onClick={() => {
         if (!unavailable) void run();
       }}
     >
-      {children ?? text(command.label)}
-    </button>
+      {children === undefined ? text(command.label) : children}
+    </Button>
   );
 }
 
@@ -67,9 +86,14 @@ export function CommandReasons({
           <Info size={iconSize.inline} aria-hidden="true" />
           <span id={`${id}-${index}`}>{reason}</span>
           {remedy && !remedy.reason ? (
-            <button type="button" className="ghost-button" onClick={() => void remedy.run()}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="command-reason-remedy"
+              onClick={() => void remedy.run()}
+            >
               {text(remedy.label)}
-            </button>
+            </Button>
           ) : null}
         </li>
       ))}
@@ -101,7 +125,14 @@ export function CommandActions({
   actions,
   className = 'section-actions',
 }: {
-  actions: { command: Command; run?: () => unknown; className?: string }[];
+  actions: {
+    command: Command;
+    run?: () => unknown;
+    className?: string;
+    variant?: ButtonVariant;
+    size?: ButtonSize;
+    icon?: ReactNode;
+  }[];
   className?: string;
 }) {
   const { text } = useLocale();
@@ -111,12 +142,15 @@ export function CommandActions({
   return (
     <>
       <div className={className}>
-        {actions.map(({ command, run, className: buttonClass }) => (
+        {actions.map(({ command, run, className: buttonClass, variant, size, icon }) => (
           <CommandButton
             key={command.id}
             command={command}
             run={run}
             className={buttonClass}
+            variant={variant}
+            size={size}
+            icon={icon}
             reasonId={reasonId(command)}
           />
         ))}
