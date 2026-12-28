@@ -112,7 +112,7 @@
 #define DCM_SID_DTC_SETTING       0x85u
 #define DCM_COMPARE_KEY_FAILED    11u
 #define DCM_RESPONSE_PENDING      0x78u
-#define DCM_NO_SECURITY_ROW       0xffu
+#define DCM_NO_SECURITY_ROW       0xffffu
 #define DCM_SESSION_DID           0xf186u
 #define DCM_OBD_DATA              0xf400u
 #define DCM_OBD_INFO              0xf800u
@@ -203,7 +203,7 @@ typedef struct
     boolean                cancelled;        /**< Legacy read encountered an invalidated execution. */
     uint32                 session_revision; /**< Reject state updates overtaken by a session reset. */
     Dcm_SecLevelType       level;
-    uint8                  seed_row;        /**< Index of a successful fresh seed, or DCM_NO_SECURITY_ROW. */
+    uint16                 seed_row;        /**< Index of a successful fresh seed, or DCM_NO_SECURITY_ROW. */
     boolean                polling_clear;   /**< Selection and first Dem_ClearDTC already happened. */
     boolean                pending_clear;   /**< Dem has yet to consume its durable result. */
     boolean                setting_changed; /**< A Dem setting call completed successfully. */
@@ -244,7 +244,7 @@ typedef struct
  * a second non-reentrant ReadData or publish an older mode after a newer one. */
 static Dcm_WorkType dcm_work         DCM_SEC_VAR_CLEARED; /**< Only the MainFunction executor accesses it. */
 static Dcm_SecLevelType dcm_security DCM_SEC_VAR_CLEARED; /**< Active level of the connection owner. */
-static uint8 dcm_seed_row            DCM_SEC_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
+static uint16 dcm_seed_row           DCM_SEC_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
 /** Per-level invalid keys and delay, retained across sessions. */
 static Dcm_AttemptType dcm_attempts[DCM_SECURITY_CAPACITY] DCM_SEC_VAR_CLEARED;
 /** Per-routine sequence state, reset with its session. */
@@ -1000,7 +1000,7 @@ Dcm_WriteData(Dcm_WorkType *work)
 /* Only DCM_STATE protects the attempts and seed sequence. Callback results from
  * the same request may update attempts, but a session reset vetoes unlocking. */
 static DCM_SEC_CODE Dcm_NegativeResponseCodeType
-Dcm_KeyResult(const Dcm_WorkType *work, uint8 row, Std_ReturnType status, Dcm_NegativeResponseCodeType error)
+Dcm_KeyResult(const Dcm_WorkType *work, uint16 row, Std_ReturnType status, Dcm_NegativeResponseCodeType error)
 {
     const Dcm_SecurityConfigType *entry = &work->configuration->uds->security[row];
     Dcm_NegativeResponseCodeType  result =
@@ -1044,7 +1044,7 @@ Dcm_KeyResult(const Dcm_WorkType *work, uint8 row, Std_ReturnType status, Dcm_Ne
 }
 
 static DCM_SEC_CODE Dcm_NegativeResponseCodeType
-Dcm_SeedOrKey(Dcm_WorkType *work, uint8 row, boolean seed)
+Dcm_SeedOrKey(Dcm_WorkType *work, uint16 row, boolean seed)
 {
     const Dcm_SecurityConfigType *entry   = &work->configuration->uds->security[row];
     Dcm_MsgContextType           *msg     = &work->message;
@@ -1116,8 +1116,8 @@ Dcm_SecurityAccess(Dcm_WorkType *work)
     const uint8              subfunction = msg->reqData[0];
     const boolean            seed        = ((subfunction & 1u) != 0u);
     const Dcm_SecLevelType   level       = (subfunction + 1u) / 2u;
-    uint8                    row         = DCM_NO_SECURITY_ROW;
-    for (uint8 i = 0u; (i < uds->security_count) && (row == DCM_NO_SECURITY_ROW); ++i)
+    uint16                   row         = DCM_NO_SECURITY_ROW;
+    for (uint16 i = 0u; (i < uds->security_count) && (row == DCM_NO_SECURITY_ROW); ++i)
     {
         if (uds->security[i].level == level)
         {

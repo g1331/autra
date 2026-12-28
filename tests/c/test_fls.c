@@ -8,6 +8,9 @@
 
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/stat.h>
+#endif
 
 static const char  image_path[] = "fls-unity-image.bin";
 static uint8       image[TEST_FLS_TOTAL_SIZE];
@@ -118,6 +121,11 @@ initialize(void)
 {
     Fls_Init(&config);
     TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fls_GetStatus());
+#ifndef _WIN32
+    struct stat info;
+    TEST_ASSERT_EQUAL_INT(0, stat(image_path, &info));
+    TEST_ASSERT_EQUAL_UINT(S_IRUSR | S_IWUSR, info.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
+#endif
     TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fls_GetJobResult());
 }
 

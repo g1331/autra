@@ -620,6 +620,10 @@ Os_BackendActivate(TaskType id)
     }
     queue = &activations[index];
     stack = Os_StackCurrent();
+    if (stack == NULL_PTR)
+    {
+        return E_OS_CALLEVEL;
+    }
     Os_HookObserveActivationLock();
     taskENTER_CRITICAL();
     Os_BackendGuardService();

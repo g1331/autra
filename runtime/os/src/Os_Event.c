@@ -142,6 +142,11 @@ Os_BackendEvent(TaskType id, EventMaskType mask, EventMaskRefType output)
     {
         return E_OS_ID;
     }
+    const Os_NativeStackType *stack = Os_StackCurrent();
+    if (stack == NULL_PTR)
+    {
+        return E_OS_CALLEVEL;
+    }
     taskENTER_CRITICAL();
     Os_BackendGuardService();
     if (Os_Config->tasks[index].kind != OS_EXTENDED_TASK)
@@ -161,11 +166,10 @@ Os_BackendEvent(TaskType id, EventMaskType mask, EventMaskRefType output)
         task_events[index] |= mask;
         if ((task_waiting[index] != 0u) && ((task_events[index] & wait_masks[index]) != 0u))
         {
-            const Os_NativeStackType *stack    = Os_StackCurrent();
-            const TaskHandle_t        handle   = Os_BackendTaskHandle(index);
-            const uint64              sequence = Os_BackendNextReadySequence(index);
-            task_waiting[index]                = 0u;
-            wait_masks[index]                  = 0u;
+            const TaskHandle_t handle   = Os_BackendTaskHandle(index);
+            const uint64       sequence = Os_BackendNextReadySequence(index);
+            task_waiting[index]         = 0u;
+            wait_masks[index]           = 0u;
             vTaskOsSetReadySequence(handle, sequence);
             if (stack->role == 'S')
             {
