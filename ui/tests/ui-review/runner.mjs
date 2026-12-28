@@ -133,18 +133,76 @@ const MIME_TYPES = {
   '.woff2': 'font/woff2',
 };
 
-export function resolveReviewAsset(tmpBuildDir, url) {
-  const reqPath = (url || '/').split('?')[0];
-  const cleanRel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-  let targetPath = path.resolve(tmpBuildDir, cleanRel);
-  if (
-    !isSameOrInside(targetPath, tmpBuildDir) ||
-    !fs.existsSync(targetPath) ||
-    fs.statSync(targetPath).isDirectory()
-  ) {
-    targetPath = path.join(tmpBuildDir, 'index.html');
+function normalizeAssetLookupKey(rawUrl) {
+  if (typeof rawUrl !== 'string' || rawUrl.length === 0) {
+    return '/index.html';
   }
-  return targetPath;
+  const pathOnly = rawUrl.split(/[?#]/, 1)[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathOnly);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0') || decoded.includes('\\')) {
+    return null;
+  }
+  if (decoded === '' || decoded === '/') {
+    return '/index.html';
+  }
+  if (!decoded.startsWith('/')) {
+    return null;
+  }
+  const segments = decoded.slice(1).split('/');
+  if (segments.some((seg) => seg === '' || seg === '.' || seg === '..')) {
+    return null;
+  }
+  return '/' + segments.join('/');
+}
+
+/**
+ * Recursively enumerates regular files produced by `vite build` under `tmpBuildDir`
+ * into a static read-only allowlist `Map<string, string>` (canonical URL path ->
+ * pre-resolved absolute file path). HTTP handlers consult only this map so request
+ * URLs never reach filesystem APIs.
+ */
+export function buildReviewAssetIndex(tmpBuildDir) {
+  const rootDir = path.resolve(tmpBuildDir);
+  const files = new Map();
+
+  function walk(currentDir, urlPrefix) {
+    const entries = fs.readdirSync(currentDir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(currentDir, entry.name);
+      const urlPath = `${urlPrefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(fullPath, urlPath);
+      } else if (entry.isFile()) {
+        files.set(urlPath, fullPath);
+      }
+    }
+  }
+
+  if (fs.existsSync(rootDir)) {
+    walk(rootDir, '');
+  }
+
+  const fallbackPath = files.get('/index.html') ?? path.join(rootDir, 'index.html');
+  return Object.freeze({
+    files,
+    fallbackPath,
+  });
+}
+
+export function resolveReviewAsset(assetIndex, url) {
+  const key = normalizeAssetLookupKey(url);
+  if (key !== null) {
+    const matched = assetIndex.files.get(key);
+    if (matched !== undefined) {
+      return matched;
+    }
+  }
+  return assetIndex.fallbackPath;
 }
 
 /**
@@ -173,8 +231,13 @@ async function buildAndServeUi(port, tmpBuildDir) {
     });
   });
 
+  const assetIndex = buildReviewAssetIndex(tmpBuildDir);
+  if (!assetIndex.files.has('/index.html')) {
+    throw new Error(`Vite build output missing index.html in ${tmpBuildDir}`);
+  }
+
   const server = http.createServer((req, res) => {
-    const targetPath = resolveReviewAsset(tmpBuildDir, req.url);
+    const targetPath = resolveReviewAsset(assetIndex, req.url);
     const ext = path.extname(targetPath).toLowerCase();
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',

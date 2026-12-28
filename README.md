@@ -115,20 +115,30 @@ Prebuilt desktop installers and `autra-cli` archives require no Rust, Node, or P
 
 ### Build from Source
 
-Prepare platform prerequisites in the [Environment Setup Guide](docs/development/environment.md) (toolchain versions are documented in [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)), then run:
+Prepare platform prerequisites in the [Environment Setup Guide](docs/development/environment.md) (toolchain versions are documented in [CONTRIBUTING.zh-CN.md](CONTRIBUTING.zh-CN.md)), then install frontend dependencies once:
 
 ```sh
-# Frontend dependencies & browser UI preview
 npm ci --prefix ui
-npm run dev --prefix ui
-
-# Headless CLI (binary name: autra; Cargo package: autra-cli)
-cargo run --locked -p autra-cli -- --version
-
-# Full Tauri desktop workbench (dev / release bundle)
-npm run tauri --prefix ui -- dev
-npm run tauri --prefix ui -- build
 ```
+
+- **Browser UI preview (frontend only)** — starts Vite on `http://127.0.0.1:1420` (`strictPort: true`):
+
+  ```sh
+  npm run dev --prefix ui
+  ```
+
+- **Full Tauri desktop workbench (dev / release bundle)** — `src-tauri/tauri.conf.json` runs `beforeDevCommand` (`npm --prefix ../ui run dev`) and binds the same fixed port `1420` (`strictPort: true`). Stop any running `npm run dev --prefix ui` preview before starting Tauri dev (`npm run tauri --prefix ui -- dev` or `cargo tauri dev`), or Vite will fail with a port conflict:
+
+  ```sh
+  npm run tauri --prefix ui -- dev
+  npm run tauri --prefix ui -- build
+  ```
+
+- **Headless CLI** (binary name: `autra`; Cargo package: `autra-cli`):
+
+  ```sh
+  cargo run --locked -p autra-cli -- --version
+  ```
 
 ---
 
