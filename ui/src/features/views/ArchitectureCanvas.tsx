@@ -888,11 +888,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       >
         <svg
           className="arch-svg-overlay"
-          style={
-            svgSize.width > 0 && svgSize.height > 0
-              ? { width: `${svgSize.width}px`, height: `${svgSize.height}px` }
-              : undefined
-          }
+          width={svgSize.width || '100%'}
+          height={svgSize.height || '100%'}
           viewBox={
             svgSize.width > 0 && svgSize.height > 0
               ? `0 0 ${svgSize.width} ${svgSize.height}`
