@@ -1,6 +1,8 @@
 """Local preflight routing, Git inputs and terminal feedback."""
 
 import io
+import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +29,9 @@ class GitTests(unittest.TestCase):
             git("init", "-b", "main")
             git("config", "user.name", "Ethan")
             git("config", "user.email", "caleb.1331@outlook.com")
+            git("config", "core.quotePath", "true")
+            quoted = "中文'文件.py" if os.name == "nt" else '中文"文件.py'
+            write(quoted)
             write(".gitignore", "ignored\n")
             for name in ("old.py", "unstaged", "staged", "reverted"):
                 write(name)
@@ -37,6 +42,7 @@ class GitTests(unittest.TestCase):
             git("add", ".")
             git("commit", "-m", "test: advance base")
             git("switch", "topic")
+            (root / quoted).unlink()
             git("mv", "old.py", "new name.md")
             write("reverted", "committed")
             git("commit", "-am", "test: change topic")
@@ -49,10 +55,45 @@ class GitTests(unittest.TestCase):
             write("new file.py")
             self.assertEqual(
                 changed_files("main", root),
-                {"old.py", "new name.md", "reverted", "staged", "unstaged", "new file.py"},
+                {quoted, "old.py", "new name.md", "reverted", "staged", "unstaged", "new file.py"},
             )
             with self.assertRaisesRegex(ValueError, "missing.*--base"):
                 changed_files("missing", root)
+
+            git("switch", "--orphan", "unrelated", "--discard-changes")
+            git("commit", "--allow-empty", "-m", "test: start unrelated history")
+            with (
+                patch.object(preflight, "ROOT", root),
+                self.assertRaisesRegex(ValueError, "no common ancestor"),
+            ):
+                changed_files("main")
+
+    def test_base_assignment_and_literal_ref(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(preflight, "ROOT", Path(directory)),
+        ):
+
+            def git(*args):
+                subprocess.run(["git", *args], cwd=directory, check=True, capture_output=True)
+
+            git("init", "-b", "origin/main")
+            git(
+                "-c",
+                "user.name=Ethan",
+                "-c",
+                "user.email=caleb.1331@outlook.com",
+                "commit",
+                "--allow-empty",
+                "-m",
+                "test: seed base",
+            )
+            for base in ("origin/main", "base=origin/main"):
+                with redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(preflight.main("base=origin/main", True, False), 0)
+                self.assertIn(f"--merge-base {base}\n", output.getvalue())
+                if base == "origin/main":
+                    git("branch", "base=origin/main")
 
 
 class RoutingTests(unittest.TestCase):
@@ -78,6 +119,7 @@ class RoutingTests(unittest.TestCase):
         for path, package in (
             ("core/src/lib.rs", "autosar-config-core"),
             ("cli/src/main.rs", "autra-cli"),
+            ("core-assets/src/lib.rs", "autosar-config-assets"),
         ):
             checks = self.checks(path)
             self.assertEqual(
@@ -97,13 +139,45 @@ class RoutingTests(unittest.TestCase):
             patch.object(preflight, "ROOT", Path(directory)),
         ):
             path = "core/src/messages.json"
-            self.assertIn("ui/node_modules", self.checks(path)["vocabulary"].skip)
+            core = [
+                "quality",
+                "cargo fmt",
+                "clippy autosar-config-core",
+                "test autosar-config-core",
+                "clippy autra-cli",
+                "test autra-cli",
+            ]
+            checks = self.checks(path)
+            self.assertEqual(list(checks), [*core, "vocabulary"])
+            self.assertEqual(
+                [c.skip for c in checks.values() if c.skip], ["missing ui/node_modules"]
+            )
+            self.assertEqual(list(self.checks(path, "README.md")), [*core, "vocabulary"])
             (Path(directory) / "ui/node_modules").mkdir(parents=True)
-            check = self.checks(path)["vocabulary"]
+            checks = self.checks(path)
+            self.assertEqual(list(checks), [*core, "vocabulary"])
+            self.assertEqual(
+                list(self.checks(path, "ui/src/App.tsx")),
+                [*core, "UI format:check", "UI lint", "UI test", "UI build", "ui:review"],
+            )
+            check = checks["vocabulary"]
             self.assertFalse(check.skip)
             self.assertEqual(
                 check.command, ("npm", "test", "--prefix", "ui", "--", "tests/vocabulary.test.mjs")
             )
+
+    def test_missing_ui_dependencies_fail_once(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(preflight, "ROOT", Path(directory)),
+            patch("subprocess.Popen") as start,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            checks = plan({"ui/src/App.tsx"}, "main", True)
+            self.assertEqual(execute(checks[1:]), 1)
+            start.assert_not_called()
+        self.assertEqual(output.getvalue().count("[FAIL]"), 1)
+        self.assertIn("run npm ci --prefix ui", output.getvalue())
 
     def test_ui_review_only_for_visual_changes(self):
         checks = self.checks("ui/tests/widget.test.mjs", review=True)
@@ -122,7 +196,10 @@ class RoutingTests(unittest.TestCase):
                 list(checks), ["quality", "runtime quality", "C configure", "C build", "C tests"]
             )
             self.assertEqual(checks["C tests"].command[0], "ctest")
-            self.assertEqual(checks["runtime quality"].command[-2:], ("--scope", "runtime"))
+            self.assertEqual(
+                checks["runtime quality"].command[-4:],
+                ("--scope", "runtime", "--merge-base", "main"),
+            )
             self.assertIn("cargo fmt", self.checks("runtime/example.c"))
         with patch("shutil.which", return_value=None):
             self.assertIn("ctest", self.checks("runtime/example.c")["C tests"].skip)
@@ -134,6 +211,8 @@ class RoutingTests(unittest.TestCase):
                 self.assertIn("Python tests", checks)
                 for tool in ("actionlint", "zizmor"):
                     self.assertEqual(bool(checks[tool].skip), tool not in installed)
+                    if tool not in installed:
+                        self.assertIn("optional workflows group", checks[tool].skip)
 
     def test_combined_domains_and_unique_checks(self):
         with patch("shutil.which", return_value="installed"):
@@ -153,6 +232,30 @@ class RoutingTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
+    def test_justfile_forwards_variadic_arguments(self):
+        text = (preflight.ROOT / "justfile").read_text(encoding="utf-8")
+        self.assertNotIn("}}}", text)
+        self.assertIn(
+            "preflight *args:\n    @uv run --locked python -X utf8 -m autosar_tooling preflight {{args}}",
+            text,
+        )
+        if just := shutil.which("just"):
+            result = subprocess.run(
+                [just, "--summary"], cwd=preflight.ROOT, capture_output=True, check=True
+            )
+            self.assertIn(b"preflight", result.stdout.split())
+
+    def test_cli_conflicting_bases(self):
+        with (
+            patch.object(sys, "argv", ["autosar_tooling", "preflight", "main", "--base", "other"]),
+            redirect_stderr(io.StringIO()) as error,
+            self.assertRaises(SystemExit) as caught,
+        ):
+            cli.main()
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("--base", error.getvalue())
+        self.assertIn("revision", error.getvalue())
+
     def test_cli_options_and_status(self):
         for args, expected in (
             ([], ("origin/master", False, False)),
@@ -187,6 +290,47 @@ class CommandTests(unittest.TestCase):
         ):
             self.assertEqual(preflight.main("missing", True, False), 2)
             self.assertIn("no fork", errors.getvalue())
+
+    def test_executable_resolution_and_failure_codes(self):
+        checks = [Check("test", "npm", ("npm", "test"))]
+        with (
+            patch("shutil.which", return_value="npm.cmd"),
+            patch("subprocess.Popen") as start,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(execute(checks, dry_run=True), 0)
+            start.assert_not_called()
+            self.assertIn("npm test", output.getvalue())
+            start.return_value.__enter__.return_value.wait.return_value = -9
+            self.assertEqual(execute(checks), 137)
+            self.assertEqual(start.call_args.args[0], ("npm.cmd", "test"))
+            start.side_effect = FileNotFoundError("missing executable")
+            self.assertEqual(execute(checks), 127)
+            self.assertIn("missing executable", output.getvalue())
+
+    def test_c_build_uses_one_temporary_directory_and_cleans_up(self):
+        with patch("shutil.which", return_value="installed"):
+            checks = plan({"tests/c/example.c"}, "main")[-3:]
+        with (
+            patch.object(preflight, "TemporaryDirectory") as temp,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(execute(checks, dry_run=True), 0)
+            temp.assert_not_called()
+            self.assertEqual(output.getvalue().count("<temp-build-dir>"), 3)
+
+        for code in (0, 1):
+            with patch("subprocess.Popen") as start, redirect_stdout(io.StringIO()):
+                process = start.return_value.__enter__.return_value
+                process.wait.side_effect = [0, 0, code]
+                self.assertEqual(execute(checks), code)
+                configure, build, test = [call.args[0] for call in start.call_args_list]
+                directory = Path(configure[configure.index("-B") + 1])
+                self.assertTrue(directory.name.startswith("autra-preflight-c-"))
+                self.assertNotEqual(directory, preflight.ROOT / "build/c-tests")
+                self.assertEqual(build[1:], ("--build", str(directory)))
+                self.assertEqual(test[1:], ("--test-dir", str(directory), "--output-on-failure"))
+                self.assertFalse(directory.exists())
 
     def test_failed_configure_does_not_run_stale_c_tests(self):
         with patch("shutil.which", return_value="installed"):

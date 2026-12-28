@@ -11,17 +11,26 @@ import time
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from autosar_tooling import ROOT
 from autosar_tooling.ci_selection import select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
+C_BUILD = "<temp-build-dir>"
+MESSAGES = "core/src/messages.json"
 
-def changed_files(base: str, root: Path = ROOT) -> set[str]:
+
+def changed_files(base: str, root: Path | None = None) -> set[str]:
+    root = ROOT if root is None else root
+
     def git(*args: str) -> bytes:
         result = subprocess.run(["git", *args], cwd=root, capture_output=True, check=False)
         if result.returncode:
-            raise ValueError(result.stderr.decode(errors="replace").strip() or "no common ancestor")
+            detail = result.stderr.decode(errors="replace").strip()
+            if args[0] == "merge-base" and result.returncode == 1:
+                detail = detail or "no common ancestor"
+            raise ValueError(detail or f"git {args[0]} exited with {result.returncode}")
         return result.stdout
 
     try:
@@ -40,7 +49,7 @@ def changed_files(base: str, root: Path = ROOT) -> set[str]:
         + git(*diff, "--")
         + git("ls-files", "--others", "--exclude-standard", "-z")
     )
-    return set(os.fsdecode(data).split("\0")) - {""}
+    return set(data.decode("utf-8", errors="surrogateescape").split("\0")) - {""}
 
 
 @dataclass(frozen=True)
@@ -58,7 +67,8 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
     checks = [Check("quality", "quality", (*quality, "all", "--merge-base", base))]
     if not files:
         return checks
-    areas = select_changes([{"filename": path} for path in files])
+    rows = [{"filename": path} for path in files]
+    areas = select_changes(rows)
     if areas["python"]:
         ruff = ("uv", "run", "--locked", "ruff")
         targets = ("tools", "tests/python", "scripts", "core/tests/fixtures")
@@ -91,12 +101,18 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
                 Check("rust", f"test {package}", ("cargo", "test", "--locked", "-p", package))
             )
     npm_test = ("npm", "test", "--prefix", "ui")
-    if "core/src/messages.json" in files:
+    # CI counts the shared dictionary as a UI input. Only a full UI run
+    # for another input already includes the vocabulary test.
+    full_ui = areas["ui"]
+    if MESSAGES in files:
+        other = [row for row in rows if row["filename"] != MESSAGES]
+        full_ui = bool(other) and select_changes(other)["ui"]
+    if MESSAGES in files and not full_ui:
         missing = "" if (ROOT / "ui/node_modules").is_dir() else "missing ui/node_modules"
         checks.append(
             Check("ui", "vocabulary", (*npm_test, "--", "tests/vocabulary.test.mjs"), missing)
         )
-    if areas["ui"]:
+    if full_ui:
         for script in ("format:check", "lint", "test", "build"):
             command = npm_test if script == "test" else ("npm", "run", script, "--prefix", "ui")
             checks.append(Check("ui", f"UI {script}", command))
@@ -106,7 +122,9 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
                 Check("ui", "ui:review", ("npm", "run", "ui:review", "--prefix", "ui"), hint)
             )
     if areas["c_unit"]:
-        checks.append(Check("runtime", "runtime quality", (*quality, "runtime")))
+        checks.append(
+            Check("runtime", "runtime quality", (*quality, "runtime", "--merge-base", base))
+        )
         missing = [tool for tool in ("cmake", "ninja", "ctest") if not shutil.which(tool)]
         if not any(shutil.which(cc) for cc in ("cc", "gcc", "clang", "cl")) and not os.getenv("CC"):
             missing.append("C compiler")
@@ -116,18 +134,29 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
             checks.extend(
                 [
                     Check(
-                        "runtime", "C configure", ("cmake", "-S", "tests/c", "--preset", "default")
+                        "runtime",
+                        "C configure",
+                        (
+                            "cmake",
+                            "-S",
+                            "tests/c",
+                            "-B",
+                            C_BUILD,
+                            "-G",
+                            "Ninja",
+                            "-DCMAKE_BUILD_TYPE=Debug",
+                        ),
                     ),
                     Check(
                         "runtime",
                         "C build",
-                        ("cmake", "--build", "build/c-tests"),
+                        ("cmake", "--build", C_BUILD),
                         requires="C configure",
                     ),
                     Check(
                         "runtime",
                         "C tests",
-                        ("ctest", "--test-dir", "build/c-tests", "--output-on-failure"),
+                        ("ctest", "--test-dir", C_BUILD, "--output-on-failure"),
                         requires="C build",
                     ),
                 ]
@@ -136,16 +165,31 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
         for command in (("actionlint",), ("zizmor", ".github")):
             tool = command[0]
             checks.append(
-                Check("workflows", tool, command, "" if shutil.which(tool) else "not installed")
+                Check(
+                    "workflows",
+                    tool,
+                    command,
+                    "" if shutil.which(tool) else "not installed (optional workflows group)",
+                )
             )
     return checks
 
 
 def execute(checks: list[Check], dry_run: bool = False) -> int:
+    if not dry_run and any(C_BUILD in check.command for check in checks):
+        with TemporaryDirectory(prefix="autra-preflight-c-") as directory:
+            return _execute(checks, dry_run, directory)
+    return _execute(checks, dry_run)
+
+
+def _execute(checks: list[Check], dry_run: bool, build_dir: str = C_BUILD) -> int:
     print("Domains:", ", ".join(dict.fromkeys(check.domain for check in checks)))
     passed = set()
     skipped = failed = status = 0
+    ui_blocked = False
     for check in checks:
+        if ui_blocked and check.domain == "ui":
+            continue
         reason = check.skip
         if not dry_run and check.requires and check.requires not in passed:
             reason = f"{check.requires} did not pass"
@@ -156,10 +200,20 @@ def execute(checks: list[Check], dry_run: bool = False) -> int:
         if dry_run:
             print(f"[PLAN] {check.name}: {shlex.join(check.command)}")
             continue
+        if check.domain == "ui" and not (ROOT / "ui/node_modules").is_dir():
+            print("[FAIL] UI dependencies (exit 1) missing ui/node_modules, run npm ci --prefix ui")
+            status = status or 1
+            failed += 1
+            ui_blocked = True
+            continue
         start = time.monotonic()
         try:
+            command = check.command
+            if check.domain == "runtime" and C_BUILD in command:
+                command = tuple(build_dir if arg == C_BUILD else arg for arg in command)
+            resolved = (shutil.which(command[0]) or command[0], *command[1:])
             with subprocess.Popen(
-                check.command,
+                resolved,
                 cwd=ROOT,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -188,6 +242,24 @@ def execute(checks: list[Check], dry_run: bool = False) -> int:
 
 def main(base: str, dry_run: bool, with_ui_review: bool) -> int:
     try:
+        # As in quality, prefer a literal ref named base=... when one exists.
+        if (
+            base.startswith("base=")
+            and subprocess.run(
+                [
+                    "git",
+                    "rev-parse",
+                    "--verify",
+                    "--quiet",
+                    "--end-of-options",
+                    f"{base}^{{commit}}",
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                check=False,
+            ).returncode
+        ):
+            base = base.removeprefix("base=")
         checks = plan(changed_files(base), base, with_ui_review)
     except (OSError, ValueError) as error:
         print(f"preflight: {error}", file=sys.stderr)
