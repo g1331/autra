@@ -64,34 +64,36 @@
 
 ## Classic AUTOSAR R24-11 123 模块覆盖与三档边界
 
-Classic AUTOSAR R24-11 固定规范归档共包含 **123 个 BSW / MCAL 模块**（另含第 2 层 `RTE` 与 6 份跨层规范 `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap`、`ARTI`、`BSW General`）。为避免全景矩阵出现模糊灰块，仓库在 `tools/python/src/autosar_tooling/coverage.py` 与 `architecture-full.svg` 中将 123 个 BSW / MCAL 模块严格划分为以下四类，并由 Python 单元测试机械锁定 100% 闭合（**38 + 7 + 41 + 37 = 123**，0 未分类）：
+Classic AUTOSAR R24-11 固定规范归档共包含 **123 个 BSW / MCAL 模块**（另含第 2 层 `RTE`、6 份跨层规范 `StdTypes`、`PlatformTypes`、`ComStackTypes`、`MemMap`、`ARTI`、`BSW General`，以及独立于 123 项清单之外核算的伴随规范 `OsekNm`）。为避免全景矩阵出现模糊灰块，仓库在 `tools/python/src/autosar_tooling/coverage.py` 与 `architecture-full.svg` 中将 123 个 BSW / MCAL 模块严格划分为以下四类，并由 Python 单元测试机械锁定 100% 闭合（**38 + 7 + 51 + 27 = 123**，0 未分类）：
 
 | 类别 | `architecture-full.svg` 图例 | 数量 | 定位与演进边界 |
 | --- | --- | ---: | --- |
-| **已交付** | `delivered` | **38** | 当前 `v0.5.0` 已落地并纳入 R24-11 条款核算的 38 个 BSW / MCAL 模块（在 `v0.4.0` 35 模块基线上新增 `E2E`、`FiM`、`Xcp`）及 `RTE` |
+| **已交付** | `delivered` | **38** | 当前 `v0.5.0` 已落地并纳入 R24-11 条款核算的 38 个 BSW / MCAL 模块（在 `v0.4.0` 35 模块基线上新增 `E2E`、`FiM`、`Xcp`）及 `RTE`（伴随规范 `OsekNm` 另行独立核算） |
 | **核心规划（`v1.0.0` 前后）** | `planned (v1.0.0)` | **7** | 主线通用复用 BSW 与真实车规 MCU 开发板原厂 MCAL 接缝，围绕 `v1.0.0` 实板闭环补齐 |
-| **`v1.x+` 生态扩展** | `planned (v1.x+)` | **41** | 车载以太网 / SOA、信息安全、时间同步、中阶 BSW / 存储扩展与商用车 SAE J1939 协议栈（`#1097`，排在 `OsekNm` 之后），在 `v1.0.0` 稳固后按生态需求分批推进 |
-| **明确不做 / 原厂边界** | `out of scope` | **37** | 垂直专用或退场总线、芯片原厂安全自检库、软件集群及应用级定点数学库，设计阶段明确划出核心运行时边界 |
+| **`v1.x+` 生态扩展** | `planned (v1.x+)` | **51** | 车载以太网 / SOA、信息安全、时间同步、中阶 BSW / 存储扩展、商用车 SAE J1939 协议栈（`#1097`，排在 `OsekNm` 之后）、通用位域与标准内存库（`Bfx`、`Msfl`）、CAN XL 扩展，以及按需 MBD 数学库与后置 `ISO15118` 充电栈，在 `v1.0.0` 稳固后按生态需求分批推进 |
+| **明确不做 / 原厂边界** | `out of scope` | **27** | 芯片原厂安全自检库、FlexRay 与 TTCAN / 无线以太网专用总线、V2X 车联网协议栈及软件集群，设计阶段明确划出核心运行时边界 |
 
 ### 1. 核心规划（`planned (v1.0.0)`，7 项）
 
 - **主机通用 BSW（1 项）**：`IpduM`（多路复用 I-PDU 编解码与网关扩展，服务常见量产 CAN 报文复用场景）。
 - **真板芯片原厂 MCAL 接缝（6 项）**：`Mcu`、`Port`、`Icu`、`Ocu`、`Spi`、`I2c`（配合外置芯片原厂 SDK / MCAL 接缝，在真实车规 MCU 实板阶段对齐时钟、引脚、输入捕获、输出比较及片外总线配置契约）。
 
-### 2. `v1.x+` 生态扩展（`planned (v1.x+)`，41 项）
+### 2. `v1.x+` 生态扩展（`planned (v1.x+)`，51 项）
 
 - **车载以太网 / SOA 生态（16 项，不含无线以太网 `WEth*`）**：`EthIf`、`EthSM`、`EthSwt`、`EthTrcv`、`TcpIp`、`SoAd`、`DoIP`、`Sd`、`SomeIpTp`、`SomeIpXf`、`UdpNm`、`EthTSyn`、`MACsec`、`1722Tp`、`DDS`、`Eth`。
 - **信息安全栈（7 项）**：`SecOC`、`Csm`、`CryIf`、`Crypto`、`KeyM`、`IdsM`、`Firewall`。
 - **时间同步与中阶扩展（13 项）**：`StbM`、`Tm`、`CanTSyn`（全局时间同步与时间服务）；`Dlt`（诊断日志与追踪）；`BulkNvM`、`Ea`、`Eep`、`Mem`（大容量非易失存储与外部 EEPROM / 通用存储驱动扩展）；`LdCom`、`Mirror`、`ComXf`、`E2EXf`（大数据通信、总线镜像与 Transformer 序列化扩展）；`McLib`（多核 BSW 辅助库）。
 - **SAE J1939 商用车协议栈（5 项，`#1097`，位于 `OsekNm` 交付之后）**：`J1939Dcm`、`J1939Tp`、`J1939Nm`、`J1939Rm`、`J1939FSP`。
+- **通用基础库与新一代 CAN XL 扩展（4 项，高确定性首批）**：`Bfx`（位域操作标准函数库）、`Msfl`（Memory Standard Function Library，标准内存函数库）、`CanXL`、`CanXLTrcv`（新一代 CAN XL 控制器与收发器驱动扩展）。
+- **按需 / 后置扩展（6 项）**：`Efx`、`Ifl`、`Ifx`、`Mfl`、`Mfx`（5 个 MBD 数学与插值标准库，面向 Simulink / TargetLink 生态按需扩展）；`ISO15118`（电动汽车充电通信栈，后置于车载以太网与信息安全加密栈）。
 
-### 3. 明确不做 / 原厂边界（`out of scope`，37 项）
+### 3. 明确不做 / 原厂边界（`out of scope`，27 项）
 
-- **V2X 与充电通信（11 项）**：`V2xM`、`V2xBtp`、`V2xGn`、`V2xFac`、`V2xDm`、`CnV2xM`、`CnV2xMsg`、`CnV2xNet`、`CnV2xSec`、`ISO15118`、`CV2x`（垂直领域专用协议栈，超出通用车控基础软件定位）。
+- **芯片原厂安全自检（4 项）**：`HwTm`、`CorTst`、`FlsTst`、`RamTst`（芯片微架构强绑定的硬件安全自检库，属于芯片原厂安全包边界）。
 - **FlexRay 全家桶（8 项）**：`FrIf`、`FrSM`、`FrNm`、`FrTp`、`FrArTp`、`FrTrcv`、`FrTSyn`、`Fr`（传统逐步退场总线，研发资源聚焦 CAN / LIN 与后续车载以太网）。
-- **CAN XL / TTCAN / 无线以太网（6 项）**：`CanXLTrcv`、`CanXL`、`TtcanIf`、`Ttcan`、`WEthTrcv`、`WEth`（小众或演进中的专用物理层，不纳入核心通用栈）。
-- **硬件自检与软件集群（5 项）**：`HwTm`、`CorTst`、`FlsTst`、`RamTst`（芯片微架构强绑定的硬件安全自检库，属于芯片原厂安全包边界）；`SwCluC`（跨软件集群编排，超出当前单核 SC1 控制器定位）。
-- **定点数学 / 插值 / 位操作库（7 项）**：`Bfx`、`Efx`、`Ifl`、`Ifx`、`Mfl`、`Mfx`、`Msfl`（应用算法辅助数学与位操作库，不纳入核心 BSW 运行时）。
+- **V2X 车联网协议栈（10 项）**：`V2xM`、`V2xBtp`、`V2xGn`、`V2xFac`、`V2xDm`、`CnV2xM`、`CnV2xMsg`、`CnV2xNet`、`CnV2xSec`、`CV2x`（垂直 V2X 通信协议栈，超出通用车控基础软件定位）。
+- **TTCAN / 无线以太网专用总线（4 项）**：`TtcanIf`、`Ttcan`、`WEthTrcv`、`WEth`（小众或退场专用物理层，不纳入核心通用栈）。
+- **软件集群（1 项）**：`SwCluC`（跨软件集群编排，超出当前单核 SC1 控制器定位）。
 
 ### 4. 跨层规范说明（`CROSS`，6 项，不计入 123 项 BSW / MCAL）
 

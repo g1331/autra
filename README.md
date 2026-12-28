@@ -182,7 +182,7 @@ Autra follows a strict **"what you see is real, verified capability"** policy.
 
 Each ring summarizes every item in the module's R24-11 SWS (verified, known gaps, not yet reviewed, and outside supported configuration). It is generated from repository requirement accounting on `master` and is **not** a conformance claim.
 
-For the full 123-module Classic AUTOSAR R24-11 BSW/MCAL classification (**38 delivered** on `master`, **7 core planned** around `v1.0.0`, **41 `v1.x+` extensions**, and **37 out-of-scope / vendor-boundary** modules), see the [full R24-11 SWS matrix](https://g1331.github.io/autra/architecture-full.svg) and [Roadmap](docs/architecture/roadmap.md).
+For the full 123-module Classic AUTOSAR R24-11 BSW/MCAL classification (**38 delivered** on `master`, **7 core planned** around `v1.0.0`, **51 `v1.x+` extensions** — including CAN XL, standard bit/memory libraries, on-demand MBD math libraries, and deferred ISO 15118 charging — and **27 out-of-scope / vendor-boundary** modules; companion `OsekNm` is tracked independently outside the 123 R24-11 SWS modules), see the [full R24-11 SWS matrix](https://g1331.github.io/autra/architecture-full.svg) and [Roadmap](docs/architecture/roadmap.md).
 
 ### Boundaries & Independence Notice
 

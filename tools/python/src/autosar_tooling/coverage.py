@@ -51,12 +51,16 @@ NOTE_EXT_MEM = "v1.x+ — bulk NV / EEPROM / memory extension"
 NOTE_EXT_COM = "v1.x+ — large-data, mirroring & transformer extension"
 NOTE_EXT_MCLIB = "v1.x+ — multicore BSW library extension"
 NOTE_EXT_J1939 = "v1.x+ — SAE J1939 commercial-vehicle protocol stack (scheduled after OsekNm)"
-NOTE_OOS_V2X = "out of scope — V2X & EV charging stack"
+NOTE_EXT_BFX = "v1.x+ — bitfield standard function library"
+NOTE_EXT_MSFL = "v1.x+ — Memory Standard Function Library (standard memory routines)"
+NOTE_EXT_CANXL = "v1.x+ — CAN XL next-generation CAN bus extension"
+NOTE_EXT_MBD_LIB = "v1.x+ — MBD math & interpolation library (on-demand for Simulink/TargetLink ecosystem)"
+NOTE_EXT_ISO15118 = "v1.x+ — ISO 15118 EV charging stack (deferred after Ethernet & crypto stack)"
+NOTE_OOS_V2X = "out of scope — V2X vehicle-to-everything communication stack"
 NOTE_OOS_FLEXRAY = "out of scope — FlexRay legacy bus stack"
-NOTE_OOS_SPECIAL_BUS = "out of scope — CAN XL / TTCAN / wireless Ethernet"
+NOTE_OOS_SPECIAL_BUS = "out of scope — TTCAN / wireless Ethernet specialized bus"
 NOTE_OOS_HW_TEST = "out of scope — vendor MCU hardware self-test"
 NOTE_OOS_SWCLUC = "out of scope — software cluster connection"
-NOTE_OOS_MATH_LIB = "out of scope — fixed-point / interpolation / bit math library"
 
 
 @dataclass(frozen=True)
@@ -126,7 +130,7 @@ GROUPS: list[tuple[str, list[Module]]] = [
         d("CanIf", "CANInterface"), d("CanTp", "CANTransportLayer"),
         d("CanSM", "CANStateManager"), d("CanNm", "CANNetworkManagement"),
         d("CanTrcv", "CANTransceiverDriver"),
-        out_of_scope("CanXLTrcv", "CANXLTransceiverDriver", NOTE_OOS_SPECIAL_BUS),
+        planned_ext("CanXLTrcv", "CANXLTransceiverDriver", NOTE_EXT_CANXL),
         planned_ext("CanTSyn", "TimeSyncOverCAN", NOTE_EXT_TIME),
         planned_ext("J1939Tp", "SAEJ1939TransportLayer", NOTE_EXT_J1939),
         planned_ext("J1939Nm", "SAEJ1939NetworkManagement", NOTE_EXT_J1939),
@@ -174,22 +178,22 @@ GROUPS: list[tuple[str, list[Module]]] = [
         out_of_scope("CnV2xMsg", "ChineseV2XMessage", NOTE_OOS_V2X),
         out_of_scope("CnV2xNet", "ChineseV2XNetwork", NOTE_OOS_V2X),
         out_of_scope("CnV2xSec", "ChineseV2XSecurity", NOTE_OOS_V2X),
-        out_of_scope("ISO15118", "ISO15118Charging", NOTE_OOS_V2X)]),
+        planned_ext("ISO15118", "ISO15118Charging", NOTE_EXT_ISO15118)]),
     ("I/O", [d("IoHwAb", "IOHardwareAbstraction")]),
     ("Libraries", [
         d("Crc", "CRCLibrary"), d("E2E", "E2ELibrary"),
-        out_of_scope("Bfx", "BFXLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Efx", "EFXLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Ifl", "IFLLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Ifx", "IFXLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Mfl", "MFLLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Mfx", "MFXLibrary", NOTE_OOS_MATH_LIB),
-        out_of_scope("Msfl", "MSFLibrary", NOTE_OOS_MATH_LIB),
+        planned_ext("Bfx", "BFXLibrary", NOTE_EXT_BFX),
+        planned_ext("Efx", "EFXLibrary", NOTE_EXT_MBD_LIB),
+        planned_ext("Ifl", "IFLLibrary", NOTE_EXT_MBD_LIB),
+        planned_ext("Ifx", "IFXLibrary", NOTE_EXT_MBD_LIB),
+        planned_ext("Mfl", "MFLLibrary", NOTE_EXT_MBD_LIB),
+        planned_ext("Mfx", "MFXLibrary", NOTE_EXT_MBD_LIB),
+        planned_ext("Msfl", "MSFLibrary", NOTE_EXT_MSFL),
         planned_ext("McLib", "BSWMulticoreLibrary", NOTE_EXT_MCLIB)]),
 ]
 MCAL = [
     d("Can", "CANDriver"),
-    out_of_scope("CanXL", "CANXLDriver", NOTE_OOS_SPECIAL_BUS),
+    planned_ext("CanXL", "CANXLDriver", NOTE_EXT_CANXL),
     out_of_scope("Ttcan", "TTCANDriver", NOTE_OOS_SPECIAL_BUS),
     d("Lin", "LINDriver"),
     out_of_scope("Fr", "FlexRayDriver", NOTE_OOS_FLEXRAY),
