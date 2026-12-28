@@ -95,7 +95,7 @@ check('startup-boundary-and-settings', async () => {
 check('themes-language-settings-and-shortcuts', async () => {
   const { sources } = await importAuthoredInputs();
   await until(
-    `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]') && document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="stage-pipeline"]') && document.querySelector('[data-testid="architecture-canvas"]'))`,
+    `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]') && document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="nav-rail-testbench"]') && !document.querySelector('[data-testid="stage-pipeline"]') && document.querySelector('[data-testid="architecture-canvas"]'))`,
     'new shell workspace and living architecture landmarks after import',
   );
   assert.equal(

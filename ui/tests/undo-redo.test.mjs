@@ -327,7 +327,7 @@ test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, conten
   await act(async () => {
     fireEvent.click(view.getByText(translate('action.import')).closest('button'));
   });
-  await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+  await waitFor(() => expect(view.getByTestId('breadcrumb-bar')).toBeTruthy());
 
   // Clean topbar omits static undo/redo buttons; Edit menu and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y own history.
   expect(view.queryByTestId('toolbar-undo')).toBeNull();

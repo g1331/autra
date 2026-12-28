@@ -109,6 +109,7 @@ export function auditDomHardAssertions(options = {}) {
     ...doc.querySelectorAll(
       [
         '.app-shell',
+        '.menubar',
         '.workspace-frame',
         '.statusbar',
         '.bottom-bar-tools .tool-tabs-list',
@@ -147,6 +148,43 @@ export function auditDomHardAssertions(options = {}) {
         message:
           'Expected a single five-button strip in the drawer header or a 30px collapsed footer',
         detail: { open, footerHeight: footer.offsetHeight, drawerHeight: drawer.offsetHeight },
+      });
+    }
+  }
+
+  // Wave 2A-3 shell deduplication invariants (when an opened workspace is mounted).
+  const rail = doc.querySelector('.tool-rail');
+  if (rail) {
+    const legacyPipeline = doc.querySelector('[data-testid="stage-pipeline"]');
+    if (legacyPipeline) {
+      violations.push({
+        category: 'shell-dedup',
+        selector: '[data-testid="stage-pipeline"]',
+        message: 'Redundant topbar StagePipeline must not be rendered',
+      });
+    }
+    const leftToggles = doc.querySelectorAll('[data-testid="layout-toggle-left"]');
+    if (leftToggles.length !== 1) {
+      violations.push({
+        category: 'shell-dedup',
+        selector: '[data-testid="layout-toggle-left"]',
+        message: `Expected exactly 1 project-tree toggle in topbar, found ${leftToggles.length}`,
+      });
+    }
+    const menubar = doc.querySelector('header.menubar');
+    if (menubar && Math.abs(menubar.getBoundingClientRect().height - 40) > 1) {
+      violations.push({
+        category: 'shell-geometry',
+        selector: 'header.menubar',
+        message: `Expected 40px titlebar height (deferred DPI compression), got ${Math.round(menubar.getBoundingClientRect().height)}px`,
+      });
+    }
+    const tabBar = doc.querySelector('.document-tabs');
+    if (tabBar && tabBar.getBoundingClientRect().height < 34) {
+      violations.push({
+        category: 'shell-geometry',
+        selector: '.document-tabs',
+        message: `Expected >= 35px document tab bar height (deferred DPI compression), got ${Math.round(tabBar.getBoundingClientRect().height)}px`,
       });
     }
   }

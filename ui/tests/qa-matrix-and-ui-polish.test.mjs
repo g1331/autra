@@ -14,7 +14,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App, { detectWebKitOverlayScrollbars, shouldAllowNativeContextMenu } from '../src/app/App';
 import { BreadcrumbBar } from '../src/app/BreadcrumbBar';
 import { WorkspaceNoticeToast } from '../src/app/NoticeToast';
-import { StagePipeline } from '../src/app/StagePipeline';
+import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
 import { stageDefaults } from '../src/features/delivery/stages';
@@ -897,7 +897,7 @@ test('P1-06: CommunicationView loads DBC scaling metadata read-only from extract
   );
 });
 
-test('P2-04: IntegrationDelivery uses semantic green done styles, shows Open Interactive Testbench CTA after build/verify, and StagePipeline separates viewing delivery from ECU running', () => {
+test('P2-04: IntegrationDelivery uses semantic green done styles, shows Open Interactive Testbench CTA after build/verify, and rail ECU status separates viewing delivery from ECU running', () => {
   const stagesCss = readFileSync('src/features/delivery/Stages.css', 'utf8');
   expect(stagesCss).toMatch(/\.stage\.done\s+\.stage-pill\s*\{[^}]*color:\s*var\(--success\)/);
   expect(stagesCss).toMatch(/\.stage\.running\s+\.stage-pill\s*\{[^}]*color:\s*var\(--primary\)/);
@@ -936,36 +936,24 @@ test('P2-04: IntegrationDelivery uses semantic green done styles, shows Open Int
   fireEvent.click(cta);
   expect(openDocument).toHaveBeenCalledWith({ kind: 'testbench' });
 
-  // StagePipeline on delivery page after generate is done highlights 'generate', NOT 'run'
-  const pipeView = render(
-    React.createElement(StagePipeline, {
-      controller: {
-        ...baseDelivery,
-        activeDocument: { kind: 'delivery' },
-        testbenchSnapshot: null,
-      },
-      onRunValidate: vi.fn(),
-    }),
-  );
-  const genStep = pipeView.container.querySelector('[data-stage-id="generate"]');
-  const runStep = pipeView.container.querySelector('[data-stage-id="run"]');
-  expect(genStep.className).toContain('is-active');
-  expect(runStep.className).not.toContain('is-active');
-  expect(runStep.getAttribute('data-ecu-running')).toBeNull();
+  // Viewing delivery after generate/build does not mark ECU as running until Virtual ECU actually starts
+  const deliveryStatus = computeTestbenchRailStatus({
+    ...baseDelivery,
+    testbenchSnapshot: null,
+  });
+  expect(deliveryStatus.ecuRunning).toBe(false);
+  expect(deliveryStatus.state).toBe('idle');
 
-  // When Virtual ECU is actually running, run step explicitly carries data-ecu-running="true"
-  pipeView.rerender(
-    React.createElement(StagePipeline, {
-      controller: {
-        ...baseDelivery,
-        activeDocument: { kind: 'testbench' },
-        testbenchSnapshot: { state: 'running', freshness: 'fresh' },
-      },
-      onRunValidate: vi.fn(),
-    }),
-  );
-  expect(runStep.className).toContain('is-active');
-  expect(runStep.getAttribute('data-ecu-running')).toBe('true');
+  // When Virtual ECU is actually running, rail status explicitly reports running + ecuRunning: true
+  const runningStatus = computeTestbenchRailStatus({
+    ...baseDelivery,
+    testbenchSnapshot: { state: 'running', freshness: 'fresh' },
+  });
+  expect(runningStatus).toEqual({
+    state: 'running',
+    ecuRunning: true,
+    statusKey: 'shell.app.testbenchEcuRunning',
+  });
 });
 
 test('WorkspaceNoticeToast renders bottom-right IDE notification card with copy, expandable long details, Problems/Log jumps, and dismiss', () => {

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import { initialShellState } from '../src/app/shellState';
-import { computePipelineStages, StagePipeline } from '../src/app/StagePipeline';
+import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import { BreadcrumbBar } from '../src/app/BreadcrumbBar';
 import { SelectField } from '../src/shared/ui/SelectField';
 import { computeFileDiff, extractSemanticChanges } from '../src/features/delivery/diffEngine';
@@ -113,47 +113,68 @@ test('GitDiffViewer computes Git-style hunks, inline word highlights, split view
   );
 });
 
-test('4-stage pipeline reflects dirty, blocked, ready, and stale states and routes clicks', () => {
+test('testbench rail status reflects idle, stopped, running, stale, and fault states', () => {
   previewLanguage('en');
-  const setToolWindow = vi.fn();
-  const openDocument = vi.fn();
-  const requestSave = vi.fn();
-  const runValidate = vi.fn();
-  const c = {
+  const base = {
     ...initialState(),
-    workspace: { name: 'BodyEcu', dirty: true },
+    workspace: { name: 'BodyEcu', dirty: false },
     unapplied: false,
-    errorCount: 2,
-    problemCount: 3,
+    testbenchError: null,
+    testbenchSnapshot: null,
     stages: {
-      save: { state: 'stale', detail: '' },
-      validate: { state: 'failed', detail: '' },
-      generate: { state: 'stale', detail: '' },
+      save: { state: 'done', detail: '' },
+      validate: { state: 'done', detail: '' },
+      generate: { state: 'pending', detail: '' },
       build: { state: 'pending', detail: '' },
       virtual: { state: 'pending', detail: '' },
     },
-    setToolWindow,
-    openDocument,
-    requestSave,
   };
-  const stages = computePipelineStages(c, runValidate);
-  expect(stages.map((s) => [s.id, s.state, s.badgeCount ?? 0])).toEqual([
-    ['configure', 'stale', 0],
-    ['validate', 'blocked', 2],
-    ['generate', 'blocked', 0],
-    ['run', 'pending', 0],
-  ]);
-
-  const view = render(
-    React.createElement(StagePipeline, { controller: c, onRunValidate: runValidate }),
-  );
-  const validateBtn = view.container.querySelector('[data-stage-id="validate"]');
-  expect(validateBtn.dataset.stageState).toBe('blocked');
-  fireEvent.click(validateBtn);
-  expect(setToolWindow).toHaveBeenCalledWith('problems');
-
-  fireEvent.click(view.container.querySelector('[data-stage-id="configure"]'));
-  expect(requestSave).toHaveBeenCalled();
+  expect(computeTestbenchRailStatus(base)).toEqual({
+    state: 'idle',
+    ecuRunning: false,
+    statusKey: null,
+  });
+  expect(
+    computeTestbenchRailStatus({
+      ...base,
+      testbenchSnapshot: { state: 'running', freshness: 'fresh' },
+    }),
+  ).toEqual({
+    state: 'running',
+    ecuRunning: true,
+    statusKey: 'shell.app.testbenchEcuRunning',
+  });
+  expect(
+    computeTestbenchRailStatus({
+      ...base,
+      workspace: { name: 'BodyEcu', dirty: true },
+      testbenchSnapshot: { state: 'running', freshness: 'fresh' },
+    }),
+  ).toEqual({
+    state: 'stale',
+    ecuRunning: false,
+    statusKey: 'shell.app.testbenchEcuStaleRunning',
+  });
+  expect(
+    computeTestbenchRailStatus({
+      ...base,
+      testbenchSnapshot: { state: 'stopped', freshness: 'fresh' },
+    }),
+  ).toEqual({
+    state: 'stopped',
+    ecuRunning: false,
+    statusKey: 'shell.app.testbenchEcuStopped',
+  });
+  expect(
+    computeTestbenchRailStatus({
+      ...base,
+      testbenchError: 'start failed',
+    }),
+  ).toEqual({
+    state: 'error',
+    ecuRunning: false,
+    statusKey: 'shell.app.testbenchEcuError',
+  });
 });
 
 test('BreadcrumbBar shows project chip, elides deep middle ancestors, and clears selection on root click', () => {

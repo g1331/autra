@@ -10,7 +10,7 @@ import { deriveExternalSdkStatus } from '../src/features/delivery/externalSdkSta
 import { IntegrationDelivery } from '../src/features/delivery/IntegrationDelivery';
 import { WorkspaceNoticeToast } from '../src/app/NoticeToast';
 import { problemSummary } from '../src/app/feedback';
-import { computePipelineStages } from '../src/app/StagePipeline';
+import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import { createOperationRunner } from '../src/app/operationRunner';
 import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { recordNotification } from '../src/app/notifications';
@@ -339,21 +339,14 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
       const summary = problemSummary(stateAfterFail);
       expect(summary.problemCount).toBe(0);
       expect(summary.errorCount).toBe(0);
-
-      const pipeline = computePipelineStages(
-        {
+      expect(stateAfterFail.stages.validate.state).not.toBe('failed');
+      expect(stateAfterFail.stages.generate.state).not.toBe('failed');
+      expect(
+        computeTestbenchRailStatus({
           ...stateAfterFail,
           unapplied: false,
-          errorCount: summary.errorCount,
-          problemCount: summary.problemCount,
-          openDocument: vi.fn(),
-          requestSave: vi.fn(),
-          setToolWindow: vi.fn(),
-        },
-        vi.fn(),
-      );
-      expect(pipeline.find((s) => s.id === 'validate')?.state).not.toBe('blocked');
-      expect(pipeline.find((s) => s.id === 'generate')?.state).not.toBe('blocked');
+        }).state,
+      ).not.toBe('error');
 
       // Clear binding leaves everything clean and resets status to unbound
       harness.actions.clearExternalSdkDirectory();
@@ -381,20 +374,7 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
       expect(harness.stateRef.current.integrationIssues).toEqual(realError);
       const summaryWithReal = problemSummary(harness.stateRef.current);
       expect(summaryWithReal.errorCount).toBe(1);
-      const pipelineWithReal = computePipelineStages(
-        {
-          ...harness.stateRef.current,
-          unapplied: false,
-          errorCount: summaryWithReal.errorCount,
-          problemCount: summaryWithReal.problemCount,
-          openDocument: vi.fn(),
-          requestSave: vi.fn(),
-          setToolWindow: vi.fn(),
-        },
-        vi.fn(),
-      );
-      expect(pipelineWithReal.find((s) => s.id === 'validate')?.state).toBe('blocked');
-      expect(pipelineWithReal.find((s) => s.id === 'generate')?.state).toBe('blocked');
+      expect(summaryWithReal.problemCount).toBe(1);
     },
   );
 
@@ -858,12 +838,12 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
     const view = render(createElement(App));
     const demoBtn = await waitFor(() => view.getByTestId('welcome-demo-btn'));
     fireEvent.click(demoBtn);
-    await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+    await waitFor(() => expect(view.getByTestId('nav-rail-testbench')).toBeTruthy());
 
-    // Open Source delivery (starts in config-only)
+    // Open Source delivery via left activity bar (starts in config-only)
     fireEvent.click(
-      within(view.getByTestId('stage-pipeline')).getByRole('button', {
-        name: translate('action.confirmGenerate'),
+      within(view.container.querySelector('.tool-rail')).getByRole('button', {
+        name: translate('shell.document.delivery'),
       }),
     );
     await waitFor(() => expect(view.getByTestId('external-sdk-path-input')).toBeTruthy());

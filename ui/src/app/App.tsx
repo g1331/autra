@@ -77,7 +77,7 @@ import { labelFromPath } from '../shared/ui/forms';
 import { targetLabel } from '../shared/ui/labels';
 import { WorkbenchMenubar } from './menu';
 import { BreadcrumbBar } from './BreadcrumbBar';
-import { StagePipeline } from './StagePipeline';
+import { computeTestbenchRailStatus } from './testbenchRailStatus';
 import type { InspectorTab } from './shellState';
 import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
@@ -1143,6 +1143,16 @@ export default function App() {
   const settingsTooltip = availableUpdateVersion
     ? `${t('shell.settings.title')} (Ctrl+,) · ${t('shell.app.updateAvailableShort', { version: availableUpdateVersion })}`
     : `${t('shell.settings.title')} (Ctrl+,)`;
+  const testbenchRailStatus = computeTestbenchRailStatus(c);
+  const testbenchStatusText = testbenchRailStatus.statusKey
+    ? t(testbenchRailStatus.statusKey)
+    : null;
+  const testbenchRailTooltip = testbenchStatusText
+    ? `${t('shell.app.testbenchShortcut')} · ${testbenchStatusText}`
+    : t('shell.app.testbenchShortcut');
+  const testbenchRailAriaLabel = testbenchStatusText
+    ? `${t('shell.document.testbench')} · ${testbenchStatusText}`
+    : t('shell.document.testbench');
   const notifications = c.notifications ?? [];
   const notificationsMuted = c.notificationsMuted ?? false;
   const notificationCenterOpen = c.notificationCenterOpen ?? false;
@@ -1229,21 +1239,11 @@ export default function App() {
               )}
             </div>
             {c.workspace ? (
-              <>
-                <div
-                  className="topbar-drag-spacer"
-                  data-testid="topbar-drag-spacer-left"
-                  data-tauri-drag-region
-                />
-                <div className="topbar-center" data-tauri-drag-region>
-                  <StagePipeline controller={c} onRunValidate={() => dispatchCommand('validate')} />
-                </div>
-                <div
-                  className="topbar-drag-spacer"
-                  data-testid="topbar-drag-spacer-right"
-                  data-tauri-drag-region
-                />
-              </>
+              <div
+                className="topbar-drag-spacer"
+                data-testid="topbar-drag-spacer"
+                data-tauri-drag-region
+              />
             ) : null}
             <div className="topbar-right" data-tauri-drag-region>
               <div className="context-toolbar" data-testid="context-toolbar" data-tauri-drag-region>
@@ -1345,21 +1345,22 @@ export default function App() {
                     data-tauri-drag-region
                   >
                     <Tooltip label={t('shell.app.toggleLeftPanel')}>
-                      <button
-                        type="button"
-                        className="ghost-button icon-button drawer-toggle-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="drawer-toggle-btn"
                         data-testid="layout-toggle-left"
                         aria-label={t('shell.app.toggleLeftPanel')}
                         aria-pressed={c.treeVisible}
                         onClick={() => dispatchCommand('tree')}
-                      >
-                        <PanelLeft size={iconSize.inline} aria-hidden="true" />
-                      </button>
+                        icon={<PanelLeft size={iconSize.inline} aria-hidden="true" />}
+                      />
                     </Tooltip>
                     <Tooltip label={t('shell.app.toggleBottomPanel')}>
-                      <button
-                        type="button"
-                        className="ghost-button icon-button drawer-toggle-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="drawer-toggle-btn"
                         data-testid="layout-toggle-bottom"
                         aria-label={t('shell.app.toggleBottomPanel')}
                         aria-pressed={c.toolWindow !== null}
@@ -1373,12 +1374,13 @@ export default function App() {
                             aria-hidden="true"
                           />
                         ) : null}
-                      </button>
+                      </Button>
                     </Tooltip>
                     <Tooltip label={t('shell.app.toggleRightDrawer')}>
-                      <button
-                        type="button"
-                        className="ghost-button icon-button drawer-toggle-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="drawer-toggle-btn"
                         data-testid="layout-toggle-right"
                         aria-label={t('shell.app.toggleRightDrawer')}
                         aria-pressed={c.inspectorVisible}
@@ -1388,7 +1390,7 @@ export default function App() {
                         {c.changes.length > 0 || hasUnsavedOrDrafts ? (
                           <span className="drawer-dot" aria-hidden="true" />
                         ) : null}
-                      </button>
+                      </Button>
                     </Tooltip>
                   </div>
                 ) : null}
@@ -1493,36 +1495,37 @@ export default function App() {
                       </span>
                     </button>
                   </Tooltip>
-                  <Tooltip side="right" label={t('shell.document.testbench')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.testbench')}
+                  <Tooltip side="right" label={testbenchRailTooltip}>
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item nav-rail-testbench"
+                      aria-label={c.navExpanded ? undefined : testbenchRailAriaLabel}
                       aria-pressed={activeDocument.kind === 'testbench'}
                       onClick={() => c.openDocument({ kind: 'testbench' })}
                       data-testid="nav-rail-testbench"
+                      data-ecu-state={testbenchRailStatus.state}
+                      data-ecu-running={testbenchRailStatus.ecuRunning ? 'true' : undefined}
                     >
-                      <Cpu size={iconSize.rail} aria-hidden="true" />
+                      <Cpu size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.testbench')}
                       </span>
-                    </button>
+                      {testbenchStatusText ? (
+                        <span
+                          className={`nav-rail-ecu-dot is-${testbenchRailStatus.state}`}
+                          data-testid="nav-rail-ecu-status"
+                          data-ecu-state={testbenchRailStatus.state}
+                          aria-hidden={!c.navExpanded || undefined}
+                        >
+                          {c.navExpanded ? (
+                            <span className="visually-hidden">{` · ${testbenchStatusText}`}</span>
+                          ) : null}
+                        </span>
+                      ) : null}
+                    </Button>
                   </Tooltip>
                   <span className="nav-rail-divider" aria-hidden="true" />
-                  <Tooltip side="right" label={t('shell.app.treeShortcut')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.command.tree')}
-                      aria-pressed={c.treeVisible}
-                      onClick={() => dispatchCommand('tree')}
-                    >
-                      <FolderTree size={iconSize.rail} aria-hidden="true" />
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                        {t('shell.command.tree')}
-                      </span>
-                    </button>
-                  </Tooltip>
                   <Tooltip side="right" label={t('shell.document.configuration')}>
                     <button
                       type="button"

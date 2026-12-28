@@ -350,10 +350,11 @@ test('F4: left and right panel resize handles live in the L0 island gutter outsi
   expect(inspectorHandle.nextElementSibling).toBe(drawer);
 });
 
-test('F5 & Hex cleanup: Shell.css distinguishes active primary pill stepper semantically with zero hardcoded hex colors', () => {
+test('F5 & Hex cleanup: Shell.css removes legacy StagePipeline rules and uses semantic ECU rail tokens with zero hardcoded hex colors', () => {
   const shellCss = readFileSync('src/app/Shell.css', 'utf8');
   expect(shellCss).not.toMatch(/inset\s+0\s+-1\.5px\s+0\s+var\(--border-strong\)/);
   expect(shellCss).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  expect(shellCss).not.toMatch(/\.(?:pipeline-bar|pipe-step|pipe-dot|pipe-count)\b/);
 
   const readRuleProps = (cssText, targetSelector) => {
     const props = {};
@@ -376,35 +377,12 @@ test('F5 & Hex cleanup: Shell.css distinguishes active primary pill stepper sema
     return props;
   };
 
-  const evaluateStepperActiveState = (cssText) => {
-    const inactive = readRuleProps(cssText, '.pipe-step');
-    const active = readRuleProps(cssText, '.pipe-step.is-active');
-    const bg = active.background || active['background-color'] || '';
-    const hasSemanticActiveSurface =
-      bg !== '' &&
-      bg !== 'transparent' &&
-      bg !== inactive.background &&
-      /var\(--(?:primary|primary-soft|selection)\b/.test(bg);
-    const hasDistinctText =
-      active.color === 'var(--text)' &&
-      active.color !== inactive.color &&
-      active['font-weight'] === '600';
-    return {
-      ok: hasSemanticActiveSurface && hasDistinctText,
-      inactive,
-      active,
-    };
-  };
-
-  expect(evaluateStepperActiveState(shellCss).ok).toBe(true);
-  // Equivalent premixed semantic token substitution passes; dropping active surface styling fails.
-  const premixedSub = shellCss.replace(
-    /\.pipe-step\.is-active\s*\{[^}]*\}/,
-    '.pipe-step.is-active { background: var(--primary-soft); border-color: var(--primary); color: var(--text); font-weight: 600; }',
+  expect(readRuleProps(shellCss, '.nav-rail-ecu-dot.is-running').background).toBe('var(--success)');
+  expect(readRuleProps(shellCss, '.nav-rail-ecu-dot.is-stale').background).toBe('var(--warning)');
+  expect(readRuleProps(shellCss, '.nav-rail-ecu-dot.is-error').background).toBe('var(--error)');
+  expect(readRuleProps(shellCss, '.nav-rail-ecu-dot.is-stopped').border).toContain(
+    'var(--border-strong)',
   );
-  expect(evaluateStepperActiveState(premixedSub).ok).toBe(true);
-  const droppedActive = shellCss.replace(/\.pipe-step\.is-active\s*\{[^}]*\}/, '');
-  expect(evaluateStepperActiveState(droppedActive).ok).toBe(false);
 });
 
 test('F7: action button labels strip trailing ellipses while input placeholders keep ellipses, and view buttons include linear icons', () => {

@@ -391,13 +391,11 @@ export const STRICT_RAW_BUTTON_SYNTAX = [
 // Wave 2/3 shrink this list to [] as each view migrates; tests assert every entry exists on disk.
 export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
   'src/app/App.tsx',
-  'src/app/BreadcrumbBar.tsx',
   'src/app/CommandActions.tsx',
   'src/app/CommandPalette.tsx',
   'src/app/NoticeToast.tsx',
   'src/app/NotificationCenter.tsx',
   'src/app/Problems.tsx',
-  'src/app/StagePipeline.tsx',
   'src/app/ToolWindows.tsx',
   'src/app/WindowControls.tsx',
   'src/features/delivery/DeliveryDialogs.tsx',
