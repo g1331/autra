@@ -4,6 +4,7 @@ import { useLocale } from '../../i18n';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
 import type { InstanceEvent, PortEndpoint } from '../../ipc/types';
+import { Badge, Banner, Button, PageHeader } from '../../shared/ui';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -317,86 +318,98 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   return (
     <div className="document-page stage-fluid sched-stage" data-testid="scheduling-view">
       {/* Compact Unified Scheduling Header & Inline Dual Sub-Tab Strip */}
-      <header className="sched-header-bar">
-        <div className="sched-header-left">
-          <button
-            type="button"
-            className="ghost-button icon-button sched-mobile-rail-btn"
-            aria-label={t('editor.sched.master.openListAria')}
-            aria-expanded={mobileRailOpen}
-            onClick={() => setMobileRailOpen((open) => !open)}
-            data-testid="sched-mobile-rail-toggle"
-          >
-            <Menu size={15} aria-hidden="true" />
-          </button>
-          <div className="sched-title-inline">
-            <h1 className="sched-heading-title">{t('editor.sched.title')}</h1>
-            <span className="role-tag role-purple sched-sc1-pill">SWC · RTE · Os (SC1)</span>
-          </div>
-          <div
-            className="sched-subtab-bar"
-            role="tablist"
-            aria-label={t('editor.sched.subTabsLabel')}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'tasks'}
-              className={`sched-subtab-btn${activeTab === 'tasks' ? ' is-active' : ''}`}
-              data-testid="sched-tab-tasks"
-              onClick={() => switchTab('tasks')}
+      <PageHeader
+        as="h1"
+        className="sched-header-bar"
+        title={t('editor.sched.title')}
+        meta={
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="sched-mobile-rail-btn"
+              icon={<Menu size={15} aria-hidden="true" />}
+              aria-label={t('editor.sched.master.openListAria')}
+              aria-expanded={mobileRailOpen}
+              onClick={() => setMobileRailOpen((open) => !open)}
+              data-testid="sched-mobile-rail-toggle"
+            />
+            <Badge tone="neutral" className="sched-sc1-pill">
+              SWC · RTE · Os (SC1)
+            </Badge>
+            <div
+              className="sched-subtab-bar"
+              role="tablist"
+              aria-label={t('editor.sched.subTabsLabel')}
             >
-              <Clock size={13} aria-hidden="true" />
-              <span>{t('editor.sched.tab.tasks')}</span>
-              {assembly.available ? (
-                <span className="sched-subtab-count mono">{assembly.allEvents.length}</span>
-              ) : null}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'assembly'}
-              className={`sched-subtab-btn${activeTab === 'assembly' ? ' is-active' : ''}`}
-              data-testid="sched-tab-assembly"
-              onClick={() => switchTab('assembly')}
-            >
-              <GitFork size={13} aria-hidden="true" />
-              <span>{t('editor.sched.tab.assembly')}</span>
-              {assembly.available ? (
-                <span className="sched-subtab-count mono">{assembly.stats.connectorCount}</span>
-              ) : null}
-            </button>
-          </div>
-        </div>
-
-        <div className="sched-header-right">
-          {activeTab === 'tasks' && (sched.tasks.length > 0 || assembly.tasks.length > 0) ? (
-            <button
-              type="button"
-              className={`sched-timeline-toggle${timelineMode ? ' is-active' : ''}`}
-              aria-pressed={timelineMode}
-              data-testid="sched-timeline-toggle-btn"
-              onClick={() => setTimelineMode((v) => !v)}
-            >
-              {timelineMode ? (
-                <ListOrdered size={13} aria-hidden="true" />
-              ) : (
-                <BarChart3 size={13} aria-hidden="true" />
-              )}
-              <span>
+              <Button
+                variant="ghost"
+                size="sm"
+                role="tab"
+                icon={<Clock size={13} aria-hidden="true" />}
+                aria-selected={activeTab === 'tasks'}
+                className={`sched-subtab-btn${activeTab === 'tasks' ? ' is-active' : ''}`}
+                data-testid="sched-tab-tasks"
+                onClick={() => switchTab('tasks')}
+              >
+                <span>{t('editor.sched.tab.tasks')}</span>
+                {assembly.available ? (
+                  <span className="sched-subtab-count mono">{assembly.allEvents.length}</span>
+                ) : null}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                role="tab"
+                icon={<GitFork size={13} aria-hidden="true" />}
+                aria-selected={activeTab === 'assembly'}
+                className={`sched-subtab-btn${activeTab === 'assembly' ? ' is-active' : ''}`}
+                data-testid="sched-tab-assembly"
+                onClick={() => switchTab('assembly')}
+              >
+                <span>{t('editor.sched.tab.assembly')}</span>
+                {assembly.available ? (
+                  <span className="sched-subtab-count mono">{assembly.stats.connectorCount}</span>
+                ) : null}
+              </Button>
+            </div>
+          </>
+        }
+        actions={
+          <>
+            {activeTab === 'tasks' && (sched.tasks.length > 0 || assembly.tasks.length > 0) ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={
+                  timelineMode ? (
+                    <ListOrdered size={13} aria-hidden="true" />
+                  ) : (
+                    <BarChart3 size={13} aria-hidden="true" />
+                  )
+                }
+                className={`sched-timeline-toggle${timelineMode ? ' is-active' : ''}`}
+                aria-pressed={timelineMode}
+                data-testid="sched-timeline-toggle-btn"
+                onClick={() => setTimelineMode((v) => !v)}
+              >
                 {timelineMode ? t('editor.sched.sequenceToggle') : t('editor.sched.timelineToggle')}
-              </span>
-            </button>
-          ) : null}
-          <button type="button" className="ghost-button sched-ecuc-btn" onClick={jumpToOsTree}>
-            {t('editor.views.openInEcuc')}
-          </button>
-        </div>
-      </header>
+              </Button>
+            ) : null}
+            <Button variant="ghost" size="sm" className="sched-ecuc-btn" onClick={jumpToOsTree}>
+              {t('editor.views.openInEcuc')}
+            </Button>
+          </>
+        }
+      />
 
       {staleReferencePath ? (
         <div className="sched-top-alert">
-          <div className="gw-notice-strip is-warning" data-testid="sched-stale-ref-notice">
+          <Banner
+            tone="warning"
+            className="gw-notice-strip is-warning"
+            data-testid="sched-stale-ref-notice"
+          >
             <div className="gw-notice-main">
               <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
               <span>
@@ -406,15 +419,14 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
                 })}
               </span>
             </div>
-            <button
-              type="button"
-              className="icon-button"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<X size={13} aria-hidden="true" />}
               aria-label={t('editor.dialog.dismiss')}
               onClick={() => setStaleReferencePath(null)}
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
-          </div>
+            />
+          </Banner>
         </div>
       ) : null}
 
