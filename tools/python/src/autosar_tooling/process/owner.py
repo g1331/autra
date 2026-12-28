@@ -93,7 +93,7 @@ def _shutdown_snapshot(pid: int) -> dict[str, Any]:
         if child_ids and child_ids[0].startswith(b"errno="):
             thread["children_error"] = child_ids[0].decode("ascii")
         threads.append(thread)
-        for child in child_ids[:limit + 1]:
+        for child in child_ids[: limit + 1]:
             if not child.isdigit():
                 continue
             child_pid = child.decode("ascii")
@@ -146,11 +146,7 @@ def _escaped_child(
                 continue
             operation = "stat"
             fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[-1].split()
-            if (
-                fields[0] == b"Z"
-                and int(fields[1]) == os.getpid()
-                and pid not in registered_roots
-            ):
+            if fields[0] == b"Z" and int(fields[1]) == os.getpid() and pid not in registered_roots:
                 # A subreaper can adopt an exited member of another scope.
                 # Reap that exact child; never steal a launcher's Popen status.
                 operation = "waitpid"
@@ -229,9 +225,7 @@ class Registry:
         directory = Path(request["log_directory"])
         metadata = directory.lstat()
         if not stat.S_ISDIR(metadata.st_mode) or (metadata.st_mode & 0o077):
-            raise OwnershipError(
-                "log_directory must be a private, non-symlink directory"
-            )
+            raise OwnershipError("log_directory must be a private, non-symlink directory")
         stdin_path = request.get("stdin_file")
         stdin_fifo = request.get("stdin_fifo", False)
         if not isinstance(stdin_fifo, bool) or (stdin_fifo and stdin_path is None):
@@ -339,12 +333,7 @@ class Registry:
                 os.close(read_gate)
 
     def _release(self, scope: Scope) -> dict[str, Any]:
-        if (
-            scope.closing
-            or scope.result is not None
-            or scope.released
-            or scope.gate is None
-        ):
+        if scope.closing or scope.result is not None or scope.released or scope.gate is None:
             raise OwnershipError("scope cannot be released")
         os.write(scope.gate, b"1")
         os.close(scope.gate)
@@ -389,15 +378,11 @@ class Registry:
         # Poll every registered launcher through Popen before reaping adopted
         # descendants, so a sibling's original nonzero exit remains observable.
         registered_roots = {
-            entry.child.pid
-            for entry in self.scopes.values()
-            if entry.child.poll() is None
+            entry.child.pid for entry in self.scopes.values() if entry.child.poll() is None
         }
         reasons: list[str] = []
         group_alive = _group_alive(scope.pgid)
-        escaped_child = _escaped_child(
-            scope.identity, scope.pgid, registered_roots, reasons
-        )
+        escaped_child = _escaped_child(scope.identity, scope.pgid, registered_roots, reasons)
         unconfirmed = group_alive or escaped_child
         if unconfirmed:
             # Diagnostic I/O must not interrupt this or any sibling closure.
@@ -423,9 +408,7 @@ class Registry:
             "exit_code": scope.child.returncode,
             "stdout": str(scope.stdout),
             "stderr": str(scope.stderr),
-            "descendants_reclaimed": reason == "normal"
-            and orphaned
-            and not unconfirmed,
+            "descendants_reclaimed": reason == "normal" and orphaned and not unconfirmed,
         }
         return scope.result
 
@@ -446,8 +429,7 @@ class Registry:
             result["status"] = "cleanup_unconfirmed"
             result["descendants_reclaimed"] = False
         elif reason == "normal" and (
-            live_descendants
-            or any(child["descendants_reclaimed"] for child in descendant_results)
+            live_descendants or any(child["descendants_reclaimed"] for child in descendant_results)
         ):
             if scope.completion == "require_tree_exit":
                 result["status"] = "orphaned_members"
@@ -501,9 +483,7 @@ class Registry:
                 exit_code = scope.child.poll()
                 if exit_code is None and time.monotonic_ns() < scope.deadline_ns:
                     return {"op": "running", "scope": identity}
-                return self._close(
-                    identity, "timeout" if exit_code is None else "normal"
-                )
+                return self._close(identity, "timeout" if exit_code is None else "normal")
         raise OwnershipError(f"unknown owner operation: {op}")
 
 
@@ -649,9 +629,7 @@ class Owner:
                         handles.pop_all()
                         return owner
                 if process.poll() is not None:
-                    raise OwnershipError(
-                        f"supervisor_failed: {directory / 'supervisor.log'}"
-                    )
+                    raise OwnershipError(f"supervisor_failed: {directory / 'supervisor.log'}")
                 time.sleep(0.01)
             process.kill()
             process.wait()
@@ -670,9 +648,7 @@ class Owner:
         for pgid in list(self.groups.values()):
             _signal_group(pgid, signal.SIGTERM)
         end = time.monotonic() + 2
-        while time.monotonic() < end and any(
-            _group_alive(pgid) for pgid in self.groups.values()
-        ):
+        while time.monotonic() < end and any(_group_alive(pgid) for pgid in self.groups.values()):
             time.sleep(0.01)
         for pgid in self.groups.values():
             _signal_group(pgid, signal.SIGKILL)
@@ -694,8 +670,7 @@ class Owner:
                 connection.connect(str(self.socket_path))
                 connection.settimeout(remaining_timeout())
                 connection.sendall(
-                    json.dumps({"token": self.token, "op": op, **fields}).encode()
-                    + b"\n"
+                    json.dumps({"token": self.token, "op": op, **fields}).encode() + b"\n"
                 )
                 data = bytearray()
                 while not data.endswith(b"\n"):
@@ -747,7 +722,9 @@ class Owner:
         try:
             response = self.request("shutdown")
             status = response["status"]
-            shutdown = status if status in ("closed", "cleanup_unconfirmed") else "unexpected_status"
+            shutdown = (
+                status if status in ("closed", "cleanup_unconfirmed") else "unexpected_status"
+            )
             if status != "closed":
                 raise OwnershipError(status)
         finally:

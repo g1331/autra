@@ -134,9 +134,7 @@ HARNESS_TARGETS = {
 def _checkout_sha() -> str:
     return (
         os.environ.get("GITHUB_SHA")
-        or subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-        ).strip()
+        or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     )
 
 
@@ -158,9 +156,7 @@ def _executables(stream: str, package_id: str) -> dict[str, Path]:
                     raise ValueError(f"Duplicate Cargo test executable for {suite}")
                 found[suite] = Path(item["executable"])
     if found.keys() != HARNESS_TARGETS.keys():
-        raise ValueError(
-            f"Expected lib and native Cargo test executables, got {list(found)}"
-        )
+        raise ValueError(f"Expected lib and native Cargo test executables, got {list(found)}")
     return found
 
 
@@ -196,9 +192,7 @@ def build_harness(output: Path) -> None:
         "CARGO_MANIFEST_DIR": str(CORE),
         "executables": names,
     }
-    (output / "manifest.json").write_text(
-        json.dumps(manifest, indent=2), encoding="utf-8"
-    )
+    (output / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
 
 
 def _prebuilt_plan(
@@ -465,9 +459,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    shard_cmd = sub.add_parser(
-        "run-shard", help="Run one Linux native test shard"
-    )
+    shard_cmd = sub.add_parser("run-shard", help="Run one Linux native test shard")
     shard_cmd.add_argument("shard", choices=LINUX_SHARDS)
 
     win_shard_cmd = sub.add_parser(
@@ -478,9 +470,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for command in (shard_cmd, win_shard_cmd):
         command.add_argument("--prebuilt-manifest", type=Path)
-    build_cmd = sub.add_parser(
-        "build-harness", help="Package native Rust test executables"
-    )
+    build_cmd = sub.add_parser("build-harness", help="Package native Rust test executables")
     build_cmd.add_argument("output", type=Path)
 
     analysis_cmd = sub.add_parser("run-analysis", help="Run C analysis checks")

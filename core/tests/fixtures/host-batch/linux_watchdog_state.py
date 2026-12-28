@@ -1,4 +1,5 @@
 """Read a controlled Linux HostBatch's layout or frozen state inside GDB."""
+
 from __future__ import annotations
 
 import json
@@ -10,9 +11,19 @@ import gdb
 
 OUTPUT = Path(os.environ["AUTOSAR_WATCHDOG_OUTPUT"])
 FIELDS = (
-    "reserved", "kind", "fd", "manual", "mutex_owner", "mutex_depth",
-    "mutex_generation", "thread_id", "requested", "acknowledged", "resumed",
-    "ended", "mutex_wait_address",
+    "reserved",
+    "kind",
+    "fd",
+    "manual",
+    "mutex_owner",
+    "mutex_depth",
+    "mutex_generation",
+    "thread_id",
+    "requested",
+    "acknowledged",
+    "resumed",
+    "ended",
+    "mutex_wait_address",
 )
 ERRORS = []
 
@@ -34,7 +45,8 @@ def layout():
         "count": handles.range()[1] + 1,
         "fields": {
             field.name: {"offset": field.bitpos // 8, "size": field.type.sizeof}
-            for field in cell.fields() if field.name in FIELDS
+            for field in cell.fields()
+            if field.name in FIELDS
         },
         "watch_started": int(gdb.parse_and_eval("&host_watch.started")),
         "gate_pointer": int(gdb.parse_and_eval("&interrupt_gate")),
@@ -76,19 +88,44 @@ def automatic_budget():
             sample = thread["samples"][number % size]
             if int(sample["sequence"]) != number + 1:
                 continue  # A freeze may interrupt the oldest slot's replacement.
-            samples.append({
-                name: int(sample[name]) for name in
-                ("sequence", "wall_ns", "cpu_ns", "outside_cpu_ns", "phase", "entering")
-            } | {
-                name: [int(sample[name][phase]) for phase in range(5)]
-                for name in ("calls", "phase_exclusive_cpu_ns", "phase_cpu_ns", "phase_wall_ns")
-            })
+            samples.append(
+                {
+                    name: int(sample[name])
+                    for name in (
+                        "sequence",
+                        "wall_ns",
+                        "cpu_ns",
+                        "outside_cpu_ns",
+                        "phase",
+                        "entering",
+                    )
+                }
+                | {
+                    name: [int(sample[name][phase]) for phase in range(5)]
+                    for name in ("calls", "phase_exclusive_cpu_ns", "phase_cpu_ns", "phase_wall_ns")
+                }
+            )
         result[role] = {
-            name: int(thread[name]) for name in
-            ("tid", "active", "revision", "entered_wall_ns", "entered_cpu_ns", "accounted_cpu_ns", "outside_cpu_ns", "sequence", "clock_errors")
+            name: int(thread[name])
+            for name in (
+                "tid",
+                "active",
+                "revision",
+                "entered_wall_ns",
+                "entered_cpu_ns",
+                "accounted_cpu_ns",
+                "outside_cpu_ns",
+                "sequence",
+                "clock_errors",
+            )
         } | {
-            "phases": [{name: int(thread["phases"][phase][name]) for name in
-                        ("calls", "completed", "exclusive_cpu_ns", "cpu_ns", "wall_ns")} for phase in range(5)],
+            "phases": [
+                {
+                    name: int(thread["phases"][phase][name])
+                    for name in ("calls", "completed", "exclusive_cpu_ns", "cpu_ns", "wall_ns")
+                }
+                for phase in range(5)
+            ],
             "samples": samples,
         }
     return result
@@ -110,8 +147,9 @@ def automatic_state(result):
         if int(cell["role"]) != 0
     }
     gate = gdb.parse_and_eval("interrupt_gate").dereference()
-    result["gate"] = {name: int(gate[name]) for name in
-                      ("mutex_owner", "mutex_depth", "mutex_generation")}
+    result["gate"] = {
+        name: int(gate[name]) for name in ("mutex_owner", "mutex_depth", "mutex_generation")
+    }
     result["budget"] = automatic_budget()
     result["phase_names"] = ["wait", "suspend", "resume", "drain", "post"]
     for role in ("H", "S"):
@@ -128,9 +166,15 @@ def snapshot():
         "gdb_version": gdb.VERSION,
     }
     expressions = (
-        "interrupt_gate", "*interrupt_gate", "port_running", "'port.c'::pending",
-        "Os_Closing", "'Os_Lifecycle.c'::shutdown_reason", "'Os_Lifecycle.c'::os_backend_ready",
-        "'Ecu_Target.c'::lifecycle", "host_watch.started",
+        "interrupt_gate",
+        "*interrupt_gate",
+        "port_running",
+        "'port.c'::pending",
+        "Os_Closing",
+        "'Os_Lifecycle.c'::shutdown_reason",
+        "'Os_Lifecycle.c'::os_backend_ready",
+        "'Ecu_Target.c'::lifecycle",
+        "host_watch.started",
     )
     result["globals"] = {name: value(name) for name in expressions}
     result["threads"] = [thread_state(thread, inferior.pid) for thread in inferior.threads()]

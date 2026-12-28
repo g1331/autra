@@ -123,18 +123,14 @@ class SimulatedJob:
             patch.object(windows_job, "time", clock),
             patch.object(windows_job, "job_pids", self.pids),
             patch.object(windows_job, "member", self.member),
-            patch.object(
-                windows_job.WindowsJob, "_active", lambda _: len(self.present())
-            ),
+            patch.object(windows_job.WindowsJob, "_active", lambda _: len(self.present())),
             patch.object(
                 windows_job.WindowsJob,
                 "close",
                 lambda _: setattr(self, "closed", self.closed + 1),
             ),
         ):
-            return root.wait(
-                int(deadline_ms * MS), close_tree_on_exit=close_tree_on_exit
-            )
+            return root.wait(int(deadline_ms * MS), close_tree_on_exit=close_tree_on_exit)
 
 
 class ConsoleHostWaitTests(unittest.TestCase):
@@ -150,9 +146,7 @@ class ConsoleHostWaitTests(unittest.TestCase):
             image_readable_ms=795,
             exits_ms=795,
         )
-        self.assertEqual(
-            job.run(root_exits_ms=800, root_exit_code=1), ("exited", 1, False)
-        )
+        self.assertEqual(job.run(root_exits_ms=800, root_exit_code=1), ("exited", 1, False))
         self.assertEqual(job.now, 1100 * MS)
 
     def test_exited_host_finishing_after_the_grace_is_waited_out(self) -> None:
@@ -293,9 +287,7 @@ class ConsoleHostWaitTests(unittest.TestCase):
         exited = {"created_100ns": 3, "exit_code": 0}
         with (
             patch.object(windows_job, "job_pids", lambda _: [632, 700]),
-            patch.object(
-                windows_job, "member", lambda pid, _: exited if pid == 632 else gone
-            ),
+            patch.object(windows_job, "member", lambda pid, _: exited if pid == 632 else gone),
         ):
             self.assertTrue(windows_job.exited_console_hosts_only(1, {(632, 3)}))
 

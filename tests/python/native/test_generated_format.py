@@ -17,21 +17,20 @@ class GeneratedFormatTests(unittest.TestCase):
     def test_handwritten_runtime_in_samples_matches_clang_format(self):
         samples = os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES")
         if not samples:
-            self.fail(
-                "Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first"
-            )
+            self.fail("Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first")
         formatter = shutil.which("clang-format")
         if formatter is None:
             self.fail("clang-format is missing; run uv sync --locked")
         projects = sorted(p for p in Path(samples).iterdir() if p.is_dir())
         self.assertTrue(projects, "No generated samples")
 
-        def check_project(project: Path) -> tuple[Path, list[str], subprocess.CompletedProcess[str] | None]:
+        def check_project(
+            project: Path,
+        ) -> tuple[Path, list[str], subprocess.CompletedProcess[str] | None]:
             files = sorted(
                 path.relative_to(project).as_posix()
                 for path in project.rglob("*")
-                if path.suffix in {".c", ".h"}
-                and path.relative_to(project).parts[0] not in FOREIGN
+                if path.suffix in {".c", ".h"} and path.relative_to(project).parts[0] not in FOREIGN
             )
             if not files:
                 return project, files, None

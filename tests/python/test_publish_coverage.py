@@ -71,7 +71,9 @@ def _write_json(path: Path, payload: dict) -> None:
 
 def _write_html(path: Path, title: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"<!DOCTYPE html><html><title>{title}</title><body>ok</body></html>\n", encoding="utf-8")
+    path.write_text(
+        f"<!DOCTYPE html><html><title>{title}</title><body>ok</body></html>\n", encoding="utf-8"
+    )
 
 
 def _populate_c_report(reports: Path) -> None:
@@ -97,17 +99,38 @@ def _populate_c_report(reports: Path) -> None:
 def _populate_rust_report(reports: Path) -> None:
     rust = reports / "coverage-rust-linux"
     _write_html(rust / "html/index.html", "Rust workspace coverage")
-    _write_json(rust / "coverage.json", {"data": [{"files": [
-        {"filename": "/checkout/core/src/lib.rs", "summary": {
-            "lines": {"count": 100, "covered": 90}, "functions": {"count": 10, "covered": 9},
-        }},
-        {"filename": "/checkout/src-tauri/src/main.rs", "summary": {
-            "lines": {"count": 200, "covered": 80}, "functions": {"count": 20, "covered": 10},
-        }},
-        {"filename": "/checkout/src-tauri/src/commands.rs", "summary": {
-            "lines": {"count": 100, "covered": 70}, "functions": {"count": 5, "covered": 5},
-        }},
-    ]}]})
+    _write_json(
+        rust / "coverage.json",
+        {
+            "data": [
+                {
+                    "files": [
+                        {
+                            "filename": "/checkout/core/src/lib.rs",
+                            "summary": {
+                                "lines": {"count": 100, "covered": 90},
+                                "functions": {"count": 10, "covered": 9},
+                            },
+                        },
+                        {
+                            "filename": "/checkout/src-tauri/src/main.rs",
+                            "summary": {
+                                "lines": {"count": 200, "covered": 80},
+                                "functions": {"count": 20, "covered": 10},
+                            },
+                        },
+                        {
+                            "filename": "/checkout/src-tauri/src/commands.rs",
+                            "summary": {
+                                "lines": {"count": 100, "covered": 70},
+                                "functions": {"count": 5, "covered": 5},
+                            },
+                        },
+                    ]
+                }
+            ]
+        },
+    )
     _write_json(
         rust / "core/coverage.json",
         {
@@ -169,20 +192,36 @@ def _populate_all_reports(reports: Path) -> None:
     _populate_ui_report(reports)
     _populate_python_report(reports)
     limits = {"flashLimitBytes": 4096, "ramLimitBytes": 1024, "passed": True}
-    _write_json(reports / FOOTPRINT, {
-        "schema": "autra-baremetal-budget-report-v1", "profile": "s32k144", "scenario": "StandardEcu",
-        "machine": "s32k144", "cpu": "cortex-m4", "floatAbi": "hard", "fpu": "fpv4-sp-d16", "passed": True,
-        "budget": {
-            "passed": True, "missingModules": [],
-            "stackTotals": {**limits, "flashBytes": 1234, "ramBytes": 300},
-            "firmwareTotals": {**limits, "flashBytes": 876, "ramBytes": 200, "stackBytes": 2048,
-                               "flashCapacityBytes": 524288, "ramCapacityBytes": 61440},
-            "modules": [
-                {**limits, "name": "autra_gendata", "flashBytes": 210, "ramBytes": 256},
-                {**limits, "name": 'Can<&"', "flashBytes": 1024, "ramBytes": 44},
-            ],
+    _write_json(
+        reports / FOOTPRINT,
+        {
+            "schema": "autra-baremetal-budget-report-v1",
+            "profile": "s32k144",
+            "scenario": "StandardEcu",
+            "machine": "s32k144",
+            "cpu": "cortex-m4",
+            "floatAbi": "hard",
+            "fpu": "fpv4-sp-d16",
+            "passed": True,
+            "budget": {
+                "passed": True,
+                "missingModules": [],
+                "stackTotals": {**limits, "flashBytes": 1234, "ramBytes": 300},
+                "firmwareTotals": {
+                    **limits,
+                    "flashBytes": 876,
+                    "ramBytes": 200,
+                    "stackBytes": 2048,
+                    "flashCapacityBytes": 524288,
+                    "ramCapacityBytes": 61440,
+                },
+                "modules": [
+                    {**limits, "name": "autra_gendata", "flashBytes": 210, "ramBytes": 256},
+                    {**limits, "name": 'Can<&"', "flashBytes": 1024, "ramBytes": 44},
+                ],
+            },
         },
-    })
+    )
 
 
 class PublishCoverageTests(unittest.TestCase):
@@ -213,11 +252,19 @@ class PublishCoverageTests(unittest.TestCase):
         decoded_target = unquote(target)
         resolved = (base_dir / decoded_target).resolve()
         if decoded_target.endswith("/"):
-            self.assertTrue((resolved / "index.html").is_file(), f"missing index.html for relative directory {target}")
+            self.assertTrue(
+                (resolved / "index.html").is_file(),
+                f"missing index.html for relative directory {target}",
+            )
         else:
             self.assertTrue(resolved.is_file(), f"missing relative asset {target}")
 
-    def _inspect_and_verify_html(self, html_path: Path, *, allow_external_hosts: tuple[str, ...] = ("https://github.com/g1331/autra",)) -> _HtmlLinkInspector:
+    def _inspect_and_verify_html(
+        self,
+        html_path: Path,
+        *,
+        allow_external_hosts: tuple[str, ...] = ("https://github.com/g1331/autra",),
+    ) -> _HtmlLinkInspector:
         content = html_path.read_text(encoding="utf-8")
         self.assertTrue(content.startswith("<!DOCTYPE html>"))
         self.assertIn('<meta charset="utf-8">', content)
@@ -230,12 +277,18 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertEqual(inspector.scripts, [])
         for rel, href in inspector.links:
             self.assertNotIn("stylesheet", rel.lower())
-            self.assertFalse(href.startswith(("http://", "https://", "//")), f"external link asset: {href}")
+            self.assertFalse(
+                href.startswith(("http://", "https://", "//")), f"external link asset: {href}"
+            )
         for src in inspector.images:
-            self.assertFalse(src.startswith(("http://", "https://", "//")), f"external image asset: {src}")
+            self.assertFalse(
+                src.startswith(("http://", "https://", "//")), f"external image asset: {src}"
+            )
             self._assert_relative_target_exists(html_path.parent, src)
         css_text = "\n".join(inspector.styles)
-        self.assertIsNone(re.search(r"https?://", css_text), "CSS must not reference external http(s) resources")
+        self.assertIsNone(
+            re.search(r"https?://", css_text), "CSS must not reference external http(s) resources"
+        )
         self.assertNotIn("@import", css_text)
 
         for href in inspector.anchors:
@@ -252,8 +305,12 @@ class PublishCoverageTests(unittest.TestCase):
         _populate_all_reports(self.reports)
         site = self.scratch / "site"
         site.mkdir()
-        (site / "architecture.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>\n', encoding="utf-8")
-        (site / "architecture-full.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"></svg>\n', encoding="utf-8")
+        (site / "architecture.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n', encoding="utf-8"
+        )
+        (site / "architecture-full.svg").write_text(
+            '<svg xmlns="http://www.w3.org/2000/svg"></svg>\n', encoding="utf-8"
+        )
 
         env = {
             "GITHUB_REPOSITORY": "g1331/autra",
@@ -317,7 +374,13 @@ class PublishCoverageTests(unittest.TestCase):
             self.assertIn(slug, redirect_inspector.anchors)
 
         # Badges preserved and diagnostic files excluded from published HTML trees.
-        for badge in ("c-lines.svg", "c-branches.svg", "rust-core.svg", "ui-lines.svg", "python.svg"):
+        for badge in (
+            "c-lines.svg",
+            "c-branches.svg",
+            "rust-core.svg",
+            "ui-lines.svg",
+            "python.svg",
+        ):
             self.assertTrue((site / "coverage" / badge).is_file(), f"missing badge {badge}")
         self.assertFalse((site / "coverage/c/coverage-summary.json").exists())
         self.assertFalse((site / "coverage/c/gcov-warnings.txt").exists())
@@ -331,9 +394,16 @@ class PublishCoverageTests(unittest.TestCase):
         page = site / "footprint/index.html"
         self.assertIn("summary.json", self._inspect_and_verify_html(page).anchors)
         content = page.read_text(encoding="utf-8")
-        for text in ("arm-none-eabi-gcc", "cortex-m4 / fpv4-sp-d16 / hard / -Os",
-                     "512 KiB PFlash / 60 KiB contiguous SRAM", "123456789abcd",
-                     "2,048 B reserved stack", "Linked probe", "1,234", "25.0%"):
+        for text in (
+            "arm-none-eabi-gcc",
+            "cortex-m4 / fpv4-sp-d16 / hard / -Os",
+            "512 KiB PFlash / 60 KiB contiguous SRAM",
+            "123456789abcd",
+            "2,048 B reserved stack",
+            "Linked probe",
+            "1,234",
+            "25.0%",
+        ):
             self.assertIn(text, content)
         flash, ram = content.split('<div class="ram">')
         escaped = "Can&lt;&amp;&quot;"
@@ -341,12 +411,16 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertLess(ram.index("autra_gendata"), ram.index(escaped))
         summary = json.loads(page.with_name("summary.json").read_text(encoding="utf-8"))
         self.assertEqual(summary["commit"], "123456789abcd")
-        self.assertEqual(summary["budget"], publish_coverage.read_json(self.reports / FOOTPRINT)["budget"])
+        self.assertEqual(
+            summary["budget"], publish_coverage.read_json(self.reports / FOOTPRINT)["budget"]
+        )
         badge = page.with_name("badge-s32k144.svg")
         self.assertIn("Flash 1,234 B · SRAM 300 B", badge.read_text(encoding="utf-8"))
         publish_coverage._write_svg_badge(site, "escaped", 'A<&"', 'B<&"', "#444")
-        self.assertIn('aria-label="A&lt;&amp;&quot;: B&lt;&amp;&quot;"',
-                      (site / "escaped.svg").read_text(encoding="utf-8"))
+        self.assertIn(
+            'aria-label="A&lt;&amp;&quot;: B&lt;&amp;&quot;"',
+            (site / "escaped.svg").read_text(encoding="utf-8"),
+        )
 
     def test_missing_footprint_strict_and_partial_rebuild(self) -> None:
         _populate_all_reports(self.reports)
@@ -364,12 +438,17 @@ class PublishCoverageTests(unittest.TestCase):
     def test_invalid_footprint_is_never_published(self) -> None:
         _populate_all_reports(self.reports)
         report = publish_coverage.read_json(self.reports / FOOTPRINT)
-        for fields in ({"profile": "other"}, {"passed": False},
-                       {"budget": {**report["budget"], "modules": []}}):
+        for fields in (
+            {"profile": "other"},
+            {"passed": False},
+            {"budget": {**report["budget"], "modules": []}},
+        ):
             with self.subTest(fields=fields):
                 _write_json(self.reports / FOOTPRINT, {**report, **fields})
                 with self.assertRaisesRegex(ValueError, "s32k144.json"):
-                    publish_coverage.assemble(self.reports, self.scratch / "site/coverage", allow_partial=True)
+                    publish_coverage.assemble(
+                        self.reports, self.scratch / "site/coverage", allow_partial=True
+                    )
                 self.assertFalse((self.scratch / "site").exists())
 
     def test_snapshot_requires_all_footprint_assets_before_reuse_and_publication(self) -> None:
@@ -378,7 +457,9 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertIn("reused: ${{ steps.save.outcome == 'success' }}", restore)
         self.assertIn("if: steps.restore.outputs.complete == 'true'", restore)
         self.assertIn("continue-on-error: true", restore.split("id: save")[0])
-        self.assertIn("baremetal:\n    needs: restore\n    if: needs.restore.outputs.reused != 'true'", jobs)
+        self.assertIn(
+            "baremetal:\n    needs: restore\n    if: needs.restore.outputs.reused != 'true'", jobs
+        )
         self.assertIn("needs.baremetal.result == 'success'", jobs)
         self.assertIn("tar -cf ../snapshot.tar index.html coverage footprint", jobs)
         for step in (restore, jobs):
@@ -541,7 +622,9 @@ class PublishCoverageTests(unittest.TestCase):
             (updated_svg, mock.patch.object(publish_coverage, "BRAND_LOGO_PATH", logo)),
         ):
             with self.subTest(updated=svg != source), asset:
-                index = publish_coverage.assemble(self.reports, site / "coverage", allow_partial=True)
+                index = publish_coverage.assemble(
+                    self.reports, site / "coverage", allow_partial=True
+                )
                 portal = index.read_text(encoding="utf-8")
                 self.assertIn(f'<span class="brand-mark" aria-hidden="true">{svg}</span>', portal)
                 self.assertNotIn("M16 6L25 25", portal)
@@ -618,7 +701,14 @@ class PublishCoverageTests(unittest.TestCase):
 
     def _run_ratchet(self, *options: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "-B", str(SCRIPT_PATH), str(self.reports), str(self.scratch / "site/coverage"), *options],
+            [
+                sys.executable,
+                "-B",
+                str(SCRIPT_PATH),
+                str(self.reports),
+                str(self.scratch / "site/coverage"),
+                *options,
+            ],
             env={**os.environ, "GITHUB_STEP_SUMMARY": str(self.scratch / "summary.md")},
             capture_output=True,
             text=True,
@@ -636,9 +726,15 @@ class PublishCoverageTests(unittest.TestCase):
 
     def test_all_suites_pass_at_or_above_default_floors(self) -> None:
         _populate_all_reports(self.reports)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "runtime", "line_percent", value=89.0)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=74.5)
-        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=72.0)
+        self._edit_summary(
+            "coverage-c-linux/coverage-summary.json", "runtime", "line_percent", value=89.0
+        )
+        self._edit_summary(
+            "coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=74.5
+        )
+        self._edit_summary(
+            "coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=72.0
+        )
 
         result = self._run_ratchet("--check-thresholds")
 
@@ -647,8 +743,10 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertIn("Desktop (src-tauri)", portal)
         self.assertIn("<dt>Desktop lines</dt><dd><span>50.00%</span>", portal)
         self.assertIn("<dt>Desktop functions</dt><dd><span>60.00%</span>", portal)
-        self.assertIn("Rust workspace coverage",
-                      (self.scratch / "site/coverage/rust/index.html").read_text(encoding="utf-8"))
+        self.assertIn(
+            "Rust workspace coverage",
+            (self.scratch / "site/coverage/rust/index.html").read_text(encoding="utf-8"),
+        )
         for floor in (89.0, 83.0, 80.0, 73.0):
             self.assertIn(f"Ratchet floor: ≥ {floor:.1f}%", portal)
         self.assertFalse((self.scratch / "summary.md").exists())
@@ -668,15 +766,43 @@ class PublishCoverageTests(unittest.TestCase):
 
     def test_failed_floors_report_every_regression_and_keep_html(self) -> None:
         _populate_all_reports(self.reports)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "runtime", "line_percent", value=88.0)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=73.5)
-        self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "lines", "percent", value=82.0)
-        self._edit_summary("coverage-rust-linux/core/coverage.json", "data", 0, "totals", "functions", "percent", value=77.0)
-        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "lines", "pct", value=79.0)
-        self._edit_summary("coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=71.0)
+        self._edit_summary(
+            "coverage-c-linux/coverage-summary.json", "runtime", "line_percent", value=88.0
+        )
+        self._edit_summary(
+            "coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=73.5
+        )
+        self._edit_summary(
+            "coverage-rust-linux/core/coverage.json",
+            "data",
+            0,
+            "totals",
+            "lines",
+            "percent",
+            value=82.0,
+        )
+        self._edit_summary(
+            "coverage-rust-linux/core/coverage.json",
+            "data",
+            0,
+            "totals",
+            "functions",
+            "percent",
+            value=77.0,
+        )
+        self._edit_summary(
+            "coverage-ui-linux/coverage-summary.json", "total", "lines", "pct", value=79.0
+        )
+        self._edit_summary(
+            "coverage-ui-linux/coverage-summary.json", "total", "branches", "pct", value=71.0
+        )
         # The combined display string rounds differently. Use the numeric measurement.
-        self._edit_summary("coverage-python-linux/coverage.json", "totals", "percent_covered", value=72.99)
-        self._edit_summary("coverage-python-linux/coverage.json", "totals", "percent_branches_covered", value=67.0)
+        self._edit_summary(
+            "coverage-python-linux/coverage.json", "totals", "percent_covered", value=72.99
+        )
+        self._edit_summary(
+            "coverage-python-linux/coverage.json", "totals", "percent_branches_covered", value=67.0
+        )
         summary_path = self.scratch / "summary.md"
         summary_path.write_text("Existing summary\n", encoding="utf-8")
 
@@ -704,7 +830,9 @@ class PublishCoverageTests(unittest.TestCase):
     def test_partial_checks_available_suite_and_supports_opt_out(self) -> None:
         _populate_c_report(self.reports)
         self.assertEqual(self._run_ratchet("--allow-partial").returncode, 0)
-        self._edit_summary("coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=47.0)
+        self._edit_summary(
+            "coverage-c-linux/coverage-summary.json", "runtime", "branch_percent", value=47.0
+        )
 
         result = self._run_ratchet("--allow-partial")
 
@@ -717,18 +845,25 @@ class PublishCoverageTests(unittest.TestCase):
 
         result = self._run_ratchet("--allow-partial", "--no-check-thresholds")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Ratchet floor: ≥ 89.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
+        self.assertIn(
+            "Ratchet floor: ≥ 89.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8")
+        )
 
     def test_threshold_override_applies_to_comparison_and_card(self) -> None:
         _populate_c_report(self.reports)
         path = self.scratch / "thresholds.json"
-        _write_json(path, {**publish_coverage.COVERAGE_FLOORS, "c": {"branch_percent": 49, "line_percent": 96}})
+        _write_json(
+            path,
+            {**publish_coverage.COVERAGE_FLOORS, "c": {"branch_percent": 49, "line_percent": 96}},
+        )
 
         result = self._run_ratchet("--allow-partial", "--thresholds", str(path))
 
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("| c | line_percent | actual 95.5% < floor 96.0%", result.stderr)
-        self.assertIn("Ratchet floor: ≥ 96.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8"))
+        self.assertIn(
+            "Ratchet floor: ≥ 96.0%", (self.scratch / "site/index.html").read_text(encoding="utf-8")
+        )
 
     def test_invalid_threshold_config_fails_before_output_even_in_partial_mode(self) -> None:
         defaults = publish_coverage.COVERAGE_FLOORS
@@ -738,7 +873,10 @@ class PublishCoverageTests(unittest.TestCase):
             ({**defaults, "ui": {"lines_percent": 85, "typo_metric": 80}}, "typo_metric"),
             ({**defaults, "rust": {"lines_percent": 83}}, "functions_percent"),
             *[
-                ({**defaults, "ui": {"lines_percent": value, "branches_percent": 72}}, "ui / lines_percent")
+                (
+                    {**defaults, "ui": {"lines_percent": value, "branches_percent": 72}},
+                    "ui / lines_percent",
+                )
                 for value in (-1, 101, float("inf"), float("nan"), True, "80")
             ],
         ]

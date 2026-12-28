@@ -169,10 +169,7 @@ def system_processes() -> dict[int, dict]:
         info = SystemProcess.from_buffer(buffer, offset)
         end = offset + info.next if info.next else length.value
         thread_offset = offset + ctypes.sizeof(SystemProcess)
-        if (
-            end > length.value
-            or thread_offset + info.threads * ctypes.sizeof(SystemThread) > end
-        ):
+        if end > length.value or thread_offset + info.threads * ctypes.sizeof(SystemThread) > end:
             raise OSError("Truncated SYSTEM_PROCESS_INFORMATION")
         threads = []
         for index in range(info.threads):
@@ -232,9 +229,7 @@ def member(pid: int, job: int) -> dict:
         values = [(t.dwHighDateTime << 32) | t.dwLowDateTime for t in times]
         image = ctypes.create_unicode_buffer(32768)
         size = w.DWORD(len(image))
-        image_ok = kernel.QueryFullProcessImageNameW(
-            handle, 0, image, ctypes.byref(size)
-        )
+        image_ok = kernel.QueryFullProcessImageNameW(handle, 0, image, ctypes.byref(size))
         image_error = None if image_ok else ctypes.get_last_error()
         in_job = w.BOOL()
         membership_ok = kernel.IsProcessInJob(handle, job, ctypes.byref(in_job))
@@ -275,9 +270,7 @@ CONSOLE_HOST_TEARDOWN_NS = 5_000_000_000
 def job_pids(job: int) -> list[int] | None:
     """Job member PIDs, or None when the list is unavailable or truncated."""
     ids = ProcessIds()
-    ok = kernel.QueryInformationJobObject(
-        job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None
-    )
+    ok = kernel.QueryInformationJobObject(job, 3, ctypes.byref(ids), ctypes.sizeof(ids), None)
     if not ok or ids.assigned != ids.listed or ids.listed > len(ids.ids):
         return None
     return [int(pid) for pid in ids.ids[: ids.listed]]
@@ -353,9 +346,7 @@ class Evidence:
             )
             list_error = None if ok else ctypes.get_last_error()
             members = (
-                [member(int(value), job) for value in ids.ids[: min(ids.listed, 128)]]
-                if ok
-                else []
+                [member(int(value), job) for value in ids.ids[: min(ids.listed, 128)]] if ok else []
             )
             snapshot = {}
             snapshot_error = None
@@ -403,9 +394,7 @@ class Evidence:
                     "assigned": ids.assigned,
                     "listed": ids.listed,
                     "list_error": list_error,
-                    "list_complete": bool(ok)
-                    and ids.assigned == ids.listed
-                    and ids.listed <= 128,
+                    "list_complete": bool(ok) and ids.assigned == ids.listed and ids.listed <= 128,
                     "system_snapshot_error": snapshot_error,
                     "previously_observed": prior,
                 }
@@ -457,9 +446,7 @@ def _resume(pid: int) -> None:
             entry.size = ctypes.sizeof(entry)
             if not kernel.Thread32Next(snapshot, ctypes.byref(entry)):
                 raise RuntimeError("Suspended process has no initial thread")
-        thread = _check(
-            kernel.OpenThread(0x42, False, entry.thread), "Open initial thread"
-        )
+        thread = _check(kernel.OpenThread(0x42, False, entry.thread), "Open initial thread")
         try:
             if kernel.ResumeThread(thread) != 1:
                 raise ctypes.WinError(ctypes.get_last_error(), "Resume initial thread")
@@ -489,9 +476,7 @@ class WindowsJob:
             limits = ExtendedLimits()
             limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
             _check(
-                kernel.SetInformationJobObject(
-                    job, 9, ctypes.byref(limits), ctypes.sizeof(limits)
-                ),
+                kernel.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)),
                 "Configure private job",
             )
             with (
@@ -506,8 +491,7 @@ class WindowsJob:
                     stdin=input_stream,
                     stdout=out,
                     stderr=err,
-                    creationflags=subprocess.CREATE_NO_WINDOW
-                    | 0x00000004,  # CREATE_SUSPENDED
+                    creationflags=subprocess.CREATE_NO_WINDOW | 0x00000004,  # CREATE_SUSPENDED
                 )
             process = _check(
                 kernel.OpenProcess(0x1101, False, self.child.pid),
@@ -536,9 +520,7 @@ class WindowsJob:
         try:
             self.evidence.observe(phase, self.pid, self.job)
         except Exception as error:  # noqa: BLE001 - No diagnostic failure may prevent Job cleanup.
-            self.evidence.records.append(
-                {"phase": phase, "observation_error": str(error)}
-            )
+            self.evidence.records.append({"phase": phase, "observation_error": str(error)})
 
     def _active(self) -> int:
         record = Accounting()
@@ -572,11 +554,7 @@ class WindowsJob:
                 raise
             if code is not None:
                 self.close()
-                status = (
-                    "orphaned_members"
-                    if orphaned and not close_tree_on_exit
-                    else "exited"
-                )
+                status = "orphaned_members" if orphaned and not close_tree_on_exit else "exited"
                 self.evidence.finish(status, code, orphaned)
                 return status, code, orphaned
             time.sleep(0.01)
@@ -584,9 +562,7 @@ class WindowsJob:
         self.evidence.finish("timeout", self.poll(), False)
         return "timeout", self.poll(), False
 
-    def _orphaned_after_root_exit(
-        self, deadline_ns: int, hosts: set[tuple[int, int]]
-    ) -> bool:
+    def _orphaned_after_root_exit(self, deadline_ns: int, hosts: set[tuple[int, int]]) -> bool:
         # The active count can lag a reaped cooperative exit briefly.
         grace = min(deadline_ns, time.monotonic_ns() + GRACE_NS)
         hosts.update(console_hosts(self.job))
@@ -632,9 +608,7 @@ class WindowsJob:
             end = time.monotonic() + 5
             while self._active():
                 if time.monotonic() >= end:
-                    raise RuntimeError(
-                        "cleanup_unconfirmed: Windows Job members remain"
-                    )
+                    raise RuntimeError("cleanup_unconfirmed: Windows Job members remain")
                 time.sleep(0.01)
             if self.child is not None:
                 self.child.wait(timeout=5)

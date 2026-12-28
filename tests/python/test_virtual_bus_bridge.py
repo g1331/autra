@@ -43,9 +43,13 @@ class _LoopbackBridgeServer:
         self.received_cf_count = 0
         self.cfs_received_during_wait = 0
         self.fc_emitted_count = 0
-        self._fc_sequence = list(fc_sequence) if fc_sequence is not None else [
-            (bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
-        ]
+        self._fc_sequence = (
+            list(fc_sequence)
+            if fc_sequence is not None
+            else [
+                (bytes([0x30, 0x00, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]), 0.0),
+            ]
+        )
         self._lock = threading.Lock()
         self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
@@ -124,6 +128,7 @@ class _LoopbackBridgeServer:
                     block_size_limit = fc_frame[1]
                     block_cf_count = 0
                 break
+
         try:
             self._send(
                 conn,
@@ -190,7 +195,10 @@ class _LoopbackBridgeServer:
                                     isotp_expected = None
                                     # Build a multi-frame positive response (SID + 0x40 + echoed bytes).
                                     rsp = bytes([req[0] + 0x40]) + req[1:]
-                                    ff = bytes([0x10 | ((len(rsp) >> 8) & 0x0F), len(rsp) & 0xFF]) + rsp[:6]
+                                    ff = (
+                                        bytes([0x10 | ((len(rsp) >> 8) & 0x0F), len(rsp) & 0xFF])
+                                        + rsp[:6]
+                                    )
                                     pending_tx_cfs = []
                                     off = 6
                                     seq = 1
@@ -394,7 +402,7 @@ class VirtualBusBridgeTests(unittest.TestCase):
 
     def test_disconnect_and_clean_reconnect(self) -> None:
         bus1 = AutraTcpBus(host=self.server.host, port=self.server.port)
-        bus1.send(CanMessage(arbitration_id=0x120, data=b"\xAA\xBB\xCC\xDD"))
+        bus1.send(CanMessage(arbitration_id=0x120, data=b"\xaa\xbb\xcc\xdd"))
         first = bus1.recv(timeout=2.0)
         self.assertIsNotNone(first)
         bus1.shutdown()
@@ -466,9 +474,27 @@ class IsotpTimingTests(unittest.TestCase):
         payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(17))
         bus = _SimulatedClockBus(
             rx_script=[
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.001, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.001,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
             ]
         )
         rsp, cfs = self._run_exchange(bus, payload)
@@ -484,9 +510,27 @@ class IsotpTimingTests(unittest.TestCase):
         payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(17))
         bus = _SimulatedClockBus(
             rx_script=[
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.025, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.025,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x01, 0x14, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
             ]
         )
         rsp, cfs = self._run_exchange(bus, payload)
@@ -504,13 +548,49 @@ class IsotpTimingTests(unittest.TestCase):
         bus = _SimulatedClockBus(
             rx_script=[
                 # First segmented message: reserved 0x80 then 0x00
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x80, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x80, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
                 # Second fresh segmented message: 0x00 then 0x00 -> no sticky fallback
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
             ]
         )
         rsp1, cfs1 = self._run_exchange(bus, payload)
@@ -532,9 +612,27 @@ class IsotpTimingTests(unittest.TestCase):
         payload = bytes([0x2E, 0xF1, 0x90]) + bytes(range(31))
         bus = _SimulatedClockBus(
             rx_script=[
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x0A, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]))),
-                (0.0, CanMessage(arbitration_id=0x708, data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]))),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x0A, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x30, 0x02, 0x00, 0x55, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
+                (
+                    0.0,
+                    CanMessage(
+                        arbitration_id=0x708,
+                        data=bytes([0x03, 0x6E, 0xF1, 0x90, 0x55, 0x55, 0x55, 0x55]),
+                    ),
+                ),
             ]
         )
         rsp, cfs = self._run_exchange(bus, payload)

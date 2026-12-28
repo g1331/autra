@@ -43,11 +43,16 @@ class DependencyTests(unittest.TestCase):
                     self.assertEqual(declaration(source, name), declaration(header, name))
 
         header = (os_suites.TARGET / "include/Os_IntegrationHooks.h").read_text(encoding="utf-8")
-        for filename in ("runtime/ecu/src/Ecu_Target.c", "core/tests/fixtures/os/os_no_consumer_hooks.c"):
+        for filename in (
+            "runtime/ecu/src/Ecu_Target.c",
+            "core/tests/fixtures/os/os_no_consumer_hooks.c",
+        ):
             source = (os_suites.ROOT / filename).read_text(encoding="utf-8")
             with self.subTest(file=filename, function="Os_IntegrationTimingAuthorized"):
-                self.assertEqual(declaration(source, "Os_IntegrationTimingAuthorized"),
-                                 declaration(header, "Os_IntegrationTimingAuthorized"))
+                self.assertEqual(
+                    declaration(source, "Os_IntegrationTimingAuthorized"),
+                    declaration(header, "Os_IntegrationTimingAuthorized"),
+                )
 
     def test_port_callback_parameter_names_match_their_declarations(self):
         def names(source, name):
@@ -69,7 +74,11 @@ class DependencyTests(unittest.TestCase):
             )
         )
         with self.subTest(function="pxPortInitialiseStack"):
-            expected = [parameters for parameters in names(portable, "pxPortInitialiseStack") if len(parameters) == 3]
+            expected = [
+                parameters
+                for parameters in names(portable, "pxPortInitialiseStack")
+                if len(parameters) == 3
+            ]
             self.assertEqual(len(expected), 1)
             self.assertEqual(names(posix_port, "pxPortInitialiseStack"), expected)
         with self.subTest(function="vPortCloseRunningThread"):
@@ -85,22 +94,40 @@ class DependencyTests(unittest.TestCase):
     def test_expected_native_exit_does_not_hide_sanitizer_reports(self):
         with patch.dict(os.environ, {"AUTOSAR_SANITIZE": "thread"}):
             for code in (7, 13):
-                for marker in ("ThreadSanitizer:", "AddressSanitizer:", "LeakSanitizer:", "runtime error:"):
+                for marker in (
+                    "ThreadSanitizer:",
+                    "AddressSanitizer:",
+                    "LeakSanitizer:",
+                    "runtime error:",
+                ):
                     for stream in ("stdout", "stderr"):
                         with self.subTest(exit=code, marker=marker, stream=stream):
                             output = {"stdout": "", "stderr": ""}
                             output[stream] = marker + " injected report"
                             result = subprocess.CompletedProcess(["native"], code, **output)
-                            with patch.object(os_suites, "run_native", return_value=result), self.assertRaisesRegex(AssertionError, marker):
+                            with (
+                                patch.object(os_suites, "run_native", return_value=result),
+                                self.assertRaisesRegex(AssertionError, marker),
+                            ):
                                 os_suites.execute(Path("native"), "normal")
             control = subprocess.CompletedProcess(["native"], 7, "state=Failed", "stage=expected")
             with patch.object(os_suites, "run_native", return_value=control):
                 self.assertEqual(os_suites.execute(Path("native"), "normal")["exit"], 7)
 
     def test_backend_terminal_paths_do_not_restore_dead_returns(self):
-        for name in ("Os_Event.c", "Os_IsrState.c", "Os_Lifecycle.c", "Os_Resource.c", "Os_TaskQueue.c"):
+        for name in (
+            "Os_Event.c",
+            "Os_IsrState.c",
+            "Os_Lifecycle.c",
+            "Os_Resource.c",
+            "Os_TaskQueue.c",
+        ):
             source = (os_suites.ROOT / "runtime/os/src" / name).read_text(encoding="utf-8")
-            for call in (r"Os_BackendShutdown\(E_OS_STATE\)", r"report_and_exit\(\)", r"Sleep\(INFINITE\)"):
+            for call in (
+                r"Os_BackendShutdown\(E_OS_STATE\)",
+                r"report_and_exit\(\)",
+                r"Sleep\(INFINITE\)",
+            ):
                 with self.subTest(file=name, call=call):
                     self.assertNotRegex(source, call + r";\s*return\b")
 
@@ -130,24 +157,33 @@ class DependencyTests(unittest.TestCase):
         ]:
             with self.subTest(function=name):
                 source = (os_suites.ROOT / relative).read_text(encoding="utf-8")
-                body = re.search(r"\b" + name + r"\([^)]*\)\s*\{(.*?)^\}", source, re.DOTALL | re.MULTILINE)
+                body = re.search(
+                    r"\b" + name + r"\([^)]*\)\s*\{(.*?)^\}", source, re.DOTALL | re.MULTILINE
+                )
                 self.assertIsNotNone(body, name)
                 self.assertNotRegex(body[1], r"\bdefault\s*:\s*break\s*;", name)
-                tokens = [token.text for token in os_suites.lex(body[1])
-                          if not os_suites.is_comment(token)]
+                tokens = [
+                    token.text
+                    for token in os_suites.lex(body[1])
+                    if not os_suites.is_comment(token)
+                ]
                 start = tokens.index("{", tokens.index("switch"))
                 end = start + 1
                 depth = 1
                 while depth != 0:
                     depth += (tokens[end] == "{") - (tokens[end] == "}")
                     end += 1
-                words = tokens[start + 1:end - 1]
+                words = tokens[start + 1 : end - 1]
                 self.assertNotIn("return", words, name)
-                self.assertNotRegex(" ".join(words),
-                                    r"(?:assert \( 0 \)|configASSERT \( FALSE \)|"
-                                    r"Os_BackendShutdown \( E_OS_STATE \)) ; break",
-                                    name)
-                self.assertEqual(words.count("break"), words.count("case") + words.count("default"), name)
+                self.assertNotRegex(
+                    " ".join(words),
+                    r"(?:assert \( 0 \)|configASSERT \( FALSE \)|"
+                    r"Os_BackendShutdown \( E_OS_STATE \)) ; break",
+                    name,
+                )
+                self.assertEqual(
+                    words.count("break"), words.count("case") + words.count("default"), name
+                )
 
     def test_transport_and_diagnostic_sections_exclude_private_preprocessing(self):
         # Verifies: SWS_MemMap_00003. Reuse the directive checker, not its OS object-class policy.
@@ -156,16 +192,24 @@ class DependencyTests(unittest.TestCase):
             ("diag", "Dcm", "DCM", "DCM_BUFFER_CAPACITY"),
         ):
             with self.subTest(module=module):
-                source = (os_suites.ROOT / f"runtime/bsw/{group}/{module}/src/{module}.c").read_text(encoding="utf-8")
-                directives = "\n".join(token.text for token in os_suites.lex(source)
-                                       if token.text.lstrip().startswith("#"))
+                source = (
+                    os_suites.ROOT / f"runtime/bsw/{group}/{module}/src/{module}.c"
+                ).read_text(encoding="utf-8")
+                directives = "\n".join(
+                    token.text
+                    for token in os_suites.lex(source)
+                    if token.text.lstrip().startswith("#")
+                )
                 directives = directives.replace(prefix + "_START_SEC_", "OS_START_SEC_")
                 directives = directives.replace(prefix + "_STOP_SEC_", "OS_STOP_SEC_")
                 directives = directives.replace('"' + module + '_MemMap.h"', '"Os_MemMap.h"')
                 os_suites.verify_memory_mapping_source(directives)
                 # Restoring a real private definition inside the section must fail this same oracle.
-                definition = next(line for line in directives.splitlines()
-                                  if line.startswith("#define " + constant + " "))
+                definition = next(
+                    line
+                    for line in directives.splitlines()
+                    if line.startswith("#define " + constant + " ")
+                )
                 self.assertEqual(directives.count(definition), 1)
                 mutant = directives.replace(definition + "\n", "", 1)
                 include = '#include "Os_MemMap.h"'
@@ -176,16 +220,28 @@ class DependencyTests(unittest.TestCase):
     def test_configuration_conditionals_surround_complete_memory_mapping_pairs(self):
         # Verifies: SWS_MemMap_00003. Configuration selection encloses the complete pair.
         for name, prefix, header, conditional in (
-            ("runtime/mcal/Can/src/Can.c", "CAN", "Can", "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)"),
+            (
+                "runtime/mcal/Can/src/Can.c",
+                "CAN",
+                "Can",
+                "#if (CAN_HOST_QUEUED_COMPLETION == STD_ON)",
+            ),
             ("runtime/host/src/Det_Host.c", "DET", "Det", "#if defined(_WIN32)"),
             ("runtime/os/src/Os_PortRestart.h", "OS", "Os", "#ifndef _WIN32"),
-            ("runtime/ecu/src/Ecu_Target.c", "OS", "Os",
-             "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)"),
+            (
+                "runtime/ecu/src/Ecu_Target.c",
+                "OS",
+                "Os",
+                "#if defined(ECU_TARGET_TESTS) && (ECU_TARGET_TESTS == STD_ON)",
+            ),
         ):
             with self.subTest(source=name):
                 source = (os_suites.ROOT / name).read_text(encoding="utf-8")
-                directives = "\n".join(token.text for token in os_suites.lex(source)
-                                       if token.text.lstrip().startswith("#"))
+                directives = "\n".join(
+                    token.text
+                    for token in os_suites.lex(source)
+                    if token.text.lstrip().startswith("#")
+                )
                 directives = directives.replace(prefix + "_START_SEC_", "OS_START_SEC_")
                 directives = directives.replace(prefix + "_STOP_SEC_", "OS_STOP_SEC_")
                 directives = directives.replace('"' + header + '_MemMap.h"', '"Os_MemMap.h"')
@@ -198,17 +254,22 @@ class DependencyTests(unittest.TestCase):
 
     def test_memory_mapping_source_rejects_wrong_classes_and_preprocessing(self):
         def section(kind, body):
-            return (f'#define OS_START_SEC_{kind}\n#include "Os_MemMap.h"\n'
-                    f'{body}\n#define OS_STOP_SEC_{kind}\n#include "Os_MemMap.h"\n')
-        for kind, body in [("CODE", "void entry(void) {}"),
-                           ("CODE", "typedef uint32 Count; void entry(Count n) { (void)n; }"),
-                           ("VAR_CLEARED_32", "struct Native { uint32 field; }; static struct Native state;"),
-                           ("CODE", "void worker(void) { typedef uint32 Count; Count n = 0u; (void)n; }"),
-                           ("VAR_CLEARED_32", "static uint32 state;"),
-                           ("VAR_INIT_32", "static uint32 state = 3u;"),
-                           ("CONST_PTR", "static const uint32 *const view = &state;"),
-                           ("CONFIG_DATA_PREBUILD_8", "static const uint8 name[] = {65u, 0u};"),
-                           ("VAR_CLEARED_TLS_32", "static OS_THREAD_LOCAL uint32 actor;")]:
+            return (
+                f'#define OS_START_SEC_{kind}\n#include "Os_MemMap.h"\n'
+                f'{body}\n#define OS_STOP_SEC_{kind}\n#include "Os_MemMap.h"\n'
+            )
+
+        for kind, body in [
+            ("CODE", "void entry(void) {}"),
+            ("CODE", "typedef uint32 Count; void entry(Count n) { (void)n; }"),
+            ("VAR_CLEARED_32", "struct Native { uint32 field; }; static struct Native state;"),
+            ("CODE", "void worker(void) { typedef uint32 Count; Count n = 0u; (void)n; }"),
+            ("VAR_CLEARED_32", "static uint32 state;"),
+            ("VAR_INIT_32", "static uint32 state = 3u;"),
+            ("CONST_PTR", "static const uint32 *const view = &state;"),
+            ("CONFIG_DATA_PREBUILD_8", "static const uint8 name[] = {65u, 0u};"),
+            ("VAR_CLEARED_TLS_32", "static OS_THREAD_LOCAL uint32 actor;"),
+        ]:
             os_suites.verify_memory_mapping_source(section(kind, body))
         for source, expected in [
             (section("CODE", "static uint32 state;"), "code/data"),
@@ -221,38 +282,59 @@ class DependencyTests(unittest.TestCase):
             ("static uint32 state;", "unmapped"),
             ("void worker(void) { typedef uint32 Count; Count n = 0u; (void)n; }", "unmapped"),
             (section("VAR_CLEARED_32", "typedef OS_MEMMAP uint32 Count;"), "section attribute"),
-            (section("CODE", "void entry(void) {}").replace("STOP_SEC_CODE", "STOP_SEC_CONST_32"), "mismatched"),
+            (
+                section("CODE", "void entry(void) {}").replace(
+                    "STOP_SEC_CODE", "STOP_SEC_CONST_32"
+                ),
+                "mismatched",
+            ),
         ]:
             with self.subTest(expected=expected), self.assertRaisesRegex(AssertionError, expected):
                 os_suites.verify_memory_mapping_source(source)
 
     def test_memory_mapping_aggregate_objects_keep_storage_checks(self):
         def section(kind, body):
-            return (f'#define OS_START_SEC_{kind}\n#include "Os_MemMap.h"\n'
-                    f'{body}\n#define OS_STOP_SEC_{kind}\n#include "Os_MemMap.h"\n')
+            return (
+                f'#define OS_START_SEC_{kind}\n#include "Os_MemMap.h"\n'
+                f'{body}\n#define OS_STOP_SEC_{kind}\n#include "Os_MemMap.h"\n'
+            )
 
-        for body in ("struct Native { uint32 field; };",
-                     "enum Native { FIRST = 1, LAST = 2 };",
-                     "struct Native { struct { uint32 field; } member; };"):
+        for body in (
+            "struct Native { uint32 field; };",
+            "enum Native { FIRST = 1, LAST = 2 };",
+            "struct Native { struct { uint32 field; } member; };",
+        ):
             with self.subTest(type=body):
-                self.assertEqual(os_suites.verify_memory_mapping_source(section("CODE", body)), set())
-        for body in ("struct Native state = {0};",
-                     "struct Native { uint32 field; } state = {0};",
-                     "union Native state = {0};"):
+                self.assertEqual(
+                    os_suites.verify_memory_mapping_source(section("CODE", body)), set()
+                )
+        for body in (
+            "struct Native state = {0};",
+            "struct Native { uint32 field; } state = {0};",
+            "union Native state = {0};",
+        ):
             with self.subTest(object=body):
-                self.assertEqual(os_suites.verify_memory_mapping_source(section("VAR_INIT_32", body)), {"state"})
-            for kind, expected in (("CODE", "code/data"),
-                                   ("VAR_CLEARED_32", "initializer"),
-                                   ("CONST_32", "constant/variable"),
-                                   ("VAR_CLEARED_TLS_32", "TLS")):
-                with self.subTest(object=body, section=kind), self.assertRaisesRegex(AssertionError, expected):
+                self.assertEqual(
+                    os_suites.verify_memory_mapping_source(section("VAR_INIT_32", body)), {"state"}
+                )
+            for kind, expected in (
+                ("CODE", "code/data"),
+                ("VAR_CLEARED_32", "initializer"),
+                ("CONST_32", "constant/variable"),
+                ("VAR_CLEARED_TLS_32", "TLS"),
+            ):
+                with (
+                    self.subTest(object=body, section=kind),
+                    self.assertRaisesRegex(AssertionError, expected),
+                ):
                     os_suites.verify_memory_mapping_source(section(kind, body))
 
     def test_memory_mapping_owned_headers_require_mapping(self):
         owned = os_suites.verify_memory_mapping_source(
             '#define OS_START_SEC_CODE\n#include "Os_MemMap.h"\n'
-            'void Os_Entry(void) {}\n'
-            '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n')
+            "void Os_Entry(void) {}\n"
+            '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n'
+        )
         with self.assertRaisesRegex(AssertionError, "unmapped owned"):
             os_suites.verify_memory_mapping_source("void Os_Entry(void);", owned)
         os_suites.verify_memory_mapping_source("void Native_Imported(void);", owned)
@@ -264,11 +346,18 @@ class DependencyTests(unittest.TestCase):
             (target / "src").mkdir()
             (target / "src/Os_Vector.c").write_text(
                 '#define OS_START_SEC_CODE\n#include "Os_MemMap.h"\n'
-                'static uint32 vector[32];\n'
-                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n', encoding="utf-8")
-            with (patch("os_suites.TARGET", target),
-                  patch("os_suites.compiler", side_effect=AssertionError("compiler ran before source gate")),
-                  self.assertRaisesRegex(AssertionError, "Os_Vector.c: code/data")):
+                "static uint32 vector[32];\n"
+                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n',
+                encoding="utf-8",
+            )
+            with (
+                patch("os_suites.TARGET", target),
+                patch(
+                    "os_suites.compiler",
+                    side_effect=AssertionError("compiler ran before source gate"),
+                ),
+                self.assertRaisesRegex(AssertionError, "Os_Vector.c: code/data"),
+            ):
                 os_suites.check_memory_mapping(target / "output")
 
     def test_memory_mapping_gate_checks_actual_owned_headers(self):
@@ -278,40 +367,58 @@ class DependencyTests(unittest.TestCase):
             (target / "include").mkdir()
             (target / "src/Os_Entry.c").write_text(
                 '#define OS_START_SEC_CODE\n#include "Os_MemMap.h"\n'
-                'void Os_Entry(void) {}\n'
-                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n', encoding="utf-8")
+                "void Os_Entry(void) {}\n"
+                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n',
+                encoding="utf-8",
+            )
             (target / "include/Os_Entry.h").write_text("void Os_Entry(void);\n", encoding="utf-8")
-            with (patch("os_suites.TARGET", target),
-                  patch("os_suites.compiler", side_effect=AssertionError("compiler ran before source gate")),
-                  self.assertRaisesRegex(AssertionError, "include/Os_Entry.h: unmapped owned.*Os_Entry")):
+            with (
+                patch("os_suites.TARGET", target),
+                patch(
+                    "os_suites.compiler",
+                    side_effect=AssertionError("compiler ran before source gate"),
+                ),
+                self.assertRaisesRegex(
+                    AssertionError, "include/Os_Entry.h: unmapped owned.*Os_Entry"
+                ),
+            ):
                 os_suites.check_memory_mapping(target / "output")
 
             (target / "src/Os_Entry.c").write_text(
                 '#define OS_START_SEC_CODE\n#include "Os_MemMap.h"\n'
-                'void SetEvent(void) {}\n'
-                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n', encoding="utf-8")
-            (target / "include/Os_Entry.h").write_text("void Os_SetEvent(void);\n", encoding="utf-8")
-            with (patch("os_suites.TARGET", target),
-                  patch("os_suites.compiler", side_effect=AssertionError("compiler ran before alias gate")),
-                  self.assertRaisesRegex(AssertionError, "include/Os_Entry.h: unmapped owned.*Os_SetEvent")):
+                "void SetEvent(void) {}\n"
+                '#define OS_STOP_SEC_CODE\n#include "Os_MemMap.h"\n',
+                encoding="utf-8",
+            )
+            (target / "include/Os_Entry.h").write_text(
+                "void Os_SetEvent(void);\n", encoding="utf-8"
+            )
+            with (
+                patch("os_suites.TARGET", target),
+                patch(
+                    "os_suites.compiler",
+                    side_effect=AssertionError("compiler ran before alias gate"),
+                ),
+                self.assertRaisesRegex(
+                    AssertionError, "include/Os_Entry.h: unmapped owned.*Os_SetEvent"
+                ),
+            ):
                 os_suites.check_memory_mapping(target / "output")
 
     def test_explicit_output_preserves_success_and_refuses_existing_content(self):
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / 'result'
+            output = Path(temporary) / "result"
             with os_suites.retained_workspace(output) as directory:
-                (directory / 'stdout.log').write_text('passed', encoding='utf-8')
-            self.assertEqual((output / 'stdout.log').read_text(encoding='utf-8'), 'passed')
+                (directory / "stdout.log").write_text("passed", encoding="utf-8")
+            self.assertEqual((output / "stdout.log").read_text(encoding="utf-8"), "passed")
             with self.assertRaises(FileExistsError), os_suites.retained_workspace(output):
-                self.fail('Existing output must not be accepted')
-            self.assertEqual((output / 'stdout.log').read_text(encoding='utf-8'), 'passed')
+                self.fail("Existing output must not be accepted")
+            self.assertEqual((output / "stdout.log").read_text(encoding="utf-8"), "passed")
 
     def test_activation_gate_rejects_swapped_fifo_and_missing_observer(self):
         original = native_fixture("native-activation.json")
         with patch("os_suites.execute", side_effect=copy.deepcopy(original)):
-            self.assertEqual(
-                len(os_suites.check_activation(Path("unused.exe"))), len(original)
-            )
+            self.assertEqual(len(os_suites.check_activation(Path("unused.exe"))), len(original))
         for mutation in ["order", "observer"]:
             with self.subTest(mutation=mutation):
                 records = copy.deepcopy(original)
@@ -321,9 +428,7 @@ class DependencyTests(unittest.TestCase):
                         "trace=ISRLAHaCBMZ", "trace=ISRLAHaBCMZ"
                     )
                 else:
-                    result["stdout"] = re.sub(
-                        r"observer=\d+", "observer=0", result["stdout"]
-                    )
+                    result["stdout"] = re.sub(r"observer=\d+", "observer=0", result["stdout"])
                 with (
                     patch("os_suites.execute", side_effect=records),
                     self.assertRaises(AssertionError),
@@ -333,9 +438,7 @@ class DependencyTests(unittest.TestCase):
     def test_finish_gate_rejects_entry_order_return_and_missing_observer(self):
         original = native_fixture("native-finish.json")
         with patch("os_suites.execute", side_effect=copy.deepcopy(original)):
-            self.assertEqual(
-                len(os_suites.check_finish(Path("unused.exe"))), len(original)
-            )
+            self.assertEqual(len(os_suites.check_finish(Path("unused.exe"))), len(original))
         for mutation in ["order", "return", "observer"]:
             with self.subTest(mutation=mutation):
                 records = copy.deepcopy(original)
@@ -383,9 +486,7 @@ class DependencyTests(unittest.TestCase):
     def test_resource_gate_rejects_preemption_wait_and_mask_order(self):
         original = native_fixture("native-resources.json")
         with patch("os_suites.execute", side_effect=copy.deepcopy(original)):
-            self.assertEqual(
-                len(os_suites.check_resources(Path("unused.exe"))), len(original)
-            )
+            self.assertEqual(len(os_suites.check_resources(Path("unused.exe"))), len(original))
         for index, before, after in [
             (1, "trace=ISRAnHaMZ", "trace=ISRAHnaMZ"),
             (4, "trace=ISRABaMZ", "trace=ISRAaBMZ"),
@@ -394,9 +495,7 @@ class DependencyTests(unittest.TestCase):
         ]:
             with self.subTest(index=index):
                 records = copy.deepcopy(original)
-                records[index]["stdout"] = records[index]["stdout"].replace(
-                    before, after
-                )
+                records[index]["stdout"] = records[index]["stdout"].replace(before, after)
                 self.assertNotEqual(records[index]["stdout"], original[index]["stdout"])
                 with (
                     patch("os_suites.execute", side_effect=records),
@@ -407,9 +506,7 @@ class DependencyTests(unittest.TestCase):
     def test_event_gate_rejects_lost_record_ticket_and_missing_restart(self):
         original = native_fixture("native-events.json")
         with patch("os_suites.execute", side_effect=copy.deepcopy(original)):
-            self.assertEqual(
-                len(os_suites.check_events(Path("unused.exe"))), len(original)
-            )
+            self.assertEqual(len(os_suites.check_events(Path("unused.exe"))), len(original))
         for scenario, before, after in [
             ("mailbox-between", "records=2", "records=1"),
             ("mailbox-full", "ticket=256", "ticket=255"),
@@ -432,9 +529,7 @@ class DependencyTests(unittest.TestCase):
     def test_time_gate_rejects_lost_tick_wrap_and_action_error(self):
         original = native_fixture("native-time.json")
         with patch("os_suites.execute", side_effect=copy.deepcopy(original)):
-            self.assertEqual(
-                len(os_suites.check_time(Path("unused.exe"))), len(original)
-            )
+            self.assertEqual(len(os_suites.check_time(Path("unused.exe"))), len(original))
         for scenario, before, after in [
             ("thousand", "ticks=1000", "ticks=999"),
             ("wrap", "kernel=0 counter=1", "kernel=1 counter=1"),

@@ -82,7 +82,10 @@ class BswSourceContracts(unittest.TestCase):
                     self.assertEqual(len(names), len({item.casefold() for item in names}))
                     for path in folder.glob("*.h"):
                         if not path.name.endswith("_MemMap.h"):
-                            self.assertRegex(path.read_text(encoding="utf-8"), r"(?ms)^#ifndef (\w+)\s+#define \1\b.*^#endif")
+                            self.assertRegex(
+                                path.read_text(encoding="utf-8"),
+                                r"(?ms)^#ifndef (\w+)\s+#define \1\b.*^#endif",
+                            )
 
     def test_CP_SWS_LSduR_00002_CP_SWS_LSduR_91015_imports_det_runtime_service(self):
         self.assertRegex(
@@ -96,7 +99,9 @@ class BswSourceContracts(unittest.TestCase):
 
     def test_SWS_CanTp_00002_SWS_CanTp_00296_private_typedefs(self):
         source = (self.bsw / "comm/CanTp/src/CanTp.c").read_text(encoding="utf-8")
-        private_types = re.findall(r"(?s)\btypedef\s+(?:struct|enum)\s*\{[^}]*\}\s*(\w+)\s*;", source)
+        private_types = re.findall(
+            r"(?s)\btypedef\s+(?:struct|enum)\s*\{[^}]*\}\s*(\w+)\s*;", source
+        )
         self.assertTrue(private_types)
         for name in private_types:
             self.assertRegex(name, r"^CanTp_(?:[A-Z][a-z]*)+Type$")
@@ -137,8 +142,12 @@ class BswSourceContracts(unittest.TestCase):
                         )
                 scheduler = (ROOT / f"tests/c/fixtures/SchM_{module}.h").read_text(encoding="utf-8")
                 self.assertIn(f"void {module}_MainFunction(void);", scheduler)
-                self.assertRegex(source, rf"(?m)^{module.upper()}_SEC_CODE void\s+{module}_MainFunction\(void\)")
-                header = (self.bsw / f"comm/{module}/include/{module}.h").read_text(encoding="utf-8")
+                self.assertRegex(
+                    source, rf"(?m)^{module.upper()}_SEC_CODE void\s+{module}_MainFunction\(void\)"
+                )
+                header = (self.bsw / f"comm/{module}/include/{module}.h").read_text(
+                    encoding="utf-8"
+                )
                 self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
 
     def test_cansm_public_and_private_interfaces(self):
@@ -179,7 +188,9 @@ class BswSourceContracts(unittest.TestCase):
         self.assertEqual(source.count("CanSM_MainFunction("), 1)
         self.assertRegex(source, r"(?m)^CANSM_SEC_CODE void\s+CanSM_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^CANSM_SEC_CODE\s+\w+\s+(CanSM_\w+)\(", source))
-        self.assertEqual(public - {"CanSM_MainFunction"}, set(re.findall(r"\b(CanSM_\w+)\(", header)))
+        self.assertEqual(
+            public - {"CanSM_MainFunction"}, set(re.findall(r"\b(CanSM_\w+)\(", header))
+        )
         for callback in ("ControllerBusOff", "ControllerModeIndication", "TxTimeoutException"):
             self.assertIn(f"CANSM_SEC_CODE void CanSM_{callback}(", header)
         for private in ("CanSM_StateType", "CanSM_ControllerType", "CanSM_PhaseType"):
@@ -214,7 +225,18 @@ class BswSourceContracts(unittest.TestCase):
             self.assertIn(f"CANNM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
         self.assertNotIn("CANNM_VENDOR_ID", version)
         for text, imports in [
-            (source, ["SchM_CanNm", "Det", "CanNm", "CanNm_Cfg", "LSduR_CanNm", "PduR_CanNm", "CanSM_CanIf"]),
+            (
+                source,
+                [
+                    "SchM_CanNm",
+                    "Det",
+                    "CanNm",
+                    "CanNm_Cfg",
+                    "LSduR_CanNm",
+                    "PduR_CanNm",
+                    "CanSM_CanIf",
+                ],
+            ),
             (header, ["Nm"]),
         ]:
             for dependency in imports:
@@ -230,12 +252,21 @@ class BswSourceContracts(unittest.TestCase):
         nm_header = (self.bsw / "comm/Nm/include/Nm.h").read_text(encoding="utf-8")
         for dependency in ("NmStack_types.h", "ComStack_Types.h", "Std_Types.h"):
             self.assertIn(f'#include "{dependency}"', nm_header)
-        for kind in ("NetworkHandleType", "PduIdType", "PduInfoType", "Nm_ModeType", "Nm_StateType", "Std_ReturnType"):
+        for kind in (
+            "NetworkHandleType",
+            "PduIdType",
+            "PduInfoType",
+            "Nm_ModeType",
+            "Nm_StateType",
+            "Std_ReturnType",
+        ):
             self.assertIn(kind, header)
         self.assertNotIn("CanNm_MainFunction", header)
         self.assertRegex(source, r"(?m)^CANNM_SEC_CODE void\s+CanNm_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^CANNM_SEC_CODE\s+\w+\s+(CanNm_\w+)\(", source))
-        self.assertEqual(public - {"CanNm_MainFunction"}, set(re.findall(r"\b(CanNm_\w+)\(", header)))
+        self.assertEqual(
+            public - {"CanNm_MainFunction"}, set(re.findall(r"\b(CanNm_\w+)\(", header))
+        )
         for private in ("CanNm_ChannelStateType", "CanNm_NoticeType"):
             self.assertIn(private, source)
             self.assertNotIn(private, header)
@@ -270,7 +301,10 @@ class BswSourceContracts(unittest.TestCase):
         self.assertIn("#define OSEKNM_MODULE_ID 2048U", version)
         self.assertNotIn("OSEKNM_VENDOR_ID", version)
         for text, imports in [
-            (source, ["SchM_OsekNm", "Det", "OsekNm", "OsekNm_Cfg", "LSduR_OsekNm", "Can_GeneralTypes"]),
+            (
+                source,
+                ["SchM_OsekNm", "Det", "OsekNm", "OsekNm_Cfg", "LSduR_OsekNm", "Can_GeneralTypes"],
+            ),
             (header, ["Nm"]),
         ]:
             for dependency in imports:
@@ -285,7 +319,9 @@ class BswSourceContracts(unittest.TestCase):
         self.assertNotIn("OsekNm_MainFunction", header)
         self.assertRegex(source, r"(?m)^OSEKNM_SEC_CODE void\s+OsekNm_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^OSEKNM_SEC_CODE\s+\w+\s+(OsekNm_\w+)\(", source))
-        self.assertEqual(public - {"OsekNm_MainFunction"}, set(re.findall(r"\b(OsekNm_\w+)\(", header)))
+        self.assertEqual(
+            public - {"OsekNm_MainFunction"}, set(re.findall(r"\b(OsekNm_\w+)\(", header))
+        )
         for private in ("OsekNm_ChannelStateType", "OsekNm_InternalStateType", "OsekNm_TxKindType"):
             self.assertIn(private, source)
             self.assertNotIn(private, header)
@@ -355,16 +391,22 @@ class BswSourceContracts(unittest.TestCase):
                     self.assertTrue(path.name.startswith(module))
                     if path.name != f"{module}_MemMap.h":
                         guard = path.name.upper().replace(".", "_")
-                        self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
+                        self.assertIn(
+                            f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8")
+                        )
                 for part in ("MAJOR", "MINOR", "PATCH"):
                     self.assertIn(f"{upper}_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
                 self.assertNotIn(f"{upper}_VENDOR_ID", version)
                 for dep in deps:
                     self.assertIn(f'#include "{dep}.h"', source)
                 for text in (source, header):
-                    self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
+                    self.assertNotRegex(
+                        text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)'
+                    )
                     code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-                    self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
+                    self.assertNotRegex(
+                        code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b"
+                    )
                 if module == "MemIf":
                     self.assertIn("dev_error_detect", source)
                 else:

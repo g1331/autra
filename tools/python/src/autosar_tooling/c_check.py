@@ -41,11 +41,13 @@ def find_cppcheck() -> tuple[Path, Path]:
     candidates = []
     if env_dir := os.environ.get("CPPCHECK_ADDON_DIR"):
         candidates.append(Path(env_dir) / "misra.py")
-    candidates.extend([
-        binary.parent / "addons" / "misra.py",
-        binary.parent.parent / "share" / "cppcheck" / "addons" / "misra.py",
-        *sorted((binary.parent.parent / "share").glob("cppcheck*/addons/misra.py")),
-    ])
+    candidates.extend(
+        [
+            binary.parent / "addons" / "misra.py",
+            binary.parent.parent / "share" / "cppcheck" / "addons" / "misra.py",
+            *sorted((binary.parent.parent / "share").glob("cppcheck*/addons/misra.py")),
+        ]
+    )
     for candidate in candidates:
         if candidate.is_file():
             return binary, candidate.resolve()
@@ -81,20 +83,25 @@ def parse_xml(xml_path: Path, project_root: Path, sample_name: str = "") -> list
             continue
         if rel.startswith(EXCLUDED_PREFIXES):
             continue
-        results.append({
-            "sample": sample_name,
-            "rule": error.attrib["id"],
-            "severity": error.attrib.get("severity", "warning"),
-            "file": rel,
-            "line": int(locations[0].attrib.get("line", "1") or "1"),
-            "column": int(locations[0].attrib.get("column", "1") or "1"),
-            "message": error.attrib.get("msg", error.attrib["id"]),
-        })
+        results.append(
+            {
+                "sample": sample_name,
+                "rule": error.attrib["id"],
+                "severity": error.attrib.get("severity", "warning"),
+                "file": rel,
+                "line": int(locations[0].attrib.get("line", "1") or "1"),
+                "column": int(locations[0].attrib.get("column", "1") or "1"),
+                "message": error.attrib.get("msg", error.attrib["id"]),
+            }
+        )
     return results
 
 
 def analyze_project(
-    project: Path, *, platform: str | None = None, jobs: int | None = None,
+    project: Path,
+    *,
+    platform: str | None = None,
+    jobs: int | None = None,
     compile_commands: Path | None = None,
 ) -> list[dict]:
     """Run Cppcheck + MISRA + project addon on one generated ECU project."""
@@ -112,31 +119,55 @@ def analyze_project(
                 raise FileNotFoundError("cmake, ninja and a C compiler are required for c-check")
             build_dir = scratch / "cmake"
             subprocess.run(
-                [cmake, "-S", str(project), "-B", str(build_dir), "-G", "Ninja",
-                 f"-DCMAKE_MAKE_PROGRAM={ninja}", f"-DCMAKE_C_COMPILER={cc}",
-                 "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"],
-                check=True, capture_output=True, text=True,
+                [
+                    cmake,
+                    "-S",
+                    str(project),
+                    "-B",
+                    str(build_dir),
+                    "-G",
+                    "Ninja",
+                    f"-DCMAKE_MAKE_PROGRAM={ninja}",
+                    f"-DCMAKE_C_COMPILER={cc}",
+                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
             )
             compile_commands = build_dir / "compile_commands.json"
         filtered_db = scratch / "compile_commands.json"
         if filter_compile_commands(compile_commands, project, filtered_db) == 0:
             raise ValueError(f"{project}: no owned translation units in {compile_commands}")
         addon_cfg = scratch / "c_addon.json"
-        addon_cfg.write_text(json.dumps({
-            "script": str(Path(__file__).with_name("c_addon.py").resolve()),
-            "args": [f"--data-directory={misra.parent}", f"--source-root={project}"],
-        }), encoding="utf-8")
+        addon_cfg.write_text(
+            json.dumps(
+                {
+                    "script": str(Path(__file__).with_name("c_addon.py").resolve()),
+                    "args": [f"--data-directory={misra.parent}", f"--source-root={project}"],
+                }
+            ),
+            encoding="utf-8",
+        )
         xml_out = scratch / "cppcheck.xml"
         cppcheck_build = scratch / "cppcheck-build"
         cppcheck_build.mkdir()
         cmd = [
-            str(binary), f"--project={filtered_db}", f"--cppcheck-build-dir={cppcheck_build}",
-            "--std=c99", f"--platform={target_platform}",
-            "--enable=warning,style,performance,portability", "--inline-suppr", "--error-exitcode=1",
-            f"--addon={misra}", f"--addon={addon_cfg}",
+            str(binary),
+            f"--project={filtered_db}",
+            f"--cppcheck-build-dir={cppcheck_build}",
+            "--std=c99",
+            f"--platform={target_platform}",
+            "--enable=warning,style,performance,portability",
+            "--inline-suppr",
+            "--error-exitcode=1",
+            f"--addon={misra}",
+            f"--addon={addon_cfg}",
             *(f"-i{project / prefix.rstrip('/')}" for prefix in EXCLUDED_PREFIXES),
             *(f"--suppress={item}" for item in PROJECT_SUPPRESSIONS),
-            "--xml", f"--output-file={xml_out}", f"-j{worker_count}",
+            "--xml",
+            f"--output-file={xml_out}",
+            f"-j{worker_count}",
         ]
         result = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if result.returncode not in (0, 1) or not xml_out.is_file():
@@ -157,27 +188,39 @@ def collect_deviations(root: Path = ROOT) -> list[dict]:
             text = path.read_text(encoding="utf-8", errors="replace")
             for match in SUPPRESS_PATTERN.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                rationale = re.sub(
-                    r"(?:\\n|\n)\s*\*?\s*", " ", (match.group(2) or "").strip()
+                rationale = re.sub(r"(?:\\n|\n)\s*\*?\s*", " ", (match.group(2) or "").strip())
+                records.append(
+                    {
+                        "file": path.relative_to(root).as_posix(),
+                        "line": line,
+                        "rule": match.group(1),
+                        "rationale": rationale,
+                    }
                 )
-                records.append({
-                    "file": path.relative_to(root).as_posix(),
-                    "line": line, "rule": match.group(1), "rationale": rationale,
-                })
     return records
 
 
 def to_sarif(findings: list[dict]) -> dict:
     """Serialize findings as a single-run SARIF 2.1.0 report."""
-    results = [{
-        "ruleId": item["rule"],
-        "level": "error" if item.get("severity") == "error" else "warning",
-        "message": {"text": item["message"]},
-        "locations": [{"physicalLocation": {
-            "artifactLocation": {"uri": quote(item["file"], safe="/"), "uriBaseId": "%SRCROOT%"},
-            "region": {"startLine": max(1, int(item["line"]))},
-        }}],
-    } for item in findings]
+    results = [
+        {
+            "ruleId": item["rule"],
+            "level": "error" if item.get("severity") == "error" else "warning",
+            "message": {"text": item["message"]},
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {
+                            "uri": quote(item["file"], safe="/"),
+                            "uriBaseId": "%SRCROOT%",
+                        },
+                        "region": {"startLine": max(1, int(item["line"]))},
+                    }
+                }
+            ],
+        }
+        for item in findings
+    ]
     return {
         "version": "2.1.0",
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
@@ -190,17 +233,16 @@ def _project_source_bytes(project: Path) -> int:
     if not project.is_dir():
         return 0
     try:
-        return sum(
-            path.stat().st_size
-            for path in project.rglob("*.c")
-            if path.is_file()
-        )
+        return sum(path.stat().st_size for path in project.rglob("*.c") if path.is_file())
     except OSError:
         return 0
 
 
 def check(
-    projects: list[Path], *, sarif_path: Path | None = None, jobs: int | None = None,
+    projects: list[Path],
+    *,
+    sarif_path: Path | None = None,
+    jobs: int | None = None,
     list_deviations: bool = False,
 ) -> int:
     """CLI entry point: inspect inline deviations or verify 0 unsuppressed findings."""
@@ -239,5 +281,8 @@ def check(
         sarif_path.write_text(json.dumps(to_sarif(all_findings), indent=2) + "\n", encoding="utf-8")
     for item in all_findings:
         prefix = f"[{item['sample']}] " if item.get("sample") else ""
-        print(f"{prefix}{item['file']}:{item['line']}: {item['rule']}: {item['message']}", file=sys.stderr)
+        print(
+            f"{prefix}{item['file']}:{item['line']}: {item['rule']}: {item['message']}",
+            file=sys.stderr,
+        )
     return 1 if all_findings else 0

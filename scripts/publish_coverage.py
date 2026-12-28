@@ -693,11 +693,15 @@ def _load_thresholds(path: Path | None) -> dict[str, dict[str, float]]:
         _validate_threshold_keys(config[slug], expected, f"{location}: {slug}")
         for metric, value in config[slug].items():
             if not _valid_percent(value):
-                raise ValueError(f"{location}: {slug} / {metric} must be a finite number from 0 to 100")
+                raise ValueError(
+                    f"{location}: {slug} / {metric} must be a finite number from 0 to 100"
+                )
     return config
 
 
-def _threshold_failures(plans: Sequence[SuitePlan], thresholds: dict[str, dict[str, float]]) -> list[str]:
+def _threshold_failures(
+    plans: Sequence[SuitePlan], thresholds: dict[str, dict[str, float]]
+) -> list[str]:
     failures = []
     for plan in plans:
         if not plan.report.available:
@@ -706,11 +710,15 @@ def _threshold_failures(plans: Sequence[SuitePlan], thresholds: dict[str, dict[s
         for metric, floor in thresholds[slug].items():
             actual = plan.coverage.get(metric)
             if not _valid_percent(actual):
-                raise ValueError(f"{slug} / {metric}: report must provide a finite percentage from 0 to 100")
+                raise ValueError(
+                    f"{slug} / {metric}: report must provide a finite percentage from 0 to 100"
+                )
             if actual < floor:
                 # Preserve the visible difference for a regression smaller than the display precision.
                 if f"{actual:.1f}" == f"{floor:.1f}":
-                    comparison = f"actual {actual}% < floor {floor}% (delta {actual - floor:+.6g} pp)"
+                    comparison = (
+                        f"actual {actual}% < floor {floor}% (delta {actual - floor:+.6g} pp)"
+                    )
                 else:
                     comparison = f"actual {actual:.1f}% < floor {floor:.1f}% (delta {actual - floor:+.1f} pp)"
                 failures.append(f"| {slug} | {metric} | {comparison} |")
@@ -748,7 +756,12 @@ def _write_svg_badge(output: Path, name: str, label: str, value: str, color: str
 
 
 def _format_ratio(covered: object, total: object) -> str:
-    if isinstance(covered, int) and not isinstance(covered, bool) and isinstance(total, int) and not isinstance(total, bool):
+    if (
+        isinstance(covered, int)
+        and not isinstance(covered, bool)
+        and isinstance(total, int)
+        and not isinstance(total, bool)
+    ):
         return f"{covered:,} / {total:,}"
     return ""
 
@@ -795,7 +808,9 @@ def collect_build_metadata(
     resolved_ref = (ref_name if ref_name is not None else os.environ.get("GITHUB_REF_NAME")) or None
     if resolved_ref is not None:
         resolved_ref = resolved_ref.strip() or None
-    resolved_commit = _sanitize_commit(commit if commit is not None else os.environ.get("GITHUB_SHA"))
+    resolved_commit = _sanitize_commit(
+        commit if commit is not None else os.environ.get("GITHUB_SHA")
+    )
 
     resolved_run_url = _sanitize_https_url(run_url)
     if resolved_run_url is None and run_url is None:
@@ -833,7 +848,9 @@ def _copy_report_tree(source: Path, destination: Path) -> None:
     shutil.copytree(source, destination, ignore=IGNORE_PATTERNS)
 
 
-def _unavailable_suite(slug: str, tag: str, title: str, subtitle: str, primary_label: str) -> SuiteReport:
+def _unavailable_suite(
+    slug: str, tag: str, title: str, subtitle: str, primary_label: str
+) -> SuiteReport:
     return SuiteReport(
         slug=slug,
         tag=tag,
@@ -873,7 +890,11 @@ def _inspect_c_suite(
     line_pct = float(totals["line_percent"])
     branch_pct = float(totals["branch_percent"])
     rows = [
-        MetricRow("Lines", f"{line_pct:.1f}%", _format_ratio(totals.get("line_covered"), totals.get("line_total"))),
+        MetricRow(
+            "Lines",
+            f"{line_pct:.1f}%",
+            _format_ratio(totals.get("line_covered"), totals.get("line_total")),
+        ),
         MetricRow(
             "Branches",
             f"{branch_pct:.1f}%",
@@ -897,7 +918,13 @@ def _inspect_c_suite(
         ("c-lines", "C lines", f"{line_pct:.1f}"),
         ("c-branches", "C branches", f"{branch_pct:.1f}"),
     )
-    return SuitePlan(suite, source, badges, managed_badges, {"line_percent": line_pct, "branch_percent": branch_pct})
+    return SuitePlan(
+        suite,
+        source,
+        badges,
+        managed_badges,
+        {"line_percent": line_pct, "branch_percent": branch_pct},
+    )
 
 
 def _inspect_rust_suite(
@@ -912,7 +939,9 @@ def _inspect_rust_suite(
     subtitle = "cargo-llvm-cov · Core and Desktop (src-tauri)"
     managed_badges = ("rust-core",)
 
-    missing = next((path for path in (summary_path, workspace_path, entry) if not path.is_file()), None)
+    missing = next(
+        (path for path in (summary_path, workspace_path, entry) if not path.is_file()), None
+    )
     if missing is not None:
         if allow_partial:
             return SuitePlan(
@@ -928,7 +957,11 @@ def _inspect_rust_suite(
     line_pct = float(lines["percent"])
     coverage = {"lines_percent": line_pct}
     rows = [
-        MetricRow("Core lines", f"{line_pct:.2f}%", _format_ratio(lines.get("covered"), lines.get("count"))),
+        MetricRow(
+            "Core lines",
+            f"{line_pct:.2f}%",
+            _format_ratio(lines.get("covered"), lines.get("count")),
+        ),
     ]
     if isinstance(totals.get("regions"), dict) and "percent" in totals["regions"]:
         regions = totals["regions"]
@@ -952,7 +985,8 @@ def _inspect_rust_suite(
         )
 
     desktop = [
-        entry["summary"] for entry in read_json(workspace_path)["data"][0]["files"]
+        entry["summary"]
+        for entry in read_json(workspace_path)["data"][0]["files"]
         if "src-tauri" in Path(entry["filename"]).parts
     ]
     if not desktop:
@@ -960,9 +994,13 @@ def _inspect_rust_suite(
     for metric in ("lines", "functions"):
         count = sum(file[metric]["count"] for file in desktop)
         covered = sum(file[metric]["covered"] for file in desktop)
-        rows.append(MetricRow(
-            f"Desktop {metric}", f"{100 * covered / count if count else 0.0:.2f}%", _format_ratio(covered, count),
-        ))
+        rows.append(
+            MetricRow(
+                f"Desktop {metric}",
+                f"{100 * covered / count if count else 0.0:.2f}%",
+                _format_ratio(covered, count),
+            )
+        )
 
     suite = SuiteReport(
         slug="rust",
@@ -1007,7 +1045,9 @@ def _inspect_ui_suite(
     coverage = {"lines_percent": line_pct}
     line_display = f"{line_pct:g}"
     rows = [
-        MetricRow("Lines", f"{line_display}%", _format_ratio(lines.get("covered"), lines.get("total"))),
+        MetricRow(
+            "Lines", f"{line_display}%", _format_ratio(lines.get("covered"), lines.get("total"))
+        ),
     ]
     if isinstance(totals.get("branches"), dict) and "pct" in totals["branches"]:
         branches = totals["branches"]
@@ -1122,7 +1162,12 @@ def _render_suite_card(suite: SuiteReport, floor: float) -> str:
     tag = html.escape(suite.tag)
     floor_html = f'<p class="metric-floor">Ratchet floor: ≥ {floor:.1f}%</p>'
 
-    if not suite.available or suite.href is None or suite.primary_percent is None or suite.primary_display is None:
+    if (
+        not suite.available
+        or suite.href is None
+        or suite.primary_percent is None
+        or suite.primary_display is None
+    ):
         return f"""      <article class="suite-card is-unavailable">
         <div class="card-head">
           <div class="card-title-group">
@@ -1151,7 +1196,9 @@ def _render_suite_card(suite: SuiteReport, floor: float) -> str:
 
     rows_html = []
     for row in suite.metrics:
-        detail_html = f'<span class="metric-detail">{html.escape(row.detail)}</span>' if row.detail else ""
+        detail_html = (
+            f'<span class="metric-detail">{html.escape(row.detail)}</span>' if row.detail else ""
+        )
         rows_html.append(
             f'          <div class="metric-row"><dt>{html.escape(row.label)}</dt>'
             f"<dd><span>{html.escape(row.value)}</span>{detail_html}</dd></div>"
@@ -1206,9 +1253,7 @@ def _render_metadata_items(metadata: BuildMetadata) -> str:
         )
     if metadata.run_url:
         run_href = html.escape(metadata.run_url, quote=True)
-        items.append(
-            f'<span class="meta-item"><a href="{run_href}">Workflow run</a></span>'
-        )
+        items.append(f'<span class="meta-item"><a href="{run_href}">Workflow run</a></span>')
     return "\n        ".join(items)
 
 
@@ -1266,15 +1311,23 @@ def _read_footprint(reports: Path, *, allow_partial: bool) -> dict | None:
         return None
     report = read_json(path)
     expected = {
-        "schema": "autra-baremetal-budget-report-v1", "scenario": "StandardEcu",
-        "profile": "s32k144", "machine": "s32k144", "cpu": "cortex-m4",
-        "fpu": "fpv4-sp-d16", "floatAbi": "hard",
+        "schema": "autra-baremetal-budget-report-v1",
+        "scenario": "StandardEcu",
+        "profile": "s32k144",
+        "machine": "s32k144",
+        "cpu": "cortex-m4",
+        "fpu": "fpv4-sp-d16",
+        "floatAbi": "hard",
     }
     if not isinstance(report, dict) or any(report.get(k) != v for k, v in expected.items()):
         raise ValueError(f"{path}: expected a StandardEcu S32K144 hard-float report")
     budget = report.get("budget")
-    if (report.get("passed") is not True or not isinstance(budget, dict)
-            or budget.get("passed") is not True or budget.get("missingModules") != []):
+    if (
+        report.get("passed") is not True
+        or not isinstance(budget, dict)
+        or budget.get("passed") is not True
+        or budget.get("missingModules") != []
+    ):
         raise ValueError(f"{path}: failed or incomplete bare-metal measurement")
     modules = budget.get("modules")
     if not isinstance(modules, list) or not modules:
@@ -1396,7 +1449,7 @@ def _write_footprint(output: Path, report: dict, metadata: BuildMetadata, favico
     (output / "index.html").write_text(page, encoding="utf-8")
     summary = {**report, "commit": metadata.commit_sha, "runUrl": metadata.run_url}
     (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    value = f'Flash {stack["flashBytes"]:,} B · SRAM {stack["ramBytes"]:,} B'
+    value = f"Flash {stack['flashBytes']:,} B · SRAM {stack['ramBytes']:,} B"
     _write_svg_badge(output, "badge-s32k144", "S32K144 archives", value, "#245ab5")
 
 
@@ -1416,7 +1469,11 @@ def render_portal_html(
         for suite in suites
     )
     meta_items_html = _render_metadata_items(metadata)
-    meta_container = f'      <div class="meta-items">\n        {meta_items_html}\n      </div>' if meta_items_html else ""
+    meta_container = (
+        f'      <div class="meta-items">\n        {meta_items_html}\n      </div>'
+        if meta_items_html
+        else ""
+    )
     architecture_html = _render_architecture_section(site_root)
     footprint_html = ""
     if (site_root / "footprint/index.html").is_file():
@@ -1566,12 +1623,16 @@ def assemble(
     try:
         relative_output = output_abs.relative_to(site_abs)
     except ValueError as error:
-        raise ValueError(f"output directory {output} must reside inside site root {resolved_site_root}") from error
+        raise ValueError(
+            f"output directory {output} must reside inside site root {resolved_site_root}"
+        ) from error
 
     if relative_output.parts[:1] == ("footprint",):
         raise ValueError("coverage output overlaps the footprint directory")
     if relative_output.parts:
-        coverage_href_prefix = "/".join(quote(part, safe="") for part in relative_output.parts) + "/"
+        coverage_href_prefix = (
+            "/".join(quote(part, safe="") for part in relative_output.parts) + "/"
+        )
         coverage_display_prefix = f"{relative_output.as_posix()}/"
     else:
         coverage_href_prefix = ""
@@ -1580,7 +1641,12 @@ def assemble(
     # Validate and parse all inputs before creating or mutating any files in output.
     plans = [
         inspect(reports, coverage_href_prefix, coverage_display_prefix, allow_partial=allow_partial)
-        for inspect in (_inspect_c_suite, _inspect_rust_suite, _inspect_ui_suite, _inspect_python_suite)
+        for inspect in (
+            _inspect_c_suite,
+            _inspect_rust_suite,
+            _inspect_ui_suite,
+            _inspect_python_suite,
+        )
     ]
     footprint = _read_footprint(reports, allow_partial=allow_partial)
     failures = _threshold_failures(plans, thresholds) if check_thresholds else []
@@ -1635,21 +1701,27 @@ def assemble(
     if relative_output.parts:
         root_href = "/".join(".." for _ in relative_output.parts) + "/"
         (output / "index.html").write_text(
-            render_coverage_redirect_html(suites, root_href=root_href, favicon_data_uri=favicon_data_uri),
+            render_coverage_redirect_html(
+                suites, root_href=root_href, favicon_data_uri=favicon_data_uri
+            ),
             encoding="utf-8",
             newline="\n",
         )
 
     if failures:
-        raise CoverageThresholdError("\n".join([
-            "## Coverage ratchet failed",
-            "",
-            "Open the assembled coverage reports to find untested paths in the affected suites.",
-            "",
-            "| Suite | Metric | Coverage regression |",
-            "| --- | --- | --- |",
-            *failures,
-        ]))
+        raise CoverageThresholdError(
+            "\n".join(
+                [
+                    "## Coverage ratchet failed",
+                    "",
+                    "Open the assembled coverage reports to find untested paths in the affected suites.",
+                    "",
+                    "| Suite | Metric | Coverage regression |",
+                    "| --- | --- | --- |",
+                    *failures,
+                ]
+            )
+        )
     return index_path
 
 
@@ -1668,17 +1740,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="Render unavailable cards and skip floor checks for missing suite reports",
     )
-    parser.add_argument("--thresholds", type=Path, help="Override all configured floors with a JSON file")
+    parser.add_argument(
+        "--thresholds", type=Path, help="Override all configured floors with a JSON file"
+    )
     parser.add_argument(
         "--check-thresholds",
         action=argparse.BooleanOptionalAction,
         default=True,
         help="Enforce coverage floors for available suites (default: enabled)",
     )
-    parser.add_argument("--commit", default=None, help="Override commit SHA displayed in the portal header")
-    parser.add_argument("--built-at", default=None, help="Override publication timestamp displayed in the portal")
-    parser.add_argument("--ref-name", default=None, help="Override branch or ref name displayed in the portal")
-    parser.add_argument("--run-url", default=None, help="Override workflow run URL displayed in the portal")
+    parser.add_argument(
+        "--commit", default=None, help="Override commit SHA displayed in the portal header"
+    )
+    parser.add_argument(
+        "--built-at", default=None, help="Override publication timestamp displayed in the portal"
+    )
+    parser.add_argument(
+        "--ref-name", default=None, help="Override branch or ref name displayed in the portal"
+    )
+    parser.add_argument(
+        "--run-url", default=None, help="Override workflow run URL displayed in the portal"
+    )
     args = parser.parse_args(argv)
     try:
         assemble(

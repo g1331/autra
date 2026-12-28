@@ -34,11 +34,34 @@ from autosar_tooling.process.process import OwnedProcess, ProcessSpec
 KERNEL = ROOT / "third_party/freertos"
 TARGET = ROOT / "runtime/os"
 
-LIFECYCLE_SUITES = ('port-restart', 'lifecycle', 'stack', 'returned-task', 'idle-state')
-SCHEDULING_SUITES = ('activation', 'finish', 'resources', 'events', 'capacity', 'sc1-timing', 'task-hooks')
-TIME_SUITES = ('time', 'counter-types')
-INTERRUPT_SUITES = ('interrupt-pairing', 'isr-cleanup', 'nested-interrupts', 'source-repetition', 'vector-section')
-CONTRACT_SUITES = ('public-types', 'public-compatibility', 'error-hooks', 'nonstatus-errors', 'entry-bodies', 'memory-mapping', 'status-modes', 'calling-context')
+LIFECYCLE_SUITES = ("port-restart", "lifecycle", "stack", "returned-task", "idle-state")
+SCHEDULING_SUITES = (
+    "activation",
+    "finish",
+    "resources",
+    "events",
+    "capacity",
+    "sc1-timing",
+    "task-hooks",
+)
+TIME_SUITES = ("time", "counter-types")
+INTERRUPT_SUITES = (
+    "interrupt-pairing",
+    "isr-cleanup",
+    "nested-interrupts",
+    "source-repetition",
+    "vector-section",
+)
+CONTRACT_SUITES = (
+    "public-types",
+    "public-compatibility",
+    "error-hooks",
+    "nonstatus-errors",
+    "entry-bodies",
+    "memory-mapping",
+    "status-modes",
+    "calling-context",
+)
 SUITES = (*LIFECYCLE_SUITES, *SCHEDULING_SUITES, *TIME_SUITES, *INTERRUPT_SUITES, *CONTRACT_SUITES)
 
 
@@ -114,8 +137,12 @@ def run_native(
         if args.count("-") != 1:
             raise ValueError("Native compiler input requires one stdin source operand")
         with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", suffix=".c",
-            prefix="native-input-", dir=session.workspace, delete=False,
+            mode="w",
+            encoding="utf-8",
+            suffix=".c",
+            prefix="native-input-",
+            dir=session.workspace,
+            delete=False,
         ) as source:
             source.write(input)
             args[args.index("-")] = source.name
@@ -125,7 +152,12 @@ def run_native(
     args[0] = str(Path(executable).resolve())
     stage = f"os:{session.suite}:{Path(args[0]).name}"
     spec = ProcessSpec.seconds(
-        args, Path(cwd or ROOT).resolve(), timeout, session.workspace, stage, env,
+        args,
+        Path(cwd or ROOT).resolve(),
+        timeout,
+        session.workspace,
+        stage,
+        env,
     )
     result = OwnedProcess(spec, owner=session.owner).wait()
     for log in (result.stdout, result.stderr):
@@ -133,9 +165,7 @@ def run_native(
             raise OwnershipError(f"{stage}: capture exceeded 1 MiB: {log}")
     stdout = result.stdout.read_text(encoding="utf-8")
     stderr = result.stderr.read_text(encoding="utf-8")
-    if result.status != "exited" or result.exit_code is None or (
-        check and result.exit_code != 0
-    ):
+    if result.status != "exited" or result.exit_code is None or (check and result.exit_code != 0):
         # The logs go with the workspace, so the message carries what the process wrote.
         raise OwnershipError(
             f"{stage}: argv={args!r} deadline_ns={spec.deadline_ns} "
@@ -155,9 +185,7 @@ def verify_sources(kernel: Path = KERNEL) -> dict:
     if manifest["license"] != "MIT":
         raise ValueError("kernel license mismatch")
     if _TARGET_ID.get() == "linux-x64-controlled-v1":
-        posix = json.loads(
-            (kernel / "posix-source-manifest.json").read_text(encoding="utf-8")
-        )
+        posix = json.loads((kernel / "posix-source-manifest.json").read_text(encoding="utf-8"))
         if (
             posix["commit"] != manifest["commit"]
             or posix["archive_sha256"] != manifest["archive_sha256"]
@@ -187,13 +215,19 @@ def compiler(target: str | None = None) -> str:
     target = target or _TARGET_ID.get()
     cc = os.environ.get("AUTOSAR_CC") or shutil.which("gcc") or "gcc"
     run_native([cc, "--version"], capture_output=True, text=True, check=True, timeout=30)
-    machine = run_native([cc, "-dumpmachine"], capture_output=True, text=True, check=True, timeout=30)
-    expected_triple = "x86_64-linux-gnu" if target == "linux-x64-controlled-v1" else "x86_64-w64-mingw32"
+    machine = run_native(
+        [cc, "-dumpmachine"], capture_output=True, text=True, check=True, timeout=30
+    )
+    expected_triple = (
+        "x86_64-linux-gnu" if target == "linux-x64-controlled-v1" else "x86_64-w64-mingw32"
+    )
     triple = machine.stdout.strip()
     if os.environ.get("AUTOSAR_C_COVERAGE") == "1":
         triple = triple.replace("x86_64-pc-linux-gnu", "x86_64-linux-gnu")
     if triple != expected_triple:
-        raise ValueError(f"native OS compiler target triple mismatch: got {machine.stdout.strip()}, expected {expected_triple}")
+        raise ValueError(
+            f"native OS compiler target triple mismatch: got {machine.stdout.strip()}, expected {expected_triple}"
+        )
     return cc
 
 
@@ -204,37 +238,56 @@ def compiler_description(identity: str) -> str:
 
 
 def verify_vector_section(binary: Path, tool: Path) -> None:
-    sections = run_native([str(tool), "-h", str(binary)], capture_output=True, text=True, check=True).stdout
-    matches = list(re.finditer(
-        r"^\s*(\d+)\s+\.os_vec\s+([0-9a-fA-F]+)[^\n]*\n([^\n]+)",
-        sections, re.MULTILINE,
-    ))
+    sections = run_native(
+        [str(tool), "-h", str(binary)], capture_output=True, text=True, check=True
+    ).stdout
+    matches = list(
+        re.finditer(
+            r"^\s*(\d+)\s+\.os_vec\s+([0-9a-fA-F]+)[^\n]*\n([^\n]+)",
+            sections,
+            re.MULTILINE,
+        )
+    )
     if len(matches) != 1 or int(matches[0][2], 16) != 32 * 8:
         raise ValueError("native interrupt vector section is missing or has the wrong size")
     flags = matches[0][3]
     if "DATA" not in flags or "READONLY" in flags or "ALLOC" not in flags:
         raise ValueError("native interrupt vector section must be writable allocated data")
-    symbols = run_native([str(tool), "-t", str(binary)], capture_output=True, text=True, check=True).stdout
+    symbols = run_native(
+        [str(tool), "-t", str(binary)], capture_output=True, text=True, check=True
+    ).stdout
     if _TARGET_ID.get() == "linux-x64-controlled-v1":
         tables = re.findall(
             r"^[0-9a-fA-F]+\s+g\s+O\s+\.os_vec\s+([0-9a-fA-F]+)\s+Os_InterruptVectorTable$",
-            symbols, re.MULTILINE,
+            symbols,
+            re.MULTILINE,
         )
         if len(tables) != 1 or int(tables[0], 16) != 32 * 8:
             raise ValueError("ELF interrupt vector symbol is not in .os_vec")
     else:
-        tables = list(re.finditer(
-            r"\(sec\s+(\d+)\)[^\n]*\s0x([0-9a-fA-F]+)\s+Os_InterruptVectorTable$",
-            symbols, re.MULTILINE,
-        ))
-        if (len(tables) != 1 or int(tables[0][1]) != int(matches[0][1]) + 1
-                or int(tables[0][2], 16) != 0):
+        tables = list(
+            re.finditer(
+                r"\(sec\s+(\d+)\)[^\n]*\s0x([0-9a-fA-F]+)\s+Os_InterruptVectorTable$",
+                symbols,
+                re.MULTILINE,
+            )
+        )
+        if (
+            len(tables) != 1
+            or int(tables[0][1]) != int(matches[0][1]) + 1
+            or int(tables[0][2], 16) != 0
+        ):
             raise ValueError("PE interrupt vector table is not in its dedicated section")
+
 
 def sanitizer_flags() -> list[str]:
     """GCC sanitizers named by AUTOSAR_SANITIZE (`thread`, or `address,undefined`); each report fails."""
     kinds = os.environ.get("AUTOSAR_SANITIZE")
-    return [f"-fsanitize={kinds}", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g"] if kinds else []
+    return (
+        [f"-fsanitize={kinds}", "-fno-sanitize-recover=all", "-fno-omit-frame-pointer", "-g"]
+        if kinds
+        else []
+    )
 
 
 def _runtime_compile_inputs(
@@ -252,8 +305,8 @@ def _runtime_compile_inputs(
             target / "src/host/linux/Os_LinuxNative.c",
             copied / "portable/ThirdParty/GCC/Posix/port.c",
         ]
-        if linux else
-        [
+        if linux
+        else [
             target / "src/host/windows/Os_Stack.c",
             target / "src/host/windows/Os_HostWindows.c",
             copied / "portable/MSVC-MingW/port.c",
@@ -263,16 +316,31 @@ def _runtime_compile_inputs(
         *sanitizer_flags(),
         *(["-D" + value for value in defines]),
         *(["-DOS_HOST_FAILURE_TESTS"] if host_failure_injection else []),
-        "-std=c99", "-O1", "-Wall", "-Wextra", "-Werror", "-fexceptions",
+        "-std=c99",
+        "-O1",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-fexceptions",
         *(["-pthread"] if linux else []),
-        "-I", str(target),
-        "-I", str(target / "include"),
-        "-I", str(target / "src"), "-I", str(target / "src/host/common"),
-        "-I", str(target / ("src/host/linux" if linux else "src/host/windows")),
-        "-I", str(ROOT / "runtime/common/include"),
-        "-I", str(ROOT / "runtime/host/include"),
-        "-I", str(copied / "include"),
-        "-I", str(copied / ("portable/ThirdParty/GCC/Posix" if linux else "portable/MSVC-MingW")),
+        "-I",
+        str(target),
+        "-I",
+        str(target / "include"),
+        "-I",
+        str(target / "src"),
+        "-I",
+        str(target / "src/host/common"),
+        "-I",
+        str(target / ("src/host/linux" if linux else "src/host/windows")),
+        "-I",
+        str(ROOT / "runtime/common/include"),
+        "-I",
+        str(ROOT / "runtime/host/include"),
+        "-I",
+        str(copied / "include"),
+        "-I",
+        str(copied / ("portable/ThirdParty/GCC/Posix" if linux else "portable/MSVC-MingW")),
     ]
     harness_defines = {
         "native_stack.c": "-DOS_STACK_TESTS",
@@ -329,7 +397,12 @@ def compile_runtime_objects(
     copied = KERNEL if kernel is None else kernel
     linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
     flags, runtime_sources = _runtime_compile_inputs(
-        target, copied, linux, defines, host_failure_injection, harness,
+        target,
+        copied,
+        linux,
+        defines,
+        host_failure_injection,
+        harness,
     )
     coverage_flags = (
         ["-fprofile-instr-generate", "-fprofile-update=atomic", "-fcoverage-mapping"]
@@ -344,13 +417,17 @@ def compile_runtime_objects(
     return tuple(directory / f"{source.stem}.o" for source in runtime_sources)
 
 
-def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...] = (),
-          target: Path | None = None,
-          extra_sources: tuple[Path, ...] = (),
-          host_failure_injection: bool = True,
-          link_flags: tuple[str, ...] = (),
-          kernel: Path | None = None,
-          runtime_objects: tuple[Path, ...] | None = None) -> tuple[Path, dict]:
+def build(
+    directory: Path,
+    harness: str = "lifecycle.c",
+    defines: tuple[str, ...] = (),
+    target: Path | None = None,
+    extra_sources: tuple[Path, ...] = (),
+    host_failure_injection: bool = True,
+    link_flags: tuple[str, ...] = (),
+    kernel: Path | None = None,
+    runtime_objects: tuple[Path, ...] | None = None,
+) -> tuple[Path, dict]:
     target = TARGET if target is None else target
     if kernel is None:
         verify_sources()
@@ -359,7 +436,12 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
     linux = _TARGET_ID.get() == "linux-x64-controlled-v1"
     binary = directory / ("os_harness" if linux else "os_harness.exe")
     flags, runtime_sources = _runtime_compile_inputs(
-        target, copied, linux, defines, host_failure_injection, harness,
+        target,
+        copied,
+        linux,
+        defines,
+        host_failure_injection,
+        harness,
     )
     runtime_inputs = (
         [str(obj) for obj in runtime_objects]
@@ -375,29 +457,33 @@ def build(directory: Path, harness: str = "lifecycle.c", defines: tuple[str, ...
         str(target / "tests" / harness),
         *link_flags,
         *(["-pthread"] if linux else ["-lwinmm"]),
-        "-o", str(binary),
+        "-o",
+        str(binary),
     ]
     if linux and target == TARGET and os.environ.get("AUTOSAR_C_COVERAGE") == "1":
-        command[1:1] = ["-fprofile-instr-generate", "-fprofile-update=atomic", "-fcoverage-mapping", "-Wl,--wrap=_exit",
-                        str(ROOT / "core/tests/fixtures/os/gcov_exit.c")]
+        command[1:1] = [
+            "-fprofile-instr-generate",
+            "-fprofile-update=atomic",
+            "-fcoverage-mapping",
+            "-Wl,--wrap=_exit",
+            str(ROOT / "core/tests/fixtures/os/gcov_exit.c"),
+        ]
         if harness == "lifecycle.c":
             command.insert(1, "-DAUTOSAR_GCOV_DISABLED_FIRST_START")
     compiled = run_native(command, capture_output=True, text=True, check=False)
     if compiled.returncode:
         raise RuntimeError(f"OS C99 build failed:\n{compiled.stdout}{compiled.stderr}")
     tool = binutils_tool("objdump", cc)
-    symbols = run_native([str(tool), "-t", str(binary)], capture_output=True, text=True, check=True).stdout
+    symbols = run_native(
+        [str(tool), "-t", str(binary)], capture_output=True, text=True, check=True
+    ).stdout
     if not linux and "__emutls" in symbols:
-        raise ValueError(
-            "native exception path requires PE TLS without emutls allocation"
-        )
+        raise ValueError("native exception path requires PE TLS without emutls allocation")
     verify_vector_section(binary, tool)
     return binary, {"command": command}
 
 
-def execute(
-    binary: Path, scenario: str, failure: int | str = 0, invalid_stack: str = ""
-) -> dict:
+def execute(binary: Path, scenario: str, failure: int | str = 0, invalid_stack: str = "") -> dict:
     env = dict(os.environ)
     env.pop("AUTOSAR_OS_FAIL_RESOURCE", None)
     env.pop("AUTOSAR_OS_BAD_GUARANTEE", None)
@@ -405,12 +491,14 @@ def execute(
         env["AUTOSAR_OS_BAD_GUARANTEE"] = invalid_stack
     if failure:
         env["AUTOSAR_OS_FAIL_RESOURCE"] = str(failure)
-    result = run_native([str(binary), scenario],
-    env=env,
-    timeout=10,
-    capture_output=True,
-    text=True,
-    check=False,)
+    result = run_native(
+        [str(binary), scenario],
+        env=env,
+        timeout=10,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     observation = {
         "scenario": scenario,
         "failure": failure,
@@ -421,17 +509,24 @@ def execute(
     }
     if os.environ.get("AUTOSAR_SANITIZE"):
         output = observation["stdout"] + "\n" + observation["stderr"]
-        require(not any(marker in output for marker in (
-            "ThreadSanitizer:", "AddressSanitizer:", "LeakSanitizer:", "runtime error:",
-        )), observation)
+        require(
+            not any(
+                marker in output
+                for marker in (
+                    "ThreadSanitizer:",
+                    "AddressSanitizer:",
+                    "LeakSanitizer:",
+                    "runtime error:",
+                )
+            ),
+            observation,
+        )
     return observation
 
 
 def require(condition: bool, observation: dict) -> None:
     if not condition:
         raise AssertionError(observation)
-
-
 
 
 if __name__ == "__main__":
@@ -520,7 +615,9 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
         if suite == "vector-section":
             check_vector_mutations(Path(temporary))
             target_label = "ELF64" if _TARGET_ID.get() == "linux-x64-controlled-v1" else "Win64"
-            print(f"vector-section PASS: actual {target_label} vector table; 2 rejected compiled mutations")
+            print(
+                f"vector-section PASS: actual {target_label} vector table; 2 rejected compiled mutations"
+            )
             return
         if suite == "status-modes":
             observations = check_status_modes(Path(temporary))
@@ -588,16 +685,26 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
             production, _ = build(production_dir, "lifecycle.c", host_failure_injection=False)
             for failure in ("invalid", 1):
                 observation = execute(production, "normal", failure, invalid_stack="S")
-                require(observation["exit"] == 0 and "trace=ISRAD " in observation["stdout"], observation)
+                require(
+                    observation["exit"] == 0 and "trace=ISRAD " in observation["stdout"],
+                    observation,
+                )
                 calls = observations[0]["stdout"].split("resource_calls=")[1].split()[0]
                 require(f"resource_calls={calls} " in observation["stdout"], observation)
                 observation["production_resource_injection_disabled"] = True
                 observations.append(observation)
         if suite == "time":
             for label, before, after in (
-                ("value", "return values[configured_counter_index(counter)];", "(void)counter; return 0u;"),
-                ("identifier", "return values[configured_counter_index(counter)];",
-                 "(void)counter; return values[0];"),
+                (
+                    "value",
+                    "return values[configured_counter_index(counter)];",
+                    "(void)counter; return 0u;",
+                ),
+                (
+                    "identifier",
+                    "return values[configured_counter_index(counter)];",
+                    "(void)counter; return values[0];",
+                ),
             ):
                 variant_dir = Path(temporary) / ("counter-query-" + label)
                 variant_dir.mkdir()
@@ -609,10 +716,16 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
                 source.write_text(original.replace(before, after), encoding="utf-8")
                 variant, _ = build(variant_dir, "controlled_time.c", target=target)
                 refused = execute(variant, "counter-order")
-                require(refused["exit"] == 99 and not refused["stdout"]
-                        and refused["stderr"] == "tick_counter epoch=1 expected=1 actual=0", refused)
+                require(
+                    refused["exit"] == 99
+                    and not refused["stdout"]
+                    and refused["stderr"] == "tick_counter epoch=1 expected=1 actual=0",
+                    refused,
+                )
             for relaxed in (False, True):
-                variant_dir = Path(temporary) / ("counter-index-relaxed" if relaxed else "counter-index-refused")
+                variant_dir = Path(temporary) / (
+                    "counter-index-relaxed" if relaxed else "counter-index-refused"
+                )
                 variant_dir.mkdir()
                 target = variant_dir / "target"
                 shutil.copytree(TARGET, target)
@@ -621,37 +734,67 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
                 declaration = "OS_MEMMAP static uint32\nconfigured_counter_index(CounterType id)"
                 lookup = "const uint32 index = counter_index(id);"
                 guard = "configASSERT(index < OS_MAX_COUNTERS);"
-                require(all(original.count(anchor) == 1 for anchor in (declaration, lookup, guard)),
-                        "Counter invariant fault anchors changed")
-                original = original.replace(declaration, "uint32 Os_TestCounterIndex(uint32 actual);\n" + declaration)
-                original = original.replace(lookup, "const uint32 index = Os_TestCounterIndex(counter_index(id));")
-                expected_line = next(i for i, line in enumerate(original.splitlines(), 1) if guard in line)
+                require(
+                    all(original.count(anchor) == 1 for anchor in (declaration, lookup, guard)),
+                    "Counter invariant fault anchors changed",
+                )
+                original = original.replace(
+                    declaration, "uint32 Os_TestCounterIndex(uint32 actual);\n" + declaration
+                )
+                original = original.replace(
+                    lookup, "const uint32 index = Os_TestCounterIndex(counter_index(id));"
+                )
+                expected_line = next(
+                    i for i, line in enumerate(original.splitlines(), 1) if guard in line
+                )
                 if relaxed:
-                    original = original.replace(guard, '(void)fprintf(stderr, "counter_lookup_continued=0\\n"); (void)fflush(stderr);')
+                    original = original.replace(
+                        guard,
+                        '(void)fprintf(stderr, "counter_lookup_continued=0\\n"); (void)fflush(stderr);',
+                    )
                     start = original.index(declaration)
                     end = original.index("\n}", start)
                     body = original[start:end]
-                    require(body.count("return index;") == 1, "Counter invariant return anchor changed")
-                    original = original[:start] + body.replace("return index;", "(void)index; return 0u;") + original[end:]
-                    original = '#include <stdio.h>\n' + original
+                    require(
+                        body.count("return index;") == 1, "Counter invariant return anchor changed"
+                    )
+                    original = (
+                        original[:start]
+                        + body.replace("return index;", "(void)index; return 0u;")
+                        + original[end:]
+                    )
+                    original = "#include <stdio.h>\n" + original
                 source.write_text(original, encoding="utf-8")
                 provider = variant_dir / "counter-index-fault.c"
                 provider.write_text(
                     '#include "Os_Backend.h"\n#include <stdio.h>\n#include <string.h>\n'
-                    'uint32 Os_TestCounterIndex(uint32 actual) { (void)actual; return OS_MAX_COUNTERS; }\n'
-                    'void __real_Os_BackendAssert(const char *file, sint32 line) __attribute__((noreturn));\n'
-                    'void __wrap_Os_BackendAssert(const char *file, sint32 line) {\n'
+                    "uint32 Os_TestCounterIndex(uint32 actual) { (void)actual; return OS_MAX_COUNTERS; }\n"
+                    "void __real_Os_BackendAssert(const char *file, sint32 line) __attribute__((noreturn));\n"
+                    "void __wrap_Os_BackendAssert(const char *file, sint32 line) {\n"
                     f'  (void)fputs((strstr(file, "Os_Time.c") != NULL && line == {expected_line}) ? '
                     '"counter_lookup_guard\\n" : "counter_lookup_wrong_assert\\n", stderr);\n'
-                    '  (void)fflush(stderr); __real_Os_BackendAssert(file, line);\n}\n', encoding="utf-8")
-                variant, _ = build(variant_dir, "controlled_time.c", target=target,
-                                   extra_sources=(provider,), link_flags=("-Wl,--wrap=Os_BackendAssert",))
+                    "  (void)fflush(stderr); __real_Os_BackendAssert(file, line);\n}\n",
+                    encoding="utf-8",
+                )
+                variant, _ = build(
+                    variant_dir,
+                    "controlled_time.c",
+                    target=target,
+                    extra_sources=(provider,),
+                    link_flags=("-Wl,--wrap=Os_BackendAssert",),
+                )
                 refused = execute(variant, "counter-order")
                 if relaxed:
-                    require("counter_lookup_continued=0" in refused["stderr"]
-                            and "counter_lookup_guard" not in refused["stderr"], refused)
+                    require(
+                        "counter_lookup_continued=0" in refused["stderr"]
+                        and "counter_lookup_guard" not in refused["stderr"],
+                        refused,
+                    )
                 else:
-                    require(refused["exit"] == 7 and refused["stderr"] == "counter_lookup_guard", refused)
+                    require(
+                        refused["exit"] == 7 and refused["stderr"] == "counter_lookup_guard",
+                        refused,
+                    )
         if suite == "stack":
             check_arti_native(Path(temporary) / "arti-consumers")
             check_stack_exit(Path(temporary) / "stack-exit")
@@ -663,10 +806,14 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
             for service_access, parameter_access in [(0, 1), (1, 0), (0, 0)]:
                 variant_dir = Path(temporary) / f"macros-{service_access}{parameter_access}"
                 variant_dir.mkdir()
-                variant, _ = build(variant_dir, "error_hooks.c", (
-                    f"OS_USE_GET_SERVICE_ID={service_access}",
-                    f"OS_USE_PARAMETER_ACCESS={parameter_access}",
-                ))
+                variant, _ = build(
+                    variant_dir,
+                    "error_hooks.c",
+                    (
+                        f"OS_USE_GET_SERVICE_ID={service_access}",
+                        f"OS_USE_PARAMETER_ACCESS={parameter_access}",
+                    ),
+                )
                 observations += check_error_hooks(variant, service_access, parameter_access)
         if suite == "sc1-timing":
             # Verifies: SWS_Os_00384, 00531
@@ -674,11 +821,27 @@ def run_suite(suite: str, output_directory: Path | None = None) -> None:
             clock_dir.mkdir()
             clock, _ = build(clock_dir, "controlled_time.c")
             for name, epochs, kernels, values in [
-                ("hardware-counter", list(range(1, 21)), list(range(1, 21)), list(range(1, 16)) + [0, 1, 2, 3, 4]),
-                ("hardware-kernel-wrap", [65535, 65536, 65537], [4294967294, 4294967295, 0], [1, 2, 3]),
+                (
+                    "hardware-counter",
+                    list(range(1, 21)),
+                    list(range(1, 21)),
+                    list(range(1, 16)) + [0, 1, 2, 3, 4],
+                ),
+                (
+                    "hardware-kernel-wrap",
+                    [65535, 65536, 65537],
+                    [4294967294, 4294967295, 0],
+                    [1, 2, 3],
+                ),
             ]:
                 result = execute(clock, name)
-                actual = [tuple(map(int, row)) for row in re.findall(r"hardware epoch=(\d+) kernel=(\d+) value=(\d+) elapsed=(\d+)", result["stdout"])]
+                actual = [
+                    tuple(map(int, row))
+                    for row in re.findall(
+                        r"hardware epoch=(\d+) kernel=(\d+) value=(\d+) elapsed=(\d+)",
+                        result["stdout"],
+                    )
+                ]
                 expected = list(zip(epochs, kernels, values, [1] * len(values)))
                 require(result["exit"] == 0 and not result["stderr"], result)
                 require("lifecycle=Closed state=Ready reason=0" in result["stdout"], result)
@@ -709,7 +872,9 @@ def host_target() -> Iterator[None]:
 
 def main(argv: list[str]) -> int:
     if len(argv) != 4 or argv[0] != "counter-service":
-        print("usage: os_suites.py counter-service <directory> <project> <counter>", file=sys.stderr)
+        print(
+            "usage: os_suites.py counter-service <directory> <project> <counter>", file=sys.stderr
+        )
         return 2
     directory, project = Path(argv[1]), Path(argv[2])
     if not directory.is_absolute() or not project.is_absolute():

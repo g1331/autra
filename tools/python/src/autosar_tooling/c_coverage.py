@@ -36,7 +36,9 @@ def run_tests(scratch: Path, profiles: Path) -> int:
     env = {
         **os.environ,
         "AUTOSAR_CC": shutil.which("clang-18") or "/usr/bin/clang-18",
-        "AUTOSAR_OBJDUMP": os.environ.get("AUTOSAR_OBJDUMP") or shutil.which("objdump") or "/usr/bin/objdump",
+        "AUTOSAR_OBJDUMP": os.environ.get("AUTOSAR_OBJDUMP")
+        or shutil.which("objdump")
+        or "/usr/bin/objdump",
         "AUTOSAR_NM": os.environ.get("AUTOSAR_NM") or shutil.which("nm") or "/usr/bin/nm",
         "AUTOSAR_GIT": os.environ.get("AUTOSAR_GIT", "/usr/bin/git"),
         "AUTOSAR_PYTHON": sys.executable,
@@ -47,27 +49,71 @@ def run_tests(scratch: Path, profiles: Path) -> int:
         "LLVM_PROFILE_FILE": str(profiles / "%p-%m.profraw"),
     }
     env.pop("AUTOSAR_SANITIZE", None)
-    cargo = ["cargo", "test", "--locked", "-p", "autosar-config-core",
-             "--features", "native-tests", "--test", "native", "--no-fail-fast"]
+    cargo = [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "autosar-config-core",
+        "--features",
+        "native-tests",
+        "--test",
+        "native",
+        "--no-fail-fast",
+    ]
     skips = [argument for suite in NATIVE_SKIPS for argument in ("--skip", suite)]
-    native_status = subprocess.run([*cargo, "--", *NATIVE_SUITES, *skips], cwd=ROOT, env=env, check=False)
+    native_status = subprocess.run(
+        [*cargo, "--", *NATIVE_SUITES, *skips], cwd=ROOT, env=env, check=False
+    )
     os_status = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/python/native",
-         "-p", "test_os_suites.py"],
-        cwd=ROOT, env=env, check=False,
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests/python/native",
+            "-p",
+            "test_os_suites.py",
+        ],
+        cwd=ROOT,
+        env=env,
+        check=False,
     )
     host_lock_status = subprocess.run(
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests/python/native",
-         "-p", "test_host_boundaries.py",
-         "-k", "test_production_fatal_stops_without_signal_handler_or_crt_cleanup"],
-        cwd=ROOT, env=env, check=False,
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests/python/native",
+            "-p",
+            "test_host_boundaries.py",
+            "-k",
+            "test_production_fatal_stops_without_signal_handler_or_crt_cleanup",
+        ],
+        cwd=ROOT,
+        env=env,
+        check=False,
     )
     # Run every registered Unity target, including the separate CanIf driver-double suite.
     unity_build = scratch / "unity"
     unity_commands = [
-        ["cmake", "-S", "tests/c", "-B", str(unity_build), "-G", "Ninja",
-         f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}", f"-DCMAKE_C_FLAGS={UNITY_FLAGS}",
-         "-DCMAKE_BUILD_TYPE=Debug"],
+        [
+            "cmake",
+            "-S",
+            "tests/c",
+            "-B",
+            str(unity_build),
+            "-G",
+            "Ninja",
+            f"-DCMAKE_C_COMPILER={env['AUTOSAR_CC']}",
+            f"-DCMAKE_C_FLAGS={UNITY_FLAGS}",
+            "-DCMAKE_BUILD_TYPE=Debug",
+        ],
         ["cmake", "--build", str(unity_build)],
         ["ctest", "--test-dir", str(unity_build), "--output-on-failure"],
     ]
@@ -76,7 +122,12 @@ def run_tests(scratch: Path, profiles: Path) -> int:
         unity_status = subprocess.run(command, cwd=ROOT, env=env, check=False).returncode
         if unity_status:
             break
-    return native_status.returncode or os_status.returncode or host_lock_status.returncode or unity_status
+    return (
+        native_status.returncode
+        or os_status.returncode
+        or host_lock_status.returncode
+        or unity_status
+    )
 
 
 def runtime_path(relative: Path) -> Path:
@@ -107,10 +158,17 @@ def flat_runtime_source(source: Path, relative: Path) -> Path | None:
     # The independent chain consumers copy module, common and host files into flat directories.
     kind, name = relative.parts
     runtime = ROOT / "runtime"
-    directories = [*module_directories(runtime, kind), runtime / "common" / kind, runtime / "host" / kind]
+    directories = [
+        *module_directories(runtime, kind),
+        runtime / "common" / kind,
+        runtime / "host" / kind,
+    ]
     contents = source.read_bytes()
-    matches = [directory / name for directory in directories
-               if (directory / name).is_file() and (directory / name).read_bytes() == contents]
+    matches = [
+        directory / name
+        for directory in directories
+        if (directory / name).is_file() and (directory / name).read_bytes() == contents
+    ]
     return runtime_path(matches[0].relative_to(ROOT)) if len(matches) == 1 else None
 
 
@@ -120,8 +178,9 @@ def report_source(source: Path, scratch: Path) -> Path | None:
         return runtime_path(relative) if {"src", "include"}.intersection(relative.parts) else None
     if not source.is_relative_to(scratch / "native"):
         return None
-    project = next((parent for parent in source.parents
-                    if (parent / "meta/integration.json").is_file()), None)
+    project = next(
+        (parent for parent in source.parents if (parent / "meta/integration.json").is_file()), None
+    )
     if project is None:
         # Independent consumers put emitted files at their original paths in Scratch.
         _, *relative_parts = source.relative_to(scratch / "native").parts
@@ -133,10 +192,15 @@ def report_source(source: Path, scratch: Path) -> Path | None:
         if original := original_sources(project).get(relative.as_posix()):
             original = Path(original)
             # Only exact delivered copies contribute to the repository source totals.
-            if original.parts[0] == "runtime" and source.read_bytes() == (ROOT / original).read_bytes():
+            if (
+                original.parts[0] == "runtime"
+                and source.read_bytes() == (ROOT / original).read_bytes()
+            ):
                 return runtime_path(original)
             return None
-    if not relative.is_relative_to("generated") or not {"src", "include"}.intersection(relative.parts):
+    if not relative.is_relative_to("generated") or not {"src", "include"}.intersection(
+        relative.parts
+    ):
         return None
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     return Path("generated", *relative.parts[1:-1], relative.stem, digest, relative.name)
@@ -160,22 +224,29 @@ def coverage_builds(scratch: Path, profiles: Path):
         with binary.open("rb") as stream:
             if stream.read(4) != b"\x7fELF":
                 continue
-        notes = subprocess.check_output(["readelf", "-n", binary], text=True, env={**os.environ, "LC_ALL": "C"})
+        notes = subprocess.check_output(
+            ["readelf", "-n", binary], text=True, env={**os.environ, "LC_ALL": "C"}
+        )
         match = re.search(r"Build ID: ([0-9a-f]+)", notes)
         if match and match[1] in groups:
             yield binary, match[1], groups.pop(match[1])
     if groups:
-        raise ValueError(f"Missing coverage binaries for profiles: {[paths[0].name for paths in groups.values()]}")
+        raise ValueError(
+            f"Missing coverage binaries for profiles: {[paths[0].name for paths in groups.values()]}"
+        )
 
 
-def collect(binary: Path, raws: list[Path], merged: Path, *,
-            profdata="llvm-profdata-18", cov="llvm-cov-18"):
+def collect(
+    binary: Path, raws: list[Path], merged: Path, *, profdata="llvm-profdata-18", cov="llvm-cov-18"
+):
     subprocess.run([profdata, "merge", "-sparse", "-j=1", "-o", merged, *raws], check=True)
     # Never pass multiple objects: LLVM 18 can discard a function with a different hash.
     command = [cov, "export", binary, f"-instr-profile={merged}", "-num-threads=1"]
     # Use LLVM's own line iterator (including multi-line and skipped regions).
     lines = defaultdict(dict)
-    for record in subprocess.check_output([*command, "-format=lcov"], encoding="utf-8").splitlines():
+    for record in subprocess.check_output(
+        [*command, "-format=lcov"], encoding="utf-8"
+    ).splitlines():
         if record.startswith("SF:"):
             source = record[3:]
         elif record.startswith("DA:"):
@@ -258,8 +329,13 @@ def summarize(files) -> dict:
         counts = [getattr(file, attribute) for file in files]
         total = sum(map(len, counts))
         covered = sum(sum(entries.values()) for entries in counts)
-        totals.update({f"{metric}_total": total, f"{metric}_covered": covered,
-                       f"{metric}_percent": 100 * covered / total if total else 0})
+        totals.update(
+            {
+                f"{metric}_total": total,
+                f"{metric}_covered": covered,
+                f"{metric}_percent": 100 * covered / total if total else 0,
+            }
+        )
     return totals
 
 
@@ -284,26 +360,44 @@ def write_report(output: Path, records: dict, sources: dict) -> None:
     for section in ("runtime", "generated"):
         files = {path: records[path] for path in sorted(records) if path.parts[0] == section}
         summary[section] = summarize(files.values())
-        index.append(f"<h2>{section}/ · {len(files)} files</h2><p>{ratios(summary[section])}</p><table>")
+        index.append(
+            f"<h2>{section}/ · {len(files)} files</h2><p>{ratios(summary[section])}</p><table>"
+        )
         for path, file in files.items():
             name = escape(path.as_posix())
             link = f"source-{len(details)}.html"
-            index.append(f'<tr><td><a href="{link}">{name}</a></td><td>{ratios(summarize([file]))}</td></tr>')
+            index.append(
+                f'<tr><td><a href="{link}">{name}</a></td><td>{ratios(summarize([file]))}</td></tr>'
+            )
             branches = {branch_label(key): hit for key, hit in sorted(file.branches.items())}
-            details[path.as_posix()] = {"lines": file.lines, "branches": branches, "gaps": file.gaps}
-            page = [PAGE, '<a href="index.html">All files</a>', f"<h2>{name}</h2>",
-                    "<details><summary>Uncovered lines and outcomes by executable</summary>"]
+            details[path.as_posix()] = {
+                "lines": file.lines,
+                "branches": branches,
+                "gaps": file.gaps,
+            }
+            page = [
+                PAGE,
+                '<a href="index.html">All files</a>',
+                f"<h2>{name}</h2>",
+                "<details><summary>Uncovered lines and outcomes by executable</summary>",
+            ]
             for target, gaps in file.gaps.items():
                 page.append(f"<p><b>{escape(target)}</b> {escape(', '.join(gaps))}</p>")
             page.append("</details><pre>")
             outcomes = defaultdict(list)
             for key, hit in sorted(file.branches.items()):
                 outcomes[key[0][0]].append((branch_label(key), hit))
-            for number, line in enumerate(sources[path].read_text(encoding="utf-8").splitlines(), 1):
+            for number, line in enumerate(
+                sources[path].read_text(encoding="utf-8").splitlines(), 1
+            ):
                 color = {True: "hit", False: "miss", None: ""}[file.lines.get(number)]
-                page.append(f'<span class="{color}" id="L{number}">{number:5}  {escape(line)}</span>')
+                page.append(
+                    f'<span class="{color}" id="L{number}">{number:5}  {escape(line)}</span>'
+                )
                 for label, hit in outcomes[number]:
-                    page.append(f'       <span class="{"hit" if hit else "miss"}">{escape(label)}</span>')
+                    page.append(
+                        f'       <span class="{"hit" if hit else "miss"}">{escape(label)}</span>'
+                    )
             page.append("</pre>")
             (output / link).write_text("\n".join(page), encoding="utf-8")
         index.append("</table>")
@@ -325,7 +419,9 @@ def render(scratch: Path, profiles: Path, output: Path) -> None:
     fatal_ran = False
     for binary, build_id, raws in coverage_builds(scratch, profiles):
         target = f"{binary.relative_to(scratch)} ({build_id[:12]})"
-        for name, variant in target_coverage(*collect(binary, raws, profiles / "merged.profdata")).items():
+        for name, variant in target_coverage(
+            *collect(binary, raws, profiles / "merged.profdata")
+        ).items():
             source = Path(name).resolve()
             relative = report_source(source, scratch)
             if relative is None:

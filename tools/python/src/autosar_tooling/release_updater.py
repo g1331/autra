@@ -82,10 +82,8 @@ def validate_public_asset_url(
     expected_prefix = f"https://github.com/{repo}/releases/download/{tag}/"
     expected_path_prefix = f"/{repo}/releases/download/{tag}/"
     if not parsed.path.startswith(expected_path_prefix):
-        raise ValueError(
-            f"{label}asset URL must start with {expected_prefix!r}, got {url!r}"
-        )
-    filename = parsed.path[len(expected_path_prefix):]
+        raise ValueError(f"{label}asset URL must start with {expected_prefix!r}, got {url!r}")
+    filename = parsed.path[len(expected_path_prefix) :]
     if not filename or "/" in filename or filename in (".", ".."):
         raise ValueError(f"{label}asset URL must end with a single asset filename: {url!r}")
     return url
@@ -240,7 +238,13 @@ def fetch_release_assets(
     if not RELEASE_ID_PATTERN.fullmatch(release_id):
         raise ValueError(f"Invalid GitHub release ID: {release_id!r}")
     completed = runner(
-        ["gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases/{release_id}/assets?per_page=100"],
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "--slurp",
+            f"repos/{repo}/releases/{release_id}/assets?per_page=100",
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -259,7 +263,13 @@ def download_release_asset(
     if not RELEASE_ID_PATTERN.fullmatch(asset_id_str):
         raise ValueError(f"Invalid GitHub release asset ID: {asset_id!r}")
     completed = runner(
-        ["gh", "api", "-H", "Accept: application/octet-stream", f"repos/{repo}/releases/assets/{asset_id_str}"],
+        [
+            "gh",
+            "api",
+            "-H",
+            "Accept: application/octet-stream",
+            f"repos/{repo}/releases/assets/{asset_id_str}",
+        ],
         capture_output=True,
         text=True,
         check=True,
@@ -314,7 +324,9 @@ def normalize_release_updater_manifest(
 
     latest_asset_id = latest_asset.get("id")
     if latest_asset_id is None:
-        raise ValueError(f"Release {release_id} {UPDATER_MANIFEST_NAME} asset is missing an 'id' field")
+        raise ValueError(
+            f"Release {release_id} {UPDATER_MANIFEST_NAME} asset is missing an 'id' field"
+        )
 
     raw_manifest = download_release_asset(repo, latest_asset_id, runner=runner)
     original = json.loads(raw_manifest)

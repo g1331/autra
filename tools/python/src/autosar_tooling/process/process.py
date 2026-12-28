@@ -90,9 +90,7 @@ class OwnedProcess:
         if os.name == "nt":
             from autosar_tooling.process.windows_job import WindowsJob
 
-            capture = Path(
-                tempfile.mkdtemp(prefix="ecu-command-", dir=spec.log_directory)
-            )
+            capture = Path(tempfile.mkdtemp(prefix="ecu-command-", dir=spec.log_directory))
             self.registration = {
                 "scope": f"windows-job-{capture.name}",
                 "pid": 0,
@@ -111,11 +109,7 @@ class OwnedProcess:
             self.registration["pid"] = self.windows.pid
         else:
             if owner is None:
-                owner = (
-                    Owner.inherited()
-                    if os.environ.get("ECU_OWNER_SOCKET")
-                    else Owner.start()
-                )
+                owner = Owner.inherited() if os.environ.get("ECU_OWNER_SOCKET") else Owner.start()
                 self.own_root = owner.process is not None
             self.owner = owner
             try:
@@ -155,9 +149,7 @@ class OwnedProcess:
         return ProcessResult(
             self.scope,
             int(self.registration["pid"]),
-            int(self.registration["pgid"])
-            if self.registration["pgid"] is not None
-            else None,
+            int(self.registration["pgid"]) if self.registration["pgid"] is not None else None,
             int(reply["exit_code"]) if reply["exit_code"] is not None else None,
             str(reply["status"]),
             Path(self.registration["stdout"]),
@@ -202,13 +194,9 @@ class OwnedProcess:
         try:
             if self.windows is not None:
                 self.windows.close()
-                return self._result(
-                    {"status": "cancelled", "exit_code": self.windows.poll()}
-                )
+                return self._result({"status": "cancelled", "exit_code": self.windows.poll()})
             assert self.owner is not None
-            return self._result(
-                self.owner.request("close", scope=self.scope, reason="cancelled")
-            )
+            return self._result(self.owner.request("close", scope=self.scope, reason="cancelled"))
         finally:
             self.finished = True
             if self.own_root:
@@ -217,7 +205,10 @@ class OwnedProcess:
 
 
 def run_bounded(
-    spec: ProcessSpec, *, owner: Owner | None = None, parent: str | None = None,
+    spec: ProcessSpec,
+    *,
+    owner: Owner | None = None,
+    parent: str | None = None,
     allowed_exit_codes: tuple[int, ...] = (0,),
 ) -> ProcessResult:
     """Keep expected diagnostic exits explicit; deadlines and tree cleanup always apply."""

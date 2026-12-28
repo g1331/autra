@@ -22,9 +22,9 @@ def test_counted_process_image():
         info.pid = 42
         info.name_length = len(encoded)
         info.name_maximum = len(name)
-        ctypes.c_void_p.from_buffer(
-            buffer, job.SystemProcess.name.offset
-        ).value = ctypes.addressof(name)
+        ctypes.c_void_p.from_buffer(buffer, job.SystemProcess.name.offset).value = ctypes.addressof(
+            name
+        )
         assert info.name == ctypes.addressof(name)
         length._obj.value = ctypes.sizeof(info)
         return 0

@@ -369,7 +369,9 @@ class ReleaseUpdaterRewriteTests(unittest.TestCase):
     def test_flatten_assets_accepts_slurped_pages_and_flat_lists(self):
         page1 = [{"id": 1, "name": "a"}]
         page2 = [{"id": 2, "name": "b"}]
-        self.assertEqual(flatten_assets([page1, page2]), [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}])
+        self.assertEqual(
+            flatten_assets([page1, page2]), [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]
+        )
         self.assertEqual(flatten_assets(page1), [{"id": 1, "name": "a"}])
 
     def test_validate_updater_manifest_accepts_immutable_tag_and_rejects_mismatched_tag(self):
@@ -406,7 +408,9 @@ class ReleaseUpdaterRewriteTests(unittest.TestCase):
 class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
     def test_skips_cleanly_when_latest_json_is_absent(self):
         commands: list[list[str]] = []
-        assets_without_manifest = [a for a in _sample_assets("nightly") if a["name"] != "latest.json"]
+        assets_without_manifest = [
+            a for a in _sample_assets("nightly") if a["name"] != "latest.json"
+        ]
 
         def fake_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
             commands.append(cmd)
@@ -457,7 +461,10 @@ class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([assets]), "")
             if cmd[:2] == ["gh", "api"] and "Accept: application/octet-stream" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, json.dumps(raw_manifest), "")
-            if cmd == ["gh", "api", f"repos/{REPO}/releases/472194657"] and release_body is not None:
+            if (
+                cmd == ["gh", "api", f"repos/{REPO}/releases/472194657"]
+                and release_body is not None
+            ):
                 return subprocess.CompletedProcess(cmd, 0, json.dumps({"body": release_body}), "")
             if cmd[:3] == ["gh", "release", "upload"]:
                 upload_path = Path(cmd[4])
@@ -476,14 +483,22 @@ class ReleaseUpdaterWorkflowOrchestrationTests(unittest.TestCase):
         self.assertEqual(len(commands), 4 if release_body is not None else 3)
         self.assertEqual(
             commands[1],
-            ["gh", "api", "-H", "Accept: application/octet-stream", f"repos/{REPO}/releases/assets/845284656"],
+            [
+                "gh",
+                "api",
+                "-H",
+                "Accept: application/octet-stream",
+                f"repos/{REPO}/releases/assets/845284656",
+            ],
         )
         self.assertEqual(commands[-1][:4], ["gh", "release", "upload", tag])
         self.assertIn("--clobber", commands[-1])
         self.assertIn(REPO, commands[-1])
         assert uploaded_payload is not None
         self.assertEqual(uploaded_payload["version"], "0.2.0")
-        self.assertEqual(uploaded_payload["notes"], release_body if release_body is not None else notes)
+        self.assertEqual(
+            uploaded_payload["notes"], release_body if release_body is not None else notes
+        )
         self.assertEqual(uploaded_payload["pub_date"], "2026-12-07T12:00:00Z")
         self.assertEqual(uploaded_payload["platforms"]["windows-x86_64"]["signature"], "SIG-WIN")
         self.assertEqual(

@@ -24,13 +24,19 @@ def findings(configuration, root: Path):
         if relative.startswith(EXCLUDED_PREFIXES):
             continue
         if token.str in ALLOCATORS:
-            yield token, "dynamicAllocation", "Direct dynamic allocation call; review MISRA Dir 4.12."
+            yield (
+                token,
+                "dynamicAllocation",
+                "Direct dynamic allocation call; review MISRA Dir 4.12.",
+            )
         if token.str in THREAD_CREATORS and relative.startswith(("bsw/", "generated/")):
             yield token, "hostThreadInBsw", "Host thread creation belongs in the OS/host adapter."
 
 
 def main() -> int:
-    data_dir = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--data-directory=")), None)
+    data_dir = next(
+        (a.split("=", 1)[1] for a in sys.argv if a.startswith("--data-directory=")), None
+    )
     if data_dir:
         sys.path.insert(0, data_dir)
     import cppcheckdata

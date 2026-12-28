@@ -301,7 +301,9 @@ class AutraTcpBus:
                     # FlowStatus WAIT (0x31): keep waiting for a subsequent Flow Control frame.
                     continue
                 if flow_status == 0x2:
-                    raise RuntimeError("ISO-TP Flow Control aborted transfer: receiver reported Overflow (0x32)")
+                    raise RuntimeError(
+                        "ISO-TP Flow Control aborted transfer: receiver reported Overflow (0x32)"
+                    )
                 raise RuntimeError(
                     f"ISO-TP Flow Control aborted transfer: invalid/reserved FlowStatus 0x{flow_status:X}"
                 )

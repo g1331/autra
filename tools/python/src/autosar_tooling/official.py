@@ -136,7 +136,9 @@ def fetch(root: Path = ROOT) -> int:
                             download(item["url"], output, context)
                     actual = file_digest(partial)
                     if actual != expected:
-                        raise FetchError(f"{name}: SHA-256 mismatch for {item['url']}: downloaded {actual}, required {expected}")
+                        raise FetchError(
+                            f"{name}: SHA-256 mismatch for {item['url']}: downloaded {actual}, required {expected}"
+                        )
                     os.replace(partial, target)
                 except OSError as error:
                     raise FetchError(f"{name}: cannot write archive {target}: {error}") from error
@@ -147,7 +149,9 @@ def fetch(root: Path = ROOT) -> int:
             # An existing file may be the developer's own copy; report it, never replace it.
             actual = file_digest(target)
             if actual != expected:
-                raise FetchError(f"{name}: SHA-256 mismatch for existing {target}: found {actual}, required {expected}")
+                raise FetchError(
+                    f"{name}: SHA-256 mismatch for existing {target}: found {actual}, required {expected}"
+                )
             print(f"{name}: verified {target}; SHA-256 {expected}")
     except FetchError as error:
         print(f"error: {error}", file=sys.stderr)

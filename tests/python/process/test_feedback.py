@@ -19,12 +19,21 @@ class FeedbackTests(unittest.TestCase):
         self.assertGreater(spec.deadline_ns, time.monotonic_ns())
         self.assertLessEqual(spec.deadline_ns - time.monotonic_ns(), 30_000_000_000)
         self.commands.append(spec.argv)
-        return run_bounded(replace(
-            spec, argv=(sys.executable, "-c",
-                        ("import sys,time;print('feedback stdout',flush=True);"
-                         "print('feedback stderr',file=sys.stderr,flush=True);time.sleep(60)")),
-            deadline_ns=time.monotonic_ns() + 500_000_000,
-        ), **kwargs)
+        return run_bounded(
+            replace(
+                spec,
+                argv=(
+                    sys.executable,
+                    "-c",
+                    (
+                        "import sys,time;print('feedback stdout',flush=True);"
+                        "print('feedback stderr',file=sys.stderr,flush=True);time.sleep(60)"
+                    ),
+                ),
+                deadline_ns=time.monotonic_ns() + 500_000_000,
+            ),
+            **kwargs,
+        )
 
     def assert_failure(self, operation, stage):
         self.commands = []
@@ -33,7 +42,14 @@ class FeedbackTests(unittest.TestCase):
             operation()
         self.assertLess(time.monotonic() - started, 10)
         message = str(failure.exception)
-        for text in (stage, "argv=", "status=timeout", "exit_code=", "stdout:\nfeedback stdout", "stderr:\nfeedback stderr"):
+        for text in (
+            stage,
+            "argv=",
+            "status=timeout",
+            "exit_code=",
+            "stdout:\nfeedback stdout",
+            "stderr:\nfeedback stderr",
+        ):
             self.assertIn(text, message)
         self.assertTrue(self.commands)
 
@@ -57,6 +73,11 @@ class FeedbackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.commands = []
-            spec = ProcessSpec.seconds([sys.executable, "-c", "import time;time.sleep(60)"], root, 30, root, "cppcheck")
+            spec = ProcessSpec.seconds(
+                [sys.executable, "-c", "import time;time.sleep(60)"], root, 30, root, "cppcheck"
+            )
             with self.assertRaisesRegex(OwnershipError, "status=timeout"):
-                run_bounded(replace(spec, deadline_ns=time.monotonic_ns() + 500_000_000), allowed_exit_codes=(0, 1))
+                run_bounded(
+                    replace(spec, deadline_ns=time.monotonic_ns() + 500_000_000),
+                    allowed_exit_codes=(0, 1),
+                )

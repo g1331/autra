@@ -43,9 +43,7 @@ def fetch(item):
     name = Path(relative).name
     # The R25-11 FO search indexes this file under AP; R24-11 uses FO.
     source_platform = (
-        "AP"
-        if RELEASE == "R25-11" and name == "AUTOSAR_FO_MMOD_MetaModel.zip"
-        else platform
+        "AP" if RELEASE == "R25-11" and name == "AUTOSAR_FO_MMOD_MetaModel.zip" else platform
     )
     url = f"{SOURCE}/{source_platform}/{name}"
     target = ROOT / platform / relative
@@ -90,9 +88,7 @@ def fetch(item):
             check=False,
         )
         if process.returncode:
-            result["status"] = (
-                "unavailable" if "404" in process.stderr else "download-error"
-            )
+            result["status"] = "unavailable" if "404" in process.stderr else "download-error"
             result["error"] = process.stderr.strip()[-300:]
             if result["status"] == "unavailable":
                 temporary.unlink(missing_ok=True)

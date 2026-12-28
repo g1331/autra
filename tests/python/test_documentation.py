@@ -82,16 +82,12 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(len(errors), 2, errors)
         self.assertIn("README.md:3: missing link target: missing.md", errors)
         self.assertIn("README.md:9: missing link target: also-missing.md", errors)
-        root.joinpath("README.md").write_text(
-            "    [code](ignored.md)\n", encoding="utf-8"
-        )
+        root.joinpath("README.md").write_text("    [code](ignored.md)\n", encoding="utf-8")
         self.assertEqual(docs.link_errors(root, paths), [])
 
     def test_list_fenced_example_is_code(self):
         root, paths = self.fixture(
-            {
-                "README.md": "- ```md\n  [code](ignored.md)\n  ```\n\n  [prose](missing.md)\n"
-            }
+            {"README.md": "- ```md\n  [code](ignored.md)\n  ```\n\n  [prose](missing.md)\n"}
         )
         self.assertEqual(
             docs.link_errors(root, paths),
@@ -132,7 +128,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_links_handle_nested_brackets_and_adversarial_input_in_linear_time(self):
         self.assertEqual(
-            list(docs.links("[outer [inner]](docs/page.md \"title\")\n[ok](a(1).md)\n")),
+            list(docs.links('[outer [inner]](docs/page.md "title")\n[ok](a(1).md)\n')),
             [(1, "docs/page.md"), (2, "a(1).md")],
         )
         adversarial_inputs = [
@@ -190,16 +186,24 @@ class DocumentationTests(unittest.TestCase):
     def test_escaped_opening_bracket_is_not_treated_as_link(self):
         self.assertEqual(list(docs.links(r"\[not-a-link](missing.md)")), [])
         self.assertEqual(list(docs.links(r"\\[is-a-link](ok.md)")), [(1, "ok.md")])
-        self.assertEqual(
-            list(docs.links(r"[escaped\]label](ok.md)")), [(1, "ok.md")]
-        )
+        self.assertEqual(list(docs.links(r"[escaped\]label](ok.md)")), [(1, "ok.md")])
 
     def test_bilingual_only_public_root_pairs_and_all_change_kinds(self):
         english, chinese = Path("README.md"), Path("README.zh-CN.md")
-        known = {english, chinese, Path("CONTRIBUTING.md"), Path("CONTRIBUTING.zh-CN.md"), Path("CHANGELOG.md"), Path("docs/a.md")}
+        known = {
+            english,
+            chinese,
+            Path("CONTRIBUTING.md"),
+            Path("CONTRIBUTING.zh-CN.md"),
+            Path("CHANGELOG.md"),
+            Path("docs/a.md"),
+        }
         self.assertEqual(docs.bilingual_errors({english, chinese}, known), [])
         self.assertEqual(
-            docs.bilingual_errors({Path("CONTRIBUTING.md"), Path("CHANGELOG.md"), Path("docs/a.md")}, known), []
+            docs.bilingual_errors(
+                {Path("CONTRIBUTING.md"), Path("CHANGELOG.md"), Path("docs/a.md")}, known
+            ),
+            [],
         )
         for changed, partner in ((english, chinese), (chinese, english)):
             self.assertEqual(
@@ -213,17 +217,13 @@ class DocumentationTests(unittest.TestCase):
         errors = docs.changelog_errors(source, {5, 6, 8, 10, 12})
         self.assertEqual([int(error.split(":")[1]) for error in errors], [6, 8, 10, 12])
         for group in ("Breaking", "Added", "Changed", "Fixed"):
-            self.assertEqual(
-                docs.changelog_errors(f"### {group}\n- Entry (#123)\n", {1, 2}), []
-            )
+            self.assertEqual(docs.changelog_errors(f"### {group}\n- Entry (#123)\n", {1, 2}), [])
         self.assertTrue(docs.changelog_errors("### Added\n- Entry (#1).\n", {2}))
 
     def test_official_manifest_names_patterns_and_non_explanations(self):
         root, paths = self.fixture(
             {
-                "core/resources/official.json": json.dumps(
-                    [{"path": "downloads/custom.zip"}]
-                ),
+                "core/resources/official.json": json.dumps([{"path": "downloads/custom.zip"}]),
                 "elsewhere/custom.zip": "",
                 "elsewhere/AUTOSAR_CP_SWS_Test.pdf": "",
                 "AUTOSAR_FO_test.ZIP": "",
@@ -235,9 +235,7 @@ class DocumentationTests(unittest.TestCase):
         )
         errors = docs.official_errors(root, paths)
         self.assertEqual(len(errors), 5, errors)
-        self.assertTrue(
-            all("must remain outside version control" in error for error in errors)
-        )
+        self.assertTrue(all("must remain outside version control" in error for error in errors))
 
     def test_real_git_baseline_includes_committed_staged_pending_deleted_and_untracked(
         self,

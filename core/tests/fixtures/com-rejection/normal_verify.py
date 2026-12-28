@@ -1,4 +1,5 @@
 """Both normal native binaries emit complete COM rejection diagnostic streams."""
+
 from __future__ import annotations
 
 import os
@@ -33,23 +34,41 @@ SUFFIX = ".exe" if os.name == "nt" else ""
 
 built = directory / "build"
 subprocess.run(
-    [CMAKE, "-S", str(project), "-B", str(built), "-G", "Ninja",
-     f"-DCMAKE_MAKE_PROGRAM={NINJA}", f"-DCMAKE_C_COMPILER={CC}"],
-    check=True, timeout=180,
+    [
+        CMAKE,
+        "-S",
+        str(project),
+        "-B",
+        str(built),
+        "-G",
+        "Ninja",
+        f"-DCMAKE_MAKE_PROGRAM={NINJA}",
+        f"-DCMAKE_C_COMPILER={CC}",
+    ],
+    check=True,
+    timeout=180,
 )
 subprocess.run([CMAKE, "--build", str(built), "--parallel"], check=True, timeout=180)
 
 probe = subprocess.run(
     [str(built / ("ecu_probe" + SUFFIX))],
-    cwd=directory, capture_output=True, text=True, timeout=60, check=True,
+    cwd=directory,
+    capture_output=True,
+    text=True,
+    timeout=60,
+    check=True,
 )
 assert "ecu_probe completed=20" in probe.stdout, probe.stdout
 assert re.search(r"^COM_TX_REJECT_END count=0$", probe.stderr, re.MULTILINE), probe.stderr
 
 batch = subprocess.run(
     [str(built / ("ecu_host_batch" + SUFFIX))],
-    cwd=directory, input="PROTOCOL HostBatchV2\nBEGIN 1\nCOMMIT\n",
-    capture_output=True, text=True, timeout=60, check=True,
+    cwd=directory,
+    input="PROTOCOL HostBatchV2\nBEGIN 1\nCOMMIT\n",
+    capture_output=True,
+    text=True,
+    timeout=60,
+    check=True,
 )
 assert "READY HostBatchV2" in batch.stdout and "COMMIT_OK " in batch.stdout, batch.stdout
 assert re.search(r"^COM_TX_REJECT_END count=0$", batch.stderr, re.MULTILINE), batch.stderr

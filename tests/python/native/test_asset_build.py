@@ -1,4 +1,5 @@
 """Exercise Cargo's asset rebuilds and pinned dependency rejection in a checkout copy."""
+
 from __future__ import annotations
 
 import hashlib
@@ -19,9 +20,20 @@ class AssetBuildTests(unittest.TestCase):
     def test_runtime_scan_rebuilds_and_dependency_edits_fail(self):
         with tempfile.TemporaryDirectory(prefix="autosar-asset-build-") as directory:
             root = Path(directory)
-            for name in ("core-assets", "core", "cli", "runtime", "third_party", "tools", "src-tauri"):
-                shutil.copytree(ROOT / name, root / name, ignore=shutil.ignore_patterns(
-                    "__pycache__", "target", "node_modules"))
+            for name in (
+                "core-assets",
+                "core",
+                "cli",
+                "runtime",
+                "third_party",
+                "tools",
+                "src-tauri",
+            ):
+                shutil.copytree(
+                    ROOT / name,
+                    root / name,
+                    ignore=shutil.ignore_patterns("__pycache__", "target", "node_modules"),
+                )
             for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"):
                 shutil.copyfile(ROOT / name, root / name)
             env = {**os.environ, "CARGO_BUILD_JOBS": "2"}
@@ -35,10 +47,20 @@ class AssetBuildTests(unittest.TestCase):
                 "}\n",
                 encoding="utf-8",
             )
-            command = ["cargo", "run", "--locked", "-p", "autosar-config-assets", "--example", "scan"]
+            command = [
+                "cargo",
+                "run",
+                "--locked",
+                "-p",
+                "autosar-config-assets",
+                "--example",
+                "scan",
+            ]
 
             def scan():
-                result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, check=False)
+                result = subprocess.run(
+                    command, cwd=root, env=env, capture_output=True, text=True, check=False
+                )
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 rows = [line.split(" ") for line in result.stdout.splitlines()]
                 paths = [path for path, _, _ in rows]
@@ -53,15 +75,20 @@ class AssetBuildTests(unittest.TestCase):
                 "runtime/os/src/host/linux/asset_scan_probe/Probe.c": LINUX,
                 "runtime/os/src/host/windows/asset_scan_probe/Probe.c": WINDOWS,
             }
-            excluded = ("runtime/os/tests/AssetScanProbe.c", "runtime/bsw/README.md",
-                        "runtime/mcal/Can/src/AssetScanProbe.c.bak", "runtime/bsw/comm/CanIf/src/.Probe.c")
+            excluded = (
+                "runtime/os/tests/AssetScanProbe.c",
+                "runtime/bsw/README.md",
+                "runtime/mcal/Can/src/AssetScanProbe.c.bak",
+                "runtime/bsw/comm/CanIf/src/.Probe.c",
+            )
             contents = b"/* Asset scan probe. */\n"
             for relative in (*added, *excluded):
                 file = root / relative
                 file.parent.mkdir(parents=True, exist_ok=True)
                 file.write_bytes(contents)
             expected = before | {
-                path: (hashlib.sha256(contents).hexdigest(), targets) for path, targets in added.items()
+                path: (hashlib.sha256(contents).hexdigest(), targets)
+                for path, targets in added.items()
             }
             self.assertEqual(scan(), expected)
             self.assertEqual(scan(), expected)
@@ -92,8 +119,9 @@ class AssetBuildTests(unittest.TestCase):
                     original = path.read_bytes()
                     path.write_bytes(original + b"\nchanged dependency\n")
                     try:
-                        result = subprocess.run(command, cwd=root, env=env,
-                                                capture_output=True, text=True, check=False)
+                        result = subprocess.run(
+                            command, cwd=root, env=env, capture_output=True, text=True, check=False
+                        )
                         output = result.stdout + result.stderr
                         self.assertNotEqual(result.returncode, 0, output)
                         self.assertIn(f"asset digest differs: {relative}", output)

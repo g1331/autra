@@ -1,4 +1,5 @@
 """Build and test generated ECU packages offline with CMake + Ninja + CTest (zero Python)."""
+
 from __future__ import annotations
 
 import os
@@ -55,7 +56,15 @@ def receiver_environment(source: dict[str, str]) -> tuple[dict[str, str], dict[s
     if os.name == "nt":
         system = Path(os.environ["SYSTEMROOT"])
         directories = [system / "System32", system]
-        kept = ("SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT", "TEMP", "TMP", "PROCESSOR_ARCHITECTURE")
+        kept = (
+            "SYSTEMROOT",
+            "WINDIR",
+            "COMSPEC",
+            "PATHEXT",
+            "TEMP",
+            "TMP",
+            "PROCESSOR_ARCHITECTURE",
+        )
     else:
         directories = [Path(entry) for entry in os.defpath.split(os.pathsep) if entry]
         kept = ("TMPDIR", "LANG")
@@ -75,8 +84,11 @@ class OfflineDeliveryTests(unittest.TestCase):
         for absent in ("cargo", "rustc", "node", "npm", "uv"):
             self.assertIsNone(shutil.which(absent, path=env["PATH"]), absent)
         origins = {str(path.resolve()) for path in (ROOT, Path(samples))}
-        origins = {variant.encode() for origin in origins
-                   for variant in (origin, origin.replace("\\", "/"))}
+        origins = {
+            variant.encode()
+            for origin in origins
+            for variant in (origin, origin.replace("\\", "/"))
+        }
         suffix = ".exe" if os.name == "nt" else ""
         with tempfile.TemporaryDirectory(prefix="autosar-handoff-receiver-") as temporary:
             root = Path(temporary).resolve()
@@ -89,33 +101,68 @@ class OfflineDeliveryTests(unittest.TestCase):
                     build = moved.parent / "build"
 
                     def run(argv, stage, stdin=None, moved=moved):
-                        result = subprocess.run(argv, cwd=moved.parent, env=env, input=stdin,
-                                                capture_output=True, timeout=300, check=False)
+                        result = subprocess.run(
+                            argv,
+                            cwd=moved.parent,
+                            env=env,
+                            input=stdin,
+                            capture_output=True,
+                            timeout=300,
+                            check=False,
+                        )
                         observed = (result.stdout + result.stderr).decode("utf-8", "replace")
                         self.assertEqual(result.returncode, 0, f"{stage}: {observed}")
                         return observed
 
-                    run([tools["CMAKE"], "-S", str(moved), "-B", str(build), "-G", "Ninja",
-                         f"-DCMAKE_MAKE_PROGRAM={tools['NINJA']}",
-                         f"-DCMAKE_C_COMPILER={tools['AUTOSAR_CC']}"], "cmake configure")
+                    run(
+                        [
+                            tools["CMAKE"],
+                            "-S",
+                            str(moved),
+                            "-B",
+                            str(build),
+                            "-G",
+                            "Ninja",
+                            f"-DCMAKE_MAKE_PROGRAM={tools['NINJA']}",
+                            f"-DCMAKE_C_COMPILER={tools['AUTOSAR_CC']}",
+                        ],
+                        "cmake configure",
+                    )
                     run([tools["CMAKE"], "--build", str(build), "--parallel"], "cmake build")
                     run([tools["CTEST"], "--test-dir", str(build), "--output-on-failure"], "ctest")
                     self.assertTrue((build / "compile_commands.json").is_file())
 
                     probe = run([str(build / ("ecu_probe" + suffix))], "probe")
                     self.assertIn("ecu_probe completed=20", probe)
-                    batch = run([str(build / ("ecu_host_batch" + suffix))],
-                                "host-batch", PIPELINE_TRACE if sample == "component-pipeline"
-                                else b"PROTOCOL HostBatchV2\nBEGIN 1\nCOMMIT\n")
+                    batch = run(
+                        [str(build / ("ecu_host_batch" + suffix))],
+                        "host-batch",
+                        PIPELINE_TRACE
+                        if sample == "component-pipeline"
+                        else b"PROTOCOL HostBatchV2\nBEGIN 1\nCOMMIT\n",
+                    )
                     self.assertIn("READY HostBatchV2", batch)
                     self.assertIn("PROTOCOL_OK HostBatchV2", batch)
                     receipts = re.findall(r"^COMMIT_OK .*?\bepoch=(\d+)", batch, re.MULTILINE)
                     if sample == "component-pipeline":
                         self.assertEqual(receipts, ["0", "1", "10", "10", "20"], batch)
-                        records = [tuple(dict(field.split("=", 1) for field in line.split()[1:])[key]
-                                         for key in ("epoch", "pdu", "channel", "format",
-                                                     "fd", "id", "length", "data"))
-                                   for line in batch.splitlines() if line.startswith("OUT ")]
+                        records = [
+                            tuple(
+                                dict(field.split("=", 1) for field in line.split()[1:])[key]
+                                for key in (
+                                    "epoch",
+                                    "pdu",
+                                    "channel",
+                                    "format",
+                                    "fd",
+                                    "id",
+                                    "length",
+                                    "data",
+                                )
+                            )
+                            for line in batch.splitlines()
+                            if line.startswith("OUT ")
+                        ]
                         self.assertEqual(records, PIPELINE_OUTPUT, batch)
                     else:
                         self.assertEqual(receipts, ["1"], batch)

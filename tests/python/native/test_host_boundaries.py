@@ -1,4 +1,5 @@
 """Real host C fault injection, without adding hooks to delivery code."""
+
 from __future__ import annotations
 
 import unittest

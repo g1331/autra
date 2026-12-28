@@ -67,79 +67,83 @@ REQUIRED_PROBE_CHECKS: tuple[str, ...] = (
 
 OSEKNM_CHECKS = ("OSEKNM_INIT", "OSEKNM_ALIVE", "OSEKNM_RING", "OSEKNM_PREPARE", "OSEKNM_SLEEP")
 
-FORBIDDEN_HOST_BASENAMES: frozenset[str] = frozenset({
-    # POSIX host headers
-    "pthread.h",
-    "unistd.h",
-    "fcntl.h",
-    "signal.h",
-    "dlfcn.h",
-    "mqueue.h",
-    "semaphore.h",
-    "poll.h",
-    "termios.h",
-    "sched.h",
-    "dirent.h",
-    "spawn.h",
-    "ucontext.h",
-    "execinfo.h",
-    "syslog.h",
-    "netdb.h",
-    "ifaddrs.h",
-    # Win32 host headers
-    "windows.h",
-    "winsock2.h",
-    "ws2tcpip.h",
-    "process.h",
-    "synchapi.h",
-    "winbase.h",
-    "winnt.h",
-    "io.h",
-    "direct.h",
-    "intrin.h",
-    # Autra host-simulation and FreeRTOS host glue headers
-    "os_host.h",
-    "os_hostio.h",
-    "os_hosttypes.h",
-    "os_hostlinux.h",
-    "os_hostlinuxtypes.h",
-    "os_hostwindows.h",
-    "os_windows.h",
-    "freertos.h",
-    "freertosconfig.h",
-    "ecu_hostbatch.h",
-    "ecu_hostbridge.h",
-    "ecu_hostgodown.h",
-    "can_hostlock.h",
-    "fls_hoststorecontrol.h",
-    "det_externals.h",
-})
+FORBIDDEN_HOST_BASENAMES: frozenset[str] = frozenset(
+    {
+        # POSIX host headers
+        "pthread.h",
+        "unistd.h",
+        "fcntl.h",
+        "signal.h",
+        "dlfcn.h",
+        "mqueue.h",
+        "semaphore.h",
+        "poll.h",
+        "termios.h",
+        "sched.h",
+        "dirent.h",
+        "spawn.h",
+        "ucontext.h",
+        "execinfo.h",
+        "syslog.h",
+        "netdb.h",
+        "ifaddrs.h",
+        # Win32 host headers
+        "windows.h",
+        "winsock2.h",
+        "ws2tcpip.h",
+        "process.h",
+        "synchapi.h",
+        "winbase.h",
+        "winnt.h",
+        "io.h",
+        "direct.h",
+        "intrin.h",
+        # Autra host-simulation and FreeRTOS host glue headers
+        "os_host.h",
+        "os_hostio.h",
+        "os_hosttypes.h",
+        "os_hostlinux.h",
+        "os_hostlinuxtypes.h",
+        "os_hostwindows.h",
+        "os_windows.h",
+        "freertos.h",
+        "freertosconfig.h",
+        "ecu_hostbatch.h",
+        "ecu_hostbridge.h",
+        "ecu_hostgodown.h",
+        "can_hostlock.h",
+        "fls_hoststorecontrol.h",
+        "det_externals.h",
+    }
+)
 
-FORBIDDEN_POSIX_SYS_HEADERS: frozenset[str] = frozenset({
-    "sys/mman.h",
-    "sys/socket.h",
-    "sys/wait.h",
-    "sys/ioctl.h",
-    "sys/stat.h",
-    "sys/time.h",
-    "sys/select.h",
-    "sys/epoll.h",
-    "sys/eventfd.h",
-    "sys/syscall.h",
-    "sys/utsname.h",
-    "sys/resource.h",
-    "sys/ipc.h",
-    "sys/shm.h",
-    "sys/un.h",
-    "sys/uio.h",
-    "sys/prctl.h",
-    "sys/ptrace.h",
-    "sys/mount.h",
-    "sys/file.h",
-    "sys/fcntl.h",
-    "sys/signal.h",
-    "sys/termios.h",
-})
+FORBIDDEN_POSIX_SYS_HEADERS: frozenset[str] = frozenset(
+    {
+        "sys/mman.h",
+        "sys/socket.h",
+        "sys/wait.h",
+        "sys/ioctl.h",
+        "sys/stat.h",
+        "sys/time.h",
+        "sys/select.h",
+        "sys/epoll.h",
+        "sys/eventfd.h",
+        "sys/syscall.h",
+        "sys/utsname.h",
+        "sys/resource.h",
+        "sys/ipc.h",
+        "sys/shm.h",
+        "sys/un.h",
+        "sys/uio.h",
+        "sys/prctl.h",
+        "sys/ptrace.h",
+        "sys/mount.h",
+        "sys/file.h",
+        "sys/fcntl.h",
+        "sys/signal.h",
+        "sys/termios.h",
+    }
+)
 
 FORBIDDEN_HOST_PATH_MARKERS: tuple[tuple[str, str], ...] = (
     ("netinet/", "POSIX netinet/* host header"),
@@ -345,9 +349,7 @@ def check_depfile_host_leaks(deps: dict[str, list[str]]) -> list[HeaderLeak]:
 TARGET_SOURCE_SUFFIXES = frozenset({".c", ".h", ".inc"})
 
 
-def scan_source_includes(
-    paths: Sequence[Path], *, root: Path = ROOT
-) -> list[HeaderLeak]:
+def scan_source_includes(paths: Sequence[Path], *, root: Path = ROOT) -> list[HeaderLeak]:
     """Static `#include` scan over C/H/INC files for forbidden POSIX/Win32/host headers."""
     leaks: list[HeaderLeak] = []
     for path in sorted(paths, key=lambda item: item.as_posix()):
@@ -375,7 +377,16 @@ def scan_source_includes(
 
 def classify_section_kind(section_name: str) -> str | None:
     """Map an ELF section name into text, rodata, data, bss, stack, or ignored (None)."""
-    if section_name in {".isr_vector", ".text", ".rte_code", ".os_code", ".init", ".fini", ".glue_7", ".glue_7t"}:
+    if section_name in {
+        ".isr_vector",
+        ".text",
+        ".rte_code",
+        ".os_code",
+        ".init",
+        ".fini",
+        ".glue_7",
+        ".glue_7t",
+    }:
         return "text"
     if section_name.startswith((".text.", ".rte_code.", ".os_code.")):
         return "text"
@@ -884,30 +895,32 @@ def render_summary_markdown(
             f"- **QEMU {'OsekNm protocol' if oseknm else 'hardware preemption'} gate**: {'PASS' if probe.passed else 'FAIL'} "
             f"(exit={probe.exit_code}, checks={sum(1 for c in probe.checks.values() if c.passed)}/{len(required_checks)})"
         )
-    lines.extend([
-        "",
-        "### Linked Probe Image (`autra_baremetal_probe.elf`)",
-        "",
-        "| Metric | Measured (Bytes) | Budget Limit (Bytes) | Target Capacity (Bytes) |",
-        "| --- | ---: | ---: | ---: |",
-        (
-            f"| Flash (`.isr_vector` + `.text` + `.rodata` + `.data`) | {budget.firmware_totals['flashBytes']} | "
-            f"{budget.firmware_totals['flashLimitBytes']} | {budget.firmware_totals['flashCapacityBytes']} |"
-        ),
-        (
-            f"| RAM (`.data` + `.bss`) | {budget.firmware_totals['ramBytes']} | "
-            f"{budget.firmware_totals['ramLimitBytes']} | {budget.firmware_totals['ramCapacityBytes']} |"
-        ),
-        (
-            f"| Reserved MSP Stack (`.stack`) | {budget.firmware_totals['stackBytes']} | — | "
-            f"{budget.firmware_totals['ramCapacityBytes']} |"
-        ),
-        "",
-        "### Per-Module Static Footprint (16 BSW + 2 MCAL + `autra_gendata`)",
-        "",
-        "| Module | `.text` | `.rodata` | `.data` | `.bss` | Flash (B) | RAM (B) | Status |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
-    ])
+    lines.extend(
+        [
+            "",
+            "### Linked Probe Image (`autra_baremetal_probe.elf`)",
+            "",
+            "| Metric | Measured (Bytes) | Budget Limit (Bytes) | Target Capacity (Bytes) |",
+            "| --- | ---: | ---: | ---: |",
+            (
+                f"| Flash (`.isr_vector` + `.text` + `.rodata` + `.data`) | {budget.firmware_totals['flashBytes']} | "
+                f"{budget.firmware_totals['flashLimitBytes']} | {budget.firmware_totals['flashCapacityBytes']} |"
+            ),
+            (
+                f"| RAM (`.data` + `.bss`) | {budget.firmware_totals['ramBytes']} | "
+                f"{budget.firmware_totals['ramLimitBytes']} | {budget.firmware_totals['ramCapacityBytes']} |"
+            ),
+            (
+                f"| Reserved MSP Stack (`.stack`) | {budget.firmware_totals['stackBytes']} | — | "
+                f"{budget.firmware_totals['ramCapacityBytes']} |"
+            ),
+            "",
+            "### Per-Module Static Footprint (16 BSW + 2 MCAL + `autra_gendata`)",
+            "",
+            "| Module | `.text` | `.rodata` | `.data` | `.bss` | Flash (B) | RAM (B) | Status |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        ]
+    )
     for row in budget.modules:
         status = "PASS" if row["passed"] else "FAIL"
         lines.append(
@@ -925,13 +938,17 @@ def render_summary_markdown(
     )
 
     if probe is not None:
-        lines.extend([
-            "",
-            "### QEMU Generated OsekNm" if oseknm else "### QEMU Hardware Preemption & Stack Boundary Checks",
-            "",
-            "| Check | Status | Telemetry |",
-            "| --- | --- | --- |",
-        ])
+        lines.extend(
+            [
+                "",
+                "### QEMU Generated OsekNm"
+                if oseknm
+                else "### QEMU Hardware Preemption & Stack Boundary Checks",
+                "",
+                "| Check | Status | Telemetry |",
+                "| --- | --- | --- |",
+            ]
+        )
         for name in required_checks:
             item = probe.checks.get(name)
             if item is None:
@@ -942,22 +959,26 @@ def render_summary_markdown(
                     f"| `{name}` | {'PASS' if item.passed else 'FAIL'} | {telemetry or '—'} |"
                 )
 
-    lines.extend([
-        "",
-        (
-            "> **Scope boundary**: Generated OsekNm with a simulated CAN driver. No physical bus or MCU."
-            if oseknm else
-            "> **Scope boundary**: Validates ARMv7-M ABI, zero POSIX/Win32 header leakage, static Flash/RAM budgets, "
-            "NVIC/BASEPRI preemption, unified PRIMASK nested SchM (Task/Cat1/Cat2), SWS_Os_00425 ShutdownOS halt, "
-            "and MSP/PSP stack boundaries under QEMU. Physical MCU boards, hardware CAN error frames/Bus-Off, on-chip "
-            "Data Flash RWW stalls, and transceiver sleep/wake current remain deferred to M5 physical hardware validation."
-        ),
-        "",
-    ])
+    lines.extend(
+        [
+            "",
+            (
+                "> **Scope boundary**: Generated OsekNm with a simulated CAN driver. No physical bus or MCU."
+                if oseknm
+                else "> **Scope boundary**: Validates ARMv7-M ABI, zero POSIX/Win32 header leakage, static Flash/RAM budgets, "
+                "NVIC/BASEPRI preemption, unified PRIMASK nested SchM (Task/Cat1/Cat2), SWS_Os_00425 ShutdownOS halt, "
+                "and MSP/PSP stack boundaries under QEMU. Physical MCU boards, hardware CAN error frames/Bus-Off, on-chip "
+                "Data Flash RWW stalls, and transceiver sleep/wake current remain deferred to M5 physical hardware validation."
+            ),
+            "",
+        ]
+    )
     return "\n".join(lines)
 
 
-def _run_checked(command: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run_checked(
+    command: list[str], *, cwd: Path | None = None
+) -> subprocess.CompletedProcess[str]:
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, check=False)
     if result.returncode != 0:
         raise RuntimeError(
@@ -976,7 +997,9 @@ def collect_target_source_paths(gendata_dir: Path | None) -> list[Path]:
         DEFAULT_BAREMETAL_DIR,
     ):
         if base.is_dir():
-            paths.extend(p for p in base.rglob("*") if p.is_file() and p.suffix in TARGET_SOURCE_SUFFIXES)
+            paths.extend(
+                p for p in base.rglob("*") if p.is_file() and p.suffix in TARGET_SOURCE_SUFFIXES
+            )
     if gendata_dir is not None and (gendata_dir / "generated").is_dir():
         paths.extend(
             p
@@ -1123,7 +1146,9 @@ def run_baremetal_gate(
     gendata_objects = parse_size_sysv(gendata_size_out)
     elf_footprints = parse_size_sysv(elf_size_out)
     if len(elf_footprints) != 1:
-        raise RuntimeError(f"Expected one ELF entry from arm-none-eabi-size, got {list(elf_footprints)}")
+        raise RuntimeError(
+            f"Expected one ELF entry from arm-none-eabi-size, got {list(elf_footprints)}"
+        )
     firmware_footprint = next(iter(elf_footprints.values()))
     map_summary = parse_gnu_ld_map(probe_map.read_text(encoding="utf-8"))
 
@@ -1211,7 +1236,9 @@ def main(argv: list[str] | None = None) -> int:
     run_cmd.add_argument("--float-abi", default=None, choices=ALLOWED_FLOAT_ABIS)
     run_cmd.add_argument("--machine", default=None)
     run_cmd.add_argument("--linker-script", type=Path, default=None)
-    run_cmd.add_argument("--oseknm", action="store_true", help="Use the generated OsekNm protocol probe")
+    run_cmd.add_argument(
+        "--oseknm", action="store_true", help="Use the generated OsekNm protocol probe"
+    )
     run_cmd.add_argument("--no-qemu", action="store_true", help="Cross-compile and budget only")
     run_cmd.add_argument("--timeout", type=float, default=DEFAULT_QEMU_TIMEOUT_SECONDS)
     run_cmd.add_argument("--report-json", type=Path)

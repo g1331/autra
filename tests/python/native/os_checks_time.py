@@ -46,13 +46,20 @@ def check_sc1_timing(binary: Path) -> list[dict]:
     for name, expected in cases.items():
         result = os_suites.execute(binary, name)
         os_suites.require(result["exit"] == 0 and not result["stderr"], result)
-        actual = [(kind, int(counter), int(value)) for kind, counter, value in re.findall(
-            r"timing_action (\w) counter=(\d+) value=(\d+)", result["stdout"]
-        )]
+        actual = [
+            (kind, int(counter), int(value))
+            for kind, counter, value in re.findall(
+                r"timing_action (\w) counter=(\d+) value=(\d+)", result["stdout"]
+            )
+        ]
         os_suites.require(actual == expected, result)
         os_suites.require("lifecycle=Closed state=Ready reason=0" in result["stdout"], result)
         os_suites.require("status=0" in result["stdout"], result)
-        os_suites.require(("errors=1 last_error=4" if name == "action-error" else "errors=0 last_error=0") in result["stdout"], result)
+        os_suites.require(
+            ("errors=1 last_error=4" if name == "action-error" else "errors=0 last_error=0")
+            in result["stdout"],
+            result,
+        )
         if name == "rejects":
             os_suites.require("rejects=19" in result["stdout"], result)
         if name == "category1":
@@ -60,15 +67,35 @@ def check_sc1_timing(binary: Path) -> list[dict]:
         result["independent_expected_actions"] = expected
         records.append(result)
     for name in [
-        "cycle", "counter-count", "table-count", "null-tables", "duplicate-id", "counter",
-        "zero-points", "many-points", "null-points", "duplicate-offset", "duration",
-        "empty-action", "null-action", "many-actions", "task", "event", "repeat-final",
-        "sync", "autostart", "mincycle", "adjacent-min", "adjacent-max",
+        "cycle",
+        "counter-count",
+        "table-count",
+        "null-tables",
+        "duplicate-id",
+        "counter",
+        "zero-points",
+        "many-points",
+        "null-points",
+        "duplicate-offset",
+        "duration",
+        "empty-action",
+        "null-action",
+        "many-actions",
+        "task",
+        "event",
+        "repeat-final",
+        "sync",
+        "autostart",
+        "mincycle",
+        "adjacent-min",
+        "adjacent-max",
     ]:
         result = os_suites.execute(binary, "bad-" + name)
         status = 3 if name in {"duplicate-id", "counter", "task", "event"} else 8
         os_suites.require(result["exit"] == 0 and not result["stderr"], result)
-        os_suites.require(result["stdout"] == f"timing_prepare case=bad-{name} status={status} ready=0", result)
+        os_suites.require(
+            result["stdout"] == f"timing_prepare case=bad-{name} status={status} ready=0", result
+        )
         result["independent_expected_status"] = status
         records.append(result)
     return records
@@ -111,9 +138,13 @@ def check_time(binary: Path) -> list[dict]:
         os_suites.require("trace=ISREMZ " in result["stdout"], result)
         os_suites.require("context rejected=7" in result["stdout"], result)
         if case in ["tick-mask-all", "tick-mask-os", "tick-owner-all", "tick-owner-os"]:
-            os_suites.require("tick_masked observed=1 kernel=0 pending=1" in result["stdout"], result)
+            os_suites.require(
+                "tick_masked observed=1 kernel=0 pending=1" in result["stdout"], result
+            )
         if case in ["tick-owner-all", "tick-owner-os"]:
-            os_suites.require("dispatch_release phase=0 waiting_commit=1" in result["stdout"], result)
+            os_suites.require(
+                "dispatch_release phase=0 waiting_commit=1" in result["stdout"], result
+            )
         actual = [
             tuple(map(int, row))
             for row in re.findall(
@@ -137,9 +168,7 @@ def check_time(binary: Path) -> list[dict]:
         result = os_suites.execute(binary, case)
         os_suites.require(result["exit"] == 0 and not result["stderr"], result)
         os_suites.require(f"trace={trace} " in result["stdout"], result)
-        os_suites.require(
-            "time ticks=0 work=0 app=0 rejects=0 error=0" in result["stdout"], result
-        )
+        os_suites.require("time ticks=0 work=0 app=0 rejects=0 error=0" in result["stdout"], result)
         os_suites.require("context rejected=7" in result["stdout"], result)
         os_suites.require(
             f"alarm entries={entries} callbacks={callbacks} errors={errors} last={last} rejected={rejected} counter={counter}"
@@ -199,81 +228,136 @@ def check_time(binary: Path) -> list[dict]:
     records.append(result)
     result = os_suites.execute(binary, "thousand", failure=1)
     os_suites.require(result["exit"] == 7 and "trace=IZ " in result["stdout"], result)
-    os_suites.require(
-        "threads=0 events=0 mutexes=0 resource_calls=1 " in result["stdout"], result
-    )
+    os_suites.require("threads=0 events=0 mutexes=0 resource_calls=1 " in result["stdout"], result)
     os_suites.require("time ticks=0 work=0 app=0 " in result["stdout"], result)
     records.append(result)
     return records
-
-
 
 
 def check_counter_service(directory: Path, project: Path, counter: str) -> None:
     target = directory / "target"
     shutil.copytree(os_suites.TARGET, target)
     shutil.copytree(project / "os/include", target / "include", dirs_exist_ok=True)
-    for name in ("Os_Cfg.h", "Os_Counter.h", "Os_MemMap.h", "Rte_Os_Type.h", "Rte_Os.h", "Rte_MemMap.h"):
+    for name in (
+        "Os_Cfg.h",
+        "Os_Counter.h",
+        "Os_MemMap.h",
+        "Rte_Os_Type.h",
+        "Rte_Os.h",
+        "Rte_MemMap.h",
+    ):
         shutil.copyfile(project / "generated/include" / name, target / "include" / name)
     source = directory / "Rte_OsService.c"
     original = (project / "generated/src/Rte_OsService.c").read_text(encoding="utf-8")
     source.write_text(original, encoding="utf-8")
     header = target / "include/Rte_Os.h"
     original_header = header.read_text(encoding="utf-8")
-    defines = (f"SERVICE_GET=OsService_{counter}_GetCounterValue",
-               f"SERVICE_ELAPSED=OsService_{counter}_GetElapsedValue")
+    defines = (
+        f"SERVICE_GET=OsService_{counter}_GetCounterValue",
+        f"SERVICE_ELAPSED=OsService_{counter}_GetElapsedValue",
+    )
     # OS and FreeRTOS TUs do not include Rte_Os.h; compile them once and link
     # against each behavioral variant of counter_service.c + Rte_OsService.c.
     runtime_objects = os_suites.compile_runtime_objects(
-        directory / "runtime-objects", "counter_service.c", defines, target,
+        directory / "runtime-objects",
+        "counter_service.c",
+        defines,
+        target,
     )
     for name, text, client, exit_code in [
         ("actual", original, original_header, 0),
-        ("wrong-binding", original,
-         original_header.replace(f"OS_COUNTER_ID_{counter},", "UINT32_MAX,"), 7),
-        ("wrong-units", original.replace("return GetCounterValue(CounterID, Value);",
-             "StatusType result = GetCounterValue(CounterID, Value);\n"
-             "    if (result == E_OK) { *Value *= UINT64_C(1000); }\n    return result;"), original_header, 7),
+        (
+            "wrong-binding",
+            original,
+            original_header.replace(f"OS_COUNTER_ID_{counter},", "UINT32_MAX,"),
+            7,
+        ),
+        (
+            "wrong-units",
+            original.replace(
+                "return GetCounterValue(CounterID, Value);",
+                "StatusType result = GetCounterValue(CounterID, Value);\n"
+                "    if (result == E_OK) { *Value *= UINT64_C(1000); }\n    return result;",
+            ),
+            original_header,
+            7,
+        ),
     ]:
         if name != "actual":
-            os_suites.require(text != original or client != original_header, "service mutation did not apply")
+            os_suites.require(
+                text != original or client != original_header, "service mutation did not apply"
+            )
         source.write_text(text, encoding="utf-8")
         header.write_text(client, encoding="utf-8")
         stage = directory / name
         stage.mkdir()
         print(f"counter_service counter={counter} stage={name} build", flush=True)
         binary, _ = os_suites.build(
-            stage, "counter_service.c", defines, target, (source,),
+            stage,
+            "counter_service.c",
+            defines,
+            target,
+            (source,),
             runtime_objects=runtime_objects,
         )
         print(f"counter_service counter={counter} stage={name} run", flush=True)
         result = os_suites.execute(binary, name)
         os_suites.require(result["exit"] == exit_code and not result["stderr"], result)
         if name == "actual":
-            os_suites.require("counter_service ticks=0 wrap=2 errors=7 reason=0" in result["stdout"], result)
+            os_suites.require(
+                "counter_service ticks=0 wrap=2 errors=7 reason=0" in result["stdout"], result
+            )
         print(f"counter_service counter={counter} stage={name} complete", flush=True)
     source.write_text(original, encoding="utf-8")
     header.write_text(original_header, encoding="utf-8")
     # These rejection paths fail while compiling their own TU, before any link.
     # Normal and both behavioral variants above still build and run the kernel.
     signature_command = [
-        os_suites.compiler(), "-std=c99", "-Wall", "-Wextra", "-Werror", *os_suites.sanitizer_flags(), "-fsyntax-only",
-        "-I", str(target / "include"), "-I", str(target / "src"), "-I", str(target / "src/host/common"),
-        *(["-I", str(target / ("src/host/linux"
-                               if os_suites._TARGET_ID.get() == "linux-x64-controlled-v1"
-                               else "src/host/windows"))]),
-        "-I", str(os_suites.ROOT / "runtime/common/include"),
-        "-I", str(os_suites.ROOT / "runtime/host/include"), str(source),
+        os_suites.compiler(),
+        "-std=c99",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        *os_suites.sanitizer_flags(),
+        "-fsyntax-only",
+        "-I",
+        str(target / "include"),
+        "-I",
+        str(target / "src"),
+        "-I",
+        str(target / "src/host/common"),
+        *(
+            [
+                "-I",
+                str(
+                    target
+                    / (
+                        "src/host/linux"
+                        if os_suites._TARGET_ID.get() == "linux-x64-controlled-v1"
+                        else "src/host/windows"
+                    )
+                ),
+            ]
+        ),
+        "-I",
+        str(os_suites.ROOT / "runtime/common/include"),
+        "-I",
+        str(os_suites.ROOT / "runtime/host/include"),
+        str(source),
     ]
     client = directory / "counter_client.c"
-    client.write_text('#include "Rte_Os.h"\n'
-                     "StatusType CounterClient(TimeInMicrosecondsType *value)\n{\n"
-                     "    return Rte_Call_OsService_GetCounterValue(value);\n}\n", encoding="utf-8")
+    client.write_text(
+        '#include "Rte_Os.h"\n'
+        "StatusType CounterClient(TimeInMicrosecondsType *value)\n{\n"
+        "    return Rte_Call_OsService_GetCounterValue(value);\n}\n",
+        encoding="utf-8",
+    )
     client_command = [*signature_command[:-1], str(client)]
     print(f"counter_service counter={counter} stage=client-positive compile", flush=True)
     os_suites.run_native(client_command, check=True)
-    disconnected = re.sub(r"\bRte_Call_OsService_GetCounterValue\b",
-                          "Disconnected_GetCounterValue", original_header)
+    disconnected = re.sub(
+        r"\bRte_Call_OsService_GetCounterValue\b", "Disconnected_GetCounterValue", original_header
+    )
     os_suites.require(disconnected != original_header, "service client mutation did not apply")
     header.write_text(disconnected, encoding="utf-8")
     print(f"counter_service counter={counter} stage=disconnected compile", flush=True)
@@ -281,22 +365,31 @@ def check_counter_service(directory: Path, project: Path, counter: str) -> None:
     # Clang reports "call to undeclared function" with the C99 diagnostic ID.
     coverage = os.environ.get("AUTOSAR_C_COVERAGE") == "1"
     missing = "-Wimplicit-function-declaration" if coverage else "implicit declaration"
-    os_suites.require(rejected.returncode != 0 and missing in rejected.stderr
-            and "Rte_Call_OsService_GetCounterValue" in rejected.stderr
-            and "counter_client.c:4:" in rejected.stderr, rejected)
+    os_suites.require(
+        rejected.returncode != 0
+        and missing in rejected.stderr
+        and "Rte_Call_OsService_GetCounterValue" in rejected.stderr
+        and "counter_client.c:4:" in rejected.stderr,
+        rejected,
+    )
     header.write_text(original_header, encoding="utf-8")
     print(f"counter_service counter={counter} stage=signature-positive compile", flush=True)
     os_suites.run_native(signature_command, check=True)
-    source.write_text(original.replace("TimeInMicrosecondsType *Value", "uint32_t *Value"),
-                      encoding="utf-8")
+    source.write_text(
+        original.replace("TimeInMicrosecondsType *Value", "uint32_t *Value"), encoding="utf-8"
+    )
     print(f"counter_service counter={counter} stage=signature-negative compile", flush=True)
     signature = os_suites.run_native(signature_command)
     # Both GCC and Clang point directly at the conflicting definition line.
     function = f"OsService_{counter}_GetCounterValue"
     location = original.count("\n", 0, original.index(function)) + 1
-    os_suites.require(signature.returncode != 0 and "conflicting types" in signature.stderr
-            and function in signature.stderr
-            and f"Rte_OsService.c:{location}:" in signature.stderr, signature)
+    os_suites.require(
+        signature.returncode != 0
+        and "conflicting types" in signature.stderr
+        and function in signature.stderr
+        and f"Rte_OsService.c:{location}:" in signature.stderr,
+        signature,
+    )
     print(f"counter_service counter={counter} stage=complete", flush=True)
 
 

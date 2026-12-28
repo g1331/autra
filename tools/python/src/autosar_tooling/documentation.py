@@ -10,16 +10,16 @@ from urllib.parse import unquote, urlsplit
 
 EXCLUDED = ("third_party/",)
 BILINGUAL_ROOT_PAIRS = {
-    "README.md", "README.zh-CN.md",
-    "SECURITY.md", "SECURITY.zh-CN.md",
+    "README.md",
+    "README.zh-CN.md",
+    "SECURITY.md",
+    "SECURITY.zh-CN.md",
 }
 
 
 def prose(source: str, *, mask_inline: bool = True) -> str:
     """Mask code and comments while preserving line numbers."""
-    source = re.sub(
-        r"<!--.*?-->", lambda m: "\n" * m[0].count("\n"), source, flags=re.DOTALL
-    )
+    source = re.sub(r"<!--.*?-->", lambda m: "\n" * m[0].count("\n"), source, flags=re.DOTALL)
     lines = source.splitlines(keepends=True)
     fence = None
     list_indents: list[int] = []
@@ -64,9 +64,7 @@ def prose(source: str, *, mask_inline: bool = True) -> str:
 def anchors(source: str) -> set[str]:
     # Inline code contributes its text to a heading, even though links inside it do not.
     source = prose(source, mask_inline=False)
-    source = re.sub(
-        r"(`+)(.*?)\1", lambda m: html.escape(m[2]).replace("_", "&#95;"), source
-    )
+    source = re.sub(r"(`+)(.*?)\1", lambda m: html.escape(m[2]).replace("_", "&#95;"), source)
     result = set(re.findall(r"""\b(?:id|name)=["']([^"']+)["']""", source))
     counts: dict[str, int] = {}
     lines = source.splitlines()
@@ -95,15 +93,9 @@ def anchors(source: str) -> set[str]:
 
 
 _LINK_TOKEN_RE = re.compile(r"!?\[|<(?:a|img)\b", re.IGNORECASE)
-_HTML_ATTR_RE = re.compile(
-    r"""\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE
-)
-_LINK_DEF_RE = re.compile(
-    r"(?m)^ {0,3}\[((?:[^\]\\\n]|\\.)+)\]:\s*(<[^>\n]+>|\S+)"
-)
-_MARKDOWN_ESCAPE_RE = re.compile(
-    r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])"
-)
+_HTML_ATTR_RE = re.compile(r"""\b(?:href|src)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
+_LINK_DEF_RE = re.compile(r"(?m)^ {0,3}\[((?:[^\]\\\n]|\\.)+)\]:\s*(<[^>\n]+>|\S+)")
+_MARKDOWN_ESCAPE_RE = re.compile(r"\\([!\"#$%&'()*+,\-./:;<=>?@\[\\\]\^_`{|}~])")
 
 
 def _line_brackets(source: str, start: int, end: int) -> dict[int, int]:
@@ -335,9 +327,7 @@ def links(source: str):
             continue
 
         if close_pos + 1 < scan_limit and source[close_pos + 1] == "(":
-            parsed = _parse_inline_destination(
-                source, close_pos + 1, scan_limit, last_paren
-            )
+            parsed = _parse_inline_destination(source, close_pos + 1, scan_limit, last_paren)
             if parsed is not None:
                 target, next_pos = parsed
                 target = _MARKDOWN_ESCAPE_RE.sub(r"\1", target)
@@ -366,11 +356,7 @@ def links(source: str):
                 and close_pos + 1 < line_end
                 and source[close_pos + 1] == ":"
             )
-            if (
-                not is_definition
-                and definitions
-                and (has_bracket_def or "[" not in label)
-            ):
+            if not is_definition and definitions and (has_bracket_def or "[" not in label):
                 key = " ".join(label.lower().split())
                 target = definitions.get(key)
                 if target is not None:
@@ -435,12 +421,8 @@ def bilingual_errors(changed: set[Path], known: set[Path]) -> list[str]:
             if path.name.endswith(".zh-CN.md")
             else Path(path.stem + ".zh-CN.md")
         )
-        if (
-            partner in known or path.name.endswith(".zh-CN.md")
-        ) and partner not in changed:
-            errors.append(
-                f"{path}: bilingual document must change together with {partner}"
-            )
+        if (partner in known or path.name.endswith(".zh-CN.md")) and partner not in changed:
+            errors.append(f"{path}: bilingual document must change together with {partner}")
     return errors
 
 
@@ -464,9 +446,7 @@ def changelog_errors(source: str, added: set[int]) -> list[str]:
 
 
 def official_errors(root: Path, paths: list[Path]) -> list[str]:
-    manifest = json.loads(
-        (root / "core/resources/official.json").read_text(encoding="utf-8")
-    )
+    manifest = json.loads((root / "core/resources/official.json").read_text(encoding="utf-8"))
     names = {Path(item["path"]).name.casefold() for item in manifest}
     errors = []
     for path in paths:
@@ -475,14 +455,10 @@ def official_errors(root: Path, paths: list[Path]) -> list[str]:
             continue
         if (
             path.name.casefold() in names
-            or re.fullmatch(
-                r"AUTOSAR_(?:CP|FO|AP)_.*\.(?:pdf|zip)", path.name, re.IGNORECASE
-            )
+            or re.fullmatch(r"AUTOSAR_(?:CP|FO|AP)_.*\.(?:pdf|zip)", path.name, re.IGNORECASE)
             or (name.startswith("docs/official/") and path.suffix.lower() != ".md")
         ):
-            errors.append(
-                f"{name}: official AUTOSAR files must remain outside version control"
-            )
+            errors.append(f"{name}: official AUTOSAR files must remain outside version control")
     return errors
 
 

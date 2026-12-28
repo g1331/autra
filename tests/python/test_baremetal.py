@@ -167,7 +167,9 @@ class BaremetalToolingTests(unittest.TestCase):
         make_deps = parse_depfile_headers(SAMPLE_MAKE_DEPFILE)
         leaks = check_depfile_host_leaks(make_deps)
         self.assertEqual(len(leaks), 2)
-        self.assertEqual({leak.header for leak in leaks}, {"/usr/include/pthread.h", "/usr/include/sys/mman.h"})
+        self.assertEqual(
+            {leak.header for leak in leaks}, {"/usr/include/pthread.h", "/usr/include/sys/mman.h"}
+        )
 
     def test_repository_target_sources_have_zero_host_header_leaks(self):
         paths = collect_target_source_paths(gendata_dir=None)
@@ -183,9 +185,12 @@ class BaremetalToolingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             clean = root / "clean.c"
-            clean.write_text('/* #include <pthread.h> */\n#include <stdint.h>\n', encoding="utf-8")
+            clean.write_text("/* #include <pthread.h> */\n#include <stdint.h>\n", encoding="utf-8")
             dirty = root / "dirty.c"
-            dirty.write_text('#include <stdint.h>\n#include <windows.h>\n#include "Os_Host.h"\n', encoding="utf-8")
+            dirty.write_text(
+                '#include <stdint.h>\n#include <windows.h>\n#include "Os_Host.h"\n',
+                encoding="utf-8",
+            )
 
             leaks = scan_source_includes([clean, dirty], root=root)
             self.assertEqual(len(leaks), 2)
@@ -201,7 +206,9 @@ class BaremetalToolingTests(unittest.TestCase):
             generated = root / "generated"
             generated.mkdir()
             clean_inc = generated / "Clean_Cfg.inc"
-            clean_inc.write_text('/* #include <pthread.h> */\n#include <stdint.h>\n', encoding="utf-8")
+            clean_inc.write_text(
+                "/* #include <pthread.h> */\n#include <stdint.h>\n", encoding="utf-8"
+            )
             dirty_inc = generated / "Dirty_Cfg.inc"
             dirty_inc.write_text(
                 '#include <stdint.h>\n#include <pthread.h>\n#include "Os_HostLinux.h"\n',
@@ -233,7 +240,9 @@ class BaremetalToolingTests(unittest.TestCase):
 
         gendata_objs = {
             "Rte.c.obj": SectionFootprint(name="Rte.c.obj", text=512, rodata=64, data=0, bss=32),
-            "Com_PBcfg.c.obj": SectionFootprint(name="Com_PBcfg.c.obj", text=0, rodata=256, data=0, bss=16),
+            "Com_PBcfg.c.obj": SectionFootprint(
+                name="Com_PBcfg.c.obj", text=0, rodata=256, data=0, bss=16
+            ),
         }
         modules = aggregate_module_footprints(objects, gendata_objects=gendata_objs)
         self.assertEqual(set(modules), {"CanIf", "Crc", "autra_gendata"})
@@ -291,7 +300,9 @@ class BaremetalToolingTests(unittest.TestCase):
         self.assertTrue(any("ELF/map Flash mismatch" in v for v in mismatch.violations))
 
         # Firmware RAM+stack capacity exceeded
-        huge_elf = SectionFootprint(name="huge.elf", text=1024, rodata=0, data=0, bss=130000, stack=4096)
+        huge_elf = SectionFootprint(
+            name="huge.elf", text=1024, rodata=0, data=0, bss=130000, stack=4096
+        )
         cap_fail = evaluate_budget(modules, huge_elf, policy)
         self.assertFalse(cap_fail.passed)
         self.assertTrue(any("exceeds target capacity" in v for v in cap_fail.violations))
@@ -343,7 +354,9 @@ PROBE_SUMMARY PASS passed=5 failed=0
         self.assertTrue(any("SCHM_REVERSE_NESTING" in e for e in schm_fail.errors))
 
         # Hardware fault
-        fault = parse_probe_output("PROBE_BEGIN target=cortex-m\nPROBE_FAULT HARDFAULT\n", exit_code=1)
+        fault = parse_probe_output(
+            "PROBE_BEGIN target=cortex-m\nPROBE_FAULT HARDFAULT\n", exit_code=1
+        )
         self.assertFalse(fault.passed)
         self.assertEqual(fault.faults, ["PROBE_FAULT HARDFAULT"])
 
@@ -385,18 +398,36 @@ PROBE_SUMMARY PASS passed=5 failed=0
         default_cfg = resolve_run_config()
         self.assertEqual(
             default_cfg,
-            ("cortex-m4", None, "soft", "mps2-an386", DEFAULT_BUDGET_POLICY, DEFAULT_LINKER_SCRIPT, True),
+            (
+                "cortex-m4",
+                None,
+                "soft",
+                "mps2-an386",
+                DEFAULT_BUDGET_POLICY,
+                DEFAULT_LINKER_SCRIPT,
+                True,
+            ),
         )
 
         # Opt-in s32k144 preset selects Cortex-M4F hard-float (fpv4-sp-d16) and 512K/60K budget
         s32k_cfg = resolve_run_config(profile="s32k144")
         self.assertEqual(
             s32k_cfg,
-            ("cortex-m4", "fpv4-sp-d16", "hard", "s32k144", S32K144_BUDGET_POLICY, S32K144_LINKER_SCRIPT, False),
+            (
+                "cortex-m4",
+                "fpv4-sp-d16",
+                "hard",
+                "s32k144",
+                S32K144_BUDGET_POLICY,
+                S32K144_LINKER_SCRIPT,
+                False,
+            ),
         )
 
         # Explicit --fpu / --float-abi flags work without --profile
-        explicit_cfg = resolve_run_config(cpu="cortex-m4", fpu="fpv4-sp-d16", float_abi="hard", no_qemu=True)
+        explicit_cfg = resolve_run_config(
+            cpu="cortex-m4", fpu="fpv4-sp-d16", float_abi="hard", no_qemu=True
+        )
         self.assertEqual(explicit_cfg[:3], ("cortex-m4", "fpv4-sp-d16", "hard"))
         self.assertFalse(explicit_cfg[6])
 
@@ -477,7 +508,9 @@ PROBE_SUMMARY PASS passed=5 failed=0
         self.assertIn("LENGTH = 512K", ld_text)
         self.assertIn("ORIGIN = 0x1FFF8000, LENGTH = 60K", ld_text)
         self.assertIn("> RAM AT> FLASH", ld_text)
-        toolchain_text = (DEFAULT_BAREMETAL_DIR / "arm-none-eabi-toolchain.cmake").read_text(encoding="utf-8")
+        toolchain_text = (DEFAULT_BAREMETAL_DIR / "arm-none-eabi-toolchain.cmake").read_text(
+            encoding="utf-8"
+        )
         self.assertIn("AUTRA_ARM_FLOAT_ABI", toolchain_text)
         self.assertIn("-mfpu=${AUTRA_ARM_FPU}", toolchain_text)
 

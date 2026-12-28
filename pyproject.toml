@@ -32,6 +32,9 @@ quality = [
 # Not a default group: actionlint-py builds from source and downloads its checksummed binary.
 workflows = ["actionlint-py==1.7.12.25", "zizmor==1.33.1"]
 
+[tool.ruff]
+line-length = 100
+
 [tool.uv]
 default-groups = ["quality", "build"]
 
