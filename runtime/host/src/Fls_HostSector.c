@@ -27,9 +27,11 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
-#ifndef _WIN32
 #include <fcntl.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+#else
 #include <unistd.h>
 #endif
 #include "SchM_Fls.h"
@@ -70,20 +72,28 @@ static FILE *
 Fls_Prv_CreateImage(const char *path)
 {
 #ifdef _WIN32
-    return fopen(path, "wbx");
+    const int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
 #else
     const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+#endif
     if (fd < 0)
     {
         return NULL;
     }
+#ifdef _WIN32
+    FILE *file = _fdopen(fd, "wb");
+#else
     FILE *file = fdopen(fd, "wb");
+#endif
     if (file == NULL)
     {
+#ifdef _WIN32
+        (void)_close(fd);
+#else
         (void)close(fd);
+#endif
     }
     return file;
-#endif
 }
 
 static boolean
