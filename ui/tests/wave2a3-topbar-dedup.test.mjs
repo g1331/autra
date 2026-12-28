@@ -2,6 +2,7 @@
 import React from 'react';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { generate, parse } from 'css-tree';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
@@ -41,6 +42,121 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView ??= vi.fn();
 
 const UI_ROOT = resolve(import.meta.dirname, '..');
+
+function parseTopLevelMediaBlocks(cssText) {
+  const ast = parse(cssText, { parseCustomProperty: true });
+  const blocks = [];
+  for (const node of ast.children) {
+    if (node.type !== 'Atrule' || node.name.toLowerCase() !== 'media' || !node.block) continue;
+    const prelude = node.prelude ? generate(node.prelude).replace(/\s+/g, '').toLowerCase() : '';
+    const rules = new Map();
+    for (const child of node.block.children) {
+      if (child.type !== 'Rule' || child.prelude?.type !== 'SelectorList' || !child.block) continue;
+      const declEntries = [];
+      for (const item of child.block.children) {
+        if (item.type !== 'Declaration') continue;
+        declEntries.push([
+          item.property.toLowerCase(),
+          generate(item.value).trim(),
+          Boolean(item.important),
+        ]);
+      }
+      for (const selectorNode of child.prelude.children) {
+        const selector = generate(selectorNode).trim().replace(/\s+/g, ' ');
+        const current = { ...(rules.get(selector) ?? {}) };
+        for (const [prop, value, important] of declEntries) {
+          if (current[prop]?.important && !important) continue;
+          current[prop] = { value, important };
+        }
+        rules.set(selector, current);
+      }
+    }
+    blocks.push({ prelude, rules });
+  }
+  return blocks;
+}
+
+function mergeMediaBlockRules(blocks) {
+  const merged = new Map();
+  for (const block of blocks) {
+    for (const [selector, decls] of block.rules.entries()) {
+      const current = { ...(merged.get(selector) ?? {}) };
+      for (const [prop, entry] of Object.entries(decls)) {
+        if (current[prop]?.important && !entry.important) continue;
+        current[prop] = entry;
+      }
+      merged.set(selector, current);
+    }
+  }
+  return merged;
+}
+
+function getRuleValues(rules, selector) {
+  const decls = rules.get(selector);
+  if (!decls) return null;
+  return Object.fromEntries(Object.entries(decls).map(([prop, entry]) => [prop, entry.value]));
+}
+
+function assertExpandedRailDotMediaInvariant(cssText) {
+  const blocks = parseTopLevelMediaBlocks(cssText);
+  const media1250Blocks = blocks.filter((block) => block.prelude === '(max-width:1250px)');
+  expect(media1250Blocks.length).toBeGreaterThan(0);
+
+  const railCollapseBlock = media1250Blocks.find(
+    (block) => getRuleValues(block.rules, '.tool-rail.is-expanded')?.width === '46px',
+  );
+  expect(railCollapseBlock).toBeDefined();
+
+  const expectedCornerBadgeDecls = {
+    position: 'absolute',
+    top: '5px',
+    right: '6px',
+    'margin-left': '0',
+    width: '7px',
+    height: '7px',
+    'box-shadow': '0 0 0 1.5px var(--well)',
+  };
+
+  const sameBlockDotDecls = getRuleValues(
+    railCollapseBlock.rules,
+    '.tool-rail.is-expanded .nav-rail-ecu-dot',
+  );
+  expect(sameBlockDotDecls).toMatchObject(expectedCornerBadgeDecls);
+  expect(sameBlockDotDecls.display).not.toBe('none');
+  expect(
+    getRuleValues(
+      railCollapseBlock.rules,
+      '.tool-rail.is-expanded .nav-rail-item:hover:not([aria-pressed="true"]) .nav-rail-ecu-dot',
+    ),
+  ).toMatchObject({ 'box-shadow': '0 0 0 1.5px var(--hover)' });
+  expect(
+    getRuleValues(
+      railCollapseBlock.rules,
+      '.tool-rail.is-expanded .nav-rail-item[aria-pressed="true"] .nav-rail-ecu-dot',
+    ),
+  ).toMatchObject({ 'box-shadow': '0 0 0 1.5px var(--selection)' });
+
+  const merged1250Rules = mergeMediaBlockRules(media1250Blocks);
+  const effectiveDotDecls = getRuleValues(
+    merged1250Rules,
+    '.tool-rail.is-expanded .nav-rail-ecu-dot',
+  );
+  expect(effectiveDotDecls).toMatchObject(expectedCornerBadgeDecls);
+  expect(effectiveDotDecls.display).not.toBe('none');
+}
+
+function assertNarrowBreadcrumbMediaInvariant(cssText) {
+  const blocks = parseTopLevelMediaBlocks(cssText);
+  const media960Blocks = blocks.filter((block) => block.prelude === '(max-width:960px)');
+  expect(media960Blocks.length).toBeGreaterThan(0);
+
+  const merged960Rules = mergeMediaBlockRules(media960Blocks);
+  expect(getRuleValues(merged960Rules, '.breadcrumb-bar .autra-btn.crumb-btn')?.display).toBe(
+    'none',
+  );
+  expect(getRuleValues(merged960Rules, '.breadcrumb-bar .crumb-sep')?.display).toBe('none');
+  expect(getRuleValues(merged960Rules, '.breadcrumb-bar .crumb-active')?.display).toBe('none');
+}
 
 beforeAll(async () => {
   await Promise.all([
@@ -416,17 +532,6 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     expect(shellCss).toMatch(/\.menubar\s*\{[^}]*height:\s*40px;/);
     expect(workspaceCss).toMatch(/\.document-tabs\s*\{[^}]*min-height:\s*35px;/);
 
-    // Responsive <= 1250px restores expanded rail ECU status dot back to 46px corner-badge positioning
-    // so shrinking from 1440px -> 1080px with railExpanded=true never clips the live status dot.
-    expect(responsiveCss).toMatch(
-      /@media\s*\(max-width:\s*1250px\)\s*\{[\s\S]*?\.tool-rail\.is-expanded\s+\.nav-rail-ecu-dot\s*\{[^}]*position:\s*absolute;[^}]*top:\s*5px;[^}]*right:\s*6px;[^}]*width:\s*7px;[^}]*height:\s*7px;/,
-    );
-    // Responsive <= 960px matches Shell.css specificity for .breadcrumb-bar .autra-btn.crumb-btn
-    // so 821-960px never hides separators while leaving an orphan parent breadcrumb button.
-    expect(responsiveCss).toMatch(
-      /@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.breadcrumb-bar\s+\.autra-btn\.crumb-btn,[\s\S]*?display:\s*none;/,
-    );
-
     const removedKeys = [
       'shell.stage.pipeline',
       'shell.stage.configure',
@@ -456,6 +561,46 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
         expect(catalog[addedKey], `${lang} missing ${addedKey}`).toBeTruthy();
       }
     }
+  });
+
+  test('Responsive.css AST strictly isolates expanded-rail ECU dot (<=1250px) and narrow breadcrumb hiding (<=960px) per @media block', () => {
+    const responsiveCss = readFileSync(resolve(UI_ROOT, 'src/app/Responsive.css'), 'utf8');
+
+    // Real Responsive.css satisfies both per-@media AST invariants.
+    assertExpandedRailDotMediaInvariant(responsiveCss);
+    assertNarrowBreadcrumbMediaInvariant(responsiveCss);
+
+    // Mutation 1: moving .tool-rail.is-expanded .nav-rail-ecu-dot from @media (max-width: 1250px)
+    // into @media (max-width: 960px) must fail the <=1250px block invariant.
+    const dotRuleMatch = responsiveCss.match(
+      /\.tool-rail\.is-expanded\s+\.nav-rail-ecu-dot\s*\{[^}]*\}/,
+    );
+    expect(dotRuleMatch).not.toBeNull();
+    const movedDotTo960Css = responsiveCss
+      .replace(dotRuleMatch[0], '')
+      .replace('@media (max-width: 960px) {', `@media (max-width: 960px) {\n  ${dotRuleMatch[0]}`);
+    expect(movedDotTo960Css).not.toBe(responsiveCss);
+    expect(() => assertExpandedRailDotMediaInvariant(movedDotTo960Css)).toThrow();
+    assertNarrowBreadcrumbMediaInvariant(movedDotTo960Css);
+
+    // Mutation 2a: changing .breadcrumb-bar .autra-btn.crumb-btn to display: inline-flex inside
+    // @media (max-width: 960px) (while .crumb-sep and .project-chip remain display: none) must fail.
+    const inlineFlexCrumbBtnCss = responsiveCss.replace(
+      /(\.breadcrumb-bar\s+\.crumb-sep,\s*\n\s*)\.breadcrumb-bar\s+\.autra-btn\.crumb-btn,(\s*\n\s*\.breadcrumb-bar\s+\.crumb-active\s*\{\s*\n\s*display:\s*none;\s*\n\s*\})/,
+      '$1$2\n  .breadcrumb-bar .autra-btn.crumb-btn {\n    display: inline-flex;\n  }',
+    );
+    expect(inlineFlexCrumbBtnCss).not.toBe(responsiveCss);
+    expect(() => assertNarrowBreadcrumbMediaInvariant(inlineFlexCrumbBtnCss)).toThrow();
+
+    // Mutation 2b: changing the entire breadcrumb rule inside @media (max-width: 960px) to
+    // display: inline-flex (even with .menubar.is-busy .breadcrumb-bar .project-chip { display: none; }
+    // right below it in the same @media block) must fail.
+    const inlineFlexAllCrumbsCss = responsiveCss.replace(
+      /(\.breadcrumb-bar\s+\.crumb-sep,\s*\n\s*\.breadcrumb-bar\s+\.autra-btn\.crumb-btn,\s*\n\s*\.breadcrumb-bar\s+\.crumb-active\s*\{\s*\n\s*)display:\s*none;/,
+      '$1display: inline-flex;',
+    );
+    expect(inlineFlexAllCrumbsCss).not.toBe(responsiveCss);
+    expect(() => assertNarrowBreadcrumbMediaInvariant(inlineFlexAllCrumbsCss)).toThrow();
   });
 
   test('BreadcrumbBar omits duplicate document leaves across all non-object views while preserving clickable parent & object path hierarchy', () => {
