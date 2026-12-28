@@ -72,6 +72,7 @@ export function compareSpecificity(left, right) {
 export function parseStylesheetRules(cssText) {
   const ast = parse(cssText, {
     parseCustomProperty: true,
+    positions: true,
     onParseError(err) {
       throw err;
     },
@@ -97,7 +98,7 @@ export function parseStylesheetRules(cssText) {
           const prop = child.property.toLowerCase();
           const val = generate(child.value).trim();
           decls.set(prop, val);
-          allDeclarations.push({ prop, val, atRules });
+          allDeclarations.push({ prop, val, atRules, offset: child.loc.start.offset });
         }
       });
       const selectors = [];
@@ -120,7 +121,12 @@ export function parseStylesheetRules(cssText) {
     if (node.type === 'Declaration') {
       const val = generate(node.value).trim();
       if (/color-mix\s*\(/i.test(val)) {
-        allDeclarations.push({ prop: node.property.toLowerCase(), val, atRules: ['<walk>'] });
+        allDeclarations.push({
+          prop: node.property.toLowerCase(),
+          val,
+          atRules: ['<walk>'],
+          offset: node.loc.start.offset,
+        });
       }
     }
   });
@@ -183,7 +189,7 @@ function compoundMatchesNode(simpleNodes, elSpec, isTarget) {
     }
     if (n.type === 'PseudoClassSelector') {
       const name = n.name.toLowerCase();
-      if (name === 'hover' || name === 'active') {
+      if (name === 'hover' || name === 'active' || name === 'focus-visible') {
         if (!isTarget || elSpec.pseudo !== name) return false;
         continue;
       }

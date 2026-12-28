@@ -53,7 +53,7 @@
 .sysio-stage .sysio-group .sysio-pill-rail .autra-btn.autra-btn-ghost[aria-selected='true'] {
   background: var(--selection);
   border-color: var(--primary);
-  color: var(--text);
+  color: var(--selection-text);
 }
 .sysio-card-grid {
   display: grid;
@@ -131,6 +131,9 @@
 .sysio-stage .sysio-card .sysio-table .autra-btn.autra-btn-ghost.sysio-row-link,
 .sysio-stage .sysio-card .sysio-meta-strip .autra-btn.autra-btn-ghost.sysio-link-chip {
   color: var(--blue);
+}
+.sysio-meta-strip .sysio-link-chip {
+  height: auto;
 }
 .sysio-table .sysio-row-link {
   height: auto;

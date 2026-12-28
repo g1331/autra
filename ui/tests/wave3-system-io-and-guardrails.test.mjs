@@ -344,6 +344,14 @@ describe('#1052 (1): Lightweight System & Peripheral I/O Overview', () => {
     });
 
     const view = render(React.createElement(SystemIoOverviewView, { controller }));
+    const iconActions = view.container.querySelectorAll(
+      '.autra-page-actions button, .sysio-card-head button, .sysio-link-chip',
+    );
+    expect(view.container.querySelectorAll('.sysio-link-chip').length).toBeGreaterThan(0);
+    for (const button of iconActions) {
+      expect(button.querySelector('.autra-btn-icon > svg')).toBeTruthy();
+      expect(button.querySelector('.autra-btn-label svg')).toBeNull();
+    }
     expect(view.getByTestId('sysio-group-system-watchdog')).toBeTruthy();
     expect(view.getByTestId('sysio-group-peripheral-io')).toBeTruthy();
     expect(view.getByTestId('sysio-card-WdgM').getAttribute('data-focused')).toBe('true');

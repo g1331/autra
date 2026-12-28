@@ -2,9 +2,11 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, resources, translate } from '../src/i18n';
+import { ObjectInspector } from '../src/features/editing/ObjectEditor';
+import { TooltipProvider } from '../src/shared/ui/Tooltip';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { CommunicationView } from '../src/features/views/CommunicationView';
 import { LinChannelPane } from '../src/features/views/LinChannelPane';
@@ -285,6 +287,70 @@ describe('#995/#1009 (1): delivered module parity with coverage.py, unique ancho
     }
     expect(view.container.querySelector('.mod-card[data-mod="CDD"]')).not.toBeNull();
     expect(view.getByTestId('architecture-canvas').textContent).not.toMatch(/\b35\b/);
+  });
+
+  test('disabled DBC actions expose one focusable explanation and keep icons out of labels', () => {
+    const controller = mockController({
+      workspace: mockWorkspace(),
+      projection: mockProjection(),
+      disabled: true,
+      actionReason: () => 'Import unavailable',
+    });
+    const view = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller }),
+      ),
+    );
+    const actions = [...view.container.querySelectorAll('.autra-page-actions button')];
+    expect(actions).toHaveLength(3);
+    for (const button of [
+      ...actions,
+      view.getByTestId('arch-guide-toggle'),
+      view.getByTestId('arch-app-assembly-btn'),
+    ]) {
+      expect(button.querySelector('.autra-btn-icon > svg')).toBeTruthy();
+      expect(button.querySelector('.autra-btn-label svg')).toBeNull();
+    }
+    const disabled = actions.filter((button) => button.disabled);
+    expect(disabled).toHaveLength(2);
+    for (const [index, button] of disabled.entries()) {
+      const reason = index === 0 ? 'Import unavailable' : translate('shell.reason.backend');
+      const trigger = button.closest('.disabled-tooltip-wrap');
+      expect(trigger.dataset.disabledReason).toBe(reason);
+      expect(trigger.tabIndex).toBe(0);
+      act(() => trigger.focus());
+      expect(document.activeElement).toBe(trigger);
+      expect(button.closest('[title]')).toBeNull();
+      expect(document.getElementById(button.getAttribute('aria-describedby'))?.textContent).toBe(
+        reason,
+      );
+    }
+  });
+
+  test('CDD opens the help inspector with a neutral shared badge', () => {
+    const controller = mockController({ workspace: mockWorkspace(), projection: mockProjection() });
+    const view = render(React.createElement(ArchitectureCanvas, { controller }));
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="CDD"]'));
+    expect(controller.setInspectorTab).toHaveBeenCalledWith('help');
+    const [plannedModuleHelp] = controller.setPlannedModuleHelp.mock.lastCall;
+    expect(plannedModuleHelp.name).toBe('CDD');
+    view.rerender(
+      React.createElement(ObjectInspector, {
+        controller: {
+          ...controller,
+          inspectorTab: 'help',
+          plannedModuleHelp,
+          commands: [{ id: 'preview-changes' }],
+        },
+      }),
+    );
+    expect(
+      view
+        .getByText(translate('editor.arch.plannedTag'))
+        .matches('.autra-badge[data-tone="neutral"]'),
+    ).toBe(true);
   });
 
   test('Dio alone does NOT infer IoHwAb; unconfigured CanTrcv & IoHwAb use notConfigured with muted dot and zero plannedShort leftovers', () => {

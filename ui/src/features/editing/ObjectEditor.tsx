@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
 import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
+import { Badge } from '../../shared/ui';
 import { fieldName } from './batchEditing';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
@@ -383,7 +384,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
             <h2>{c.plannedModuleHelp.name}</h2>
             <span className="mono inspector-kind">{t('editor.arch.plannedShortTag')}</span>
           </div>
-          <span className="m2-tag">{t('editor.arch.plannedTag')}</span>
+          <Badge tone="neutral">{t('editor.arch.plannedTag')}</Badge>
         </div>
         <p className="field-description">{c.plannedModuleHelp.description}</p>
         <div className="inspector-actions">
