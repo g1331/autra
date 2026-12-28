@@ -16,7 +16,6 @@ export type TestbenchRailInput = Pick<
   | 'workspace'
   | 'projection'
   | 'integrationSavePending'
-  | 'stages'
   | 'testbenchSnapshot'
   | 'testbenchError'
 >;
@@ -58,7 +57,7 @@ export function computeTestbenchRailStatus(c: TestbenchRailInput): TestbenchRail
       statusKey: 'shell.app.testbenchEcuStaleRunning',
     };
   }
-  if (hasNonExternalError || (!tbFresh && c.stages.virtual.state === 'failed')) {
+  if (hasNonExternalError) {
     return {
       state: 'error',
       ecuRunning: false,

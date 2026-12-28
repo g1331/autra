@@ -116,7 +116,11 @@ function makeTestbenchSnapshot(overrides = {}) {
   };
 }
 
-function setupAppMocks({ testbenchSnapshot = null, failStartError = null } = {}) {
+function setupAppMocks({
+  testbenchSnapshot = null,
+  failStartError = null,
+  language = 'zh-CN',
+} = {}) {
   let opened = false;
   let currentSnapshot = testbenchSnapshot;
   const capabilities = () => ({
@@ -136,7 +140,7 @@ function setupAppMocks({ testbenchSnapshot = null, failStartError = null } = {})
     ruleCoverage: [],
     definitionFingerprint: 'definitions',
     appearance: 'dark',
-    language: 'zh-CN',
+    language,
     appVersion: '0.5.0',
     updateChannel: 'stable',
     updaterConfigured: false,
@@ -338,7 +342,37 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       statusKey: 'shell.app.testbenchEcuError',
     });
 
-    // Formal delivery build failure or host verify not_applicable never poisons fresh/idle testbench
+    // Formal delivery build/host-verify failures never pollute the Testbench rail entry
+    // across empty, stale, or fresh snapshots.
+    for (const [snapshot, expected] of [
+      [null, { state: 'idle', ecuRunning: false, statusKey: null }],
+      [
+        makeTestbenchSnapshot({ state: 'stopped', freshness: 'stale' }),
+        { state: 'stale', ecuRunning: false, statusKey: 'shell.app.testbenchEcuStale' },
+      ],
+      [
+        makeTestbenchSnapshot({ state: 'stopped', freshness: 'fresh' }),
+        { state: 'stopped', ecuRunning: false, statusKey: 'shell.app.testbenchEcuStopped' },
+      ],
+    ]) {
+      expect(
+        computeTestbenchRailStatus(
+          makeBaseStatusInput({
+            stages: {
+              save: { state: 'done', detail: '' },
+              validate: { state: 'done', detail: '' },
+              generate: { state: 'done', detail: '' },
+              build: { state: 'failed', detail: '' },
+              virtual: { state: 'failed', detail: '' },
+            },
+            testbenchSnapshot: snapshot,
+            testbenchError: null,
+          }),
+        ),
+      ).toEqual(expected);
+    }
+
+    // Formal delivery host-verify not_applicable with fresh stopped testbench remains stopped.
     expect(
       computeTestbenchRailStatus(
         makeBaseStatusInput({
@@ -346,7 +380,7 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
             save: { state: 'done', detail: '' },
             validate: { state: 'done', detail: '' },
             generate: { state: 'done', detail: '' },
-            build: { state: 'failed', detail: '' },
+            build: { state: 'done', detail: '' },
             virtual: { state: 'not_applicable', detail: '' },
           },
           testbenchSnapshot: makeTestbenchSnapshot({ state: 'stopped', freshness: 'fresh' }),
@@ -381,6 +415,17 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     const workspaceCss = readFileSync(resolve(UI_ROOT, 'src/app/Workspace.css'), 'utf8');
     expect(shellCss).toMatch(/\.menubar\s*\{[^}]*height:\s*40px;/);
     expect(workspaceCss).toMatch(/\.document-tabs\s*\{[^}]*min-height:\s*35px;/);
+
+    // Responsive <= 1250px restores expanded rail ECU status dot back to 46px corner-badge positioning
+    // so shrinking from 1440px -> 1080px with railExpanded=true never clips the live status dot.
+    expect(responsiveCss).toMatch(
+      /@media\s*\(max-width:\s*1250px\)\s*\{[\s\S]*?\.tool-rail\.is-expanded\s+\.nav-rail-ecu-dot\s*\{[^}]*position:\s*absolute;[^}]*top:\s*5px;[^}]*right:\s*6px;[^}]*width:\s*7px;[^}]*height:\s*7px;/,
+    );
+    // Responsive <= 960px matches Shell.css specificity for .breadcrumb-bar .autra-btn.crumb-btn
+    // so 821-960px never hides separators while leaving an orphan parent breadcrumb button.
+    expect(responsiveCss).toMatch(
+      /@media\s*\(max-width:\s*960px\)\s*\{[\s\S]*?\.breadcrumb-bar\s+\.autra-btn\.crumb-btn,[\s\S]*?display:\s*none;/,
+    );
 
     const removedKeys = [
       'shell.stage.pipeline',
@@ -615,39 +660,60 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
   });
 
   test('App reflects idle, stopped, stale, and fault virtual ECU states on Testbench rail button in English locale', async () => {
-    for (const [snapshot, expectedState, expectedStatusKey] of [
-      [null, 'idle', null],
+    for (const [snapshot, expectedState, expectedTooltip] of [
+      [null, 'idle', 'Interactive testbench Alt+5'],
       [
         makeTestbenchSnapshot({ state: 'stopped', freshness: 'fresh' }),
         'stopped',
-        'shell.app.testbenchEcuStopped',
+        'Interactive testbench Alt+5 · Virtual ECU stopped (ready)',
       ],
       [
         makeTestbenchSnapshot({ state: 'stopped', freshness: 'stale' }),
         'stale',
-        'shell.app.testbenchEcuStale',
+        'Interactive testbench Alt+5 · Virtual ECU build stale (rebuild required)',
       ],
     ]) {
       previewLanguage('en');
       localStorage.setItem('autra.language', 'en');
-      setupAppMocks({ testbenchSnapshot: snapshot });
+      setupAppMocks({ testbenchSnapshot: snapshot, language: 'en' });
       const view = render(React.createElement(App));
       fireEvent.click(await waitFor(() => view.getByTestId('welcome-demo-btn')));
       const tbBtn = await waitFor(() => view.getByTestId('nav-rail-testbench'));
       await waitFor(() => expect(tbBtn.getAttribute('data-ecu-state')).toBe(expectedState));
-      if (expectedStatusKey) {
+      expect(document.documentElement.lang).toBe('en');
+      expect(tbBtn.getAttribute('data-tooltip-label')).toBe(expectedTooltip);
+      if (expectedState !== 'idle') {
         const dot = within(tbBtn).getByTestId('nav-rail-ecu-status');
         expect(dot.className).toContain(`is-${expectedState}`);
-        expect(tbBtn.getAttribute('data-tooltip-label')).toBe(
-          `${translate('shell.app.testbenchShortcut')} · ${translate(expectedStatusKey)}`,
-        );
       } else {
         expect(within(tbBtn).queryByTestId('nav-rail-ecu-status')).toBeNull();
-        expect(tbBtn.getAttribute('data-tooltip-label')).toBe(
-          translate('shell.app.testbenchShortcut'),
-        );
       }
       cleanup();
     }
+
+    // Real Testbench start failure surfaces English fault state on the activity bar entry.
+    previewLanguage('en');
+    localStorage.setItem('autra.language', 'en');
+    setupAppMocks({
+      testbenchSnapshot: makeTestbenchSnapshot({ state: 'stopped', freshness: 'fresh' }),
+      failStartError: 'Virtual ECU process exited immediately',
+      language: 'en',
+    });
+    const faultView = render(React.createElement(App));
+    fireEvent.click(await waitFor(() => faultView.getByTestId('welcome-demo-btn')));
+    const tbRailBtn = await waitFor(() => faultView.getByTestId('nav-rail-testbench'));
+    await waitFor(() => expect(tbRailBtn.getAttribute('data-ecu-state')).toBe('stopped'));
+    expect(document.documentElement.lang).toBe('en');
+
+    fireEvent.click(tbRailBtn);
+    const startBtn = await waitFor(() => faultView.getByTestId('tb-start-btn'));
+    fireEvent.click(startBtn);
+    await waitFor(() => expect(tbRailBtn.getAttribute('data-ecu-state')).toBe('error'));
+    const faultDot = within(tbRailBtn).getByTestId('nav-rail-ecu-status');
+    expect(faultDot.className).toContain('is-error');
+    expect(tbRailBtn.getAttribute('data-tooltip-label')).toBe(
+      'Interactive testbench Alt+5 · Virtual ECU fault',
+    );
+    expect(tbRailBtn.getAttribute('aria-label')).toBe('Interactive testbench · Virtual ECU fault');
   });
 });

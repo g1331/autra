@@ -237,6 +237,21 @@
     opacity: 0;
     pointer-events: none;
   }
+  .tool-rail.is-expanded .nav-rail-ecu-dot {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    margin-left: 0;
+    width: 7px;
+    height: 7px;
+    box-shadow: 0 0 0 1.5px var(--well);
+  }
+  .tool-rail.is-expanded .nav-rail-item:hover:not([aria-pressed='true']) .nav-rail-ecu-dot {
+    box-shadow: 0 0 0 1.5px var(--hover);
+  }
+  .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-ecu-dot {
+    box-shadow: 0 0 0 1.5px var(--selection);
+  }
   .document-page,
   .source-document,
   .workflow-page {
@@ -255,7 +270,7 @@
 @media (max-width: 960px) {
   /* Below narrow-overlay threshold, keep menus + nav history + project chip without cramped crumbs. */
   .breadcrumb-bar .crumb-sep,
-  .breadcrumb-bar .crumb-btn,
+  .breadcrumb-bar .autra-btn.crumb-btn,
   .breadcrumb-bar .crumb-active {
     display: none;
   }

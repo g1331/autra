@@ -180,11 +180,11 @@ export function auditDomHardAssertions(options = {}) {
       });
     }
     const tabBar = doc.querySelector('.document-tabs');
-    if (tabBar && tabBar.getBoundingClientRect().height < 34) {
+    if (tabBar && Math.abs(tabBar.getBoundingClientRect().height - 35) > 1) {
       violations.push({
         category: 'shell-geometry',
         selector: '.document-tabs',
-        message: `Expected >= 35px document tab bar height (deferred DPI compression), got ${Math.round(tabBar.getBoundingClientRect().height)}px`,
+        message: `Expected 35px document tab bar height (deferred DPI compression), got ${Math.round(tabBar.getBoundingClientRect().height)}px`,
       });
     }
   }
