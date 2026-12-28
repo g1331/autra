@@ -378,7 +378,7 @@
   container-type: inline-size;
 }
 @container (max-width: 900px) {
-  .tool-tabs-list > .autra-btn {
+  .tool-tabs-list > button.autra-btn.autra-btn-ghost {
     padding: 0 var(--space-1);
     font-size: var(--font-size-xs);
   }

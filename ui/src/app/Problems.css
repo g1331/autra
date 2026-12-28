@@ -77,20 +77,24 @@
 }
 .problem-guidance-line {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
   margin-top: 2px;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  line-height: 1.4;
 }
 .problem-impact {
-  flex: none;
-  white-space: nowrap;
-  font-weight: 500;
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: break-word;
+  font-weight: var(--font-weight-medium);
 }
 .problem-hint {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 160px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -103,10 +107,10 @@
   width: 92px;
 }
 .problems-table .col-target {
-  width: 24%;
+  width: 21%;
 }
 .problems-table .col-file {
-  width: 15%;
+  width: 14%;
 }
 .problems-table .col-actions {
   width: 286px;
@@ -232,9 +236,10 @@ td.severity-info > svg,
 }
 .problems-export-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 9px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
@@ -246,14 +251,25 @@ td.severity-info > svg,
 }
 .problems-export-verdict {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
+  max-width: 100%;
+  min-width: 0;
   padding: 2px 7px;
   border-radius: var(--radius-control);
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
   font-weight: var(--font-weight-semibold);
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex: 0 1 auto;
+}
+.problems-export-verdict > svg {
   flex: none;
+  margin-top: 1px;
+}
+.problems-export-verdict > span {
+  min-width: 0;
 }
 .problems-export-verdict.is-pass {
   color: var(--success);

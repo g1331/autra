@@ -254,14 +254,24 @@ tbody tr:not([aria-current='true']):hover {
 @media (max-width: 840px) {
   .document-tabs [role='presentation']:not(.active) {
     max-width: max(84px, 15vw);
+    overflow: hidden;
   }
   .document-tabs [role='presentation']:not(.active) [role='tab'] {
     display: block;
+    flex: 1 1 auto;
     min-width: 0;
     padding: 0 var(--space-2);
     line-height: var(--control-height-lg);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .document-tabs [role='presentation']:not(.active) [role='tab'] > .autra-btn-content {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .document-tabs [role='presentation']:not(.active) [role='tab'] .autra-btn-label {
+    display: inline;
   }
   .document-tabs .tab-close {
     flex: none;

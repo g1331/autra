@@ -258,6 +258,28 @@
   .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-ecu-dot {
     box-shadow: 0 0 0 1.5px var(--selection);
   }
+  .tool-rail.is-expanded .nav-rail-badge {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    margin-left: 0;
+    width: 7px;
+    min-width: 7px;
+    height: 7px;
+    padding: 0;
+    border-radius: var(--radius-round);
+    overflow: hidden;
+    box-shadow: 0 0 0 1.5px var(--well);
+  }
+  .tool-rail.is-expanded .nav-rail-badge-count {
+    display: none;
+  }
+  .tool-rail.is-expanded .nav-rail-item:hover:not([aria-pressed='true']) .nav-rail-badge {
+    box-shadow: 0 0 0 1.5px var(--hover);
+  }
+  .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-badge {
+    box-shadow: 0 0 0 1.5px var(--selection);
+  }
   .document-page,
   .source-document,
   .workflow-page {

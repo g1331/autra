@@ -352,14 +352,55 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     expect(resolveVal(exportOption, 'white-space')).toBe('normal');
     expect(resolveVal(exportOptionDisabledHover, BG_PROPS)).toBe('transparent');
 
+    const exportHead = el(
+      'problems-export-head',
+      {},
+      { ancestors: [el('problems-export-popover')] },
+    );
+    const exportVerdict = el(
+      'problems-export-verdict is-fail',
+      {},
+      { ancestors: [el('problems-export-popover'), exportHead] },
+    );
+    const problemGuidance = el(
+      'problem-guidance-line',
+      {},
+      { ancestors: [el('problems-table'), el('problem-message-cell')] },
+    );
+    const problemImpact = el(
+      'problem-impact severity-error',
+      {},
+      { ancestors: [el('problems-table'), el('problem-message-cell'), problemGuidance] },
+    );
+    expect(resolveVal(exportHead, 'flex-wrap')).toBe('wrap');
+    expect(resolveVal(exportVerdict, 'white-space')).toBe('normal');
+    expect(resolveVal(exportVerdict, 'max-width')).toBe('100%');
+    expect(resolveVal(exportVerdict, 'min-width')).toBe('0');
+    expect(resolveVal(exportVerdict, 'overflow-wrap')).toBe('anywhere');
+    expect(resolveVal(problemGuidance, 'flex-wrap')).toBe('wrap');
+    expect(resolveVal(problemImpact, 'white-space')).toBe('normal');
+    expect(resolveVal(problemImpact, 'min-width')).toBe('0');
+    expect(resolveVal(problemImpact, 'overflow-wrap')).toBe('break-word');
+
     const weakenedProblems = mutateOwnedSheets({
       'app/Problems.css': (css) =>
-        css.replace(
-          '.problems-export-options button.autra-btn.autra-btn-ghost.problems-export-option {\n  display: flex;\n  align-items: flex-start;\n  justify-content: flex-start;\n  width: 100%;\n  height: auto;',
-          '.problems-export-options button.autra-btn.autra-btn-ghost.problems-export-option {\n  display: flex;\n  align-items: flex-start;\n  justify-content: flex-start;\n  width: 100%;\n  height: 28px;',
-        ),
+        css
+          .replace(
+            '.problems-export-options button.autra-btn.autra-btn-ghost.problems-export-option {\n  display: flex;\n  align-items: flex-start;\n  justify-content: flex-start;\n  width: 100%;\n  height: auto;',
+            '.problems-export-options button.autra-btn.autra-btn-ghost.problems-export-option {\n  display: flex;\n  align-items: flex-start;\n  justify-content: flex-start;\n  width: 100%;\n  height: 28px;',
+          )
+          .replace(
+            '.problems-export-verdict {\n  display: inline-flex;\n  align-items: flex-start;\n  gap: 4px;\n  max-width: 100%;\n  min-width: 0;\n  padding: 2px 7px;\n  border-radius: var(--radius-control);\n  font-size: var(--font-size-xs);\n  line-height: var(--line-height-xs);\n  font-weight: var(--font-weight-semibold);\n  white-space: normal;',
+            '.problems-export-verdict {\n  display: inline-flex;\n  align-items: flex-start;\n  gap: 4px;\n  max-width: 100%;\n  min-width: 0;\n  padding: 2px 7px;\n  border-radius: var(--radius-control);\n  font-size: var(--font-size-xs);\n  line-height: var(--line-height-xs);\n  font-weight: var(--font-weight-semibold);\n  white-space: nowrap;',
+          )
+          .replace(
+            '.problem-impact {\n  flex: 0 1 auto;\n  min-width: 0;\n  white-space: normal;',
+            '.problem-impact {\n  flex: none;\n  min-width: 0;\n  white-space: nowrap;',
+          ),
     });
     expect(resolveVal(exportOption, 'height', weakenedProblems)).toBe('28px');
+    expect(resolveVal(exportVerdict, 'white-space', weakenedProblems)).toBe('nowrap');
+    expect(resolveVal(problemImpact, 'white-space', weakenedProblems)).toBe('nowrap');
 
     // 5. ToolWindows active tab survives ghost hover & disclosure metrics stay intact
     const activeToolTabHover = btn(
@@ -402,9 +443,15 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
   });
 
   test('@media (1250/960/840/820/760/740px) and @container (880/800px) responsive rules survive full 41-sheet order with owned-rule mutation proofs', () => {
-    // 1250px: expanded rail shrinks to 46px with corner-badge ECU dot
+    // 1250px: expanded rail shrinks to 46px with corner-badge ECU dot and Problems red dot
     const expandedRail = el('tool-rail is-expanded');
     const expandedDot = el('nav-rail-ecu-dot is-running', {}, { ancestors: [expandedRail] });
+    const expandedProblemsBadge = el('nav-rail-badge mono', {}, { ancestors: [expandedRail] });
+    const expandedProblemsCount = el(
+      'nav-rail-badge-count',
+      {},
+      { ancestors: [expandedRail, expandedProblemsBadge] },
+    );
     expect(resolveVal(expandedRail, 'width', rulesAtMediaWidth(FULL_PARSED.rules, 1251))).toBe(
       '186px',
     );
@@ -417,6 +464,30 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     expect(resolveVal(expandedDot, 'position', rulesAtMediaWidth(FULL_PARSED.rules, 1250))).toBe(
       'absolute',
     );
+    expect(
+      resolveVal(expandedProblemsBadge, 'position', rulesAtMediaWidth(FULL_PARSED.rules, 1251)),
+    ).toBe('static');
+    expect(
+      resolveVal(expandedProblemsBadge, 'width', rulesAtMediaWidth(FULL_PARSED.rules, 1251)),
+    ).toBe('auto');
+    expect(
+      resolveVal(expandedProblemsCount, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 1251)),
+    ).toBeUndefined();
+    expect(
+      resolveVal(expandedProblemsBadge, 'position', rulesAtMediaWidth(FULL_PARSED.rules, 1250)),
+    ).toBe('absolute');
+    expect(
+      resolveVal(expandedProblemsBadge, 'width', rulesAtMediaWidth(FULL_PARSED.rules, 1250)),
+    ).toBe('7px');
+    expect(
+      resolveVal(expandedProblemsBadge, 'height', rulesAtMediaWidth(FULL_PARSED.rules, 1250)),
+    ).toBe('7px');
+    expect(
+      resolveVal(expandedProblemsBadge, 'padding', rulesAtMediaWidth(FULL_PARSED.rules, 1250)),
+    ).toBe('0');
+    expect(
+      resolveVal(expandedProblemsCount, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 1250)),
+    ).toBe('none');
 
     // 960px: breadcrumb crumbs + separators hide
     const crumbBtn = btn('autra-btn-ghost autra-btn-sm crumb-btn', [el('breadcrumb-bar')]);
@@ -427,7 +498,7 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     expect(resolveVal(crumbBtn, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 960))).toBe('none');
     expect(resolveVal(crumbSep, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 960))).toBe('none');
 
-    // 840px: inactive document tab compacts to block ellipsis
+    // 840px: inactive document tab compacts to shrinkable block ellipsis without overflowing Button flex-shrink: 0
     const docTab = btn(
       'autra-btn-ghost autra-btn-md project-tab',
       [el('document-tabs'), el('', { role: 'presentation' })],
@@ -437,6 +508,7 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
       'inline-flex',
     );
     expect(resolveVal(docTab, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 840))).toBe('block');
+    expect(resolveVal(docTab, 'flex', rulesAtMediaWidth(FULL_PARSED.rules, 840))).toBe('1 1 auto');
 
     // 820px: window controls shrink from 44px to 34px
     const winBtn = btn('autra-btn-ghost autra-btn-sm window-control', [el('window-controls')]);
@@ -510,6 +582,51 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
       'inline-flex',
     );
 
+    // @container 900px: compact tool-tab padding must beat ToolWindows base (0,3,1) and Statusbar (0,2,1)
+    const dockedToolTab = btn('autra-btn-ghost autra-btn-sm', [
+      el('statusbar'),
+      el('bottom-bar-tools'),
+      el('tool-tabs'),
+      el('tool-tabs-list'),
+    ]);
+    expect(
+      resolveVal(dockedToolTab, 'padding', rulesAtContainerWidth(FULL_PARSED.rules, 901)),
+    ).toBe('0 var(--space-2)');
+    expect(
+      resolveVal(dockedToolTab, 'padding', rulesAtContainerWidth(FULL_PARSED.rules, 900)),
+    ).toBe('0 var(--space-1)');
+    expect(
+      resolveVal(dockedToolTab, 'font-size', rulesAtContainerWidth(FULL_PARSED.rules, 900)),
+    ).toBe('var(--font-size-xs)');
+
+    // Mutation proofs on ToolWindows.css @container (max-width: 900px):
+    // 1) Changing compact padding to 0 44px MUST surface at 900px (proving compact rule wins cascade).
+    // 2) Weakening the @container selector back to `.tool-tabs-list > .autra-btn` MUST lose to base 8px.
+    const mutatedCompactPadding = mutateOwnedSheets({
+      'app/ToolWindows.css': (css) =>
+        css.replace(
+          '@container (max-width: 900px) {\n  .tool-tabs-list > button.autra-btn.autra-btn-ghost {\n    padding: 0 var(--space-1);',
+          '@container (max-width: 900px) {\n  .tool-tabs-list > button.autra-btn.autra-btn-ghost {\n    padding: 0 44px;',
+        ),
+    });
+    expect(
+      resolveVal(dockedToolTab, 'padding', rulesAtContainerWidth(mutatedCompactPadding, 900)),
+    ).toBe('0 44px');
+    expect(
+      resolveVal(dockedToolTab, 'padding', rulesAtContainerWidth(mutatedCompactPadding, 901)),
+    ).toBe('0 var(--space-2)');
+
+    const weakenedCompactSelector = mutateOwnedSheets({
+      'app/ToolWindows.css': (css) =>
+        css.replace(
+          '@container (max-width: 900px) {\n  .tool-tabs-list > button.autra-btn.autra-btn-ghost {',
+          '@container (max-width: 900px) {\n  .tool-tabs-list > .autra-btn {',
+        ),
+    });
+    expect(
+      resolveVal(dockedToolTab, 'padding', rulesAtContainerWidth(weakenedCompactSelector, 900)),
+    ).toBe('0 var(--space-2)');
+
     const toolTabIcon = el('tool-tab-icon', {}, { ancestors: [el('tool-tabs-list')] });
     expect(resolveVal(toolTabIcon, 'display', rulesAtContainerWidth(FULL_PARSED.rules, 801))).toBe(
       'none',
@@ -518,15 +635,23 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
       'inline-flex',
     );
 
-    // Owned-rule mutation in Responsive.css proves 820px compact window-control override is detected.
+    // Owned-rule mutations in Responsive.css prove 820px compact window-control and 1250px Problems badge overrides are detected.
     const brokenResponsive = mutateOwnedSheets({
       'app/Responsive.css': (css) =>
-        css.replace(
-          '.window-controls button.autra-btn.autra-btn-ghost.window-control {\n    width: 34px;',
-          '.window-control {\n    width: 34px;',
-        ),
+        css
+          .replace(
+            '.window-controls button.autra-btn.autra-btn-ghost.window-control {\n    width: 34px;',
+            '.window-control {\n    width: 34px;',
+          )
+          .replace(
+            '  .tool-rail.is-expanded .nav-rail-badge {\n    position: absolute;',
+            '  .tool-rail.is-expanded .nav-rail-badge-disabled {\n    position: absolute;',
+          ),
     });
     expect(resolveVal(winBtn, 'width', rulesAtMediaWidth(brokenResponsive, 820))).toBe('44px');
+    expect(
+      resolveVal(expandedProblemsBadge, 'position', rulesAtMediaWidth(brokenResponsive, 1250)),
+    ).toBe('static');
   });
 
   test('VirtualCodeViewer & NotificationCenter enforce single-tooltip disabled discipline, zero .icon-button, and runtime CSS layout vars', () => {

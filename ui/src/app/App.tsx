@@ -1623,6 +1623,7 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
+                      data-testid="nav-rail-problems"
                       aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
                       aria-pressed={c.toolWindow === 'problems'}
                       icon={
@@ -1638,8 +1639,14 @@ export default function App() {
                         {t('shell.app.problems')}
                       </span>
                       {c.errorCount > 0 ? (
-                        <span className="nav-rail-badge mono" aria-hidden="true">
-                          {c.navExpanded ? c.errorCount : ''}
+                        <span
+                          className="nav-rail-badge mono"
+                          data-testid="nav-rail-problems-badge"
+                          aria-hidden="true"
+                        >
+                          {c.navExpanded ? (
+                            <span className="nav-rail-badge-count">{c.errorCount}</span>
+                          ) : null}
                         </span>
                       ) : null}
                     </Button>
