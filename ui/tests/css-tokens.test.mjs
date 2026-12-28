@@ -19,6 +19,7 @@ const runtime = new Set([
   '--comm-signals-ratio',
   '--comm-spacer-height',
   '--lin-slot-weight',
+  '--sched-tick-left',
   // Radix sets these on the corresponding popup or its wrapper.
   '--radix-context-menu-content-available-height',
   '--radix-context-menu-content-transform-origin',
@@ -58,9 +59,6 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'features/project/SourceDocument.css',
   'features/settings/SettingsPage.css',
   'features/views/ArchitectureCanvas.css',
-  'features/views/AssemblyScheduling.css',
-  'features/views/DiagnosticsAuthoring.css',
-  'features/views/DomainViews.css',
   'features/views/SystemIoOverviewView.css',
 ]);
 
@@ -922,6 +920,9 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(strictFiles).toContain('features/views/CommunicationView.css');
     expect(strictFiles).toContain('features/views/CommunicationGateway.css');
     expect(strictFiles).toContain('features/views/LinChannelPane.css');
+    expect(strictFiles).toContain('features/views/DomainViews.css');
+    expect(strictFiles).toContain('features/views/DiagnosticsAuthoring.css');
+    expect(strictFiles).toContain('features/views/AssemblyScheduling.css');
     const violations = strictFiles.flatMap((file) => strictTokenViolations(file, sheets.get(file)));
     expect(violations).toEqual([]);
   });
