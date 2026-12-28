@@ -507,23 +507,28 @@ int
 main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
-        {0u, task_name_0, task_a, 2u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, task_b, 2u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {2u, task_name_2, task_h, 3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {3u, task_name_3, task_d, 5u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {4u, task_name_4, task_e, 2u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {5u, task_name_5, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
+        {0u, task_name_0, task_a,  2u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, task_b,  2u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {2u, task_name_2, task_h,  3u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {3u, task_name_3, task_d,  5u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {4u, task_name_4, task_e,  2u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {5u, task_name_5, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}
+    };
     Os_ResourceConfigType resources[] = {
-        {0u, 3u, 5u, 0u, 0u, 0u},
-        {1u, 4u, 5u, 0u, 0u, 0u},
-        {2u, 4u, 5u, 0u, 0u, 0u},
-        {3u, 2u, 2u, 0u, 0u, 0u},
-        {4u, 31u, 1u, 0x80000000u, 0u, 0u},
-        {5u, 31u, 0u, 0x80000000u, 0u, 0u},
-        {RES_SCHEDULER, 5u, 63u, 0u, 0u, 0u},
-        {6u, 5u, 1u, 0u, 1u, RES_SCHEDULER}};
-    Os_InternalResourceConfigType internal[] = {{1u, 3u}, {2u, 5u}};
-    Os_IsrConfigType              isr_levels = {{0u}, NULL};
+        {0u,            3u,  5u,  0u,          0u, 0u           },
+        {1u,            4u,  5u,  0u,          0u, 0u           },
+        {2u,            4u,  5u,  0u,          0u, 0u           },
+        {3u,            2u,  2u,  0u,          0u, 0u           },
+        {4u,            31u, 1u,  0x80000000u, 0u, 0u           },
+        {5u,            31u, 0u,  0x80000000u, 0u, 0u           },
+        {RES_SCHEDULER, 5u,  63u, 0u,          0u, 0u           },
+        {6u,            5u,  1u,  0u,          1u, RES_SCHEDULER}
+    };
+    Os_InternalResourceConfigType internal[] = {
+        {1u, 3u},
+        {2u, 5u}
+    };
+    Os_IsrConfigType    isr_levels = {{0u}, NULL};
     Os_TargetConfigType config = {tasks, 6u, 262144u, resources, 7u, internal, 2u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
     StatusType          prepared;
     scenario = (argc == 2) ? argv[1] : "non";

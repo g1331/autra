@@ -67,8 +67,8 @@ on_nvm_error(void)
 }
 
 static const Fee_BlockType blocks[] = {
-    {BLOCK_A, sizeof(previous), TRUE, 10000u},
-    {BLOCK_B, sizeof(live_b), FALSE, 10000u},
+    {BLOCK_A, sizeof(previous), TRUE,  10000u},
+    {BLOCK_B, sizeof(live_b),   FALSE, 10000u},
 };
 
 static const Fee_ConfigType fee = {
@@ -96,31 +96,33 @@ static const Fls_ConfigType  fls     = {
     MEMIF_MODE_SLOW,
     NULL_PTR,
     NULL_PTR,
-    &storage};
+    &storage
+};
 
-static const MemAcc_SubAddressAreaConfigType memacc_sub[1] = {{
-    .logical_start   = 0u,
-    .physical_start  = 0u,
-    .length          = IMAGE_BYTES,
-    .sector_size     = SECTOR_BYTES,
-    .write_page_size = PAGE_BYTES,
-    .read_page_size  = 1u,
-    .hw_id           = 0u,
-    .mem_instance_id = 0u,
-    .erase_retries   = 0u,
-    .write_retries   = 0u,
-    .use_fls_backend = TRUE,
-    .driver          = NULL_PTR,
-}};
+static const MemAcc_SubAddressAreaConfigType memacc_sub[1] = {
+    {
+     .logical_start   = 0u,
+     .physical_start  = 0u,
+     .length          = IMAGE_BYTES,
+     .sector_size     = SECTOR_BYTES,
+     .write_page_size = PAGE_BYTES,
+     .read_page_size  = 1u,
+     .hw_id           = 0u,
+     .mem_instance_id = 0u,
+     .erase_retries   = 0u,
+     .write_retries   = 0u,
+     .use_fls_backend = TRUE,
+     .driver          = NULL_PTR,
+     }
+};
 
-static const MemAcc_AddressAreaConfigType memacc_areas[1] = {{
-    0u,
-    0u,
-    1u,
-    Fee_MemAccJobEndNotification,
-    memacc_sub,
-    1u,
-}};
+static const MemAcc_AddressAreaConfigType memacc_areas[1] = {
+    {
+     0u, 0u,
+     1u, Fee_MemAccJobEndNotification,
+     memacc_sub, 1u,
+     }
+};
 
 static const MemAcc_ConfigType memacc = {memacc_areas, 1u};
 
@@ -476,11 +478,13 @@ test_SWS_Fee_00089_cancel_and_erase_immediate_and_det_paths(void)
     expect_read_result(BLOCK_A, replacement, 0u, sizeof(replacement), MEMIF_JOB_OK);
 
     /* Invalid config with reserved block number 0x0000 or 0xFFFF is rejected by Fee_Init. */
-    const Fee_BlockType bad_blocks[1] = {{0xFFFFu, 4u, FALSE, 100u}};
-    Fee_ConfigType      bad_cfg       = fee;
-    bad_cfg.blocks                    = bad_blocks;
-    bad_cfg.count                     = 1u;
-    const unsigned prev_dev           = obs.dev_count;
+    const Fee_BlockType bad_blocks[1] = {
+        {0xFFFFu, 4u, FALSE, 100u}
+    };
+    Fee_ConfigType bad_cfg  = fee;
+    bad_cfg.blocks          = bad_blocks;
+    bad_cfg.count           = 1u;
+    const unsigned prev_dev = obs.dev_count;
     Fee_Init(&bad_cfg);
     TEST_ASSERT_EQUAL_UINT(prev_dev + 1u, obs.dev_count);
     TEST_ASSERT_EQUAL_HEX8(FEE_E_INVALID_BLOCK_LEN, obs.error_id);

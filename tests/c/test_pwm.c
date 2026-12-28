@@ -8,8 +8,8 @@
 #include <string.h>
 
 static const Pwm_ChannelConfigType test_channels[] = {
-    {0u, PWM_VARIABLE_PERIOD, 1000u, 0x4000u, PWM_HIGH, PWM_LOW},
-    {1u, PWM_FIXED_PERIOD, 2000u, 0x2000u, PWM_LOW, PWM_HIGH},
+    {0u, PWM_VARIABLE_PERIOD, 1000u, 0x4000u, PWM_HIGH, PWM_LOW },
+    {1u, PWM_FIXED_PERIOD,    2000u, 0x2000u, PWM_LOW,  PWM_HIGH},
 };
 
 static const Pwm_ConfigType test_config = {
@@ -137,8 +137,8 @@ static void
 test_polarity_extremes_and_reactivation(void)
 {
     const Pwm_ChannelConfigType channels[] = {
-        {0u, PWM_VARIABLE_PERIOD, 1000u, 0u, PWM_HIGH, PWM_LOW},
-        {1u, PWM_FIXED_PERIOD, 2000u, 0x8000u, PWM_LOW, PWM_HIGH},
+        {0u, PWM_VARIABLE_PERIOD, 1000u, 0u,      PWM_HIGH, PWM_LOW },
+        {1u, PWM_FIXED_PERIOD,    2000u, 0x8000u, PWM_LOW,  PWM_HIGH},
     };
     Pwm_ConfigType           config = test_config;
     Pwm_HostChannelStateType snap   = {0};

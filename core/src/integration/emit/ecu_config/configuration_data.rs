@@ -61,10 +61,57 @@ fn config_data_with_reason(
     items: &[Item],
     init_only: bool,
 ) {
-    let definition = c_layout::initializer(
+    // Long positional routes have adjacent handles of identical type.
+    let labels: &[&str] = match declaration.split_whitespace().nth(2) {
+        Some("CanIf_RxPduConfigType") => &[
+            "can_id",
+            "pdu",
+            "minimum_length",
+            "accepts_fd",
+            "controller",
+            "hoh",
+            "frame_offset",
+            "frame_length",
+            "upper_layer",
+        ],
+        Some("CanIf_TxPduConfigType") => &[
+            "can_id",
+            "pdu",
+            "maximum_length",
+            "controller",
+            "hoh",
+            "frame_offset",
+            "frame_length",
+        ],
+        Some("LSduR_TxRouteType") => &["module", "upper", "lower", "confirmation", "trigger"],
+        Some("PduR_TxRouteType") => &[
+            "module",
+            "upper",
+            "lower_module",
+            "lower",
+            "transmit",
+            "confirmation",
+            "trigger",
+        ],
+        Some("PduR_TpRouteType") => &[
+            "lower_rx",
+            "upper_rx",
+            "lower_tx",
+            "upper_tx",
+            "start",
+            "copy_rx",
+            "receive",
+            "copy_tx",
+            "confirmation",
+            "receive_only",
+        ],
+        _ => &[],
+    };
+    let definition = c_layout::labeled_initializer(
         declaration,
         &format!("RTE_{scope}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED"),
         items,
+        labels,
     );
     let stop = c_layout::section(
         &format!("RTE_{scope}"),

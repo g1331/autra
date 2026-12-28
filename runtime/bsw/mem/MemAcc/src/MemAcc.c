@@ -143,12 +143,12 @@ typedef struct
 
 #define MEMACC_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "MemAcc_MemMap.h"
-static const MemAcc_ConfigType *memacc_config MEMACC_SEC_VAR_CLEARED;                      /**< NULL_PTR when uninit. */
-static MemAcc_AreaStateType memacc_areas[MEMACC_MAX_ADDRESS_AREAS] MEMACC_SEC_VAR_CLEARED; /**< Per-area state under
-                                                                                          MEMACC_STATE. */
-static uint16 memacc_active_area MEMACC_SEC_VAR_CLEARED; /**< Area index owning lower HW, or MEMACC_NO_AREA. */
-static boolean memacc_hw_issued  MEMACC_SEC_VAR_CLEARED; /**< Lower driver currently executing a job. */
-static boolean memacc_running    MEMACC_SEC_VAR_CLEARED; /**< Reentrancy guard for MainFunction. */
+static const MemAcc_ConfigType *memacc_config MEMACC_SEC_VAR_CLEARED; /**< NULL_PTR when uninit. */
+static MemAcc_AreaStateType     memacc_areas[MEMACC_MAX_ADDRESS_AREAS] MEMACC_SEC_VAR_CLEARED; /**< Per-area state under
+                                                                                              MEMACC_STATE. */
+static uint16  memacc_active_area MEMACC_SEC_VAR_CLEARED; /**< Area index owning lower HW, or MEMACC_NO_AREA. */
+static boolean memacc_hw_issued MEMACC_SEC_VAR_CLEARED;   /**< Lower driver currently executing a job. */
+static boolean memacc_running MEMACC_SEC_VAR_CLEARED;     /**< Reentrancy guard for MainFunction. */
 #define MEMACC_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "MemAcc_MemMap.h"
 

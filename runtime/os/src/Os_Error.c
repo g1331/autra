@@ -21,8 +21,8 @@
  * from inside ErrorHook never recursively enters or overwrites that snapshot. */
 #define OS_START_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_THREAD_LOCAL Os_HookPhaseType
-    os_error_phase; /**< Actor TLS hook phase; context save/restore, no Init reset. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL Os_HookPhaseType os_error_phase; /**< Actor TLS hook phase; context save/restore, no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -38,8 +38,8 @@ OS_MEMMAP static OS_THREAD_LOCAL OSServiceIdType service_id; /**< Actor TLS fail
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_64
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_THREAD_LOCAL Os_ErrorParametersType
-    os_error_parameters; /**< Actor TLS ErrorHook snapshot; no Init reset. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL Os_ErrorParametersType os_error_parameters; /**< Actor TLS ErrorHook snapshot; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_64
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_32

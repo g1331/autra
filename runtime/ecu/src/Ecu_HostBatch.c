@@ -576,8 +576,8 @@ Ecu_HostBatchComplete(Ecu_HostBatchType *batch)
         ++batch->batch_id;
         if (batch->input_sequences_reserved == 0u)
         {
-            batch->first_input_sequence = (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
-            batch->sequence += (uint64_t)batch->count;
+            batch->first_input_sequence  = (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
+            batch->sequence             += (uint64_t)batch->count;
         }
         ++batch->sequence;
         batch->executing = 0u;

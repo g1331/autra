@@ -117,8 +117,8 @@ OS_MEMMAP static OS_HOST_THREAD_LOCAL HANDLE current_thread; /**< Native actor T
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL sigset_t
-    prior_gate_mask; /**< Owning thread's mask before its outermost mutex acquisition. */
+OS_MEMMAP static
+    OS_HOST_THREAD_LOCAL sigset_t prior_gate_mask; /**< Owning thread's mask before its outermost mutex acquisition. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_32

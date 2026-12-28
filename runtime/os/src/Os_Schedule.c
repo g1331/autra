@@ -461,8 +461,10 @@ implementation_get_schedule_table_status(ScheduleTableType ScheduleTableID, Sche
 OS_MEMMAP StatusType
 Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickType Offset)
 {
-    const Os_ErrorParametersType arguments = {.service_start_schedule_table_rel = {ScheduleTableID, Offset}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_start_schedule_table_rel = {ScheduleTableID, Offset}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_StartScheduleTableRel);
@@ -480,8 +482,10 @@ Os_Implementation_StartScheduleTableRel(ScheduleTableType ScheduleTableID, TickT
 OS_MEMMAP StatusType
 Os_Implementation_StartScheduleTableAbs(ScheduleTableType ScheduleTableID, TickType Start)
 {
-    const Os_ErrorParametersType arguments = {.service_start_schedule_table_abs = {ScheduleTableID, Start}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_start_schedule_table_abs = {ScheduleTableID, Start}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_StartScheduleTableAbs);
@@ -518,8 +522,10 @@ Os_Implementation_StopScheduleTable(ScheduleTableType ScheduleTableID)
 OS_MEMMAP StatusType
 Os_Implementation_NextScheduleTable(ScheduleTableType source_table_id, ScheduleTableType successor_table_id)
 {
-    const Os_ErrorParametersType arguments = {.service_next_schedule_table = {source_table_id, successor_table_id}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_next_schedule_table = {source_table_id, successor_table_id}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_NextScheduleTable);
@@ -537,8 +543,10 @@ Os_Implementation_NextScheduleTable(ScheduleTableType source_table_id, ScheduleT
 OS_MEMMAP StatusType
 Os_Implementation_GetScheduleTableStatus(ScheduleTableType ScheduleTableID, ScheduleTableStatusRefType ScheduleStatus)
 {
-    const Os_ErrorParametersType arguments = {.service_get_schedule_table_status = {ScheduleTableID, ScheduleStatus}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_schedule_table_status = {ScheduleTableID, ScheduleStatus}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetScheduleTableStatus);

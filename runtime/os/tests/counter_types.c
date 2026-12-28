@@ -115,13 +115,16 @@ int
 main(int argc, char **argv)
 {
     check(argc == 2);
-    scenario                               = argv[1];
-    const Os_TaskConfigType    task        = {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
-    Os_CounterConfigType       counters[2] = {{0u, 31u, 1u, 1u, 1u, 0u}, {1u, 31u, 1u, 1u, 1u, 0u}};
-    Os_AlarmConfigType         alarm       = {.id = 0u, .counter = 0u, .action = OS_ALARM_ACTIVATE, .task = 0u};
-    const Os_ExpiryActionType  action      = {OS_ALARM_ACTIVATE, 0u, 0u};
-    const Os_ExpiryPointType   point       = {2u, &action, 1u};
-    Os_ScheduleTableConfigType table = {.id = 0u, .counter = 0u, .duration = 4u, .points = &point, .point_count = 1u};
+    scenario                            = argv[1];
+    const Os_TaskConfigType task        = {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u};
+    Os_CounterConfigType    counters[2] = {
+        {0u, 31u, 1u, 1u, 1u, 0u},
+        {1u, 31u, 1u, 1u, 1u, 0u}
+    };
+    Os_AlarmConfigType         alarm  = {.id = 0u, .counter = 0u, .action = OS_ALARM_ACTIVATE, .task = 0u};
+    const Os_ExpiryActionType  action = {OS_ALARM_ACTIVATE, 0u, 0u};
+    const Os_ExpiryPointType   point  = {2u, &action, 1u};
+    Os_ScheduleTableConfigType table  = {.id = 0u, .counter = 0u, .duration = 4u, .points = &point, .point_count = 1u};
     Os_TimeConfigType time = {.counters = counters, .counter_count = 2u, .system_counter = 0u, .owner = INVALID_TASK};
     const Os_HookConfigType   hooks  = {&ErrorHook, NULL, NULL};
     const Os_TargetConfigType target = {

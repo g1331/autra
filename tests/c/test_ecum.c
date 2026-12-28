@@ -62,14 +62,14 @@ on_comm_wakeup(uint8 channel)
 }
 
 static const EcuM_UserConfigType test_users[] = {
-    {0u, TRUE},
+    {0u, TRUE },
     {1u, FALSE},
 };
 static const EcuM_ShutdownModeType       test_sleep_modes[] = {0u, 1u};
 static const EcuM_ShutdownModeType       test_reset_modes[] = {256u};
 static const EcuM_WakeupSourceConfigType test_wakeups[]     = {
     {TEST_WK_CAN_INSTANT, 0u, FALSE, TRUE, 2u},
-    {TEST_WK_CAN_TIMED, 3u, TRUE, TRUE, 4u},
+    {TEST_WK_CAN_TIMED,   3u, TRUE,  TRUE, 4u},
 };
 
 static const EcuM_ConfigType test_config = {
@@ -340,11 +340,13 @@ test_wakeup_validation_timeout_and_clear(void)
 static void
 test_standard_source_validation(void)
 {
-    static const EcuM_WakeupSourceConfigType timed[] = {{ECUM_WKSOURCE_POWER, 3u, TRUE, TRUE, 4u}};
-    EcuM_ConfigType                          cfg     = test_config;
-    cfg.wakeup_sources                               = timed;
-    cfg.wakeup_source_count                          = 1u;
-    obs.pb_config                                    = &cfg;
+    static const EcuM_WakeupSourceConfigType timed[] = {
+        {ECUM_WKSOURCE_POWER, 3u, TRUE, TRUE, 4u}
+    };
+    EcuM_ConfigType cfg     = test_config;
+    cfg.wakeup_sources      = timed;
+    cfg.wakeup_source_count = 1u;
+    obs.pb_config           = &cfg;
     EcuM_Init();
     EcuM_StartupTwo();
     EcuM_SetWakeupEvent(ECUM_WKSOURCE_POWER);

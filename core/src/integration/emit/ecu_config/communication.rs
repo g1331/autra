@@ -1480,10 +1480,11 @@ pub(super) fn emit_host_frame_policy(
             "CONFIG_DATA_PREBUILD_UNSPECIFIED",
             true,
         ));
-        selected.push_str(&c_layout::initializer(
+        selected.push_str(&c_layout::labeled_initializer(
             "static const Ecu_HostNetworkType host_networks[]",
             "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &rows,
+            &["network", "driver", "can_if", "user", "nm"],
         ));
         selected.push_str(" /**< One observation row per CAN channel and host ComM user. */\n");
         let drivers = communication

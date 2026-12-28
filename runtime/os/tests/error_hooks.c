@@ -414,14 +414,17 @@ main(int argc, char **argv)
 {
     const Os_TaskConfigType tasks[2] = {
         {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, basic, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, basic, 20u, 0u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u},
     };
-    const Os_ResourceConfigType      resource    = {0u, 10u, 1u, 0u, 0u, 0u};
-    const Os_CounterConfigType       counters[2] = {{0u, 15u, 1u, 1u, 1u, 0u}, {1u, 15u, 1u, 1u, 0u, 0u}};
-    const Os_AlarmConfigType         alarm       = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
-    const Os_ExpiryActionType        action      = {OS_ALARM_ACTIVATE, 1u, 0u};
-    const Os_ExpiryPointType         point       = {0u, &action, 1u};
-    const Os_ScheduleTableConfigType tables[2]   = {
+    const Os_ResourceConfigType resource    = {0u, 10u, 1u, 0u, 0u, 0u};
+    const Os_CounterConfigType  counters[2] = {
+        {0u, 15u, 1u, 1u, 1u, 0u},
+        {1u, 15u, 1u, 1u, 0u, 0u}
+    };
+    const Os_AlarmConfigType         alarm     = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};
+    const Os_ExpiryActionType        action    = {OS_ALARM_ACTIVATE, 1u, 0u};
+    const Os_ExpiryPointType         point     = {0u, &action, 1u};
+    const Os_ScheduleTableConfigType tables[2] = {
         {0u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
         {1u, 0u, 4u, &point, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 0u},
     };

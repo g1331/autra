@@ -116,8 +116,10 @@ test_pid_and_checksum_vectors(void)
 static void
 test_tx_rx_checksum_and_sleep_wakeup(void)
 {
-    const Lin_ChannelConfigType channels[1] = {{0u, 19200u, TRUE, 0x04u, &on_wakeup}};
-    const Lin_ConfigType        cfg         = {channels, 1u, TRUE};
+    const Lin_ChannelConfigType channels[1] = {
+        {0u, 19200u, TRUE, 0x04u, &on_wakeup}
+    };
+    const Lin_ConfigType cfg = {channels, 1u, TRUE};
     Lin_Init(&cfg);
     Lin_HostRegisterObserver(&on_bus_frame);
 
@@ -204,8 +206,10 @@ on_bus_event(const Lin_BusEventType *event)
 static void
 test_same_slot_event_observer_and_id_range_guard(void)
 {
-    static const Lin_ChannelConfigType channels[1] = {{0u, 19200u, TRUE, 0x04u, NULL_PTR}};
-    static const Lin_ConfigType        cfg         = {channels, 1u, TRUE};
+    static const Lin_ChannelConfigType channels[1] = {
+        {0u, 19200u, TRUE, 0x04u, NULL_PTR}
+    };
+    static const Lin_ConfigType cfg = {channels, 1u, TRUE};
     Lin_Init(&cfg);
     bus_event_count = 0u;
     Lin_HostRegisterEventObserver(&on_bus_event);
@@ -266,10 +270,12 @@ test_same_slot_event_observer_and_id_range_guard(void)
 static void
 test_channel_and_pointer_errors(void)
 {
-    static const Lin_ChannelConfigType channels[] = {{0u, 19200u, TRUE, 4u, &on_wakeup}};
-    Lin_ConfigType                     cfg        = {channels, 1u, TRUE};
-    const Lin_PduType                  pdu        = {0x50u, LIN_ENHANCED_CS, LIN_FRAMERESPONSE_RX, 2u, NULL_PTR};
-    uint8                             *data       = NULL_PTR;
+    static const Lin_ChannelConfigType channels[] = {
+        {0u, 19200u, TRUE, 4u, &on_wakeup}
+    };
+    Lin_ConfigType    cfg  = {channels, 1u, TRUE};
+    const Lin_PduType pdu  = {0x50u, LIN_ENHANCED_CS, LIN_FRAMERESPONSE_RX, 2u, NULL_PTR};
+    uint8            *data = NULL_PTR;
     Lin_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, Lin_GoToSleep(1u));
     TEST_ASSERT_EQUAL_UINT32(1u, det_count);

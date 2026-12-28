@@ -25,8 +25,8 @@
  * landing pads. Native unwinding also restores the hardware shadow stack. */
 #define OS_START_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL struct _Unwind_Exception
-    restart_exception; /**< Per-thread unwind object; no reset. */
+OS_MEMMAP static
+    OS_HOST_THREAD_LOCAL struct _Unwind_Exception restart_exception; /**< Per-thread unwind object; no reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_UNSPECIFIED
 #include "Os_MemMap.h"
 #define OS_START_SEC_CODE

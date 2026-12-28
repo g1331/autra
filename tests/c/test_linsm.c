@@ -181,16 +181,25 @@ check_full_com_schedule_sleep_and_timeout(boolean overwrite)
     const BswM_ConfigType   bswm_cfg         = {bswm_channels, 1u, NULL_PTR, NULL_PTR};
     BswM_Init(&bswm_cfg);
 
-    const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0u, NULL_PTR}};
-    const Lin_ConfigType        lin_cfg   = {lin_ch, 1u, TRUE};
+    const Lin_ChannelConfigType lin_ch[1] = {
+        {0u, 19200u, TRUE, 0u, NULL_PTR}
+    };
+    const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
     Lin_Init(&lin_cfg);
 
     const LinIf_FrameConfigType frames[1] = {
-        {Lin_ComputePid(0x20u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 0u, FALSE, 0u}};
-    const LinIf_ScheduleEntryType entries[1]   = {{0u, 1u}};
-    const LinIf_ScheduleTableType schedules[1] = {{1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}};
-    const LinIf_ChannelConfigType linif_ch[1]  = {{0u, 0u, FALSE, 0u, 0u, 1u, 0u, 1u}};
-    const LinIf_ConfigType        linif_cfg    = {
+        {Lin_ComputePid(0x20u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 0u, FALSE, 0u}
+    };
+    const LinIf_ScheduleEntryType entries[1] = {
+        {0u, 1u}
+    };
+    const LinIf_ScheduleTableType schedules[1] = {
+        {1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}
+    };
+    const LinIf_ChannelConfigType linif_ch[1] = {
+        {0u, 0u, FALSE, 0u, 0u, 1u, 0u, 1u}
+    };
+    const LinIf_ConfigType linif_cfg = {
         linif_ch,
         1u,
         frames,
@@ -210,8 +219,10 @@ check_full_com_schedule_sleep_and_timeout(boolean overwrite)
         TRUE};
     LinIf_Init(&linif_cfg);
 
-    const LinSM_ChannelConfigType linsm_ch[1] = {{0u, 2u, FALSE, 1u}};
-    const LinSM_ConfigType        linsm_cfg =
+    const LinSM_ChannelConfigType linsm_ch[1] = {
+        {0u, 2u, FALSE, 1u}
+    };
+    const LinSM_ConfigType linsm_cfg =
         {linsm_ch, 1u, 1u, overwrite, TRUE, &on_comm_ind, &BswM_LinSM_CurrentState, &BswM_LinSM_CurrentSchedule};
     LinSM_Init(&linsm_cfg);
 
@@ -298,10 +309,13 @@ test_reject_pending_schedule_overwrite(void)
 static void
 test_independent_networks_and_reinitialization(void)
 {
-    static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 2u, FALSE, 1u}};
-    static const LinSM_ConfigType        cfg        = {channels, 2u, 1u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
-    ComM_ModeType                        mode;
-    LinSM_ChannelDiagStateType           state;
+    static const LinSM_ChannelConfigType channels[] = {
+        {0u, 2u, FALSE, 1u},
+        {1u, 2u, FALSE, 1u}
+    };
+    static const LinSM_ConfigType cfg = {channels, 2u, 1u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
+    ComM_ModeType                 mode;
+    LinSM_ChannelDiagStateType    state;
     LinSM_Init(&cfg);
     LinSM_WakeupConfirmation(0u, TRUE);
     LinSM_ScheduleRequestConfirmation(0u, 1u);
@@ -355,11 +369,15 @@ test_independent_wakeup_timers(void)
 {
     static const LinIf_ChannelConfigType networks[] = {
         {0u, 0u, FALSE, 0u, 0u, 0u, 0u, 0u},
-        {1u, 1u, FALSE, 0u, 0u, 0u, 0u, 0u}};
+        {1u, 1u, FALSE, 0u, 0u, 0u, 0u, 0u}
+    };
     static const LinIf_ConfigType interface_cfg = {.channels = networks, .channel_count = 2u, .dev_error_detect = TRUE};
-    static const LinSM_ChannelConfigType channels[] = {{0u, 2u, FALSE, 1u}, {1u, 3u, FALSE, 1u}};
-    static const LinSM_ConfigType        cfg        = {channels, 2u, 0u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
-    LinSM_ChannelDiagStateType           state;
+    static const LinSM_ChannelConfigType channels[] = {
+        {0u, 2u, FALSE, 1u},
+        {1u, 3u, FALSE, 1u}
+    };
+    static const LinSM_ConfigType cfg = {channels, 2u, 0u, TRUE, TRUE, NULL_PTR, NULL_PTR, NULL_PTR};
+    LinSM_ChannelDiagStateType    state;
     LinIf_Init(&interface_cfg);
     LinSM_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT8(E_OK, LinSM_RequestComMode(0u, COMM_FULL_COMMUNICATION));

@@ -56,7 +56,7 @@ test_p01(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_WRONGCRC, rx.Status);
-    data[4] ^= 1u;
+    data[4]       ^= 1u;
     config.DataID ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_WRONGCRC, rx.Status);
@@ -250,7 +250,8 @@ test_p02(void)
     E2E_P02ConfigType config = {
         .DataLength = 64u,
         .DataIDList = {0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
-        .MaxDeltaCounterInit = 1u};
+        .MaxDeltaCounterInit = 1u
+    };
     E2E_P02ProtectStateType tx;
     E2E_P02CheckStateType   rx;
     uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};
@@ -272,7 +273,7 @@ test_p02(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P02Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P02STATUS_WRONGCRC, rx.Status);
-    data[4] ^= 1u;
+    data[4]              ^= 1u;
     config.DataIDList[1] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P02Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P02STATUS_WRONGCRC, rx.Status);
@@ -326,7 +327,7 @@ test_p05(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P05Check(&config, &rx, data, 8u));
     TEST_ASSERT_EQUAL_INT(E2E_P05STATUS_ERROR, rx.Status);
-    data[4] ^= 1u;
+    data[4]       ^= 1u;
     config.DataID ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P05Check(&config, &rx, data, 8u));
     TEST_ASSERT_EQUAL_INT(E2E_P05STATUS_ERROR, rx.Status);

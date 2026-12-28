@@ -74,8 +74,8 @@ OS_MEMMAP static char invalid_guarantee_role; /**< Startup-only test fault role;
 #endif
 #define OS_START_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL Os_NativeStackType
-    *current_stack; /**< Owning actor TLS stack record; no Init reset. */
+OS_MEMMAP static
+    OS_HOST_THREAD_LOCAL Os_NativeStackType *current_stack; /**< Owning actor TLS stack record; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_64

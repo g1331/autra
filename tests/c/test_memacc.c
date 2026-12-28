@@ -25,7 +25,8 @@ static const Fls_ConfigType  fls_cfg     = {
     MEMIF_MODE_SLOW,
     NULL_PTR,
     NULL_PTR,
-    &fls_storage};
+    &fls_storage
+};
 
 static boolean memacc_held;
 static boolean fls_held;
@@ -179,55 +180,61 @@ mock_get_res(MemAcc_MemInstanceIdType inst)
 static const MemAcc_MemDriverType mock_driver =
     {NULL_PTR, mock_write, NULL_PTR, NULL_PTR, mock_get_res, NULL_PTR, mock_hw_svc, NULL_PTR};
 
-static const MemAcc_SubAddressAreaConfigType fls_sub_low[1] = {{
-    .logical_start   = 0x1000u,
-    .physical_start  = 0u,
-    .length          = 32u,
-    .sector_size     = FLS_SECTOR,
-    .write_page_size = FLS_PAGE,
-    .read_page_size  = 1u,
-    .hw_id           = 1u,
-    .mem_instance_id = 0u,
-    .erase_retries   = 0u,
-    .write_retries   = 0u,
-    .use_fls_backend = TRUE,
-    .driver          = NULL_PTR,
-}};
+static const MemAcc_SubAddressAreaConfigType fls_sub_low[1] = {
+    {
+     .logical_start   = 0x1000u,
+     .physical_start  = 0u,
+     .length          = 32u,
+     .sector_size     = FLS_SECTOR,
+     .write_page_size = FLS_PAGE,
+     .read_page_size  = 1u,
+     .hw_id           = 1u,
+     .mem_instance_id = 0u,
+     .erase_retries   = 0u,
+     .write_retries   = 0u,
+     .use_fls_backend = TRUE,
+     .driver          = NULL_PTR,
+     }
+};
 
-static const MemAcc_SubAddressAreaConfigType fls_sub_high[1] = {{
-    .logical_start   = 0x2000u,
-    .physical_start  = 32u,
-    .length          = 32u,
-    .sector_size     = FLS_SECTOR,
-    .write_page_size = FLS_PAGE,
-    .read_page_size  = 1u,
-    .hw_id           = 1u,
-    .mem_instance_id = 0u,
-    .erase_retries   = 1u,
-    .write_retries   = 1u,
-    .use_fls_backend = TRUE,
-    .driver          = NULL_PTR,
-}};
+static const MemAcc_SubAddressAreaConfigType fls_sub_high[1] = {
+    {
+     .logical_start   = 0x2000u,
+     .physical_start  = 32u,
+     .length          = 32u,
+     .sector_size     = FLS_SECTOR,
+     .write_page_size = FLS_PAGE,
+     .read_page_size  = 1u,
+     .hw_id           = 1u,
+     .mem_instance_id = 0u,
+     .erase_retries   = 1u,
+     .write_retries   = 1u,
+     .use_fls_backend = TRUE,
+     .driver          = NULL_PTR,
+     }
+};
 
-static const MemAcc_SubAddressAreaConfigType mock_sub[1] = {{
-    .logical_start   = 0x3000u,
-    .physical_start  = 0u,
-    .length          = 32u,
-    .sector_size     = 16u,
-    .write_page_size = 4u,
-    .read_page_size  = 1u,
-    .hw_id           = 2u,
-    .mem_instance_id = 0u,
-    .erase_retries   = 0u,
-    .write_retries   = 2u,
-    .use_fls_backend = FALSE,
-    .driver          = &mock_driver,
-}};
+static const MemAcc_SubAddressAreaConfigType mock_sub[1] = {
+    {
+     .logical_start   = 0x3000u,
+     .physical_start  = 0u,
+     .length          = 32u,
+     .sector_size     = 16u,
+     .write_page_size = 4u,
+     .read_page_size  = 1u,
+     .hw_id           = 2u,
+     .mem_instance_id = 0u,
+     .erase_retries   = 0u,
+     .write_retries   = 2u,
+     .use_fls_backend = FALSE,
+     .driver          = &mock_driver,
+     }
+};
 
 static const MemAcc_AddressAreaConfigType areas[3] = {
-    {0u, 1u, 1u, on_job_end, fls_sub_low, 1u},
+    {0u, 1u, 1u, on_job_end, fls_sub_low,  1u},
     {1u, 5u, 1u, on_job_end, fls_sub_high, 1u},
-    {2u, 3u, 1u, on_job_end, mock_sub, 1u},
+    {2u, 3u, 1u, on_job_end, mock_sub,     1u},
 };
 
 static const MemAcc_ConfigType memacc_cfg = {areas, 3u};

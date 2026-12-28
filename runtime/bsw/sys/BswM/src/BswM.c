@@ -122,8 +122,8 @@ typedef struct
  * configuration. */
 static const BswM_ConfigType *bswm_configuration BSWM_SEC_VAR_CLEARED; /**< NULL when uninitialized. */
 /** Port states in configuration order; cleared by Init or Deinit. */
-static BswM_PortType      bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_SEC_VAR_CLEARED;
-static boolean processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in flight. */
+static BswM_PortType bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_SEC_VAR_CLEARED;
+static boolean       processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in flight. */
 #define BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 

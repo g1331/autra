@@ -162,8 +162,8 @@ main(int argc, char **argv)
     scenario                         = argv[1];
     configured                       = strcmp(scenario, "unconfigured") != 0;
     const Os_TaskConfigType tasks[2] = {
-        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, monitor, 5u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {0u, task_name_0, owner,   10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, monitor, 5u,  1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_HookConfigType    hooks   = {configured ? &ErrorHook : NULL, &pre, &post};
     const Os_CounterConfigType counter = {0u, 1000u, 1u, 1u, 1u, 0u};

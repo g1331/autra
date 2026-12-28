@@ -940,6 +940,85 @@ def changed_lines(
     return lines
 
 
+def _fixed_rte_attributes(source: str) -> set[str]:
+    """Expand literal scope/segment pairs in memmap.rs, skipping project names."""
+    names = {
+        f"RTE_{scope}_SEC_{segment}"
+        for scope, segment in re.findall(r'\("(\w+)"\.into\(\), "(\w+)"\)', source)
+    }
+    for scopes, segment in re.findall(
+        r'for scope in \[([^]]+)\]\s*\{\s*sections\.push\(\(scope\.into\(\), "(\w+)"\)\)', source
+    ):
+        names.update(f"RTE_{scope}_SEC_{segment}" for scope in re.findall(r'"(\w+)"', scopes))
+    return names
+
+
+def _inline_attributes(root: Path) -> set[str]:
+    """Follow compiler attributes through the runtime's MemMap and TLS aliases."""
+    definitions = []
+    sections = set()
+    values = set()
+    runtime = root / "runtime"
+    emit = root / "core/src/integration/emit"
+    for path in [*runtime.rglob("*.[ch]"), *emit.rglob("*.rs")]:
+        source = path.read_text(encoding="utf-8")
+        if path.suffix == ".rs":
+            source = re.split(r"#\[cfg\(test\)\]\s*mod \w+", source, maxsplit=1)[0]
+            source = source.replace(r"\n", "\n")
+        source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.DOTALL)
+        for enum in re.findall(r"\benum\s*\w*\s*\{([^{}]*)\}", source):
+            values.update(re.findall(r"(?:^|,)\s*(\w+)", enum))
+        if path == emit / "memmap.rs":
+            sections.update(_fixed_rte_attributes(source))
+        sections.update(re.findall(r"\b[A-Z]\w*_SEC_\w+\b", source))
+        definitions.extend(
+            re.findall(
+                r"^[ \t]*#[ \t]*define[ \t]+(\w+)(?:\([^)]*\))?[ \t]+(.+)$",
+                source.replace("\\\n", " "),
+                re.MULTILINE,
+            )
+        )
+
+    attributes = set()
+    for name, body in definitions:
+        if re.search(
+            r"\b(?:__attribute__|__declspec|__thread|_Thread_local|__forceinline)\b", body
+        ):
+            attributes.add(name)
+        elif re.match(r"\s*(?:\(\w+\)\s*)?\(*\s*\d", body):
+            values.add(name)
+    while True:
+        aliases = {
+            name for name, body in definitions if body.split("(", 1)[0].strip() in attributes
+        }
+        constants = {name for name, body in definitions if body.strip(" ()") in values}
+        if aliases <= attributes and constants <= values:
+            return {
+                name
+                for name in attributes | (sections - values)
+                if not re.search(r"(?:^|_)(?:START|STOP)_SEC_", name)
+            }
+        attributes.update(aliases)
+        values.update(constants)
+
+
+def clang_format_attribute_macro_errors(root: Path = ROOT) -> list[str]:
+    config_path = root / ".clang-format"
+    if not config_path.is_file():
+        return [".clang-format: missing AttributeMacros configuration"]
+    config = config_path.read_text(encoding="utf-8")
+    block = re.search(r"^AttributeMacros:[ \t]*\n((?:[ \t]+- [^\n]+\n?)*)", config, re.MULTILINE)
+    names = re.findall(r"^[ \t]+- (\w+)", block[1], re.MULTILINE) if block else []
+    prefix = ".clang-format: AttributeMacros"
+    errors = [f"{prefix} missing {name}" for name in sorted(_inline_attributes(root) - set(names))]
+    errors.extend(
+        f"{prefix} duplicate {name}" for name in sorted(set(names)) if names.count(name) > 1
+    )
+    if names != sorted(names):
+        errors.append(f"{prefix} must be sorted")
+    return errors
+
+
 def clang_format() -> str | None:
     return shutil.which("clang-format")
 
@@ -1372,6 +1451,8 @@ def check(
             errors.append(f"{path.as_posix()}: formatter failed: {error}")
             continue
         errors.extend(changed_format_errors(path, source, formatted, changed))
+    if scope in {"all", "runtime", "core"} or changed_c or all_format:
+        errors.extend(clang_format_attribute_macro_errors(ROOT))
     if changed_c or scope == "runtime" or all_format:
         errors.extend(c_syntax_errors())
     if scope in {"all", "runtime", "core"} or c_samples is not None or all_format:

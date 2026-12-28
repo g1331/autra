@@ -240,9 +240,9 @@ run_admitted_batch(Ecu_HostBatchType *batch, Ecu_HostSinkType sink, void *contex
         ++at;
         tick(batch, at, sink, context, &host_watch);
     }
-    batch->first_input_sequence = (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
-    batch->sequence += (uint64_t)batch->count;
-    batch->input_sequences_reserved = 1u;
+    batch->first_input_sequence      = (batch->count == 0u) ? UINT64_C(0) : (batch->sequence + UINT64_C(1));
+    batch->sequence                 += (uint64_t)batch->count;
+    batch->input_sequences_reserved  = 1u;
     bridge_require(Ecu_TargetPostBatch(batch->epoch, batch->frames, batch->count, &ticket) == E_OK);
     if (batch->epoch != batch->completed_epoch)
     {

@@ -436,14 +436,16 @@ main(int argc, char **argv)
     check(argc == 2);
     scenario                   = argv[1];
     Os_TaskConfigType tasks[2] = {
-        {0u, task_name_0, owner, 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {0u, task_name_0, owner,  10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {1u, task_name_1, helper, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
-    Os_IsrConfigType      interrupts   = {.priorities = {[4u] = 15u, [6u] = 9u, [20u] = 3u}};
+    Os_IsrConfigType interrupts = {
+        .priorities = {[4u] = 15u, [6u] = 9u, [20u] = 3u}
+    };
     Os_ResourceConfigType resources[3] = {
-        {0u, 3u, 1u, UINT32_C(1) << 20u, 0u, 0u},
-        {1u, 9u, 0u, UINT32_C(1) << 6u, 0u, 0u},
-        {2u, 15u, 0u, UINT32_C(1) << 4u, 0u, 0u},
+        {0u, 3u,  1u, UINT32_C(1) << 20u, 0u, 0u},
+        {1u, 9u,  0u, UINT32_C(1) << 6u,  0u, 0u},
+        {2u, 15u, 0u, UINT32_C(1) << 4u,  0u, 0u},
     };
     const Os_HookConfigType hooks = {&ErrorHook, NULL, NULL};
     Os_TargetConfigType     target =
@@ -470,7 +472,7 @@ main(int argc, char **argv)
     else if (is("ceiling"))
     {
         resources[0].isr_access |= UINT32_C(1) << 6u;
-        resources[0].ceiling = 9u;
+        resources[0].ceiling     = 9u;
     }
     else if (is("hook") || is("mask-os") || is("mask-all") || is("mask-cat1-leak"))
     {

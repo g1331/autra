@@ -458,7 +458,7 @@ EcuM_RequestPOST_RUN(EcuM_UserType user)
             else
             {
                 ecum_state.post_run_request_mask |= bit;
-                status = E_OK;
+                status                            = E_OK;
             }
         }
     }
@@ -683,15 +683,15 @@ EcuM_SetWakeupEvent(EcuM_WakeupSourceType sources)
                     }
                     else
                     {
-                        instant_bits &= ~src->mask;
-                        pending_bits |= src->mask;
-                        ecum_state.validation_timers[i] = src->validation_timeout_cycles;
+                        instant_bits                    &= ~src->mask;
+                        pending_bits                    |= src->mask;
+                        ecum_state.validation_timers[i]  = src->validation_timeout_cycles;
                     }
                 }
             }
-            ecum_state.expired_wakeups &= ~sources;
+            ecum_state.expired_wakeups   &= ~sources;
             ecum_state.validated_wakeups &= ~pending_bits;
-            ecum_state.pending_wakeups |= pending_bits;
+            ecum_state.pending_wakeups   |= pending_bits;
             ecum_state.validated_wakeups |= instant_bits;
             if ((ecum_state.state == ECUM_STATE_SLEEP) || (ecum_state.state == ECUM_STATE_WAKEUP))
             {
@@ -734,9 +734,9 @@ EcuM_ValidateWakeupEvent(EcuM_WakeupSourceType sources)
         }
         else
         {
-            const EcuM_WakeupSourceType newly_validated = sources & ecum_state.pending_wakeups;
-            ecum_state.pending_wakeups &= ~sources;
-            ecum_state.validated_wakeups |= newly_validated;
+            const EcuM_WakeupSourceType newly_validated  = sources & ecum_state.pending_wakeups;
+            ecum_state.pending_wakeups                  &= ~sources;
+            ecum_state.validated_wakeups                |= newly_validated;
             for (uint8 i = 0u; i < ecum_config->wakeup_source_count; ++i)
             {
                 if ((sources & ecum_config->wakeup_sources[i].mask) != 0u)
@@ -840,9 +840,9 @@ EcuM_ClearWakeupEvent(EcuM_WakeupSourceType sources)
         }
         else
         {
-            ecum_state.pending_wakeups &= ~sources;
+            ecum_state.pending_wakeups   &= ~sources;
             ecum_state.validated_wakeups &= ~sources;
-            ecum_state.expired_wakeups &= ~sources;
+            ecum_state.expired_wakeups   &= ~sources;
             for (uint8 i = 0u; i < ecum_config->wakeup_source_count; ++i)
             {
                 if ((sources & ecum_config->wakeup_sources[i].mask) != 0u)
@@ -902,7 +902,7 @@ EcuM_MainFunction(void)
                 {
                     ecum_state.pending_wakeups &= ~bit;
                     ecum_state.expired_wakeups |= bit;
-                    timed_out = TRUE;
+                    timed_out                   = TRUE;
                 }
             }
         }

@@ -217,43 +217,46 @@ tearDown(void)
 static void
 test_linif_schedule_unconditional_and_diagnostic_frames(void)
 {
-    const Lin_ChannelConfigType lin_ch[1] = {{0u, 19200u, TRUE, 0u, NULL_PTR}};
-    const Lin_ConfigType        lin_cfg   = {lin_ch, 1u, TRUE};
+    const Lin_ChannelConfigType lin_ch[1] = {
+        {0u, 19200u, TRUE, 0u, NULL_PTR}
+    };
+    const Lin_ConfigType lin_cfg = {lin_ch, 1u, TRUE};
     Lin_Init(&lin_cfg);
 
-    const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0u, NULL_PTR}};
-    const LinTrcv_ConfigType        trcv_cfg   = {trcv_ch, 1u, TRUE, TRUE};
+    const LinTrcv_ChannelConfigType trcv_ch[1] = {
+        {0u, TRUE, TRUE, 0u, NULL_PTR}
+    };
+    const LinTrcv_ConfigType trcv_cfg = {trcv_ch, 1u, TRUE, TRUE};
     LinTrcv_Init(&trcv_cfg);
 
     const LinIf_FrameConfigType frames[4] = {
-        {Lin_ComputePid(0x10u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 10u, TRUE, 0u},
+        {Lin_ComputePid(0x10u), LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 0u, 10u, TRUE,  0u                          },
         {Lin_ComputePid(0x11u),
-         LIN_ENHANCED_CS,
-         2u,
-         LINIF_FRAME_UNCONDITIONAL,
-         LINIF_PDU_RX,
-         0u,
-         11u,
-         FALSE,
-         LINIF_INVALID_TX_BUFFER_SLOT},
-        {Lin_ComputePid(0x3Cu), LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 12u, FALSE, 1u},
+         LIN_ENHANCED_CS,                        2u,
+         LINIF_FRAME_UNCONDITIONAL,                                             LINIF_PDU_RX,
+         0u,                                                                                      11u,
+         FALSE,                                                                                               LINIF_INVALID_TX_BUFFER_SLOT},
+        {Lin_ComputePid(0x3Cu), LIN_CLASSIC_CS,  8u, LINIF_FRAME_MRF,           LINIF_PDU_TX, 1u, 12u, FALSE, 1u                          },
         {Lin_ComputePid(0x3Du),
-         LIN_CLASSIC_CS,
-         8u,
-         LINIF_FRAME_SRF,
-         LINIF_PDU_RX,
-         0u,
-         13u,
-         FALSE,
-         LINIF_INVALID_TX_BUFFER_SLOT},
+         LIN_CLASSIC_CS,                         8u,
+         LINIF_FRAME_SRF,                                                       LINIF_PDU_RX,
+         0u,                                                                                      13u,
+         FALSE,                                                                                               LINIF_INVALID_TX_BUFFER_SLOT},
     };
-    const LinIf_ScheduleEntryType entries[4]   = {{0u, 1u}, {1u, 1u}, {2u, 1u}, {3u, 1u}};
+    const LinIf_ScheduleEntryType entries[4] = {
+        {0u, 1u},
+        {1u, 1u},
+        {2u, 1u},
+        {3u, 1u}
+    };
     const LinIf_ScheduleTableType schedules[2] = {
         {1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 2u},
-        {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 2u, 2u},
+        {2u, LINIF_RUN_ONCE,       LINIF_START_FROM_BEGINNING, 2u, 2u},
     };
-    const LinIf_ChannelConfigType channels[1] = {{0u, 0u, TRUE, 0u, 0u, 4u, 0u, 2u}};
-    const LinIf_ConfigType        cfg         = {
+    const LinIf_ChannelConfigType channels[1] = {
+        {0u, 0u, TRUE, 0u, 0u, 4u, 0u, 2u}
+    };
+    const LinIf_ConfigType cfg = {
         channels,
         1u,
         frames,
@@ -385,17 +388,29 @@ on_linif_bus_event(const Lin_BusEventType *event)
 static void
 test_linif_slot_context_and_idle_mrf_skips_frame(void)
 {
-    static const Lin_ChannelConfigType     lin_ch[1]  = {{0u, 19200u, TRUE, 0x01u, NULL_PTR}};
+    static const Lin_ChannelConfigType lin_ch[1] = {
+        {0u, 19200u, TRUE, 0x01u, NULL_PTR}
+    };
     static const Lin_ConfigType            lin_cfg    = {lin_ch, 1u, TRUE};
-    static const LinTrcv_ChannelConfigType trcv_ch[1] = {{0u, TRUE, TRUE, 0x01u, NULL_PTR}};
-    static const LinTrcv_ConfigType        trcv_cfg   = {trcv_ch, 1u, TRUE, TRUE};
-    static const LinIf_FrameConfigType     frames[2]  = {
-        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE, 0u},
-        {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE, LINIF_INVALID_TX_BUFFER_SLOT}};
-    static const LinIf_ScheduleEntryType entries[2] = {{0u, 1u}, {1u, 1u}};
-    static const LinIf_ScheduleTableType tables[1]  = {{2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
-    static const LinIf_ChannelConfigType if_ch[1]   = {{0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}};
-    static const LinIf_ConfigType        if_cfg     = {
+    static const LinTrcv_ChannelConfigType trcv_ch[1] = {
+        {0u, TRUE, TRUE, 0x01u, NULL_PTR}
+    };
+    static const LinTrcv_ConfigType    trcv_cfg  = {trcv_ch, 1u, TRUE, TRUE};
+    static const LinIf_FrameConfigType frames[2] = {
+        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 1u, 1u, FALSE, 0u                          },
+        {0x7Du, LIN_CLASSIC_CS, 8u, LINIF_FRAME_SRF, LINIF_PDU_RX, 0u, 0u, FALSE, LINIF_INVALID_TX_BUFFER_SLOT}
+    };
+    static const LinIf_ScheduleEntryType entries[2] = {
+        {0u, 1u},
+        {1u, 1u}
+    };
+    static const LinIf_ScheduleTableType tables[1] = {
+        {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}
+    };
+    static const LinIf_ChannelConfigType if_ch[1] = {
+        {0u, 0u, TRUE, 0u, 0u, 2u, 0u, 1u}
+    };
+    static const LinIf_ConfigType if_cfg = {
         if_ch,
         1u,
         frames,
@@ -452,12 +467,14 @@ test_linif_slot_context_and_idle_mrf_skips_frame(void)
 static void
 test_channel_pointer_and_pdu_errors(void)
 {
-    static const LinIf_ChannelConfigType channels[] = {{0u, 0u, TRUE, 0u, 0u, 0u, 0u, 0u}};
-    static const LinIf_ConfigType        cfg = {.channels = channels, .channel_count = 1u, .dev_error_detect = TRUE};
-    LinTrcv_TrcvModeType                 mode;
-    LinTrcv_TrcvWakeupReasonType         reason;
-    uint8                                byte = 0u;
-    const PduInfoType                    info = {&byte, NULL_PTR, 1u};
+    static const LinIf_ChannelConfigType channels[] = {
+        {0u, 0u, TRUE, 0u, 0u, 0u, 0u, 0u}
+    };
+    static const LinIf_ConfigType cfg = {.channels = channels, .channel_count = 1u, .dev_error_detect = TRUE};
+    LinTrcv_TrcvModeType          mode;
+    LinTrcv_TrcvWakeupReasonType  reason;
+    uint8                         byte = 0u;
+    const PduInfoType             info = {&byte, NULL_PTR, 1u};
     LinIf_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinIf_ScheduleRequest(1u, 0u));
     TEST_ASSERT_EQUAL_UINT32(1u, det_count);
@@ -501,13 +518,20 @@ test_channel_pointer_and_pdu_errors(void)
 static void
 test_separate_networks_and_transceiver_mapping(void)
 {
-    static const Lin_ChannelConfigType lin[]  = {{0u, 19200u, FALSE, 0u, NULL_PTR}, {1u, 19200u, FALSE, 0u, NULL_PTR}};
-    static const Lin_ConfigType        driver = {lin, 2u, TRUE};
-    static const LinTrcv_ChannelConfigType trcv[] = {{0u, TRUE, FALSE, 0u, NULL_PTR}, {1u, TRUE, FALSE, 0u, NULL_PTR}};
-    static const LinTrcv_ConfigType        transceivers = {trcv, 2u, TRUE, FALSE};
-    static const LinIf_ChannelConfigType   channels[]   = {
+    static const Lin_ChannelConfigType lin[] = {
+        {0u, 19200u, FALSE, 0u, NULL_PTR},
+        {1u, 19200u, FALSE, 0u, NULL_PTR}
+    };
+    static const Lin_ConfigType            driver = {lin, 2u, TRUE};
+    static const LinTrcv_ChannelConfigType trcv[] = {
+        {0u, TRUE, FALSE, 0u, NULL_PTR},
+        {1u, TRUE, FALSE, 0u, NULL_PTR}
+    };
+    static const LinTrcv_ConfigType      transceivers = {trcv, 2u, TRUE, FALSE};
+    static const LinIf_ChannelConfigType channels[]   = {
         {3u, 0u, TRUE, 1u, 0u, 0u, 0u, 0u},
-        {4u, 1u, TRUE, 0u, 0u, 0u, 0u, 0u}};
+        {4u, 1u, TRUE, 0u, 0u, 0u, 0u, 0u}
+    };
     static const LinIf_ConfigType cfg = {.channels = channels, .channel_count = 2u, .dev_error_detect = TRUE};
     LinIf_ChannelRuntimeStateType state;
     LinTrcv_TrcvModeType          mode;
@@ -536,14 +560,23 @@ test_separate_networks_and_transceiver_mapping(void)
 static void
 test_tx_slot_boundary_and_invalid_mappings(void)
 {
-    static const Lin_ChannelConfigType   lin[]      = {{0u, 19200u, FALSE, 0u, NULL_PTR}};
+    static const Lin_ChannelConfigType lin[] = {
+        {0u, 19200u, FALSE, 0u, NULL_PTR}
+    };
     static const Lin_ConfigType          driver     = {lin, 1u, TRUE};
-    static const LinIf_ChannelConfigType channels[] = {{0u, 0u, FALSE, 0u, 0u, 2u, 0u, 1u}};
-    static const LinIf_ScheduleEntryType entries[]  = {{0u, 1u}};
-    static const LinIf_ScheduleTableType tables[]   = {{1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}};
-    static LinIf_FrameConfigType         frames[]   = {
+    static const LinIf_ChannelConfigType channels[] = {
+        {0u, 0u, FALSE, 0u, 0u, 2u, 0u, 1u}
+    };
+    static const LinIf_ScheduleEntryType entries[] = {
+        {0u, 1u}
+    };
+    static const LinIf_ScheduleTableType tables[] = {
+        {1u, LINIF_RUN_CONTINUOUS, LINIF_START_FROM_BEGINNING, 0u, 1u}
+    };
+    static LinIf_FrameConfigType frames[] = {
         {0x50u, LIN_ENHANCED_CS, 2u, LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_TX, 7u, 10u, FALSE, 31u},
-        {0x3Cu, LIN_CLASSIC_CS, 8u, LINIF_FRAME_MRF, LINIF_PDU_TX, 8u, 12u, FALSE, 31u}};
+        {0x3Cu, LIN_CLASSIC_CS,  8u, LINIF_FRAME_MRF,           LINIF_PDU_TX, 8u, 12u, FALSE, 31u}
+    };
     static const LinIf_ConfigType cfg = {
         .channels         = channels,
         .channel_count    = 1u,
@@ -637,23 +670,28 @@ test_preinit_det(void)
 static void
 test_continue_and_pending_schedule(void)
 {
-    static const Lin_ChannelConfigType   lin[]      = {{0u, 19200u, FALSE, 0u, NULL_PTR}};
+    static const Lin_ChannelConfigType lin[] = {
+        {0u, 19200u, FALSE, 0u, NULL_PTR}
+    };
     static const Lin_ConfigType          driver     = {lin, 1u, TRUE};
-    static const LinIf_ChannelConfigType channels[] = {{0u, 0u, FALSE, 0u, 0u, 1u, 0u, 2u}};
-    static const LinIf_ScheduleEntryType entries[]  = {{0u, 1u}, {0u, 1u}};
-    static const LinIf_ScheduleTableType tables[]   = {
+    static const LinIf_ChannelConfigType channels[] = {
+        {0u, 0u, FALSE, 0u, 0u, 1u, 0u, 2u}
+    };
+    static const LinIf_ScheduleEntryType entries[] = {
+        {0u, 1u},
+        {0u, 1u}
+    };
+    static const LinIf_ScheduleTableType tables[] = {
         {1u, LINIF_RUN_CONTINUOUS, LINIF_CONTINUE_AT_IT_POINT, 0u, 2u},
-        {2u, LINIF_RUN_ONCE, LINIF_START_FROM_BEGINNING, 0u, 2u}};
+        {2u, LINIF_RUN_ONCE,       LINIF_START_FROM_BEGINNING, 0u, 2u}
+    };
     static const LinIf_FrameConfigType frames[] = {
         {0x50u,
-         LIN_ENHANCED_CS,
-         2u,
-         LINIF_FRAME_UNCONDITIONAL,
-         LINIF_PDU_RX,
-         7u,
-         10u,
-         FALSE,
-         LINIF_INVALID_TX_BUFFER_SLOT}};
+         LIN_ENHANCED_CS, 2u,
+         LINIF_FRAME_UNCONDITIONAL, LINIF_PDU_RX,
+         7u, 10u,
+         FALSE, LINIF_INVALID_TX_BUFFER_SLOT}
+    };
     static const LinIf_ConfigType cfg = {
         .channels         = channels,
         .channel_count    = 1u,

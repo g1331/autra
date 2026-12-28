@@ -29,9 +29,9 @@ typedef struct
 #include "Os_MemMap.h"
 /* MR12 RULE 8.9 VIOLATION: Explicit TLS mapping requires file-static scope under SWS_MemMap_00023.
  */
-OS_MEMMAP static OS_THREAD_LOCAL Os_InterruptStateType
-    states[33u * ((uint32)OS_HOOK_ALARM + 1u)]; /**< Actor TLS logical-caller mask depths; no Init
-                                                   reset. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL Os_InterruptStateType states[33u * ((uint32)OS_HOOK_ALARM + 1u)]; /**< Actor TLS logical-caller mask
+                                                                                         depths; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
@@ -333,8 +333,10 @@ Os_Implementation_DisableInterruptSource(ISRType ISRID)
 OS_MEMMAP StatusType
 Os_Implementation_EnableInterruptSource(ISRType ISRID, boolean ClearPending)
 {
-    const Os_ErrorParametersType arguments = {.service_enable_interrupt_source = {ISRID, ClearPending}};
-    const StatusType             status    = source_control(ISRID, 1u, ClearPending);
+    const Os_ErrorParametersType arguments = {
+        .service_enable_interrupt_source = {ISRID, ClearPending}
+    };
+    const StatusType status = source_control(ISRID, 1u, ClearPending);
     return (Os_HookContext() == OS_HOOK_ERROR) ? status
                                                : Os_ErrorResult(OSServiceId_EnableInterruptSource, status, &arguments);
 }

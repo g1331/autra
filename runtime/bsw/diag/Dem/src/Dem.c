@@ -552,15 +552,15 @@ Dem_Age(uint16 event)
         const uint32 age = Dem_AgeOffset(history);
         if (dem_history[age] >= (history->threshold - 1u))
         {
-            monitor->status &= (uint8)~DEM_UDS_STATUS_CDTC;
-            monitor->failed_cycles = 0u;
-            monitor->occurrences   = 0u;
-            monitor->since_first   = 0u;
-            monitor->since_last    = 0u;
-            monitor->failed_total  = 0u;
-            monitor->first         = 0u;
-            monitor->recent        = 0u;
-            monitor->confirmed     = 0u;
+            monitor->status        &= (uint8)~DEM_UDS_STATUS_CDTC;
+            monitor->failed_cycles  = 0u;
+            monitor->occurrences    = 0u;
+            monitor->since_first    = 0u;
+            monitor->since_last     = 0u;
+            monitor->failed_total   = 0u;
+            monitor->first          = 0u;
+            monitor->recent         = 0u;
+            monitor->confirmed      = 0u;
             Dem_EraseHistory(event);
         }
         else
@@ -698,9 +698,9 @@ Dem_Increment(uint8 *value)
 static DEM_SEC_CODE void
 Dem_UpdateQualified(uint16 event, boolean failed)
 {
-    const Dem_EventConfigType *const config  = &Dem_Events[event];
-    Dem_MonitorType *const           monitor = &dem_monitors[event];
-    monitor->status &= (uint8) ~(DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TNCTOC);
+    const Dem_EventConfigType *const config   = &Dem_Events[event];
+    Dem_MonitorType *const           monitor  = &dem_monitors[event];
+    monitor->status                          &= (uint8) ~(DEM_UDS_STATUS_TNCSLC | DEM_UDS_STATUS_TNCTOC);
     if (failed)
     {
         if (((monitor->status & DEM_UDS_STATUS_TFTOC) == 0u) && (monitor->failed_cycles < config->confirmation))
@@ -720,9 +720,9 @@ Dem_UpdateQualified(uint16 event, boolean failed)
         monitor->status |= DEM_UDS_STATUS_TF | DEM_UDS_STATUS_TFTOC | DEM_UDS_STATUS_PDTC | DEM_UDS_STATUS_TFSLC;
         if ((monitor->failed_cycles == config->confirmation) && ((monitor->status & DEM_UDS_STATUS_CDTC) == 0u))
         {
-            monitor->status |= DEM_UDS_STATUS_CDTC;
-            monitor->confirmed   = monitor->pending_first;
-            monitor->occurrences = 1u;
+            monitor->status      |= DEM_UDS_STATUS_CDTC;
+            monitor->confirmed    = monitor->pending_first;
+            monitor->occurrences  = 1u;
             Dem_Publish(event);
         }
         else if (rising && ((monitor->status & DEM_UDS_STATUS_CDTC) != 0u))
@@ -748,9 +748,9 @@ Dem_FlushEvent(uint16 event)
     Dem_MonitorType *const state = &dem_monitors[event];
     if (state->reset)
     {
-        const Dem_MonitorType before = *state;
-        state->reset                 = FALSE;
-        state->status &= (uint8)~DEM_UDS_STATUS_TF;
+        const Dem_MonitorType before  = *state;
+        state->reset                  = FALSE;
+        state->status                &= (uint8)~DEM_UDS_STATUS_TF;
         Dem_Notify(event, before);
     }
     /* Fixed budget excludes reports made by callbacks from this batch. */
@@ -883,10 +883,10 @@ Dem_Sample(uint16 event, uint8 *frame)
         const Dem_DidType *const did = &history->dids[i];
         if ((pos + 2u + did->length) <= DEM_FRAME_SIZE)
         {
-            frame[pos]      = (uint8)(did->id / 256u);
-            frame[pos + 1u] = (uint8)(did->id % 256u);
-            valid           = did->read(&frame[pos + 2u]) == E_OK;
-            pos += (uint32)did->length + 2u;
+            frame[pos]       = (uint8)(did->id / 256u);
+            frame[pos + 1u]  = (uint8)(did->id % 256u);
+            valid            = did->read(&frame[pos + 2u]) == E_OK;
+            pos             += (uint32)did->length + 2u;
         }
         else
         {
@@ -1159,9 +1159,9 @@ Dem_FinishCycle(uint16 cycle)
                 }
             }
             Dem_Age(event);
-            monitor->status &= (uint8)~DEM_UDS_STATUS_TFTOC;
-            monitor->status |= DEM_UDS_STATUS_TNCTOC;
-            monitor->counter = 0;
+            monitor->status  &= (uint8)~DEM_UDS_STATUS_TFTOC;
+            monitor->status  |= DEM_UDS_STATUS_TNCTOC;
+            monitor->counter  = 0;
             monitor->monitor |= DEM_MONITOR_STATUS_TNCTOC;
             Dem_Notify(event, before);
         }

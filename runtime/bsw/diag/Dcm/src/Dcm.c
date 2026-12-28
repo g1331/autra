@@ -242,54 +242,54 @@ typedef struct
 /* All fields below are protected by DCM_STATE. Init resets the connection, but
  * preserves in-flight executors and publishers: reentrant callbacks must not start
  * a second non-reentrant ReadData or publish an older mode after a newer one. */
-static Dcm_WorkType dcm_work         DCM_SEC_VAR_CLEARED; /**< Only the MainFunction executor accesses it. */
+static Dcm_WorkType     dcm_work DCM_SEC_VAR_CLEARED;     /**< Only the MainFunction executor accesses it. */
 static Dcm_SecLevelType dcm_security DCM_SEC_VAR_CLEARED; /**< Active level of the connection owner. */
-static uint16 dcm_seed_row           DCM_SEC_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
+static uint16           dcm_seed_row DCM_SEC_VAR_CLEARED; /**< Single seed sequence; reset and Init invalidate it. */
 /** Per-level invalid keys and delay, retained across sessions. */
 static Dcm_AttemptType dcm_attempts[DCM_SECURITY_CAPACITY] DCM_SEC_VAR_CLEARED;
 /** Per-routine sequence state, reset with its session. */
-static Dcm_RoutineStateType dcm_routines[DCM_ROUTINE_CAPACITY] DCM_SEC_VAR_CLEARED;
+static Dcm_RoutineStateType         dcm_routines[DCM_ROUTINE_CAPACITY] DCM_SEC_VAR_CLEARED;
 static const Dcm_ControlConfigType *control_binding
     DCM_SEC_VAR_CLEARED; /**< Owner of the pending or restricted network, retained for Init restoration.
                           */
-static uint8 pending_control           DCM_SEC_VAR_CLEARED; /**< Pending DSD confirmation. */
-static uint8 publish_control           DCM_SEC_VAR_CLEARED; /**< Confirmed action awaiting publication. */
-static Dcm_ProgConditionsType retained DCM_SEC_VAR_CLEARED; /**< Copied for the serialized publisher. */
-static uint8 disabled_groups           DCM_SEC_VAR_CLEARED; /**< Normal and NM groups needing restoration. */
-static boolean dcm_dtc_off             DCM_SEC_VAR_CLEARED; /**< Default session publication restores Dem reporting. */
-static boolean dcm_clear_pending       DCM_SEC_VAR_CLEARED; /**< Drain Dem's completion even after TP failure. */
-static boolean dcm_clear_silent        DCM_SEC_VAR_CLEARED; /**< TP failure prevents further responses. */
-static uint32 dcm_clear_wait           DCM_SEC_VAR_CLEARED; /**< Ticks until the next NRC 0x78 is due. */
-static const Dcm_ConfigType *dcm_configuration DCM_SEC_VAR_CLEARED; /**< Selected immutable configuration. */
-static Dcm_StateType dcm_s                     DCM_SEC_VAR_CLEARED; /**< Current request phase; Init resets. */
-static uint8 dcm_request[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED;  /**< Rx bytes; Init retires their length. */
-static uint8 dcm_response[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Tx bytes; owned until confirmation. */
-static PduLengthType request_length  DCM_SEC_VAR_CLEARED;           /**< Reserved Rx size; Init resets. */
-static PduLengthType dcm_received    DCM_SEC_VAR_CLEARED;           /**< Copied Rx bytes; Init resets. */
-static PduLengthType response_length DCM_SEC_VAR_CLEARED;           /**< Completed Tx size; Init resets. */
-static PduLengthType dcm_copied      DCM_SEC_VAR_CLEARED;           /**< Tx copy cursor; Init resets. */
-static PduLengthType confirmed       DCM_SEC_VAR_CLEARED;           /**< Tx retry boundary; Init resets. */
-static boolean active_enabled        DCM_SEC_VAR_CLEARED;           /**< ActiveDiagnostic switch; Init enables. */
-static boolean dcm_diagnostic        DCM_SEC_VAR_CLEARED;           /**< Diagnostic demand; Init clears. */
-static uint8                    communication[CANTP_CONNECTION_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Connection mode. */
-static uint32 active_connection DCM_SEC_VAR_CLEARED;            /**< Admitted request and session owner. */
-static PduIdType active_receive DCM_SEC_VAR_CLEARED;            /**< Actual PDU ID of the reserved request. */
-static Dcm_SesCtrlType dcm_ses  DCM_SEC_VAR_CLEARED;            /**< Active session; Init selects default. */
-static Dcm_SesCtrlType dcm_pending_session DCM_SEC_VAR_CLEARED; /**< Session awaiting successful completion. */
-static boolean session_change_cancelled    DCM_SEC_VAR_CLEARED; /**< Reset veto for this request; Init clears. */
-static uint32 s3_remaining                 DCM_SEC_VAR_CLEARED; /**< Idle session ticks; Init resets. */
-static uint16 p2_remaining                 DCM_SEC_VAR_CLEARED; /**< FullCom wait ticks; Init resets. */
-static uint32 dcm_generation               DCM_SEC_VAR_CLEARED; /**< Request identity; Init and Rx advance. */
-static Dcm_LowerType dcm_lower             DCM_SEC_VAR_CLEARED; /**< Reserved TP lifetime; see above. */
-static PduIdType dcm_lower_transmit        DCM_SEC_VAR_CLEARED; /**< Reserved confirmation ID; Init preserves. */
+static uint8                  pending_control DCM_SEC_VAR_CLEARED; /**< Pending DSD confirmation. */
+static uint8                  publish_control DCM_SEC_VAR_CLEARED; /**< Confirmed action awaiting publication. */
+static Dcm_ProgConditionsType retained DCM_SEC_VAR_CLEARED;        /**< Copied for the serialized publisher. */
+static uint8                  disabled_groups DCM_SEC_VAR_CLEARED; /**< Normal and NM groups needing restoration. */
+static boolean dcm_dtc_off DCM_SEC_VAR_CLEARED;       /**< Default session publication restores Dem reporting. */
+static boolean dcm_clear_pending DCM_SEC_VAR_CLEARED; /**< Drain Dem's completion even after TP failure. */
+static boolean dcm_clear_silent DCM_SEC_VAR_CLEARED;  /**< TP failure prevents further responses. */
+static uint32  dcm_clear_wait DCM_SEC_VAR_CLEARED;    /**< Ticks until the next NRC 0x78 is due. */
+static const Dcm_ConfigType *dcm_configuration DCM_SEC_VAR_CLEARED;         /**< Selected immutable configuration. */
+static Dcm_StateType         dcm_s DCM_SEC_VAR_CLEARED;                     /**< Current request phase; Init resets. */
+static uint8         dcm_request[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED;  /**< Rx bytes; Init retires their length. */
+static uint8         dcm_response[DCM_BUFFER_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Tx bytes; owned until confirmation. */
+static PduLengthType request_length DCM_SEC_VAR_CLEARED;                    /**< Reserved Rx size; Init resets. */
+static PduLengthType dcm_received DCM_SEC_VAR_CLEARED;                      /**< Copied Rx bytes; Init resets. */
+static PduLengthType response_length DCM_SEC_VAR_CLEARED;                   /**< Completed Tx size; Init resets. */
+static PduLengthType dcm_copied DCM_SEC_VAR_CLEARED;                        /**< Tx copy cursor; Init resets. */
+static PduLengthType confirmed DCM_SEC_VAR_CLEARED;                         /**< Tx retry boundary; Init resets. */
+static boolean       active_enabled DCM_SEC_VAR_CLEARED; /**< ActiveDiagnostic switch; Init enables. */
+static boolean       dcm_diagnostic DCM_SEC_VAR_CLEARED; /**< Diagnostic demand; Init clears. */
+static uint8         communication[CANTP_CONNECTION_CAPACITY] DCM_SEC_VAR_CLEARED; /**< Connection mode. */
+static uint32        active_connection DCM_SEC_VAR_CLEARED;          /**< Admitted request and session owner. */
+static PduIdType     active_receive DCM_SEC_VAR_CLEARED;             /**< Actual PDU ID of the reserved request. */
+static Dcm_SesCtrlType dcm_ses DCM_SEC_VAR_CLEARED;                  /**< Active session; Init selects default. */
+static Dcm_SesCtrlType dcm_pending_session DCM_SEC_VAR_CLEARED;      /**< Session awaiting successful completion. */
+static boolean         session_change_cancelled DCM_SEC_VAR_CLEARED; /**< Reset veto for this request; Init clears. */
+static uint32          s3_remaining DCM_SEC_VAR_CLEARED;             /**< Idle session ticks; Init resets. */
+static uint16          p2_remaining DCM_SEC_VAR_CLEARED;             /**< FullCom wait ticks; Init resets. */
+static uint32          dcm_generation DCM_SEC_VAR_CLEARED;           /**< Request identity; Init and Rx advance. */
+static Dcm_LowerType   dcm_lower DCM_SEC_VAR_CLEARED;                /**< Reserved TP lifetime; see above. */
+static PduIdType       dcm_lower_transmit DCM_SEC_VAR_CLEARED;       /**< Reserved confirmation ID; Init preserves. */
 /* Publication revisions are monotonic. One publisher drains the latest state;
  * a callback may change it, but may not recursively flush it out of order. */
-static boolean dcm_publishing     DCM_SEC_VAR_CLEARED; /**< Publication owner; Init preserves. */
-static uint32 initialization      DCM_SEC_VAR_CLEARED; /**< Authentication revision; Init advances. */
-static uint32 session_revision    DCM_SEC_VAR_CLEARED; /**< Session publication; Init advances. */
-static uint32 pending_active      DCM_SEC_VAR_CLEARED; /**< Per-request effects; publisher drains each. */
-static uint32 diagnostic_revision DCM_SEC_VAR_CLEARED; /**< Every request/transition; Init advances. */
-static Dcm_ActorsType dcm_actors  DCM_SEC_VAR_CLEARED; /**< DCM_STATE; preserved by Init. */
+static boolean        dcm_publishing DCM_SEC_VAR_CLEARED;      /**< Publication owner; Init preserves. */
+static uint32         initialization DCM_SEC_VAR_CLEARED;      /**< Authentication revision; Init advances. */
+static uint32         session_revision DCM_SEC_VAR_CLEARED;    /**< Session publication; Init advances. */
+static uint32         pending_active DCM_SEC_VAR_CLEARED;      /**< Per-request effects; publisher drains each. */
+static uint32         diagnostic_revision DCM_SEC_VAR_CLEARED; /**< Every request/transition; Init advances. */
+static Dcm_ActorsType dcm_actors DCM_SEC_VAR_CLEARED;          /**< DCM_STATE; preserved by Init. */
 #define DCM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Dcm_MemMap.h"
 
@@ -794,15 +794,15 @@ Dcm_ReadValue(Dcm_WorkType *work, uint16 did)
         work->message.resData[offset + 1u] = (uint8)(did % 256u);
         if (did == DCM_SESSION_DID)
         {
-            data[0] = work->session;
+            data[0]                   = work->session;
             work->message.resDataLen += 3u;
         }
         else if (availability != 0u)
         {
-            data[0] = (uint8)(availability >> 24u);
-            data[1] = (uint8)(availability >> 16u);
-            data[2] = (uint8)(availability >> 8u);
-            data[3] = (uint8)availability;
+            data[0]                   = (uint8)(availability >> 24u);
+            data[1]                   = (uint8)(availability >> 16u);
+            data[2]                   = (uint8)(availability >> 8u);
+            data[3]                   = (uint8)availability;
             work->message.resDataLen += 6u;
         }
         else
@@ -860,8 +860,8 @@ Dcm_ReadData(Dcm_WorkType *work)
         /* ISO 14229-1 Figure 15: validate the complete response before reading data. */
         for (i = 0u; i < work->message.reqDataLen; i += 2u)
         {
-            const uint16 did = ((uint16)work->message.reqData[i] * 256u) + work->message.reqData[i + 1u];
-            length += Dcm_ReadSize(work, did);
+            const uint16 did  = ((uint16)work->message.reqData[i] * 256u) + work->message.reqData[i + 1u];
+            length           += Dcm_ReadSize(work, did);
         }
         if (length == 0u)
         {
@@ -1335,7 +1335,7 @@ Dcm_CopyFrames(Dcm_MsgContextType *msg, uint8 client, uint32 *length)
         if ((result == E_OK) && (bytes != 0u))
         {
             *length += bytes;
-            size -= bytes;
+            size    -= bytes;
         }
         else
         {
@@ -1744,8 +1744,8 @@ Dcm_ProcessBase(Dcm_WorkType *work)
     if (((work->request[0] == DCM_SID_SESSION) || (work->request[0] == DCM_SID_TESTER)) &&
         (work->message.reqDataLen >= 1u))
     {
-        work->message.msgAddInfo.suppressPosResponse = ((work->message.reqData[0] & DCM_SPRMIB) != 0u) ? 1u : 0u;
-        work->message.reqData[0] &= DCM_SUBFUNCTION;
+        work->message.msgAddInfo.suppressPosResponse  = ((work->message.reqData[0] & DCM_SPRMIB) != 0u) ? 1u : 0u;
+        work->message.reqData[0]                     &= DCM_SUBFUNCTION;
     }
     if (work->request[0] == DCM_SID_READ)
     {
@@ -2312,9 +2312,9 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
             {
                 dcm_request[dcm_received + i] = info->SduDataPtr[i];
             }
-            dcm_received += info->SduLength;
-            *bufferSizePtr = (PduLengthType)(dcm_configuration->buffer_length - dcm_received);
-            result         = BUFREQ_OK;
+            dcm_received   += info->SduLength;
+            *bufferSizePtr  = (PduLengthType)(dcm_configuration->buffer_length - dcm_received);
+            result          = BUFREQ_OK;
         }
         else
         {

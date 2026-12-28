@@ -83,7 +83,7 @@ OS_SEC_CODE void
 ShutdownHook(StatusType Error)
 {
     mock_shutdown_hook_hits += 1u;
-    mock_shutdown_error = Error;
+    mock_shutdown_error      = Error;
     if (mock_hook_reenables_irq == TRUE)
     {
         TargetCortexM_WritePrimask(0u);
@@ -296,40 +296,40 @@ test_all_34_schm_exclusive_area_pairs_link_and_balance(void)
         SchM_FnType enter;
         SchM_FnType exit;
     } areas[TARGET_CORTEXM_AREA_COUNT] = {
-        {SchM_Enter_Adc_ADC_STATE, SchM_Exit_Adc_ADC_STATE},
-        {SchM_Enter_BswM_BSWM_STATE, SchM_Exit_BswM_BSWM_STATE},
-        {SchM_Enter_Can_CAN_STATE, SchM_Exit_Can_CAN_STATE},
-        {SchM_Enter_CanIf_CANIF_STATE, SchM_Exit_CanIf_CANIF_STATE},
-        {SchM_Enter_CanNm_CANNM_STATE, SchM_Exit_CanNm_CANNM_STATE},
-        {SchM_Enter_CanSM_CANSM_STATE, SchM_Exit_CanSM_CANSM_STATE},
-        {SchM_Enter_CanTp_CANTP_STATE, SchM_Exit_CanTp_CANTP_STATE},
+        {SchM_Enter_Adc_ADC_STATE,         SchM_Exit_Adc_ADC_STATE        },
+        {SchM_Enter_BswM_BSWM_STATE,       SchM_Exit_BswM_BSWM_STATE      },
+        {SchM_Enter_Can_CAN_STATE,         SchM_Exit_Can_CAN_STATE        },
+        {SchM_Enter_CanIf_CANIF_STATE,     SchM_Exit_CanIf_CANIF_STATE    },
+        {SchM_Enter_CanNm_CANNM_STATE,     SchM_Exit_CanNm_CANNM_STATE    },
+        {SchM_Enter_CanSM_CANSM_STATE,     SchM_Exit_CanSM_CANSM_STATE    },
+        {SchM_Enter_CanTp_CANTP_STATE,     SchM_Exit_CanTp_CANTP_STATE    },
         {SchM_Enter_CanTrcv_CANTRCV_STATE, SchM_Exit_CanTrcv_CANTRCV_STATE},
-        {SchM_Enter_Com_COM_STATE, SchM_Exit_Com_COM_STATE},
-        {SchM_Enter_ComM_COMM_STATE, SchM_Exit_ComM_COMM_STATE},
-        {SchM_Enter_Dcm_DCM_STATE, SchM_Exit_Dcm_DCM_STATE},
-        {SchM_Enter_Dem_DEM_STATE, SchM_Exit_Dem_DEM_STATE},
-        {SchM_Enter_Det_DET_STATE, SchM_Exit_Det_DET_STATE},
-        {SchM_Enter_Dio_DIO_STATE, SchM_Exit_Dio_DIO_STATE},
-        {SchM_Enter_EcuM_ECUM_STATE, SchM_Exit_EcuM_ECUM_STATE},
-        {SchM_Enter_Fee_FEE_STATE, SchM_Exit_Fee_FEE_STATE},
-        {SchM_Enter_FiM_FIM_STATE, SchM_Exit_FiM_FIM_STATE},
-        {SchM_Enter_Fls_FLS_STATE, SchM_Exit_Fls_FLS_STATE},
-        {SchM_Enter_Gpt_GPT_STATE, SchM_Exit_Gpt_GPT_STATE},
-        {SchM_Enter_IoHwAb_IOHWAB_STATE, SchM_Exit_IoHwAb_IOHWAB_STATE},
-        {SchM_Enter_Lin_LIN_STATE, SchM_Exit_Lin_LIN_STATE},
-        {SchM_Enter_LinIf_LINIF_STATE, SchM_Exit_LinIf_LINIF_STATE},
-        {SchM_Enter_LinSM_LINSM_STATE, SchM_Exit_LinSM_LINSM_STATE},
+        {SchM_Enter_Com_COM_STATE,         SchM_Exit_Com_COM_STATE        },
+        {SchM_Enter_ComM_COMM_STATE,       SchM_Exit_ComM_COMM_STATE      },
+        {SchM_Enter_Dcm_DCM_STATE,         SchM_Exit_Dcm_DCM_STATE        },
+        {SchM_Enter_Dem_DEM_STATE,         SchM_Exit_Dem_DEM_STATE        },
+        {SchM_Enter_Det_DET_STATE,         SchM_Exit_Det_DET_STATE        },
+        {SchM_Enter_Dio_DIO_STATE,         SchM_Exit_Dio_DIO_STATE        },
+        {SchM_Enter_EcuM_ECUM_STATE,       SchM_Exit_EcuM_ECUM_STATE      },
+        {SchM_Enter_Fee_FEE_STATE,         SchM_Exit_Fee_FEE_STATE        },
+        {SchM_Enter_FiM_FIM_STATE,         SchM_Exit_FiM_FIM_STATE        },
+        {SchM_Enter_Fls_FLS_STATE,         SchM_Exit_Fls_FLS_STATE        },
+        {SchM_Enter_Gpt_GPT_STATE,         SchM_Exit_Gpt_GPT_STATE        },
+        {SchM_Enter_IoHwAb_IOHWAB_STATE,   SchM_Exit_IoHwAb_IOHWAB_STATE  },
+        {SchM_Enter_Lin_LIN_STATE,         SchM_Exit_Lin_LIN_STATE        },
+        {SchM_Enter_LinIf_LINIF_STATE,     SchM_Exit_LinIf_LINIF_STATE    },
+        {SchM_Enter_LinSM_LINSM_STATE,     SchM_Exit_LinSM_LINSM_STATE    },
         {SchM_Enter_LinTrcv_LINTRCV_STATE, SchM_Exit_LinTrcv_LINTRCV_STATE},
-        {SchM_Enter_LSduR_LSDUR_STATE, SchM_Exit_LSduR_LSDUR_STATE},
-        {SchM_Enter_MemAcc_MEMACC_STATE, SchM_Exit_MemAcc_MEMACC_STATE},
-        {SchM_Enter_Nm_NM_STATE, SchM_Exit_Nm_NM_STATE},
-        {SchM_Enter_NvM_NVM_STATE, SchM_Exit_NvM_NVM_STATE},
-        {SchM_Enter_OsekNm_OSEKNM_STATE, SchM_Exit_OsekNm_OSEKNM_STATE},
-        {SchM_Enter_PduR_PDUR_STATE, SchM_Exit_PduR_PDUR_STATE},
-        {SchM_Enter_Pwm_PWM_STATE, SchM_Exit_Pwm_PWM_STATE},
-        {SchM_Enter_Wdg_WDG_STATE, SchM_Exit_Wdg_WDG_STATE},
-        {SchM_Enter_WdgM_WDGM_STATE, SchM_Exit_WdgM_WDGM_STATE},
-        {SchM_Enter_Xcp_XCP_STATE, SchM_Exit_Xcp_XCP_STATE},
+        {SchM_Enter_LSduR_LSDUR_STATE,     SchM_Exit_LSduR_LSDUR_STATE    },
+        {SchM_Enter_MemAcc_MEMACC_STATE,   SchM_Exit_MemAcc_MEMACC_STATE  },
+        {SchM_Enter_Nm_NM_STATE,           SchM_Exit_Nm_NM_STATE          },
+        {SchM_Enter_NvM_NVM_STATE,         SchM_Exit_NvM_NVM_STATE        },
+        {SchM_Enter_OsekNm_OSEKNM_STATE,   SchM_Exit_OsekNm_OSEKNM_STATE  },
+        {SchM_Enter_PduR_PDUR_STATE,       SchM_Exit_PduR_PDUR_STATE      },
+        {SchM_Enter_Pwm_PWM_STATE,         SchM_Exit_Pwm_PWM_STATE        },
+        {SchM_Enter_Wdg_WDG_STATE,         SchM_Exit_Wdg_WDG_STATE        },
+        {SchM_Enter_WdgM_WDGM_STATE,       SchM_Exit_WdgM_WDGM_STATE      },
+        {SchM_Enter_Xcp_XCP_STATE,         SchM_Exit_Xcp_XCP_STATE        },
     };
 
     for (uint32 idx = 0u; idx < TARGET_CORTEXM_AREA_COUNT; ++idx)

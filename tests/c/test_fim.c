@@ -14,11 +14,12 @@ const boolean FiM_Triggered = TRUE;
 const Dem_EventIdType    FiM_Events[FIM_EVENT_COUNT]  = {1u, 2u};
 const FiM_FunctionIdType FiM_Functions[FIM_FID_COUNT] = {0u, 1u, 2u, 65535u};
 const FiM_LinkType       FiM_Links[FIM_LINK_COUNT]    = {
-    {0u, 0u, FIM_LAST_FAILED},
-    {1u, 0u, FIM_LAST_FAILED},
-    {0u, 1u, FIM_NOT_TESTED},
-    {0u, 2u, FIM_TESTED},
-    {0u, 3u, FIM_TESTED_AND_FAILED}};
+    {0u, 0u, FIM_LAST_FAILED      },
+    {1u, 0u, FIM_LAST_FAILED      },
+    {0u, 1u, FIM_NOT_TESTED       },
+    {0u, 2u, FIM_TESTED           },
+    {0u, 3u, FIM_TESTED_AND_FAILED}
+};
 struct FiM_ConfigTag
 {
     uint8 unused;
@@ -169,8 +170,12 @@ update(Dem_EventIdType id)
 static void
 masks(void)
 {
-    const boolean expected[4][4] =
-        {{TRUE, TRUE, FALSE, TRUE}, {FALSE, TRUE, FALSE, FALSE}, {TRUE, FALSE, TRUE, TRUE}, {FALSE, FALSE, TRUE, TRUE}};
+    const boolean expected[4][4] = {
+        {TRUE,  TRUE,  FALSE, TRUE },
+        {FALSE, TRUE,  FALSE, FALSE},
+        {TRUE,  FALSE, TRUE,  TRUE },
+        {FALSE, FALSE, TRUE,  TRUE }
+    };
     FiM_DemInit();
     for (uint8 status = 0u; status < 4u; ++status)
     {

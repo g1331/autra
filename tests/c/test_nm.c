@@ -85,10 +85,11 @@ static struct
 } observed;
 
 static const Nm_ChannelConfigType channels[] = {
-    {NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
-    {OTHER_NETWORK, NM_BUSNM_CANNM, 3u, FALSE, 3u, 3u},
-    {PASSIVE, NM_BUSNM_CANNM, 3u, TRUE, 0u, 0u},
-    {OSEK_NETWORK, NM_BUSNM_GENERICNM, 3u, FALSE, 0u, 0u}};
+    {NETWORK,       NM_BUSNM_CANNM,     3u, FALSE, 3u, 3u},
+    {OTHER_NETWORK, NM_BUSNM_CANNM,     3u, FALSE, 3u, 3u},
+    {PASSIVE,       NM_BUSNM_CANNM,     3u, TRUE,  0u, 0u},
+    {OSEK_NETWORK,  NM_BUSNM_GENERICNM, 3u, FALSE, 0u, 0u}
+};
 const Nm_ConfigType Nm_Config = {channels, 4u, 3u, NULL_PTR};
 
 static void
@@ -357,12 +358,12 @@ test_SWS_Nm_00282_dispatch_uses_the_configured_handle(void)
         CallType call;
         uint8    service;
     } operations[] = {
-        {Nm_PassiveStartUp, PASSIVE_START, 0x01u},
-        {Nm_RepeatMessageRequest, REPEAT, 0x09u},
-        {Nm_NetworkRequest, REQUEST, 0x02u},
-        {Nm_NetworkRelease, RELEASE, 0x03u},
+        {Nm_PassiveStartUp,       PASSIVE_START,         0x01u},
+        {Nm_RepeatMessageRequest, REPEAT,                0x09u},
+        {Nm_NetworkRequest,       REQUEST,               0x02u},
+        {Nm_NetworkRelease,       RELEASE,               0x03u},
         {Nm_DisableCommunication, DISABLE_COMMUNICATION, 0x04u},
-        {Nm_EnableCommunication, ENABLE_COMMUNICATION, 0x05u},
+        {Nm_EnableCommunication,  ENABLE_COMMUNICATION,  0x05u},
     };
 
     for (size_t i = 0u; i < sizeof(operations) / sizeof(operations[0]); ++i)
@@ -421,9 +422,9 @@ test_SWS_Nm_00012_forwards_bus_callbacks_to_comm(void)
         CallType call;
     } callbacks[] = {
         {Nm_NetworkStartIndication, NETWORK_START},
-        {Nm_NetworkMode, NETWORK_MODE},
-        {Nm_PrepareBusSleepMode, PREPARE_SLEEP},
-        {Nm_BusSleepMode, BUS_SLEEP},
+        {Nm_NetworkMode,            NETWORK_MODE },
+        {Nm_PrepareBusSleepMode,    PREPARE_SLEEP},
+        {Nm_BusSleepMode,           BUS_SLEEP    },
     };
 
     for (size_t i = 0u; i < sizeof(callbacks) / sizeof(callbacks[0]); ++i)
@@ -498,9 +499,10 @@ test_read_services(void)
         CallType call;
         uint8    service;
     } reads[] = {
-        {Nm_GetPduData, PDU, 0x08u},
-        {Nm_GetNodeIdentifier, NODE, 0x0au},
-        {Nm_GetLocalNodeIdentifier, LOCAL_NODE, 0x0bu}};
+        {Nm_GetPduData,             PDU,        0x08u},
+        {Nm_GetNodeIdentifier,      NODE,       0x0au},
+        {Nm_GetLocalNodeIdentifier, LOCAL_NODE, 0x0bu}
+    };
     for (size_t i = 0u; i < 3u; ++i)
     {
         uint8 data[8]   = {0x55u};

@@ -188,17 +188,28 @@ busoff(uint8 id)
 }
 
 static const CanIf_RxPduConfigType rx[] = {
-    {0x100u, RANGE, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
-    {AUTRA_CAN_ID_EXTENDED_FLAG | 0x18DB3300u, MASK, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
-    {0x102u, EXACT, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR}};
-static const CanIf_RxFilterType    filters[] = {{RANGE, CANIF_RX_RANGE, 0x10Fu}, {MASK, CANIF_RX_MASK, 0x1FFFFF00u}};
-static const CanIf_TxPduConfigType tx[]      = {
+    {0x100u,                                   RANGE, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
+    {AUTRA_CAN_ID_EXTENDED_FLAG | 0x18DB3300u, MASK,  0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR},
+    {0x102u,                                   EXACT, 0u, FALSE, 0u, HRH, 0u, 0u, CANIF_UL_LSDUR}
+};
+static const CanIf_RxFilterType filters[] = {
+    {RANGE, CANIF_RX_RANGE, 0x10Fu     },
+    {MASK,  CANIF_RX_MASK,  0x1FFFFF00u}
+};
+static const CanIf_TxPduConfigType tx[] = {
     {0x180u, 0u, 8u, 0u, HTH, 0u, 0u},
     {0x200u, 1u, 8u, 0u, HTH, 0u, 0u},
     {0x100u, 2u, 8u, 0u, HTH, 0u, 0u},
-    {0x110u, 3u, 8u, 0u, HTH, 0u, 0u}};
-static const CanIf_TxBufferRouteType    buffers[]     = {{1u, 0u, 2u}, {2u, 0u, 2u}, {3u, 0u, 2u}};
-static const CanIf_ControllerConfigType controllers[] = {{0u, 0u}};
+    {0x110u, 3u, 8u, 0u, HTH, 0u, 0u}
+};
+static const CanIf_TxBufferRouteType buffers[] = {
+    {1u, 0u, 2u},
+    {2u, 0u, 2u},
+    {3u, 0u, 2u}
+};
+static const CanIf_ControllerConfigType controllers[] = {
+    {0u, 0u}
+};
 static const CanIf_ConfigType config = {rx, 3u, tx, 4u, mode, busoff, controllers, 1u, buffers, 3u, filters, 2u};
 
 static void
@@ -271,11 +282,15 @@ static void
 shared_driver_slot_drains_both_hths_in_can_priority_order(void)
 {
     static const CanIf_TxPduConfigType routes[] = {
-        {0x180u, 0u, 8u, 0u, HTH, 0u, 0u},
-        {0x200u, 1u, 8u, 0u, HTH, 0u, 0u},
-        {0x100u, 2u, 8u, 0u, SECOND_HTH, 0u, 0u}};
-    static const CanIf_TxBufferRouteType slices[] = {{1u, 0u, 1u}, {2u, 1u, 1u}};
-    static const CanIf_ConfigType        selected =
+        {0x180u, 0u, 8u, 0u, HTH,        0u, 0u},
+        {0x200u, 1u, 8u, 0u, HTH,        0u, 0u},
+        {0x100u, 2u, 8u, 0u, SECOND_HTH, 0u, 0u}
+    };
+    static const CanIf_TxBufferRouteType slices[] = {
+        {1u, 0u, 1u},
+        {2u, 1u, 1u}
+    };
+    static const CanIf_ConfigType selected =
         {rx, 3u, routes, 3u, mode, busoff, controllers, 1u, slices, 2u, filters, 2u};
     start(&selected);
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));

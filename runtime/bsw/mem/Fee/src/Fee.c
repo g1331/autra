@@ -157,13 +157,13 @@ typedef struct
 
 #define FEE_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
-static const Fee_ConfigType *fee_config FEE_SEC_VAR_CLEARED; /**< Borrowed until the next Init. */
-static Fee_JobType fee_job              FEE_SEC_VAR_CLEARED; /**< Admission and buffer ownership under FEE_STATE. */
-static MemIf_JobResultType fee_result   FEE_SEC_VAR_CLEARED; /**< Last upper job result, under FEE_STATE. */
-static boolean fee_starting             FEE_SEC_VAR_CLEARED; /**< Startup in progress, under FEE_STATE. */
-static boolean fee_notified             FEE_SEC_VAR_CLEARED; /**< Lower completion callback latched under FEE_STATE. */
+static const Fee_ConfigType *fee_config FEE_SEC_VAR_CLEARED;   /**< Borrowed until the next Init. */
+static Fee_JobType           fee_job FEE_SEC_VAR_CLEARED;      /**< Admission and buffer ownership under FEE_STATE. */
+static MemIf_JobResultType   fee_result FEE_SEC_VAR_CLEARED;   /**< Last upper job result, under FEE_STATE. */
+static boolean               fee_starting FEE_SEC_VAR_CLEARED; /**< Startup in progress, under FEE_STATE. */
+static boolean              fee_notified FEE_SEC_VAR_CLEARED; /**< Lower completion callback latched under FEE_STATE. */
 static MemAcc_JobResultType fee_notified_result
-                                 FEE_SEC_VAR_CLEARED; /**< Latched MemAcc completion result under FEE_STATE. */
+    FEE_SEC_VAR_CLEARED;                              /**< Latched MemAcc completion result under FEE_STATE. */
 static Fee_EngineType fee_engine FEE_SEC_VAR_CLEARED; /**< Engine state owned by MainFunction. */
 #define FEE_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fee_MemMap.h"
@@ -648,7 +648,7 @@ Fee_ScanCommit(void)
         Fee_IndexRecord();
     }
     fee_engine.cursor += Fee_RecordSize(fee_config, fee_engine.length);
-    fee_engine.phase = FEE_SCAN_HEADER;
+    fee_engine.phase   = FEE_SCAN_HEADER;
 }
 
 static FEE_SEC_CODE void

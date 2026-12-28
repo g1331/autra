@@ -46,10 +46,10 @@ notify_ch2(void)
 }
 
 static const Gpt_ChannelConfigType test_channels[] = {
-    {0u, GPT_CH_MODE_CONTINUOUS, 1000u, 1000u, notify_ch0},
-    {1u, GPT_CH_MODE_ONESHOT, 10000u, 500u, notify_ch1},
-    {2u, GPT_CH_MODE_CONTINUOUS, 500u, 100u, notify_ch2},
-    {5u, GPT_CH_MODE_CONTINUOUS, 1000u, 100u, NULL_PTR},
+    {0u, GPT_CH_MODE_CONTINUOUS, 1000u,  1000u, notify_ch0},
+    {1u, GPT_CH_MODE_ONESHOT,    10000u, 500u,  notify_ch1},
+    {2u, GPT_CH_MODE_CONTINUOUS, 500u,   100u,  notify_ch2},
+    {5u, GPT_CH_MODE_CONTINUOUS, 1000u,  100u,  NULL_PTR  },
 };
 
 static const Gpt_ConfigType test_config = {

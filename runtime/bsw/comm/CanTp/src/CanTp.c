@@ -257,11 +257,11 @@ typedef enum
 
 #define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
-static CanTp_ConnectionType    connections[CANTP_CONNECTION_CAPACITY] CANTP_SEC_VAR_CLEARED; /**< Connection state. */
-static uint32 connection_count CANTP_SEC_VAR_CLEARED;                                        /**< Inactive when zero. */
+static CanTp_ConnectionType connections[CANTP_CONNECTION_CAPACITY] CANTP_SEC_VAR_CLEARED; /**< Connection state. */
+static uint32               connection_count CANTP_SEC_VAR_CLEARED;                       /**< Inactive when zero. */
 /* A context is making CanTp's calls to other modules; never reset, so a reinitialization
  * cannot start a second runner beside it. */
-static boolean cantp_running                CANTP_SEC_VAR_CLEARED; /**< A runner is active. */
+static boolean                cantp_running CANTP_SEC_VAR_CLEARED; /**< A runner is active. */
 static CanTp_ReceiveOrderType receive_order CANTP_SEC_VAR_CLEARED; /**< Owner's receive ordering. */
 #define CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
@@ -1040,8 +1040,8 @@ static CANTP_SEC_CODE void
 CanTp_CompleteConsecutive(CanTp_ConnectionType *connection, PduLengthType length, PduLengthType available)
 {
     connection->rx.position += length;
-    connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
-    const uint8 block_size  = connection->config->rx_block_size;
+    connection->rx.sequence  = (uint8)((connection->rx.sequence + 1u) % 16u);
+    const uint8 block_size   = connection->config->rx_block_size;
     if (block_size > 0u)
     {
         ++connection->rx.block_received;

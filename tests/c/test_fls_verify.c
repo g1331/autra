@@ -34,12 +34,13 @@ static const Fls_ConfigType cfg = {
     TEST_FLS_TOTAL_SIZE,
     TEST_FLS_SECTOR_SIZE,
     TEST_FLS_PAGE_SIZE,
-    {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE},
+    {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE },
     {TEST_FLS_FAST_READ, TEST_FLS_FAST_WRITE},
     MEMIF_MODE_SLOW,
     on_ok,
     on_err,
-    &ram_storage};
+    &ram_storage
+};
 
 void
 SchM_Enter_Fls_FLS_STATE(void)

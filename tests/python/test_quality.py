@@ -571,6 +571,64 @@ class CommitMessageTests(unittest.TestCase):
             headers.assert_called_once_with(quality.ROOT)
 
 
+class AttributeMacroTests(unittest.TestCase):
+    def test_repository_attributes(self):
+        self.assertEqual(quality.clang_format_attribute_macro_errors(quality.ROOT), [])
+
+    def test_attributes_and_aliases_are_required_but_switches_and_values_are_not(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            (runtime / "Compiler.h").write_text(
+                "#define AUTRA_THREAD_LOCAL __thread\n"
+                "#define OS_HOST_THREAD_LOCAL AUTRA_THREAD_LOCAL\n"
+                "#define DEMO_START_SEC_CODE\n"
+                "#define DEMO_SEC_LEVEL (2u)\n"
+                "#define DEMO_SEC_DEFAULT DEMO_SEC_LEVEL\n"
+                "enum { DEMO_SEC_LOCKED, OS_HOST_UNUSED, OS_ATOMIC32_ALIGN };\n"
+                "static OS_HOST_THREAD_LOCAL int value DEMO_SEC_DATA;\n"
+                "#define DEMO_STOP_SEC_CODE\n",
+                encoding="utf-8",
+            )
+            emit = root / "core/src/integration/emit"
+            emit.mkdir(parents=True)
+            (emit / "example.rs").write_text(
+                '"RTE_Test_SEC_CODE void run(void);"', encoding="utf-8"
+            )
+            config = root / ".clang-format"
+            names = [
+                "AUTRA_THREAD_LOCAL",
+                "DEMO_SEC_DATA",
+                "OS_HOST_THREAD_LOCAL",
+                "RTE_Test_SEC_CODE",
+            ]
+            for omitted in [None, *names]:
+                with self.subTest(omitted=omitted):
+                    config.write_text(
+                        "AttributeMacros:\n" + "".join(f"  - {n}\n" for n in names if n != omitted),
+                        encoding="utf-8",
+                    )
+                    expected = (
+                        [f".clang-format: AttributeMacros missing {omitted}"] if omitted else []
+                    )
+                    self.assertEqual(quality.clang_format_attribute_macro_errors(root), expected)
+
+    def test_duplicate_and_unsorted_attributes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".clang-format").write_text(
+                "AttributeMacros:\n  - B\n  - A\n  - B\n", encoding="utf-8"
+            )
+            self.assertEqual(
+                quality.clang_format_attribute_macro_errors(root),
+                [
+                    ".clang-format: AttributeMacros duplicate B",
+                    ".clang-format: AttributeMacros must be sorted",
+                ],
+            )
+
+
 class QualityTests(unittest.TestCase):
     def test_command_failure_keeps_stage_command_raw_exit_and_both_streams(self):
         with patch.object(

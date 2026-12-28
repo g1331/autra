@@ -95,14 +95,14 @@ typedef struct
 #define FLS_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 static const Fls_ConfigType *configuration FLS_SEC_VAR_CLEARED; /**< NULL_PTR when uninitialized. */
-static Fls_JobType job                     FLS_SEC_VAR_CLEARED; /**< Valid only while result is MEMIF_JOB_PENDING. */
-static Fls_LengthType processed            FLS_SEC_VAR_CLEARED; /**< Completed bytes of the active job. */
-static MemIf_ModeType mode                 FLS_SEC_VAR_CLEARED; /**< Valid while configuration is installed. */
-static MemIf_JobResultType result          FLS_SEC_VAR_CLEARED; /**< Last accepted job or Init result. */
-static boolean media_fault                 FLS_SEC_VAR_CLEARED; /**< File state is uncertain until a successful Init. */
-static boolean init_in_flight              FLS_SEC_VAR_CLEARED; /**< One Init owns the backend until it returns. */
-static boolean step_in_flight              FLS_SEC_VAR_CLEARED; /**< One MainFunction owns the job and backend. */
-static boolean cancel_pending              FLS_SEC_VAR_CLEARED; /**< Cancel requested while a step owns the job. */
+static Fls_JobType           job FLS_SEC_VAR_CLEARED;           /**< Valid only while result is MEMIF_JOB_PENDING. */
+static Fls_LengthType        processed FLS_SEC_VAR_CLEARED;     /**< Completed bytes of the active job. */
+static MemIf_ModeType        mode FLS_SEC_VAR_CLEARED;          /**< Valid while configuration is installed. */
+static MemIf_JobResultType   result FLS_SEC_VAR_CLEARED;        /**< Last accepted job or Init result. */
+static boolean               media_fault FLS_SEC_VAR_CLEARED;   /**< File state is uncertain until a successful Init. */
+static boolean               init_in_flight FLS_SEC_VAR_CLEARED; /**< One Init owns the backend until it returns. */
+static boolean               step_in_flight FLS_SEC_VAR_CLEARED; /**< One MainFunction owns the job and backend. */
+static boolean               cancel_pending FLS_SEC_VAR_CLEARED; /**< Cancel requested while a step owns the job. */
 #define FLS_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Fls_MemMap.h"
 
