@@ -5,6 +5,7 @@ import { generate, parse, walk } from 'css-tree';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
+import { problemSummary } from '../src/app/feedback';
 import { ToolWindows } from '../src/app/ToolWindows';
 import { isSilentOperationCommand, shouldRecordOperationLog } from '../src/app/operationLog';
 import { ProjectTree } from '../src/features/project/ProjectTree';
@@ -570,4 +571,26 @@ test('F10: bottom drawer lifts .tool-tabs to top edge, removes redundant inner h
   expect(view.container.querySelector('.bottom-tools').classList.contains('is-maximized')).toBe(
     false,
   );
+});
+
+test('bottom strip keeps total, errors and warnings distinct as diagnostics change', () => {
+  const base = initialState();
+  const warning = { severity: 'warning', message: 'Check link' };
+  const summary = problemSummary({
+    ...base,
+    projection: { diagnostics: [warning, warning, { severity: 'info' }] },
+    operationIssues: [{ severity: 'error' }],
+    integrationIssues: [{ code: 'INVALID' }],
+  });
+  const controller = withCommands({ ...base, ...summary, toolWindow: null });
+  const view = render(React.createElement(ToolWindows, { controller }));
+  const problems = view.container.querySelector('.tool-tabs-list button');
+  expect(problems.querySelector('small').textContent).toBe('4');
+  expect(problems.querySelector('.is-error').textContent).toBe('2');
+  expect(problems.querySelector('.is-warning').textContent).toBe('1');
+  view.rerender(
+    React.createElement(ToolWindows, { controller: { ...controller, ...problemSummary(base) } }),
+  );
+  expect(problems.querySelector('small').textContent).toBe('0');
+  expect(problems.querySelector('.tool-count')).toBeNull();
 });

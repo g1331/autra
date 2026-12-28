@@ -610,12 +610,20 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
     expect(localStorage.getItem(TREE_PREFERENCES_STORAGE_KEY)).toBeNull();
 
-    // Reopen overlay and press Escape -> dismisses overlay cleanly.
+    // The narrow tree owns the first Escape even with the bottom drawer open.
+    const footer = view.getByTestId('workbench-statusbar');
+    expect(footer.querySelectorAll('.tool-tabs-list > button')).toHaveLength(5);
+    fireEvent.click(view.getByTestId('bottom-panel-toggle'));
+    expect(footer.querySelector('.tool-tabs')).toBeNull();
     fireEvent.click(view.getByTestId('layout-toggle-left'));
     await waitFor(() => expect(view.getByTestId('tree-overlay-backdrop')).toBeTruthy());
     fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
     await waitFor(() => expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull());
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    expect(view.getByTestId('bottom-panel-toggle').getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(window, { key: 'Escape', code: 'Escape' });
+    expect(footer.querySelectorAll('.tool-tabs-list > button')).toHaveLength(5);
 
     // Reopen overlay and click a tree object -> selects object and auto-dismisses narrow overlay.
     fireEvent.click(view.getByTestId('layout-toggle-left'));

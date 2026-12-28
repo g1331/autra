@@ -18,5 +18,9 @@ export function problemSummary(
     issues.filter((issue) => issue.severity === 'error').length +
     integrationProblems.length;
 
-  return { diagnostics, issues, problemCount, errorCount };
+  const warningCount =
+    diagnostics.filter((issue) => issue.severity === 'warning').length +
+    issues.filter((issue) => issue.severity === 'warning').length;
+
+  return { diagnostics, issues, problemCount, errorCount, warningCount };
 }

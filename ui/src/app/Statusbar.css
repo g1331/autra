@@ -17,7 +17,7 @@
   color: var(--muted);
   font-size: 11px;
   flex: none;
-  overflow-x: auto;
+  container-type: inline-size;
   white-space: nowrap;
 }
 .statusbar button {
@@ -109,4 +109,38 @@
 .statusbar-notif-trigger.is-error .statusbar-notif-badge {
   color: var(--error);
   background: color-mix(in srgb, var(--error) 20%, transparent);
+}
+
+.statusbar:has(.bottom-bar-tools .tool-tabs) {
+  height: 30px;
+  padding-inline: var(--space-1) var(--space-2);
+  gap: var(--space-2);
+}
+.bottom-bar-tools:empty {
+  display: none;
+}
+.statusbar .statusbar-validation {
+  height: var(--space-5);
+  font-size: var(--font-size-xs);
+}
+.statusbar-validation .autra-btn-label {
+  gap: var(--space-1);
+}
+@container (max-width: 1280px) {
+  .bottom-bar-tools:has(.tool-tabs) ~ .statusbar-release,
+  .bottom-bar-tools:has(.tool-tabs) ~ .statusbar-update-btn > span {
+    display: none;
+  }
+}
+@container (max-width: 1040px) {
+  .bottom-bar-tools:has(.tool-tabs) ~ [data-native-state] {
+    display: none;
+  }
+}
+@container (max-width: 800px) {
+  .statusbar-validation-label,
+  .statusbar-update-btn > span,
+  .statusbar-release {
+    display: none;
+  }
 }

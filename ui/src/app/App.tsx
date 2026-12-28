@@ -1,4 +1,6 @@
 import { message, useLocale, type Text } from '../i18n';
+import { editorStatusKeys } from '../i18n/editors';
+import { Button } from '../shared/ui/Button';
 import { displayPath } from '../pathDisplay';
 import {
   Suspense,
@@ -21,6 +23,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
+  CircleDashed,
   CircleX,
   Clock,
   Code2,
@@ -305,7 +308,26 @@ export default function App() {
   const shellRef = useRef<HTMLDivElement>(null);
   const documentTabsRef = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLElement>(null);
+  const [bottomBar, setBottomBar] = useState<HTMLDivElement | null>(null);
   const toolOpener = useRef<HTMLElement | null>(null);
+  const toolsOpen = c.toolWindow !== null;
+  useLayoutEffect(() => {
+    if (toolsOpen) {
+      toolOpener.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      return;
+    }
+    const opener = toolOpener.current;
+    toolOpener.current = null;
+    if (!opener || !bottomBar) return;
+    const active = document.activeElement;
+    if (active === document.body || active?.closest('.bottom-tools')) {
+      const fallback = bottomBar.querySelector<HTMLElement>('.tool-tabs-toggle');
+      (opener.isConnected && opener !== document.body ? opener : fallback)?.focus({
+        preventScroll: true,
+      });
+    }
+  }, [toolsOpen, bottomBar]);
   const [tabOverflow, setTabOverflow] = useState({ left: false, right: false });
   const [inspectorPhase, setInspectorPhase] = useState<
     'unmounted' | 'entering' | 'open' | 'closing'
@@ -905,7 +927,8 @@ export default function App() {
       const hasFloatingPopup = Boolean(
         document.querySelector('[role="menu"], [role="listbox"]') || c.notificationCenterOpen,
       );
-      if (inTreeSearch && c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
+      if (hasFloatingPopup) return;
+      if (inTreeSearch && c.treeNarrowViewport && c.treeVisible) {
         event.preventDefault();
         if (document.activeElement instanceof HTMLElement) {
           document.activeElement.blur();
@@ -914,7 +937,7 @@ export default function App() {
         return;
       }
       if (inEditableField) return;
-      if (c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
+      if (c.treeNarrowViewport && c.treeVisible) {
         event.preventDefault();
         c.setTreeVisible(false);
         return;
@@ -927,7 +950,6 @@ export default function App() {
       if (c.toolWindow) {
         event.preventDefault();
         c.setToolWindow(null);
-        toolOpener.current?.focus();
       }
       return;
     }
@@ -979,8 +1001,6 @@ export default function App() {
       )[event.code];
       if (id) {
         event.preventDefault();
-        toolOpener.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dispatchCommand(id);
       }
     }
@@ -1090,6 +1110,14 @@ export default function App() {
   const hasUnsavedOrDrafts = c.unapplied || projectNeedsSave(c);
   const availableUpdateVersion =
     c.updateCheck?.available && c.updateCheck.version ? c.updateCheck.version : null;
+  const validationSummary = c.busy
+    ? t('shell.stage.running')
+    : `${t('shell.stage.validate')} · ${t(editorStatusKeys[c.stages.validate.state])}`;
+  const validationLabel = c.busy
+    ? t('shell.busy', { operation: text(c.busy) })
+    : c.stages.validate.state === 'pending'
+      ? t('shell.app.autoCheck', { count: c.errorCount })
+      : text(c.stages.validate.detail);
   const statusbarUpdatePercent =
     c.updateProgress?.phase === 'downloading'
       ? computeProgressPercent(c.updateProgress.downloadedBytes, c.updateProgress.totalBytes)
@@ -1883,7 +1911,7 @@ export default function App() {
                   {t('shell.app.ruleError', { error: text(c.capabilities.ruleError) })}
                 </p>
               ) : null}
-              {c.workspace ? <ToolWindows controller={c} /> : null}
+              {c.workspace ? <ToolWindows controller={c} bottomBar={bottomBar} /> : null}
             </section>
             {c.workspace && c.inspectorVisible ? <PanelResizeHandle kind="inspector" /> : null}
             {c.workspace && inspectorPhase !== 'unmounted' ? (
@@ -1930,7 +1958,8 @@ export default function App() {
             ) : null}
           </main>
           <footer className="statusbar" data-testid="workbench-statusbar">
-            <span>
+            {c.workspace ? <div ref={setBottomBar} className="bottom-bar-tools" /> : null}
+            <span className="statusbar-release">
               {c.projection?.release ??
                 c.capabilities?.ruleSetIdentity?.release ??
                 t('shell.app.rulesNotReady')}
@@ -1972,26 +2001,31 @@ export default function App() {
             </span>
             <span className="toolbar-spacer" />
             {c.workspace ? (
-              <button
-                type="button"
-                className="ghost-button statusbar-status-btn"
-                onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
-              >
-                {c.busy ? (
-                  <span className="busy-indicator" aria-hidden="true" />
-                ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
-                  <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
-                ) : c.stages.validate.state === 'done' ? (
-                  <CircleCheck size={12} className="statusbar-icon is-success" aria-hidden="true" />
-                ) : null}
-                <span>
-                  {c.busy
-                    ? t('shell.busy', { operation: text(c.busy) })
-                    : c.stages.validate.state === 'pending'
-                      ? t('shell.app.autoCheck', { count: c.errorCount })
-                      : text(c.stages.validate.detail)}
-                </span>
-              </button>
+              <Tooltip label={validationLabel} side="top">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  type="button"
+                  className="statusbar-status-btn statusbar-validation"
+                  aria-label={validationSummary}
+                  onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
+                >
+                  {c.busy ? (
+                    <span className="busy-indicator" aria-hidden="true" />
+                  ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
+                    <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
+                  ) : c.stages.validate.state === 'done' ? (
+                    <CircleCheck
+                      size={12}
+                      className="statusbar-icon is-success"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <CircleDashed size={12} aria-hidden="true" />
+                  )}
+                  <span className="statusbar-validation-label">{validationSummary}</span>
+                </Button>
+              </Tooltip>
             ) : null}
             <span
               className="visually-hidden"
@@ -2011,6 +2045,7 @@ export default function App() {
                 <button
                   type="button"
                   className="ghost-button statusbar-status-btn statusbar-update-btn"
+                  aria-label={statusbarUpdateLabel}
                   data-testid="statusbar-update-entry"
                   onClick={() => {
                     rememberDialogOpener();

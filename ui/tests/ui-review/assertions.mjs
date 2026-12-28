@@ -110,6 +110,8 @@ export function auditDomHardAssertions(options = {}) {
       [
         '.app-shell',
         '.workspace-frame',
+        '.statusbar',
+        '.bottom-bar-tools .tool-tabs-list',
         '.central-workspace',
         '.document-content',
         '.document-page',
@@ -128,6 +130,26 @@ export function auditDomHardAssertions(options = {}) {
       ].join(','),
     ),
   ]);
+
+  const footer = doc.querySelector('.statusbar');
+  const drawer = doc.querySelector('.bottom-tools');
+  if (footer && drawer) {
+    const open = drawer.classList.contains('is-open');
+    const dock = open ? drawer : footer;
+    if (
+      doc.querySelectorAll('.tool-tabs').length !== 1 ||
+      dock.querySelectorAll('.tool-tabs-list > button').length !== 5 ||
+      (!open && (footer.offsetHeight !== 30 || drawer.offsetHeight !== 0))
+    ) {
+      violations.push({
+        category: 'bottom-bar-layout',
+        selector: '.statusbar',
+        message:
+          'Expected a single five-button strip in the drawer header or a 30px collapsed footer',
+        detail: { open, footerHeight: footer.offsetHeight, drawerHeight: drawer.offsetHeight },
+      });
+    }
+  }
 
   // Also include any visible element whose computed overflowX or overflowY is auto/scroll
   for (const el of doc.querySelectorAll('div, section, main, aside, nav, ul')) {
