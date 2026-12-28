@@ -251,27 +251,32 @@ pub(super) fn inspect_network_endpoints(
         composition,
     } = scope;
     let mut network_endpoints = Vec::new();
+    let by_port = signals::port_mappings(graph, system);
+    let transport_index = include_transport.then(|| signals::SignalIndex::new(graph));
+    let mut checked = BTreeSet::new();
     for component in components {
         let mut network_ports = Vec::new();
+        let mut by_path = BTreeMap::new();
         for port in &component.data_ports {
             let endpoint = Endpoint {
                 instance: component.instance.clone(),
                 port: port.path.clone(),
                 member: port.element.clone(),
             };
-            let mappings = graph
-                .descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING")
+            by_path.entry(port.path.as_str()).or_insert(port);
+            if !include_transport {
+                checked.insert(endpoint.clone());
+            }
+            let mappings = by_port
+                .get(port.path.as_str())
                 .into_iter()
-                .chain(graph.descendants(system, "SENDER-RECEIVER-TO-SIGNAL-GROUP-MAPPING"))
+                .flatten()
+                .copied()
                 .filter(|mapping| {
                     graph
                         .descendants(*mapping, "CONTEXT-COMPONENT-REF")
                         .iter()
                         .any(|reference| graph.elements[*reference].text == component.instance)
-                        && graph
-                            .descendants(*mapping, "CONTEXT-PORT-REF")
-                            .iter()
-                            .any(|reference| graph.elements[*reference].text == port.path)
                 })
                 .collect::<Vec<_>>();
             let local = connections.iter().any(|connection| {
@@ -344,9 +349,11 @@ pub(super) fn inspect_network_endpoints(
             }
         }
         // Live-source ownership needs application identities, not target transport eligibility.
-        if include_transport {
+        if let Some(index) = &transport_index {
             let signals = signals::inspect_ports(
                 graph,
+                index,
+                &by_port,
                 &network_ports,
                 &component.instance,
                 &component.runnables,
@@ -358,10 +365,8 @@ pub(super) fn inspect_network_endpoints(
                 let network = graph
                     .ancestor(channel, "CAN-CLUSTER")
                     .ok_or_else(|| fail(graph, channel, "SIGNAL_MAPPING"))?;
-                let port = component
-                    .data_ports
-                    .iter()
-                    .find(|port| port.path == transport.port)
+                let port = by_path
+                    .get(transport.port.as_str())
                     .ok_or_else(|| PlanDiagnostic::plan_premise(&transport.port))?;
                 network_endpoints.push(NetworkEndpoint {
                     endpoint: Endpoint {
@@ -402,6 +407,7 @@ pub(super) fn inspect_network_endpoints(
             }
         }
     }
+    checked.extend(network_endpoints.iter().map(|row| row.endpoint.clone()));
     for mapping in graph
         .descendants(system, "SENDER-RECEIVER-TO-SIGNAL-MAPPING")
         .into_iter()
@@ -417,23 +423,11 @@ pub(super) fn inspect_network_endpoints(
         let port = referenced(graph, iref, "CONTEXT-PORT-REF", "SIGNAL_MAPPING")?;
         let member = referenced(graph, iref, "TARGET-DATA-PROTOTYPE-REF", "SIGNAL_MAPPING")?;
         if graph.target(iref, "CONTEXT-COMPOSITION-REF") != Some(root)
-            || if include_transport {
-                !network_endpoints.iter().any(|checked| {
-                    checked.endpoint
-                        == (Endpoint {
-                            instance: path(graph, instance),
-                            port: path(graph, port),
-                            member: path(graph, member),
-                        })
-                })
-            } else {
-                !components.iter().any(|component| {
-                    component.instance == path(graph, instance)
-                        && component.data_ports.iter().any(|data| {
-                            data.path == path(graph, port) && data.element == path(graph, member)
-                        })
-                })
-            }
+            || !checked.contains(&Endpoint {
+                instance: path(graph, instance),
+                port: path(graph, port),
+                member: path(graph, member),
+            })
         {
             return Err(fail(graph, mapping, "SIGNAL_MAPPING"));
         }

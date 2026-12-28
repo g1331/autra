@@ -89,12 +89,15 @@ fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
         crate::product_message!("backend.integration.composition.repair_contract"),
     )]
 }
+fn callback_target(signal: &SignalChannel) -> &str {
+    signal
+        .group_member
+        .as_ref()
+        .map_or(&signal.com_signal, |group| &group.group)
+}
+
 fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
+    graph.containers(kind).to_vec()
 }
 fn unique(
     graph: &Graph,
@@ -332,9 +335,17 @@ pub(in crate::integration) fn inspect(
             return Err(fail(graph, group, "COM_GROUP_MAPPING"));
         }
     }
+    let mut by_pdu = BTreeMap::new();
+    for signal in signals {
+        by_pdu
+            .entry(signal.com_pdu.as_str())
+            .or_insert_with(Vec::new)
+            .push(signal);
+    }
     for pdu in containers(graph, "ComIPdu") {
         let path = graph.elements[pdu].object.as_str();
         let receive = rx_paths.contains(path);
+        let members = by_pdu.remove(path).unwrap_or_default();
         let groups = values(graph, pdu, "ComIPduGroupRef", true);
         let required = if receive {
             vec![graph.elements[group].object.as_str()]
@@ -344,9 +355,8 @@ pub(in crate::integration) fn inspect(
         match value(graph, pdu, "ComIPduSignalProcessing", false) {
             Some("IMMEDIATE") => {}
             Some("DEFERRED") if receive => {
-                let depth = signals
+                let depth = members
                     .iter()
-                    .filter(|signal| signal.com_pdu == path)
                     .filter_map(|signal| signal.queue_length)
                     .max()
                     .unwrap_or(1);
@@ -354,7 +364,6 @@ pub(in crate::integration) fn inspect(
             }
             _ => return Err(fail(graph, pdu, "COM_FEATURE_UNSUPPORTED")),
         }
-        let members: Vec<_> = signals.iter().filter(|s| s.com_pdu == path).collect();
         let mut policy = Policy::default();
         let invalid = || fail(graph, pdu, "COM_FEATURE_UNSUPPORTED");
         if let Some(hook) = value(graph, pdu, "ComIPduCallout", false) {
@@ -487,34 +496,37 @@ pub(in crate::integration) fn inspect(
     let mut events = BTreeSet::new();
     let mut accepted = BTreeSet::new();
     let mut seen_signals = BTreeSet::new();
-    let target = |signal: &SignalChannel| {
-        signal
-            .group_member
-            .as_ref()
-            .map_or(signal.com_signal.clone(), |group| group.group.clone())
-    };
+    let users = super::schedule::referencing(
+        graph,
+        "ComUserSignal",
+        "ComUserSystemTemplateSystemSignalRef",
+        false,
+    );
+    let group_users = super::schedule::referencing(
+        graph,
+        "ComUserSignalGroup",
+        "ComUserSystemTemplateSignalGroupRef",
+        false,
+    );
+    let mut depths = BTreeMap::new();
     for signal in signals {
-        let selected = target(signal);
+        if let Some(depth) = signal.queue_length {
+            let entry = depths.entry(callback_target(signal)).or_insert(0);
+            *entry = depth.max(*entry);
+        }
+    }
+    for signal in signals {
+        let selected = callback_target(signal).to_owned();
         if !seen_signals.insert(selected.clone()) {
             continue;
         }
         let index = graph.index(&selected)?;
-        let (kind, reference, mapping) = match &signal.group_member {
-            Some(group) => (
-                "ComUserSignalGroup",
-                "ComUserSystemTemplateSignalGroupRef",
-                group.mapping.as_str(),
-            ),
-            None => (
-                "ComUserSignal",
-                "ComUserSystemTemplateSystemSignalRef",
-                signal.signal_mapping.as_str(),
-            ),
-        };
-        let bindings: Vec<_> = containers(graph, kind)
-            .into_iter()
-            .filter(|user_signal| value(graph, *user_signal, reference, true) == Some(mapping))
-            .collect();
+        let bindings = match &signal.group_member {
+            Some(group) => group_users.get(group.mapping.as_str()),
+            None => users.get(signal.signal_mapping.as_str()),
+        }
+        .cloned()
+        .unwrap_or_default();
         if !signal.receive && bindings.is_empty() {
             continue;
         }
@@ -596,12 +608,7 @@ pub(in crate::integration) fn inspect(
             timeout_ms: regular,
             receive_callback: "Rte_COMCbk".into(),
             timeout_callback: "Rte_COMCbkRxTOut".into(),
-            snapshot_depth: signals
-                .iter()
-                .filter(|channel| target(channel) == selected)
-                .filter_map(|channel| channel.queue_length)
-                .max()
-                .unwrap_or(0),
+            snapshot_depth: depths.get(selected.as_str()).copied().unwrap_or(0),
             group: signal.group_member.is_some(),
         });
     }

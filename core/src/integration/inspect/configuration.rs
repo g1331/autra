@@ -233,11 +233,7 @@ fn reject(
 }
 
 fn one(graph: &Graph, context: usize, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
-    let found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect();
+    let found: Vec<_> = graph.containers(kind).to_vec();
     if found.len() == 1 {
         Ok(found[0])
     } else {
@@ -1008,6 +1004,20 @@ fn inspect_with_catalog(
     });
     for record in &records {
         let index = graph.index(&record.path)?;
+        // Avoid traversing the entire parameter list for absent policy fields.
+        // Present fields still go through the same namespace and uniqueness checks.
+        let names: std::collections::HashSet<_> = graph
+            .children(index, "PARAMETER-VALUES")
+            .into_iter()
+            .flat_map(|group| &graph.elements[group].children)
+            .filter_map(|entry| graph.text(*entry, "DEFINITION-REF")?.rsplit('/').next())
+            .collect();
+        let parameter_value = |name: &str| {
+            names
+                .contains(name)
+                .then(|| value(graph, index, name, false))
+                .flatten()
+        };
         for definition in record.parameters.keys().filter(|definition| {
             definition.starts_with("/AUTOSAR/EcucDefs/Os/OsOS/")
                 || os_policies
@@ -1028,7 +1038,7 @@ fn inspect_with_catalog(
                 ));
             }
         }
-        if let Some(status) = value(graph, index, "OsStatus", false)
+        if let Some(status) = parameter_value("OsStatus")
             && !matches!(status, "STANDARD" | "EXTENDED")
         {
             return Err(reject(
@@ -1041,7 +1051,7 @@ fn inspect_with_catalog(
             ));
         }
         for (parameter, expected) in fixed {
-            if let Some(actual) = value(graph, index, parameter, false)
+            if let Some(actual) = parameter_value(parameter)
                 && actual != expected
             {
                 return Err(reject(
@@ -1055,7 +1065,7 @@ fn inspect_with_catalog(
             }
         }
         if definition_is(graph, index, "CanIfBufferCfg")
-            && value(graph, index, "CanIfBufferSize", false)
+            && parameter_value("CanIfBufferSize")
                 .and_then(crate::definitions::unsigned_integer)
                 .is_some_and(|size| size > 0)
             && !tx_buffering
@@ -1070,7 +1080,7 @@ fn inspect_with_catalog(
             ));
         }
         for (parameter, expected) in booleans {
-            if let Some(actual) = value(graph, index, parameter, false) {
+            if let Some(actual) = parameter_value(parameter) {
                 let boolean = match actual {
                     "true" | "1" => Some(true),
                     "false" | "0" => Some(false),
@@ -1089,8 +1099,8 @@ fn inspect_with_catalog(
             }
         }
         for parameter in ["CanTpMainFunctionPeriod", "DcmTaskTime"] {
-            if value(graph, index, parameter, false).is_some()
-                && value(graph, index, parameter, false).and_then(milliseconds) != Some(1)
+            if parameter_value(parameter).is_some()
+                && parameter_value(parameter).and_then(milliseconds) != Some(1)
             {
                 return Err(reject(
                     graph,

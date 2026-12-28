@@ -170,6 +170,7 @@ pub(super) struct PlannedChannel<'a> {
 
 pub(crate) struct NameAllocator {
     used: BTreeSet<String>,
+    next: std::collections::BTreeMap<String, u32>,
 }
 
 impl NameAllocator {
@@ -178,7 +179,10 @@ impl NameAllocator {
             .iter()
             .map(|name| name.to_ascii_lowercase())
             .collect();
-        Self { used }
+        Self {
+            used,
+            next: Default::default(),
+        }
     }
 
     pub(crate) fn reserve(&mut self, name: &str) {
@@ -186,20 +190,32 @@ impl NameAllocator {
     }
 
     pub(crate) fn allocate(&mut self, preferred: &str, fallback_prefix: &str) -> String {
-        let base = sanitize_short_name(preferred, fallback_prefix);
-        if self.used.insert(base.to_ascii_lowercase()) {
-            return base;
-        }
-        let mut suffix = 2u32;
+        self.family(preferred, fallback_prefix, &[("", "")])
+    }
+
+    // Claim every sibling name emitted from this stem together. Restarting at _2
+    // for every repeated or truncated signal would itself be quadratic.
+    fn family(&mut self, preferred: &str, fallback: &str, siblings: &[(&str, &str)]) -> String {
+        let base = sanitize_short_name(preferred, fallback);
+        let key = format!("{fallback}:{}", base.to_ascii_lowercase());
+        let suffix = self.next.entry(key).or_insert(1);
         loop {
-            let tail = format!("_{suffix}");
-            let max_base = 100usize.saturating_sub(tail.len());
-            let trimmed = &base[..base.len().min(max_base)];
-            let candidate = format!("{trimmed}{tail}");
-            if self.used.insert(candidate.to_ascii_lowercase()) {
+            let tail = if *suffix == 1 {
+                String::new()
+            } else {
+                format!("_{suffix}")
+            };
+            *suffix += 1;
+            let stem = &base[..base.len().min(100 - tail.len())];
+            let candidate = format!("{stem}{tail}");
+            let lower = candidate.to_ascii_lowercase();
+            let paths = siblings
+                .iter()
+                .map(|(scope, ending)| format!("{scope}{lower}{ending}"));
+            if paths.clone().all(|path| !self.used.contains(&path)) {
+                self.used.extend(paths);
                 return candidate;
             }
-            suffix = suffix.saturating_add(1);
         }
     }
 }
@@ -282,6 +298,12 @@ pub(super) fn sanitize_short_name(raw: &str, prefix: &str) -> String {
 pub fn preview_dbc_project_creation(
     request: &DbcProjectCreationRequest,
 ) -> Result<DbcProjectCreationPreview, LocalizedText> {
+    prepare_from_disk(request).map(|(preview, _)| preview)
+}
+
+fn prepare_from_disk(
+    request: &DbcProjectCreationRequest,
+) -> Result<(DbcProjectCreationPreview, Workspace), LocalizedText> {
     if !crate::arxml::valid_name(&request.name) {
         return Err(crate::product_message!(
             "backend.arxml.project.project_name_constraints"
@@ -293,7 +315,7 @@ pub fn preview_dbc_project_creation(
     }
     let session =
         super::DbcImportSession::read(&request.channels, request.encoding.unwrap_or_default())?;
-    session.preview(request)
+    session.prepare(request)
 }
 
 impl super::DbcImportSession {
@@ -302,6 +324,13 @@ impl super::DbcImportSession {
         &self,
         request: &DbcProjectCreationRequest,
     ) -> Result<DbcProjectCreationPreview, LocalizedText> {
+        self.prepare(request).map(|(preview, _)| preview)
+    }
+
+    fn prepare(
+        &self,
+        request: &DbcProjectCreationRequest,
+    ) -> Result<(DbcProjectCreationPreview, Workspace), LocalizedText> {
         if !crate::arxml::valid_name(&request.name) {
             return Err(crate::product_message!(
                 "backend.arxml.project.project_name_constraints"
@@ -364,7 +393,7 @@ impl super::DbcImportSession {
         }
         let salt = hex::encode(digest.finalize());
 
-        let project = crate::arxml::build_and_validate_preview(
+        let (project, workspace) = crate::arxml::build_and_validate_preview(
             Path::new(&request.directory),
             &request.name,
             "dbc-import",
@@ -374,22 +403,35 @@ impl super::DbcImportSession {
             &salt,
         )?;
 
-        Ok(DbcProjectCreationPreview {
-            request: request.clone(),
-            inspection: bundle.report,
-            project,
-        })
+        Ok((
+            DbcProjectCreationPreview {
+                request: request.clone(),
+                inspection: bundle.report,
+                project,
+            },
+            workspace,
+        ))
+    }
+
+    /// Publish directly from the immutable session without accepting an external preview.
+    pub fn create_project(
+        &self,
+        request: &DbcProjectCreationRequest,
+    ) -> Result<(DbcProjectCreationPreview, Workspace), LocalizedText> {
+        let (preview, workspace) = self.prepare(request)?;
+        let workspace = crate::arxml::publish_preview(&preview.project, workspace)?;
+        Ok((preview, workspace))
     }
 
     /// Validate and publish using the same immutable parsed source snapshot.
     pub fn create(&self, preview: &DbcProjectCreationPreview) -> Result<Workspace, LocalizedText> {
-        let expected = self.preview(&preview.request)?;
+        let (expected, workspace) = self.prepare(&preview.request)?;
         if preview.project != expected.project {
             return Err(crate::product_message!(
                 "backend.arxml.project.creation_preview_changed"
             ));
         }
-        crate::arxml::publish_preview(&expected.project)
+        crate::arxml::publish_preview(&expected.project, workspace)
     }
 }
 
@@ -397,13 +439,13 @@ impl super::DbcImportSession {
 pub fn create_dbc_project_previewed(
     preview: &DbcProjectCreationPreview,
 ) -> Result<Workspace, LocalizedText> {
-    let expected = preview_dbc_project_creation(&preview.request)?;
+    let (expected, workspace) = prepare_from_disk(&preview.request)?;
     if preview.project != expected.project {
         return Err(crate::product_message!(
             "backend.arxml.project.creation_preview_changed"
         ));
     }
-    crate::arxml::publish_preview(&expected.project)
+    crate::arxml::publish_preview(&expected.project, workspace)
 }
 
 /// Generate in-memory ARXML project files from in-memory DBC inputs (useful for tests/tooling).
@@ -441,7 +483,15 @@ fn build_arxml_files(
     ecu_node: &str,
     bundle: &ParsedDbcBundle,
 ) -> Result<Vec<ProjectFilePreview>, LocalizedText> {
-    let planned = plan_channels(bundle)?;
+    let ecu_name = if FIXED_EXTRACT
+        .iter()
+        .any(|fixed| fixed.eq_ignore_ascii_case(project_name))
+    {
+        format!("{project_name}_2")
+    } else {
+        project_name.to_owned()
+    };
+    let planned = plan_channels(bundle, &ecu_name)?;
     if planned.is_empty() {
         return Err(crate::product_message!(
             "backend.dbc.finding.no_mapped_signals",
@@ -451,7 +501,7 @@ fn build_arxml_files(
     let (diag_req_id, diag_resp_id) = pick_diagnostic_ids(&planned[0]);
     let tx_period_ms = bundle.report.ecu_tx_period_ms;
 
-    let extract = render_extract(project_name, ecu_node, &planned, diag_req_id, diag_resp_id);
+    let extract = render_extract(&ecu_name, ecu_node, &planned, diag_req_id, diag_resp_id);
     let types = render_types(&planned);
     let application = render_application(&planned, tx_period_ms);
     let composition = STANDARD_COMPOSITION_XML.to_owned();
@@ -491,13 +541,53 @@ fn build_arxml_files(
     ])
 }
 
-pub(super) fn plan_channels(
-    bundle: &ParsedDbcBundle,
-) -> Result<Vec<PlannedChannel<'_>>, LocalizedText> {
-    let mut cluster_names = NameAllocator::new(&["ReferenceExtract", "Extract"]);
-    let mut frame_names = NameAllocator::new(&[
-        "DiagRequest",
-        "DiagResponse",
+const FIXED_EXTRACT: &[&str] = &[
+    "ReferenceExtract",
+    "DiagRequestFrame",
+    "DiagResponseFrame",
+    "DiagRequestPdu",
+    "DiagResponsePdu",
+];
+
+// The unprefixed scope is /Extract. Other keys represent shared sibling
+// namespaces, so unrelated paths may still use the same DBC short name.
+const FRAME_PATHS: &[(&str, &str)] = &[
+    ("routes/", ""),
+    ("routes/", "source"),
+    ("routes/", "destination"),
+    ("", "frame"),
+    ("", "pdu"),
+    ("com/", "pdu"),
+    ("channel/", "trigger"),
+    ("channel/", "pdutrigger"),
+];
+const SIGNAL_PATHS: &[(&str, &str)] = &[
+    ("com/", ""),
+    ("", "signal"),
+    ("", "systemsignal"),
+    ("channel/", "signaltrigger"),
+    ("mapping/", "map"),
+];
+const GROUP_PATHS: &[(&str, &str)] = &[
+    ("com/", ""),
+    ("", "group"),
+    ("", "systemgroup"),
+    ("mapping/", "groupmap"),
+];
+
+pub(super) fn plan_channels<'a>(
+    bundle: &'a ParsedDbcBundle,
+    ecu_name: &str,
+) -> Result<Vec<PlannedChannel<'a>>, LocalizedText> {
+    let mut names = NameAllocator::new(FIXED_EXTRACT);
+    names.reserve(ecu_name);
+    names.reserve("Extract");
+    for fixed in ["DiagRequest", "DiagResponse"] {
+        for (scope, suffix) in FRAME_PATHS {
+            names.reserve(&format!("{scope}{fixed}{suffix}"));
+        }
+    }
+    for fixed in [
         "Config",
         "General",
         "Handles",
@@ -505,8 +595,13 @@ pub(super) fn plan_channels(
         "RxGroup",
         "Rx",
         "Tx",
-    ]);
-    let mut signal_names = NameAllocator::new(&[
+    ] {
+        names.reserve(&format!("routes/{fixed}"));
+    }
+    for i in 1..bundle.channels.len() {
+        names.reserve(&format!("routes/TransmitBuffer{i}"));
+    }
+    for fixed in [
         "ApplicationValue",
         "DiagRequest",
         "DiagResponse",
@@ -518,7 +613,9 @@ pub(super) fn plan_channels(
         "Periodic",
         "ServerReadData",
         "Behavior",
-    ]);
+    ] {
+        names.reserve(&format!("com/{fixed}"));
+    }
     let mut type_names = NameAllocator::new(&[
         "ApplicationTypes",
         "Dcm_DataElement_ApplicationValueType",
@@ -552,7 +649,7 @@ pub(super) fn plan_channels(
             if mapped_sigs.is_empty() {
                 continue;
             }
-            let frame_short = frame_names.allocate(&msg.name, "Frame");
+            let frame_short = names.family(&msg.name, "Frame", FRAME_PATHS);
             let can_if_handle = if receive {
                 let h = rx_canif_handle;
                 rx_canif_handle = rx_canif_handle.checked_add(1).ok_or_else(|| {
@@ -579,7 +676,7 @@ pub(super) fn plan_channels(
 
             let mut signals = Vec::with_capacity(mapped_sigs.len());
             for sig in mapped_sigs {
-                let sig_short = signal_names.allocate(&sig.name, "Signal");
+                let sig_short = names.family(&sig.name, "Signal", SIGNAL_PATHS);
                 let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
                 let grouped = grouped_names.contains(sig.name.as_str());
                 let sig_cbk = if receive && !grouped {
@@ -613,7 +710,7 @@ pub(super) fn plan_channels(
                 if member_indices.len() != group.signal_names.len() || member_indices.is_empty() {
                     continue;
                 }
-                let group_short = signal_names.allocate(&group.name, "SignalGroup");
+                let group_short = names.family(&group.name, "SignalGroup", GROUP_PATHS);
                 let app_record_name =
                     type_names.allocate(&format!("Application{group_short}Record"), "AppRecord");
                 let impl_record_name =
@@ -666,7 +763,7 @@ pub(super) fn plan_channels(
             continue;
         }
         let index = planned.len();
-        let cluster_name = cluster_names.allocate(&channel.channel_name, "CanCluster");
+        let cluster_name = names.allocate(&channel.channel_name, "CanCluster");
         let suffix = if index == 0 {
             String::new()
         } else {

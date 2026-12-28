@@ -502,28 +502,27 @@ pub(crate) fn compute_content_input_fingerprint(inputs: &[ReportInputFile]) -> S
 }
 
 pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport, LocalizedText> {
-    let mut validated = workspace.clone();
-    let view = validated.validate()?;
-    let session_fingerprint = validated.input_fingerprint()?;
-    let projection = validated.project_projection(&session_fingerprint)?;
-    let project_root = validated.project_root();
+    // Opening and each accepted edit already validate this immutable snapshot.
+    // Recheck live sources and explicit workspace issues before planning.
+    let issues = workspace.validation_issues()?;
+    let validation = workspace.validation_scopes();
+    let (profile, integration_candidate) = workspace.report_profile();
+    let identity = crate::rules::rule_set_identity()?;
+    let project_root = workspace.project_root();
 
-    let (manifest, inputs) = collect_traced_inputs(&validated);
+    let (manifest, inputs) = collect_traced_inputs(workspace);
     let input_fingerprint = compute_content_input_fingerprint(&inputs);
 
-    let objects_by_id: BTreeMap<&str, &ObjectProjection> = projection
-        .objects
-        .iter()
+    let objects_by_id: BTreeMap<&str, &ObjectProjection> = workspace
+        .report_objects()
         .map(|obj| (obj.object_id.as_str(), obj))
         .collect();
-    let objects_by_path: BTreeMap<&str, &ObjectProjection> = projection
-        .objects
-        .iter()
+    let objects_by_path: BTreeMap<&str, &ObjectProjection> = workspace
+        .report_objects()
         .map(|obj| (obj.path.as_str(), obj))
         .collect();
-    let field_owner_by_id: BTreeMap<&str, &str> = projection
-        .fields
-        .iter()
+    let field_owner_by_id: BTreeMap<&str, &str> = workspace
+        .report_fields()
         .map(|field| (field.field_id.as_str(), field.object_id.as_str()))
         .collect();
 
@@ -543,7 +542,7 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
     let mut raw_diagnostics: Vec<ReportDiagnostic> = Vec::new();
 
     // 1. Automatic configuration / schema / definition diagnostics from projection.
-    for diag in &projection.diagnostics {
+    for diag in validation.iter().flat_map(|scope| &scope.diagnostics) {
         let resolved_path = diag.path.clone().or_else(|| {
             diag.object_id
                 .as_deref()
@@ -581,7 +580,7 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
     }
 
     // 2. Explicit workspace validation issues (unresolved references, variation points).
-    for issue in &view.issues {
+    for issue in &issues {
         let module = resolve_module(None, None, issue.path.as_deref());
         let file = issue
             .file
@@ -605,11 +604,11 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
     }
 
     // 3. Full ECU integration plan diagnostics for integration candidates (matching desktop GUI).
-    if view.integration_candidate {
+    if integration_candidate {
         type IntegrationDiagKey = (String, String, Option<String>, Option<String>, String);
-        let inspection = validated.inspect_integration();
+        let diagnostics = workspace.integration_plan().err().unwrap_or_default();
         let mut seen_integration: BTreeSet<IntegrationDiagKey> = BTreeSet::new();
-        for diag in inspection.diagnostics {
+        for diag in diagnostics {
             let category = category_label(diag.category).to_owned();
             let file = diag
                 .file
@@ -706,8 +705,7 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
         )
         .collect();
 
-    let scopes: Vec<ReportScopeSummary> = projection
-        .validation
+    let scopes: Vec<ReportScopeSummary> = validation
         .iter()
         .map(|scope| {
             let supported_rules =
@@ -744,14 +742,16 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
         format_version: VALIDATION_REPORT_FORMAT_VERSION,
         schema: VALIDATION_REPORT_SCHEMA.to_owned(),
         autra_version: AUTRA_VERSION.to_owned(),
-        project_name: view.name,
-        project_path: projection.project_path,
-        release: projection.release,
-        profile: projection.profile,
-        integration_candidate: view.integration_candidate,
-        dirty: view.dirty,
-        rule_set_identity: projection.rule_set_identity,
-        definition_fingerprint: projection.definition_fingerprint,
+        project_name: workspace.display_name(),
+        project_path: workspace
+            .project_manifest_path()
+            .map(|path| path.display().to_string()),
+        release: identity.release.clone(),
+        profile: profile.into(),
+        integration_candidate,
+        dirty: workspace.is_dirty(),
+        rule_set_identity: identity,
+        definition_fingerprint: workspace.definition_fingerprint()?,
         input_fingerprint,
         manifest,
         inputs,

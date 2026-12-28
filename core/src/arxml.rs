@@ -38,7 +38,7 @@ pub use project::{
     autra_manifest_file_name, is_project_manifest_file_name, resolve_project_manifest_path,
 };
 pub(crate) use project::{
-    build_and_validate_preview, parse_project_manifest, publish_preview,
+    build_and_validate_preview, parse_project_manifest, publish as publish_preview,
     read_bounded as read_bounded_file, safe_path,
 };
 
@@ -413,6 +413,34 @@ impl Workspace {
         self.resolve_project_sources(sources)
     }
 
+    // Definition validation is independent of the absolute file names except
+    // for diagnostic locations. Only reuse a clean result for the exact same
+    // ordered bytes and catalog. Resolved variants and other catalogs revalidate.
+    pub(crate) fn definitions_clean_for(
+        &self,
+        sources: &[crate::integration::InputSource],
+        catalog: &crate::definitions::DefinitionCatalog,
+    ) -> bool {
+        !self.is_layered_project()
+            && std::ptr::eq(catalog, self.catalog.as_ref())
+            && self.snapshot.rule_fault.is_none()
+            && self
+                .snapshot
+                .validation
+                .iter()
+                .any(|scope| scope.scope == crate::project_model::ValidationScope::Definition)
+            && self
+                .snapshot
+                .validation
+                .iter()
+                .all(|scope| scope.diagnostics.is_empty())
+            && self
+                .files
+                .iter()
+                .map(|file| file.text.as_bytes())
+                .eq(sources.iter().map(crate::integration::InputSource::bytes))
+    }
+
     pub fn integration_plan(
         &self,
     ) -> Result<crate::integration::ValidatedIntegrationPlan, Vec<crate::integration::PlanDiagnostic>>
@@ -422,6 +450,12 @@ impl Workspace {
 
     pub fn validate(&mut self) -> Result<WorkspaceView, crate::message::LocalizedText> {
         self.refresh()?;
+        self.issues = self.validation_issues()?;
+        Ok(self.view())
+    }
+
+    pub(crate) fn validation_issues(&self) -> Result<Vec<Issue>, crate::message::LocalizedText> {
+        let mut issues = Vec::new();
         let paths = self.all_paths()?;
         for file in &self.files {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
@@ -435,7 +469,7 @@ impl Workspace {
                     && !paths.contains(reference)
                     && !reference.starts_with("/AUTOSAR/EcucDefs/")
                 {
-                    self.issues.push(Issue {
+                    issues.push(Issue {
                         file: Some(file.path.display().to_string()),
                         ..Issue::error(
                             "UNRESOLVED_REF",
@@ -458,7 +492,7 @@ impl Workspace {
                         "I-SIGNAL-I-PDU" | "ECUC-MODULE-CONFIGURATION-VALUES"
                     )
                 }) {
-                    self.issues.push(Issue {
+                    issues.push(Issue {
                         severity: Severity::Warning,
                         code: "VARIANT_DEPENDENCY".into(),
                         message: crate::product_message!("backend.arxml.unresolved_variant"),
@@ -469,18 +503,20 @@ impl Workspace {
             }
         }
         self.ensure_sources_current()?;
-        Ok(self.view())
+        Ok(issues)
     }
 
     fn all_paths(&self) -> Result<BTreeSet<String>, crate::message::LocalizedText> {
         let mut paths = BTreeSet::new();
         for file in &self.files {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
+            let names =
+                crate::xml_paths::NamedPaths::new(&doc, |node| child_text(node, "SHORT-NAME"));
             for node in doc
                 .descendants()
-                .filter(|n| n.is_element() && child_text(*n, "SHORT-NAME").is_some())
+                .filter(|n| n.is_element() && names.name(*n).is_some())
             {
-                paths.insert(path_of(node));
+                paths.insert(names.path(node));
             }
         }
         Ok(paths)

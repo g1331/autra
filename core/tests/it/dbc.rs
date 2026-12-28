@@ -93,6 +93,56 @@ BA_ "GenSigTimeoutTime" SG_ 512 PackVoltage 100;
 "#;
 
 #[test]
+fn derived_names_are_unique_after_suffixing_case_folding_and_truncation() {
+    let scratch = Scratch::new();
+    let file = scratch.0.join("Hub.dbc");
+    let prefix = "X".repeat(96);
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: Hub Sensor\n");
+    for (i, (frame, signal)) in [
+        ("Status", "StatusPdu"),
+        ("StatusPdu", "Value"),
+        ("StatusSource", "ValueSystem"),
+        ("StatusDestination", "value"),
+        ("ValueSignal", "Value"),
+        ("Flag", &format!("{prefix}A")),
+        ("FlagPdu", &format!("{prefix}B")),
+    ]
+    .iter()
+    .enumerate()
+    {
+        dbc.push_str(&format!(
+            "BO_ {} {frame}: 8 Sensor\n SG_ {signal} : 0|8@1+ (1,0) [0|255] \"\" Hub\n",
+            i + 1
+        ));
+    }
+    fs::write(&file, dbc).unwrap();
+    let request = DbcProjectCreationRequest {
+        directory: scratch.0.join("out").display().to_string(),
+        name: "Hub".into(),
+        ecu_node: "Hub".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "Hub".into(),
+            path: file.display().to_string(),
+        }],
+        encoding: None,
+    };
+    let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
+    assert_eq!(preview.inspection.rx_signals, 7);
+    assert_eq!(
+        preview.project,
+        Workspace::preview_dbc_project_creation(&request)
+            .unwrap()
+            .project
+    );
+    let workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let report = workspace.validation_report().unwrap();
+    assert_eq!(
+        (report.summary.error_count, report.summary.warning_count),
+        (0, 0)
+    );
+}
+
+#[test]
 fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_reparse() {
     let scratch = Scratch::new();
     let chassis_path = scratch.0.join("chassis.dbc");

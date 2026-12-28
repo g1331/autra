@@ -698,7 +698,7 @@ pub(crate) fn build_and_validate_preview(
     inputs: Vec<ProjectInput>,
     profile: String,
     fingerprint_salt: &str,
-) -> Result<ProjectCreationPreview, crate::message::LocalizedText> {
+) -> Result<(ProjectCreationPreview, Workspace), crate::message::LocalizedText> {
     let directory = destination(directory)?;
     let manifest = ProjectManifest {
         schema: None,
@@ -730,20 +730,9 @@ pub(crate) fn build_and_validate_preview(
         files,
         accepted_extension_definitions: Vec::new(),
     };
-    from_preview(&preview, catalog.clone(), true)?;
+    let workspace = from_preview(&preview, catalog.clone(), true)?;
     preview.revision = preview_revision(&preview, fingerprint_salt, &catalog)?;
-    Ok(preview)
-}
-
-pub(crate) fn publish_preview(
-    preview: &ProjectCreationPreview,
-) -> Result<Workspace, crate::message::LocalizedText> {
-    let workspace = from_preview(
-        preview,
-        Arc::new(crate::definitions::DefinitionCatalog::builtin()?),
-        true,
-    )?;
-    publish(preview, workspace)
+    Ok((preview, workspace))
 }
 
 fn preview_revision(
@@ -878,7 +867,7 @@ fn from_preview(
     Ok(workspace)
 }
 
-fn publish(
+pub(crate) fn publish(
     preview: &ProjectCreationPreview,
     workspace: Workspace,
 ) -> Result<Workspace, crate::message::LocalizedText> {

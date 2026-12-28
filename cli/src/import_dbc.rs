@@ -237,14 +237,8 @@ fn execute(
                 channels,
                 encoding: Some(encoding),
             };
-            let preview = session.preview(&request).map_err(validation)?;
-            let mut workspace = session.create(&preview).map_err(runtime)?;
-            let app = workspace
-                .preview_application_initialization()
-                .map_err(runtime)?;
-            workspace
-                .initialize_application_previewed(&app)
-                .map_err(runtime)?;
+            let (preview, mut workspace) = session.create_project(&request).map_err(validation)?;
+            let app = workspace.initialize_application().map_err(runtime)?;
             let manifest = workspace
                 .project_manifest_path()
                 .map(|p| p.display().to_string());

@@ -205,8 +205,34 @@ pub(in crate::integration) fn definition_is(graph: &Graph, index: usize, kind: &
             let is_standard = definition.starts_with("/AUTOSAR/EcucDefs/")
                 && definition != "/AUTOSAR/EcucDefs/OsekNm"
                 && !definition.starts_with("/AUTOSAR/EcucDefs/OsekNm/");
-            (is_standard || is_oseknm) && definition.ends_with(&format!("/{kind}"))
+            (is_standard || is_oseknm)
+                && definition
+                    .strip_suffix(kind)
+                    .is_some_and(|prefix| prefix.ends_with('/'))
         })
+}
+
+/// Reverse lookup in object order. A repeated reference in one container
+/// counts once for membership, but is invalid for a single-valued field.
+pub(super) fn referencing<'a>(
+    graph: &'a Graph,
+    kind: &str,
+    reference: &str,
+    multiple: bool,
+) -> std::collections::HashMap<&'a str, Vec<usize>> {
+    let mut result = std::collections::HashMap::new();
+    for &index in graph.containers(kind) {
+        let paths = values(graph, index, reference, true);
+        if multiple || paths.len() == 1 {
+            for path in paths {
+                let rows = result.entry(path).or_insert_with(Vec::new);
+                if rows.last() != Some(&index) {
+                    rows.push(index);
+                }
+            }
+        }
+    }
+    result
 }
 
 pub(in crate::integration) fn values<'a>(

@@ -71,11 +71,7 @@ pub(super) fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnosti
     )]
 }
 pub(super) fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
+    graph.containers(kind).to_vec()
 }
 pub(super) fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
     let found = containers(graph, kind);

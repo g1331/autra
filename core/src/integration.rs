@@ -61,6 +61,7 @@ pub use inspect::configuration::{ConfigurationRecord, EventAssignment};
 pub use inspect::diagnostic::DiagnosticContract;
 pub use inspect::mode::{ModeChannel, ModeRule, ModeRuntimeContract, ModeUser};
 pub use inspect::os_tasks::{AppMode, InternalResource, OsTaskConfiguration, Resource, Task};
+pub(crate) use inspect::plan::build_workspace_plan;
 pub use inspect::plan::{
     HandleAssignment, PlanDescription, ValidatedIntegrationPlan, build_plan_native,
 };
@@ -433,6 +434,14 @@ pub fn inspect_inputs_native(
     sources: &[InputSource],
     catalog: &crate::definitions::DefinitionCatalog,
 ) -> Result<InputInspection, Vec<PlanDiagnostic>> {
+    inspect_inputs(sources, catalog, None)
+}
+
+fn inspect_inputs(
+    sources: &[InputSource],
+    catalog: &crate::definitions::DefinitionCatalog,
+    workspace: Option<&crate::Workspace>,
+) -> Result<InputInspection, Vec<PlanDiagnostic>> {
     let tool_error = |message: crate::message::LocalizedText| {
         vec![PlanDiagnostic {
             category: DiagnosticCategory::Tool,
@@ -494,14 +503,16 @@ pub fn inspect_inputs_native(
     if !reference_errors.is_empty() {
         return Err(reference_errors);
     }
-    let mut definition_validation = catalog.validate_documents(&files).map_err(&tool_error)?;
-    definition_validation.diagnostics.retain(|diagnostic| {
-        diagnostic
-            .path
-            .as_ref()
-            .is_some_and(|path| consumers.contains(path))
-    });
-    check_native_scope(definition_validation, &consumers)?;
+    if !workspace.is_some_and(|ws| ws.definitions_clean_for(&sorted, catalog)) {
+        let mut definition_validation = catalog.validate_documents(&files).map_err(&tool_error)?;
+        definition_validation.diagnostics.retain(|diagnostic| {
+            diagnostic
+                .path
+                .as_ref()
+                .is_some_and(|path| consumers.contains(path))
+        });
+        check_native_scope(definition_validation, &consumers)?;
+    }
     let identities = sorted
         .iter()
         .map(|source| {

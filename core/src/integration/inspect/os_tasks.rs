@@ -163,11 +163,7 @@ fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
 }
 
 fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    let mut nodes: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect();
+    let mut nodes: Vec<_> = graph.containers(kind).to_vec();
     nodes.sort_by_key(|index| &graph.elements[*index].object);
     nodes
 }

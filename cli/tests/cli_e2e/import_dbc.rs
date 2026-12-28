@@ -424,9 +424,58 @@ const TX_ONLY_DBC: &str = "VERSION \"\"\nBS_:\nBU_: Sender Vector__XXX\nBO_ 321 
 #[test]
 #[cfg(unix)]
 fn tx_only_config_only_rte_compiles_with_strict_c99() {
+    compile_config("Bus.dbc");
+}
+
+#[test]
+#[cfg(unix)]
+fn same_name_ecu_and_cluster_validate_and_compile() {
+    compile_config("Sender.dbc");
+}
+
+fn validate_clean(dir: &Path, report: &Value) {
+    let output = run(
+        dir,
+        &[
+            "validate",
+            report["project"].as_str().unwrap(),
+            "--format",
+            "json",
+        ],
+        0,
+    );
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["summary"]["errorCount"], 0);
+    assert_eq!(result["summary"]["warningCount"], 0);
+}
+
+#[test]
+fn large_network_imports_and_validates_every_signal() {
+    let dir = temp_dir("dbc-large-network");
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: Hub Sensor\n");
+    for frame in 1..=250 {
+        dbc.push_str(&format!("BO_ {frame} Sample{frame}: 8 Sensor\n"));
+        for i in 0..8 {
+            dbc.push_str(&format!(
+                " SG_ Reading{i} : {}|8@1+ (1,0) [0|255] \"\" Hub\n",
+                i * 8
+            ));
+        }
+    }
+    fs::write(dir.join("Network.dbc"), dbc).unwrap();
+    let report = import(&dir, &["Network.dbc", "--out", "ecu", "--ecu", "Hub"], 0);
+    assert_eq!(report["stats"]["frames"], 250);
+    assert_eq!(report["stats"]["importedSignalCount"], 2000);
+    validate_clean(&dir, &report);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+fn compile_config(file: &str) {
     let dir = temp_dir("dbc-tx-c99");
-    fs::write(dir.join("Bus.dbc"), TX_ONLY_DBC).unwrap();
-    let report = import(&dir, &["Bus.dbc", "--out", "ecu"], 0);
+    fs::write(dir.join(file), TX_ONLY_DBC).unwrap();
+    let report = import(&dir, &[file, "--out", "ecu"], 0);
+    validate_clean(&dir, &report);
     run(
         &dir,
         &[

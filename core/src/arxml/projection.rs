@@ -1124,6 +1124,18 @@ impl Workspace {
         Ok(self.files[source].text.clone())
     }
 
+    pub(crate) fn report_objects(&self) -> impl Iterator<Item = &ObjectProjection> {
+        self.snapshot.objects.iter().map(|item| &item.view)
+    }
+
+    pub(crate) fn report_fields(&self) -> impl Iterator<Item = &FieldDescriptor> {
+        self.snapshot.fields.iter().map(|item| &item.view)
+    }
+
+    pub(crate) fn report_profile(&self) -> (&str, bool) {
+        (&self.snapshot.profile, self.snapshot.integration_candidate)
+    }
+
     pub fn project_projection(
         &self,
         input_fingerprint: &str,
@@ -1363,7 +1375,7 @@ impl Workspace {
         Ok(format!("{}:{revision}", self.epoch))
     }
 
-    pub(super) fn is_dirty(&self) -> bool {
+    pub(crate) fn is_dirty(&self) -> bool {
         self.files.iter().any(SourceFile::is_dirty)
             || self
                 .project
