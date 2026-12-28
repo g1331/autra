@@ -225,17 +225,13 @@ pub(super) fn decimal_scaled(value: &str, precision: i32) -> Option<u128> {
 pub(in crate::integration) fn implementation(
     graph: &Graph,
     context: usize,
-    behavior: usize,
+    sets: &[usize],
     application: usize,
 ) -> Result<(usize, usize), Vec<PlanDiagnostic>> {
-    let sets: Vec<_> = graph
-        .descendants(behavior, "DATA-TYPE-MAPPING-REF")
-        .iter()
-        .filter_map(|index| graph.objects.get(&graph.elements[*index].text).copied())
-        .collect();
     let mapping_context = sets.first().copied().unwrap_or(context);
     let maps: Vec<_> = sets
-        .into_iter()
+        .iter()
+        .copied()
         .flat_map(|set| graph.descendants(set, "DATA-TYPE-MAP"))
         .filter(|map| graph.target(*map, "APPLICATION-DATA-TYPE-REF") == Some(application))
         .collect();

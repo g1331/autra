@@ -38,7 +38,7 @@ pub use project::{
     autra_manifest_file_name, is_project_manifest_file_name, resolve_project_manifest_path,
 };
 pub(crate) use project::{
-    build_and_validate_preview, parse_project_manifest, publish_preview,
+    build_and_validate_preview, parse_project_manifest, publish as publish_preview,
     read_bounded as read_bounded_file, safe_path,
 };
 
@@ -422,6 +422,14 @@ impl Workspace {
 
     pub fn validate(&mut self) -> Result<WorkspaceView, crate::message::LocalizedText> {
         self.refresh()?;
+        self.issues = self.explicit_validation_issues()?;
+        Ok(self.view())
+    }
+
+    /// Opening a workspace and every structured edit already validate the
+    /// snapshot. Reports only need a fresh pass over the explicit checks.
+    pub(crate) fn explicit_validation_issues(&self) -> Result<Vec<Issue>, LocalizedText> {
+        let mut issues = Vec::new();
         let paths = self.all_paths()?;
         for file in &self.files {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
@@ -435,7 +443,7 @@ impl Workspace {
                     && !paths.contains(reference)
                     && !reference.starts_with("/AUTOSAR/EcucDefs/")
                 {
-                    self.issues.push(Issue {
+                    issues.push(Issue {
                         file: Some(file.path.display().to_string()),
                         ..Issue::error(
                             "UNRESOLVED_REF",
@@ -458,7 +466,7 @@ impl Workspace {
                         "I-SIGNAL-I-PDU" | "ECUC-MODULE-CONFIGURATION-VALUES"
                     )
                 }) {
-                    self.issues.push(Issue {
+                    issues.push(Issue {
                         severity: Severity::Warning,
                         code: "VARIANT_DEPENDENCY".into(),
                         message: crate::product_message!("backend.arxml.unresolved_variant"),
@@ -469,18 +477,19 @@ impl Workspace {
             }
         }
         self.ensure_sources_current()?;
-        Ok(self.view())
+        Ok(issues)
     }
 
     fn all_paths(&self) -> Result<BTreeSet<String>, crate::message::LocalizedText> {
         let mut paths = BTreeSet::new();
         for file in &self.files {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
-            for node in doc
-                .descendants()
-                .filter(|n| n.is_element() && child_text(*n, "SHORT-NAME").is_some())
-            {
-                paths.insert(path_of(node));
+            // Wide unnamed containers (e.g. ELEMENTS) must not be scanned
+            // for a SHORT-NAME again for every named descendant.
+            let names =
+                crate::xml_paths::NamedPaths::new(&doc, |node| child_text(node, "SHORT-NAME"));
+            for node in doc.descendants().filter(|node| names.name(*node).is_some()) {
+                paths.insert(names.path(node));
             }
         }
         Ok(paths)
@@ -568,6 +577,63 @@ impl Workspace {
 
     pub(crate) fn opaque_values(&self) -> &[String] {
         &self.snapshot.opaque_values
+    }
+
+    /// Definition rules consume the ordered XML contents and catalog. File
+    /// names only locate findings, so only a completely clean result can
+    /// cross from absolute workspace paths to logical integration paths.
+    pub(crate) fn matching_definition_check(
+        &self,
+        catalog: &crate::definitions::DefinitionCatalog,
+        files: &[(&Path, &str)],
+    ) -> Option<&crate::project_model::ScopeValidation> {
+        use crate::project_model::{ValidationScope, ValidationStatus};
+        if self.is_layered_project()
+            || !std::ptr::eq(catalog, self.catalog.as_ref())
+            || self.snapshot.rule_fault.is_some()
+            || self.snapshot.sources.len() != files.len()
+            || self
+                .snapshot
+                .validation
+                .iter()
+                .any(|scope| !scope.diagnostics.is_empty())
+        {
+            return None;
+        }
+        let definition = self.snapshot.validation.iter().find(|scope| {
+            scope.scope == ValidationScope::Definition && scope.status == ValidationStatus::Passed
+        })?;
+        self.snapshot
+            .sources
+            .iter()
+            .zip(files)
+            .all(|(source, (_, text))| {
+                source.sha256 == hex::encode(Sha256::digest(text.as_bytes()))
+            })
+            .then_some(definition)
+    }
+
+    pub(crate) fn validation_profile(&self) -> &str {
+        &self.snapshot.profile
+    }
+
+    /// Resolve report locations with the same precedence as the projected
+    /// object and field maps (including the last object for duplicate paths).
+    pub(crate) fn diagnostic_object(
+        &self,
+        object_id: Option<&str>,
+        field_id: Option<&str>,
+        path: Option<&str>,
+    ) -> Option<&crate::project_model::ObjectProjection> {
+        let snapshot = &self.snapshot;
+        let index = object_id
+            .and_then(|id| snapshot.object_by_id.get(id))
+            .or_else(|| {
+                let field = &snapshot.fields[*snapshot.field_by_id.get(field_id?)?];
+                snapshot.object_by_id.get(&field.view.object_id)
+            })
+            .or_else(|| snapshot.paths.get(path?)?.last())?;
+        Some(&snapshot.objects[*index].view)
     }
 
     pub(crate) fn validation_scopes(&self) -> &[crate::project_model::ScopeValidation] {

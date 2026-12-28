@@ -1172,7 +1172,7 @@ fn can_if_buffer_routes<'a>(
     Ok(buffers)
 }
 
-fn assemble_composition(
+pub(in crate::integration) fn assemble_composition(
     inspection: InputInspection,
 ) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
     let CompositionInputs {

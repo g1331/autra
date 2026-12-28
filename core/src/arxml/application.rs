@@ -26,6 +26,12 @@ pub struct ApplicationInitializationOutcome {
     pub retained_recovery_files: Vec<String>,
 }
 
+struct Publication<T> {
+    result: T,
+    warnings: Vec<LocalizedText>,
+    retained_recovery_files: Vec<String>,
+}
+
 fn absent(path: &Path) -> Result<(), crate::message::LocalizedText> {
     match fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -216,7 +222,8 @@ impl Workspace {
         })?;
         // This immutable preview already checked clean saved sources above.
         // Keep that error precedence without sealing the same files again.
-        let plan = crate::integration::build_plan_native(
+        let plan = crate::integration::build_workspace_plan(
+            self,
             &self
                 .integration_source_snapshot()
                 .map_err(super::integration_errors)?,
@@ -316,6 +323,16 @@ impl Workspace {
         })
     }
 
+    /// Initialize directly from a fresh, private preview. Headless callers
+    /// need the installed file list, without the editor's projection.
+    pub fn initialize_application(
+        &mut self,
+    ) -> Result<ApplicationInitializationPreview, LocalizedText> {
+        let expected = self.preview_application_initialization()?;
+        self.publish_application(&expected, |from, to| fs::hard_link(from, to), |_, _| Ok(()))?;
+        Ok(expected)
+    }
+
     /// Creates absent live sources and their manifest membership as one reviewed transaction.
     pub fn initialize_application_previewed(
         &mut self,
@@ -335,6 +352,25 @@ impl Workspace {
                 "backend.arxml.application.initialization_preview_stale"
             ));
         }
+        let published =
+            self.publish_application(&expected, publish, |workspace, fingerprint| {
+                let mut projection = workspace.project_projection(fingerprint)?;
+                projection.dirty = false;
+                Ok(projection)
+            })?;
+        Ok(ApplicationInitializationOutcome {
+            projection: published.result,
+            warnings: published.warnings,
+            retained_recovery_files: published.retained_recovery_files,
+        })
+    }
+
+    fn publish_application<T>(
+        &mut self,
+        expected: &ApplicationInitializationPreview,
+        publish: impl Fn(&Path, &Path) -> std::io::Result<()>,
+        project_result: impl FnOnce(&Self, &str) -> Result<T, LocalizedText>,
+    ) -> Result<Publication<T>, LocalizedText> {
         let project = self.project.as_ref().ok_or_else(|| {
             crate::product_message!("backend.arxml.application.project_membership_missing")
         })?;
@@ -358,10 +394,8 @@ impl Workspace {
         let next_revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.application.workspace_revision_exhausted")
         })?;
-        let mut projection = self.project_projection(
-            &self.input_fingerprint_for_project(next_revision, Some(&membership))?,
-        )?;
-        projection.dirty = false;
+        let fingerprint = self.input_fingerprint_for_project(next_revision, Some(&membership))?;
+        let projected = project_result(self, &fingerprint)?;
         let backup = PathBuf::from(format!("{}.autosar.bak", manifest_path.display()));
         absent(&backup)?;
         let stage = root.join(format!(
@@ -536,8 +570,8 @@ impl Workspace {
         self.project = Some(membership);
         self.revision = next_revision;
         self.clear_history();
-        Ok(ApplicationInitializationOutcome {
-            projection,
+        Ok(Publication {
+            result: projected,
             warnings,
             retained_recovery_files,
         })
@@ -566,6 +600,56 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn definition_reuse_requires_the_same_ordered_dbc_sources_and_catalog() {
+        use crate::dbc::{DbcChannelInput, DbcImportSession, DbcProjectCreationRequest};
+        let scratch = Scratch::new();
+        let path = scratch.0.join("Cabin.dbc");
+        fs::write(&path, "VERSION \"\"\nBS_:\nBU_: Cabin Source\nBO_ 42 Reading: 1 Source\n SG_ Level : 0|8@1+ (1,0) [0|255] \"\" Cabin\n").unwrap();
+        let request = DbcProjectCreationRequest {
+            directory: scratch.0.join("ecu").display().to_string(),
+            name: "Cabin".into(),
+            ecu_node: "Cabin".into(),
+            channels: vec![DbcChannelInput {
+                path: path.display().to_string(),
+                channel_name: String::new(),
+            }],
+            encoding: None,
+        };
+        let session = DbcImportSession::read(&request.channels, Default::default()).unwrap();
+        let (_, workspace) = session.prepare(&request).unwrap().publish().unwrap();
+        let mut files = workspace.source_files_for_report();
+        let catalog = workspace.catalog.as_ref();
+        assert!(
+            workspace
+                .matching_definition_check(catalog, &files)
+                .is_some()
+        );
+        assert!(
+            workspace
+                .matching_definition_check(&catalog.clone(), &files)
+                .is_none()
+        );
+        assert!(
+            workspace
+                .matching_definition_check(catalog, &files[1..])
+                .is_none()
+        );
+        files.swap(0, 1);
+        assert!(
+            workspace
+                .matching_definition_check(catalog, &files)
+                .is_none()
+        );
+        files.swap(0, 1);
+        files[0].1 = "<AUTOSAR/>";
+        assert!(
+            workspace
+                .matching_definition_check(catalog, &files)
+                .is_none()
+        );
     }
 
     fn pipeline_workspace(root: &Path) -> Workspace {

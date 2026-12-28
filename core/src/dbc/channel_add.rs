@@ -330,7 +330,7 @@ fn compute(
         .any(|finding| finding.severity == DbcNoticeSeverity::Error)
     {
         let result = (|| {
-            let mut plans = super::import::plan_channels(&bundle)?;
+            let mut plans = super::import::plan_channels(&bundle, None)?;
             let plan = plans.first_mut().ok_or_else(|| crate::product_message!(
                 "backend.dbc.finding.no_mapped_signals", "ecu" => selected_ecu_node.as_deref().unwrap_or_default()
             ))?;

@@ -38,7 +38,8 @@ pub use diff_merge::{
 };
 pub use export::{export_workspace_dbc, export_workspace_dbc_to_directory};
 pub use import::{
-    create_dbc_project_previewed, generate_dbc_project_files, preview_dbc_project_creation,
+    PreparedDbcProject, create_dbc_project_previewed, generate_dbc_project_files,
+    preview_dbc_project_creation,
 };
 pub use parse::{
     DbcImportSession, inspect_dbc_files, inspect_dbc_files_with_encoding, inspect_dbc_texts,

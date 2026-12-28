@@ -21,8 +21,8 @@ use crate::integration::DiagnosticCategory;
 use crate::message::LocalizedText;
 use crate::model::Severity;
 use crate::project_model::{
-    ExtensionDefinitionIdentity, ObjectProjection, RuleSetIdentity, ValidationScope,
-    ValidationStatus, ValidationWitness,
+    ExtensionDefinitionIdentity, RuleSetIdentity, ValidationScope, ValidationStatus,
+    ValidationWitness,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -502,52 +502,30 @@ pub(crate) fn compute_content_input_fingerprint(inputs: &[ReportInputFile]) -> S
 }
 
 pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport, LocalizedText> {
-    let mut validated = workspace.clone();
-    let view = validated.validate()?;
-    let session_fingerprint = validated.input_fingerprint()?;
-    let projection = validated.project_projection(&session_fingerprint)?;
-    let project_root = validated.project_root();
+    let issues = workspace.explicit_validation_issues()?;
+    let view = workspace.view();
+    let identity = crate::rules::rule_set_identity()?;
+    let scopes = workspace.validation_scopes();
+    let project_root = workspace.project_root();
 
-    let (manifest, inputs) = collect_traced_inputs(&validated);
+    let (manifest, inputs) = collect_traced_inputs(workspace);
     let input_fingerprint = compute_content_input_fingerprint(&inputs);
 
-    let objects_by_id: BTreeMap<&str, &ObjectProjection> = projection
-        .objects
-        .iter()
-        .map(|obj| (obj.object_id.as_str(), obj))
-        .collect();
-    let objects_by_path: BTreeMap<&str, &ObjectProjection> = projection
-        .objects
-        .iter()
-        .map(|obj| (obj.path.as_str(), obj))
-        .collect();
-    let field_owner_by_id: BTreeMap<&str, &str> = projection
-        .fields
-        .iter()
-        .map(|field| (field.field_id.as_str(), field.object_id.as_str()))
-        .collect();
-
     let resolve_module = |object_id: Option<&str>, field_id: Option<&str>, path: Option<&str>| {
-        let obj = object_id
-            .and_then(|id| objects_by_id.get(id).copied())
-            .or_else(|| {
-                field_id
-                    .and_then(|id| field_owner_by_id.get(id).copied())
-                    .and_then(|owner_id| objects_by_id.get(owner_id).copied())
-            })
-            .or_else(|| path.and_then(|p| objects_by_path.get(p).copied()));
-        obj.and_then(|item| module_name_from_definition(item.definition_id.as_deref()))
+        workspace
+            .diagnostic_object(object_id, field_id, path)
+            .and_then(|item| module_name_from_definition(item.definition_id.as_deref()))
             .unwrap_or_else(|| "General".to_owned())
     };
 
     let mut raw_diagnostics: Vec<ReportDiagnostic> = Vec::new();
 
-    // 1. Automatic configuration / schema / definition diagnostics from projection.
-    for diag in &projection.diagnostics {
+    // 1. Automatic configuration / schema / definition diagnostics from the validated snapshot.
+    for diag in scopes.iter().flat_map(|scope| &scope.diagnostics) {
         let resolved_path = diag.path.clone().or_else(|| {
             diag.object_id
                 .as_deref()
-                .and_then(|id| objects_by_id.get(id))
+                .and_then(|id| workspace.diagnostic_object(Some(id), None, None))
                 .map(|obj| obj.path.clone())
         });
         let module = resolve_module(
@@ -581,7 +559,7 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
     }
 
     // 2. Explicit workspace validation issues (unresolved references, variation points).
-    for issue in &view.issues {
+    for issue in &issues {
         let module = resolve_module(None, None, issue.path.as_deref());
         let file = issue
             .file
@@ -605,11 +583,12 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
     }
 
     // 3. Full ECU integration plan diagnostics for integration candidates (matching desktop GUI).
-    if view.integration_candidate {
+    if view.integration_candidate
+        && let Err(diagnostics) = workspace.integration_plan()
+    {
         type IntegrationDiagKey = (String, String, Option<String>, Option<String>, String);
-        let inspection = validated.inspect_integration();
         let mut seen_integration: BTreeSet<IntegrationDiagKey> = BTreeSet::new();
-        for diag in inspection.diagnostics {
+        for diag in diagnostics {
             let category = category_label(diag.category).to_owned();
             let file = diag
                 .file
@@ -706,8 +685,7 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
         )
         .collect();
 
-    let scopes: Vec<ReportScopeSummary> = projection
-        .validation
+    let scopes: Vec<ReportScopeSummary> = scopes
         .iter()
         .map(|scope| {
             let supported_rules =
@@ -745,13 +723,15 @@ pub fn build_validation_report(workspace: &Workspace) -> Result<ValidationReport
         schema: VALIDATION_REPORT_SCHEMA.to_owned(),
         autra_version: AUTRA_VERSION.to_owned(),
         project_name: view.name,
-        project_path: projection.project_path,
-        release: projection.release,
-        profile: projection.profile,
+        project_path: workspace
+            .project_manifest_path()
+            .map(|path| path.display().to_string()),
+        release: identity.release.clone(),
+        profile: workspace.validation_profile().to_owned(),
         integration_candidate: view.integration_candidate,
         dirty: view.dirty,
-        rule_set_identity: projection.rule_set_identity,
-        definition_fingerprint: projection.definition_fingerprint,
+        rule_set_identity: identity,
+        definition_fingerprint: workspace.definition_fingerprint()?,
         input_fingerprint,
         manifest,
         inputs,

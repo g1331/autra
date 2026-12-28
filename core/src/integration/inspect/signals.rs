@@ -1,7 +1,9 @@
+mod index;
 use super::component::{SignalType, milliseconds};
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic};
+pub(in crate::integration) use index::Mappings;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -117,20 +119,23 @@ fn one(
     }
 }
 
-fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
 pub(in crate::integration) fn check_trigger(
     graph: &Graph,
     trigger: usize,
     pdu: usize,
     signal: Option<usize>,
     receive: bool,
+) -> Result<usize, Vec<PlanDiagnostic>> {
+    check_trigger_indexed(graph, trigger, pdu, signal, receive, &mut BTreeMap::new())
+}
+
+fn check_trigger_indexed(
+    graph: &Graph,
+    trigger: usize,
+    pdu: usize,
+    signal: Option<usize>,
+    receive: bool,
+    connectors: &mut BTreeMap<usize, Vec<usize>>,
 ) -> Result<usize, Vec<PlanDiagnostic>> {
     let direction = if receive { "IN" } else { "OUT" };
     let channel = graph
@@ -194,7 +199,9 @@ pub(in crate::integration) fn check_trigger(
                     ),
                 )
             })?;
-        let channel_connectors = graph.descendants(channel, "COMMUNICATION-CONNECTOR-REF");
+        let channel_connectors = connectors
+            .entry(channel)
+            .or_insert_with(|| graph.descendants(channel, "COMMUNICATION-CONNECTOR-REF"));
         if channel_connectors.len() != 1
             || graph.elements[channel_connectors[0]].text != graph.elements[connector].object
         {
@@ -272,7 +279,8 @@ struct SignalBinding<'a> {
 
 fn source_bindings<'a>(
     graph: &Graph,
-    system: usize,
+    mappings: &Mappings<'_>,
+    index: &index::Bindings<'_>,
     port: &'a super::component::DataPort,
     instance: &str,
 ) -> Result<Vec<SignalBinding<'a>>, Vec<PlanDiagnostic>> {
@@ -286,15 +294,9 @@ fn source_bindings<'a>(
     let mapping = one(
         graph,
         context,
-        graph
-            .descendants(system, tag)
-            .into_iter()
-            .filter(|mapping| {
-                graph
-                    .descendants(*mapping, "CONTEXT-PORT-REF")
-                    .iter()
-                    .any(|reference| graph.elements[*reference].text == port.path)
-            })
+        mappings
+            .for_port(&port.path)
+            .filter(|&row| graph.elements[row].tag == tag)
             .collect(),
         "SIGNAL_MAPPING",
     )?;
@@ -335,33 +337,19 @@ fn source_bindings<'a>(
     let signal_group = one(
         graph,
         mapping,
-        graph
-            .of_kind("I-SIGNAL-GROUP")
-            .into_iter()
-            .filter(|group| graph.target(*group, "SYSTEM-SIGNAL-GROUP-REF") == Some(system_group))
-            .collect(),
+        index.targeting("SYSTEM-SIGNAL-GROUP-REF", system_group),
         "COM_GROUP_MAPPING",
     )?;
     let group_mapping = one(
         graph,
         mapping,
-        graph
-            .of_kind("I-SIGNAL-TO-I-PDU-MAPPING")
-            .into_iter()
-            .filter(|row| graph.target(*row, "I-SIGNAL-GROUP-REF") == Some(signal_group))
-            .collect(),
+        index.targeting("I-SIGNAL-GROUP-REF", signal_group),
         "COM_GROUP_MAPPING",
     )?;
     let configuration = one(
         graph,
         mapping,
-        containers(graph, "ComSignalGroup")
-            .into_iter()
-            .filter(|group| {
-                value(graph, *group, "ComSystemTemplateSignalGroupRef", true)
-                    == Some(graph.elements[group_mapping].object.as_str())
-            })
-            .collect(),
+        index.referencing("ComSignalGroup", &graph.elements[group_mapping].object),
         "COM_GROUP_MAPPING",
     )?;
     let record_mappings = graph.descendants(mapping, "SENDER-REC-RECORD-ELEMENT-MAPPING");
@@ -457,11 +445,17 @@ pub(in crate::integration) fn inspect_ports(
             ),
         ));
     };
+    if ports.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mappings = Mappings::new(graph, system);
+    let index = index::Bindings::new(graph);
+    let mut connectors = BTreeMap::new();
     let mut channels = Vec::new();
     let mut frame_identities = std::collections::BTreeMap::new();
     let mut bindings = Vec::new();
     for port in ports {
-        bindings.extend(source_bindings(graph, system, port, instance)?);
+        bindings.extend(source_bindings(graph, &mappings, &index, port, instance)?);
     }
     for SignalBinding {
         port,
@@ -473,11 +467,7 @@ pub(in crate::integration) fn inspect_ports(
         let signal = one(
             graph,
             system_signal,
-            graph
-                .of_kind("I-SIGNAL")
-                .into_iter()
-                .filter(|signal| graph.target(*signal, "SYSTEM-SIGNAL-REF") == Some(system_signal))
-                .collect(),
+            index.targeting("SYSTEM-SIGNAL-REF", system_signal),
             "SIGNAL_MAPPING",
         )?;
         if let Some((_, group_mapping, signal_group, _)) = group
@@ -526,11 +516,7 @@ pub(in crate::integration) fn inspect_ports(
         let signal_mapping = one(
             graph,
             signal,
-            graph
-                .of_kind("I-SIGNAL-TO-I-PDU-MAPPING")
-                .into_iter()
-                .filter(|mapping| graph.target(*mapping, "I-SIGNAL-REF") == Some(signal))
-                .collect(),
+            index.targeting("I-SIGNAL-REF", signal),
             "SIGNAL_MAPPING",
         )?;
         let pdu = graph
@@ -584,11 +570,7 @@ pub(in crate::integration) fn inspect_ports(
         let frame_mapping = one(
             graph,
             pdu,
-            graph
-                .of_kind("PDU-TO-FRAME-MAPPING")
-                .into_iter()
-                .filter(|mapping| graph.target(*mapping, "PDU-REF") == Some(pdu))
-                .collect(),
+            index.targeting("PDU-REF", pdu),
             "SIGNAL_MAPPING",
         )?;
         let frame = graph.ancestor(frame_mapping, "CAN-FRAME").ok_or_else(|| {
@@ -641,14 +623,17 @@ pub(in crate::integration) fn inspect_ports(
         let trigger = one(
             graph,
             frame,
-            graph
-                .of_kind("CAN-FRAME-TRIGGERING")
-                .into_iter()
-                .filter(|trigger| graph.target(*trigger, "FRAME-REF") == Some(frame))
-                .collect(),
+            index.targeting("FRAME-REF", frame),
             "SIGNAL_MAPPING",
         )?;
-        let physical_channel = check_trigger(graph, trigger, pdu, Some(signal), port.read)?;
+        let physical_channel = check_trigger_indexed(
+            graph,
+            trigger,
+            pdu,
+            Some(signal),
+            port.read,
+            &mut connectors,
+        )?;
         let can_id = super::can_id::trigger_id(graph, trigger).ok_or_else(|| {
             reject(
                 graph,
@@ -697,21 +682,18 @@ pub(in crate::integration) fn inspect_ports(
         let com_signal = one(
             graph,
             signal_mapping,
-            containers(
-                graph,
-                if group.is_some() {
-                    "ComGroupSignal"
-                } else {
-                    "ComSignal"
-                },
-            )
-            .into_iter()
-            .filter(|signal| {
-                group.is_none_or(|(owner, _, _, _)| graph.within(*signal, owner))
-                    && value(graph, *signal, "ComSystemTemplateSystemSignalRef", true)
-                        == Some(graph.elements[signal_mapping].object.as_str())
-            })
-            .collect(),
+            index
+                .referencing(
+                    if group.is_some() {
+                        "ComGroupSignal"
+                    } else {
+                        "ComSignal"
+                    },
+                    &graph.elements[signal_mapping].object,
+                )
+                .into_iter()
+                .filter(|signal| group.is_none_or(|(owner, _, _, _)| graph.within(*signal, owner)))
+                .collect(),
             "SIGNAL_MAPPING",
         )?;
         let configured = group.map_or(com_signal, |(owner, _, _, _)| owner);
@@ -804,13 +786,7 @@ pub(in crate::integration) fn inspect_ports(
         let com_pdu = one(
             graph,
             com_signal,
-            containers(graph, "ComIPdu")
-                .into_iter()
-                .filter(|pdu| {
-                    values(graph, *pdu, pdu_reference, true)
-                        .contains(&graph.elements[configured].object.as_str())
-                })
-                .collect(),
+            index.referencing(pdu_reference, &graph.elements[configured].object),
             "SIGNAL_MAPPING",
         )?;
         if value(graph, com_pdu, "ComIPduDirection", false)
@@ -867,13 +843,7 @@ pub(in crate::integration) fn inspect_ports(
         let can_if = one(
             graph,
             global_pdu,
-            containers(graph, &format!("{can_prefix}Cfg"))
-                .into_iter()
-                .filter(|pdu| {
-                    value(graph, *pdu, &format!("{can_prefix}Ref"), true)
-                        == Some(graph.elements[global_pdu].object.as_str())
-                })
-                .collect(),
+            index.referencing(can_prefix, &graph.elements[global_pdu].object),
             "SIGNAL_MAPPING",
         )?;
         let Some((_, accepts_fd)) = super::can_id::pdu_id(graph, can_if, port.read)

@@ -439,7 +439,13 @@ fn tx_only_config_only_rte_compiles_with_strict_c99() {
         ],
         0,
     );
-    let generated = dir.join("gen");
+    compile_config_rte(&dir, "gen");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+fn compile_config_rte(dir: &Path, output: &str) {
+    let generated = dir.join(output);
     let mut compiler = Command::new(
         autosar_config_core::target::ExecutionSettings::from_environment()
             .unwrap()
@@ -481,7 +487,6 @@ fn tx_only_config_only_rte_compiles_with_strict_c99() {
         String::from_utf8_lossy(&result.stderr)
     );
     assert!(object.is_file());
-    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -558,6 +563,105 @@ fn channel_signal_totals_include_independent_messages() {
     assert!(
         text.lines()
             .any(|line| line.contains("channel=One") && line.contains("signals=2"))
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+fn validate_clean(dir: &Path, project: &str) {
+    let output = run(dir, &["validate", project, "--format", "json"], 0);
+    let report: super::ValidationReport = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report.summary.error_count, 0);
+    assert_eq!(report.summary.warning_count, 0);
+}
+
+#[test]
+fn channel_and_ecu_share_an_extract_name() {
+    let dir = temp_dir("dbc-extract-names");
+    let dbc = "VERSION \"\"\nBS_:\nBU_: Cabin Source\nBO_ 42 Reading: 1 Source\n SG_ Level : 0|8@1+ (1,0) [0|255] \"\" Cabin\n";
+    fs::write(dir.join("Cabin.dbc"), dbc).unwrap();
+    let check = import(&dir, &["Cabin.dbc", "--check"], 0);
+    assert_eq!(check["stats"]["frames"], 1);
+    let created = import(&dir, &["Cabin.dbc", "--out", "ecu"], 0);
+    assert_eq!(created["stats"]["ecu"], "Cabin");
+    assert_eq!(created["stats"]["importedSignalCount"], 1);
+    let extract = fs::read_to_string(dir.join("ecu/extract.arxml")).unwrap();
+    assert!(extract.contains("<SHORT-NAME>Cabin_2</SHORT-NAME>"));
+    assert!(extract.contains("/Extract/Cabin_2/Channel/ReadingPduTrigger"));
+    let ecuc = fs::read_to_string(dir.join("ecu/ecuc.arxml")).unwrap();
+    assert!(ecuc.contains("/Extract/Cabin_2/Channel/ReadingTrigger"));
+    validate_clean(&dir, "ecu");
+    run(
+        &dir,
+        &[
+            "generate",
+            "ecu",
+            "--mode",
+            "config-only",
+            "--out",
+            "config",
+        ],
+        0,
+    );
+    #[cfg(unix)]
+    compile_config_rte(&dir, "config");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn derived_and_truncated_names_remain_distinct_across_frames() {
+    let dir = temp_dir("dbc-derived-names");
+    let prefix = "Long".repeat(24);
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: Receiver Sender\n");
+    for (index, (frame, signal)) in [
+        ("Reading", "ReadingPdu"),
+        ("ReadingSource", "Value"),
+        ("ReadingPdu", "ValueSystem"),
+        ("reading", "value"),
+        ("Other", "Value"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        dbc.push_str(&format!("BO_ {} {frame}: 2 Sender\n SG_ {signal} : 0|8@1+ (1,0) [0|255] \"\" Receiver\n SG_ {prefix}{index} : 8|8@1+ (1,0) [0|255] \"\" Receiver\n", index + 1));
+    }
+    fs::write(dir.join("Bus.dbc"), dbc).unwrap();
+    for out in ["first", "second"] {
+        let created = import(&dir, &["Bus.dbc", "--out", out], 0);
+        assert_eq!(created["stats"]["importedSignalCount"], 10);
+        validate_clean(&dir, out);
+    }
+    assert_eq!(
+        fs::read(dir.join("first/extract.arxml")).unwrap(),
+        fs::read(dir.join("second/extract.arxml")).unwrap()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn large_import_and_validate_retain_repeated_signal_names() {
+    use std::time::Instant;
+    let dir = temp_dir("dbc-scale");
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: Sender Receiver\n");
+    for frame in 1..=250 {
+        dbc.push_str(&format!("BO_ {frame} Sample{frame}: 8 Sender\n"));
+        for byte in 0..8 {
+            dbc.push_str(&format!(
+                " SG_ Value{byte} : {}|8@1+ (1,0) [0|255] \"\" Receiver\n",
+                byte * 8
+            ));
+        }
+    }
+    fs::write(dir.join("Scale.dbc"), dbc).unwrap();
+    let start = Instant::now();
+    let report = import(&dir, &["Scale.dbc", "--out", "ecu"], 0);
+    let creation = start.elapsed();
+    assert_eq!(report["stats"]["frames"], 250);
+    assert_eq!(report["stats"]["importedSignalCount"], 2000);
+    let start = Instant::now();
+    validate_clean(&dir, "ecu");
+    eprintln!(
+        "250 frames / 2000 signals: import {creation:?}, validate {:?}",
+        start.elapsed()
     );
     fs::remove_dir_all(dir).unwrap();
 }

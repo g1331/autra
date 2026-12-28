@@ -19,7 +19,7 @@ use crate::Workspace;
 use crate::arxml::{ProjectFilePreview, ProjectInput};
 use crate::message::LocalizedText;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 const STANDARD_TYPES_XML: &str = include_str!("../../resources/templates/standard-ecu/types.arxml");
@@ -170,6 +170,7 @@ pub(super) struct PlannedChannel<'a> {
 
 pub(crate) struct NameAllocator {
     used: BTreeSet<String>,
+    next_suffix: BTreeMap<String, usize>,
 }
 
 impl NameAllocator {
@@ -178,7 +179,10 @@ impl NameAllocator {
             .iter()
             .map(|name| name.to_ascii_lowercase())
             .collect();
-        Self { used }
+        Self {
+            used,
+            next_suffix: BTreeMap::new(),
+        }
     }
 
     pub(crate) fn reserve(&mut self, name: &str) {
@@ -186,23 +190,77 @@ impl NameAllocator {
     }
 
     pub(crate) fn allocate(&mut self, preferred: &str, fallback_prefix: &str) -> String {
+        self.allocate_matching(preferred, fallback_prefix, |_| true)
+    }
+
+    fn allocate_matching(
+        &mut self,
+        preferred: &str,
+        fallback_prefix: &str,
+        mut claim: impl FnMut(&str) -> bool,
+    ) -> String {
         let base = sanitize_short_name(preferred, fallback_prefix);
-        if self.used.insert(base.to_ascii_lowercase()) {
+        let key = base.to_ascii_lowercase();
+        if !self.used.contains(&key) && claim(&base) {
+            self.used.insert(key);
             return base;
         }
-        let mut suffix = 2u32;
+        // Reservations only grow. Repeated names can resume after the last
+        // successful suffix, still checking explicit inputs such as Value_2.
+        let suffix = self.next_suffix.entry(key).or_insert(2);
         loop {
             let tail = format!("_{suffix}");
-            let max_base = 100usize.saturating_sub(tail.len());
-            let trimmed = &base[..base.len().min(max_base)];
+            *suffix += 1;
+            let trimmed = &base[..base.len().min(100 - tail.len())];
             let candidate = format!("{trimmed}{tail}");
-            if self.used.insert(candidate.to_ascii_lowercase()) {
+            let key = candidate.to_ascii_lowercase();
+            if !self.used.contains(&key) && claim(&candidate) {
+                self.used.insert(key);
                 return candidate;
             }
-            suffix = suffix.saturating_add(1);
         }
     }
 }
+
+/// Sibling names emitted from different DBC identifiers must be claimed
+/// together before any renderer writes references to them.
+#[derive(Default)]
+struct ObjectNames(BTreeSet<String>);
+
+impl ObjectNames {
+    fn claim(&mut self, name: &str, siblings: &[(&str, &str)]) -> bool {
+        let keys = siblings
+            .iter()
+            .map(|(parent, suffix)| format!("{parent}/{name}{suffix}").to_ascii_lowercase());
+        if keys.clone().any(|key| self.0.contains(&key)) {
+            return false;
+        }
+        self.0.extend(keys);
+        true
+    }
+}
+
+const FRAME_OBJECTS: &[(&str, &str)] = &[
+    ("Extract", "Frame"),
+    ("Extract", "Pdu"),
+    ("Routes", ""),
+    ("Routes", "Source"),
+    ("Routes", "Destination"),
+    ("Channel", "Trigger"),
+    ("Channel", "PduTrigger"),
+    ("Com", "Pdu"),
+];
+const SIGNAL_OBJECTS: &[(&str, &str)] = &[
+    ("Extract", "Signal"),
+    ("Extract", "SystemSignal"),
+    ("Channel", "SignalTrigger"),
+    ("Com", ""),
+];
+const GROUP_OBJECTS: &[(&str, &str)] = &[
+    ("Extract", "Group"),
+    ("Extract", "SystemGroup"),
+    ("Com", ""),
+];
 
 fn is_c_keyword(name: &str) -> bool {
     matches!(
@@ -278,10 +336,42 @@ pub(super) fn sanitize_short_name(raw: &str, prefix: &str) -> String {
     out
 }
 
+/// A validated preview and its matching workspace. Keep them private and
+/// consume them together so publication cannot mix revisions.
+pub struct PreparedDbcProject {
+    preview: DbcProjectCreationPreview,
+    workspace: Workspace,
+}
+
+impl PreparedDbcProject {
+    fn publish_matching(
+        self,
+        preview: &DbcProjectCreationPreview,
+    ) -> Result<Workspace, LocalizedText> {
+        if preview.project != self.preview.project {
+            return Err(crate::product_message!(
+                "backend.arxml.project.creation_preview_changed"
+            ));
+        }
+        self.publish().map(|(_, workspace)| workspace)
+    }
+
+    pub fn publish(self) -> Result<(DbcProjectCreationPreview, Workspace), LocalizedText> {
+        let workspace = crate::arxml::publish_preview(&self.preview.project, self.workspace)?;
+        Ok((self.preview, workspace))
+    }
+}
+
 /// Preview creating a validated R24-11 AUTOSAR project from `.dbc` files on disk.
 pub fn preview_dbc_project_creation(
     request: &DbcProjectCreationRequest,
 ) -> Result<DbcProjectCreationPreview, LocalizedText> {
+    Ok(prepare_from_disk(request)?.preview)
+}
+
+fn prepare_from_disk(
+    request: &DbcProjectCreationRequest,
+) -> Result<PreparedDbcProject, LocalizedText> {
     if !crate::arxml::valid_name(&request.name) {
         return Err(crate::product_message!(
             "backend.arxml.project.project_name_constraints"
@@ -293,7 +383,7 @@ pub fn preview_dbc_project_creation(
     }
     let session =
         super::DbcImportSession::read(&request.channels, request.encoding.unwrap_or_default())?;
-    session.preview(request)
+    session.prepare(request)
 }
 
 impl super::DbcImportSession {
@@ -302,6 +392,14 @@ impl super::DbcImportSession {
         &self,
         request: &DbcProjectCreationRequest,
     ) -> Result<DbcProjectCreationPreview, LocalizedText> {
+        Ok(self.prepare(request)?.preview)
+    }
+
+    /// Prepare a one-shot import from this immutable session.
+    pub fn prepare(
+        &self,
+        request: &DbcProjectCreationRequest,
+    ) -> Result<PreparedDbcProject, LocalizedText> {
         if !crate::arxml::valid_name(&request.name) {
             return Err(crate::product_message!(
                 "backend.arxml.project.project_name_constraints"
@@ -364,7 +462,7 @@ impl super::DbcImportSession {
         }
         let salt = hex::encode(digest.finalize());
 
-        let project = crate::arxml::build_and_validate_preview(
+        let (project, workspace) = crate::arxml::build_and_validate_preview(
             Path::new(&request.directory),
             &request.name,
             "dbc-import",
@@ -374,22 +472,19 @@ impl super::DbcImportSession {
             &salt,
         )?;
 
-        Ok(DbcProjectCreationPreview {
-            request: request.clone(),
-            inspection: bundle.report,
-            project,
+        Ok(PreparedDbcProject {
+            workspace,
+            preview: DbcProjectCreationPreview {
+                request: request.clone(),
+                inspection: bundle.report,
+                project,
+            },
         })
     }
 
     /// Validate and publish using the same immutable parsed source snapshot.
     pub fn create(&self, preview: &DbcProjectCreationPreview) -> Result<Workspace, LocalizedText> {
-        let expected = self.preview(&preview.request)?;
-        if preview.project != expected.project {
-            return Err(crate::product_message!(
-                "backend.arxml.project.creation_preview_changed"
-            ));
-        }
-        crate::arxml::publish_preview(&expected.project)
+        self.prepare(&preview.request)?.publish_matching(preview)
     }
 }
 
@@ -397,13 +492,7 @@ impl super::DbcImportSession {
 pub fn create_dbc_project_previewed(
     preview: &DbcProjectCreationPreview,
 ) -> Result<Workspace, LocalizedText> {
-    let expected = preview_dbc_project_creation(&preview.request)?;
-    if preview.project != expected.project {
-        return Err(crate::product_message!(
-            "backend.arxml.project.creation_preview_changed"
-        ));
-    }
-    crate::arxml::publish_preview(&expected.project)
+    prepare_from_disk(&preview.request)?.publish_matching(preview)
 }
 
 /// Generate in-memory ARXML project files from in-memory DBC inputs (useful for tests/tooling).
@@ -441,7 +530,7 @@ fn build_arxml_files(
     ecu_node: &str,
     bundle: &ParsedDbcBundle,
 ) -> Result<Vec<ProjectFilePreview>, LocalizedText> {
-    let planned = plan_channels(bundle)?;
+    let planned = plan_channels(bundle, Some(project_name))?;
     if planned.is_empty() {
         return Err(crate::product_message!(
             "backend.dbc.finding.no_mapped_signals",
@@ -491,9 +580,17 @@ fn build_arxml_files(
     ])
 }
 
-pub(super) fn plan_channels(
-    bundle: &ParsedDbcBundle,
-) -> Result<Vec<PlannedChannel<'_>>, LocalizedText> {
+pub(super) fn plan_channels<'a>(
+    bundle: &'a ParsedDbcBundle,
+    project_name: Option<&str>,
+) -> Result<Vec<PlannedChannel<'a>>, LocalizedText> {
+    let mut objects = ObjectNames::default();
+    for name in ["DiagRequest", "DiagResponse"] {
+        objects.claim(name, FRAME_OBJECTS);
+    }
+    for name in project_name.into_iter().chain(["ReferenceExtract"]) {
+        objects.claim(name, &[("Extract", "")]);
+    }
     let mut cluster_names = NameAllocator::new(&["ReferenceExtract", "Extract"]);
     let mut frame_names = NameAllocator::new(&[
         "DiagRequest",
@@ -552,7 +649,9 @@ pub(super) fn plan_channels(
             if mapped_sigs.is_empty() {
                 continue;
             }
-            let frame_short = frame_names.allocate(&msg.name, "Frame");
+            let frame_short = frame_names.allocate_matching(&msg.name, "Frame", |name| {
+                objects.claim(name, FRAME_OBJECTS)
+            });
             let can_if_handle = if receive {
                 let h = rx_canif_handle;
                 rx_canif_handle = rx_canif_handle.checked_add(1).ok_or_else(|| {
@@ -579,7 +678,9 @@ pub(super) fn plan_channels(
 
             let mut signals = Vec::with_capacity(mapped_sigs.len());
             for sig in mapped_sigs {
-                let sig_short = signal_names.allocate(&sig.name, "Signal");
+                let sig_short = signal_names.allocate_matching(&sig.name, "Signal", |name| {
+                    objects.claim(name, SIGNAL_OBJECTS)
+                });
                 let meta = scalar_meta(sig.native_type.unwrap_or("uint32"));
                 let grouped = grouped_names.contains(sig.name.as_str());
                 let sig_cbk = if receive && !grouped {
@@ -613,7 +714,10 @@ pub(super) fn plan_channels(
                 if member_indices.len() != group.signal_names.len() || member_indices.is_empty() {
                     continue;
                 }
-                let group_short = signal_names.allocate(&group.name, "SignalGroup");
+                let group_short =
+                    signal_names.allocate_matching(&group.name, "SignalGroup", |name| {
+                        objects.claim(name, GROUP_OBJECTS)
+                    });
                 let app_record_name =
                     type_names.allocate(&format!("Application{group_short}Record"), "AppRecord");
                 let impl_record_name =
@@ -666,7 +770,10 @@ pub(super) fn plan_channels(
             continue;
         }
         let index = planned.len();
-        let cluster_name = cluster_names.allocate(&channel.channel_name, "CanCluster");
+        let cluster_name =
+            cluster_names.allocate_matching(&channel.channel_name, "CanCluster", |name| {
+                objects.claim(name, &[("Extract", "")])
+            });
         let suffix = if index == 0 {
             String::new()
         } else {

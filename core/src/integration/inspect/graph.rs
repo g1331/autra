@@ -21,6 +21,7 @@ pub(in crate::integration) struct Graph {
     pub elements: Vec<Element>,
     pub objects: BTreeMap<String, usize>,
     pub external: BTreeMap<String, String>,
+    by_kind: HashMap<String, Vec<usize>>,
 }
 
 impl Graph {
@@ -98,6 +99,7 @@ impl Graph {
                 .map(|(path, index)| (path.clone(), *index))
                 .collect();
             self.objects = retained;
+            self.index_kinds();
         }
         Ok(())
     }
@@ -155,10 +157,11 @@ impl Graph {
             elements: Vec::new(),
             objects: BTreeMap::new(),
             external,
+            by_kind: HashMap::new(),
         };
         let mut diagnostics = Vec::new();
         for (file, document) in sources {
-            let mut indices = HashMap::new();
+            let mut indices = HashMap::<roxmltree::NodeId, usize>::new();
             // Scan each child list once, including unnamed/foreign ancestors.
             let names = crate::xml_paths::NamedPaths::new(document, |node| {
                 short_name(node).map(std::borrow::Cow::into_owned)
@@ -171,7 +174,14 @@ impl Graph {
                     .parent()
                     .and_then(|parent| indices.get(&parent.id()).copied());
                 let index = graph.elements.len();
-                let object = names.path(node);
+                // Unnamed children inherit their parent's path. Fall back to
+                // the XML ancestry for roots and foreign-namespace parents.
+                let object = match parent {
+                    Some(parent) if names.name(node).is_none() => {
+                        graph.elements[parent].object.clone()
+                    }
+                    _ => names.path(node),
+                };
                 graph.elements.push(Element {
                     tag: node.tag_name().name().into(),
                     text: if node.children().any(|child| child.is_element()) {
@@ -219,18 +229,28 @@ impl Graph {
             }
         }
         if diagnostics.is_empty() {
+            graph.index_kinds();
             Ok(graph)
         } else {
             Err(diagnostics)
         }
     }
 
+    fn index_kinds(&mut self) {
+        // Preserve the canonical path order, including after collection selection.
+        self.by_kind.clear();
+        for &index in self.objects.values() {
+            let tag = &self.elements[index].tag;
+            if let Some(entries) = self.by_kind.get_mut(tag) {
+                entries.push(index);
+            } else {
+                self.by_kind.insert(tag.clone(), vec![index]);
+            }
+        }
+    }
+
     pub fn of_kind(&self, kind: &str) -> Vec<usize> {
-        self.objects
-            .values()
-            .copied()
-            .filter(|index| self.elements[*index].tag == kind)
-            .collect()
+        self.by_kind.get(kind).cloned().unwrap_or_default()
     }
 
     pub fn children(&self, index: usize, tag: &str) -> Vec<usize> {
@@ -243,9 +263,12 @@ impl Graph {
     }
 
     pub fn text(&self, index: usize, tag: &str) -> Option<&str> {
-        self.children(index, tag)
-            .first()
-            .map(|index| self.elements[*index].text.as_str())
+        self.elements[index]
+            .children
+            .iter()
+            .map(|&child| &self.elements[child])
+            .find(|element| element.tag == tag)
+            .map(|element| element.text.as_str())
     }
 
     pub fn descendants(&self, index: usize, tag: &str) -> Vec<usize> {
@@ -465,10 +488,10 @@ impl Graph {
                         })
                 }),
         );
-        let mut visited = std::collections::BTreeSet::new();
+        let mut visited = vec![false; self.elements.len()];
         let mut consumers = std::collections::BTreeSet::new();
         while let Some(index) = pending.pop() {
-            if !visited.insert(index) {
+            if std::mem::replace(&mut visited[index], true) {
                 continue;
             }
             let element = &self.elements[index];
@@ -612,6 +635,7 @@ mod tests {
             elements: Vec::new(),
             objects: Default::default(),
             external: Default::default(),
+            by_kind: Default::default(),
         };
         let missing = graph.index("/Pkg/Missing").unwrap_err();
         assert_eq!(missing[0].code, "REFERENCE_UNRESOLVED");

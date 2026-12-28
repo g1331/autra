@@ -205,7 +205,10 @@ pub(in crate::integration) fn definition_is(graph: &Graph, index: usize, kind: &
             let is_standard = definition.starts_with("/AUTOSAR/EcucDefs/")
                 && definition != "/AUTOSAR/EcucDefs/OsekNm"
                 && !definition.starts_with("/AUTOSAR/EcucDefs/OsekNm/");
-            (is_standard || is_oseknm) && definition.ends_with(&format!("/{kind}"))
+            (is_standard || is_oseknm)
+                && definition
+                    .strip_suffix(kind)
+                    .is_some_and(|prefix| prefix.ends_with('/'))
         })
 }
 
@@ -243,6 +246,24 @@ pub(in crate::integration) fn value<'a>(
     } else {
         None
     }
+}
+
+/// Index single-valued references without coalescing distinct owners.
+/// Missing and multiply populated fields have no value, as in direct lookup.
+pub(super) fn reference_owners<'a>(
+    graph: &'a Graph,
+    kind: &str,
+    reference: &str,
+) -> BTreeMap<&'a str, Vec<usize>> {
+    let mut owners = BTreeMap::<_, Vec<_>>::new();
+    for index in graph.of_kind("ECUC-CONTAINER-VALUE") {
+        if definition_is(graph, index, kind)
+            && let Some(target) = value(graph, index, reference, true)
+        {
+            owners.entry(target).or_default().push(index);
+        }
+    }
+    owners
 }
 
 fn enclosing(graph: &Graph, mut index: usize, kind: &str) -> Option<usize> {

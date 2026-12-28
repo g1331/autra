@@ -2,7 +2,7 @@ use super::can_id;
 use super::cdd::{Cdd, CddRoute};
 use super::diagnostic::DiagnosticTransportContract;
 use super::graph::Graph;
-use super::schedule::{definition_is, value, values};
+use super::schedule::{definition_is, reference_owners, value, values};
 use super::signals::SignalChannel;
 use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
@@ -100,26 +100,16 @@ pub(super) fn inspect_transport<'a>(
     let mut source_handles = BTreeSet::new();
     let mut destination_handles = BTreeSet::new();
     let mut direction_counts = [0u16; 2];
+    let sources_by_pdu = reference_owners(graph, "PduRSrcPdu", "PduRSrcPduRef");
+    let destinations_by_pdu = reference_owners(graph, "PduRDestPdu", "PduRDestPduRef");
+    let paths_by_source = reference_owners(graph, "PduRRoutingPath", "PduRSrcPduRRef");
     for (pdu_path, receive, transport) in selected {
         let cdd = cdd_endpoints.remove(pdu_path);
         let context = graph.index(pdu_path)?;
-        let sources: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| {
-                definition_is(graph, *index, "PduRSrcPdu")
-                    && value(graph, *index, "PduRSrcPduRef", true) == Some(pdu_path)
-            })
-            .collect();
-        let destinations: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| {
-                definition_is(graph, *index, "PduRDestPdu")
-                    && value(graph, *index, "PduRDestPduRef", true) == Some(pdu_path)
-            })
-            .collect();
-        if sources.len() != 1 || destinations.len() != 1 {
+        let (Some([source]), Some([destination])) = (
+            sources_by_pdu.get(pdu_path).map(Vec::as_slice),
+            destinations_by_pdu.get(pdu_path).map(Vec::as_slice),
+        ) else {
             return Err(reject(
                 graph,
                 context,
@@ -128,18 +118,16 @@ pub(super) fn inspect_transport<'a>(
                     "backend.integration.routing.canonical_pdu_endpoint_missing_or_duplicate"
                 ),
             ));
-        }
-        let source = sources[0];
-        let destination = destinations[0];
-        let paths: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
+        };
+        let (source, destination) = (*source, *destination);
+        let paths: Vec<_> = paths_by_source
+            .get(graph.elements[source].object.as_str())
             .into_iter()
+            .flatten()
+            .copied()
             .filter(|index| {
-                definition_is(graph, *index, "PduRRoutingPath")
-                    && value(graph, *index, "PduRSrcPduRRef", true)
-                        == Some(graph.elements[source].object.as_str())
-                    && values(graph, *index, "PduRDestPduRRef", true)
-                        == [graph.elements[destination].object.as_str()]
+                values(graph, *index, "PduRDestPduRRef", true)
+                    == [graph.elements[destination].object.as_str()]
             })
             .collect();
         if paths.len() != 1 {

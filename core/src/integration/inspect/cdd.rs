@@ -453,11 +453,11 @@ pub(super) fn validate_receives(
         }
         siblings.push((hrh, route));
     }
+    let ranges: Vec<_> = containers(graph, "CanIfRxPduCanIdRange").collect();
     for index in containers(graph, "CanIfRxPduCfg") {
         if !configured.contains(&index)
             && (value(graph, index, "CanIfRxPduCanIdMask", false).is_some()
-                || containers(graph, "CanIfRxPduCanIdRange")
-                    .any(|entry| graph.within(entry, index)))
+                || ranges.iter().any(|&entry| graph.within(entry, index)))
         {
             return Err(fail(graph, index, "CANIF_RX_FILTER"));
         }

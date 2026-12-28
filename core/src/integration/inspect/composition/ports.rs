@@ -346,10 +346,35 @@ fn record_members(
         .collect()
 }
 
+#[derive(Default)]
+struct BehaviorIndex<'a> {
+    accesses: BTreeMap<&'a str, Vec<usize>>,
+    mapping_sets: Vec<usize>,
+}
+
+impl<'a> BehaviorIndex<'a> {
+    fn new(graph: &'a Graph, behavior: usize) -> Self {
+        let mut index = Self::default();
+        for reference in graph.descendants(behavior, "PORT-PROTOTYPE-REF") {
+            index
+                .accesses
+                .entry(&graph.elements[reference].text)
+                .or_default()
+                .push(reference);
+        }
+        index.mapping_sets = graph
+            .descendants(behavior, "DATA-TYPE-MAPPING-REF")
+            .into_iter()
+            .filter_map(|reference| graph.objects.get(&graph.elements[reference].text).copied())
+            .collect();
+        index
+    }
+}
+
 fn inspect_sender_receiver_port(
     graph: &Graph,
     instance: usize,
-    behavior: usize,
+    behavior: &BehaviorIndex<'_>,
     binding: PortBinding,
     runnables: &[Runnable],
     ports: &mut ComponentPorts,
@@ -375,7 +400,8 @@ fn inspect_sender_receiver_port(
         ("APPLICATION-RECORD-DATA-TYPE", Some("STRUCTURE")) => "STRUCTURE",
         _ => return Err(fail(graph, element, "TYPE_CONFLICT")),
     };
-    let (implementation, mapping_set) = implementation(graph, port, behavior, application)?;
+    let (implementation, mapping_set) =
+        implementation(graph, port, &behavior.mapping_sets, application)?;
     if graph.text(implementation, "CATEGORY") != Some(category) {
         return Err(fail(graph, element, "TYPE_CONFLICT"));
     }
@@ -468,16 +494,11 @@ fn inspect_sender_receiver_port(
     {
         return Err(fail(graph, specification, "TYPE_CONFLICT"));
     }
-    let accesses = graph
-        .descendants(behavior, "PORT-PROTOTYPE-REF")
-        .into_iter()
-        .filter(|reference| graph.elements[*reference].text == path(graph, port))
-        .collect::<Vec<_>>();
-    if accesses.is_empty() {
+    let Some(accesses) = behavior.accesses.get(graph.elements[port].object.as_str()) else {
         return Err(fail(graph, port, "PORT_ACCESS_MISSING"));
-    }
+    };
     let mut owners = BTreeSet::new();
-    for access in accesses {
+    for &access in accesses {
         let owner = graph
             .ancestor(access, "RUNNABLE-ENTITY")
             .ok_or_else(|| fail(graph, access, "PORT_ACCESS_OWNERSHIP"))?;
@@ -967,14 +988,12 @@ fn validate_component_behavior_closure(
             return Err(fail(graph, event, "EVENT_OWNERSHIP"));
         }
     }
+    let mut access_counts = BTreeMap::new();
+    for checked in &ports.data_accesses {
+        *access_counts.entry(&checked.path).or_insert(0usize) += 1;
+    }
     for access in graph.descendants(behavior, "VARIABLE-ACCESS") {
-        if ports
-            .data_accesses
-            .iter()
-            .filter(|checked| checked.path == path(graph, access))
-            .count()
-            != 1
-        {
+        if access_counts.get(&graph.elements[access].object) != Some(&1) {
             return Err(fail(graph, access, "PORT_ACCESS_OWNERSHIP"));
         }
     }
@@ -1140,6 +1159,7 @@ impl<'a> ComponentInspector<'a> {
             diagnostic_mode_ports: Vec::new(),
             mode_ports: Vec::new(),
         };
+        let behavior_index = BehaviorIndex::new(graph, behavior);
         let mut interface_names = BTreeMap::new();
         for port in graph
             .descendants(component, "P-PORT-PROTOTYPE")
@@ -1184,7 +1204,12 @@ impl<'a> ComponentInspector<'a> {
             };
             match graph.elements[interface].tag.as_str() {
                 "SENDER-RECEIVER-INTERFACE" => inspect_sender_receiver_port(
-                    graph, instance, behavior, binding, &runnables, &mut ports,
+                    graph,
+                    instance,
+                    &behavior_index,
+                    binding,
+                    &runnables,
+                    &mut ports,
                 )?,
                 "CLIENT-SERVER-INTERFACE" => inspect_client_server_port(
                     owner, binding, &runnables, rte_types, arrays, &mut ports,

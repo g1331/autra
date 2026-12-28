@@ -433,6 +433,22 @@ pub fn inspect_inputs_native(
     sources: &[InputSource],
     catalog: &crate::definitions::DefinitionCatalog,
 ) -> Result<InputInspection, Vec<PlanDiagnostic>> {
+    inspect_sources(sources, catalog, None)
+}
+
+pub(crate) fn build_workspace_plan(
+    workspace: &crate::Workspace,
+    sources: &[InputSource],
+    catalog: &crate::definitions::DefinitionCatalog,
+) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
+    inspect::plan::assemble_composition(inspect_sources(sources, catalog, Some(workspace))?)
+}
+
+fn inspect_sources(
+    sources: &[InputSource],
+    catalog: &crate::definitions::DefinitionCatalog,
+    workspace: Option<&crate::Workspace>,
+) -> Result<InputInspection, Vec<PlanDiagnostic>> {
     let tool_error = |message: crate::message::LocalizedText| {
         vec![PlanDiagnostic {
             category: DiagnosticCategory::Tool,
@@ -494,7 +510,13 @@ pub fn inspect_inputs_native(
     if !reference_errors.is_empty() {
         return Err(reference_errors);
     }
-    let mut definition_validation = catalog.validate_documents(&files).map_err(&tool_error)?;
+    // Schema checks above include path safety and must run on logical names.
+    // Reuse only the definition result for identical, already validated XML.
+    let mut definition_validation =
+        match workspace.and_then(|ws| ws.matching_definition_check(catalog, &files)) {
+            Some(scope) => scope.clone(),
+            None => catalog.validate_documents(&files).map_err(&tool_error)?,
+        };
     definition_validation.diagnostics.retain(|diagnostic| {
         diagnostic
             .path

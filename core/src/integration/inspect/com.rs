@@ -1,7 +1,7 @@
 //! Source-backed COM group, timebase and RTE notification configuration.
 use super::component::milliseconds;
 use super::graph::Graph;
-use super::schedule::{ScheduleContract, definition_is, value, values};
+use super::schedule::{ScheduleContract, definition_is, reference_owners, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic, SignalChannel};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -487,34 +487,39 @@ pub(in crate::integration) fn inspect(
     let mut events = BTreeSet::new();
     let mut accepted = BTreeSet::new();
     let mut seen_signals = BTreeSet::new();
-    let target = |signal: &SignalChannel| {
+    let users = reference_owners(
+        graph,
+        "ComUserSignal",
+        "ComUserSystemTemplateSystemSignalRef",
+    );
+    let groups = reference_owners(
+        graph,
+        "ComUserSignalGroup",
+        "ComUserSystemTemplateSignalGroupRef",
+    );
+    fn target(signal: &SignalChannel) -> &str {
         signal
             .group_member
             .as_ref()
-            .map_or(signal.com_signal.clone(), |group| group.group.clone())
-    };
+            .map_or(&signal.com_signal, |group| &group.group)
+    }
+    let mut depths = BTreeMap::new();
     for signal in signals {
-        let selected = target(signal);
+        let depth = depths.entry(target(signal)).or_insert(0);
+        *depth = (*depth).max(signal.queue_length.unwrap_or(0));
+    }
+    for signal in signals {
+        let selected = target(signal).to_owned();
         if !seen_signals.insert(selected.clone()) {
             continue;
         }
         let index = graph.index(&selected)?;
-        let (kind, reference, mapping) = match &signal.group_member {
-            Some(group) => (
-                "ComUserSignalGroup",
-                "ComUserSystemTemplateSignalGroupRef",
-                group.mapping.as_str(),
-            ),
-            None => (
-                "ComUserSignal",
-                "ComUserSystemTemplateSystemSignalRef",
-                signal.signal_mapping.as_str(),
-            ),
-        };
-        let bindings: Vec<_> = containers(graph, kind)
-            .into_iter()
-            .filter(|user_signal| value(graph, *user_signal, reference, true) == Some(mapping))
-            .collect();
+        let bindings = match &signal.group_member {
+            Some(group) => groups.get(group.mapping.as_str()),
+            None => users.get(signal.signal_mapping.as_str()),
+        }
+        .cloned()
+        .unwrap_or_default();
         if !signal.receive && bindings.is_empty() {
             continue;
         }
@@ -596,12 +601,7 @@ pub(in crate::integration) fn inspect(
             timeout_ms: regular,
             receive_callback: "Rte_COMCbk".into(),
             timeout_callback: "Rte_COMCbkRxTOut".into(),
-            snapshot_depth: signals
-                .iter()
-                .filter(|channel| target(channel) == selected)
-                .filter_map(|channel| channel.queue_length)
-                .max()
-                .unwrap_or(0),
+            snapshot_depth: depths[selected.as_str()],
             group: signal.group_member.is_some(),
         });
     }
