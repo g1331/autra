@@ -133,6 +133,80 @@ class RoutingTests(unittest.TestCase):
             self.assertNotIn("desktop", str(checks))
             self.assertNotIn("--workspace", str(checks))
 
+    def test_desktop_rust_and_ipc(self):
+        package = "autosar-config-desktop"
+        with patch.object(Path, "is_dir", return_value=True):
+            for path in (
+                "src-tauri/src/delivery.rs",
+                "core/src/prepared.rs",
+                "core/src/ipc.rs",
+                "core/src/ipc/types.rs",
+            ):
+                with self.subTest(path=path):
+                    checks = self.checks(path)
+                    self.assertEqual(
+                        checks["cargo fmt"].command, ("cargo", "fmt", "--all", "--", "--check")
+                    )
+                    self.assertEqual(
+                        checks[f"clippy {package}"].command,
+                        (
+                            "cargo",
+                            "clippy",
+                            "--locked",
+                            "-p",
+                            package,
+                            "--all-targets",
+                            "--",
+                            "-D",
+                            "warnings",
+                        ),
+                    )
+                    self.assertEqual(
+                        checks[f"test {package}"].command,
+                        ("cargo", "test", "--locked", "--profile", "dev", "-p", package),
+                    )
+                    self.assertEqual(
+                        checks["ipc:check"].command, ("npm", "run", "ipc:check", "--prefix", "ui")
+                    )
+                    self.assertFalse(checks["ipc:check"].skip)
+
+    def test_core_and_desktop_share_one_format_check(self):
+        checks = plan({"core/src/lib.rs", "src-tauri/src/workbench.rs"}, "main")
+        self.assertEqual(sum(c.command[:2] == ("cargo", "fmt") for c in checks), 1)
+        names = [c.name for c in checks]
+        for name in ("test autosar-config-core", "test autosar-config-desktop", "ipc:check"):
+            self.assertEqual(names.count(name), 1)
+
+    def test_dependencies_and_headless_desktop_units(self):
+        with patch("shutil.which", side_effect={"node", "cargo-deny"}.__contains__):
+            for path in ("deny.toml", "Cargo.toml", "Cargo.lock", "ui/package.json"):
+                with self.subTest(path=path):
+                    check = self.checks(path)["cargo deny"]
+                    self.assertEqual(check.command, ("cargo", "deny", "--locked", "check"))
+                    self.assertFalse(check.skip)
+            checks = self.checks("tests/desktop/project-and-editing.test.mjs")
+            self.assertEqual(list(checks), ["quality", "desktop unit tests"])
+            self.assertEqual(
+                checks["desktop unit tests"].command,
+                ("node", "--test", "tests/desktop/unit/*.test.mjs"),
+            )
+            self.assertFalse(checks["desktop unit tests"].skip)
+
+    def test_missing_desktop_and_dependency_tools_report_skips(self):
+        with (
+            patch("shutil.which", return_value=None),
+            patch.object(Path, "is_dir", return_value=False),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            checks = plan(
+                {"src-tauri/src/lib.rs", "tests/desktop/unit/readiness.test.mjs", "deny.toml"},
+                "main",
+            )
+            self.assertEqual(execute(checks, dry_run=True), 0)
+        self.assertIn("[SKIP] cargo deny (missing cargo-deny)", output.getvalue())
+        self.assertIn("[SKIP] desktop unit tests (missing node)", output.getvalue())
+        self.assertIn("[SKIP] ipc:check (missing ui/node_modules)", output.getvalue())
+
     def test_vocabulary_with_and_without_dependencies(self):
         with (
             tempfile.TemporaryDirectory() as directory,
@@ -146,11 +220,15 @@ class RoutingTests(unittest.TestCase):
                 "test autosar-config-core",
                 "clippy autra-cli",
                 "test autra-cli",
+                "clippy autosar-config-desktop",
+                "test autosar-config-desktop",
+                "ipc:check",
             ]
             checks = self.checks(path)
             self.assertEqual(list(checks), [*core, "vocabulary"])
             self.assertEqual(
-                [c.skip for c in checks.values() if c.skip], ["missing ui/node_modules"]
+                {c.name: c.skip for c in checks.values() if c.skip},
+                {"vocabulary": "missing ui/node_modules", "ipc:check": "missing ui/node_modules"},
             )
             self.assertEqual(list(self.checks(path, "README.md")), [*core, "vocabulary"])
             (Path(directory) / "ui/node_modules").mkdir(parents=True)

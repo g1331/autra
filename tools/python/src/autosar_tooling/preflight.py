@@ -14,7 +14,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from autosar_tooling import ROOT
-from autosar_tooling.ci_selection import select_changes
+from autosar_tooling.ci_selection import (
+    DESKTOP_FILES,
+    DESKTOP_RUST_PREFIXES,
+    is_documentation,
+    select_changes,
+)
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 C_BUILD = "<temp-build-dir>"
@@ -85,21 +90,41 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
                 Check("python", "Python tests", (*python, "-B", "-m", "unittest", *tests)),
             ]
         )
-    if areas["core"]:
+    # UI and desktop harness changes also select desktop CI, but need no local Rust build.
+    desktop_rust = any(
+        path in DESKTOP_FILES
+        or (path.startswith(DESKTOP_RUST_PREFIXES) and not is_documentation(path))
+        for path in files
+    )
+    if areas["core"] or desktop_rust:
         checks.append(Check("rust", "cargo fmt", ("cargo", "fmt", "--all", "--", "--check")))
-        # Match CI's non-desktop packages and feature sets.
-        packages = {
-            "autosar-config-core": ("--features", "ipc-types,native-tests,verification-metrics"),
-            "autra-cli": (),
-        }
-        if any(path.startswith("core-assets/") for path in files):
-            packages["autosar-config-assets"] = ()
+        # Match CI's package-specific Clippy features and test profiles.
+        packages = {}
+        if areas["core"]:
+            packages["autosar-config-core"] = (
+                "--features",
+                "ipc-types,native-tests,verification-metrics",
+            )
+            packages["autra-cli"] = ()
+            if any(path.startswith("core-assets/") for path in files):
+                packages["autosar-config-assets"] = ()
+        if desktop_rust:
+            packages["autosar-config-desktop"] = ()
         for package, features in packages.items():
             clippy = ("cargo", "clippy", "--locked", "-p", package, "--all-targets", *features)
+            profile = ("--profile", "dev") if package == "autosar-config-desktop" else ()
+            test = ("cargo", "test", "--locked", *profile, "-p", package)
             checks.append(Check("rust", f"clippy {package}", (*clippy, "--", "-D", "warnings")))
-            checks.append(
-                Check("rust", f"test {package}", ("cargo", "test", "--locked", "-p", package))
-            )
+            checks.append(Check("rust", f"test {package}", test))
+    if areas["dependencies"]:
+        skip = "" if shutil.which("cargo-deny") else "missing cargo-deny"
+        checks.append(
+            Check("dependencies", "cargo deny", ("cargo", "deny", "--locked", "check"), skip)
+        )
+    if any(path.startswith("tests/desktop/") for path in files):
+        skip = "" if shutil.which("node") else "missing node"
+        command = ("node", "--test", "tests/desktop/unit/*.test.mjs")
+        checks.append(Check("desktop", "desktop unit tests", command, skip))
     npm_test = ("npm", "test", "--prefix", "ui")
     # CI counts the shared dictionary as a UI input. Only a full UI run
     # for another input already includes the vocabulary test.
@@ -107,8 +132,12 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
     if MESSAGES in files:
         other = [row for row in rows if row["filename"] != MESSAGES]
         full_ui = bool(other) and select_changes(other)["ui"]
+    missing = "" if (ROOT / "ui/node_modules").is_dir() else "missing ui/node_modules"
+    if desktop_rust:
+        checks.append(
+            Check("ui", "ipc:check", ("npm", "run", "ipc:check", "--prefix", "ui"), missing)
+        )
     if MESSAGES in files and not full_ui:
-        missing = "" if (ROOT / "ui/node_modules").is_dir() else "missing ui/node_modules"
         checks.append(
             Check("ui", "vocabulary", (*npm_test, "--", "tests/vocabulary.test.mjs"), missing)
         )

@@ -109,12 +109,14 @@ UI_FILES = {
     "src-tauri/capabilities/default.json",
     "ui/AGENTS.md",
 }
-DESKTOP_PREFIXES = ("ui/", "src-tauri/", "tests/desktop/")
+DESKTOP_RUST_PREFIXES = ("src-tauri/", "core/src/ipc/")
+DESKTOP_PREFIXES = (*DESKTOP_RUST_PREFIXES, "ui/", "tests/desktop/")
 DESKTOP_FILES = {
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
     ".node-version",
+    "core/src/ipc.rs",
     "core/src/project_model.rs",
     "core/src/prepared.rs",
     "core/src/messages.json",
