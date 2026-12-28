@@ -4,6 +4,8 @@ on:
   push:
     branches: [master]
     paths:
+      - .github/workflows/test-coverage.yml
+      - scripts/publish_coverage.py
       - tools/python/src/autosar_tooling/coverage.py
       - docs/standards/**
       - core/resources/requirements/**
@@ -38,10 +40,14 @@ jobs:
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n coverage-snapshot
           sha256sum --check snapshot.sha256
           tar -xf snapshot.tar
-          for page in index.html coverage/{,c/,rust/,ui/,python/}index.html; do test -s "$page"; done
+          for page in index.html coverage/{,c/,rust/,ui/,python/}index.html footprint/{index.html,summary.json,badge-s32k144.svg}; do
+            # Older snapshots predate the footprint page. Leave complete unset to remeasure.
+            test -s "$page" || exit 0
+          done
+          echo "complete=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: save
-        if: steps.restore.outcome == 'success'
+        if: steps.restore.outputs.complete == 'true'
         continue-on-error: true
         with:
           name: restored-portal
@@ -185,6 +191,34 @@ jobs:
           path: build/coverage/c
           if-no-files-found: error
           retention-days: 14
+  baremetal:
+    needs: restore
+    if: needs.restore.outputs.reused != 'true'
+    name: S32K144 static footprint (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: ./.github/actions/core-build-dependencies
+        with:
+          linux-packages: gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi ninja-build
+      - name: Export StandardEcu and measure the Cortex-M4F archives and probe
+        env:
+          AUTOSAR_BAREMETAL_GENDATA_DIR: ${{ runner.temp }}/baremetal-gendata
+        run: |
+          cargo test --locked -p autosar-config-core --test it -- delivery_modes::baremetal_config_only_export --exact
+          uv run --locked python -m autosar_tooling baremetal run --profile s32k144 \
+            --gendata-dir "$AUTOSAR_BAREMETAL_GENDATA_DIR" --build-dir "$RUNNER_TEMP/baremetal-build" \
+            --report-json build/coverage/baremetal/s32k144.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-baremetal-linux
+          path: build/coverage/baremetal/s32k144.json
+          if-no-files-found: error
+          retention-days: 14
   diagrams:
     if: github.ref == 'refs/heads/master'
     env:
@@ -223,9 +257,9 @@ jobs:
           && (github.ref != 'refs/heads/master' || needs.diagrams.result == 'success')
           && (needs.restore.outputs.reused == 'true'
               || (needs.rust.result == 'success' && needs.ui.result == 'success'
-                  && needs.python.result == 'success'
+                  && needs.python.result == 'success' && needs.baremetal.result == 'success'
                   && (github.ref != 'refs/heads/master' || needs.c.result == 'success'))) }}
-    needs: [restore, c, rust, ui, python, diagrams]
+    needs: [restore, c, rust, ui, python, baremetal, diagrams]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -269,8 +303,8 @@ jobs:
         if: github.ref == 'refs/heads/master'
         working-directory: site
         run: |
-          for page in architecture.svg index.html coverage/{,c/,rust/,ui/,python/}index.html; do test -s "$page"; done
-          tar -cf ../snapshot.tar index.html coverage
+          for page in architecture.svg index.html coverage/{,c/,rust/,ui/,python/}index.html footprint/{index.html,summary.json,badge-s32k144.svg}; do test -s "$page"; done
+          tar -cf ../snapshot.tar index.html coverage footprint
           cd ..
           sha256sum snapshot.tar > snapshot.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -721,21 +721,25 @@ def write_badge(output: Path, name: str, label: str, percent: str) -> None:
     # Use red below 60%, amber below 80%, and green from 80%.
     value = float(percent)
     color = "#b42318" if value < 60 else "#8a5300" if value < 80 else "#216e39"
+    _write_svg_badge(output, name, label, f"{percent}%", color)
+
+
+def _write_svg_badge(output: Path, name: str, label: str, value: str, color: str) -> None:
     label_width = len(label) * 7 + 12
-    value_width = (len(percent) + 1) * 7 + 12
+    value_width = len(value) * 7 + 12
     width = label_width + value_width
     escaped_label = html.escape(label, quote=True)
-    escaped_percent = html.escape(percent, quote=True)
+    escaped_value = html.escape(value, quote=True)
     (output / f"{name}.svg").write_text(
         f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="20"
-     viewBox="0 0 {width} 20" role="img" aria-label="{escaped_label}: {escaped_percent}%">
-  <title>{escaped_label}: {escaped_percent}%</title>
+     viewBox="0 0 {width} 20" role="img" aria-label="{escaped_label}: {escaped_value}">
+  <title>{escaped_label}: {escaped_value}</title>
   <rect width="{width}" height="20" rx="3" fill="{color}"/>
   <rect width="{label_width}" height="20" rx="3" fill="#444"/>
   <path d="M{label_width - 3} 0h3v20h-3z" fill="#444"/>
   <g fill="#fff" text-anchor="middle" font-family="Verdana, sans-serif" font-size="11">
     <text x="{label_width / 2:g}" y="14">{escaped_label}</text>
-    <text x="{label_width + value_width / 2:g}" y="14">{escaped_percent}%</text>
+    <text x="{label_width + value_width / 2:g}" y="14">{escaped_value}</text>
   </g>
 </svg>
 """,
@@ -1256,6 +1260,146 @@ def _render_architecture_section(site_root: Path) -> str:
     </section>"""
 
 
+def _read_footprint(reports: Path, *, allow_partial: bool) -> dict | None:
+    path = reports / "coverage-baremetal-linux/s32k144.json"
+    if allow_partial and not path.exists():
+        return None
+    report = read_json(path)
+    expected = {
+        "schema": "autra-baremetal-budget-report-v1", "scenario": "StandardEcu",
+        "profile": "s32k144", "machine": "s32k144", "cpu": "cortex-m4",
+        "fpu": "fpv4-sp-d16", "floatAbi": "hard",
+    }
+    if not isinstance(report, dict) or any(report.get(k) != v for k, v in expected.items()):
+        raise ValueError(f"{path}: expected a StandardEcu S32K144 hard-float report")
+    budget = report.get("budget")
+    if (report.get("passed") is not True or not isinstance(budget, dict)
+            or budget.get("passed") is not True or budget.get("missingModules") != []):
+        raise ValueError(f"{path}: failed or incomplete bare-metal measurement")
+    modules = budget.get("modules")
+    if not isinstance(modules, list) or not modules:
+        raise ValueError(f"{path}: missing module measurements")
+    for row in [budget.get("stackTotals"), budget.get("firmwareTotals"), *modules]:
+        if not isinstance(row, dict):
+            raise TypeError(f"{path}: missing footprint row")
+        for key in ("flashBytes", "ramBytes", "flashLimitBytes", "ramLimitBytes"):
+            if type(row.get(key)) is not int or row[key] < 0 or ("Limit" in key and row[key] == 0):
+                raise ValueError(f"{path}: invalid {key}")
+    for row in modules:
+        if not isinstance(row.get("name"), str) or not row["name"] or row.get("passed") is not True:
+            raise ValueError(f"{path}: invalid module measurement")
+    firmware = budget["firmwareTotals"]
+    for key in ("flashCapacityBytes", "ramCapacityBytes", "stackBytes"):
+        if type(firmware.get(key)) is not int or firmware[key] < 0:
+            raise ValueError(f"{path}: invalid {key}")
+    return report
+
+
+def _footprint_table(caption: str, rows: Sequence[tuple[str, dict]]) -> str:
+    def cells(row: dict, resource: str) -> str:
+        used, limit = row[f"{resource}Bytes"], row[f"{resource}LimitBytes"]
+        ratio = used / limit
+        return (
+            f'<td>{used:,}<span class="budget"><progress value="{used}" max="{limit}" '
+            f'aria-label="{resource} budget"></progress> <span>{ratio:.1%}</span></span></td>'
+        )
+
+    body = "".join(
+        f'<tr><th scope="row">{html.escape(name)}</th>{cells(row, "flash")}{cells(row, "ram")}</tr>'
+        for name, row in rows
+    )
+    return f"""<div class="scroll"><table aria-label="{caption}">
+      <thead><tr><th scope="col">{caption}</th><th scope="col">Flash (B)<span class="budget">Budget used</span></th>
+        <th scope="col">SRAM (B)<span class="budget">Budget used</span></th></tr></thead>
+      <tbody>{body}</tbody>
+    </table></div>"""
+
+
+FOOTPRINT_CSS = """
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+th, td { padding: 9px 16px; border-bottom: 1px solid var(--line); text-align: right; }
+th:first-child { text-align: left; }
+thead { color: var(--text-secondary); background: var(--surface); }
+tbody tr:hover { background: var(--hover); }
+td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.budget { display: inline-block; width: clamp(150px, 22vw, 290px); }
+.budget span { display: inline-block; width: 6ch; }
+progress { width: 60%; height: 8px; accent-color: var(--primary); }
+td:last-child progress { accent-color: var(--success); }
+.sort { margin: 12px 4px 12px 16px; accent-color: var(--primary); }
+#flash:checked ~ .ram, #ram:checked ~ .flash { display: none; }
+@media (max-width: 700px) {
+  th, td { padding: 6px; font-size: 12px; }
+  .budget { display: block; width: auto; font-size: 11px; color: var(--text-secondary); }
+  progress { width: 32px; }
+  th:first-child { white-space: normal; overflow-wrap: anywhere; }
+}
+"""
+
+
+def _write_footprint(output: Path, report: dict, metadata: BuildMetadata, favicon: str) -> None:
+    budget = report["budget"]
+    stack, probe = budget["stackTotals"], budget["firmwareTotals"]
+    totals = _footprint_table("Build", [("All archives", stack), ("Linked probe", probe)])
+    modules = [(row["name"], row) for row in budget["modules"]]
+
+    def ranked(resource: str) -> str:
+        rows = sorted(modules, key=lambda item: (-item[1][resource + "Bytes"], item[0]))
+        return _footprint_table("Module", rows)
+
+    page = f"""<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Autra — S32K144 footprint</title>
+  <link rel="icon" type="image/svg+xml" href="{favicon}">
+  <style>{PORTAL_CSS}{FOOTPRINT_CSS}</style>
+</head>
+<body>
+<main class="page">
+  <nav class="meta-strip"><a href="../">← Autra reports</a>
+    <div class="meta-items">{_render_metadata_items(metadata)}</div>
+    <a class="btn" href="summary.json">Download JSON</a>
+  </nav>
+  <section class="panel">
+    <div class="panel-head">
+      <div class="panel-head-copy">
+        <h1 class="brand-title">Cortex-M4F / S32K144 Footprint</h1>
+        <p>CI static measurement with arm-none-eabi-gcc. Excludes proprietary chip vendor drivers.
+          Physical board validation is required separately.</p>
+        <p class="mono">StandardEcu · {report["cpu"]} / {report["fpu"]} / {report["floatAbi"]} / -Os
+          · {probe["flashCapacityBytes"] / 1024:g} KiB PFlash / {probe["ramCapacityBytes"] / 1024:g} KiB contiguous SRAM</p>
+      </div>
+    </div>
+    {totals}
+    <div class="panel-body section-note">
+      Archives include BSW, MCAL and generated data before linking. The probe is a separate linked image.
+      Flash includes text, read-only data and initialized data. Static SRAM includes data and BSS,
+      excluding the probe’s {probe["stackBytes"]:,} B reserved stack. Bars show usage against each row’s budget.
+    </div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2 class="section-title">Archive breakdown · {len(modules)} modules</h2>
+      <span class="section-note">Largest first</span></div>
+    <input class="sort" type="radio" name="sort" id="flash" checked><label for="flash">Flash</label>
+    <input class="sort" type="radio" name="sort" id="ram"><label for="ram">SRAM</label>
+    <div class="flash">{ranked("flash")}</div>
+    <div class="ram">{ranked("ram")}</div>
+  </section>
+</main>
+</body>
+</html>
+"""
+    output.mkdir(exist_ok=True)
+    (output / "index.html").write_text(page, encoding="utf-8")
+    summary = {**report, "commit": metadata.commit_sha, "runUrl": metadata.run_url}
+    (output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    value = f'Flash {stack["flashBytes"]:,} B · SRAM {stack["ramBytes"]:,} B'
+    _write_svg_badge(output, "badge-s32k144", "S32K144 archives", value, "#245ab5")
+
+
 def render_portal_html(
     suites: Sequence[SuiteReport],
     *,
@@ -1274,6 +1418,15 @@ def render_portal_html(
     meta_items_html = _render_metadata_items(metadata)
     meta_container = f'      <div class="meta-items">\n        {meta_items_html}\n      </div>' if meta_items_html else ""
     architecture_html = _render_architecture_section(site_root)
+    footprint_html = ""
+    if (site_root / "footprint/index.html").is_file():
+        footprint_html = """    <section class="meta-strip">
+      <div class="meta-heading">
+        <h2 class="section-title"><a href="footprint/">Cortex-M4F / S32K144 Footprint</a></h2>
+        <p class="section-note">Static archive and probe budgets by module</p>
+      </div>
+      <img src="footprint/badge-s32k144.svg" style="max-width:100%" alt="S32K144 archive Flash and SRAM usage">
+    </section>"""
 
     return f"""<!DOCTYPE html>
 <html lang="en" data-theme="dark">
@@ -1317,6 +1470,8 @@ def render_portal_html(
     <section class="cards-grid" aria-label="Test coverage suites">
 {cards_html}
     </section>
+
+{footprint_html}
 
 {architecture_html}
 
@@ -1413,6 +1568,8 @@ def assemble(
     except ValueError as error:
         raise ValueError(f"output directory {output} must reside inside site root {resolved_site_root}") from error
 
+    if relative_output.parts[:1] == ("footprint",):
+        raise ValueError("coverage output overlaps the footprint directory")
     if relative_output.parts:
         coverage_href_prefix = "/".join(quote(part, safe="") for part in relative_output.parts) + "/"
         coverage_display_prefix = f"{relative_output.as_posix()}/"
@@ -1425,6 +1582,7 @@ def assemble(
         inspect(reports, coverage_href_prefix, coverage_display_prefix, allow_partial=allow_partial)
         for inspect in (_inspect_c_suite, _inspect_rust_suite, _inspect_ui_suite, _inspect_python_suite)
     ]
+    footprint = _read_footprint(reports, allow_partial=allow_partial)
     failures = _threshold_failures(plans, thresholds) if check_thresholds else []
     brand_svg = BRAND_LOGO_PATH.read_text(encoding="utf-8")
     favicon_data_uri = f"data:image/svg+xml,{quote(brand_svg, safe='')}"
@@ -1453,6 +1611,13 @@ def assemble(
         built_at=built_at,
         run_url=run_url,
     )
+    footprint_dir = resolved_site_root / "footprint"
+    if footprint is not None:
+        _write_footprint(footprint_dir, footprint, metadata, favicon_data_uri)
+    else:
+        for asset in ("index.html", "summary.json", "badge-s32k144.svg"):
+            (footprint_dir / asset).unlink(missing_ok=True)
+
     index_path = resolved_site_root / "index.html"
     index_path.write_text(
         render_portal_html(
