@@ -33,6 +33,20 @@ impl<'a> WorkspaceXml<'a> {
             .filter(Node::is_element)
     }
 
+    /// A logical channel can share its name with an ECU or frame. Only the
+    /// cluster's physical path needs to be disambiguated in that case.
+    pub(super) fn extract_short_names(&self) -> impl Iterator<Item = &str> {
+        let package = self
+            .model
+            .extract_package_loc
+            .as_ref()
+            .map(|loc| loc.path.as_str());
+        self.model.nodes_by_path.keys().filter_map(move |path| {
+            let (parent, name) = path.rsplit_once('/')?;
+            (Some(parent) == package).then_some(name)
+        })
+    }
+
     pub(in crate::dbc::channel_add) fn channel_name_taken(&self, name: &str) -> bool {
         self.model
             .clusters
