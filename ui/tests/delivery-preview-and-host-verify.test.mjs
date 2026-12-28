@@ -255,6 +255,23 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
       }),
     );
 
+    for (const mode of ['tree', 'list', 'tree']) {
+      fireEvent.click(view.getByTestId(`gen-view-${mode}`));
+      for (const [index, letter] of [
+        [0, 'A'],
+        [1, 'M'],
+        [3, 'D'],
+        [7, 'P'],
+      ]) {
+        const path = files[index].path;
+        const row = view.container.querySelector(`[data-file-path="${path}"]`);
+        const marker = row.querySelector('.gen-status-pill');
+        expect(marker.textContent).toBe(letter);
+        const label = marker.getAttribute('aria-label');
+        expect(label).toBeTruthy();
+        expect(row.getAttribute('aria-label')).toBe(`${path} · ${label}`);
+      }
+    }
     // Category filter chips show exact counts
     expect(view.getByTestId('gen-filter-all').textContent).toContain('8');
     expect(view.getByTestId('gen-filter-changed').textContent).toContain('6');
@@ -416,6 +433,9 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
     await waitFor(() => expect(view.getByTestId('gen-removed-missing')).toBeTruthy());
     expect(view.queryByTestId('gen-removed-banner')).toBeNull();
     expect(view.queryByTestId('gen-missing-repreview')).toBeNull();
+    expect([...view.getByRole('dialog').querySelectorAll('.autra-btn-primary')]).toEqual([
+      view.getByTestId('gen-preview-repreview'),
+    ]);
     expect(view.getByTestId('gen-preview-footer-summary').textContent).toContain(
       'Preview outdated',
     );
@@ -478,6 +498,9 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
       }),
     );
     expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+    expect([...view.getByRole('dialog').querySelectorAll('.autra-btn-primary')]).toEqual([
+      view.getByTestId('gen-preview-confirm'),
+    ]);
     expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
   });
 

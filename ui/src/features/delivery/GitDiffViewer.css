@@ -14,7 +14,7 @@
   padding: 8px 12px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   min-width: 0;
 }
 .diff-context-main {
@@ -29,13 +29,13 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
 }
 .diff-context-direction {
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -45,11 +45,11 @@
   align-items: center;
   gap: 6px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--warning);
   background: var(--warning-bg);
   color: var(--warning);
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   line-height: 1.4;
   min-width: 0;
 }
@@ -70,16 +70,16 @@
   padding: 2px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
 }
 .diff-seg-btn {
   min-height: 24px;
   padding: 2px 9px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--secondary);
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -97,7 +97,7 @@
 .diff-filter-toggle {
   min-height: 24px;
   padding: 2px 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
   white-space: nowrap;
   flex-shrink: 0;
@@ -106,7 +106,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -122,7 +122,7 @@
 }
 .diff-stat-muted {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 .git-diff-layout {
@@ -137,7 +137,7 @@
   gap: 2px;
   padding: 4px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   min-height: 0;
   overflow-y: auto;
@@ -147,7 +147,7 @@
   width: 100%;
   min-height: 32px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -167,13 +167,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
 }
 .diff-file-nav-badges {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -189,7 +189,7 @@
   flex: 1;
   min-height: 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   overflow: hidden;
   background: var(--canvas);
 }
@@ -209,7 +209,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--text);
 }
 .diff-file-head-right {
@@ -236,7 +236,7 @@
 }
 .diff-hunk-bar {
   padding: 4px 12px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--secondary);
   background: var(--surface);
   border-bottom: 1px solid var(--line);
@@ -246,7 +246,7 @@
   min-width: 0;
   border-collapse: collapse;
   font-family: 'Cascadia Code', Consolas, 'Courier New', monospace;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   line-height: 1.55;
   table-layout: fixed;
 }
@@ -305,22 +305,23 @@
 .git-diff-table td.split-div {
   border-left: 1px solid var(--line);
 }
-.diff-word-del {
-  background: rgb(224 93 93 / 0.28);
-  color: var(--text);
-  border-radius: 2px;
+.diff-word-del,
+.diff-word-add {
+  background: var(--canvas);
+  font-weight: var(--font-weight-semibold);
+  border-radius: var(--radius-control);
   padding: 0 2px;
 }
+.diff-word-del {
+  color: var(--error);
+}
 .diff-word-add {
-  background: rgb(62 168 114 / 0.28);
-  color: var(--text);
-  border-radius: 2px;
-  padding: 0 2px;
+  color: var(--success);
 }
 .diff-empty {
   margin: 0;
   padding: 20px 16px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
 }
 .diff-summary-table {
@@ -338,4 +339,9 @@
   color: var(--success);
   background: var(--success-bg);
   font-weight: 600;
+}
+.diff-file-nav-item :is(.autra-btn-content, .autra-btn-label) {
+  width: 100%;
+  min-width: 0;
+  gap: var(--space-2);
 }

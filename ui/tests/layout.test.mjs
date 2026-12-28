@@ -115,3 +115,33 @@ test('object rows stay on one line: no repeated kind, reasons and paths move to 
   expect(first.querySelector('td:last-child').title).toContain('Read-only in this profile');
   expect(first.querySelector('td:nth-child(2)').title).toBe('/Application/EchoApplication');
 });
+
+test('one primary action follows delivery progress and yields to the preview dialog', () => {
+  const generated = { outputDirectory: '/out', files: [] };
+  const built = { binaryPath: '/build/ecu', log: 'ok' };
+  const page = (state) =>
+    React.createElement(IntegrationDelivery, { active: true, controller: delivery(state) });
+  const view = render(page({}));
+  for (const [state, step] of [
+    [{}, 0],
+    [{ deliveryMode: 'config-only' }, 0],
+    [{ generated }, 1],
+    [{ generated, built }, 2],
+    [{ generated, built, virtualResult: { passed: false, outcome: 'failed', log: 'failed' } }, 2],
+  ]) {
+    view.rerender(page(state));
+    const primary = view.container.querySelectorAll('.primary-button,.autra-btn-primary');
+    expect(primary).toHaveLength(1);
+    expect(primary[0].closest('.delivery-step')).toBe(
+      view.container.querySelectorAll('.delivery-step')[step],
+    );
+  }
+  view.rerender(
+    page({ generated, built, virtualResult: { passed: true, outcome: 'passed', log: 'ok' } }),
+  );
+  expect([...view.container.querySelectorAll('.primary-button,.autra-btn-primary')]).toEqual([
+    view.getByTestId('delivery-open-testbench'),
+  ]);
+  view.rerender(page({ generationPreview: { files: [preview] } }));
+  expect(view.container.querySelectorAll('.primary-button,.autra-btn-primary')).toHaveLength(0);
+});

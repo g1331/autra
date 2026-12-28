@@ -1,73 +1,27 @@
-/* An aligned grid: long English stage names would otherwise wrap into ragged rows. */
 .stage-list {
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 8px 16px;
-  margin: 12px 0 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-4) 0 var(--space-2);
 }
 .stage {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 .stage-copy {
-  max-width: 100%;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.stage-number {
-  display: none;
-}
-.stage-pill {
-  max-width: 100%;
-  white-space: nowrap;
-  background: transparent;
-  padding: 0;
-  color: var(--muted);
-}
-.stage-pill span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.stage-copy small {
-  display: block;
-  max-width: 230px;
   overflow-wrap: anywhere;
 }
 .stage.done .stage-pill {
   color: var(--success);
-  font-weight: 500;
-}
-.stage.done .stage-pill svg {
-  color: var(--success);
+  border-color: transparent;
 }
 .stage.running .stage-pill {
   color: var(--primary);
-}
-.stage.running .stage-pill svg {
-  color: var(--primary);
-}
-.stage.failed .stage-pill {
-  color: var(--error);
-}
-.stage.failed .stage-pill svg {
-  color: var(--error);
-}
-.stage.stale .stage-pill {
-  color: var(--warning);
-}
-.stage.stale .stage-pill svg {
-  color: var(--warning);
-}
-.stage.not_applicable .stage-pill {
-  color: var(--secondary);
-}
-.stage.not_applicable .stage-pill svg {
-  color: var(--muted);
+  background: var(--primary-soft);
 }
