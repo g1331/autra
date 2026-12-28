@@ -93,7 +93,9 @@ static uint8 state OWN_VAR_CLEARED_8;
 #include "Own_MemMap.h"
 """
         self.assertEqual(c_layout.section_errors("Own.c", source, banners=True), [])
-        source = source.replace('#include "Dependency.h"', '#error "Early"\n#include "Dependency.h"')
+        source = source.replace(
+            '#include "Dependency.h"', '#error "Early"\n#include "Dependency.h"'
+        )
         errors = c_layout.section_errors("Own.c", source, banners=True)
         self.assertTrue(any("#error before the last ordinary include" in error for error in errors))
 
@@ -102,9 +104,9 @@ static uint8 state OWN_VAR_CLEARED_8;
         legacy = "/* === Private Data ======================================================= */"
         source = (
             f'{self.INCLUDES}\n\n#include "Own.h"\n'
-            f'{_divider(2, "PRIVATE DATA")}\n\n/* empty */\n'
-            f'{malformed}\n\n'
-            f'{legacy}\n\n'
+            f"{_divider(2, 'PRIVATE DATA')}\n\n/* empty */\n"
+            f"{malformed}\n\n"
+            f"{legacy}\n\n"
             f'{_divider(5, "VERSION CHECKS")}\n#error "Wrong release"\n'
         )
         errors = c_layout.section_errors("Own.c", source, banners=True)
@@ -121,7 +123,9 @@ static uint8 state OWN_VAR_CLEARED_8;
     def test_header_sections_omit_empty_headings_and_separate_dependencies(self):
         macros = _divider(3, "PUBLIC MACROS & CONSTANTS")
         types = _divider(4, "PUBLIC TYPES")
-        version_check = '#if !defined(DEP_AR_RELEASE_MAJOR_VERSION)\n#error "missing AUTOSAR release"\n#endif'
+        version_check = (
+            '#if !defined(DEP_AR_RELEASE_MAJOR_VERSION)\n#error "missing AUTOSAR release"\n#endif'
+        )
         source = f"""\
 #ifndef OWN_H
 #define OWN_H
@@ -160,17 +164,38 @@ typedef unsigned char State;
             "#define OWN_VALUE 1", "typedef int Count;"
         )
         self.assertTrue(
-            any("PUBLIC TYPES section is out of order" in e for e in c_layout.section_errors("Own.h", out_of_order, banners=True))
+            any(
+                "PUBLIC TYPES section is out of order" in e
+                for e in c_layout.section_errors("Own.h", out_of_order, banners=True)
+            )
         )
-        interleaved = source.replace('#include "Dependency.h"', f'{version_check}\n#include "Dependency.h"')
+        interleaved = source.replace(
+            '#include "Dependency.h"', f'{version_check}\n#include "Dependency.h"'
+        )
         errors = c_layout.section_errors("Own.h", interleaved, banners=True)
-        self.assertTrue(any("#error outside the VERSION CHECKS section" in e for e in errors), errors)
-        self.assertTrue(any("INCLUDES accepts only ordinary includes and their conditional guards" in e for e in errors), errors)
+        self.assertTrue(
+            any("#error outside the VERSION CHECKS section" in e for e in errors), errors
+        )
+        self.assertTrue(
+            any(
+                "INCLUDES accepts only ordinary includes and their conditional guards" in e
+                for e in errors
+            ),
+            errors,
+        )
         outside = source.replace(version_check, "").replace("#define OWN_VALUE 1", version_check)
-        self.assertTrue(any("#error outside the VERSION CHECKS section" in error
-                            for error in c_layout.section_errors("Own.h", outside, banners=True)))
+        self.assertTrue(
+            any(
+                "#error outside the VERSION CHECKS section" in error
+                for error in c_layout.section_errors("Own.h", outside, banners=True)
+            )
+        )
         self.assertEqual(
-            c_layout.section_errors("Own.h", f"{_divider(1, 'PUBLIC MACROS & CONSTANTS')}\n\n#define X 1\n", banners=True),
+            c_layout.section_errors(
+                "Own.h",
+                f"{_divider(1, 'PUBLIC MACROS & CONSTANTS')}\n\n#define X 1\n",
+                banners=True,
+            ),
             [],
         )
 
@@ -204,7 +229,9 @@ typedef unsigned char State;
                     path = root / "runtime" / layer / directory
                     path.mkdir(parents=True)
                     for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
-                        (path / name).write_text(_runtime_banner(name) + "#define OWN_GUARD\n", encoding="utf-8")
+                        (path / name).write_text(
+                            _runtime_banner(name) + "#define OWN_GUARD\n", encoding="utf-8"
+                        )
                     paths.append(path / "Own.h")
             self.assertEqual(
                 c_layout.runtime_errors(root),
@@ -214,7 +241,8 @@ typedef unsigned char State;
                 ],
             )
             (paths[0].parent / "Own_MemMap.h").write_text(
-                _runtime_banner("Own_MemMap.h") + "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
+                _runtime_banner("Own_MemMap.h")
+                + "#if defined(OWN_START_SEC_CODE)\ntypedef int Type;\n#endif\n",
                 encoding="utf-8",
             )
             self.assertIn(
@@ -233,7 +261,9 @@ typedef unsigned char State;
             include = project / "generated/include"
             include.mkdir()
             for name in ("Own.h", "Own_MemMap.h", "Own_Version.h"):
-                (include / name).write_text(_generated_banner(name) + "#define OWN_GUARD\n", encoding="utf-8")
+                (include / name).write_text(
+                    _generated_banner(name) + "#define OWN_GUARD\n", encoding="utf-8"
+                )
             self.assertEqual(
                 c_layout.generated_errors(samples),
                 [
@@ -243,9 +273,15 @@ typedef unsigned char State;
                 ],
             )
             # Generated files must not carry the hand-written runtime subtitle.
-            source.write_text(_runtime_banner("Own.c") + f"{self.INCLUDES}\n\n#include \"Own.h\"\n", encoding="utf-8")
+            source.write_text(
+                _runtime_banner("Own.c") + f'{self.INCLUDES}\n\n#include "Own.h"\n',
+                encoding="utf-8",
+            )
             self.assertTrue(
-                any("AUTO-GENERATED  |  DO NOT EDIT" in e for e in c_layout.generated_errors(samples))
+                any(
+                    "AUTO-GENERATED  |  DO NOT EDIT" in e
+                    for e in c_layout.generated_errors(samples)
+                )
             )
 
 
@@ -273,7 +309,9 @@ class CommitMessageTests(unittest.TestCase):
             def git(*args):
                 return subprocess.check_output(
                     ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                    cwd=root, encoding="utf-8", stderr=subprocess.STDOUT,
+                    cwd=root,
+                    encoding="utf-8",
+                    stderr=subprocess.STDOUT,
                 ).strip()
 
             git("init", "--quiet", "-b", "master")
@@ -282,7 +320,10 @@ class CommitMessageTests(unittest.TestCase):
             git("update-ref", "refs/remotes/origin/master", base)
             git("commit", "--quiet", "--allow-empty", "-m", "test: topic")
             head = git("rev-parse", "HEAD")
-            with patch.object(quality, "ROOT", root), patch.object(quality, "check", return_value=[]) as check:
+            with (
+                patch.object(quality, "ROOT", root),
+                patch.object(quality, "check", return_value=[]) as check,
+            ):
                 self.assertEqual(quality.main(["--merge-base", "base=origin/master"]), 0)
                 self.assertEqual(check.call_args.args, (base,))
                 git("branch", "base=origin/master")
@@ -296,33 +337,51 @@ class CommitMessageTests(unittest.TestCase):
 
         with ExitStack() as stack:
             for name in (
-                'source_paths', 'scoped_paths',
-                'document_size_errors', 'text_leak_errors', 'paired_tool_errors',
+                "source_paths",
+                "scoped_paths",
+                "document_size_errors",
+                "text_leak_errors",
+                "paired_tool_errors",
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
-            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
-            stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
-            stack.enter_context(patch.object(documentation, 'check', return_value=[]))
-            commits = stack.enter_context(patch.object(
-                quality, 'commit_range_errors', return_value=['commit abc12345: invalid title'],
-            ))
-            self.assertEqual(quality.check('base', commit_head='topic'), [
-                'commit abc12345: invalid title',
-            ])
-            commits.assert_called_once_with('base', 'topic')
+            stack.enter_context(patch.object(quality, "changed_files", return_value=set()))
+            stack.enter_context(patch.object(quality, "renamed_sources", return_value={}))
+            stack.enter_context(patch.object(documentation, "check", return_value=[]))
+            commits = stack.enter_context(
+                patch.object(
+                    quality,
+                    "commit_range_errors",
+                    return_value=["commit abc12345: invalid title"],
+                )
+            )
+            self.assertEqual(
+                quality.check("base", commit_head="topic"),
+                [
+                    "commit abc12345: invalid title",
+                ],
+            )
+            commits.assert_called_once_with("base", "topic")
 
     def test_conventional_titles_and_breaking_footer(self):
         for message in (
-            "feat: add support", "fix(dcm): handle timeout", "ci(workflows): check messages",
+            "feat: add support",
+            "fix(dcm): handle timeout",
+            "ci(workflows): check messages",
             "feat(rte)!: change contract\n\nBREAKING CHANGE: regenerate clients\n",
-            "docs: describe usage\n\nRefs #12\n", "chore: update tools",
+            "docs: describe usage\n\nRefs #12\n",
+            "chore: update tools",
             "fix: close #12 cleanly\n\nCloses #12\n",
         ):
             with self.subTest(message=message):
                 self.assertEqual(quality.commit_message_errors(message, "abc12345"), [])
         for message in (
-            "add support", "Feat: add support", "style: tidy", "fix(): handle timeout",
-            "fix(bad scope): handle timeout", "fix: ", "feat!: change contract",
+            "add support",
+            "Feat: add support",
+            "style: tidy",
+            "fix(): handle timeout",
+            "fix(bad scope): handle timeout",
+            "fix: ",
+            "feat!: change contract",
         ):
             with self.subTest(message=message):
                 errors = quality.commit_message_errors(message, "abc12345")
@@ -331,14 +390,23 @@ class CommitMessageTests(unittest.TestCase):
                 self.assertIn(repr(message), errors[0])
 
     def test_merge_and_generated_revert_exemptions(self):
-        self.assertEqual(quality.commit_message_errors(
-            "Merge branch 'topic'\nCloses #12", "a", merge=True,
-        ), [])
-        revert = 'Revert "fix: handle timeout"\n\nThis reverts commit ' + 'a' * 40 + '.\n'
+        self.assertEqual(
+            quality.commit_message_errors(
+                "Merge branch 'topic'\nCloses #12",
+                "a",
+                merge=True,
+            ),
+            [],
+        )
+        revert = 'Revert "fix: handle timeout"\n\nThis reverts commit ' + "a" * 40 + ".\n"
         self.assertEqual(quality.commit_message_errors(revert, "a"), [])
-        self.assertEqual(quality.commit_message_errors(
-            revert + '\nSigned-off-by: Test <test@example.com>\n', 'a',
-        ), [])
+        self.assertEqual(
+            quality.commit_message_errors(
+                revert + "\nSigned-off-by: Test <test@example.com>\n",
+                "a",
+            ),
+            [],
+        )
         self.assertTrue(quality.commit_message_errors('Revert "arbitrary bypass"', "a"))
         self.assertTrue(quality.commit_message_errors("Merge branch 'fake'", "a"))
 
@@ -348,90 +416,120 @@ class CommitMessageTests(unittest.TestCase):
 
             def git(*args):
                 return subprocess.check_output(
-                    ['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args],
-                    cwd=root, text=True, stderr=subprocess.STDOUT, input='',
+                    ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                    cwd=root,
+                    text=True,
+                    stderr=subprocess.STDOUT,
+                    input="",
                 ).strip()
 
-            git('init', '--quiet', '-b', 'master')
-            git('commit', '--quiet', '--allow-empty', '-m', 'legacy title')
-            base = git('rev-parse', 'HEAD')
-            git('switch', '--quiet', '-c', 'topic')
-            (root / 'topic-file').write_text('topic\n', encoding="utf-8")
-            git('add', 'topic-file')
-            git('commit', '--quiet', '--allow-empty', '-m', 'invalid title')
-            invalid = git('rev-parse', 'HEAD')
-            git('commit', '--quiet', '--allow-empty', '-m', 'test: cover messages')
-            head = git('rev-parse', 'HEAD')
-            git('switch', '--quiet', 'master')
-            (root / 'target-file').write_text('target\n', encoding="utf-8")
-            git('add', 'target-file')
-            git('commit', '--quiet', '--allow-empty', '-m', 'unrelated legacy target')
-            target = git('rev-parse', 'HEAD')
-            git('merge', '--quiet', '--no-ff', 'topic', '-m', 'Merge PR\n\nCloses #12')
-            with patch.object(quality, 'ROOT', root):
-                for start, end in ((base, head), (target, head), (target, 'HEAD')):
+            git("init", "--quiet", "-b", "master")
+            git("commit", "--quiet", "--allow-empty", "-m", "legacy title")
+            base = git("rev-parse", "HEAD")
+            git("switch", "--quiet", "-c", "topic")
+            (root / "topic-file").write_text("topic\n", encoding="utf-8")
+            git("add", "topic-file")
+            git("commit", "--quiet", "--allow-empty", "-m", "invalid title")
+            invalid = git("rev-parse", "HEAD")
+            git("commit", "--quiet", "--allow-empty", "-m", "test: cover messages")
+            head = git("rev-parse", "HEAD")
+            git("switch", "--quiet", "master")
+            (root / "target-file").write_text("target\n", encoding="utf-8")
+            git("add", "target-file")
+            git("commit", "--quiet", "--allow-empty", "-m", "unrelated legacy target")
+            target = git("rev-parse", "HEAD")
+            git("merge", "--quiet", "--no-ff", "topic", "-m", "Merge PR\n\nCloses #12")
+            with patch.object(quality, "ROOT", root):
+                for start, end in ((base, head), (target, head), (target, "HEAD")):
                     errors = quality.commit_range_errors(start, end)
                     self.assertEqual(len(errors), 1, errors)
                     self.assertIn(invalid[:8], errors[0])
-                    self.assertIn('invalid title', errors[0])
+                    self.assertIn("invalid title", errors[0])
                 self.assertEqual(quality.commit_range_errors(head, head), [])
-                empty = git('hash-object', '-w', '-t', 'tree', '--stdin')
+                empty = git("hash-object", "-w", "-t", "tree", "--stdin")
                 self.assertEqual(len(quality.commit_range_errors(empty, base)), 1)
                 with self.assertRaises(RuntimeError):
-                    quality.commit_range_errors('missing', head)
-            merge = git('rev-parse', 'HEAD')
-            git('revert', '--no-edit', '-m', '1', 'HEAD')
-            with patch.object(quality, 'ROOT', root):
+                    quality.commit_range_errors("missing", head)
+            merge = git("rev-parse", "HEAD")
+            git("revert", "--no-edit", "-m", "1", "HEAD")
+            with patch.object(quality, "ROOT", root):
                 self.assertEqual(quality.commit_range_errors(merge), [])
-            (root / 'file').write_text('content\n', encoding="utf-8")
-            git('add', 'file')
-            git('commit', '--quiet', '-m', 'test: add file')
-            before_revert = git('rev-parse', 'HEAD')
-            git('revert', '--no-edit', 'HEAD')
-            with patch.object(quality, 'ROOT', root):
+            (root / "file").write_text("content\n", encoding="utf-8")
+            git("add", "file")
+            git("commit", "--quiet", "-m", "test: add file")
+            before_revert = git("rev-parse", "HEAD")
+            git("revert", "--no-edit", "HEAD")
+            with patch.object(quality, "ROOT", root):
                 self.assertEqual(quality.commit_range_errors(before_revert), [])
 
     def test_installed_commit_msg_hook_uses_quality_cli(self):
         import yaml
 
-        config = yaml.safe_load((quality.ROOT / '.pre-commit-config.yaml').read_text(encoding="utf-8"))
-        hook = next(h for h in config['repos'][0]['hooks'] if h['id'] == 'commit-message')
+        config = yaml.safe_load(
+            (quality.ROOT / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+        )
+        hook = next(h for h in config["repos"][0]["hooks"] if h["id"] == "commit-message")
         self.assertEqual(
-            hook['entry'], 'uv run --locked python -m autosar_tooling quality --commit-msg',
+            hook["entry"],
+            "uv run --locked python -m autosar_tooling quality --commit-msg",
         )
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
-            hook['entry'] = shlex.join([
-                sys.executable, '-m', 'autosar_tooling', 'quality', '--commit-msg',
-            ])
-            config['repos'][0]['hooks'] = [hook]
-            (root / '.pre-commit-config.yaml').write_text(json.dumps(config), encoding='utf-8')
+            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+            hook["entry"] = shlex.join(
+                [
+                    sys.executable,
+                    "-m",
+                    "autosar_tooling",
+                    "quality",
+                    "--commit-msg",
+                ]
+            )
+            config["repos"][0]["hooks"] = [hook]
+            (root / ".pre-commit-config.yaml").write_text(json.dumps(config), encoding="utf-8")
             environment = {
-                **os.environ, 'PRE_COMMIT_HOME': str(root / 'hook-cache'),
-                'PYTHONPATH': str(quality.ROOT / 'tools/python/src'),
+                **os.environ,
+                "PRE_COMMIT_HOME": str(root / "hook-cache"),
+                "PYTHONPATH": str(quality.ROOT / "tools/python/src"),
             }
             subprocess.run(
-                [sys.executable, '-m', 'pre_commit', 'install', '--hook-type', 'commit-msg'],
-                cwd=root, env=environment, check=True, capture_output=True,
+                [sys.executable, "-m", "pre_commit", "install", "--hook-type", "commit-msg"],
+                cwd=root,
+                env=environment,
+                check=True,
+                capture_output=True,
             )
             for message, valid in (
-                ('fix: handle timeout\n\nRefs #12', True), ('missing type', False),
+                ("fix: handle timeout\n\nRefs #12", True),
+                ("missing type", False),
             ):
                 result = subprocess.run(
-                    ['git', '-c', 'user.name=t', '-c', 'user.email=t@t',
-                     'commit', '--allow-empty', '-m', message],
-                    cwd=root, env=environment, capture_output=True, text=True, check=False,
+                    [
+                        "git",
+                        "-c",
+                        "user.name=t",
+                        "-c",
+                        "user.email=t@t",
+                        "commit",
+                        "--allow-empty",
+                        "-m",
+                        message,
+                    ],
+                    cwd=root,
+                    env=environment,
+                    capture_output=True,
+                    text=True,
+                    check=False,
                 )
                 self.assertEqual(result.returncode == 0, valid, result.stdout + result.stderr)
                 if not valid:
-                    self.assertIn('COMMIT_EDITMSG', result.stdout + result.stderr)
-            merge_path = root / '.git/MERGE_HEAD'
-            merge_path.write_text('a' * 40 + '\n', encoding="utf-8")
-            message_file = root / '.git/COMMIT_EDITMSG'
+                    self.assertIn("COMMIT_EDITMSG", result.stdout + result.stderr)
+            merge_path = root / ".git/MERGE_HEAD"
+            merge_path.write_text("a" * 40 + "\n", encoding="utf-8")
+            message_file = root / ".git/COMMIT_EDITMSG"
             message_file.write_text("Merge branch 'topic'\n\nCloses #12\n", encoding="utf-8")
-            with patch.object(quality, 'ROOT', root):
-                self.assertEqual(quality.main(['--commit-msg', str(message_file)]), 0)
+            with patch.object(quality, "ROOT", root):
+                self.assertEqual(quality.main(["--commit-msg", str(message_file)]), 0)
 
     def test_source_quality_runs_bsw_gates_for_all_scope(self):
         import io
@@ -441,40 +539,82 @@ class CommitMessageTests(unittest.TestCase):
 
         with ExitStack() as stack:
             for name in (
-                'commit_range_errors', 'source_paths', 'scoped_paths',
-                'document_size_errors', 'text_leak_errors', 'paired_tool_errors',
+                "commit_range_errors",
+                "source_paths",
+                "scoped_paths",
+                "document_size_errors",
+                "text_leak_errors",
+                "paired_tool_errors",
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
-            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
-            stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
-            stack.enter_context(patch.object(documentation, 'check', return_value=[]))
-            host = stack.enter_context(patch.object(
-                c_standard, 'bsw_host_include_errors', return_value=['host violation'],
-            ))
-            headers = stack.enter_context(patch.object(
-                c_standard, 'bsw_module_header_errors', return_value=['header violation'],
-            ))
+            stack.enter_context(patch.object(quality, "changed_files", return_value=set()))
+            stack.enter_context(patch.object(quality, "renamed_sources", return_value={}))
+            stack.enter_context(patch.object(documentation, "check", return_value=[]))
+            host = stack.enter_context(
+                patch.object(
+                    c_standard,
+                    "bsw_host_include_errors",
+                    return_value=["host violation"],
+                )
+            )
+            headers = stack.enter_context(
+                patch.object(
+                    c_standard,
+                    "bsw_module_header_errors",
+                    return_value=["header violation"],
+                )
+            )
             with redirect_stdout(io.StringIO()):
-                errors = quality.check('base', scope='all')
-            self.assertEqual(errors, ['host violation', 'header violation'])
+                errors = quality.check("base", scope="all")
+            self.assertEqual(errors, ["host violation", "header violation"])
             host.assert_called_once_with(quality.ROOT)
             headers.assert_called_once_with(quality.ROOT)
 
 
 class QualityTests(unittest.TestCase):
     def test_command_failure_keeps_stage_command_raw_exit_and_both_streams(self):
-        with patch.object(quality.subprocess, "run", return_value=subprocess.CompletedProcess(
-            ["git"], 23, b"producer stdout", b"producer stderr",
-        )):
+        with patch.object(
+            quality.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(
+                ["git"],
+                23,
+                b"producer stdout",
+                b"producer stderr",
+            ),
+        ):
             result = quality.run(["git", "diff", "missing"])
         self.assertEqual(result.returncode, 23)
-        for text in ("quality:", "argv=['git', 'diff', 'missing']", "exit_code=23", "producer stdout", "producer stderr"):
+        for text in (
+            "quality:",
+            "argv=['git', 'diff', 'missing']",
+            "exit_code=23",
+            "producer stdout",
+            "producer stderr",
+        ):
             self.assertIn(text, result.stderr)
-        with patch.object(quality.subprocess, "run", side_effect=subprocess.TimeoutExpired(
-            ["git"], 60, output=b"before hang", stderr=b"hung producer",
-        )), self.assertRaises(RuntimeError) as failure:
+        with (
+            patch.object(
+                quality.subprocess,
+                "run",
+                side_effect=subprocess.TimeoutExpired(
+                    ["git"],
+                    60,
+                    output=b"before hang",
+                    stderr=b"hung producer",
+                ),
+            ),
+            self.assertRaises(RuntimeError) as failure,
+        ):
             quality.run(["git", "diff"])
-        for text in ("quality:", "argv=", "status=timeout", "exit_code=None", "before hang", "hung producer"):
+        for text in (
+            "quality:",
+            "argv=",
+            "status=timeout",
+            "exit_code=None",
+            "before hang",
+            "hung producer",
+        ):
             self.assertIn(text, str(failure.exception))
 
     def test_clang_tidy_failure_prints_command_and_exit_once(self):
@@ -482,14 +622,35 @@ class QualityTests(unittest.TestCase):
             project = Path(temporary) / "sample"
             (project / "kernel").mkdir(parents=True)
             (project / "meta").mkdir()
-            (project / "target.json").write_text(json.dumps({
-                "target": "linux-test", "kernelPatches": [], "includePaths": ["."],
-                "sources": ["unit.c"], "entries": {}, "compilerFlags": ["-std=c99"],
-            }), encoding="utf-8")
-            (project / "meta/integration.json").write_text('{"originalBswSources":{}}', encoding="utf-8")
-            with patch.object(quality.subprocess, "run", return_value=subprocess.CompletedProcess(
-                ["clang-tidy"], 23, b"producer stdout", b"producer stderr",
-            )), self.assertRaises(RuntimeError) as failure:
+            (project / "target.json").write_text(
+                json.dumps(
+                    {
+                        "target": "linux-test",
+                        "kernelPatches": [],
+                        "includePaths": ["."],
+                        "sources": ["unit.c"],
+                        "entries": {},
+                        "compilerFlags": ["-std=c99"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (project / "meta/integration.json").write_text(
+                '{"originalBswSources":{}}', encoding="utf-8"
+            )
+            with (
+                patch.object(
+                    quality.subprocess,
+                    "run",
+                    return_value=subprocess.CompletedProcess(
+                        ["clang-tidy"],
+                        23,
+                        b"producer stdout",
+                        b"producer stderr",
+                    ),
+                ),
+                self.assertRaises(RuntimeError) as failure,
+            ):
                 quality.clang_tidy_project(project, "clang-tidy")
             message = str(failure.exception)
             self.assertIn("sample: clang-tidy could not analyze unit.c", message)
@@ -499,15 +660,28 @@ class QualityTests(unittest.TestCase):
 
     def test_clang_format_and_clang_tidy_must_share_one_version(self):
         def lock(**versions):
-            body = "".join(f'[[package]]\nname = "{name}"\nversion = "{version}"\n\n' for name, version in versions.items())
+            body = "".join(
+                f'[[package]]\nname = "{name}"\nversion = "{version}"\n\n'
+                for name, version in versions.items()
+            )
             path = Path(temporary) / "uv.lock"
             path.write_text("version = 1\n\n" + body, encoding="utf-8")
             return path
+
         with tempfile.TemporaryDirectory() as temporary:
-            self.assertEqual(quality.paired_tool_errors(lock(**{"clang-format": "22.1.8", "clang-tidy": "22.1.8", "ruff": "0.16.9"})), [])
             self.assertEqual(
-                quality.paired_tool_errors(lock(**{"clang-format": "22.1.9", "clang-tidy": "22.1.8"})),
-                ["uv.lock: clang-format 22.1.9, clang-tidy 22.1.8; upgrade clang-format and clang-tidy together to the same LLVM release"],
+                quality.paired_tool_errors(
+                    lock(**{"clang-format": "22.1.8", "clang-tidy": "22.1.8", "ruff": "0.16.9"})
+                ),
+                [],
+            )
+            self.assertEqual(
+                quality.paired_tool_errors(
+                    lock(**{"clang-format": "22.1.9", "clang-tidy": "22.1.8"})
+                ),
+                [
+                    "uv.lock: clang-format 22.1.9, clang-tidy 22.1.8; upgrade clang-format and clang-tidy together to the same LLVM release"
+                ],
             )
             self.assertEqual(len(quality.paired_tool_errors(lock(**{"clang-format": "22.1.8"}))), 1)
         self.assertEqual(quality.paired_tool_errors(), [])
@@ -515,72 +689,100 @@ class QualityTests(unittest.TestCase):
     def test_first_commit_baseline_checks_every_added_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
-            baseline = subprocess.check_output(
-                ['git', 'hash-object', '-w', '-t', 'tree', '--stdin'],
-                cwd=root, input=b'',
-            ).decode().strip()
-            path = Path('scripts/new.py')
+            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+            baseline = (
+                subprocess.check_output(
+                    ["git", "hash-object", "-w", "-t", "tree", "--stdin"],
+                    cwd=root,
+                    input=b"",
+                )
+                .decode()
+                .strip()
+            )
+            path = Path("scripts/new.py")
             (root / path).parent.mkdir()
-            (root / path).write_text('first = 1\nsecond = 2\n', encoding='utf-8')
-            subprocess.run(['git', 'add', path.as_posix()], cwd=root, check=True)
-            with patch.object(quality, 'ROOT', root):
+            (root / path).write_text("first = 1\nsecond = 2\n", encoding="utf-8")
+            subprocess.run(["git", "add", path.as_posix()], cwd=root, check=True)
+            with patch.object(quality, "ROOT", root):
                 self.assertEqual(quality.changed_lines(path, baseline, set()), {1, 2})
 
     def test_merge_base_compares_from_the_fork_not_the_advanced_branch(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
-            subprocess.run(['git', 'init', '--quiet', '-b', 'trunk', str(root)], check=True)
-            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'fork'], cwd=root, check=True)
-            fork = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
-            subprocess.run(['git', 'switch', '--quiet', '-c', 'topic'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'topic'], cwd=root, check=True)
-            subprocess.run(['git', 'switch', '--quiet', 'trunk'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'advanced'], cwd=root, check=True)
-            subprocess.run(['git', 'switch', '--quiet', 'topic'], cwd=root, check=True)
-            with patch.object(quality, 'ROOT', root), patch.object(quality, 'check', return_value=[]) as check:
-                self.assertEqual(quality.main(['--merge-base', 'trunk']), 0)
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "--quiet", "-b", "trunk", str(root)], check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "--allow-empty", "-m", "fork"], cwd=root, check=True
+            )
+            fork = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
+            subprocess.run(["git", "switch", "--quiet", "-c", "topic"], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "--allow-empty", "-m", "topic"], cwd=root, check=True
+            )
+            subprocess.run(["git", "switch", "--quiet", "trunk"], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "--allow-empty", "-m", "advanced"], cwd=root, check=True
+            )
+            subprocess.run(["git", "switch", "--quiet", "topic"], cwd=root, check=True)
+            with (
+                patch.object(quality, "ROOT", root),
+                patch.object(quality, "check", return_value=[]) as check,
+            ):
+                self.assertEqual(quality.main(["--merge-base", "trunk"]), 0)
                 self.assertEqual(check.call_args.args[0], fork)
-                self.assertEqual(quality.main(['--merge-base', 'missing']), 2)
+                self.assertEqual(quality.main(["--merge-base", "missing"]), 2)
 
     def test_resolve_ci_baseline_uses_live_pr_merge_parent_instead_of_stale_base(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
-            subprocess.run(['git', 'init', '--quiet', '-b', 'master', str(root)], check=True)
-            (root / 'README.md').write_text('init\n', encoding='utf-8')
-            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '-m', 'chore: init'], cwd=root, check=True)
-            stale_base = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "--quiet", "-b", "master", str(root)], check=True)
+            (root / "README.md").write_text("init\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([*git, "commit", "--quiet", "-m", "chore: init"], cwd=root, check=True)
+            stale_base = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
 
             # PR branch adds two commits (including one bad commit title to verify full PR range).
-            subprocess.run(['git', 'switch', '--quiet', '-c', 'pr-branch'], cwd=root, check=True)
-            (root / 'scripts').mkdir()
-            (root / 'scripts/pr_only.py').write_text('x = 1\n', encoding='utf-8')
-            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '-m', 'bad pr commit title'], cwd=root, check=True)
-            (root / 'scripts/pr_only.py').write_text('x = 2\n', encoding='utf-8')
-            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '-m', 'fix(ci): update script'], cwd=root, check=True)
-            pr_head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+            subprocess.run(["git", "switch", "--quiet", "-c", "pr-branch"], cwd=root, check=True)
+            (root / "scripts").mkdir()
+            (root / "scripts/pr_only.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "-m", "bad pr commit title"], cwd=root, check=True
+            )
+            (root / "scripts/pr_only.py").write_text("x = 2\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "-m", "fix(ci): update script"], cwd=root, check=True
+            )
+            pr_head = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
 
             # master advances with an unrelated UI file after PR branch creation.
-            subprocess.run(['git', 'switch', '--quiet', 'master'], cwd=root, check=True)
-            (root / 'ui/src').mkdir(parents=True)
-            (root / 'ui/src/unrelated.ts').write_text('export const a=1;\n', encoding='utf-8')
-            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '-m', 'bad master commit'], cwd=root, check=True)
-            live_master = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+            subprocess.run(["git", "switch", "--quiet", "master"], cwd=root, check=True)
+            (root / "ui/src").mkdir(parents=True)
+            (root / "ui/src/unrelated.ts").write_text("export const a=1;\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "-m", "bad master commit"], cwd=root, check=True
+            )
+            live_master = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
 
             # GitHub Actions synthetic PR merge commit: HEAD^1 = live_master, HEAD^2 = pr_head.
             subprocess.run(
-                [*git, 'merge', '--quiet', '--no-ff', pr_head, '-m', 'Merge PR into master'],
+                [*git, "merge", "--quiet", "--no-ff", pr_head, "-m", "Merge PR into master"],
                 cwd=root,
                 check=True,
             )
 
-            with patch.object(quality, 'ROOT', root):
+            with patch.object(quality, "ROOT", root):
                 base, head = quality.resolve_ci_baseline(
                     pull_request=True,
                     base_revision=stale_base,
@@ -589,38 +791,56 @@ class QualityTests(unittest.TestCase):
                 self.assertEqual(base, live_master)
                 self.assertEqual(head, pr_head)
                 # Diff against live_master excludes master's unrelated UI file.
-                self.assertEqual(quality.changed_files(base), {Path('scripts/pr_only.py')})
-                self.assertIn(Path('ui/src/unrelated.ts'), quality.changed_files(stale_base))
+                self.assertEqual(quality.changed_files(base), {Path("scripts/pr_only.py")})
+                self.assertIn(Path("ui/src/unrelated.ts"), quality.changed_files(stale_base))
                 # Commit range still checks PR commits and excludes master's commit.
                 errors = quality.commit_range_errors(base, head)
                 self.assertEqual(len(errors), 1)
-                self.assertIn('bad pr commit title', errors[0])
+                self.assertIn("bad pr commit title", errors[0])
 
     def test_resolve_ci_baseline_handles_direct_merge_checkout_and_push_events(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
-            subprocess.run(['git', 'init', '--quiet', '-b', 'master', str(root)], check=True)
-            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'chore: init'], cwd=root, check=True)
-            base_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
-
-            subprocess.run(['git', 'switch', '--quiet', '-c', 'side'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '--allow-empty', '-m', 'feat: side'], cwd=root, check=True)
-            side_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
-            subprocess.run(['git', 'switch', '--quiet', 'master'], cwd=root, check=True)
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "--quiet", "-b", "master", str(root)], check=True)
             subprocess.run(
-                [*git, 'merge', '--quiet', '--no-ff', side_sha, '-m', 'Merge side'],
+                [*git, "commit", "--quiet", "--allow-empty", "-m", "chore: init"],
                 cwd=root,
                 check=True,
             )
-            head_sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
-            empty_tree = subprocess.check_output(
-                ['git', 'hash-object', '-w', '-t', 'tree', '--stdin'],
-                cwd=root,
-                input=b'',
-            ).decode().strip()
+            base_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
 
-            with patch.object(quality, 'ROOT', root):
+            subprocess.run(["git", "switch", "--quiet", "-c", "side"], cwd=root, check=True)
+            subprocess.run(
+                [*git, "commit", "--quiet", "--allow-empty", "-m", "feat: side"],
+                cwd=root,
+                check=True,
+            )
+            side_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
+            subprocess.run(["git", "switch", "--quiet", "master"], cwd=root, check=True)
+            subprocess.run(
+                [*git, "merge", "--quiet", "--no-ff", side_sha, "-m", "Merge side"],
+                cwd=root,
+                check=True,
+            )
+            head_sha = subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=root, text=True
+            ).strip()
+            empty_tree = (
+                subprocess.check_output(
+                    ["git", "hash-object", "-w", "-t", "tree", "--stdin"],
+                    cwd=root,
+                    input=b"",
+                )
+                .decode()
+                .strip()
+            )
+
+            with patch.object(quality, "ROOT", root):
                 # Direct checkout of a user merge commit (commit_head == HEAD, not HEAD^2)
                 # must fall back to base_revision rather than treating HEAD^1 as PR base.
                 self.assertEqual(
@@ -644,7 +864,7 @@ class QualityTests(unittest.TestCase):
                 self.assertEqual(
                     quality.resolve_ci_baseline(
                         pull_request=False,
-                        base_revision='0' * 40,
+                        base_revision="0" * 40,
                         commit_head=head_sha,
                     ),
                     (empty_tree, head_sha),
@@ -652,7 +872,7 @@ class QualityTests(unittest.TestCase):
                 self.assertEqual(
                     quality.resolve_ci_baseline(
                         pull_request=False,
-                        base_revision='',
+                        base_revision="",
                         commit_head=head_sha,
                     ),
                     (empty_tree, head_sha),
@@ -661,17 +881,17 @@ class QualityTests(unittest.TestCase):
     def test_renamed_file_counts_only_its_edited_lines(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            git = ['git', '-c', 'user.name=t', '-c', 'user.email=t@t']
-            subprocess.run(['git', 'init', '--quiet', str(root)], check=True)
-            (root / 'old.py').write_text('first = 1\nsecond = 2\nthird = 3\n', encoding='utf-8')
-            subprocess.run(['git', 'add', '.'], cwd=root, check=True)
-            subprocess.run([*git, 'commit', '--quiet', '-m', 'base'], cwd=root, check=True)
-            subprocess.run(['git', 'mv', 'old.py', 'new.py'], cwd=root, check=True)
-            (root / 'new.py').write_text('first = 1\nsecond = 20\nthird = 3\n', encoding='utf-8')
-            with patch.object(quality, 'ROOT', root):
-                renamed = quality.renamed_sources('HEAD')
-                self.assertEqual(renamed, {Path('new.py'): Path('old.py')})
-                self.assertEqual(quality.changed_lines(Path('new.py'), 'HEAD', set(), renamed), {2})
+            git = ["git", "-c", "user.name=t", "-c", "user.email=t@t"]
+            subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+            (root / "old.py").write_text("first = 1\nsecond = 2\nthird = 3\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run([*git, "commit", "--quiet", "-m", "base"], cwd=root, check=True)
+            subprocess.run(["git", "mv", "old.py", "new.py"], cwd=root, check=True)
+            (root / "new.py").write_text("first = 1\nsecond = 20\nthird = 3\n", encoding="utf-8")
+            with patch.object(quality, "ROOT", root):
+                renamed = quality.renamed_sources("HEAD")
+                self.assertEqual(renamed, {Path("new.py"): Path("old.py")})
+                self.assertEqual(quality.changed_lines(Path("new.py"), "HEAD", set(), renamed), {2})
 
     def test_changed_line_formatting_fails_without_rejecting_legacy_lines(self):
         path = Path("core/src/example.rs")
@@ -681,9 +901,32 @@ class QualityTests(unittest.TestCase):
             quality.changed_format_errors(path, source, formatted, {1}),
             ["core/src/example.rs:1: format differs from configured formatter"],
         )
+        self.assertEqual(quality.changed_format_errors(path, source, formatted, {3}), [])
+
+    def test_formatted_python_passes_format_gate(self):
+        path = Path("tools/python/src/autosar_tooling/example.py")
+        source = 'def greet(name):\n    return "Hello, " + name\n'
+        self.assertIn(".py", quality.FORMAT_SUFFIXES)
+        formatted = quality.formatted_source(path, source)
+        self.assertEqual(formatted, source)
+        self.assertEqual(quality.changed_format_errors(path, source, formatted, {1, 2}), [])
+
+    def test_unformatted_python_fails_format_gate(self):
+        path = Path("scripts/example.py")
+        source = "def greet( name ):\n  return 'Hello, '+name\n"
+        formatted = quality.formatted_source(path, source)
+        self.assertEqual(formatted, 'def greet(name):\n    return "Hello, " + name\n')
         self.assertEqual(
-            quality.changed_format_errors(path, source, formatted, {3}), []
+            quality.changed_format_errors(path, source, formatted, {1, 2}),
+            ["scripts/example.py:1: format differs from configured formatter"],
         )
+
+    def test_python_formatter_requires_ruff(self):
+        with (
+            patch.object(quality, "ruff", return_value=None),
+            self.assertRaisesRegex(RuntimeError, "^ruff is missing; run uv sync --locked$"),
+        ):
+            quality.formatted_source(Path("scripts/example.py"), "value = 1\n")
 
     def test_hygiene_rejects_trailing_space_and_python_syntax(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -701,8 +944,16 @@ class QualityTests(unittest.TestCase):
             root = Path(temporary)
             for path, source, line in [
                 (Path("core/src/lib.rs"), "#![allow(clippy::too_many_arguments)]\n", 1),
-                (Path("src-tauri/src/lib.rs"), "#[expect(\n    clippy::too_many_arguments,\n)]\n", 2),
-                (Path("fuzz/fuzz_targets/input.rs"), "#[cfg_attr(windows, allow(clippy::too_many_arguments))]\n", 1),
+                (
+                    Path("src-tauri/src/lib.rs"),
+                    "#[expect(\n    clippy::too_many_arguments,\n)]\n",
+                    2,
+                ),
+                (
+                    Path("fuzz/fuzz_targets/input.rs"),
+                    "#[cfg_attr(windows, allow(clippy::too_many_arguments))]\n",
+                    1,
+                ),
                 (Path("core/src/ordinary.rs"), "#[allow(dead_code)]\nfn parse() {}\n", None),
             ]:
                 with self.subTest(path=path), patch.object(quality, "ROOT", root):
@@ -711,9 +962,11 @@ class QualityTests(unittest.TestCase):
                     target.write_text(source, encoding="utf-8")
                     with patch.object(quality, "repository_paths", return_value=[path]):
                         self.assertEqual(quality.scoped_paths("all"), [path])
-                    expected = [] if line is None else [
-                        f"{path.as_posix()}:{line}: keep Clippy's argument limit enabled"
-                    ]
+                    expected = (
+                        []
+                        if line is None
+                        else [f"{path.as_posix()}:{line}: keep Clippy's argument limit enabled"]
+                    )
                     self.assertEqual(quality.hygiene_errors(path), expected)
 
     def test_real_git_worktree_content_and_installed_pre_push_wrapper(self):
@@ -726,7 +979,10 @@ class QualityTests(unittest.TestCase):
             def git(*args, check=True):
                 return subprocess.run(
                     ["git", "-c", "user.name=t", "-c", "user.email=t@t", *args],
-                    cwd=root, check=check, capture_output=True, text=True,
+                    cwd=root,
+                    check=check,
+                    capture_output=True,
+                    text=True,
                 )
 
             path = Path("scripts/source.py")
@@ -746,12 +1002,23 @@ class QualityTests(unittest.TestCase):
                 encoding="utf-8",
             )
             config = {
-                "repos": [{"repo": "local", "hooks": [{
-                    "id": "quality", "name": "quality", "language": "system",
-                    "entry": shlex.join([sys.executable, str(probe)]),
-                    "pass_filenames": False, "always_run": True,
-                    "verbose": True, "stages": ["pre-push"],
-                }]}],
+                "repos": [
+                    {
+                        "repo": "local",
+                        "hooks": [
+                            {
+                                "id": "quality",
+                                "name": "quality",
+                                "language": "system",
+                                "entry": shlex.join([sys.executable, str(probe)]),
+                                "pass_filenames": False,
+                                "always_run": True,
+                                "verbose": True,
+                                "stages": ["pre-push"],
+                            }
+                        ],
+                    }
+                ],
             }
             (root / ".pre-commit-config.yaml").write_text(json.dumps(config), encoding="utf-8")
             (root / ".gitattributes").write_text("*.py text eol=lf\n", encoding="utf-8")
@@ -762,7 +1029,10 @@ class QualityTests(unittest.TestCase):
             environment = {**os.environ, "PRE_COMMIT_HOME": str(Path(temporary) / "hooks")}
             subprocess.run(
                 [sys.executable, "-m", "pre_commit", "install", "--hook-type", "pre-push"],
-                cwd=root, env=environment, check=True, capture_output=True,
+                cwd=root,
+                env=environment,
+                check=True,
+                capture_output=True,
             )
             expected = ["scripts/source.py:1: trailing whitespace"]
             cases = (
@@ -771,8 +1041,13 @@ class QualityTests(unittest.TestCase):
                 ("staged_masked", invalid, clean, [], expected),
                 ("committed_invalid", invalid, invalid, expected, expected),
                 ("staged_fix", clean, invalid, expected, []),
-                ("untracked", clean, clean, ["scripts/local.py:1: trailing whitespace"],
-                 ["scripts/local.py:1: trailing whitespace"]),
+                (
+                    "untracked",
+                    clean,
+                    clean,
+                    ["scripts/local.py:1: trailing whitespace"],
+                    ["scripts/local.py:1: trailing whitespace"],
+                ),
             )
             for name, indexed, working, direct_errors, hook_errors in cases:
                 with self.subTest(name=name):
@@ -790,21 +1065,35 @@ class QualityTests(unittest.TestCase):
                         local.write_bytes(invalid)
                     with patch.object(quality, "ROOT", root):
                         paths = quality.scoped_paths("all")
-                        self.assertEqual(paths, [Path("scripts/local.py"), path] if local.exists() else [path])
                         self.assertEqual(
-                            [e for p in paths for e in quality.hygiene_errors(p)], direct_errors,
+                            paths, [Path("scripts/local.py"), path] if local.exists() else [path]
+                        )
+                        self.assertEqual(
+                            [e for p in paths for e in quality.hygiene_errors(p)],
+                            direct_errors,
                         )
                         if name == "unstaged":
                             self.assertEqual(quality.changed_lines(path, "HEAD", set()), {1})
                         if name == "untracked":
-                            self.assertEqual(quality.source_paths(untracked_only=True), [Path("scripts/local.py")])
+                            self.assertEqual(
+                                quality.source_paths(untracked_only=True),
+                                [Path("scripts/local.py")],
+                            )
                     before = git("status", "--porcelain").stdout
                     result = subprocess.run(
                         ["git", "push", "origin", f"HEAD:refs/heads/{name}"],
-                        cwd=root, env=environment, capture_output=True, text=True, check=False,
+                        cwd=root,
+                        env=environment,
+                        capture_output=True,
+                        text=True,
+                        check=False,
                     )
-                    self.assertEqual(result.returncode, 1 if hook_errors else 0, result.stdout + result.stderr)
-                    self.assertIn("HYGIENE=" + json.dumps(hook_errors), result.stdout + result.stderr)
+                    self.assertEqual(
+                        result.returncode, 1 if hook_errors else 0, result.stdout + result.stderr
+                    )
+                    self.assertIn(
+                        "HYGIENE=" + json.dumps(hook_errors), result.stdout + result.stderr
+                    )
                     self.assertEqual(git("status", "--porcelain").stdout, before)
                     self.assertEqual(target.read_bytes(), working)
                     self.assertEqual(git("show", f":{path.as_posix()}").stdout.encode(), indexed)
@@ -813,12 +1102,12 @@ class QualityTests(unittest.TestCase):
         bad = "https://img.shields.io/" + "actions/workflows/checks.yml/badge.svg?branch=master"
         files = {
             "README.md": f'<img src="{bad}">\n',
-            "README.zh-CN.md": f'# 简体中文\n![CI]({bad})\n',
-            "docs/nested/ci.MD": f'[badge]: {bad}\n',
+            "README.zh-CN.md": f"# 简体中文\n![CI]({bad})\n",
+            "docs/nested/ci.MD": f"[badge]: {bad}\n",
             "docs/valid.md": (
-                '![CI](https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master)\n'
-                '![CI](https://img.shields.io/github/actions/workflow/status/g1331/autra/checks.yml?branch=master)\n'
-                '![License](https://img.shields.io/badge/License-Apache--2.0-blue)\n'
+                "![CI](https://github.com/g1331/autra/actions/workflows/checks.yml/badge.svg?branch=master)\n"
+                "![CI](https://img.shields.io/github/actions/workflow/status/g1331/autra/checks.yml?branch=master)\n"
+                "![License](https://img.shields.io/badge/License-Apache--2.0-blue)\n"
             ),
             "fixture.py": bad,
         }
@@ -829,19 +1118,27 @@ class QualityTests(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(content, encoding="utf-8")
             paths = [Path(name) for name in files] + [Path("deleted.md")]
-            with patch.object(quality, "ROOT", root), patch.object(
-                quality, "repository_paths", return_value=paths,
+            with (
+                patch.object(quality, "ROOT", root),
+                patch.object(
+                    quality,
+                    "repository_paths",
+                    return_value=paths,
+                ),
             ):
                 errors = quality.markdown_badge_errors()
         guidance = (
             "malformed workflow badge URL; "
             "use github.com/<owner>/<repo>/actions/workflows/<workflow>/badge.svg"
         )
-        self.assertEqual(errors, [
-            f"README.md:1: {guidance}",
-            f"README.zh-CN.md:2: {guidance}",
-            f"docs/nested/ci.MD:1: {guidance}",
-        ])
+        self.assertEqual(
+            errors,
+            [
+                f"README.md:1: {guidance}",
+                f"README.zh-CN.md:2: {guidance}",
+                f"docs/nested/ci.MD:1: {guidance}",
+            ],
+        )
 
     def test_oversized_documents_fail_outside_exempt_records(self):
         limit = quality.DOCUMENT_LIMIT
@@ -868,8 +1165,12 @@ class QualityTests(unittest.TestCase):
                 errors = quality.document_size_errors([Path(name) for name in files])
         self.assertEqual(len(errors), 3, errors)
         self.assertTrue(errors[0].startswith(f"docs/large.md: {limit + 1} bytes exceeds"), errors)
-        self.assertTrue(errors[1].startswith(f"AGENTS.md: {agents_limit + 1} bytes exceeds"), errors)
-        self.assertTrue(errors[2].startswith(f"docs/adr/0001-record.md: {adr_limit + 1} bytes exceeds"), errors)
+        self.assertTrue(
+            errors[1].startswith(f"AGENTS.md: {agents_limit + 1} bytes exceeds"), errors
+        )
+        self.assertTrue(
+            errors[2].startswith(f"docs/adr/0001-record.md: {adr_limit + 1} bytes exceeds"), errors
+        )
 
     def test_runtime_c_files_open_with_the_file_description(self):
         valid_c = _runtime_banner("valid.c").encode("utf-8") + b"int x;\n"
@@ -879,8 +1180,12 @@ class QualityTests(unittest.TestCase):
             "runtime/valid.h": valid_h,
             "runtime/legacy.c": b"/** @file Owns the state. */\nint x;\n",
             "runtime/generated.c": _generated_banner("generated.c").encode("utf-8"),
-            "runtime/non_ascii.c": _runtime_banner("non_ascii.c").replace("Test", "T\u00e9st").encode("utf-8"),
-            "runtime/misra_r3_1.c": _runtime_banner("misra_r3_1.c").replace("Test", "http://x").encode("utf-8"),
+            "runtime/non_ascii.c": _runtime_banner("non_ascii.c")
+            .replace("Test", "T\u00e9st")
+            .encode("utf-8"),
+            "runtime/misra_r3_1.c": _runtime_banner("misra_r3_1.c")
+            .replace("Test", "http://x")
+            .encode("utf-8"),
             "runtime/missing.c": b"#include <stdint.h>\n",
         }
         with tempfile.TemporaryDirectory() as temporary:
@@ -962,7 +1267,9 @@ class QualityTests(unittest.TestCase):
                 errors = quality.text_leak_errors([Path(name) for name in files])
         self.assertEqual(len(errors), 14, errors)
         self.assertTrue(any(e.startswith("docs/leak_home.md:1:") for e in errors), errors)
-        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_dev_unix.md:")), 2, errors)
+        self.assertEqual(
+            sum(1 for e in errors if e.startswith("docs/leak_dev_unix.md:")), 2, errors
+        )
         self.assertTrue(any(e.startswith("docs/leak_orca.md:1:") for e in errors), errors)
         self.assertTrue(any(e.startswith("docs/leak_t3.md:1:") for e in errors), errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_win.md:")), 2, errors)
@@ -1049,19 +1356,26 @@ class QualityTests(unittest.TestCase):
 
         with ExitStack() as stack:
             for name in (
-                'commit_range_errors', 'source_paths', 'scoped_paths',
-                'document_size_errors', 'paired_tool_errors',
+                "commit_range_errors",
+                "source_paths",
+                "scoped_paths",
+                "document_size_errors",
+                "paired_tool_errors",
             ):
                 stack.enter_context(patch.object(quality, name, return_value=[]))
-            stack.enter_context(patch.object(quality, 'changed_files', return_value=set()))
-            stack.enter_context(patch.object(quality, 'renamed_sources', return_value={}))
-            stack.enter_context(patch.object(documentation, 'check', return_value=[]))
-            stack.enter_context(patch.object(
-                quality, 'text_leak_errors', return_value=['docs/bad.md:1: forbidden host home path'],
-            ))
+            stack.enter_context(patch.object(quality, "changed_files", return_value=set()))
+            stack.enter_context(patch.object(quality, "renamed_sources", return_value={}))
+            stack.enter_context(patch.object(documentation, "check", return_value=[]))
+            stack.enter_context(
+                patch.object(
+                    quality,
+                    "text_leak_errors",
+                    return_value=["docs/bad.md:1: forbidden host home path"],
+                )
+            )
             with redirect_stdout(io.StringIO()):
-                errors = quality.check('base', scope='tooling')
-            self.assertEqual(errors, ['docs/bad.md:1: forbidden host home path'])
+                errors = quality.check("base", scope="tooling")
+            self.assertEqual(errors, ["docs/bad.md:1: forbidden host home path"])
 
     def test_module_capability_ssot_gate_catches_runtime_coverage_and_ui_drift(self):
         from autosar_tooling import coverage
@@ -1116,13 +1430,21 @@ class QualityTests(unittest.TestCase):
                 coverage.m("CanTrcv", "CANTransceiverDriver", "v0.4.0"),
             ]
             self.assertEqual(
-                quality.module_capability_errors(root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"}),
+                quality.module_capability_errors(
+                    root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"}
+                ),
                 [],
             )
 
             model_file.write_text(clean_model.replace("E2E:", "Removed:"), encoding="utf-8")
-            self.assertTrue(any("missing delivered runtime module E2E" in error for error in
-                                quality.module_capability_errors(root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"})))
+            self.assertTrue(
+                any(
+                    "missing delivered runtime module E2E" in error
+                    for error in quality.module_capability_errors(
+                        root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"}
+                    )
+                )
+            )
             model_file.write_text(clean_model, encoding="utf-8")
 
             # Drift 1: coverage.py misses a delivered runtime module and claims an undelivered one
@@ -1134,7 +1456,9 @@ class QualityTests(unittest.TestCase):
                 coverage.m("EcuM", "ECUStateManager", "v0.4.0", coverage.SUBSTITUTE),
             ]
             cov_errors = quality.module_capability_errors(
-                root, bsw_modules=drifted_bsw, substitutes={"EcuM": "Ecu_Target"},
+                root,
+                bsw_modules=drifted_bsw,
+                substitutes={"EcuM": "Ecu_Target"},
             )
             self.assertTrue(any("Fls" in e and "LSduR" in e for e in cov_errors), cov_errors)
             self.assertTrue(any("CanTrcv" in e for e in cov_errors), cov_errors)
@@ -1149,11 +1473,15 @@ class QualityTests(unittest.TestCase):
             )
             model_file.write_text(drifted_model, encoding="utf-8")
             ui_errors = quality.module_capability_errors(
-                root, bsw_modules=bsw, substitutes={"EcuM": "Ecu_Target"},
+                root,
+                bsw_modules=bsw,
+                substitutes={"EcuM": "Ecu_Target"},
             )
             self.assertEqual(len(ui_errors), 2, ui_errors)
             self.assertTrue(any("Fls" in e and "planned: true" in e for e in ui_errors), ui_errors)
-            self.assertTrue(any("CanTrcv" in e and "planned: true" in e for e in ui_errors), ui_errors)
+            self.assertTrue(
+                any("CanTrcv" in e and "planned: true" in e for e in ui_errors), ui_errors
+            )
 
     def test_readme_gate_forbids_internal_names_in_both_languages(self):
         self.assertEqual(quality.readme_internal_name_errors(), [])
@@ -1163,7 +1491,8 @@ class QualityTests(unittest.TestCase):
                 "Virtual ECU\nUses `HostBatchV2` and `HostBatchV3`.\n", encoding="utf-8"
             )
             (root / "README.zh-CN.md").write_text(
-                "使用虚拟 NOR。\n验证 `host-emulated-nv-store` 与 `ecu_host_batch`。\n", encoding="utf-8"
+                "使用虚拟 NOR。\n验证 `host-emulated-nv-store` 与 `ecu_host_batch`。\n",
+                encoding="utf-8",
             )
             (root / "README.internal.md").write_text("HostBatchV2", encoding="utf-8")
             guidance = "describe product capability directly instead"
@@ -1277,12 +1606,12 @@ class QualityTests(unittest.TestCase):
             "allow-unwrap-in-tests = true\n"
             "allow-expect-in-tests = true\n"
             'doc-valid-idents = ["..", "AUTOSAR", "LSduR", "Fls"]\n'
-            'disallowed-methods = [\n'
+            "disallowed-methods = [\n"
             '    { path = "std::mem::forget", reason = "no leaks" },\n'
-            ']\n'
-            'disallowed-macros = [\n'
+            "]\n"
+            "disallowed-macros = [\n"
             '    { path = "std::dbg", reason = "no dbg" },\n'
-            ']\n'
+            "]\n"
         )
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -1291,7 +1620,7 @@ class QualityTests(unittest.TestCase):
             # Superset in core/clippy.toml passes cleanly
             (root / "core" / "clippy.toml").write_text(
                 root_toml.replace(
-                    'disallowed-macros = [\n',
+                    "disallowed-macros = [\n",
                     'disallowed-macros = [\n    { path = "std::include_str", reason = "assets" },\n',
                 ),
                 encoding="utf-8",
@@ -1393,8 +1722,7 @@ class QualityTests(unittest.TestCase):
         files = {
             f"runtime/common/include/{legacy_file}": b"/** @file stub */\n",
             "runtime/bsw/comm/Com/include/Com_Version.h": (
-                f'#include "{legacy_file}"\n'
-                f"#define COM_SW_MAJOR_VERSION {legacy_major}\n"
+                f'#include "{legacy_file}"\n#define COM_SW_MAJOR_VERSION {legacy_major}\n'
             ).encode(),
             "core/build.rs": f'let _ = env!("{legacy_env}"); // {legacy_guard}\n'.encode(),
             "docs/adr/archive/0001-history.md": f"Historic note: {legacy_file} {legacy_major}\n".encode(),
@@ -1411,9 +1739,7 @@ class QualityTests(unittest.TestCase):
                 target = root / rel
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(content)
-            errors = quality.legacy_version_header_errors(
-                [Path(rel) for rel in files], root=root
-            )
+            errors = quality.legacy_version_header_errors([Path(rel) for rel in files], root=root)
         self.assertEqual(len(errors), 5, errors)
         self.assertTrue(
             any(e.startswith(f"runtime/common/include/{legacy_file}:") for e in errors),
@@ -1430,7 +1756,13 @@ class QualityTests(unittest.TestCase):
             errors,
         )
         reported_paths = [e.split(":", 1)[0] for e in errors]
-        for exempt in ("docs/adr/", "CHANGELOG.md", "third_party/", "quality.py", "Autra_Version.h"):
+        for exempt in (
+            "docs/adr/",
+            "CHANGELOG.md",
+            "third_party/",
+            "quality.py",
+            "Autra_Version.h",
+        ):
             self.assertFalse(
                 any(exempt in path for path in reported_paths),
                 (exempt, reported_paths),
@@ -1443,52 +1775,117 @@ class ClangTidyReportTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / 'sample').mkdir()
-            (root / 'sample/target.json').write_text('{}', encoding="utf-8")
-            destination = root / 'reports/tidy.json'
-            raw = {'rule': 'readability-test', 'file': 'runtime/test.h', 'line': 7, 'message': 'raw message'}
+            (root / "sample").mkdir()
+            (root / "sample/target.json").write_text("{}", encoding="utf-8")
+            destination = root / "reports/tidy.json"
+            raw = {
+                "rule": "readability-test",
+                "file": "runtime/test.h",
+                "line": 7,
+                "message": "raw message",
+            }
+
             def analyze(project, tidy, *, report=None):
                 if report is not None:
                     report.append(raw)
                 return {quality.clang_tidy_message(raw)}
-            with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=analyze):
+
+            with (
+                patch.dict(os.environ, {"AUTOSAR_CLANG_TIDY_REPORT": str(destination)}),
+                patch.object(quality.shutil, "which", return_value="tidy"),
+                patch.object(quality, "clang_tidy_project", side_effect=analyze),
+            ):
                 self.assertEqual(quality.clang_tidy_errors(root), [quality.clang_tidy_message(raw)])
                 self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), [raw])
+
             def fail(project, tidy, *, report=None):
                 report.append(raw)
-                raise RuntimeError('analysis failed')
-            with patch.dict(os.environ, {'AUTOSAR_CLANG_TIDY_REPORT': str(destination)}), patch.object(quality.shutil, 'which', return_value='tidy'), patch.object(quality, 'clang_tidy_project', side_effect=fail), self.assertRaisesRegex(RuntimeError, 'analysis failed'):
+                raise RuntimeError("analysis failed")
+
+            with (
+                patch.dict(os.environ, {"AUTOSAR_CLANG_TIDY_REPORT": str(destination)}),
+                patch.object(quality.shutil, "which", return_value="tidy"),
+                patch.object(quality, "clang_tidy_project", side_effect=fail),
+                self.assertRaisesRegex(RuntimeError, "analysis failed"),
+            ):
                 quality.clang_tidy_errors(root)
             self.assertEqual(json.loads(destination.read_text(encoding="utf-8")), [raw])
 
     def test_raw_report_keeps_generated_naming_and_gate_keeps_distinct_columns(self):
         with tempfile.TemporaryDirectory() as temporary:
-            project = Path(temporary) / 'sample'
-            (project / 'kernel').mkdir(parents=True)
-            (project / 'meta').mkdir()
-            (project / 'bsw').mkdir()
-            (project / 'bsw/Test.h').write_text('int generated;\n', encoding="utf-8")
-            (project / 'unit.c').write_text('int runtime;\n', encoding="utf-8")
-            (project / 'target.json').write_text(json.dumps({
-                'target': 'linux-test', 'kernelPatches': [], 'includePaths': ['.'],
-                'sources': ['unit.c'], 'entries': {}, 'compilerFlags': ['-std=c99'],
-            }), encoding="utf-8")
-            (project / 'meta/integration.json').write_text(json.dumps({'originalBswSources': {'runtime/Test.c': 'unit.c'}}), encoding="utf-8")
-            output = f'{project}/unit.c:1:2: warning: Runtime message [check-one]\n{project}/bsw/Test.h:1:1: warning: Generated message [readability-identifier-naming]\n'
-            output += f'{project}/unit.c:1:3: warning: Other column [check-one]\n{project}/unit.c:1:2: warning: Runtime message [check-one]\n'
+            project = Path(temporary) / "sample"
+            (project / "kernel").mkdir(parents=True)
+            (project / "meta").mkdir()
+            (project / "bsw").mkdir()
+            (project / "bsw/Test.h").write_text("int generated;\n", encoding="utf-8")
+            (project / "unit.c").write_text("int runtime;\n", encoding="utf-8")
+            (project / "target.json").write_text(
+                json.dumps(
+                    {
+                        "target": "linux-test",
+                        "kernelPatches": [],
+                        "includePaths": ["."],
+                        "sources": ["unit.c"],
+                        "entries": {},
+                        "compilerFlags": ["-std=c99"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (project / "meta/integration.json").write_text(
+                json.dumps({"originalBswSources": {"runtime/Test.c": "unit.c"}}), encoding="utf-8"
+            )
+            output = f"{project}/unit.c:1:2: warning: Runtime message [check-one]\n{project}/bsw/Test.h:1:1: warning: Generated message [readability-identifier-naming]\n"
+            output += f"{project}/unit.c:1:3: warning: Other column [check-one]\n{project}/unit.c:1:2: warning: Runtime message [check-one]\n"
             report = []
-            with patch.object(quality, 'run', return_value=subprocess.CompletedProcess(['tidy'], 0, output, '')):
-                findings = quality.clang_tidy_project(project, 'tidy', report=report)
-            self.assertEqual(findings, {
-                "runtime/Test.c:1:2: clang-tidy finding [check-one]: Runtime message",
-                "runtime/Test.c:1:3: clang-tidy finding [check-one]: Other column",
-            })
-            self.assertEqual(report, [
-                {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 2, 'message': 'Runtime message', 'sample': 'sample'},
-                {'rule': 'readability-identifier-naming', 'file': 'bsw/Test.h', 'line': 1, 'column': 1, 'message': 'Generated message', 'sample': 'sample'},
-                {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 3, 'message': 'Other column', 'sample': 'sample'},
-                {'rule': 'check-one', 'file': 'runtime/Test.c', 'line': 1, 'column': 2, 'message': 'Runtime message', 'sample': 'sample'},
-            ])
+            with patch.object(
+                quality, "run", return_value=subprocess.CompletedProcess(["tidy"], 0, output, "")
+            ):
+                findings = quality.clang_tidy_project(project, "tidy", report=report)
+            self.assertEqual(
+                findings,
+                {
+                    "runtime/Test.c:1:2: clang-tidy finding [check-one]: Runtime message",
+                    "runtime/Test.c:1:3: clang-tidy finding [check-one]: Other column",
+                },
+            )
+            self.assertEqual(
+                report,
+                [
+                    {
+                        "rule": "check-one",
+                        "file": "runtime/Test.c",
+                        "line": 1,
+                        "column": 2,
+                        "message": "Runtime message",
+                        "sample": "sample",
+                    },
+                    {
+                        "rule": "readability-identifier-naming",
+                        "file": "bsw/Test.h",
+                        "line": 1,
+                        "column": 1,
+                        "message": "Generated message",
+                        "sample": "sample",
+                    },
+                    {
+                        "rule": "check-one",
+                        "file": "runtime/Test.c",
+                        "line": 1,
+                        "column": 3,
+                        "message": "Other column",
+                        "sample": "sample",
+                    },
+                    {
+                        "rule": "check-one",
+                        "file": "runtime/Test.c",
+                        "line": 1,
+                        "column": 2,
+                        "message": "Runtime message",
+                        "sample": "sample",
+                    },
+                ],
+            )
 
 
 class DeliveredCatalogTests(unittest.TestCase):
@@ -1500,12 +1897,20 @@ class DeliveredCatalogTests(unittest.TestCase):
             catalogs = root / requirements.CATALOGS
             catalogs.mkdir(parents=True)
             bsw = coverage.d("Demo", "DemoDriver")
-            with patch.object(coverage, "TABLE", [bsw, coverage.RTE, coverage.m("Later", "Later")]), patch.object(coverage, "BSW", [bsw]):
+            with (
+                patch.object(coverage, "TABLE", [bsw, coverage.RTE, coverage.m("Later", "Later")]),
+                patch.object(coverage, "BSW", [bsw]),
+            ):
                 self.assertEqual(len(list(requirements.delivered_errors(root))), 3)
                 for document in ("DemoDriver", "RTE"):
                     (catalogs / f"SWS_{document}.json").touch()
-                self.assertEqual(list(requirements.delivered_errors(root)), ["Demo: missing from SWS_BSWGeneral.json"])
-                (catalogs / "SWS_BSWGeneral.json").write_text('{"modules":["Demo"]}', encoding="utf-8")
+                self.assertEqual(
+                    list(requirements.delivered_errors(root)),
+                    ["Demo: missing from SWS_BSWGeneral.json"],
+                )
+                (catalogs / "SWS_BSWGeneral.json").write_text(
+                    '{"modules":["Demo"]}', encoding="utf-8"
+                )
                 self.assertEqual(list(requirements.delivered_errors(root)), [])
 
 

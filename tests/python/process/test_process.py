@@ -42,7 +42,7 @@ def _records(path: Path, count: int) -> list[tuple[str, int, int]]:
                 return records
         time.sleep(0.01)
     raise AssertionError(
-        f"only {path.read_text(encoding="utf-8") if path.exists() else 'no'} PID records"
+        f"only {path.read_text(encoding='utf-8') if path.exists() else 'no'} PID records"
     )
 
 
@@ -56,9 +56,7 @@ def _gone(pid: int) -> bool:
         kernel.OpenProcess.restype = wintypes.HANDLE
         kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         kernel.WaitForSingleObject.restype = wintypes.DWORD
-        handle = kernel.OpenProcess(
-            0x101000, False, pid
-        )  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
+        handle = kernel.OpenProcess(0x101000, False, pid)  # SYNCHRONIZE | QUERY_LIMITED_INFORMATION
         if not handle:
             return True
         try:
@@ -84,9 +82,7 @@ def _gone(pid: int) -> bool:
         return True
 
 
-def _assert_closed(
-    test: unittest.TestCase, records: list[tuple[str, int, int]]
-) -> None:
+def _assert_closed(test: unittest.TestCase, records: list[tuple[str, int, int]]) -> None:
     end = time.monotonic() + 2
     for role, pid, _ in records:
         while not _gone(pid) and time.monotonic() < end:
@@ -118,11 +114,16 @@ if sys.argv.pop(1) == 'request_failed':
 owner.serve = stall
 raise SystemExit(owner.main())
 """
-        for outcome, sampling_fails in (("closed", False), ("request_failed", False), ("closed", True)):
+        for outcome, sampling_fails in (
+            ("closed", False),
+            ("request_failed", False),
+            ("closed", True),
+        ):
             with (
                 self.subTest(shutdown=outcome, sampling_fails=sampling_fails),
                 tempfile.TemporaryDirectory() as directory,
             ):
+
                 def start_stalled(argv, outcome=outcome, **kwargs):
                     return actual_popen(
                         [*argv[:3], "-c", stalled_supervisor, outcome, *argv[4:]], **kwargs
@@ -130,13 +131,18 @@ raise SystemExit(owner.main())
 
                 with (
                     patch.object(tempfile, "tempdir", directory),
-                    patch("autosar_tooling.process.owner.subprocess.Popen", side_effect=start_stalled),
+                    patch(
+                        "autosar_tooling.process.owner.subprocess.Popen", side_effect=start_stalled
+                    ),
                 ):
                     try:
                         owner = Owner.start()
                     except OwnershipError as error:
                         logs = Path(directory).glob("ecu-owner-*/supervisor.log")
-                        self.fail(f"{error}\n" + "\n".join(log.read_text(encoding="utf-8") for log in logs))
+                        self.fail(
+                            f"{error}\n"
+                            + "\n".join(log.read_text(encoding="utf-8") for log in logs)
+                        )
                 process = owner.process
                 self.assertIsNotNone(process)
                 try:
@@ -150,9 +156,11 @@ raise SystemExit(owner.main())
                         if sampling_fails
                         else nullcontext()
                     )
-                    with sampling as sample, redirect_stderr(stderr), self.assertRaises(
-                        OwnershipError
-                    ) as caught:
+                    with (
+                        sampling as sample,
+                        redirect_stderr(stderr),
+                        self.assertRaises(OwnershipError) as caught,
+                    ):
                         owner.close()
                     error_text = str(caught.exception)
                     if sampling_fails:
@@ -225,9 +233,7 @@ raise SystemExit(owner.main())
         )
 
         def delay_listen(argv, **kwargs):
-            return actual_popen(
-                [*argv[:3], "-c", delayed_supervisor, *argv[4:]], **kwargs
-            )
+            return actual_popen([*argv[:3], "-c", delayed_supervisor, *argv[4:]], **kwargs)
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -248,9 +254,7 @@ raise SystemExit(owner.main())
                     )
                 self.assertFalse(directory.exists())
 
-    @unittest.skipUnless(
-        sys.platform == "linux", "Linux directory-fd socket addressing"
-    )
+    @unittest.skipUnless(sys.platform == "linux", "Linux directory-fd socket addressing")
     def test_long_temporary_directory_runs_and_releases_the_socket_lease(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -291,9 +295,7 @@ raise SystemExit(owner.main())
         isolated.start()
         self.addCleanup(isolated.stop)
 
-    def _spec(
-        self, root: Path, kind: str, seconds: int = 10
-    ) -> tuple[ProcessSpec, Path]:
+    def _spec(self, root: Path, kind: str, seconds: int = 10) -> tuple[ProcessSpec, Path]:
         pid_file = root / f"{kind}.pids"
         spec = ProcessSpec.seconds(
             [
@@ -413,9 +415,7 @@ raise SystemExit(owner.main())
         from autosar_tooling.process import windows_job
 
         def require_identity(records, pid):
-            before = next(
-                record for record in records if record["phase"] == "before_stop"
-            )
+            before = next(record for record in records if record["phase"] == "before_stop")
             self.assertTrue(before["list_complete"])
             self.assertIsNone(before["system_snapshot_error"])
             value = next(value for value in before["members"] if value["pid"] == pid)
@@ -446,12 +446,13 @@ raise SystemExit(owner.main())
             with self.subTest(collect=collect), tempfile.TemporaryDirectory() as name:
                 spec, path = self._spec(Path(name), "parent-first")
                 actual = windows_job.system_processes
-                with patch.object(
-                    windows_job.kernel, "QueryFullProcessImageNameW", denied
-                ), patch.object(
-                    windows_job,
-                    "system_processes",
-                    actual if collect else dict,
+                with (
+                    patch.object(windows_job.kernel, "QueryFullProcessImageNameW", denied),
+                    patch.object(
+                        windows_job,
+                        "system_processes",
+                        actual if collect else dict,
+                    ),
                 ):
                     process = OwnedProcess(spec)
                     result = process.wait()
@@ -471,9 +472,7 @@ raise SystemExit(owner.main())
                     self.assertEqual(value["image_error"], 5)
                     self.assertIsNone(value["image"])
                     if directory := os.environ.get("AUTOSAR_JOB_EVIDENCE_DIRECTORY"):
-                        proof = (
-                            Path(directory) / f"control-{os.getpid()}-{child_pid}.json"
-                        )
+                        proof = Path(directory) / f"control-{os.getpid()}-{child_pid}.json"
                         proof.write_text(json.dumps(value), encoding="utf-8")
                 else:
                     with self.assertRaises(KeyError):
@@ -498,16 +497,12 @@ raise SystemExit(owner.main())
                         patch.object(windows_job.Evidence, "finish"),
                     ):
                         result = OwnedProcess(spec).wait()
-                elapsed.setdefault(str(enabled), []).append(
-                    time.perf_counter() - started
-                )
+                elapsed.setdefault(str(enabled), []).append(time.perf_counter() - started)
                 self.assertTrue(result.success)
                 self.assertFalse(result.stderr.with_name("windows-job.jsonl").exists())
         print("Windows Job normal-path elapsed_s=" + json.dumps(elapsed), flush=True)
         if directory := os.environ.get("AUTOSAR_JOB_EVIDENCE_DIRECTORY"):
-            (Path(directory) / "overhead.json").write_text(
-                json.dumps(elapsed), encoding="utf-8"
-            )
+            (Path(directory) / "overhead.json").write_text(json.dumps(elapsed), encoding="utf-8")
 
     def test_tool_completion_reclaims_tree_without_changing_root_exit(self) -> None:
         for kind, code in (("parent-first", 0), ("parent-first-fail", 7)):
@@ -522,7 +517,8 @@ raise SystemExit(owner.main())
                 _assert_closed(self, _records(path, 3))
                 if code:
                     self.assertIn(
-                        "probe failure with live descendants", result.stderr.read_text(encoding="utf-8")
+                        "probe failure with live descendants",
+                        result.stderr.read_text(encoding="utf-8"),
                     )
 
     def test_tool_reclamation_does_not_close_live_sibling(self) -> None:
@@ -541,9 +537,7 @@ raise SystemExit(owner.main())
                     ).wait()
                     self.assertTrue(result.success)
                     _assert_closed(self, _records(path, 3))
-                    self.assertTrue(
-                        all(not _gone(pid) for _, pid, _ in sibling_records)
-                    )
+                    self.assertTrue(all(not _gone(pid) for _, pid, _ in sibling_records))
                 finally:
                     self.assertEqual(sibling.cancel().status, "cancelled")
                     _assert_closed(self, sibling_records)
@@ -561,9 +555,7 @@ raise SystemExit(owner.main())
 
                 def read_child(path, missing=stage):
                     if path.name == missing:
-                        raise FileNotFoundError(
-                            "sibling exited after the child snapshot"
-                        )
+                        raise FileNotFoundError("sibling exited after the child snapshot")
                     return b"123 (sibling) R 1 999"
 
                 with (
@@ -578,9 +570,7 @@ raise SystemExit(owner.main())
             patch.object(Path, "glob", return_value=[record]),
             patch.object(Path, "read_text", return_value="123"),
             patch("autosar_tooling.process.owner.os.getpgid", return_value=999),
-            patch.object(
-                Path, "read_bytes", side_effect=PermissionError("unobservable child")
-            ),
+            patch.object(Path, "read_bytes", side_effect=PermissionError("unobservable child")),
         ):
             self.assertTrue(_escaped_child("closing", 456, {123}))
 
@@ -623,9 +613,7 @@ raise SystemExit(owner.main())
                         b"ECU_OWNER_SCOPE=closing\0",
                     ],
                 ):
-                    self.assertEqual(
-                        _escaped_child("closing", 456, registered), not accepted
-                    )
+                    self.assertEqual(_escaped_child("closing", 456, registered), not accepted)
 
     @unittest.skipUnless(sys.platform == "linux", "Linux diagnostic I/O failures")
     def test_diagnostic_io_failure_does_not_interrupt_shutdown(self) -> None:
@@ -662,19 +650,13 @@ raise SystemExit(owner.main())
                     first, sibling = scopes
                     self.assertEqual(first.child.wait(timeout=5), 7)
                     first.stderr = (
-                        root / "missing" / "stderr"
-                        if failure == "open"
-                        else Path("/dev/full")
+                        root / "missing" / "stderr" if failure == "open" else Path("/dev/full")
                     )
                     with patch(
                         "autosar_tooling.process.owner._escaped_child",
-                        side_effect=lambda scope, *_, identity=first.identity: (
-                            scope == identity
-                        ),
+                        side_effect=lambda scope, *_, identity=first.identity: scope == identity,
                     ):
-                        response = registry.dispatch(
-                            {"token": "token", "op": "shutdown"}
-                        )
+                        response = registry.dispatch({"token": "token", "op": "shutdown"})
                     self.assertEqual(response["status"], "cleanup_unconfirmed")
                     self.assertEqual(first.result["status"], "cleanup_unconfirmed")
                     self.assertEqual(first.result["exit_code"], 7)
@@ -785,19 +767,12 @@ raise SystemExit(owner.main())
                 pid = int(sibling.registration["pid"])
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
-                    fields = (
-                        Path(f"/proc/{pid}/stat")
-                        .read_bytes()
-                        .rsplit(b")", 1)[-1]
-                        .split()
-                    )
+                    fields = Path(f"/proc/{pid}/stat").read_bytes().rsplit(b")", 1)[-1].split()
                     if fields[0] == b"Z":
                         break
                     time.sleep(0.01)
                 else:
-                    self.fail(
-                        "Sibling root did not exit before its result was collected"
-                    )
+                    self.fail("Sibling root did not exit before its result was collected")
                 result = OwnedProcess(
                     ProcessSpec.seconds(
                         [sys.executable, "-I", "-c", "import sys;sys.exit(17)"],
@@ -895,9 +870,7 @@ raise SystemExit(owner.main())
                     _assert_closed(self, records)
                     self.assertTrue(second.wait().success)
 
-    @unittest.skipIf(
-        os.name == "nt", "POSIX supervisor has the subreaper/escape contract"
-    )
+    @unittest.skipIf(os.name == "nt", "POSIX supervisor has the subreaper/escape contract")
     def test_unregistered_escape_is_explicitly_unconfirmed(self) -> None:
         for completion in CompletionPolicy:
             with (
@@ -906,16 +879,12 @@ raise SystemExit(owner.main())
             ):
                 spec, path = self._spec(Path(name), "escape")
                 try:
-                    with self.assertRaisesRegex(
-                        OwnershipError, "cleanup_unconfirmed"
-                    ) as failure:
+                    with self.assertRaisesRegex(OwnershipError, "cleanup_unconfirmed") as failure:
                         run_bounded(replace(spec, completion=completion))
                     escaped_pid = next(
                         pid for role, pid, _ in _records(path, 2) if role == "escape"
                     )
-                    self.assertIn(
-                        "group_alive=False escaped_child=True", str(failure.exception)
-                    )
+                    self.assertIn("group_alive=False escaped_child=True", str(failure.exception))
                     self.assertIn(
                         f"escaped_child pid={escaped_pid} scope_marker_present",
                         str(failure.exception),
@@ -923,13 +892,9 @@ raise SystemExit(owner.main())
                 finally:
                     for role, pid, _ in _records(path, 2):
                         if role == "escape":
-                            os.kill(
-                                pid, signal.SIGKILL
-                            )  # Fixture owns this non-cooperative PID.
+                            os.kill(pid, signal.SIGKILL)  # Fixture owns this non-cooperative PID.
 
-    @unittest.skipIf(
-        os.name == "nt", "nested Unix scopes require the supervisor socket"
-    )
+    @unittest.skipIf(os.name == "nt", "nested Unix scopes require the supervisor socket")
     def test_nested_scope_runs_under_same_root(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             spec, path = self._spec(Path(name), "nested")
@@ -972,9 +937,7 @@ raise SystemExit(owner.main())
                     guardian.kill()
                     guardian.wait(timeout=3)
 
-    @unittest.skipIf(
-        os.name == "nt", "only the POSIX root can die independently of the guardian"
-    )
+    @unittest.skipIf(os.name == "nt", "only the POSIX root can die independently of the guardian")
     def test_supervisor_failure_closes_guardian_mirror(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             owner = Owner.start()

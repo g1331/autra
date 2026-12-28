@@ -41,10 +41,12 @@ STANDARDS = "docs/standards"
 CATALOGS = "core/resources/requirements"
 SOURCES = (STANDARDS, "core/tests", "tests")
 # Unit tests for this scanner contain synthetic requirement IDs (such as CONSTR_00002).
-SCANNER_SELF_TESTS = frozenset({
-    "tests/python/test_development.py",
-    "tests/python/test_requirements.py",
-})
+SCANNER_SELF_TESTS = frozenset(
+    {
+        "tests/python/test_development.py",
+        "tests/python/test_requirements.py",
+    }
+)
 NAMESPACE = "{http://autosar.org/schema/r4.0}"
 # Documents whose items apply to each BSW module; their markers carry a module qualifier.
 GENERAL = frozenset({"SWS_BSWGeneral"})
@@ -77,7 +79,9 @@ REJECTS_ARROW = re.compile(rf"`?{COMMENT_SPACE}=>{COMMENT_SPACE}`?")
 # Rust test definitions are scanned linearly in `_rust_test_definition_spans` to
 # handle multi-line / multi-attribute `#[test]` items without regex backtracking.
 TEST_DEFINITION = {
-    ".c": re.compile(r"(?m)^[ \t]*(?:static\s+)?void\s+(test_[A-Za-z0-9_]+)\s*\(\s*(?:void\s*)?\)\s*\{"),
+    ".c": re.compile(
+        r"(?m)^[ \t]*(?:static\s+)?void\s+(test_[A-Za-z0-9_]+)\s*\(\s*(?:void\s*)?\)\s*\{"
+    ),
     ".py": re.compile(r"(?m)^[ \t]*(?:async[ \t]+)?def[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\("),
 }
 RUST_FN_HEAD = re.compile(r"(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z0-9_]+)\s*\(")
@@ -153,7 +157,9 @@ def load(archive: Path, document: str) -> Specification:
     with zipfile.ZipFile(archive) as bundle:
         members = [item for item in bundle.namelist() if item.endswith(f"/AUTOSAR_CP_{name}.arxml")]
         if len(members) != 1:
-            raise RequirementError(f"{document}: no single AUTOSAR_CP_{name}.arxml in {archive.name}; use a document name such as SWS_CANInterface")
+            raise RequirementError(
+                f"{document}: no single AUTOSAR_CP_{name}.arxml in {archive.name}; use a document name such as SWS_CANInterface"
+            )
         with bundle.open(members[0]) as source:
             root = ElementTree.parse(source).getroot()
         states = {
@@ -171,8 +177,13 @@ def load(archive: Path, document: str) -> Specification:
             raise RequirementError(f"{members[0]} has no TRACE or TRACEABLE-TABLE items")
         # Another document can use the same prefix (TTCANInterface defines ECUC_CanIf_ items);
         # a citation of such an ID belongs to that document and is not stale.
-        prefixes = "|".join(re.escape(item) for item in sorted({prefix(key) for key in items}, key=len, reverse=True))
-        defined = re.compile(rf"<SHORT-NAME>((?:{prefixes})\d+)</SHORT-NAME>".encode(), re.IGNORECASE)
+        prefixes = "|".join(
+            re.escape(item)
+            for item in sorted({prefix(key) for key in items}, key=len, reverse=True)
+        )
+        defined = re.compile(
+            rf"<SHORT-NAME>((?:{prefixes})\d+)</SHORT-NAME>".encode(), re.IGNORECASE
+        )
         elsewhere = frozenset(
             match.decode().upper()
             for member in bundle.namelist()
@@ -285,13 +296,21 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
         position = match.end()
         while (more := CONTINUATION.match(text, position)) and len(more.group(2)) == width:
             if more.group(1):
-                numbers.extend((number, True) for number in range(numbers[-1][0] + 1, int(more.group(2))))
+                numbers.extend(
+                    (number, True) for number in range(numbers[-1][0] + 1, int(more.group(2)))
+                )
             numbers.append((int(more.group(2)), False))
             position = more.end()
-        return position, [f"{stem}{number:0{width}d}" for number, _ in numbers], [interior for _, interior in numbers]
+        return (
+            position,
+            [f"{stem}{number:0{width}d}" for number, _ in numbers],
+            [interior for _, interior in numbers],
+        )
 
     if whole:
-        bare = re.compile(rf"(?<![A-Za-z0-9_])({'|'.join(map(re.escape, whole))})(?![A-Za-z0-9_])", re.IGNORECASE)
+        bare = re.compile(
+            rf"(?<![A-Za-z0-9_])({'|'.join(map(re.escape, whole))})(?![A-Za-z0-9_])", re.IGNORECASE
+        )
         for match in bare.finditer(text):
             groups[match.start()] = (match.end(), [match.group(1).upper()], [False])
             relevant.add(match.start())
@@ -324,14 +343,18 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
         # Blank comments and strings without moving citation offsets.
         code = NON_CODE[suffix].sub(lambda match: re.sub(r"[^\n]", " ", match.group()), text)
         for start, end in _test_definition_spans(suffix, code):
-            categories.update(dict.fromkeys((pos for pos in relevant if start <= pos < end), ("verified", None)))
+            categories.update(
+                dict.fromkeys((pos for pos in relevant if start <= pos < end), ("verified", None))
+            )
 
     for marker in (DOCUMENT_MARKER if document else TEST_MARKER).finditer(text):
         category = next(name for name in CATEGORIES if marker.groupdict().get(name))
         listed = list_ids(marker.end())
         categories.update(dict.fromkeys(listed, (category, marker.group("module"))))
         if category == "configuration" and listed:
-            parameters = tuple(item.group().upper() for item in PARAMETER.finditer(marker.group("governing")))
+            parameters = tuple(
+                item.group().upper() for item in PARAMETER.finditer(marker.group("governing"))
+            )
             conditions.append(Condition(path, line(marker.start()), parameters))
     if not document:
         for marker in REJECTS.finditer(text):
@@ -349,7 +372,9 @@ def scan(text: str, path: str, prefixes: Iterable[str]) -> Scan:
             if arrow := REJECTS_ARROW.match(text, position):
                 listed = list_ids(arrow.end())
                 if relevant.intersection(listed):
-                    categories.update(dict.fromkeys(listed, ("configuration", marker.group("module"))))
+                    categories.update(
+                        dict.fromkeys(listed, ("configuration", marker.group("module")))
+                    )
                     conditions.append(Condition(path, line(marker.start()), tuple(parameters)))
     citations = [
         Citation(identifier, path, line(start), interior, category, module)
@@ -392,14 +417,17 @@ def account(
         if citation.category and (module is None or citation.module in (module, EVERY_MODULE))
     ]
     by_category = {
-        category: {item.identifier for item in disposals if item.category == category} & specification.items.keys()
+        category: {item.identifier for item in disposals if item.category == category}
+        & specification.items.keys()
         for category in CATEGORIES
     }
     # Static inspection is counted only where executable evidence is absent.
     by_category["inspected"] -= by_category["verified"]
     counts = {category: len(items) for category, items in by_category.items()}
     disposed = {citation.identifier for citation in disposals}
-    undisposed = [specification.items[key][0] for key in sorted(specification.items.keys() - disposed)]
+    undisposed = [
+        specification.items[key][0] for key in sorted(specification.items.keys() - disposed)
+    ]
     stale = [
         citation
         for citation in cited
@@ -433,7 +461,11 @@ def parse(text: str) -> tuple[Specification, str, list[str]]:
     """The specification, archive SHA-256 and registered modules of a committed catalog."""
     data = json.loads(text)
     items = {identifier.upper(): (identifier, state) for identifier, state in data["items"].items()}
-    return Specification(items, frozenset(item.upper() for item in data["elsewhere"])), data["archive"], list(data.get("modules", []))
+    return (
+        Specification(items, frozenset(item.upper() for item in data["elsewhere"])),
+        data["archive"],
+        list(data.get("modules", [])),
+    )
 
 
 def pinned(root: Path) -> dict:
@@ -441,18 +473,34 @@ def pinned(root: Path) -> dict:
     return next(item for item in records if item["environment"] == ARCHIVE_VARIABLE)
 
 
-def report(document: str, specification: Specification, found: Scan, stale_only: bool, module: str | None = None,
-           *, totals: Counter | None = None) -> int:
+def report(
+    document: str,
+    specification: Specification,
+    found: Scan,
+    stale_only: bool,
+    module: str | None = None,
+    *,
+    totals: Counter | None = None,
+) -> int:
     counts, undisposed, stale, unproven = account(specification, found, module)
     if totals is not None:
         totals.update(counts)
         totals["items"] += len(specification.items)
-    scope = "" if module is None else " for every module" if module == EVERY_MODULE else f" for {module}"
+    scope = (
+        ""
+        if module is None
+        else " for every module"
+        if module == EVERY_MODULE
+        else f" for {module}"
+    )
     print(
         f"{document}{scope}: {len(specification.items)} official items; "
         + ", ".join(f"{CATEGORIES[category]} {count}" for category, count in counts.items())
         + f", undisposed {len(undisposed)}; {len(stale)} stale citations"
-        + "".join(f"; {kind} {counts[kind] / len(specification.items):.2%}" for kind in ("verified", "inspected"))
+        + "".join(
+            f"; {kind} {counts[kind] / len(specification.items):.2%}"
+            for kind in ("verified", "inspected")
+        )
     )
     if undisposed and not stale_only:
         print("\nUndisposed items:")
@@ -470,7 +518,13 @@ def report(document: str, specification: Specification, found: Scan, stale_only:
     return 1 if stale or ((undisposed or unproven) and not stale_only) else 0
 
 
-def check(document: str, root: Path = ROOT, stale_only: bool = False, update: bool = False, module: str | None = None) -> int:
+def check(
+    document: str,
+    root: Path = ROOT,
+    stale_only: bool = False,
+    update: bool = False,
+    module: str | None = None,
+) -> int:
     """Account a document from the archive. With update, write its catalog; otherwise an
     existing catalog must match the archive. A general document is accounted for the module,
     or for each module its catalog registers; update registers the module."""
@@ -478,34 +532,52 @@ def check(document: str, root: Path = ROOT, stale_only: bool = False, update: bo
     archive = archive_path(ARCHIVE_VARIABLE, pinned(root)["path"], root)
     try:
         if module is not None and (not general or not MODULE.fullmatch(module)):
-            raise RequirementError(f"--module takes a module abbreviation such as CanIf and applies only to {', '.join(sorted(GENERAL))}")
+            raise RequirementError(
+                f"--module takes a module abbreviation such as CanIf and applies only to {', '.join(sorted(GENERAL))}"
+            )
         if general and update and module is None:
-            raise RequirementError(f"{document} is accounted per module; register one with --update --module <Mip>")
+            raise RequirementError(
+                f"{document} is accounted per module; register one with --update --module <Mip>"
+            )
         if not archive.is_file():
-            raise RequirementError(f"{archive} is missing; run `python -m autosar_tooling fetch-official` or set {ARCHIVE_VARIABLE}")
+            raise RequirementError(
+                f"{archive} is missing; run `python -m autosar_tooling fetch-official` or set {ARCHIVE_VARIABLE}"
+            )
         specification = load(archive, document)
     except (RequirementError, zipfile.BadZipFile, ElementTree.ParseError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     catalog = root / CATALOGS / f"{document_name(document)}.json"
-    registered = parse(catalog.read_text(encoding="utf-8"))[2] if general and catalog.is_file() else []
+    registered = (
+        parse(catalog.read_text(encoding="utf-8"))[2] if general and catalog.is_file() else []
+    )
     status = 0
     if update or catalog.is_file():
         with archive.open("rb") as source:
-            expected = serialize(specification, hashlib.file_digest(source, "sha256").hexdigest(), {*registered, *([module] if update and module else [])})
+            expected = serialize(
+                specification,
+                hashlib.file_digest(source, "sha256").hexdigest(),
+                {*registered, *([module] if update and module else [])},
+            )
         if update:
             catalog.parent.mkdir(parents=True, exist_ok=True)
             catalog.write_text(expected, encoding="utf-8", newline="\n")
             print(f"Wrote {CATALOGS}/{catalog.name}")
         elif catalog.read_text(encoding="utf-8") != expected:
-            print(f"error: {CATALOGS}/{catalog.name} differs from {archive.name}; run `python -m autosar_tooling requirements --update {document_name(document)}`", file=sys.stderr)
+            print(
+                f"error: {CATALOGS}/{catalog.name} differs from {archive.name}; run `python -m autosar_tooling requirements --update {document_name(document)}`",
+                file=sys.stderr,
+            )
             status = 1
     found = collect(root, {prefix(key) for key in specification.items})
     if not general:
         return report(document, specification, found, stale_only) | status
     modules = [module] if module else registered
     if not modules and not stale_only:
-        print(f"error: {document} is accounted per module; name one with --module <Mip>", file=sys.stderr)
+        print(
+            f"error: {document} is accounted per module; name one with --module <Mip>",
+            file=sys.stderr,
+        )
         return 1
     for item in modules or [EVERY_MODULE]:
         status |= report(document, specification, found, stale_only, item)
@@ -524,7 +596,10 @@ def check_catalogs(root: Path = ROOT) -> int:
         try:
             specification, source, modules = parse(path.read_text(encoding="utf-8"))
         except (ValueError, KeyError, TypeError, AttributeError) as error:
-            print(f"error: {CATALOGS}/{path.name} is not a requirement catalog: {error!r}", file=sys.stderr)
+            print(
+                f"error: {CATALOGS}/{path.name} is not a requirement catalog: {error!r}",
+                file=sys.stderr,
+            )
             status = 1
             continue
         if not specification.items:
@@ -532,7 +607,10 @@ def check_catalogs(root: Path = ROOT) -> int:
             status = 1
             continue
         if source != digest:
-            print(f"error: {CATALOGS}/{path.name} comes from archive {source}, but official.json pins {digest}; run `python -m autosar_tooling requirements --update {path.stem}`", file=sys.stderr)
+            print(
+                f"error: {CATALOGS}/{path.name} comes from archive {source}, but official.json pins {digest}; run `python -m autosar_tooling requirements --update {path.stem}`",
+                file=sys.stderr,
+            )
             status = 1
         found = collect(root, {prefix(key) for key in specification.items})
         if path.stem not in GENERAL:
@@ -542,11 +620,17 @@ def check_catalogs(root: Path = ROOT) -> int:
             print(f"error: {CATALOGS}/{path.name} registers no module", file=sys.stderr)
             status = 1
         for module in modules:
-            status |= report(path.stem, specification, found, stale_only=False, module=module, totals=totals)
+            status |= report(
+                path.stem, specification, found, stale_only=False, module=module, totals=totals
+            )
     if items := totals["items"]:
-        print(f"Total across accounting scopes: {items} items; " + ", ".join(
-            f"{kind} {totals[kind]} ({totals[kind] / items:.2%})" for kind in ("verified", "inspected")
-        ))
+        print(
+            f"Total across accounting scopes: {items} items; "
+            + ", ".join(
+                f"{kind} {totals[kind]} ({totals[kind] / items:.2%})"
+                for kind in ("verified", "inspected")
+            )
+        )
     return status
 
 
@@ -579,12 +663,20 @@ def _test_sources(root: Path) -> set[Path]:
             continue
         linked.add(path)
         source = path.read_text(encoding="utf-8")
-        base = path.parent if path.stem in {"main", "mod"} or path.parent == core else path.with_suffix("")
+        base = (
+            path.parent
+            if path.stem in {"main", "mod"} or path.parent == core
+            else path.with_suffix("")
+        )
         code = RUST_NON_CODE.sub(" ", source)
         for name in re.findall(r"\bmod\s+(\w+)\s*;", code):
             pending.extend([base / f"{name}.rs", base / name / "mod.rs"])
-        literals = RUST_NON_CODE.sub(lambda m: " " if m.group().startswith("/") else m.group(), source)
-        for relative in re.findall(r'#\[path\s*=\s*"([^"]+)"\]\s*(?:pub\s+)?mod\s+\w+\s*;', literals):
+        literals = RUST_NON_CODE.sub(
+            lambda m: " " if m.group().startswith("/") else m.group(), source
+        )
+        for relative in re.findall(
+            r'#\[path\s*=\s*"([^"]+)"\]\s*(?:pub\s+)?mod\s+\w+\s*;', literals
+        ):
             pending.append((path.parent / relative).resolve())
         for fixture in re.findall(r'"(?:[^"\n]*/)?([\w.-]+\.c)"', literals):
             linked.add(core / "fixtures/bsw-contracts" / fixture)
@@ -595,7 +687,9 @@ def _test_sources(root: Path) -> set[Path]:
         cmake = re.sub(r"#[^\n]*", "", manifest.read_text(encoding="utf-8"))
         for target, args in re.findall(r"add_executable\(\s*(\S+)\s+([^)]*)\)", cmake):
             if re.search(r"add_test\([^)]*\bCOMMAND\s+" + re.escape(target) + r"(?=[\s)])", cmake):
-                linked.update(suites / name for name in re.findall(r'(?<![\w/])([\w.-]+\.c)\b', args))
+                linked.update(
+                    suites / name for name in re.findall(r"(?<![\w/])([\w.-]+\.c)\b", args)
+                )
 
     for directory in (root / "tests/python", root / "tests/python/native"):
         pending = list(directory.glob("test*.py"))
@@ -604,7 +698,9 @@ def _test_sources(root: Path) -> set[Path]:
             if path in linked or not path.is_file():
                 continue
             linked.add(path)
-            for name in re.findall(r"(?m)^\s*(?:from|import)\s+(\w+)", path.read_text(encoding="utf-8")):
+            for name in re.findall(
+                r"(?m)^\s*(?:from|import)\s+(\w+)", path.read_text(encoding="utf-8")
+            ):
                 pending.append(directory / f"{name}.py")
     return linked
 
@@ -615,7 +711,7 @@ def ignored_ranges(source: str) -> Iterable[tuple[int, int]]:
     for match in re.finditer(r"#\s*\[\s*ignore\b", code):
         start = max(code.rfind("}", 0, match.start()), code.rfind(";", 0, match.start())) + 1
         depth = 0
-        for brace in re.finditer(r"[{}]", code[match.end():]):
+        for brace in re.finditer(r"[{}]", code[match.end() :]):
             depth += 1 if brace.group() == "{" else -1
             if depth == 0:
                 yield start, match.end() + brace.end()
@@ -652,7 +748,10 @@ def github_gap_errors(root: Path) -> Iterable[str]:
         try:
             result = subprocess.run(
                 ["gh", "api", f"repos/g1331/autra/issues/{number}", "--jq", ".state"],
-                capture_output=True, text=True, check=True, timeout=30,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=30,
             )
         except (OSError, subprocess.SubprocessError) as error:
             yield f"{location}: cannot check #{number}: {error}"

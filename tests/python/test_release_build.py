@@ -21,17 +21,13 @@ MANIFESTS = ("core/Cargo.toml", "cli/Cargo.toml", "src-tauri/Cargo.toml")
 
 def run_build_step(marker: str) -> None:
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
-    step = re.split(
-        r"\n      - |\n  \w+:", workflow.split(f"      - {marker}\n", 1)[1], 1
-    )[0]
+    step = re.split(r"\n      - |\n  \w+:", workflow.split(f"      - {marker}\n", 1)[1], 1)[0]
     header, script = step.split("        run: |\n", 1)
     if (
         "shell: python" not in header
         or "RELEASE_VERSION: ${{ needs.prepare.outputs.version }}" not in header
     ):
-        raise AssertionError(
-            f"Missing Python shell or planned release version in {marker}"
-        )
+        raise AssertionError(f"Missing Python shell or planned release version in {marker}")
     path = Path("step.py")
     path.write_text(textwrap.dedent(script), encoding="utf-8")
     runpy.run_path(str(path), run_name="__main__")
@@ -82,9 +78,7 @@ class ReleaseBuildTests(unittest.TestCase):
         for path in MANIFESTS:
             manifest = tomllib.loads(Path(path).read_text(encoding="utf-8"))
             self.assertEqual(manifest["package"]["version"], NIGHTLY, path)
-        self.assertEqual(
-            tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8")), expected
-        )
+        self.assertEqual(tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8")), expected)
         conf = json.loads(Path("src-tauri/tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(conf["version"], NIGHTLY)
         self.assertEqual(conf["bundle"]["targets"], ["nsis"])

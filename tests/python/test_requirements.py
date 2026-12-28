@@ -19,8 +19,14 @@ class InlineRequirementsTests(unittest.TestCase):
         for path, source in [
             ("tests/c/demo.c", "static void test_SWS_Demo_00001_sws_demo_00002(void) {}"),
             ("core/tests/demo.rs", "fn test_SWS_Demo_00001_sws_demo_00002() {}"),
-            ("core/tests/demo.rs", "#[test]\n#[inline]\nfn checks_SWS_Demo_00001_SWS_Demo_00002() {}"),
-            ("tests/python/demo.py", "    def test_SWS_Demo_00001_sws_demo_00002(self):\n        pass"),
+            (
+                "core/tests/demo.rs",
+                "#[test]\n#[inline]\nfn checks_SWS_Demo_00001_SWS_Demo_00002() {}",
+            ),
+            (
+                "tests/python/demo.py",
+                "    def test_SWS_Demo_00001_sws_demo_00002(self):\n        pass",
+            ),
         ]:
             with self.subTest(path=path, source=source):
                 citations = self.scan(source, path).citations
@@ -38,14 +44,24 @@ class InlineRequirementsTests(unittest.TestCase):
         ).citations
         self.assertEqual(
             [(item.identifier, item.category) for item in citations],
-            [("SWS_DEMO_00001", None), ("SWS_DEMO_00002", None), ("SWS_DEMO_00003", None), ("SWS_DEMO_00001", None)],
+            [
+                ("SWS_DEMO_00001", None),
+                ("SWS_DEMO_00002", None),
+                ("SWS_DEMO_00003", None),
+                ("SWS_DEMO_00001", None),
+            ],
         )
 
     def test_definition_and_helper_identifiers_are_checked_for_staleness(self):
         specification = requirements.Specification({}, frozenset())
-        found = self.scan("void test_SWS_Demo_99999_bad(void) {}\nvoid helper_SWS_Demo_99998(void) {}")
+        found = self.scan(
+            "void test_SWS_Demo_99999_bad(void) {}\nvoid helper_SWS_Demo_99998(void) {}"
+        )
         _, _, stale, _ = requirements.account(specification, found)
-        self.assertEqual([(item.identifier, item.line) for item in stale], [("SWS_DEMO_99999", 1), ("SWS_DEMO_99998", 2)])
+        self.assertEqual(
+            [(item.identifier, item.line) for item in stale],
+            [("SWS_DEMO_99999", 1), ("SWS_DEMO_99998", 2)],
+        )
 
     def test_rust_declarations_and_raw_strings_are_not_test_definitions(self):
         found = self.scan(
@@ -53,8 +69,10 @@ class InlineRequirementsTests(unittest.TestCase):
             'const EXAMPLE: &str = r#"\nfn test_SWS_Demo_00002() {}\n"#;\n',
             "core/tests/demo.rs",
         )
-        self.assertEqual([(item.identifier, item.category) for item in found.citations],
-                         [("SWS_DEMO_00001", None), ("SWS_DEMO_00002", None)])
+        self.assertEqual(
+            [(item.identifier, item.category) for item in found.citations],
+            [("SWS_DEMO_00001", None), ("SWS_DEMO_00002", None)],
+        )
 
     def test_constraint_prefix_does_not_claim_a_module_constraint(self):
         source = "void test_SWS_Demo_CONSTR_00001_CONSTR_00002(void) {}"
@@ -79,23 +97,39 @@ class InlineRequirementsTests(unittest.TestCase):
         )
         self.assertEqual(found.rejected, {f"ECUC_DEMO_{number:05}" for number in range(10, 15)})
         self.assertEqual(
-            [(item.identifier, item.module, item.interior) for item in found.citations if item.category == "configuration"],
             [
-                ("SWS_DEMO_00001", None, False), ("SWS_DEMO_00002", "Demo", False),
-                ("SWS_DEMO_00004", "Demo", False), ("SWS_DEMO_00005", "Demo", True),
-                ("SWS_DEMO_00006", "Demo", False), ("SWS_DEMO_00008", "Demo", False),
+                (item.identifier, item.module, item.interior)
+                for item in found.citations
+                if item.category == "configuration"
+            ],
+            [
+                ("SWS_DEMO_00001", None, False),
+                ("SWS_DEMO_00002", "Demo", False),
+                ("SWS_DEMO_00004", "Demo", False),
+                ("SWS_DEMO_00005", "Demo", True),
+                ("SWS_DEMO_00006", "Demo", False),
+                ("SWS_DEMO_00008", "Demo", False),
             ],
         )
-        self.assertEqual(found.conditions, [
-            requirements.Condition("core/tests/demo.rs", 1, ("ECUC_DEMO_00010",)),
-            requirements.Condition("core/tests/demo.rs", 2, ("ECUC_DEMO_00011", "ECUC_DEMO_00012")),
-        ])
+        self.assertEqual(
+            found.conditions,
+            [
+                requirements.Condition("core/tests/demo.rs", 1, ("ECUC_DEMO_00010",)),
+                requirements.Condition(
+                    "core/tests/demo.rs", 2, ("ECUC_DEMO_00011", "ECUC_DEMO_00012")
+                ),
+            ],
+        )
 
     def test_inline_configuration_needs_the_rejection_test_and_its_parameter(self):
         identifier = "SWS_DEMO_00001"
         specification = requirements.Specification({identifier: (identifier, "valid")}, frozenset())
         path = "tests/demo.c"
-        good = self.scan("// Rejects[Demo]: ECUC_Demo_00010 => SWS_Other_00010, SWS_Demo_00001", path, {"SWS_DEMO_"})
+        good = self.scan(
+            "// Rejects[Demo]: ECUC_Demo_00010 => SWS_Other_00010, SWS_Demo_00001",
+            path,
+            {"SWS_DEMO_"},
+        )
         self.assertEqual(requirements.account(specification, good, "Demo")[1:], ([], [], []))
         self.assertEqual(requirements.account(specification, good, "Other")[1], [identifier])
         removed = self.scan("", path)
@@ -131,10 +165,7 @@ class InlineRequirementsTests(unittest.TestCase):
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                (
-                    "#[test] #[ignore] #[allow(unused)]\n"
-                    "fn checks_SWS_Demo_00001() {}\n"
-                ),
+                ("#[test] #[ignore] #[allow(unused)]\nfn checks_SWS_Demo_00001() {}\n"),
                 [("SWS_DEMO_00001", None)],
             ),
             (
@@ -149,24 +180,31 @@ class InlineRequirementsTests(unittest.TestCase):
                 [("SWS_DEMO_00001", "verified")],
             ),
             (
-                (
-                    "#[test]\n"
-                    "const NOT_A_FN: usize = 1;\n"
-                    "fn helper_SWS_Demo_00001() {}\n"
-                ),
+                ("#[test]\nconst NOT_A_FN: usize = 1;\nfn helper_SWS_Demo_00001() {}\n"),
                 [("SWS_DEMO_00001", None)],
             ),
         ]
         for source, expected in cases:
             with self.subTest(source=source):
                 found = self.scan(source, "core/tests/demo.rs")
-                self.assertEqual([(item.identifier, item.category) for item in found.citations], expected)
+                self.assertEqual(
+                    [(item.identifier, item.category) for item in found.citations], expected
+                )
 
     def test_rust_test_definition_scan_is_linear_on_adversarial_attribute_input(self):
         adversarial_cases = [
-            ("#[test]" + "]#[" * 25_000 + "\nfn helper_SWS_Demo_00001() {}\n", [("SWS_DEMO_00001", None)]),
-            ("#[test]\n" + "]#[" * 25_000 + "\nfn helper_SWS_Demo_00001() {}\n", [("SWS_DEMO_00001", None)]),
-            ("#[test]" + "#[a]" * 10_000 + "\nfn checks_SWS_Demo_00001() {}\n", [("SWS_DEMO_00001", "verified")]),
+            (
+                "#[test]" + "]#[" * 25_000 + "\nfn helper_SWS_Demo_00001() {}\n",
+                [("SWS_DEMO_00001", None)],
+            ),
+            (
+                "#[test]\n" + "]#[" * 25_000 + "\nfn helper_SWS_Demo_00001() {}\n",
+                [("SWS_DEMO_00001", None)],
+            ),
+            (
+                "#[test]" + "#[a]" * 10_000 + "\nfn checks_SWS_Demo_00001() {}\n",
+                [("SWS_DEMO_00001", "verified")],
+            ),
             ("#[test]\n" + "#[" * 10_000 + "\n// SWS_Demo_00001\n", [("SWS_DEMO_00001", None)]),
         ]
         for source, expected in adversarial_cases:
@@ -175,7 +213,9 @@ class InlineRequirementsTests(unittest.TestCase):
                 found = self.scan(source, "core/tests/demo.rs")
                 elapsed = time.monotonic() - started
                 self.assertLess(elapsed, 1.0, f"adversarial Rust scan took {elapsed:.3f}s")
-                self.assertEqual([(item.identifier, item.category) for item in found.citations], expected)
+                self.assertEqual(
+                    [(item.identifier, item.category) for item in found.citations], expected
+                )
 
     def test_collect_skips_scanner_self_tests_but_scans_real_tests(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -183,10 +223,18 @@ class InlineRequirementsTests(unittest.TestCase):
             (root / "docs/standards").mkdir(parents=True)
             (root / "core/tests").mkdir(parents=True)
             (root / "tests/python").mkdir(parents=True)
-            (root / "tests/python/test_requirements.py").write_text("CONSTR_00002\n", encoding="utf-8")
-            (root / "tests/python/test_development.py").write_text("CONSTR_00002\n", encoding="utf-8")
-            (root / "tests/python/test_other.py").write_text("# Verifies: CONSTR_00003\n", encoding="utf-8")
-            (root / "core/tests/demo.rs").write_text("// Verifies: CONSTR_00004\n", encoding="utf-8")
+            (root / "tests/python/test_requirements.py").write_text(
+                "CONSTR_00002\n", encoding="utf-8"
+            )
+            (root / "tests/python/test_development.py").write_text(
+                "CONSTR_00002\n", encoding="utf-8"
+            )
+            (root / "tests/python/test_other.py").write_text(
+                "# Verifies: CONSTR_00003\n", encoding="utf-8"
+            )
+            (root / "core/tests/demo.rs").write_text(
+                "// Verifies: CONSTR_00004\n", encoding="utf-8"
+            )
             found = requirements.collect(root, {"CONSTR_"})
             self.assertEqual(
                 [(item.path, item.identifier, item.category) for item in found.citations],
@@ -203,36 +251,50 @@ class InlineRequirementsTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             for source in (
                 '// Verifies: SWS_Demo_00001\n#[ignore = "later"]\n#[test]\nfn demo() {}',
-                '#[test]\n// Rejects: ECUC_Demo_00002 => SWS_Demo_00001\n#[ignore]\nfn demo() {}',
-                '#[test] #[ignore] fn demo() { // Verifies: SWS_Demo_00001\n}',
+                "#[test]\n// Rejects: ECUC_Demo_00002 => SWS_Demo_00001\n#[ignore]\nfn demo() {}",
+                "#[test] #[ignore] fn demo() { // Verifies: SWS_Demo_00001\n}",
             ):
                 path.write_text(source, encoding="utf-8")
                 self.assertIn("ignored test", next(requirements.evidence_errors(root)))
                 found = self.scan(source, "core/tests/suite.rs")
                 self.assertFalse(found.rejected)
                 self.assertFalse(any(c.category for c in found.citations))
-            path.write_text('#[ignore] fn old() {}\n// Verifies: SWS_Demo_00001\n#[test] fn ok() {}', encoding="utf-8")
+            path.write_text(
+                "#[ignore] fn old() {}\n// Verifies: SWS_Demo_00001\n#[test] fn ok() {}",
+                encoding="utf-8",
+            )
             self.assertEqual(list(requirements.evidence_errors(root)), [])
 
     def test_markers_must_be_in_reachable_suites(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for relative in ("core/tests/it/case.rs", "core/tests/fixtures/bsw-contracts/probe.c",
-                             "tests/c/demo.c", "tests/python/native/helper.py"):
+            for relative in (
+                "core/tests/it/case.rs",
+                "core/tests/fixtures/bsw-contracts/probe.c",
+                "tests/c/demo.c",
+                "tests/python/native/helper.py",
+            ):
                 path = root / relative
                 path.parent.mkdir(parents=True)
                 path.write_text("Rejects: ECUC_Demo_00001 => SWS_Demo_00001", encoding="utf-8")
             self.assertEqual(len(list(requirements.evidence_errors(root))), 4)
-            (root / "core/tests/it/main.rs").write_text('mod case;\nconst INPUT: &str = "probe.c";', encoding="utf-8")
+            (root / "core/tests/it/main.rs").write_text(
+                'mod case;\nconst INPUT: &str = "probe.c";', encoding="utf-8"
+            )
             (root / "tests/c/CMakeLists.txt").write_text(
-                "add_executable(demo demo.c)\nadd_test(NAME demo COMMAND demo)", encoding="utf-8")
-            (root / "tests/python/native/test_suite.py").write_text("import helper", encoding="utf-8")
+                "add_executable(demo demo.c)\nadd_test(NAME demo COMMAND demo)", encoding="utf-8"
+            )
+            (root / "tests/python/native/test_suite.py").write_text(
+                "import helper", encoding="utf-8"
+            )
             self.assertEqual(list(requirements.evidence_errors(root)), [])
             (root / "core/tests/it/main.rs").write_text("// mod case;", encoding="utf-8")
             self.assertEqual(len(list(requirements.evidence_errors(root))), 2)
 
     def test_shared_review_counts_only_named_modules_and_splits_test_percentage(self):
-        spec = requirements.Specification({key: (key, "valid") for key in ["SWS_DEMO_00001", "SWS_DEMO_00002"]}, frozenset())
+        spec = requirements.Specification(
+            {key: (key, "valid") for key in ["SWS_DEMO_00001", "SWS_DEMO_00002"]}, frozenset()
+        )
         found = self.scan("已核对（demo.c）[A,B]：SWS_Demo_00001、00002", "docs/standards/demo.md")
         found.citations.extend(self.scan("// Verifies[A]: SWS_Demo_00001").citations)
         self.assertEqual(len(requirements.account(spec, found, "C")[1]), 2)
@@ -242,12 +304,20 @@ class InlineRequirementsTests(unittest.TestCase):
         self.assertIn("verified 50.00%; inspected 50.00%", output.call_args.args[0])
 
     def test_github_gap_check_is_opt_in_and_deduplicated(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(requirements.subprocess, "run") as run:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(requirements.subprocess, "run") as run,
+        ):
             root = Path(directory)
             docs = root / requirements.STANDARDS
             docs.mkdir(parents=True)
-            (docs / "demo.md").write_text("差距 #7[A,B]：SWS_Demo_00001\n差距 #7：SWS_Demo_00002", encoding="utf-8")
-            with patch.object(requirements, "check_catalogs", return_value=0), patch.object(requirements, "delivered_errors", return_value=[]):
+            (docs / "demo.md").write_text(
+                "差距 #7[A,B]：SWS_Demo_00001\n差距 #7：SWS_Demo_00002", encoding="utf-8"
+            )
+            with (
+                patch.object(requirements, "check_catalogs", return_value=0),
+                patch.object(requirements, "delivered_errors", return_value=[]),
+            ):
                 self.assertEqual(requirements.check_all(root), 0)
                 run.assert_not_called()
                 run.return_value.stdout = "open\n"

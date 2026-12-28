@@ -21,8 +21,20 @@ from autosar_tooling.c_runtime import module_directories, public_include_directo
 from autosar_tooling.process import ProcessSpec, run_bounded
 
 SOURCE_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".py", ".mjs"}
-FORMAT_SUFFIXES = {".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
-SOURCE_ROOTS = ("core/", "core-assets/", "cli/", "src-tauri/", "runtime/", "fuzz/", "ui/src/", "ui/tests/", "tools/", "tests/", "scripts/")
+FORMAT_SUFFIXES = {".py", ".c", ".h", ".rs", ".ts", ".tsx", ".css", ".mjs"}
+SOURCE_ROOTS = (
+    "core/",
+    "core-assets/",
+    "cli/",
+    "src-tauri/",
+    "runtime/",
+    "fuzz/",
+    "ui/src/",
+    "ui/tests/",
+    "tools/",
+    "tests/",
+    "scripts/",
+)
 RUST_ARGUMENT_COUNT_LINT = re.compile(rb"\btoo_many_arguments\b")
 HUNK = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@", re.MULTILINE)
 # ADR 0034 / #862: keep AGENTS.md and active ADRs concise (<= 8 KiB) so agents do not
@@ -32,7 +44,8 @@ AGENTS_LIMIT = 8 * 1024
 ACTIVE_ADR_LIMIT = 8 * 1024
 DOCUMENT_LIMIT = 64 * 1024
 DOCUMENT_SIZE_EXEMPT = (
-    "CHANGELOG.md", "docs/adr/archive/",
+    "CHANGELOG.md",
+    "docs/adr/archive/",
     "third_party/",
 )
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
@@ -83,7 +96,7 @@ COMMIT_TITLE = re.compile(
 )
 GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
-    r'(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)'
+    r"(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)"
 )
 GIT_SCISSORS = "# ------------------------ >8 ------------------------"
 TEXT_LEAK_EXEMPT = {
@@ -220,10 +233,14 @@ def commit_range_errors(base: str, head: str = "HEAD") -> list[str]:
     fields = result.stdout.split("\0")
     errors = []
     for index in range(0, len(fields) - 1, 3):
-        sha, parents, message = fields[index:index + 3]
-        errors.extend(commit_message_errors(
-            message, sha.strip()[:8], merge=len(parents.split()) > 1,
-        ))
+        sha, parents, message = fields[index : index + 3]
+        errors.extend(
+            commit_message_errors(
+                message,
+                sha.strip()[:8],
+                merge=len(parents.split()) > 1,
+            )
+        )
     return errors
 
 
@@ -232,9 +249,12 @@ def _capture(
 ) -> subprocess.CompletedProcess[bytes]:
     try:
         result = subprocess.run(
-            command, cwd=ROOT,
+            command,
+            cwd=ROOT,
             input=input_text.encode("utf-8") if input_text is not None else None,
-            capture_output=True, timeout=timeout, check=False,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
         )
     except subprocess.TimeoutExpired as error:
         raise RuntimeError(
@@ -367,11 +387,17 @@ def markdown_badge_errors(paths: list[Path] | None = None) -> list[str]:
 
 def paired_tool_errors(lock: Path | None = None) -> list[str]:
     packages = tomllib.loads((lock or ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]
-    versions = {package["name"]: package["version"] for package in packages if package["name"] in PAIRED_TOOLS}
+    versions = {
+        package["name"]: package["version"]
+        for package in packages
+        if package["name"] in PAIRED_TOOLS
+    }
     if len(versions) == len(PAIRED_TOOLS) and len(set(versions.values())) == 1:
         return []
     found = ", ".join(f"{name} {versions.get(name, 'missing')}" for name in PAIRED_TOOLS)
-    return [f"uv.lock: {found}; upgrade clang-format and clang-tidy together to the same LLVM release"]
+    return [
+        f"uv.lock: {found}; upgrade clang-format and clang-tidy together to the same LLVM release"
+    ]
 
 
 def _extract_ui_arch_modules(source: str) -> dict[str, bool] | None:
@@ -656,9 +682,7 @@ def _read_c_sw_version(path: Path, prefix: str, rel: str) -> tuple[str | None, l
                     if 0 <= candidate <= 255:
                         parsed = candidate
         if parsed is None:
-            errors.append(
-                f"{rel}: {macro}: expected one literal uint8 definition with U suffix"
-            )
+            errors.append(f"{rel}: {macro}: expected one literal uint8 definition with U suffix")
         else:
             values.append(str(parsed))
     if errors:
@@ -889,9 +913,7 @@ def changed_lines(
     path: Path, base: str, untracked: set[Path], renamed: dict[Path, Path] | None = None
 ) -> set[int]:
     if path in untracked:
-        return set(
-            range(1, len((ROOT / path).read_text(encoding="utf-8").splitlines()) + 1)
-        )
+        return set(range(1, len((ROOT / path).read_text(encoding="utf-8").splitlines()) + 1))
     # Naming the old path lets git pair a renamed file, so only its edited lines count.
     old = [renamed[path].as_posix()] if renamed and path in renamed else []
     result = run(
@@ -922,6 +944,10 @@ def clang_format() -> str | None:
     return shutil.which("clang-format")
 
 
+def ruff() -> str | None:
+    return shutil.which("ruff")
+
+
 def formatted_source(path: Path, source: str) -> str:
     if path.suffix == ".rs":
         with tempfile.TemporaryDirectory() as temporary:
@@ -945,6 +971,11 @@ def formatted_source(path: Path, source: str) -> str:
         if formatter is None:
             raise RuntimeError("clang-format is missing; run uv sync --locked")
         command = [formatter, "--style=file", f"--assume-filename={path.as_posix()}"]
+    elif path.suffix == ".py":
+        formatter = ruff()
+        if formatter is None:
+            raise RuntimeError("ruff is missing; run uv sync --locked")
+        command = [formatter, "format", "--stdin-filename", path.as_posix(), "-"]
     else:
         prettier = ROOT / "ui" / "node_modules" / "prettier" / "bin" / "prettier.cjs"
         if not prettier.is_file():
@@ -963,9 +994,7 @@ def formatted_source(path: Path, source: str) -> str:
     return result.stdout
 
 
-def changed_format_errors(
-    path: Path, source: str, formatted: str, changed: set[int]
-) -> list[str]:
+def changed_format_errors(path: Path, source: str, formatted: str, changed: set[int]) -> list[str]:
     before = source.replace("\r\n", "\n").splitlines()
     after = formatted.replace("\r\n", "\n").splitlines()
     errors = []
@@ -974,9 +1003,7 @@ def changed_format_errors(
     ).get_opcodes():
         if tag == "equal":
             continue
-        affected = (
-            set(range(first + 1, end + 1)) if first != end else {first, first + 1}
-        )
+        affected = set(range(first + 1, end + 1)) if first != end else {first, first + 1}
         if affected & changed:
             errors.append(
                 f"{path.as_posix()}:{first + 1}: format differs from configured formatter"
@@ -993,8 +1020,11 @@ PUBLIC_INCLUDES = [
     *public_include_directories(ROOT / "runtime"),
     *(ROOT / "runtime" / name / "include" for name in ("host", "ecu", "os")),
 ]
-OS_PRIVATE = [ROOT / "runtime/os/src", ROOT / "runtime/os/src/host/common",
-              ROOT / "runtime/os/src/host" / ("windows" if os.name == "nt" else "linux")]
+OS_PRIVATE = [
+    ROOT / "runtime/os/src",
+    ROOT / "runtime/os/src/host/common",
+    ROOT / "runtime/os/src/host" / ("windows" if os.name == "nt" else "linux"),
+]
 
 
 def public_headers() -> list[Path]:
@@ -1062,6 +1092,7 @@ CLANG_TIDY_FOREIGN = ("kernel/", "app/")
 CLANG_TIDY_RUNTIME_ONLY = {"readability-identifier-naming"}
 CLANG_TIDY_LINE = re.compile(r"^(.+?):(\d+):(\d+): (warning|error): (.*?) \[([\w.,-]+)\]$")
 
+
 def clang_tidy_in_scope(relative: str, rule: str, original: bool) -> bool:
     return not relative.startswith(CLANG_TIDY_FOREIGN) and (
         original or rule not in CLANG_TIDY_RUNTIME_ONLY
@@ -1087,7 +1118,8 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
         scratch = Path(temporary)
         includes = [f"-I{project / name}" for name in target["includePaths"]]
         units = [
-            name for name in (*target["sources"], *target["entries"].values())
+            name
+            for name in (*target["sources"], *target["entries"].values())
             if not name.startswith(CLANG_TIDY_FOREIGN)
         ]
         # Schedule the largest translation units first so the 4-worker pool avoids tail stalls.
@@ -1098,7 +1130,13 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
             {
                 "directory": str(project),
                 "file": str(project / name),
-                "arguments": ["clang", *target["compilerFlags"], *includes, "-c", str(project / name)],
+                "arguments": [
+                    "clang",
+                    *target["compilerFlags"],
+                    *includes,
+                    "-c",
+                    str(project / name),
+                ],
             }
             for name in units
         ]
@@ -1106,7 +1144,14 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
 
         def analyze(name: str) -> subprocess.CompletedProcess[str]:
             return run(
-                [tidy, "--quiet", f"--config-file={CLANG_TIDY_CONFIG}", "-p", str(scratch), str(project / name)],
+                [
+                    tidy,
+                    "--quiet",
+                    f"--config-file={CLANG_TIDY_CONFIG}",
+                    "-p",
+                    str(scratch),
+                    str(project / name),
+                ],
                 timeout=600,
             )
 
@@ -1134,7 +1179,9 @@ def clang_tidy_project(project: Path, tidy: str, *, report: list[dict] | None = 
                     if clang_tidy_in_scope(relative, rule, origin is not None):
                         findings.add(clang_tidy_message(row))
             if result.returncode or any(match and match[4] == "error" for match in matches):
-                raise RuntimeError(f"{project.name}: clang-tidy could not analyze {name}:\n{result.stdout}{result.stderr}")
+                raise RuntimeError(
+                    f"{project.name}: clang-tidy could not analyze {name}:\n{result.stdout}{result.stderr}"
+                )
     return findings
 
 
@@ -1150,12 +1197,16 @@ def clang_tidy_errors(samples: Path) -> list[str]:
     report: list[dict] = []
     try:
         for project in projects:
-            findings.update(clang_tidy_project(project, tidy, report=report if report_path else None))
+            findings.update(
+                clang_tidy_project(project, tidy, report=report if report_path else None)
+            )
     finally:
         if report_path:
             destination = Path(report_path)
             destination.parent.mkdir(parents=True, exist_ok=True)
-            destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            destination.write_text(
+                json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
     return sorted(findings)
 
 
@@ -1172,10 +1223,18 @@ def fuzz_clang_tidy_errors() -> list[str]:
         # The generated-sample gate owns runtime headers. This gate owns fuzz/c/.
         errors = []
         for unit in units:
-            result = run([
-                tidy, "--quiet", r"--header-filter=(^|[/\\])fuzz[/\\]c[/\\]",
-                "--warnings-as-errors=*", "-p", scratch, str(unit),
-            ], timeout=600)
+            result = run(
+                [
+                    tidy,
+                    "--quiet",
+                    r"--header-filter=(^|[/\\])fuzz[/\\]c[/\\]",
+                    "--warnings-as-errors=*",
+                    "-p",
+                    scratch,
+                    str(unit),
+                ],
+                timeout=600,
+            )
             if result.returncode:
                 errors.append(f"Fuzz clang-tidy check failed:\n{result.stderr}")
     return errors
@@ -1200,17 +1259,33 @@ def check_line_endings(root: Path = ROOT) -> None:
         raise ValueError("Asset line endings require Git on PATH")
     with tempfile.TemporaryDirectory() as temporary:
         logs = Path(temporary)
-        paths = run_bounded(ProcessSpec.seconds(
-            [git, "ls-files", "-z"], root, 30, logs, "assets: tracked-files",
-        )).stdout.read_bytes()
+        paths = run_bounded(
+            ProcessSpec.seconds(
+                [git, "ls-files", "-z"],
+                root,
+                30,
+                logs,
+                "assets: tracked-files",
+            )
+        ).stdout.read_bytes()
         input_file = logs / "paths.bin"
         input_file.write_bytes(paths)
-        attributes = run_bounded(ProcessSpec.seconds(
-            [git, "check-attr", "-z", "--stdin", "text", "eol"], root, 30,
-            logs, "assets: line-ending-attributes", stdin_file=input_file,
-        )).stdout.read_bytes().split(b"\0")
+        attributes = (
+            run_bounded(
+                ProcessSpec.seconds(
+                    [git, "check-attr", "-z", "--stdin", "text", "eol"],
+                    root,
+                    30,
+                    logs,
+                    "assets: line-ending-attributes",
+                    stdin_file=input_file,
+                )
+            )
+            .stdout.read_bytes()
+            .split(b"\0")
+        )
     for index in range(0, len(attributes) - 1, 6):
-        name, _, text, _, _, value = attributes[index:index + 6]
+        name, _, text, _, _, value = attributes[index : index + 6]
         if text == b"unset" or value not in (b"lf", b"crlf"):
             continue
         relative = name.decode("utf-8")
@@ -1218,9 +1293,12 @@ def check_line_endings(root: Path = ROOT) -> None:
         if not path.is_file():
             continue
         contents = path.read_bytes()
-        invalid = b"\r" in contents if value == b"lf" else (
-            b"\n" in contents.replace(b"\r\n", b"")
-            or b"\r" in contents.replace(b"\r\n", b"")
+        invalid = (
+            b"\r" in contents
+            if value == b"lf"
+            else (
+                b"\n" in contents.replace(b"\r\n", b"") or b"\r" in contents.replace(b"\r\n", b"")
+            )
         )
         if invalid:
             raise ValueError(f"Line endings violate eol={value.decode()}: {relative}")
@@ -1232,7 +1310,10 @@ def check_unity_manifest(root: Path) -> None:
     manifest = json.loads((root / manifest_path).read_text(encoding="utf-8"))
     files = manifest.get("files") if isinstance(manifest, dict) else None
     if not isinstance(files, dict) or files.keys() != {
-        "LICENSE.txt", "src/unity.c", "src/unity.h", "src/unity_internals.h",
+        "LICENSE.txt",
+        "src/unity.c",
+        "src/unity.h",
+        "src/unity_internals.h",
     }:
         raise ValueError(f"{manifest_path}: expected the Unity license and all three source files")
     for relative, expected in files.items():
@@ -1242,7 +1323,11 @@ def check_unity_manifest(root: Path) -> None:
 
 
 def check(
-    base: str, *, all_format: bool = False, scope: str = "all", c_samples: Path | None = None,
+    base: str,
+    *,
+    all_format: bool = False,
+    scope: str = "all",
+    c_samples: Path | None = None,
     commit_head: str = "HEAD",
 ) -> list[str]:
     errors = commit_range_errors(base, commit_head)
@@ -1271,11 +1356,7 @@ def check(
         if any("invalid UTF-8" in error for error in path_errors):
             continue
         changed = (
-            set(
-                range(
-                    1, len((ROOT / path).read_text(encoding="utf-8").splitlines()) + 1
-                )
-            )
+            set(range(1, len((ROOT / path).read_text(encoding="utf-8").splitlines()) + 1))
             if all_format
             else changed_lines(path, base, untracked, renamed)
         )
@@ -1328,7 +1409,8 @@ def check(
     errors.extend(tidy)
     fuzz_tidy_status = "not requested"
     if scope in {"all", "runtime"} and (
-        all_format or any(
+        all_format
+        or any(
             path.as_posix().startswith("fuzz/c/")
             or path.as_posix() in {".clang-tidy", "tests/c/CMakeLists.txt"}
             for path in modified
@@ -1405,14 +1487,13 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     if arguments.commit_msg:
         try:
-            message = strip_commit_msg_comments(
-                arguments.commit_msg.read_text(encoding="utf-8")
-            )
+            message = strip_commit_msg_comments(arguments.commit_msg.read_text(encoding="utf-8"))
             merge_head = run(["git", "rev-parse", "--git-path", "MERGE_HEAD"])
             if merge_head.returncode:
                 raise RuntimeError(merge_head.stderr.strip())
             errors = commit_message_errors(
-                message, str(arguments.commit_msg),
+                message,
+                str(arguments.commit_msg),
                 merge=(ROOT / merge_head.stdout.strip()).is_file(),
             )
         except (OSError, RuntimeError) as error:
@@ -1424,9 +1505,12 @@ def main(argv: list[str] | None = None) -> int:
     base = arguments.base or "HEAD"
     if arguments.merge_base:
         revision = arguments.merge_base
-        if revision.startswith("base=") and run(
-            ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"]
-        ).returncode:
+        if (
+            revision.startswith("base=")
+            and run(
+                ["git", "rev-parse", "--verify", "--end-of-options", f"{revision}^{{commit}}"]
+            ).returncode
+        ):
             revision = revision.removeprefix("base=")
         fork = run(["git", "merge-base", "HEAD", revision])
         if fork.returncode:
@@ -1436,7 +1520,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         base = fork.stdout.strip()
-    revision =run(["git", "rev-parse", "--verify", f"{base}^{{tree}}"])
+    revision = run(["git", "rev-parse", "--verify", f"{base}^{{tree}}"])
     if revision.returncode:
         print(
             f"Invalid format baseline {base}: {revision.stderr.strip()}",

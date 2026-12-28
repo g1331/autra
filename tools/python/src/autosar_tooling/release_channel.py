@@ -339,7 +339,7 @@ def extract_manifest_referenced_tags(
             raise ValueError(
                 f"Platform {platform!r} URL does not reference {repo} release downloads: {url!r}"
             )
-        remainder = parsed.path[len(prefix):]
+        remainder = parsed.path[len(prefix) :]
         parts = remainder.split("/")
         if len(parts) != 2 or not parts[0] or not parts[1] or parts[0] in (".", ".."):
             raise ValueError(
@@ -753,9 +753,7 @@ def ensure_nightly_feed_release(
     _validate_repo(repo)
     sha = _validate_commit_sha(commit_sha)
     feed_body = format_nightly_feed_body(repo, target_tag=target_tag)
-    release_list = (
-        list(releases) if releases is not None else fetch_releases(repo, runner=runner)
-    )
+    release_list = list(releases) if releases is not None else fetch_releases(repo, runner=runner)
     existing = _find_nightly_feed_release(release_list)
 
     if existing is not None:
@@ -942,9 +940,7 @@ def sync_nightly_update_feed(
             f"Source release {src_id} {UPDATER_MANIFEST_NAME} asset is missing an 'id' field"
         )
 
-    raw_manifest = _release_updater.download_release_asset(
-        repo, source_manifest_id, runner=runner
-    )
+    raw_manifest = _release_updater.download_release_asset(repo, source_manifest_id, runner=runner)
     validated_manifest = _release_updater.validate_updater_manifest(
         json.loads(raw_manifest),
         repo=repo,
@@ -1237,9 +1233,7 @@ def plan_release_from_repo(
             published_nightlies = list_published_immutable_nightlies(releases)
             if published_nightlies:
                 latest_nightly = published_nightlies[0]
-                latest_nightly_sha = resolve_release_commit_sha(
-                    repo, latest_nightly, runner=runner
-                )
+                latest_nightly_sha = resolve_release_commit_sha(repo, latest_nightly, runner=runner)
                 if latest_nightly_sha == sha and check_nightly_feed_needs_heal(
                     repo,
                     latest_nightly=latest_nightly,
@@ -1264,9 +1258,7 @@ def plan_release_from_repo(
 
 def _cmd_plan(args: argparse.Namespace) -> int:
     commit_sha = (
-        _validate_commit_sha(args.commit_sha)
-        if args.commit_sha
-        else _read_head_commit_sha()
+        _validate_commit_sha(args.commit_sha) if args.commit_sha else _read_head_commit_sha()
     )
     tauri_conf = json.loads(Path(args.tauri_conf).read_text(encoding="utf-8"))
     base_version = tauri_conf["version"]

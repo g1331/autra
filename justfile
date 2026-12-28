@@ -48,11 +48,15 @@ lint:
     cargo clippy --locked -p autra-cli --all-targets -- -D warnings
     cargo clippy --locked -p autosar-config-desktop --all-targets -- -D warnings
     npm run lint --prefix ui
-    uv run --locked ruff check tools tests/python scripts
+    uv run --locked ruff check tools tests/python scripts core/tests/fixtures
+    uv run --locked ruff format --check tools tests/python scripts core/tests/fixtures
 
 fmt:
     cargo fmt --all
     npm exec --prefix ui -- prettier --config ui/.prettierrc.json --write ui/src ui/tests
+
+fmt-py:
+    uv run --locked ruff format tools tests/python scripts core/tests/fixtures
 
 dev:
     npm run tauri --prefix ui -- dev

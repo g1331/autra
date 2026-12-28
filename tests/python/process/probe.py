@@ -36,7 +36,9 @@ def _spawn(path: Path, kind: str, *, detached: bool = False) -> subprocess.Popen
         options["start_new_session"] = True
     return subprocess.Popen(
         [
-            sys.executable, PROBE, "descendant",
+            sys.executable,
+            PROBE,
+            "descendant",
             "--pid-file",
             str(path),
             "--kind",
@@ -49,10 +51,7 @@ def _spawn(path: Path, kind: str, *, detached: bool = False) -> subprocess.Popen
 def _wait_for_records(path: Path, count: int) -> None:
     end = time.monotonic() + 5
     while time.monotonic() < end:
-        if (
-            path.exists()
-            and len(path.read_text(encoding="ascii").splitlines()) >= count
-        ):
+        if path.exists() and len(path.read_text(encoding="ascii").splitlines()) >= count:
             return
         time.sleep(0.01)
     raise RuntimeError(f"descendant registration did not reach {count} records")
@@ -83,7 +82,9 @@ def descendant(pid_file: Path, kind: str) -> int:
 
         spec = ProcessSpec.seconds(
             [
-                sys.executable, PROBE, "descendant",
+                sys.executable,
+                PROBE,
+                "descendant",
                 "--pid-file",
                 str(pid_file),
                 "--kind",
@@ -109,10 +110,18 @@ def descendant(pid_file: Path, kind: str) -> int:
 
         spec = ProcessSpec.seconds(
             [
-                sys.executable, PROBE, "descendant",
-                "--pid-file", str(pid_file), "--kind", "hang",
+                sys.executable,
+                PROBE,
+                "descendant",
+                "--pid-file",
+                str(pid_file),
+                "--kind",
+                "hang",
             ],
-            Path.cwd(), 10, pid_file.parent, "unfinished-nested-probe",
+            Path.cwd(),
+            10,
+            pid_file.parent,
+            "unfinished-nested-probe",
         )
         OwnedProcess(spec)
         _wait_for_records(pid_file, 4)
@@ -122,7 +131,9 @@ def descendant(pid_file: Path, kind: str) -> int:
 
         spec = ProcessSpec.seconds(
             [
-                sys.executable, PROBE, "descendant",
+                sys.executable,
+                PROBE,
+                "descendant",
                 "--pid-file",
                 str(pid_file),
                 "--kind",

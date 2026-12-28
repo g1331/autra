@@ -36,17 +36,11 @@ class ClangBuildTests(unittest.TestCase):
     def test_generated_samples_compile_with_clang_warnings(self):
         samples = os.environ.get("AUTOSAR_C_ANALYSIS_SAMPLES")
         if not samples:
-            self.fail(
-                "Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first"
-            )
+            self.fail("Generate c_analysis samples and set AUTOSAR_C_ANALYSIS_SAMPLES first")
         clang = os.environ.get("AUTOSAR_CLANG") or shutil.which("clang")
         if clang is None:
-            self.fail(
-                "clang is required; set AUTOSAR_CLANG or add it to PATH"
-            )
-        version = subprocess.run(
-            [clang, "--version"], capture_output=True, text=True, check=True
-        )
+            self.fail("clang is required; set AUTOSAR_CLANG or add it to PATH")
+        version = subprocess.run([clang, "--version"], capture_output=True, text=True, check=True)
         print(version.stdout.splitlines()[0])
         projects = sorted(p for p in Path(samples).iterdir() if p.is_dir())
         self.assertTrue(projects, "No generated samples")
@@ -59,10 +53,14 @@ class ClangBuildTests(unittest.TestCase):
                 failures, findings = self.compile(project, Path(temporary), clang)
                 documentation.update(findings)
                 self.assertEqual(failures, [], "\n".join(failures))
-        self.assertEqual(baseline_errors(collections.Counter(documentation.values()), documentation=True), [])
+        self.assertEqual(
+            baseline_errors(collections.Counter(documentation.values()), documentation=True), []
+        )
 
     @staticmethod
-    def compile(project: Path, scratch: Path, clang: str) -> tuple[list[str], dict[tuple, tuple[str, str, str]]]:
+    def compile(
+        project: Path, scratch: Path, clang: str
+    ) -> tuple[list[str], dict[tuple, tuple[str, str, str]]]:
         target = json.loads((project / "target.json").read_text(encoding="utf-8"))
         kernel = project / "kernel"
         includes = []
@@ -71,7 +69,9 @@ class ClangBuildTests(unittest.TestCase):
         sources = [*target["sources"], *target["entries"].values()]
         units = [name for name in sources if not name.startswith(FOREIGN)]
 
-        def build(job: tuple[int, str, tuple[str, ...]]) -> tuple[str | None, dict[tuple, tuple[str, str, str]], str]:
+        def build(
+            job: tuple[int, str, tuple[str, ...]],
+        ) -> tuple[str | None, dict[tuple, tuple[str, str, str]], str]:
             index, name, mode = job
             argv = [
                 clang,
@@ -86,10 +86,10 @@ class ClangBuildTests(unittest.TestCase):
             ]
             result = subprocess.run(argv, capture_output=True, text=True, check=False)
             return (
-                f"{name} {' '.join(mode)}\n{result.stderr}"
-                if result.returncode
-                else None
-            ), documentation_locations(result.stderr, project, foreign_roots=(kernel,)), result.stderr
+                (f"{name} {' '.join(mode)}\n{result.stderr}" if result.returncode else None),
+                documentation_locations(result.stderr, project, foreign_roots=(kernel,)),
+                result.stderr,
+            )
 
         jobs = [
             (index, name, mode)

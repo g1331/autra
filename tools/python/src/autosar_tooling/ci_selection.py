@@ -160,9 +160,7 @@ def git_diff_rows(data: bytes) -> list[dict]:
     for status in fields:
         name = next(fields)
         if status.startswith("R"):
-            rows.append(
-                {"filename": next(fields), "status": "renamed", "previous_filename": name}
-            )
+            rows.append({"filename": next(fields), "status": "renamed", "previous_filename": name})
         else:
             rows.append({"filename": name, "status": statuses.get(status, status)})
     return rows
@@ -203,10 +201,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
         }
 
     paths = [
-        path
-        for row in rows
-        for path in (row.get("filename"), row.get("previous_filename"))
-        if path
+        path for row in rows for path in (row.get("filename"), row.get("previous_filename")) if path
     ]
     if not paths:
         return select_changes(None, pull_request=pull_request)
@@ -232,9 +227,12 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
 
     non_doc = [path for path in paths if not is_documentation(path)]
     ui = any(path in UI_FILES for path in paths) or _matches(non_doc, UI_PREFIXES)
+    python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES) or any(
+        path.endswith(".py") for path in paths
+    )
     if not non_doc:
         return {
-            "python": False,
+            "python": python,
             "core": False,
             "core_windows": False,
             "ui": ui,
@@ -256,10 +254,20 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
     c_native_windows = _matches(non_doc, C_NATIVE_WINDOWS_PREFIXES, C_NATIVE_WINDOWS_FILES)
     c_unit = _matches(non_doc, C_UNIT_PREFIXES, C_UNIT_FILES)
     baremetal = _matches(non_doc, BAREMETAL_PREFIXES, BAREMETAL_FILES)
-    python = _matches(non_doc, PYTHON_PREFIXES, PYTHON_FILES)
 
     # Unknown top-level code changes fall back safely to running core + python.
-    known = ui or desktop or core or c_native or c_native_windows or c_unit or baremetal or python or workflows or dependencies
+    known = (
+        ui
+        or desktop
+        or core
+        or c_native
+        or c_native_windows
+        or c_unit
+        or baremetal
+        or python
+        or workflows
+        or dependencies
+    )
     if not known:
         core = True
         python = True

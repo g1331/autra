@@ -34,33 +34,31 @@ _MD_INLINE_IMAGE_RE = re.compile(
     r"""(?<!\\)!\[[^\]]*\]\(\s*(?:<([^>\s]+)>|([^\s)]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)"""
 )
 _MD_REF_IMAGE_RE = re.compile(r"(?<!\\)!\[([^\]]*)\]\[([^\]]*)\]")
-_MD_LINK_DEF_RE = re.compile(
-    r"""(?m)^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:<([^>\s]+)>|(\S+))"""
-)
+_MD_LINK_DEF_RE = re.compile(r"""(?m)^[ \t]{0,3}\[([^\]]+)\]:[ \t]*(?:<([^>\s]+)>|(\S+))""")
 _HTML_IMG_TAG_RE = re.compile(r"<img\b[^>]*>", re.IGNORECASE | re.DOTALL)
-_HTML_SRC_ATTR_RE = re.compile(
-    r"""\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE
-)
+_HTML_SRC_ATTR_RE = re.compile(r"""\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 _EXEMPTION_LINE_RE = re.compile(
     r"^[ \t]*(?:[-*][ \t]+)?UI-Screenshot[ \t]*:[ \t]*exempt\b(.*)$",
     re.IGNORECASE,
 )
 _EXEMPTION_PARENS_RE = re.compile(r"^\((.+)\)$|^（(.+)）$")
 _EXEMPTION_SEPARATOR_RE = re.compile(r"^(?:—|–|--|-|:)[ \t]*(.+)$")
-_PLACEHOLDER_REASON_TOKENS = frozenset({
-    "tbd",
-    "todo",
-    "n/a",
-    "na",
-    "none",
-    "reason",
-    "specific reason",
-    "无",
-    "待补",
-    "待补充",
-    "待填写",
-    "具体原因",
-})
+_PLACEHOLDER_REASON_TOKENS = frozenset(
+    {
+        "tbd",
+        "todo",
+        "n/a",
+        "na",
+        "none",
+        "reason",
+        "specific reason",
+        "无",
+        "待补",
+        "待补充",
+        "待填写",
+        "具体原因",
+    }
+)
 _HAS_WORD_CHAR_RE = re.compile(r"[A-Za-z0-9\u4e00-\u9fff]")
 
 
@@ -104,9 +102,7 @@ def visual_ui_paths(rows: Iterable[dict[str, Any] | str] | None) -> list[str]:
     matched: set[str] = set()
     for row in rows:
         candidates = (
-            (row,)
-            if isinstance(row, str)
-            else (row.get("filename"), row.get("previous_filename"))
+            (row,) if isinstance(row, str) else (row.get("filename"), row.get("previous_filename"))
         )
         for path in candidates:
             if isinstance(path, str) and is_visual_ui_path(path):
@@ -389,8 +385,12 @@ def _write_step_summary(result: ScreenshotCheckResult) -> None:
                 f"Passed via non-visual exemption: `{html.escape(result.exemption_reason or '')}`\n\n"
             )
         else:
-            output.write("Failed: visual UI changes require external HTTPS Before / After screenshots ")
-            output.write("or a non-empty `UI-Screenshot: exempt (<reason>)` line in the PR body.\n\n")
+            output.write(
+                "Failed: visual UI changes require external HTTPS Before / After screenshots "
+            )
+            output.write(
+                "or a non-empty `UI-Screenshot: exempt (<reason>)` line in the PR body.\n\n"
+            )
             output.writelines(f"- `{html.escape(path)}`\n" for path in result.visual_paths[:10])
             if len(result.visual_paths) > 10:
                 output.write(f"- ... and {len(result.visual_paths) - 10} more\n")
@@ -402,7 +402,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--event-path",
         type=Path,
-        default=Path(os.environ["GITHUB_EVENT_PATH"]) if os.environ.get("GITHUB_EVENT_PATH") else None,
+        default=Path(os.environ["GITHUB_EVENT_PATH"])
+        if os.environ.get("GITHUB_EVENT_PATH")
+        else None,
         help="Path to the GitHub Actions event payload JSON file.",
     )
     parser.add_argument(

@@ -57,21 +57,30 @@ class PrebuiltTests(unittest.TestCase):
 
     def test_exact_cargo_targets_only_and_no_ambiguity(self):
         lib = {
-            "reason": "compiler-artifact", "package_id": "core",
+            "reason": "compiler-artifact",
+            "package_id": "core",
             "target": {"name": "autosar_config_core", "kind": ["lib"]},
-            "profile": {"test": True}, "executable": "lib-path",
+            "profile": {"test": True},
+            "executable": "lib-path",
         }
         native = dict(lib, target={"name": "native", "kind": ["test"]}, executable="native-path")
 
         def parse(*rows):
             return ci_native._executables("\n".join(map(json.dumps, rows)), "core")
 
-        self.assertEqual(parse(
-            {"reason": "build-finished"}, dict(lib, package_id="other"),
-            dict(native, profile={"test": False}), dict(native, executable=None),
-            dict(native, target={"name": "native", "kind": ["bin"]}),
-            dict(native, target={"name": "other", "kind": ["test"]}), lib, native,
-        ), {"lib": Path("lib-path"), "native": Path("native-path")})
+        self.assertEqual(
+            parse(
+                {"reason": "build-finished"},
+                dict(lib, package_id="other"),
+                dict(native, profile={"test": False}),
+                dict(native, executable=None),
+                dict(native, target={"name": "native", "kind": ["bin"]}),
+                dict(native, target={"name": "other", "kind": ["test"]}),
+                lib,
+                native,
+            ),
+            {"lib": Path("lib-path"), "native": Path("native-path")},
+        )
         for rows in ((lib,), (native,), (lib, native, lib), (lib, native, native)):
             with self.assertRaises(ValueError):
                 parse(*rows)
@@ -79,8 +88,16 @@ class PrebuiltTests(unittest.TestCase):
     def test_all_prebuilt_matrices_preserve_libtest_arguments_and_lib_owner(self):
         for shards, planner, owner in (
             (ci_native.LINUX_SHARDS, ci_native.linux_shard_commands, "projects"),
-            (ci_native.WINDOWS_PR_SHARDS, ci_native.windows_shard_commands, "integration-generated"),
-            (ci_native.WINDOWS_PUSH_SHARDS, ci_native.windows_shard_commands, "integration-generated"),
+            (
+                ci_native.WINDOWS_PR_SHARDS,
+                ci_native.windows_shard_commands,
+                "integration-generated",
+            ),
+            (
+                ci_native.WINDOWS_PUSH_SHARDS,
+                ci_native.windows_shard_commands,
+                "integration-generated",
+            ),
         ):
             owners = []
             for shard in shards:
@@ -91,7 +108,7 @@ class PrebuiltTests(unittest.TestCase):
                     if "--no-run" in cmd:
                         continue
                     suite = "lib" if "--lib" in cmd else "native"
-                    args = cmd[cmd.index("--") + 1:] if "--" in cmd else []
+                    args = cmd[cmd.index("--") + 1 :] if "--" in cmd else []
                     expected.append((label, [str(self.directory / self.names[suite]), *args]))
                 self.assertEqual(direct, expected, shard)
                 owners.extend(shard for label, _ in direct if label == "lib")
@@ -111,13 +128,25 @@ class PrebuiltTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_prebuilt_lib_failure_still_runs_native_in_core(self):
-        with mock.patch.object(subprocess, "run", side_effect=[
-            subprocess.CompletedProcess([], 101), subprocess.CompletedProcess([], 0),
-        ]) as run, redirect_stdout(io.StringIO()):
-            rc = ci_native.main(["run-shard", "projects", "--prebuilt-manifest", str(self.manifest)])
+        with (
+            mock.patch.object(
+                subprocess,
+                "run",
+                side_effect=[
+                    subprocess.CompletedProcess([], 101),
+                    subprocess.CompletedProcess([], 0),
+                ],
+            ) as run,
+            redirect_stdout(io.StringIO()),
+        ):
+            rc = ci_native.main(
+                ["run-shard", "projects", "--prebuilt-manifest", str(self.manifest)]
+            )
         self.assertEqual(rc, 101)
-        self.assertEqual([Path(call.args[0][0]).name for call in run.call_args_list],
-                         [self.names["lib"], self.names["native"]])
+        self.assertEqual(
+            [Path(call.args[0][0]).name for call in run.call_args_list],
+            [self.names["lib"], self.names["native"]],
+        )
         for call in run.call_args_list:
             self.assertEqual(call.kwargs["cwd"], ROOT / "core")
             self.assertEqual(call.kwargs["env"]["CARGO_MANIFEST_DIR"], str(ROOT / "core"))
@@ -130,10 +159,7 @@ class CiNativeTests(unittest.TestCase):
         lib_shards = [
             shard
             for shard in ci_native.LINUX_SHARDS
-            if any(
-                label == "lib"
-                for label, _ in ci_native.linux_shard_commands(shard)
-            )
+            if any(label == "lib" for label, _ in ci_native.linux_shard_commands(shard))
         ]
         self.assertEqual(lib_shards, [ci_native.LINUX_LIB_SHARD])
         lib_plan = dict(ci_native.linux_shard_commands(ci_native.LINUX_LIB_SHARD))
@@ -199,10 +225,7 @@ class CiNativeTests(unittest.TestCase):
         lib_shards = [
             shard
             for shard in ci_native.WINDOWS_PUSH_SHARDS
-            if any(
-                label == "lib"
-                for label, _ in ci_native.windows_shard_commands(shard)
-            )
+            if any(label == "lib" for label, _ in ci_native.windows_shard_commands(shard))
         ]
         self.assertEqual(lib_shards, [ci_native.WINDOWS_LIB_SHARD])
         lib_plan = dict(ci_native.windows_shard_commands(ci_native.WINDOWS_LIB_SHARD))
@@ -236,17 +259,17 @@ class CiNativeTests(unittest.TestCase):
         )
         self.assertGreater(len(integration_mods), 10)
         all_tests = [
-            f"{mod}::sample_test"
-            for mod in main_mods
-            if mod not in {"support", "integration"}
+            f"{mod}::sample_test" for mod in main_mods if mod not in {"support", "integration"}
         ]
         all_tests.extend(f"integration::{mod}::sample_test" for mod in integration_mods)
-        all_tests.extend([
-            "integration::protocol::capture::timing_failure_preserves_budget",
-            "integration::protocol::scheduling::schedule_table_test",
-            "integration::future_module::future_test",
-            "future_top_module::future_test",
-        ])
+        all_tests.extend(
+            [
+                "integration::protocol::capture::timing_failure_preserves_budget",
+                "integration::protocol::scheduling::schedule_table_test",
+                "integration::future_module::future_test",
+                "future_top_module::future_test",
+            ]
+        )
 
         # Legacy single-shard PR scope: `integration::` + `links::`, excluding protocol & projects.
         legacy_pr_filters = ["integration::", "links::"]
@@ -297,8 +320,14 @@ class CiNativeTests(unittest.TestCase):
                 if _matches_libtest(test_name, *native_specs[shard])
             ]
             self.assertGreater(len(owned), 0, f"PR shard {shard} matched zero tests")
-        self.assertTrue(_matches_libtest("integration::uds::sample_test", *native_specs["integration-os-nm-uds"]))
-        self.assertFalse(_matches_libtest("integration::uds::sample_test", *native_specs["integration-rest"]))
+        self.assertTrue(
+            _matches_libtest(
+                "integration::uds::sample_test", *native_specs["integration-os-nm-uds"]
+            )
+        )
+        self.assertFalse(
+            _matches_libtest("integration::uds::sample_test", *native_specs["integration-rest"])
+        )
 
     def test_run_windows_shard_runs_native_even_after_lib_failure_but_stops_on_build_failure(self):
         seen: list[list[str]] = []
@@ -309,7 +338,10 @@ class CiNativeTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, code)
 
         buf = io.StringIO()
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_windows_shard(ci_native.WINDOWS_LIB_SHARD)
 
         self.assertEqual(rc, 101)
@@ -324,7 +356,10 @@ class CiNativeTests(unittest.TestCase):
             seen.append(cmd)
             return subprocess.CompletedProcess(cmd, 101)
 
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_windows_shard(ci_native.WINDOWS_LIB_SHARD)
 
         self.assertEqual(rc, 101)
@@ -368,7 +403,10 @@ class CiNativeTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, code)
 
         buf = io.StringIO()
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_linux_shard(ci_native.LINUX_LIB_SHARD)
 
         self.assertEqual(rc, 101)
@@ -383,7 +421,10 @@ class CiNativeTests(unittest.TestCase):
             seen.append(cmd)
             return subprocess.CompletedProcess(cmd, 101)
 
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fail_build),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_linux_shard(ci_native.LINUX_LIB_SHARD)
 
         self.assertEqual(rc, 101)
@@ -393,7 +434,9 @@ class CiNativeTests(unittest.TestCase):
 
 class CAnalysisSplitTests(unittest.TestCase):
     def test_analysis_checks_include_all_seven_checks_without_duplicates(self):
-        checks = ci_native.analysis_checks("/tmp/samples", "build/cppcheck.sarif", python=sys.executable)
+        checks = ci_native.analysis_checks(
+            "/tmp/samples", "build/cppcheck.sarif", python=sys.executable
+        )
         names = [name for name, _ in checks]
         self.assertEqual(len(names), 7)
         self.assertEqual(len(set(names)), 7)
@@ -415,10 +458,18 @@ class CAnalysisSplitTests(unittest.TestCase):
 
         full = checks("all")
         self.assertEqual(full, ci_native.analysis_checks("samples", "report.sarif"))
-        self.assertEqual([name for name, _ in full], [
-            "test_generated_format", "test_clang_build", "quality:runtime", "c-check:misra",
-            "test_c_analysis", "test_cmake_build", "test_offline_delivery",
-        ])
+        self.assertEqual(
+            [name for name, _ in full],
+            [
+                "test_generated_format",
+                "test_clang_build",
+                "quality:runtime",
+                "c-check:misra",
+                "test_c_analysis",
+                "test_cmake_build",
+                "test_offline_delivery",
+            ],
+        )
         runtime, other = checks("runtime"), checks("clang-misra")
         self.assertEqual(runtime, [full[2]])
         self.assertEqual(other, full[:2] + full[3:])
@@ -426,7 +477,10 @@ class CAnalysisSplitTests(unittest.TestCase):
         self.assertTrue(set(dict(runtime)).isdisjoint(dict(other)))
 
     def test_analysis_rejects_unknown_group_and_missing_samples_before_launch(self):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(ci_native.subprocess, "run") as run:
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.object(ci_native.subprocess, "run") as run,
+        ):
             with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit) as failure:
                 ci_native.main(["run-analysis", "--group", "unknown"])
             self.assertEqual(failure.exception.code, 2)
@@ -440,16 +494,23 @@ class CAnalysisSplitTests(unittest.TestCase):
     @mock.patch.dict(os.environ, {"AUTOSAR_C_CHECK_ALREADY_RUN": "1"})
     def test_clang_misra_only_reuses_a_successful_local_check(self):
         for code in (0, 17):
+
             def fake_run(cmd, code=code, **kwargs):
                 return subprocess.CompletedProcess(cmd, code if "c-check" in cmd else 0, stdout="")
 
-            with self.subTest(code=code), redirect_stdout(io.StringIO()), mock.patch.object(
-                ci_native.subprocess, "run", side_effect=fake_run
-            ) as run:
-                rc = ci_native.main(["run-analysis", "--group", "clang-misra", "--samples-dir", str(ROOT)])
+            with (
+                self.subTest(code=code),
+                redirect_stdout(io.StringIO()),
+                mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run) as run,
+            ):
+                rc = ci_native.main(
+                    ["run-analysis", "--group", "clang-misra", "--samples-dir", str(ROOT)]
+                )
                 self.assertEqual(rc, code)
                 calls = run.call_args_list
-                expected = ci_native.analysis_checks(str(ROOT), "build/cppcheck.sarif", group="clang-misra")
+                expected = ci_native.analysis_checks(
+                    str(ROOT), "build/cppcheck.sarif", group="clang-misra"
+                )
                 self.assertEqual([call.args[0] for call in calls], [cmd for _, cmd in expected])
                 self.assertEqual(
                     [call.kwargs["env"].get("AUTOSAR_C_CHECK_ALREADY_RUN") for call in calls],
@@ -466,7 +527,10 @@ class CAnalysisSplitTests(unittest.TestCase):
             )
 
         buf = io.StringIO()
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_c_analysis(str(ROOT), "build/cppcheck.sarif")
 
         output = buf.getvalue()
@@ -485,7 +549,10 @@ class CAnalysisSplitTests(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, stdout="ok\n")
 
         buf = io.StringIO()
-        with mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run), redirect_stdout(buf):
+        with (
+            mock.patch.object(ci_native.subprocess, "run", side_effect=fake_run),
+            redirect_stdout(buf),
+        ):
             rc = ci_native.run_c_analysis(str(ROOT), "build/cppcheck.sarif")
 
         self.assertEqual(rc, 0)

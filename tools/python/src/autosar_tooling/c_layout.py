@@ -80,9 +80,13 @@ def _comment_misra_r3_1_errors(path: str, comment: str) -> list[str]:
         errors.append(f"{path}:1: C file header banner must be pure 7-bit ASCII")
     inner = comment[3:-2] if comment.startswith("/**") else comment[2:-2]
     if "//" in inner or "/*" in inner or "*/" in inner:
-        errors.append(f"{path}:1: C file header banner violates MISRA C:2012 Rule 3.1 (nested comment sequence)")
+        errors.append(
+            f"{path}:1: C file header banner violates MISRA C:2012 Rule 3.1 (nested comment sequence)"
+        )
     if any(line.endswith("\\") for line in inner.splitlines()):
-        errors.append(f"{path}:1: C file header banner has trailing backslash (MISRA C:2012 Rule 3.1)")
+        errors.append(
+            f"{path}:1: C file header banner has trailing backslash (MISRA C:2012 Rule 3.1)"
+        )
     return errors
 
 
@@ -105,9 +109,14 @@ def file_banner_errors(path: str, source: str, *, generated: bool) -> list[str]:
         GENERATED_SUBTITLE_LINE if generated else RUNTIME_SUBTITLE_LINE,
         BANNER_SEPARATOR,
     )
-    if len(lines) < len(expected_prefix) + 2 or tuple(lines[: len(expected_prefix)]) != expected_prefix:
+    if (
+        len(lines) < len(expected_prefix) + 2
+        or tuple(lines[: len(expected_prefix)]) != expected_prefix
+    ):
         kind = "AUTO-GENERATED  |  DO NOT EDIT" if generated else "Classic AUTOSAR R24-11 Runtime"
-        errors.append(f"{path}:1: file header banner must match the exact pure-ASCII AUTRA {kind} banner")
+        errors.append(
+            f"{path}:1: file header banner must match the exact pure-ASCII AUTRA {kind} banner"
+        )
         return errors
     if lines[-2] != BANNER_RULE or lines[-1] != " */":
         errors.append(f"{path}:1: file header banner must close with 76 '=' rule and ' */'")
@@ -122,16 +131,24 @@ def file_banner_errors(path: str, source: str, *, generated: bool) -> list[str]:
         errors.append(f"{path}:1: file header banner is missing '@module'")
     if generated:
         if not any(GENERATOR_TAG.match(line) for line in meta_lines):
-            errors.append(f"{path}:1: generated C file header must declare '@generator  Autra v<version>'")
+            errors.append(
+                f"{path}:1: generated C file header must declare '@generator  Autra v<version>'"
+            )
         if GENERATED_STANDARD_LINE not in meta_lines:
-            errors.append(f"{path}:1: generated C file header must declare '{GENERATED_STANDARD_LINE.strip()}'")
+            errors.append(
+                f"{path}:1: generated C file header must declare '{GENERATED_STANDARD_LINE.strip()}'"
+            )
     else:
         if not any(RUNTIME_BRIEF_TAG.match(line) for line in meta_lines):
             errors.append(f"{path}:1: runtime C file header is missing '@brief'")
         if RUNTIME_STANDARD_LINE not in meta_lines:
-            errors.append(f"{path}:1: runtime C file header must declare '{RUNTIME_STANDARD_LINE.strip()}'")
+            errors.append(
+                f"{path}:1: runtime C file header must declare '{RUNTIME_STANDARD_LINE.strip()}'"
+            )
         if RUNTIME_LICENSE_LINE not in meta_lines:
-            errors.append(f"{path}:1: runtime C file header must declare 'SPDX-License-Identifier: Apache-2.0'")
+            errors.append(
+                f"{path}:1: runtime C file header must declare 'SPDX-License-Identifier: Apache-2.0'"
+            )
     return errors
 
 
@@ -149,7 +166,9 @@ def section_errors(path: str, source: str, *, banners: bool = False) -> list[str
     sections = SOURCE_SECTIONS
     linkage_end = 0
     if header:
-        sections = PRIVATE_HEADER_SECTIONS if header_path.parent.name == "src" else PUBLIC_HEADER_SECTIONS
+        sections = (
+            PRIVATE_HEADER_SECTIONS if header_path.parent.name == "src" else PUBLIC_HEADER_SECTIONS
+        )
     canonical = {title: index for index, title in enumerate(sections)}
     section = -1
     expected_number = 1
@@ -167,7 +186,10 @@ def section_errors(path: str, source: str, *, banners: bool = False) -> list[str
         text = token.text.strip()
         if is_comment(token):
             if LEGACY_SECTION_BANNER.search(text):
-                report(token, "legacy single-line section divider is forbidden; use 3-line numbered divider")
+                report(
+                    token,
+                    "legacy single-line section divider is forbidden; use 3-line numbered divider",
+                )
                 continue
             if banners and re.match(r"/\*\s*=+", text):
                 if heading is not None and not has_content:
@@ -183,9 +205,12 @@ def section_errors(path: str, source: str, *, banners: bool = False) -> list[str
                     report(token, f"unknown section divider title '{title}'")
                     continue
                 if number != expected_number:
-                    report(token, f"expected section number [{expected_number:02d}], found [{number:02d}]")
+                    report(
+                        token,
+                        f"expected section number [{expected_number:02d}], found [{number:02d}]",
+                    )
                 expected_number += 1
-                if not source[token.end:].startswith("\n\n"):
+                if not source[token.end :].startswith("\n\n"):
                     report(token, "section divider must be followed by one blank line")
                 if index <= section or (not header and heading is None and index != 0):
                     report(token, f"{sections[index]} section is out of order")
@@ -259,7 +284,10 @@ def runtime_errors(root: Path) -> list[str]:
                 source,
                 banners=(
                     path.relative_to(runtime).parts[0] in layers
-                    and (interface_header(path) or (path.parent.name == "src" and path.suffix == ".c"))
+                    and (
+                        interface_header(path)
+                        or (path.parent.name == "src" and path.suffix == ".c")
+                    )
                 ),
             )
         )
@@ -314,7 +342,10 @@ def generated_errors(samples: Path) -> list[str]:
                         source,
                         banners=(
                             (path.parent == project / "generated/src" and path.suffix == ".c")
-                            or (path.parent == project / "generated/include" and interface_header(path))
+                            or (
+                                path.parent == project / "generated/include"
+                                and interface_header(path)
+                            )
                         ),
                     )
                 )

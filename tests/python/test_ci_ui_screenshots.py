@@ -33,7 +33,10 @@ class VisualUiPathSelectionTests(unittest.TestCase):
     def test_non_ui_changes_pass_without_screenshots(self):
         rows = [
             {"filename": "core/src/lib.rs", "status": "modified"},
-            {"filename": "tools/python/src/autosar_tooling/ci_ui_screenshots.py", "status": "added"},
+            {
+                "filename": "tools/python/src/autosar_tooling/ci_ui_screenshots.py",
+                "status": "added",
+            },
             {"filename": ".github/workflows/checks.yml", "status": "modified"},
             {"filename": ".github/PULL_REQUEST_TEMPLATE.md", "status": "modified"},
             {"filename": "ui/AGENTS.md", "status": "modified"},
@@ -117,8 +120,7 @@ class ExternalScreenshotEvidenceTests(unittest.TestCase):
 
     def test_other_https_host_reference_markdown_passes(self):
         ref_body = (
-            "![After dark][after-dark]\n\n"
-            "[after-dark]: https://images.example.org/after.png\n"
+            "![After dark][after-dark]\n\n[after-dark]: https://images.example.org/after.png\n"
         )
         ref_result = evaluate_pr_screenshots(["ui/index.html"], ref_body)
         self.assertTrue(ref_result.passed)
@@ -145,7 +147,10 @@ class ExternalScreenshotEvidenceTests(unittest.TestCase):
             ("http non-https image", "![after](http://example.com/after.png)"),
             ("localhost https image", "![after](https://localhost/after.png)"),
             ("plain attachment hyperlink without image syntax", f"[对比图]({ATTACHMENT_URL})"),
-            ("placeholder ellipsis url", "![after](https://github.com/user-attachments/assets/...)"),
+            (
+                "placeholder ellipsis url",
+                "![after](https://github.com/user-attachments/assets/...)",
+            ),
             ("html commented image", f"<!-- ![after]({ATTACHMENT_URL}) -->"),
             ("inline code image example", f"`![after]({ATTACHMENT_URL})`"),
             (
@@ -166,9 +171,15 @@ class ExemptionDeclarationTests(unittest.TestCase):
 
     def test_valid_exemption_formats_pass(self):
         cases = [
-            ("UI-Screenshot: exempt (pure logic refactor without DOM or style changes)", "pure logic refactor without DOM or style changes"),
+            (
+                "UI-Screenshot: exempt (pure logic refactor without DOM or style changes)",
+                "pure logic refactor without DOM or style changes",
+            ),
             ("UI-Screenshot: exempt（仅拆分状态逻辑，无视觉变化）", "仅拆分状态逻辑，无视觉变化"),
-            ("UI-Screenshot: exempt — extract pure callback helper from App.tsx", "extract pure callback helper from App.tsx"),
+            (
+                "UI-Screenshot: exempt — extract pure callback helper from App.tsx",
+                "extract pure callback helper from App.tsx",
+            ),
             ("UI-Screenshot: exempt - rename internal props only", "rename internal props only"),
             ("- UI-Screenshot: exempt: deduplicate event handlers", "deduplicate event handlers"),
         ]
@@ -285,10 +296,12 @@ class CliAndMessageTests(unittest.TestCase):
             event_path = Path(directory) / "pr.json"
             # Event snapshot is frozen from initial open (missing screenshot).
             event_path.write_text(
-                json.dumps({
-                    "pull_request": {"number": 945, "body": "Initial body without screenshot"},
-                    "repository": {"full_name": "g1331/autra"},
-                }),
+                json.dumps(
+                    {
+                        "pull_request": {"number": 945, "body": "Initial body without screenshot"},
+                        "repository": {"full_name": "g1331/autra"},
+                    }
+                ),
                 encoding="utf-8",
             )
             stdout = io.StringIO()
@@ -319,13 +332,15 @@ class CliAndMessageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             event_path = Path(directory) / "pr.json"
             event_path.write_text(
-                json.dumps({
-                    "pull_request": {
-                        "number": 945,
-                        "body": f"![After]({ATTACHMENT_URL})",
-                    },
-                    "repository": {"full_name": "g1331/autra"},
-                }),
+                json.dumps(
+                    {
+                        "pull_request": {
+                            "number": 945,
+                            "body": f"![After]({ATTACHMENT_URL})",
+                        },
+                        "repository": {"full_name": "g1331/autra"},
+                    }
+                ),
                 encoding="utf-8",
             )
             stdout = io.StringIO()
@@ -372,12 +387,14 @@ class CliAndMessageTests(unittest.TestCase):
             self.assertIn("Failed:", summary_path.read_text(encoding="utf-8"))
 
             event_path.write_text(
-                json.dumps({
-                    "pull_request": {
-                        "number": 999,
-                        "body": f"![After]({ATTACHMENT_URL})",
+                json.dumps(
+                    {
+                        "pull_request": {
+                            "number": 999,
+                            "body": f"![After]({ATTACHMENT_URL})",
+                        }
                     }
-                }),
+                ),
                 encoding="utf-8",
             )
             stdout = io.StringIO()

@@ -268,7 +268,9 @@ class ReleasePlanningAndSelectionTests(unittest.TestCase):
         self.assertEqual(plan["should_release"], "false")
         self.assertEqual(plan["channel"], "nightly")
         self.assertEqual(plan["tag"], "v0.1.1-nightly.20261209.42")
-        self.assertEqual(plan["release_name"], f"Autra Nightly 0.1.1-nightly.20261209.42 ({SHA_HEAD[:7]})")
+        self.assertEqual(
+            plan["release_name"], f"Autra Nightly 0.1.1-nightly.20261209.42 ({SHA_HEAD[:7]})"
+        )
         self.assertEqual(plan["previous_tag"], "v0.1.1-nightly.20261209.41")
 
     def test_schedule_releases_when_head_advances_and_manual_dispatch_always_releases(self):
@@ -344,7 +346,10 @@ class ReleasePlanningAndSelectionTests(unittest.TestCase):
         )
 
         def ok_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
-            self.assertEqual(cmd, ["gh", "api", f"repos/{REPO}/commits/v0.1.1-nightly.20261209.41", "--jq", ".sha"])
+            self.assertEqual(
+                cmd,
+                ["gh", "api", f"repos/{REPO}/commits/v0.1.1-nightly.20261209.41", "--jq", ".sha"],
+            )
             return subprocess.CompletedProcess(cmd, 0, f"{SHA_HEAD}\n", "")
 
         self.assertEqual(resolve_release_commit_sha(REPO, release, runner=ok_runner), SHA_HEAD)
@@ -354,7 +359,9 @@ class ReleasePlanningAndSelectionTests(unittest.TestCase):
         def not_found_runner(cmd: list[str], **_kwargs) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(cmd, 1, "", "HTTP 404")
 
-        self.assertEqual(resolve_release_commit_sha(REPO, release_with_sha, runner=not_found_runner), SHA_PREV)
+        self.assertEqual(
+            resolve_release_commit_sha(REPO, release_with_sha, runner=not_found_runner), SHA_PREV
+        )
         self.assertIsNone(resolve_release_commit_sha(REPO, release, runner=not_found_runner))
 
 
@@ -571,7 +578,9 @@ class NightlyFeedPointerTests(unittest.TestCase):
     def test_sync_nightly_feed_uploads_cleans_legacy_assets_and_revalidates(self):
         source_tag = "v0.1.1-nightly.20261209.42"
         source_manifest = _valid_manifest(source_tag)
-        previous_manifest = _valid_manifest("v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14")
+        previous_manifest = _valid_manifest(
+            "v0.1.1-nightly.20261208.14", "0.1.1-nightly.20261208.14"
+        )
         feed_id = "473311177"
         source_id = "500001"
         events: list[str] = []
@@ -611,7 +620,9 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     body="legacy",
                 )
                 return subprocess.CompletedProcess(cmd, 0, json.dumps([[feed]]), "")
-            if cmd[:4] == ["gh", "api", "--method", "PATCH"] and cmd[4].endswith(f"/releases/{feed_id}"):
+            if cmd[:4] == ["gh", "api", "--method", "PATCH"] and cmd[4].endswith(
+                f"/releases/{feed_id}"
+            ):
                 events.append("patch-feed-metadata")
                 patch_body = json.loads(kwargs.get("input") or "")["body"]
                 self.assertIn(f"https://github.com/{REPO}/releases/tag/{source_tag}", patch_body)
@@ -648,9 +659,15 @@ class NightlyFeedPointerTests(unittest.TestCase):
         self.assertTrue(synced)
         self.assertEqual([a["name"] for a in feed_assets], ["latest.json"])
         # Snapshot -> upload -> verify new manifest -> delete legacy assets -> verify clean asset list.
-        self.assertLess(events.index("snapshot-existing-feed-manifest"), events.index("upload-feed-manifest"))
-        self.assertLess(events.index("upload-feed-manifest"), events.index("verify-download-feed-manifest"))
-        self.assertLess(events.index("verify-download-feed-manifest"), events.index("delete-asset-1001"))
+        self.assertLess(
+            events.index("snapshot-existing-feed-manifest"), events.index("upload-feed-manifest")
+        )
+        self.assertLess(
+            events.index("upload-feed-manifest"), events.index("verify-download-feed-manifest")
+        )
+        self.assertLess(
+            events.index("verify-download-feed-manifest"), events.index("delete-asset-1001")
+        )
         self.assertIn("delete-asset-1001", events)
         self.assertIn("delete-asset-1002", events)
         self.assertIn("delete-asset-1003", events)
@@ -749,19 +766,27 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     return subprocess.CompletedProcess(
                         cmd,
                         0,
-                        json.dumps([[
-                            {"id": 1001, "name": "legacy.exe"},
-                            {"id": 1005, "name": "latest.json"},
-                        ]]),
+                        json.dumps(
+                            [
+                                [
+                                    {"id": 1001, "name": "legacy.exe"},
+                                    {"id": 1005, "name": "latest.json"},
+                                ]
+                            ]
+                        ),
                         "",
                     )
                 return subprocess.CompletedProcess(
                     cmd,
                     0,
-                    json.dumps([[
-                        {"id": 1001, "name": "legacy.exe"},
-                        {"id": 3001, "name": "latest.json"},
-                    ]]),
+                    json.dumps(
+                        [
+                            [
+                                {"id": 1001, "name": "legacy.exe"},
+                                {"id": 3001, "name": "latest.json"},
+                            ]
+                        ]
+                    ),
                     "",
                 )
             if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/1005"):
@@ -827,7 +852,9 @@ class NightlyFeedPointerTests(unittest.TestCase):
             if cmd[:4] == ["gh", "release", "upload", NIGHTLY_FEED_TAG]:
                 upload_attempt += 1
                 if upload_attempt == 1:
-                    raise subprocess.CalledProcessError(1, cmd, output="", stderr="original upload error")
+                    raise subprocess.CalledProcessError(
+                        1, cmd, output="", stderr="original upload error"
+                    )
                 raise subprocess.CalledProcessError(1, cmd, output="", stderr="rollback error")
             raise AssertionError(f"Unexpected command: {cmd}")
 
@@ -986,10 +1013,12 @@ class NightlyFeedPointerTests(unittest.TestCase):
                     cmd,
                     0,
                     json.dumps(
-                        [[
-                            {"id": 3001, "name": "latest.json"},
-                            {"id": 3002, "name": "stray.exe"},
-                        ]]
+                        [
+                            [
+                                {"id": 3001, "name": "latest.json"},
+                                {"id": 3002, "name": "stray.exe"},
+                            ]
+                        ]
                     ),
                     "",
                 )
@@ -1418,13 +1447,17 @@ class ScheduledFeedSelfHealTests(unittest.TestCase):
                     cmd, 0, json.dumps([[{"id": 2001, "name": "latest.json"}]]), ""
                 )
             if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/2001"):
-                return subprocess.CompletedProcess(cmd, 0, json.dumps(_valid_manifest(latest_tag)), "")
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps(_valid_manifest(latest_tag)), ""
+                )
             if cmd[-1] == f"repos/{REPO}/releases/3/assets?per_page=100":
                 return subprocess.CompletedProcess(
                     cmd, 0, json.dumps([[{"id": 3001, "name": "latest.json"}]]), ""
                 )
             if "Accept: application/octet-stream" in cmd and cmd[-1].endswith("/assets/3001"):
-                return subprocess.CompletedProcess(cmd, 0, json.dumps(_valid_manifest(stale_tag)), "")
+                return subprocess.CompletedProcess(
+                    cmd, 0, json.dumps(_valid_manifest(stale_tag)), ""
+                )
             raise AssertionError(f"Unexpected command: {cmd}")
 
         plan = plan_release_from_repo(
@@ -1545,7 +1578,13 @@ class StandaloneCliAndWorkflowContractTests(unittest.TestCase):
             check=False,
         )
         self.assertEqual(result.returncode, 0, msg=result.stderr)
-        for subcommand in ("plan", "create-draft", "publish-draft", "sync-nightly-feed", "prune-nightlies"):
+        for subcommand in (
+            "plan",
+            "create-draft",
+            "publish-draft",
+            "sync-nightly-feed",
+            "prune-nightlies",
+        ):
             self.assertIn(subcommand, result.stdout)
 
     def test_write_github_outputs_rejects_multiline_injection(self):
@@ -1561,7 +1600,9 @@ class StandaloneCliAndWorkflowContractTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 write_github_outputs(output_file, {"bad key": "value"})
 
-    def test_release_workflow_excludes_nightly_tags_uses_twice_daily_cron_and_has_no_force_push(self):
+    def test_release_workflow_excludes_nightly_tags_uses_twice_daily_cron_and_has_no_force_push(
+        self,
+    ):
         workflow_text = WORKFLOW_PATH.read_text(encoding="utf-8")
         self.assertIn("- 'v*.*.*'", workflow_text)
         self.assertIn("- '!v*-nightly.*'", workflow_text)

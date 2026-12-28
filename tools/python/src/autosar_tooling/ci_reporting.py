@@ -42,9 +42,7 @@ def requirement_lines(text: str) -> list[str]:
     listing = False
     scopes = undisposed = stale = 0
     for line in text.splitlines():
-        counts = re.search(
-            r"official items;.*undisposed (\d+); (\d+) stale citations", line
-        )
+        counts = re.search(r"official items;.*undisposed (\d+); (\d+) stale citations", line)
         if counts:
             scopes += 1
             undisposed += int(counts[1])
@@ -98,21 +96,14 @@ def run(command: list[str]) -> int:
     details.extend(f"Failed test: {name}" for name in failure_names(text))
     details.extend(requirement_lines(text))
     if code and len(details) == 1:
-        details.append(
-            "Command failed before a test name was reported; see the step log."
-        )
+        details.append("Command failed before a test name was reported; see the step log.")
     summary("Command result: " + " ".join(command), details)
     return code
 
 
 def relative(name: str) -> str:
     path = PurePosixPath(name.replace("\\", "/"))
-    if (
-        path.is_absolute()
-        or ".." in path.parts
-        or not path.parts
-        or ":" in path.parts[0]
-    ):
+    if path.is_absolute() or ".." in path.parts or not path.parts or ":" in path.parts[0]:
         raise ValueError(f"Scanner path is not repository relative: {name}")
     return path.as_posix()
 
@@ -193,9 +184,7 @@ def clang_tidy(path: Path, samples: Path, repository: Path, outcome: str) -> lis
         f"Analysis step: {outcome}; raw findings: {len(raw)}; in-scope findings: {len(findings)}."
     ]
     if outcome != "success":
-        details.append(
-            "Analysis did not complete successfully; this report may be partial."
-        )
+        details.append("Analysis did not complete successfully; this report may be partial.")
     details.extend(sorted(findings))
     summary("clang-tidy diagnostics", details)
     return rows
@@ -208,12 +197,8 @@ def main(argv: list[str] | None = None) -> int:
         "run", help="Stream a normal check, summarize it and preserve its exit status"
     )
     execution.add_argument("command", nargs=argparse.REMAINDER)
-    report = commands.add_parser(
-        "sarif", help="Convert clang-tidy JSON findings to SARIF"
-    )
-    report.add_argument(
-        "--samples", type=Path, default=Path("build/c-analysis-samples")
-    )
+    report = commands.add_parser("sarif", help="Convert clang-tidy JSON findings to SARIF")
+    report.add_argument("--samples", type=Path, default=Path("build/c-analysis-samples"))
     report.add_argument("--clang-tidy", type=Path, required=True)
     report.add_argument("--analysis-outcome", default="unknown")
     report.add_argument("--output", type=Path, required=True)

@@ -40,11 +40,22 @@ def prepare(build: Path) -> None:
     for raw in build.glob("test_*.*.profraw"):
         raw.unlink()
     clang, _, _ = llvm_tools()
-    subprocess.run([
-        "cmake", "-S", ROOT / "tests/c", "-B", build, "-G", "Ninja",
-        "-DAUTRA_COVERAGE_BUILD=ON", "-DCMAKE_BUILD_TYPE=Debug",
-        f"-DCMAKE_C_COMPILER={clang}", f"-DCMAKE_C_FLAGS={UNITY_FLAGS}",
-    ], check=True)
+    subprocess.run(
+        [
+            "cmake",
+            "-S",
+            ROOT / "tests/c",
+            "-B",
+            build,
+            "-G",
+            "Ninja",
+            "-DAUTRA_COVERAGE_BUILD=ON",
+            "-DCMAKE_BUILD_TYPE=Debug",
+            f"-DCMAKE_C_COMPILER={clang}",
+            f"-DCMAKE_C_FLAGS={UNITY_FLAGS}",
+        ],
+        check=True,
+    )
     subprocess.run(["cmake", "--build", build], check=True)
     (build / "active").touch()
 
@@ -63,8 +74,12 @@ def lcov_record(path: Path, lines: dict[int, bool], branches: Iterable[tuple[int
 
 
 def lcov(records: dict[Path, Coverage]) -> str:
-    return "".join(lcov_record(path, file.lines, ((key[0][0], hit) for key, hit in sorted(file.branches.items())))
-                   for path, file in sorted(records.items()))
+    return "".join(
+        lcov_record(
+            path, file.lines, ((key[0][0], hit) for key, hit in sorted(file.branches.items()))
+        )
+        for path, file in sorted(records.items())
+    )
 
 
 def export(build: Path) -> None:
@@ -72,13 +87,18 @@ def export(build: Path) -> None:
     output = ROOT / "build/c-tests/coverage/lcov.info"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.unlink(missing_ok=True)
-    sources = {runtime_path(path.relative_to(ROOT)).as_posix(): path
-               for path in (ROOT / "runtime").rglob("*") if path.is_file()}
+    sources = {
+        runtime_path(path.relative_to(ROOT)).as_posix(): path
+        for path in (ROOT / "runtime").rglob("*")
+        if path.is_file()
+    }
     records = []
     for name, data in json.loads((build / "coverage.json").read_text(encoding="utf-8")).items():
         if name.startswith("runtime/"):
             lines = {int(number): hit for number, hit in data["lines"].items()}
-            branches = ((int(label.split(":", 1)[0]), hit) for label, hit in data["branches"].items())
+            branches = (
+                (int(label.split(":", 1)[0]), hit) for label, hit in data["branches"].items()
+            )
             records.append(lcov_record(sources[name], lines, branches))
     if not records:
         raise SystemExit("No runtime files in the full coverage report")

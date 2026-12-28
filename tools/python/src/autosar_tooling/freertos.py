@@ -39,4 +39,6 @@ def check(root: Path = ROOT) -> None:
                 )
         for relative, expected in upstream.get("patches", {}).items():
             if digest(root, relative) != expected:
-                raise ValueError(f"Modified controlled patch: {relative}; use the reviewed upstream upgrade procedure")
+                raise ValueError(
+                    f"Modified controlled patch: {relative}; use the reviewed upstream upgrade procedure"
+                )

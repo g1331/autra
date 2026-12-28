@@ -1,4 +1,5 @@
 """Native HostBatch output backpressure and observer-thread mutation checks via CMake."""
+
 from __future__ import annotations
 
 import os
@@ -44,7 +45,12 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
         if sys.platform == "win32"
         else "os/src/host/linux/Os_HostLinux.c"
     )
-    for name in ("integration/src/Ecu_Target.c", "os/src/Os_Lifecycle.c", "integration/src/Ecu_HostBridge.c", host_source):
+    for name in (
+        "integration/src/Ecu_Target.c",
+        "os/src/Os_Lifecycle.c",
+        "integration/src/Ecu_HostBridge.c",
+        host_source,
+    ):
         path = work_project / name
         text = path.read_text(encoding="utf-8")
         if name.endswith("Ecu_Target.c"):
@@ -52,7 +58,8 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
             assert text.count(entry) == 1
             text = text.replace(
                 entry,
-                entry + "\n    extern void HostFaultConfirm(uint64_t, PduIdType);\n    HostFaultConfirm(ticket, pdu);",
+                entry
+                + "\n    extern void HostFaultConfirm(uint64_t, PduIdType);\n    HostFaultConfirm(ticket, pdu);",
             )
             if variant == "no-exit":
                 exit_call = "Os_HostExit((uint32_t)failure);"
@@ -63,7 +70,8 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
             assert text.count(report) == 1
             text = text.replace(
                 report,
-                "    extern void HostFaultReport(StatusType);\n    HostFaultReport(shutdown_reason);\n" + report,
+                "    extern void HostFaultReport(StatusType);\n    HostFaultReport(shutdown_reason);\n"
+                + report,
             )
         elif name == host_source:
             if sys.platform == "win32":
@@ -87,7 +95,13 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
     cc = find_tool("AUTOSAR_CC", "gcc")
     build_dir = output / "build"
     cfg_args = [
-        cmake, "-S", str(work_project), "-B", str(build_dir), "-G", "Ninja",
+        cmake,
+        "-S",
+        str(work_project),
+        "-B",
+        str(build_dir),
+        "-G",
+        "Ninja",
         f"-DCMAKE_MAKE_PROGRAM={ninja}",
         f"-DCMAKE_C_COMPILER={cc}",
         f"-DAUTRA_CONTROL_SOURCE={source}",
@@ -95,18 +109,23 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
     kinds = os.environ.get("AUTOSAR_SANITIZE")
     if kinds in ("thread", "address,undefined"):
         assert sys.platform == "linux", kinds
-        cfg_args.append(f"-DCMAKE_C_FLAGS=-fsanitize={kinds} -fno-sanitize-recover=all -fno-omit-frame-pointer -g")
+        cfg_args.append(
+            f"-DCMAKE_C_FLAGS=-fsanitize={kinds} -fno-sanitize-recover=all -fno-omit-frame-pointer -g"
+        )
         cfg_args.append(f"-DCMAKE_EXE_LINKER_FLAGS=-fsanitize={kinds}")
     subprocess.run(cfg_args, check=True, timeout=180)
     subprocess.run(
         [cmake, "--build", str(build_dir), "--target", "ecu_probe", "--parallel"],
-        check=True, timeout=180,
+        check=True,
+        timeout=180,
     )
     binary = build_dir / ("ecu_probe.exe" if sys.platform == "win32" else "ecu_probe")
 
     modes = ("pipe-drain", "pipe-block") if variant == "control" else ("pipe-block",)
     for mode in modes:
-        result = OwnedProcess(ProcessSpec.seconds([str(binary), mode], directory, 8, output, mode)).wait()
+        result = OwnedProcess(
+            ProcessSpec.seconds([str(binary), mode], directory, 8, output, mode)
+        ).wait()
         stdout = result.stdout.read_text(encoding="utf-8", errors="replace")
         errors = result.stderr.read_text(encoding="utf-8", errors="replace")
         evidence = f"{variant}/{mode}: {result}\n{stdout}\n{errors}"
@@ -137,7 +156,10 @@ def check_native_output_backpressure(project: Path, directory: Path, variant: st
                 assert result.status == "exited" and result.exit_code == 7, evidence
             else:
                 assert result.status == "timeout", evidence
-        print(f"backpressure variant={variant} mode={mode} status={result.status} exit={result.exit_code}\n{errors}", flush=True)
+        print(
+            f"backpressure variant={variant} mode={mode} status={result.status} exit={result.exit_code}\n{errors}",
+            flush=True,
+        )
 
 
 if __name__ == "__main__":

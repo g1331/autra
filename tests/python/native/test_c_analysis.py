@@ -26,11 +26,15 @@ class NativeCAnalysisTests(unittest.TestCase):
         projects = sorted(p for p in self.samples.iterdir() if (p / "CMakeLists.txt").is_file())
         self.assertGreaterEqual(len(projects), 4)
         if os.environ.get("AUTOSAR_C_CHECK_ALREADY_RUN") == "1":
-            self.skipTest("All generated samples were already verified by c-check:misra in this run")
+            self.skipTest(
+                "All generated samples were already verified by c-check:misra in this run"
+            )
         for project in projects:
             with self.subTest(sample=project.name):
                 findings = c_check.analyze_project(project)
-                self.assertEqual(findings, [], f"{project.name} reported unexpected findings: {findings}")
+                self.assertEqual(
+                    findings, [], f"{project.name} reported unexpected findings: {findings}"
+                )
 
     def test_injected_misra_violation_and_malloc_are_caught(self):
         source_sample = self.samples / "standard-ecu"
