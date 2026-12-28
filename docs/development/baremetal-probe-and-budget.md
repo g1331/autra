@@ -73,7 +73,27 @@ uv run --locked python -m autosar_tooling baremetal run \
   --machine mps2-an386
 ```
 
-## 5. 诚实能力边界声明
+## 5. 最小 CAN 自回环 Config-Only 夹具
+
+厂商中立输入位于 `tests/baremetal/cortex-m/fixtures/can-loopback-ecu/`，基于 `standard-ecu` 的单核 SC1 最小通信与诊断栈，将应用发送 ID 对齐接收 ID，并采用标准 CAN/CanSM 通道替换主机 CDD BusSM（NM 为 NONE）；目录仅包含 `.autra` manifest 与标准 ARXML，无需应用 C 源码或芯片 SDK。
+
+| 控制器 | 帧用途 | 标准 11 位 CAN ID（十进制） | 载荷 |
+| --- | --- | --- | --- |
+| 0 | `TxValue` / `RxValue` 应用回环 | `0x320`（800） | 4 B |
+| 0 | 诊断物理请求 | `0x700`（1792） | 8 B |
+| 0 | 诊断物理响应 | `0x708`（1800） | 8 B |
+
+在仓库根目录运行：
+
+```sh
+autra validate tests/baremetal/cortex-m/fixtures/can-loopback-ecu/
+autra generate tests/baremetal/cortex-m/fixtures/can-loopback-ecu/ \
+  --mode config-only --out out/can-loopback-gendata
+```
+
+Linux 回归入口 `cargo test --locked -p autra-cli can_loopback` 实时校验与生成该夹具，以 GCC C99（`-Wall -Wextra -Werror`）链接真实生成表、RTE 与通信 BSW。软件 CAN 桩捕获 `0x320` / `0x11223344`，触发发送确认并将同帧送回接收入口，最终由 `Rte_Read_EchoApplication_RxValue_Value` 读回原值。该测试验证配置及软件通路；目标 MCU 工程仍须配置控制器内部回环模式并完成实物验证。
+
+## 6. 诚实能力边界声明
 
 - 本探针与 CI 门禁**仅验证裸机 ARMv7-M（Cortex-M4 / M7）指令集 ABI、零 POSIX / Win32 宿主机头泄漏、静态 Flash / RAM 预算、NVIC / `BASEPRI` 硬件中断嵌套抢占、SchM 独占区嵌套保护及 MSP / PSP 栈边界，不宣称任何物理开发板已实测支持**。
 - **物理 CAN 错误帧与硬件 Bus-Off、片上 Data Flash RWW 总线停顿，以及收发器引脚休眠唤醒电流留待 M5 实物开发板取证**。
