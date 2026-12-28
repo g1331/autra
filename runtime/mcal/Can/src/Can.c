@@ -144,8 +144,8 @@ typedef struct
 #define CAN_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Can_MemMap.h"
 /* Storage belongs to CAN_STATE, including configuration and every controller slot. */
-static uint8 can_initialized                   CAN_SEC_VAR_CLEARED; /**< Init installs; DeInit clears. */
-static uint64 driver_lifetime                  CAN_SEC_VAR_CLEARED; /**< Successful Init count. */
+static uint8                 can_initialized CAN_SEC_VAR_CLEARED;   /**< Init installs; DeInit clears. */
+static uint64                driver_lifetime CAN_SEC_VAR_CLEARED;   /**< Successful Init count. */
 static const Can_ConfigType *can_configuration CAN_SEC_VAR_CLEARED; /**< Borrowed immutable setup. */
 /* In-flight flags are cleared only by the context that set them. Callback return
  * checks the captured lifetime before it changes any newly initialized state.

@@ -31,7 +31,7 @@
 #define DET_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
 static const Det_ConfigType *det_configuration DET_SEC_VAR_CLEARED; /**< DET_STATE; reset by Init. */
-static boolean det_ready DET_SEC_VAR_CLEARED; /**< DET_STATE; Init publishes configuration first. */
+static boolean               det_ready DET_SEC_VAR_CLEARED; /**< DET_STATE; Init publishes configuration first. */
 #define DET_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Det_MemMap.h"
 

@@ -61,8 +61,10 @@ tearDown(void)
 static void
 test_lintrcv_modes_and_wakeup(void)
 {
-    const LinTrcv_ChannelConfigType channels[1] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
-    const LinTrcv_ConfigType        cfg         = {channels, 1u, TRUE, TRUE};
+    const LinTrcv_ChannelConfigType channels[1] = {
+        {0u, TRUE, TRUE, 0x20u, &on_wakeup}
+    };
+    const LinTrcv_ConfigType cfg = {channels, 1u, TRUE, TRUE};
     LinTrcv_Init(&cfg);
 
     Std_VersionInfoType ver;
@@ -115,8 +117,10 @@ test_invalid_network_and_null_outputs(void)
 {
     LinTrcv_TrcvModeType                   mode;
     LinTrcv_TrcvWakeupReasonType           reason;
-    static const LinTrcv_ChannelConfigType channels[] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
-    static const LinTrcv_ConfigType        cfg        = {channels, 1u, TRUE, TRUE};
+    static const LinTrcv_ChannelConfigType channels[] = {
+        {0u, TRUE, TRUE, 0x20u, &on_wakeup}
+    };
+    static const LinTrcv_ConfigType cfg = {channels, 1u, TRUE, TRUE};
     LinTrcv_Init(&cfg);
     TEST_ASSERT_EQUAL_UINT8(E_NOT_OK, LinTrcv_SetOpMode(2u, LINTRCV_TRCV_MODE_NORMAL));
     TEST_ASSERT_EQUAL_UINT32(1u, det_count);
@@ -148,8 +152,10 @@ test_invalid_network_and_null_outputs(void)
 static void
 test_all_mode_transitions(void)
 {
-    static const LinTrcv_ChannelConfigType channels[] = {{0u, TRUE, TRUE, 0x20u, &on_wakeup}};
-    static const LinTrcv_ConfigType        cfg        = {channels, 1u, TRUE, TRUE};
+    static const LinTrcv_ChannelConfigType channels[] = {
+        {0u, TRUE, TRUE, 0x20u, &on_wakeup}
+    };
+    static const LinTrcv_ConfigType cfg = {channels, 1u, TRUE, TRUE};
     LinTrcv_Init(&cfg);
     static const LinTrcv_TrcvModeType modes[] = {
         LINTRCV_TRCV_MODE_NORMAL,
@@ -174,8 +180,9 @@ static void
 test_clear_latched_event_while_disabled(void)
 {
     static const LinTrcv_ChannelConfigType channels[] = {
-        {0u, TRUE, TRUE, 0x20u, &on_wakeup},
-        {1u, TRUE, FALSE, 0x40u, &on_wakeup}};
+        {0u, TRUE, TRUE,  0x20u, &on_wakeup},
+        {1u, TRUE, FALSE, 0x40u, &on_wakeup}
+    };
     static const LinTrcv_ConfigType disabled = {channels, 2u, TRUE, FALSE};
     static const LinTrcv_ConfigType enabled  = {channels, 2u, TRUE, TRUE};
     LinTrcv_Init(&disabled);

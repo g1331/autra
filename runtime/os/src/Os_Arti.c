@@ -28,17 +28,17 @@
 
 #define OS_START_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_THREAD_LOCAL uint32
-    os_arti_internal_depth; /**< Actor TLS origin depth; CallerSave resets, not Init. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL uint32 os_arti_internal_depth; /**< Actor TLS origin depth; CallerSave resets, not Init. */
 
-OS_MEMMAP static OS_THREAD_LOCAL uint32
-    os_arti_service_depth; /**< Actor TLS service depth; CallerSave resets, not Init. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL uint32 os_arti_service_depth; /**< Actor TLS service depth; CallerSave resets, not Init. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_32
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_8
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_THREAD_LOCAL StatusType
-    os_arti_access_status; /**< Actor TLS access result; CallerSave resets, not Init. */
+OS_MEMMAP static
+    OS_THREAD_LOCAL StatusType os_arti_access_status; /**< Actor TLS access result; CallerSave resets, not Init. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_8
 #include "Os_MemMap.h"
 

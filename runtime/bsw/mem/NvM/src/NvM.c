@@ -1600,29 +1600,22 @@ NvM_Claim(void)
 {
     NvM_ClaimType claim = {
         {NVM_OP_NONE,
-         NVM_READ_ALL,
-         NVM_PHASE_PRIMARY,
-         0u,
-         NULL_PTR,
-         NULL_PTR,
-         0u,
-         0u,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
-         FALSE,
+         NVM_READ_ALL, NVM_PHASE_PRIMARY,
+         0u, NULL_PTR,
+         NULL_PTR, 0u,
+         0u, FALSE,
+         FALSE, FALSE,
+         FALSE, FALSE,
+         FALSE, FALSE,
+         FALSE, FALSE,
          FALSE},
         FALSE,
         0u,
         0u,
         FALSE,
         NVM_READ_ALL,
-        NVM_REQ_OK};
+        NVM_REQ_OK
+    };
     SchM_Enter_NvM_NVM_STATE();
     if (nvm_initialized && (!nvm_running) && (nvm_cfg != NULL_PTR))
     {

@@ -1179,6 +1179,10 @@ fn multi_instance_contract_is_shared_and_mappings_are_instance_local() {
     let header = std::str::from_utf8(&headers.next().unwrap().1).unwrap();
     assert!(headers.next().is_none());
     assert!(header.contains("typedef const Rte_CDS_Observe *Rte_Instance;"));
+    assert!(header.contains(
+        "extern const RTE_Observe_SEC_CONST_UNSPECIFIED Rte_CDS_Observe Rte_Instance_Observe_Right;\n\
+         extern const RTE_Observe_SEC_CONST_UNSPECIFIED Rte_CDS_Observe Rte_Instance_Observe_Left;\n"
+    ));
     assert!(super::collapse_c_ws(header).contains("uint8 Instance_Id;"));
     assert!(header.contains("struct Rte_PDS_Observe_ValueInterface_R Result;"));
     assert!(!header.contains("#define Rte_Inst_Observe"));

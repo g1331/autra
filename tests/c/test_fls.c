@@ -50,12 +50,13 @@ static const Fls_ConfigType  config      = {
     .total_size   = TEST_FLS_TOTAL_SIZE,
     .sector_size  = TEST_FLS_SECTOR_SIZE,
     .page_size    = TEST_FLS_PAGE_SIZE,
-    .slow         = {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE},
+    .slow         = {TEST_FLS_SLOW_READ, TEST_FLS_PAGE_SIZE },
     .fast         = {TEST_FLS_FAST_READ, TEST_FLS_FAST_WRITE},
     .default_mode = MEMIF_MODE_SLOW,
     .job_end      = job_end,
     .job_error    = job_error,
-    .storage      = &storage};
+    .storage      = &storage
+};
 
 void
 SchM_Enter_Fls_FLS_STATE(void)

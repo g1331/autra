@@ -250,7 +250,8 @@ test_p02(void)
     E2E_P02ConfigType config = {
         .DataLength = 64u,
         .DataIDList = {0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff},
-        .MaxDeltaCounterInit = 1u};
+        .MaxDeltaCounterInit = 1u
+    };
     E2E_P02ProtectStateType tx;
     E2E_P02CheckStateType   rx;
     uint8                   data[8]     = {0, 0, 0, 0, 1, 0, 0, 0};

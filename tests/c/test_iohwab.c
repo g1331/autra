@@ -38,14 +38,10 @@ const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config = {
 static const Adc_ChannelType     test_adc_ch[]     = {0u, 1u};
 static const Adc_GroupConfigType test_adc_groups[] = {
     {0u,
-     test_adc_ch,
-     2u,
-     ADC_CONV_MODE_ONESHOT,
-     ADC_ACCESS_MODE_SINGLE,
-     ADC_TRIGG_SRC_SW,
-     ADC_STREAM_BUFFER_LINEAR,
-     1u,
-     NULL_PTR},
+     test_adc_ch, 2u,
+     ADC_CONV_MODE_ONESHOT, ADC_ACCESS_MODE_SINGLE,
+     ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_LINEAR,
+     1u, NULL_PTR},
 };
 static const Adc_ConfigType test_adc_config = {test_adc_groups, 1u, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE};
 
@@ -55,7 +51,7 @@ static const Pwm_ChannelConfigType test_pwm_channels[] = {
 static const Pwm_ConfigType test_pwm_config = {test_pwm_channels, 1u, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE, TRUE};
 
 static const IoHwAb_DigitalSignalConfigType test_digital[] = {
-    {0u, 0u, IOHWAB_INPUT, TRUE},
+    {0u, 0u, IOHWAB_INPUT,  TRUE },
     {1u, 1u, IOHWAB_OUTPUT, FALSE},
 };
 static const IoHwAb_AnalogSignalConfigType test_analog[] = {

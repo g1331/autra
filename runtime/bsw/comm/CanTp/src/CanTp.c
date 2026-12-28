@@ -257,11 +257,11 @@ typedef enum
 
 #define CANTP_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"
-static CanTp_ConnectionType    connections[CANTP_CONNECTION_CAPACITY] CANTP_SEC_VAR_CLEARED; /**< Connection state. */
-static uint32 connection_count CANTP_SEC_VAR_CLEARED;                                        /**< Inactive when zero. */
+static CanTp_ConnectionType connections[CANTP_CONNECTION_CAPACITY] CANTP_SEC_VAR_CLEARED; /**< Connection state. */
+static uint32               connection_count CANTP_SEC_VAR_CLEARED;                       /**< Inactive when zero. */
 /* A context is making CanTp's calls to other modules; never reset, so a reinitialization
  * cannot start a second runner beside it. */
-static boolean cantp_running                CANTP_SEC_VAR_CLEARED; /**< A runner is active. */
+static boolean                cantp_running CANTP_SEC_VAR_CLEARED; /**< A runner is active. */
 static CanTp_ReceiveOrderType receive_order CANTP_SEC_VAR_CLEARED; /**< Owner's receive ordering. */
 #define CANTP_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "CanTp_MemMap.h"

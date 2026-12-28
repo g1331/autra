@@ -129,8 +129,8 @@ typedef struct
 #if (COM_EXTENDED == STD_ON)
 #define COM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
-static Com_ScheduleType      schedules[COM_PDU_CAPACITY] COM_SEC_VAR_CLEARED; /**< Per-PDU timers. */
-static uint32 com_generation COM_SEC_VAR_CLEARED;                             /**< Invalidate snapshots on reset. */
+static Com_ScheduleType schedules[COM_PDU_CAPACITY] COM_SEC_VAR_CLEARED; /**< Per-PDU timers. */
+static uint32           com_generation COM_SEC_VAR_CLEARED;              /**< Invalidate snapshots on reset. */
 #define COM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "Com_MemMap.h"
 #endif
@@ -149,11 +149,11 @@ static Com_DeferredRingType deferred_rings[(COM_DEFERRED_CAPACITY != 0u) ? COM_P
 /** Pending receive data protected by COM_STATE and cleared logically on Init. */
 static uint8 snapshot_storage[COM_STORAGE_SIZE(COM_SNAPSHOT_CAPACITY)] COM_SEC_VAR_CLEARED;
 /** Per-signal positions in the queued snapshot storage; Init resets selected rows. */
-static Com_SnapshotRingType
-    snapshot_rings[(COM_SNAPSHOT_CAPACITY != 0u) ? COM_SIGNAL_CAPACITY : 1u] COM_SEC_VAR_CLEARED;
+static Com_SnapshotRingType snapshot_rings[(COM_SNAPSHOT_CAPACITY != 0u) ? COM_SIGNAL_CAPACITY : 1u]
+    COM_SEC_VAR_CLEARED;
 /** Copied out of its ring before calling RTE. The callback may reenter COM. */
-static uint8                 snapshot_delivery[COM_STORAGE_SIZE(COM_SNAPSHOT_VALUE_CAPACITY)] COM_SEC_VAR_CLEARED;
-static uint16 snapshot_row   COM_SEC_VAR_CLEARED; /**< Invalidated on Init or callback return. */
+static uint8   snapshot_delivery[COM_STORAGE_SIZE(COM_SNAPSHOT_VALUE_CAPACITY)] COM_SEC_VAR_CLEARED;
+static uint16  snapshot_row COM_SEC_VAR_CLEARED;  /**< Invalidated on Init or callback return. */
 static boolean snapshot_lost COM_SEC_VAR_CLEARED; /**< Loss delivered with snapshot_row. */
 /** Concatenated UINT8_N values, sized by the generated configuration. */
 static uint8 array_values[COM_STORAGE_SIZE(COM_ARRAY_CAPACITY)] COM_SEC_VAR_CLEARED;
@@ -200,13 +200,13 @@ static boolean timeout_owed[COM_SIGNAL_CAPACITY] COM_SEC_VAR_CLEARED;
 static boolean timeout_last[COM_SIGNAL_CAPACITY] COM_SEC_VAR_CLEARED;
 static boolean signal_receives[COM_SIGNAL_CAPACITY] COM_SEC_VAR_CLEARED; /**< Rx direction; Init sets. */
 static boolean transmit_stopped COM_SEC_VAR_CLEARED;                     /**< Optional Tx group, active at startup. */
-static boolean receive_started  COM_SEC_VAR_CLEARED;                     /**< Rx group is started; Init resets. */
+static boolean receive_started COM_SEC_VAR_CLEARED;                      /**< Rx group is started; Init resets. */
 /* Tx mode FALSE selects the absent ComTxModeFalse, i.e. NONE (ECUC_Com_00496); Init
  * evaluates the TMS of the filterless PDUs to TRUE again (SWS_Com_00677, 00877). */
 /** Tx mode NONE instead of the selected mode; Init resets. */
 static boolean tx_mode_false[COM_PDU_CAPACITY] COM_SEC_VAR_CLEARED;
 /* Reception DM of the Rx group; independent of start and stop (SWS_Com_00772). */
-static boolean monitoring            COM_SEC_VAR_CLEARED; /**< Rx deadline monitoring enabled; Init resets. */
+static boolean monitoring COM_SEC_VAR_CLEARED;            /**< Rx deadline monitoring enabled; Init resets. */
 static boolean reception_before_main COM_SEC_VAR_CLEARED; /**< Receive precedes this main tick; Init resets. */
 /* A context is delivering a notification; never reset, so it outlives a reinitialization. */
 /* cppcheck-suppress misra-c2012-8.9 ; MR12 RULE 8.9 VIOLATION: Explicit VAR mapping requires

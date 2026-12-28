@@ -80,13 +80,16 @@ tearDown(void)
 static void
 verify_scalar_types(boolean motorola, uint8 *wire)
 {
-    const Com_PduConfigType    pdus[]      = {{0u, FALSE, 5u, 0u, 0u, 2u, 0u, 0u}, {0u, TRUE, 5u, 0u, 2u, 2u, 0u, 0u}};
+    const Com_PduConfigType pdus[] = {
+        {0u, FALSE, 5u, 0u, 0u, 2u, 0u, 0u},
+        {0u, TRUE,  5u, 0u, 2u, 2u, 0u, 0u}
+    };
     const uint16               boolean_bit = motorola ? 7u : 2u;
     const Com_SignalConfigType signals[]   = {
-        {0u, COM_BOOLEAN, boolean_bit, 1u, motorola, 0u, 0u, 0u, NULL_PTR, 0u},
-        {1u, COM_FLOAT32, 5u, 32u, motorola, 0u, 0u, 0u, NULL_PTR, 0u},
-        {2u, COM_BOOLEAN, boolean_bit, 1u, motorola, 0u, 0u, 2u, NULL_PTR, 0u},
-        {3u, COM_FLOAT32, 5u, 32u, motorola, 0u, 0u, 3u, NULL_PTR, 0u},
+        {0u, COM_BOOLEAN, boolean_bit, 1u,  motorola, 0u, 0u, 0u, NULL_PTR, 0u},
+        {1u, COM_FLOAT32, 5u,          32u, motorola, 0u, 0u, 0u, NULL_PTR, 0u},
+        {2u, COM_BOOLEAN, boolean_bit, 1u,  motorola, 0u, 0u, 2u, NULL_PTR, 0u},
+        {3u, COM_FLOAT32, 5u,          32u, motorola, 0u, 0u, 3u, NULL_PTR, 0u},
     };
     const Com_ConfigType config =
         {pdus, 2u, signals, 4u, 0u, notify, unexpected_timeout, transmit, reject_tx, NULL_PTR, 0u, NULL_PTR, NULL_PTR};
@@ -137,11 +140,14 @@ test_binary32_and_boolean_in_both_byte_orders(void)
 static void
 test_opaque_array_at_can_fd_limit(void)
 {
-    const Com_PduConfigType pdus[]      = {{0u, FALSE, 64u, 0u, 0u, 1u, 0u, 0u}, {0u, TRUE, 64u, 0u, 1u, 1u, 0u, 0u}};
-    const uint8             initial[64] = {91u};
-    Com_SignalConfigType    signals[]   = {
+    const Com_PduConfigType pdus[] = {
+        {0u, FALSE, 64u, 0u, 0u, 1u, 0u, 0u},
+        {0u, TRUE,  64u, 0u, 1u, 1u, 0u, 0u}
+    };
+    const uint8          initial[64] = {91u};
+    Com_SignalConfigType signals[]   = {
         {1u, COM_UINT8_N, 0u, 512u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
-        {2u, COM_UINT8_N, 0u, 512u, FALSE, 0u, 0u, 2u, initial, 0u},
+        {2u, COM_UINT8_N, 0u, 512u, FALSE, 0u, 0u, 2u, initial,  0u},
     };
     const Com_ConfigType config =
         {pdus, 2u, signals, 2u, 0u, notify, unexpected_timeout, transmit, reject_tx, NULL_PTR, 0u, NULL_PTR, NULL_PTR};
@@ -204,19 +210,30 @@ acknowledge_group(CbkHandleIdType handle)
 static void
 test_group_shadow_separates_pdu_and_member_access(void)
 {
-    const Com_PduConfigType    pdus[]    = {{0u, FALSE, 2u, 0u, 0u, 2u, 0u, 0u}, {0u, TRUE, 2u, 0u, 2u, 2u, 0u, 0u}};
+    const Com_PduConfigType pdus[] = {
+        {0u, FALSE, 2u, 0u, 0u, 2u, 0u, 0u},
+        {0u, TRUE,  2u, 0u, 2u, 2u, 0u, 0u}
+    };
     const Com_SignalConfigType signals[] = {
         {0u, COM_UINT8, 0u, 8u, FALSE, 11u, 0u, 0u, NULL_PTR, 0u},
         {1u, COM_UINT8, 8u, 8u, FALSE, 22u, 0u, 0u, NULL_PTR, 0u},
         {2u, COM_UINT8, 0u, 8u, FALSE, 11u, 0u, 2u, NULL_PTR, 0u},
         {3u, COM_UINT8, 8u, 8u, FALSE, 22u, 0u, 3u, NULL_PTR, 0u},
     };
-    const Com_SignalGroupConfigType groups[]   = {{0u, 0u, 2u}, {1u, 2u, 2u}};
-    const Com_PolicyType            policies[] = {
-        {0u, 0u, 0u, TRUE, 0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR},
-        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR}};
-    const Com_TransferType bindings[] =
-        {{TRUE, acknowledge_group}, {FALSE, NULL_PTR}, {FALSE, NULL_PTR}, {FALSE, NULL_PTR}};
+    const Com_SignalGroupConfigType groups[] = {
+        {0u, 0u, 2u},
+        {1u, 2u, 2u}
+    };
+    const Com_PolicyType policies[] = {
+        {0u, 0u, 0u, TRUE,  0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR},
+        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, NULL_PTR, NULL_PTR}
+    };
+    const Com_TransferType bindings[] = {
+        {TRUE,  acknowledge_group},
+        {FALSE, NULL_PTR         },
+        {FALSE, NULL_PTR         },
+        {FALSE, NULL_PTR         }
+    };
     const Com_ConfigType config =
         {pdus, 2u, signals, 4u, 0u, notify, unexpected_timeout, send_group, reject_tx, groups, 2u, policies, bindings};
     const uint8 first    = 30u;
@@ -296,9 +313,13 @@ snapshot_notify(CbkHandleIdType handle)
 static void
 test_snapshot_ring_keeps_oldest_frames_and_reports_loss(void)
 {
-    const Com_PduConfigType    pdus[]    = {{0u, TRUE, 1u, 0u, 0u, 1u, 0u, 0u}};
-    const Com_SignalConfigType signals[] = {{2u, COM_UINT8, 0u, 8u, FALSE, 0u, 0u, 2u, NULL_PTR, 2u}};
-    const Com_ConfigType       config    = {
+    const Com_PduConfigType pdus[] = {
+        {0u, TRUE, 1u, 0u, 0u, 1u, 0u, 0u}
+    };
+    const Com_SignalConfigType signals[] = {
+        {2u, COM_UINT8, 0u, 8u, FALSE, 0u, 0u, 2u, NULL_PTR, 2u}
+    };
+    const Com_ConfigType config = {
         pdus,
         1u,
         signals,
@@ -335,9 +356,13 @@ test_snapshot_ring_keeps_oldest_frames_and_reports_loss(void)
 static void
 test_deferred_rx_copies_borrowed_bytes_before_return(void)
 {
-    const Com_PduConfigType    pdus[]    = {{0u, TRUE, 1u, 0u, 0u, 1u, 2u, 0u}};
-    const Com_SignalConfigType signals[] = {{2u, COM_UINT8, 0u, 8u, FALSE, 9u, 0u, 2u, NULL_PTR, 0u}};
-    const Com_ConfigType       config =
+    const Com_PduConfigType pdus[] = {
+        {0u, TRUE, 1u, 0u, 0u, 1u, 2u, 0u}
+    };
+    const Com_SignalConfigType signals[] = {
+        {2u, COM_UINT8, 0u, 8u, FALSE, 9u, 0u, 2u, NULL_PTR, 0u}
+    };
+    const Com_ConfigType config =
         {pdus, 1u, signals, 1u, 0u, notify, unexpected_timeout, NULL_PTR, NULL_PTR, NULL_PTR, 0u, NULL_PTR, NULL_PTR};
     uint8             value    = 21u;
     uint8             received = 0u;
@@ -358,14 +383,18 @@ test_deferred_rx_copies_borrowed_bytes_before_return(void)
     TEST_ASSERT_EQUAL_UINT(1u, notifications);
 }
 
-static uint8                      wire_frame[8];
-static unsigned int               sent;
-static unsigned int               acknowledgements;
-static boolean                    allow;
-static const Com_PduConfigType    pair[] = {{0u, FALSE, 8u, 255u, 0u, 1u, 0u, 0u}, {0u, TRUE, 8u, 0u, 1u, 1u, 0u, 0u}};
+static uint8                   wire_frame[8];
+static unsigned int            sent;
+static unsigned int            acknowledgements;
+static boolean                 allow;
+static const Com_PduConfigType pair[] = {
+    {0u, FALSE, 8u, 255u, 0u, 1u, 0u, 0u},
+    {0u, TRUE,  8u, 0u,   1u, 1u, 0u, 0u}
+};
 static const Com_SignalConfigType payload[] = {
     {0u, COM_UINT8, 32u, 4u, FALSE, 0u, 0u, 17u, NULL_PTR, 0u},
-    {2u, COM_UINT8, 32u, 4u, FALSE, 0u, 0u, 2u, NULL_PTR, 0u}};
+    {2u, COM_UINT8, 32u, 4u, FALSE, 0u, 0u, 2u,  NULL_PTR, 0u}
+};
 
 static Std_ReturnType
 capture(PduIdType id, const PduInfoType *info)
@@ -411,9 +440,13 @@ static void
 test_direct_mixed_mdt_and_confirmations(void)
 {
     Com_PolicyType policies[] = {
-        {0u, 2u, 1u, TRUE, 1u, tx_filter, NULL_PTR, NULL_PTR, NULL_PTR},
-        {0u, 0u, 0u, FALSE, 0u, NULL_PTR, rx_filter, NULL_PTR, NULL_PTR}};
-    Com_TransferType     bindings[] = {{TRUE, acknowledged}, {FALSE, NULL_PTR}};
+        {0u, 2u, 1u, TRUE,  1u, tx_filter, NULL_PTR,  NULL_PTR, NULL_PTR},
+        {0u, 0u, 0u, FALSE, 0u, NULL_PTR,  rx_filter, NULL_PTR, NULL_PTR}
+    };
+    Com_TransferType bindings[] = {
+        {TRUE,  acknowledged},
+        {FALSE, NULL_PTR    }
+    };
     const Com_ConfigType config =
         {pair, 2u, payload, 2u, 0u, notify, unexpected_timeout, capture, reject_tx, NULL_PTR, 0u, policies, bindings};
     uint8             value = 3u;
@@ -523,16 +556,18 @@ test_protection_and_injected_frames(void)
     const uint8        ids[16]   = {0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u, 11u, 12u, 13u, 14u, 15u};
     const unsigned int moduli[]  = {15u, 16u, 256u};
     Com_ProtectionType formats[] = {
-        {COM_P01, 0u, 8u, 1u, 0x123u, NULL_PTR},
-        {COM_P02, 0u, 8u, 1u, 0u, ids},
-        {COM_P05, 0u, 16u, 1u, 0x123u, NULL_PTR}};
+        {COM_P01, 0u, 8u,  1u, 0x123u, NULL_PTR},
+        {COM_P02, 0u, 8u,  1u, 0u,     ids     },
+        {COM_P05, 0u, 16u, 1u, 0x123u, NULL_PTR}
+    };
     const PduInfoType frame = {wire_frame, NULL_PTR, 8u};
     unsigned int      index;
     for (index = 0; index < 3; ++index)
     {
         const Com_PolicyType policies[] = {
             {1u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index], NULL_PTR},
-            {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index], NULL_PTR}};
+            {0u, 0u, 0u, FALSE, 0u, NULL_PTR, NULL_PTR, &formats[index], NULL_PTR}
+        };
         Com_PduConfigType    pdus[] = {pair[0], pair[1]};
         const Com_ConfigType config = {
             pdus,
@@ -700,9 +735,10 @@ test_group_and_signal_share_pdu_deadline(void)
 {
     const Com_PduConfigType    pdu       = {0u, TRUE, 3u, 0u, 0u, 3u, 0u, 10u};
     const Com_SignalConfigType signals[] = {
-        {0u, COM_UINT8, 0u, 8u, FALSE, 0u, 5u, 2u, NULL_PTR, 0u},
-        {1u, COM_UINT8, 8u, 8u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
-        {2u, COM_UINT8, 16u, 8u, FALSE, 0u, 3u, 3u, NULL_PTR, 0u}};
+        {0u, COM_UINT8, 0u,  8u, FALSE, 0u, 5u, 2u, NULL_PTR, 0u},
+        {1u, COM_UINT8, 8u,  8u, FALSE, 0u, 0u, 0u, NULL_PTR, 0u},
+        {2u, COM_UINT8, 16u, 8u, FALSE, 0u, 3u, 3u, NULL_PTR, 0u}
+    };
     const Com_SignalGroupConfigType group = {0u, 0u, 2u};
     const Com_ConfigType            config =
         {&pdu, 1u, signals, 3u, 0u, notify, notify, NULL_PTR, NULL_PTR, &group, 1u, NULL_PTR, NULL_PTR};
@@ -807,7 +843,8 @@ test_retry_latest_and_mdt(void)
     static const Com_PolicyType     policies[] = {
         {.direct = TRUE, .delay = 3u},
         {.direct = TRUE, .period = 5u, .delay = 3u},
-        {.period = 5u, .delay = 3u, .protection = &protection}};
+        {.period = 5u, .delay = 3u, .protection = &protection}
+    };
     for (unsigned i = 0u; i < 3u; ++i)
     {
         uint8       value = 1u;
@@ -958,7 +995,10 @@ test_direct_replacement_waits_for_mdt(void)
 static void
 test_direct_first_window(void)
 {
-    static const Com_TxDeadlineType windows[] = {{2u, 1u, 17u, notify, cancel_tx}, {0u, 2u, 17u, notify, cancel_tx}};
+    static const Com_TxDeadlineType windows[] = {
+        {2u, 1u, 17u, notify, cancel_tx},
+        {0u, 2u, 17u, notify, cancel_tx}
+    };
     for (unsigned i = 0u; i < 2u; ++i)
     {
         const Com_PolicyType policy = {.direct = TRUE, .repetition = 3u, .count = 1u, .deadline = &windows[i]};

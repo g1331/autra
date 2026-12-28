@@ -404,7 +404,11 @@ fn split_simple_declaration(text: &str) -> Option<(&str, &str, &str)> {
         return None;
     }
     // Find start of final declarator token (identifier optionally followed by `[...]`).
-    let bytes = trimmed.as_bytes();
+    let declarator = trimmed
+        .rsplit_once(' ')
+        .filter(|(_, attr)| attr.contains("_SEC_"))
+        .map_or(trimmed, |(decl, _)| decl.trim_end());
+    let bytes = declarator.as_bytes();
     let mut end = bytes.len();
     if end > 0 && bytes[end - 1] == b']' {
         let mut depth = 0usize;
@@ -554,23 +558,27 @@ impl Item {
 /// A braced initializer `{declaration} {attribute} = {...};`.
 /// Short scalar lists stay on one line; tables and long lists place one item per line.
 pub(crate) fn initializer(declaration: &str, attribute: &str, items: &[Item]) -> String {
+    labeled_initializer(declaration, attribute, items, &[])
+}
+
+pub(crate) fn labeled_initializer(
+    declaration: &str,
+    attribute: &str,
+    items: &[Item],
+    labels: &[&str],
+) -> String {
     let head = if attribute.is_empty() {
         declaration.to_owned()
     } else {
         format!("{declaration} {attribute}")
     };
     let table = items.iter().any(|item| matches!(item, Item::Row(_)));
-    let inline = format!(
-        "{{{}}}",
-        items
-            .iter()
-            .map(Item::inline)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    let one = format!("{head} = {inline};");
-    if fits(&one) && !table {
-        return one;
+    let inline = items.iter().map(Item::inline).collect::<Vec<_>>();
+    if !table {
+        let one = format!("{head} = {{{}}};", inline.join(", "));
+        if fits(&one) {
+            return one;
+        }
     }
     let open_one = format!("{head} = {{");
     let (open, row_indent) = if fits(&open_one) {
@@ -587,16 +595,56 @@ pub(crate) fn initializer(declaration: &str, attribute: &str, items: &[Item]) ->
     } else {
         (open_one, "    ")
     };
-    let mut body = String::new();
-    for item in items {
-        let line = format!("{row_indent}{},", item.inline());
-        match item {
-            Item::Row(fields) if !fits(&line) || line.contains('\n') => {
-                body.push_str(&format!("{row_indent}{{\n"));
-                for field in fields {
-                    body.push_str(&format!("{row_indent}    {field},\n"));
+    let lines = inline
+        .iter()
+        .map(|row| format!("{row_indent}{row},"))
+        .collect::<Vec<_>>();
+    let single_line = |line: &str| !line.contains('\n') && fits(line);
+    // A wrapped row disables column alignment for the whole table.
+    let mut widths = Vec::new();
+    if let Some(Item::Row(first)) = items.first()
+        && items
+            .iter()
+            .all(|item| matches!(item, Item::Row(fields) if fields.len() == first.len()))
+        && lines.iter().all(|line| single_line(line))
+    {
+        widths.resize(first.len(), 0);
+        for item in items {
+            if let Item::Row(fields) = item {
+                for (width, field) in widths.iter_mut().zip(fields) {
+                    *width = (*width).max(field.len());
                 }
-                body.push_str(&format!("{row_indent}}},\n"));
+            }
+        }
+    }
+    let mut body = String::new();
+    for (item, line) in items.iter().zip(lines) {
+        match item {
+            Item::Row(fields) if !single_line(&line) => {
+                body.push_str(&format!("{row_indent}{{\n"));
+                if !labels.is_empty() && fields.len() == labels.len() {
+                    // Anchor each field under the opening brace in a wrapped route.
+                    for (label, field) in labels.iter().zip(fields) {
+                        body.push_str(&format!("{row_indent} /* {label} */ {field},\n"));
+                    }
+                    body.push_str(&format!("{row_indent} }},\n"));
+                } else {
+                    for field in fields {
+                        body.push_str(&format!("{row_indent}    {field},\n"));
+                    }
+                    body.push_str(&format!("{row_indent}}},\n"));
+                }
+            }
+            Item::Row(fields) if !widths.is_empty() => {
+                body.push_str(&format!("{row_indent}{{"));
+                for (i, (field, width)) in fields.iter().zip(&widths).enumerate() {
+                    body.push_str(field);
+                    if i + 1 < fields.len() {
+                        body.push_str(", ");
+                    }
+                    body.push_str(&" ".repeat(width - field.len()));
+                }
+                body.push_str("},\n");
             }
             _ => body.push_str(&format!("{line}\n")),
         }
@@ -787,24 +835,24 @@ pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: 
     if prefix == "STD_TYPES" {
         return format!(
             "/* SWS_BSW_00036: imported AUTOSAR major/minor release. */\n\
-#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
       defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))\n\
 #error \"{consumer} -> {header}: missing AUTOSAR release\"\n\
-#elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
-     ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
-      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\
+    ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\
+     ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
         (STD_TYPES_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
-#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\
+    defined(STD_AR_RELEASE_MINOR_VERSION) && \\
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\
      (STD_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #endif\n"
@@ -814,11 +862,11 @@ pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: 
         "/* SWS_BSW_00036: imported AUTOSAR major/minor release. */\n\
 #if !defined({prefix}_AR_RELEASE_MAJOR_VERSION) || !defined({prefix}_AR_RELEASE_MINOR_VERSION)\n\
 #error \"{consumer} -> {header}: missing AUTOSAR release\"\n\
-#elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
-    (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
-     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\
+    (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\
+     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
        ({prefix}_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION)))\n\
 #error \"{consumer} -> {header}: incompatible AUTOSAR release\"\n\
 #endif\n"
@@ -830,11 +878,36 @@ pub(crate) fn external_mcal_release_check(consumer: &str, header: &str, prefix: 
 /// initializers, and consecutive declarations/assignments (never bleeding across blank lines).
 pub(crate) fn normalize_c_formatting(source: &str) -> String {
     let step0 = break_definition_return_types(source);
-    let step1 = collapse_blank_lines(&step0);
+    let step1 = align_condition_continuations(&collapse_blank_lines(&step0));
     let step2 = align_define_runs(&step1);
     let step3 = align_designated_init_runs(&step2);
     let step4 = align_decl_and_assign_runs(&step3);
     align_trailing_comment_runs(&step4)
+}
+
+// Keep nested condition indentation from the template and align the backslashes.
+fn align_condition_continuations(source: &str) -> String {
+    let mut out = String::new();
+    let mut lines = source.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.starts_with("#if ") || line.starts_with("#elif ") {
+            let mut continuation = Vec::new();
+            let mut current = line;
+            while let Some(part) = current.strip_suffix('\\') {
+                continuation.push(part.trim_end());
+                current = lines.next().unwrap_or_default();
+            }
+            let width = continuation.iter().map(|s| s.len()).max().unwrap_or(0);
+            for part in continuation {
+                out.push_str(&format!("{part:width$} \\\n"));
+            }
+            out.push_str(current);
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
 }
 
 fn break_definition_return_types(source: &str) -> String {
@@ -1203,7 +1276,6 @@ struct DeclOrAssign {
     decl: Option<(String, String, String)>,
     assign_lhs: Option<String>,
     assign_rhs: Option<String>,
-    tail: String,
     comment: Option<String>,
     original: String,
 }
@@ -1284,24 +1356,6 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
                 decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
                 assign_lhs: None,
                 assign_rhs: Some(rhs.to_owned()),
-                tail: String::new(),
-                comment,
-                original: line.to_owned(),
-            });
-        }
-        if let Some((left, right)) = lhs.rsplit_once(' ')
-            && left.ends_with(']')
-            && (right.contains("_VAR_")
-                || right.contains("_CONST_")
-                || right.contains("_CONFIG_DATA_"))
-            && let Some((ty, stars, rest)) = split_simple_declaration(left)
-        {
-            return Some(DeclOrAssign {
-                indent: indent.to_owned(),
-                decl: Some((ty.to_owned(), stars.to_owned(), format!("{rest} {right}"))),
-                assign_lhs: None,
-                assign_rhs: Some(rhs.to_owned()),
-                tail: String::new(),
                 comment,
                 original: line.to_owned(),
             });
@@ -1312,7 +1366,6 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
                 decl: None,
                 assign_lhs: Some(lhs.to_owned()),
                 assign_rhs: Some(rhs.to_owned()),
-                tail: String::new(),
                 comment,
                 original: line.to_owned(),
             });
@@ -1324,23 +1377,12 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
     if no_semi.contains('(') || no_semi.contains(')') {
         return None;
     }
-    // Handle trailing section attribute macro only after an array declarator (`foo[N] RTE_...`);
-    // for scalars (`T name RTE_...`), clang-format treats the trailing macro as the declarator.
-    let (decl_part, tail) = if let Some((left, right)) = no_semi.rsplit_once(' ')
-        && left.ends_with(']')
-        && (right.contains("_VAR_") || right.contains("_CONST_") || right.contains("_CONFIG_DATA_"))
-    {
-        (left, format!(" {right};"))
-    } else {
-        (no_semi, ";".to_owned())
-    };
-    let (ty, stars, rest) = split_simple_declaration(decl_part)?;
+    let (ty, stars, rest) = split_simple_declaration(no_semi)?;
     Some(DeclOrAssign {
         indent: indent.to_owned(),
         decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
         assign_lhs: None,
         assign_rhs: None,
-        tail,
         comment,
         original: line.to_owned(),
     })
@@ -1374,10 +1416,7 @@ fn flush_decl_assign_run(run: &[DeclOrAssign], out: &mut String) {
                     item.original.len()
                 };
                 let full_len = lhs_len
-                    + item
-                        .assign_rhs
-                        .as_deref()
-                        .map_or(item.tail.len(), |r| 3 + r.len())
+                    + item.assign_rhs.as_deref().map_or(1, |r| 3 + r.len())
                     + item.comment.as_deref().map_or(0, |c| 1 + c.len());
                 full_len <= COLUMNS
             });
@@ -1425,31 +1464,23 @@ fn flush_decl_assign_subrun(run: &[DeclOrAssign], out: &mut String) {
             rendered_lhs.push(item.original.clone());
         }
     }
-    let assign_count = run.iter().filter(|item| item.assign_rhs.is_some()).count();
-    let max_eq_col = if assign_count >= 2 {
-        run.iter()
-            .zip(&rendered_lhs)
-            .filter_map(|(item, lhs)| item.assign_rhs.as_ref().map(|_| lhs.len() + 1))
-            .max()
-            .unwrap_or(0)
-    } else {
-        0
-    };
+    let width = run
+        .iter()
+        .zip(&rendered_lhs)
+        .filter(|(item, _)| item.assign_rhs.is_some())
+        .map(|(_, lhs)| lhs.len())
+        .max()
+        .unwrap_or(0);
     for (item, lhs) in run.iter().zip(&rendered_lhs) {
         let code = if let Some(rhs) = &item.assign_rhs {
-            let candidate = if max_eq_col > 0 {
-                let pad = max_eq_col.saturating_sub(lhs.len()).max(1);
-                format!("{lhs}{}= {rhs}", " ".repeat(pad))
-            } else {
-                format!("{lhs} = {rhs}")
-            };
+            let candidate = format!("{lhs:width$} = {rhs}");
             if candidate.len() + item.comment.as_deref().map_or(0, |c| 1 + c.len()) <= COLUMNS {
                 candidate
             } else {
                 format!("{lhs} = {rhs}")
             }
         } else {
-            format!("{lhs}{}", item.tail)
+            format!("{lhs};")
         };
         match &item.comment {
             Some(cmt) => out.push_str(&format!("{code} {cmt}\n")),
@@ -1671,6 +1702,86 @@ mod tests {
         assert_eq!(
             cond,
             "#if defined(RTE_EchoApplication_STOP_SEC_VAR_INIT_UNSPECIFIED) || defined(RTE_Ecu_START_SEC_CODE) || \\\n    defined(RTE_Ecu_STOP_SEC_CODE)\n"
+        );
+    }
+
+    #[test]
+    fn compound_assignments_end_the_alignment_run() {
+        assert_eq!(
+            normalize_c_formatting("x = 1;\ndata[0] = 2;\nwork->message.resDataLen += 4u;\n"),
+            "x       = 1;\ndata[0] = 2;\nwork->message.resDataLen += 4u;\n"
+        );
+    }
+
+    #[test]
+    fn align_attributes_and_tables() {
+        assert_eq!(
+            normalize_c_formatting(
+                "static uint8 x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n"
+            ),
+            "static uint8  x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n"
+        );
+        let rows = [
+            Item::Row(strings(&["1u", "TRUE"])),
+            Item::Row(strings(&["22u", "FALSE"])),
+        ];
+        assert_eq!(
+            initializer("const T x[]", "", &rows),
+            "const T x[] = {\n    {1u,  TRUE },\n    {22u, FALSE},\n};"
+        );
+    }
+
+    #[test]
+    fn mixed_route_table_keeps_short_rows_unpadded() {
+        let rows = [
+            Item::Row(strings(&[
+                "PDUR_UP_COM",
+                "1u",
+                "PDUR_LO_CANNM",
+                "37u",
+                "&CanNm_Transmit",
+                "NULL_PTR",
+                "NULL_PTR",
+            ])),
+            Item::Row(strings(&[
+                "PDUR_UP_DCM",
+                "PduRConf_PduRSrcPdu_DiagResponseSource",
+                "PDUR_LO_CANTP",
+                "CanTpConf_CanTpTxNSdu_DiagResponse",
+                "&CanTp_Transmit",
+                "NULL_PTR",
+                "NULL_PTR",
+            ])),
+        ];
+        let table = labeled_initializer(
+            "static const PduR_TxRouteType pd_tx[]",
+            "",
+            &rows,
+            &[
+                "module",
+                "upper",
+                "lower_module",
+                "lower",
+                "transmit",
+                "confirmation",
+                "trigger",
+            ],
+        );
+        assert!(fits(&table));
+        assert_eq!(
+            table,
+            r#"static const PduR_TxRouteType pd_tx[] = {
+    {PDUR_UP_COM, 1u, PDUR_LO_CANNM, 37u, &CanNm_Transmit, NULL_PTR, NULL_PTR},
+    {
+     /* module */ PDUR_UP_DCM,
+     /* upper */ PduRConf_PduRSrcPdu_DiagResponseSource,
+     /* lower_module */ PDUR_LO_CANTP,
+     /* lower */ CanTpConf_CanTpTxNSdu_DiagResponse,
+     /* transmit */ &CanTp_Transmit,
+     /* confirmation */ NULL_PTR,
+     /* trigger */ NULL_PTR,
+     },
+};"#
         );
     }
 

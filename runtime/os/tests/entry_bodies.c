@@ -203,7 +203,7 @@ main(int argc, char **argv)
     check(argc == 2);
     scenario                  = argv[1];
     Os_TaskConfigType tasks[] = {
-        {OwnerTask, task_name_0, OS_TASK_ENTRY(OwnerTask), 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {OwnerTask,  task_name_0, OS_TASK_ENTRY(OwnerTask),  10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
         {WorkerTask, task_name_1, OS_TASK_ENTRY(WorkerTask), 15u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_ResourceConfigType resource = {0u, 2u, 3u, UINT32_C(1) << 5u, 0u, 0u};
@@ -211,8 +211,11 @@ main(int argc, char **argv)
     const Os_AlarmConfigType    alarm    = {0u, 0u, OS_ALARM_CALLBACK, 0u, 0u, AlarmBody, 0u, 0u, 0u, 0u, 0u};
     const Os_TimeConfigType     time     = {&counter, 1u, &alarm, 1u, 0u, INVALID_TASK, 0u, NULL, NULL, 0u, NULL};
     const Os_HookConfigType     hooks    = {ErrorHook, NULL, NULL};
-    Os_IsrEntryType     entries[OS_MAX_INTERRUPTS] = {[5u] = OS_ISR_ENTRY(ParentISR), [6u] = OS_ISR_ENTRY(ChildISR)};
-    Os_IsrConfigType    interrupts                 = {.priorities = {[5u] = 1u, [6u] = 2u}, .entries = entries};
+    Os_IsrEntryType  entries[OS_MAX_INTERRUPTS] = {[5u] = OS_ISR_ENTRY(ParentISR), [6u] = OS_ISR_ENTRY(ChildISR)};
+    Os_IsrConfigType interrupts                 = {
+        .priorities = {[5u] = 1u, [6u] = 2u},
+        .entries    = entries
+    };
     Os_TargetConfigType target =
         {tasks, 2u, 262144u, &resource, 1u, NULL, 0u, 0u, 0u, 0u, &time, &hooks, &interrupts, 0u};
     if (is("invalid-priority"))

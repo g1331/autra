@@ -88,7 +88,8 @@ main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[2] = {
         {0u, task_name_0, task_a, 2u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, task_b, 2u, 2u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
+        {1u, task_name_1, task_b, 2u, 2u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}
+    };
     Os_TargetConfigType        config  = {tasks, 2u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, NULL, NULL, NULL, 0u};
     Os_CounterConfigType       counter = {0u, 7u, 1u, 1u, 1u, 0u};
     Os_AlarmConfigType         alarm   = {0u, 0u, OS_ALARM_ACTIVATE, 0u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};

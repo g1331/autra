@@ -65,8 +65,10 @@ trigger(PduIdType id, PduInfoType *info)
     return E_OK;
 }
 
-const PduR_CancelRouteType    PduR_CancelTxRoutes[PDUR_CDD_CHANNEL_COUNT] = {{6u, 7u, cancel}};
-static const PduR_RxRouteType rx                                          = {1u, 2u, receive, NULL_PTR, 0u};
+const PduR_CancelRouteType PduR_CancelTxRoutes[PDUR_CDD_CHANNEL_COUNT] = {
+    {6u, 7u, cancel}
+};
+static const PduR_RxRouteType rx          = {1u, 2u, receive, NULL_PTR, 0u};
 static const PduR_TxRouteType tx          = {PDUR_UP_COM, 4u, PDUR_LO_LINIF, 3u, transmit, confirm, trigger};
 const PduR_PBConfigType       PduR_Config = {1u, &rx, 1u, &tx, 1u, NULL_PTR, 0u};
 

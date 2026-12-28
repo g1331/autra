@@ -1260,8 +1260,10 @@ Os_Implementation_IncrementCounter(CounterType CounterID)
 OS_MEMMAP StatusType
 Os_Implementation_GetCounterValue(CounterType CounterID, TickRefType Value)
 {
-    const Os_ErrorParametersType arguments = {.service_get_counter_value = {CounterID, Value}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_counter_value = {CounterID, Value}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetCounterValue);
@@ -1279,8 +1281,10 @@ Os_Implementation_GetCounterValue(CounterType CounterID, TickRefType Value)
 OS_MEMMAP StatusType
 Os_Implementation_GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType ElapsedValue)
 {
-    const Os_ErrorParametersType arguments = {.service_get_elapsed_value = {CounterID, Value, ElapsedValue}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_elapsed_value = {CounterID, Value, ElapsedValue}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetElapsedValue);
@@ -1298,8 +1302,10 @@ Os_Implementation_GetElapsedValue(CounterType CounterID, TickRefType Value, Tick
 OS_MEMMAP StatusType
 Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
 {
-    const Os_ErrorParametersType arguments = {.service_get_alarm_base = {AlarmID, Info}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_alarm_base = {AlarmID, Info}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetAlarmBase);
@@ -1317,8 +1323,10 @@ Os_Implementation_GetAlarmBase(AlarmType AlarmID, AlarmBaseRefType Info)
 OS_MEMMAP StatusType
 Os_Implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick)
 {
-    const Os_ErrorParametersType arguments = {.service_get_alarm = {AlarmID, Tick}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_alarm = {AlarmID, Tick}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetAlarm);
@@ -1336,8 +1344,10 @@ Os_Implementation_GetAlarm(AlarmType AlarmID, TickRefType Tick)
 OS_MEMMAP StatusType
 Os_Implementation_SetRelAlarm(AlarmType AlarmID, TickType Increment, TickType Cycle)
 {
-    const Os_ErrorParametersType arguments = {.service_set_rel_alarm = {AlarmID, Increment, Cycle}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_set_rel_alarm = {AlarmID, Increment, Cycle}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_SetRelAlarm);
@@ -1355,8 +1365,10 @@ Os_Implementation_SetRelAlarm(AlarmType AlarmID, TickType Increment, TickType Cy
 OS_MEMMAP StatusType
 Os_Implementation_SetAbsAlarm(AlarmType AlarmID, TickType Start, TickType Cycle)
 {
-    const Os_ErrorParametersType arguments = {.service_set_abs_alarm = {AlarmID, Start, Cycle}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_set_abs_alarm = {AlarmID, Start, Cycle}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_SetAbsAlarm);

@@ -829,7 +829,8 @@ fn cannm_user_pdu_has_a_distinct_upper_consumer() {
     let pdur = nm_output(&sources, "/PduR_PBcfg.c");
     assert!(
         pdur.contains(
-            "PDUR_LO_CANNM, 37u, &CanNm_Transmit, &Com_TxConfirmation, &Com_TriggerTransmit"
+            "/* lower_module */ PDUR_LO_CANNM, /* lower */ 37u, /* transmit */ &CanNm_Transmit, \
+             /* confirmation */ &Com_TxConfirmation, /* trigger */ &Com_TriggerTransmit"
         ),
         "{pdur}"
     );

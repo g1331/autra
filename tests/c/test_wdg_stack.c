@@ -40,8 +40,8 @@ mock_dev1_trigger(uint16 timeout)
 }
 
 static const WdgIf_DeviceType wdgif_devices[] = {
-    {0u, &Wdg_SetMode, &Wdg_SetTriggerCondition},
-    {1u, &mock_dev1_set_mode, &mock_dev1_trigger},
+    {0u, &Wdg_SetMode,        &Wdg_SetTriggerCondition},
+    {1u, &mock_dev1_set_mode, &mock_dev1_trigger      },
 };
 
 #define WDGIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
@@ -154,8 +154,8 @@ static const WdgM_DeadlineSupervisionConfigType mode0_deadlines[] = {
     {0u, 1u, 2u, 0u, 5u, 20u},
 };
 static const WdgM_LogicalNodeConfigType mode0_graph_nodes[] = {
-    {1u, 10u, TRUE, FALSE},
-    {1u, 11u, FALSE, TRUE},
+    {1u, 10u, TRUE,  FALSE},
+    {1u, 11u, FALSE, TRUE },
 };
 static const WdgM_LogicalTransitionConfigType mode0_graph_tr[] = {
     {1u, 10u, 1u, 11u},
@@ -174,7 +174,7 @@ static const WdgM_TriggerConfigType mode1_triggers[] = {
 };
 static const WdgM_ModeConfigType wdgm_modes[] = {
     {0u, 2u, mode0_local, 2u, mode0_alive, 1u, mode0_deadlines, 1u, mode0_graphs, 1u, mode0_triggers, 1u},
-    {1u, 0u, mode1_local, 1u, NULL_PTR, 0u, NULL_PTR, 0u, NULL_PTR, 0u, mode1_triggers, 1u},
+    {1u, 0u, mode1_local, 1u, NULL_PTR,    0u, NULL_PTR,        0u, NULL_PTR,     0u, mode1_triggers, 1u},
 };
 static const WdgM_ConfigType wdgm_cfg = {
     .initial_mode             = 0u,
@@ -215,9 +215,9 @@ static void
 test_invalid_config_does_not_replace_active_driver(void)
 {
     static const Wdg_ConfigType invalid[] = {
-        {WDGIF_FAST_MODE, 501u, 500u, TRUE, TRUE},
-        {WDGIF_FAST_MODE, 0u, 0u, TRUE, TRUE},
-        {(WdgIf_ModeType)99u, 10u, 500u, TRUE, TRUE},
+        {WDGIF_FAST_MODE,     501u, 500u, TRUE, TRUE},
+        {WDGIF_FAST_MODE,     0u,   0u,   TRUE, TRUE},
+        {(WdgIf_ModeType)99u, 10u,  500u, TRUE, TRUE},
     };
     Wdg_HostStateType state = {0};
     Wdg_HostAdvanceMs(20u);
@@ -582,9 +582,12 @@ test_wdgm_mode_switch_and_deactivated_se(void)
 static void
 test_max_alive_tolerance(void)
 {
-    static const WdgM_LocalStatusParamType local[] = {{0u, 255u}, {1u, 0u}};
-    static WdgM_ModeConfigType             mode;
-    static WdgM_ConfigType                 cfg;
+    static const WdgM_LocalStatusParamType local[] = {
+        {0u, 255u},
+        {1u, 0u  }
+    };
+    static WdgM_ModeConfigType mode;
+    static WdgM_ConfigType     cfg;
     mode                     = wdgm_modes[0];
     mode.local_status_params = local;
     cfg                      = wdgm_cfg;

@@ -434,8 +434,10 @@ Os_Implementation_GetCoreID(void)
 OS_MEMMAP StatusType
 Os_Implementation_ControlIdle(CoreIdType CoreID, IdleModeType IdleMode)
 {
-    const Os_ErrorParametersType arguments = {.service_control_idle = {CoreID, IdleMode}};
-    StatusType                   status    = Os_ServiceAccessStatus(OSServiceId_ControlIdle);
+    const Os_ErrorParametersType arguments = {
+        .service_control_idle = {CoreID, IdleMode}
+    };
+    StatusType status = Os_ServiceAccessStatus(OSServiceId_ControlIdle);
     Os_StackCheck();
     Os_BackendGuardService();
     if (status == E_OK)
@@ -646,8 +648,10 @@ Os_Implementation_GetTaskID(TaskRefType TaskID)
 OS_MEMMAP StatusType
 Os_Implementation_GetTaskState(TaskType TaskID, TaskStateRefType State)
 {
-    const Os_ErrorParametersType arguments = {.service_get_task_state = {TaskID, State}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_task_state = {TaskID, State}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetTaskState);
@@ -817,8 +821,10 @@ Os_Implementation_ClearEvent(EventMaskType Mask)
 OS_MEMMAP StatusType
 Os_Implementation_SetEvent(TaskType TaskID, EventMaskType Mask)
 {
-    const Os_ErrorParametersType arguments = {.service_set_event = {TaskID, Mask}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_set_event = {TaskID, Mask}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_SetEvent);
@@ -836,8 +842,10 @@ Os_Implementation_SetEvent(TaskType TaskID, EventMaskType Mask)
 OS_MEMMAP StatusType
 Os_Implementation_GetEvent(TaskType TaskID, EventMaskRefType Event)
 {
-    const Os_ErrorParametersType arguments = {.service_get_event = {TaskID, Event}};
-    StatusType                   status;
+    const Os_ErrorParametersType arguments = {
+        .service_get_event = {TaskID, Event}
+    };
+    StatusType status;
     Os_StackCheck();
     Os_BackendGuardService();
     status = Os_ServiceAccessStatus(OSServiceId_GetEvent);

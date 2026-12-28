@@ -100,8 +100,8 @@ OS_MEMMAP static Os_StackFaultType fault_records[OS_NATIVE_STACKS]; /**< Per-act
 #include "Os_MemMap.h"
 #define OS_START_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
-OS_MEMMAP static OS_HOST_THREAD_LOCAL Os_NativeStackType
-    *current_stack; /**< Owning actor TLS stack record; no Init reset. */
+OS_MEMMAP static
+    OS_HOST_THREAD_LOCAL Os_NativeStackType *current_stack; /**< Owning actor TLS stack record; no Init reset. */
 #define OS_STOP_SEC_VAR_CLEARED_TLS_PTR
 #include "Os_MemMap.h"
 #if defined(OS_HOST_FAILURE_TESTS) && (OS_HOST_FAILURE_TESTS == STD_ON)

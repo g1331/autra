@@ -137,7 +137,7 @@ main(void)
 {
     const Os_TaskConfigType tasks[] = {
         {0u, task_name_0, OS_TASK_ENTRY(Owner), 10u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, OS_TASK_ENTRY(Peer), 5u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, OS_TASK_ENTRY(Peer),  5u,  0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_CounterConfigType counter = {0u, 15u, 1u, 1u, 1u, 0u};
     const Os_AlarmConfigType   alarm   = {0u, 0u, OS_ALARM_ACTIVATE, 1u, 0u, NULL, 0u, 0u, 0u, 0u, 0u};

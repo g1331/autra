@@ -441,26 +441,45 @@ int
 main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
-        {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, task_a, 20u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {0u, task_name_0, owner,  10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, task_a, 20u, 0u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u},
         {2u, task_name_2, task_e, 21u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {3u, task_name_3, task_b, 19u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
+        {3u, task_name_3, task_b, 19u, 0u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u}
+    };
     Os_CounterConfigType counters[9];
     Os_AlarmConfigType   alarms[] = {
         {0u, 2u, OS_ALARM_INCREMENT_COUNTER, 0u, 0u, NULL, 0u, 0u, 1u, 1u, 3u},
-        {1u, 3u, OS_ALARM_INCREMENT_COUNTER, 0u, 0u, NULL, 0u, 0u, 1u, 1u, 4u}};
-    Os_ExpiryActionType        activate_a[] = {{OS_ALARM_ACTIVATE, 1u, 0u}};
-    Os_ExpiryActionType        set_e[]      = {{OS_ALARM_EVENT, 2u, 1u}};
-    const Os_ExpiryActionType  activate_b[] = {{OS_ALARM_ACTIVATE, 3u, 0u}};
-    const Os_ExpiryActionType  same[]       = {{OS_ALARM_EVENT, 2u, 1u}, {OS_ALARM_ACTIVATE, 2u, 0u}};
-    Os_ExpiryPointType         points[]     = {{1u, activate_a, 1u}, {3u, set_e, 1u}};
-    const Os_ExpiryPointType   zero_point[] = {{0u, activate_a, 1u}};
-    const Os_ExpiryPointType   bpoints[]    = {{1u, activate_b, 1u}};
-    Os_ScheduleTableConfigType tables[9]    = {
-        {0u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
+        {1u, 3u, OS_ALARM_INCREMENT_COUNTER, 0u, 0u, NULL, 0u, 0u, 1u, 1u, 4u}
+    };
+    Os_ExpiryActionType activate_a[] = {
+        {OS_ALARM_ACTIVATE, 1u, 0u}
+    };
+    Os_ExpiryActionType set_e[] = {
+        {OS_ALARM_EVENT, 2u, 1u}
+    };
+    const Os_ExpiryActionType activate_b[] = {
+        {OS_ALARM_ACTIVATE, 3u, 0u}
+    };
+    const Os_ExpiryActionType same[] = {
+        {OS_ALARM_EVENT,    2u, 1u},
+        {OS_ALARM_ACTIVATE, 2u, 0u}
+    };
+    Os_ExpiryPointType points[] = {
+        {1u, activate_a, 1u},
+        {3u, set_e,      1u}
+    };
+    const Os_ExpiryPointType zero_point[] = {
+        {0u, activate_a, 1u}
+    };
+    const Os_ExpiryPointType bpoints[] = {
+        {1u, activate_b, 1u}
+    };
+    Os_ScheduleTableConfigType tables[9] = {
+        {0u, 0u, 5u, points,  2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
         {1u, 1u, 5u, bpoints, 1u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
-        {2u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
-        {3u, 0u, 5u, points, 2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u}};
+        {2u, 0u, 5u, points,  2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u},
+        {3u, 0u, 5u, points,  2u, 0u, OS_SCHEDULE_SYNC_NONE, 0u, 0u, 1u}
+    };
     Os_TimeConfigType   time   = {counters, 8u, alarms, 2u, 0u, 0u, 4u, action_error, tables, 4u, NULL};
     Os_TargetConfigType config = {tasks, 4u, 262144u, NULL, 0u, NULL, 0u, 0u, 0u, 0u, &time, NULL, NULL, 0u};
     StatusType          status;

@@ -459,20 +459,18 @@ typedef {} {}{suffix};
                     "CONST_UNSPECIFIED",
                     true,
                 ));
+                let prefix =
+                    format!("extern const RTE_{scope}_SEC_CONST_UNSPECIFIED Rte_CDS_{scope}");
                 for c in composition
                     .components
                     .iter()
                     .filter(|c| c.component == component.component)
                 {
-                    let instance = format!(
-                        "extern const Rte_CDS_{scope} Rte_Instance_{}",
-                        c.storage_scope()
-                    );
-                    let attribute = format!("RTE_{scope}_SEC_CONST_UNSPECIFIED;");
-                    if instance.len() + 1 + attribute.len() <= 120 {
-                        data.push_str(&format!("{instance} {attribute}\n"));
+                    let instance = format!("Rte_Instance_{};", c.storage_scope());
+                    if prefix.len() + 1 + instance.len() <= 120 {
+                        data.push_str(&format!("{prefix} {instance}\n"));
                     } else {
-                        data.push_str(&format!("{instance}\n    {attribute}\n"));
+                        data.push_str(&format!("{prefix}\n    {instance}\n"));
                     }
                 }
                 data.push_str(&c_layout::section(

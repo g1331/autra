@@ -317,48 +317,48 @@ pub(in crate::integration) fn files(
         }
         if prefix == "STD_TYPES" {
             versions.push_str(&format!(
-                "#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+                "#if (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
       defined(STD_AR_RELEASE_MAJOR_VERSION) && defined(STD_AR_RELEASE_MINOR_VERSION))\n\
 #error Missing {module} AUTOSAR release\n\
-#elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
-     ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
-      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#elif defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) && defined(STD_TYPES_AR_RELEASE_MINOR_VERSION) && \\
+    ((STD_TYPES_AR_RELEASE_MAJOR_VERSION != 4U) || \\
+     ((STD_TYPES_AR_RELEASE_MINOR_VERSION != 10U) && \\
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
         (STD_TYPES_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
 #error Incompatible {module} AUTOSAR release\n\
-#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\\n\
-    defined(STD_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+#elif (!defined(STD_TYPES_AR_RELEASE_MAJOR_VERSION) || !defined(STD_TYPES_AR_RELEASE_MINOR_VERSION)) && \\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(STD_AR_RELEASE_MAJOR_VERSION) && \\
+    defined(STD_AR_RELEASE_MINOR_VERSION) && \\
+    ((STD_AR_RELEASE_MAJOR_VERSION != 4U) || \\
      (STD_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
             ));
         } else if prefix == "COMSTACKTYPE" {
             versions.push_str(&format!(
-                "#if (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+                "#if (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\
+    !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+      ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+       (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
       defined(COMTYPE_AR_RELEASE_MAJOR_VERSION) && defined(COMTYPE_AR_RELEASE_MINOR_VERSION))\n\
 #error Missing {module} AUTOSAR release\n\
-#elif defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) && defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
-     ((COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
-      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#elif defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) && defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION) && \\
+    ((COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\
+     ((COMSTACKTYPE_AR_RELEASE_MINOR_VERSION != 10U) && \\
+      !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+        ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+         (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
         (COMSTACKTYPE_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))))\n\
 #error Incompatible {module} AUTOSAR release\n\
-#elif (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\\n\
-    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(COMTYPE_AR_RELEASE_MAJOR_VERSION) && \\\n\
-    defined(COMTYPE_AR_RELEASE_MINOR_VERSION) && \\\n\
-    ((COMTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
+#elif (!defined(COMSTACKTYPE_AR_RELEASE_MAJOR_VERSION) || !defined(COMSTACKTYPE_AR_RELEASE_MINOR_VERSION)) && \\
+    defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && defined(COMTYPE_AR_RELEASE_MAJOR_VERSION) && \\
+    defined(COMTYPE_AR_RELEASE_MINOR_VERSION) && \\
+    ((COMTYPE_AR_RELEASE_MAJOR_VERSION != 4U) || \\
      (COMTYPE_AR_RELEASE_MINOR_VERSION != AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
@@ -367,11 +367,11 @@ pub(in crate::integration) fn files(
             versions.push_str(&format!(
                 "#if !defined({prefix}_AR_RELEASE_MAJOR_VERSION) || !defined({prefix}_AR_RELEASE_MINOR_VERSION)\n\
 #error Missing {module} AUTOSAR release\n\
-#elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\\n\
-    (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\\n\
-     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\\n\
-       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\\n\
-        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\\n\
+#elif ({prefix}_AR_RELEASE_MAJOR_VERSION != 4U) || \\
+    (({prefix}_AR_RELEASE_MINOR_VERSION != 10U) && \\
+     !(defined(AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION) && \\
+       ((AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 4U) || \\
+        (AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION == 7U)) && \\
        ({prefix}_AR_RELEASE_MINOR_VERSION == AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION)))\n\
 #error Incompatible {module} AUTOSAR release\n\
 #endif\n"
@@ -524,13 +524,13 @@ static uint8 rte_lifecycle RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
                     if receiver.received {
                         source.push_str(&format!(
  r#"/* Owner-only reception status; starts FALSE and publication sets TRUE. */
-static boolean {name}_received RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_received;
 "#));
                     }
                     if receiver.expired {
                         source.push_str(&format!(
                             r#"/* Owner-only timeout status; a successful reception clears it. */
-static boolean {name}_expired RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_expired;
 "#
                         ));
                     }
@@ -551,10 +551,10 @@ static boolean {name}_expired RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
                 let ty = &receiver.native_type;
                 source.push_str(&format!(
                     r#"/* The RTE area protects the FIFO and its overflow indication. */
-static {ty} {name}_fifo[{depth}u] RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
-static uint16 {name}_head RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
-static uint16 {name}_count RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
-static boolean {name}_lost RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED;
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED {ty} {name}_fifo[{depth}u];
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED uint16 {name}_head;
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED uint16 {name}_count;
+static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_lost;
 "#
                 ));
             }
@@ -1305,6 +1305,7 @@ RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
 {owner_void_guard}"#
             ));
         }
+        let body_start = source.len();
         let mut handle_used = false;
         for reception in &com.receptions {
             let mut visited = BTreeSet::new();
@@ -1465,6 +1466,12 @@ RTE_Rte_SEC_CODE Std_ReturnType Rte_Stop(void)
             source.push_str("    (void)handle;\n");
         }
         if config_only {
+            let body = source.split_off(body_start);
+            for line in body.lines() {
+                source.push_str("    ");
+                source.push_str(line);
+                source.push('\n');
+            }
             source.push_str("    }\n");
         }
         source.push_str("}\n");

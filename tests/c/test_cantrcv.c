@@ -28,8 +28,8 @@ on_ecum_wakeup(uint32 mask)
 }
 
 static const CanTrcv_ChannelConfigType test_channels[] = {
-    {0u, TRUE, CANTRCV_TRCVMODE_STANDBY, 5000u, TRUE, TEST_CANTRCV_WK_MASK, on_ecum_wakeup},
-    {1u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1000u, FALSE, 0u, NULL_PTR},
+    {0u, TRUE, CANTRCV_TRCVMODE_STANDBY, 5000u, TRUE,  TEST_CANTRCV_WK_MASK, on_ecum_wakeup},
+    {1u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1000u, FALSE, 0u,                   NULL_PTR      },
 };
 
 static const CanTrcv_ConfigType test_config = {
@@ -259,7 +259,8 @@ test_poll_only_low_power_channels(void)
 {
     static const CanTrcv_ChannelConfigType channels[] = {
         {5u, TRUE, CANTRCV_TRCVMODE_STANDBY, 1u, TRUE, 1u, on_ecum_wakeup},
-        {3u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1u, TRUE, 2u, on_ecum_wakeup}};
+        {3u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1u, TRUE, 2u, on_ecum_wakeup}
+    };
     static const CanTrcv_ConfigType config = {channels, 2u, TRUE, TRUE, NULL_PTR};
     CanTrcv_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_HostTriggerWakeup(5u, CANTRCV_WU_BY_BUS));

@@ -10,8 +10,8 @@
 static const Dio_PortConfigType test_ports[] = {{0u}, {1u}};
 
 static const Dio_ChannelConfigType test_channels[] = {
-    {0u, 0u, 0u},
-    {3u, 0u, 3u},
+    {0u,  0u, 0u},
+    {3u,  0u, 3u},
     {34u, 1u, 2u},
 };
 

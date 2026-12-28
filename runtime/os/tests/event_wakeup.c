@@ -526,10 +526,11 @@ int
 main(int argc, char **argv)
 {
     Os_TaskConfigType tasks[] = {
-        {0u, task_name_0, owner, 3u, 3u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, peer, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {2u, task_name_2, monitor, 1u, 3u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {3u, task_name_3, inactive, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u}};
+        {0u, task_name_0, owner,    3u, 3u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, peer,     2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {2u, task_name_2, monitor,  1u, 3u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u},
+        {3u, task_name_3, inactive, 2u, 0u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u}
+    };
     Os_ResourceConfigType resource = {0u, 31u, 1u, UINT32_C(1) << 29u, 0u, 0u};
     Os_TargetConfigType   config =
         {tasks, 4u, 262144u, &resource, 1u, NULL, 0u, UINT32_C(1) << 31u, 0u, 0u, NULL, NULL, NULL, 0u};

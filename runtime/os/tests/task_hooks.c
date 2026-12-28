@@ -197,9 +197,9 @@ main(int argc, char **argv)
     configured                 = strcmp(scenario, "unconfigured") != 0;
     internal                   = strcmp(scenario, "internal") == 0;
     Os_TaskConfigType tasks[3] = {
-        {0u, task_name_0, owner, 10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {1u, task_name_1, helper, 30u, 0u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
-        {2u, task_name_2, low, 5u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {0u, task_name_0, owner,  10u, 1u, OS_EXTENDED_TASK, 1u, OS_SCHEDULE_FULL, 0u},
+        {1u, task_name_1, helper, 30u, 0u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u},
+        {2u, task_name_2, low,    5u,  1u, OS_BASIC_TASK,    1u, OS_SCHEDULE_FULL, 0u},
     };
     if (strcmp(scenario, "queued") == 0)
     {

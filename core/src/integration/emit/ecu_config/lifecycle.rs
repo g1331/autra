@@ -699,26 +699,29 @@ const SchM_ConfigType Ecu_SchMConfig RTE_Rte_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIE
 #include "Rte_MemMap.h"
 RTE_Rte_SEC_CODE void SchM_Init(const SchM_ConfigType *ConfigPtr)
 {{
-    if ((schm_lifecycle == SCHM_LIFECYCLE_UNALLOCATED) && (ConfigPtr != NULL_PTR) &&
-        (ConfigPtr->partition == {partition_id}u)) {{
+    if ((schm_lifecycle == SCHM_LIFECYCLE_UNALLOCATED) && (ConfigPtr != NULL_PTR) && (ConfigPtr->partition == {partition_id}u))
+    {{
 {init_modes}        schm_lifecycle = SCHM_LIFECYCLE_INITIALIZED;
     }}
 }}
 RTE_Rte_SEC_CODE void SchM_Start(void)
 {{
-    if (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED) {{
+    if (schm_lifecycle == SCHM_LIFECYCLE_INITIALIZED)
+    {{
         schm_lifecycle = SCHM_LIFECYCLE_STARTED;
     }}
 }}
 RTE_Rte_SEC_CODE void SchM_StartTiming(void)
 {{
-    if (schm_lifecycle == SCHM_LIFECYCLE_STARTED) {{
+    if (schm_lifecycle == SCHM_LIFECYCLE_STARTED)
+    {{
         schm_lifecycle = SCHM_LIFECYCLE_TIMING;
     }}
 }}
 RTE_Rte_SEC_CODE void SchM_Deinit(void)
 {{
-    if (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED) {{
+    if (schm_lifecycle != SCHM_LIFECYCLE_UNALLOCATED)
+    {{
         schm_lifecycle = SCHM_LIFECYCLE_RETIRED;
     }}
 }}
@@ -726,7 +729,10 @@ RTE_Rte_SEC_CODE boolean Ecu_SchMReady(void)
 {{
     return (schm_lifecycle == SCHM_LIFECYCLE_STARTED) || (schm_lifecycle == SCHM_LIFECYCLE_TIMING);
 }}
-RTE_Rte_SEC_CODE boolean Ecu_SchMTimingActive(void) {{ return schm_lifecycle == SCHM_LIFECYCLE_TIMING; }}
+RTE_Rte_SEC_CODE boolean Ecu_SchMTimingActive(void)
+{{
+    return schm_lifecycle == SCHM_LIFECYCLE_TIMING;
+}}
 #define RTE_Rte_STOP_SEC_CODE
 #include "Rte_MemMap.h"
 {mode_functions}"#
@@ -765,12 +771,17 @@ pub(super) fn emit_schm_main_and_package_outputs(
         .into_iter()
         .map(|module| format!("#include \"SchM_{module}.h\"\n"))
         .collect::<String>();
+    let indent = if delivery_mode.is_config_only() {
+        "        "
+    } else {
+        "    "
+    };
     let init_modes = composition
         .mode_machines
         .iter()
         .map(|machine| {
             format!(
-                "    (void){}({}u);\n",
+                "{indent}(void){}({}u);\n",
                 machine.switch_symbol, machine.initial
             )
         })

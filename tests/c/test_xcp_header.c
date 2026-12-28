@@ -3,12 +3,14 @@
 #include "unity.h"
 
 static uint8                      calibration[4];
-static const Xcp_MemoryRegionType regions[] = {{0x100u, 4u, calibration, calibration}};
-static const Xcp_ConfigType       cfg       = {regions, 1u, 4u, 5u, 8u};
-static unsigned                   sends;
-static boolean                    held;
-static uint8                      last_pid;
-static uint8                      last_det;
+static const Xcp_MemoryRegionType regions[] = {
+    {0x100u, 4u, calibration, calibration}
+};
+static const Xcp_ConfigType cfg = {regions, 1u, 4u, 5u, 8u};
+static unsigned             sends;
+static boolean              held;
+static uint8                last_pid;
+static uint8                last_det;
 
 void           SchM_Enter_Xcp_XCP_STATE(void);
 void           SchM_Exit_Xcp_XCP_STATE(void);

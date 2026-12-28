@@ -11,8 +11,9 @@
 static uint8                      measurement[] = {7u, 8u};
 static uint8                      calibration[4];
 static const Xcp_MemoryRegionType regions[] = {
-    {0x100u, 2u, measurement, NULL_PTR},
-    {0xFFFFFFFCu, 4u, calibration, calibration}};
+    {0x100u,      2u, measurement, NULL_PTR   },
+    {0xFFFFFFFCu, 4u, calibration, calibration}
+};
 static const Xcp_ConfigType cfg     = {regions, 2u, 4u, 5u, 12u};
 static const Xcp_ConfigType classic = {regions, 2u, 4u, 5u, 8u};
 static uint8                response[12];

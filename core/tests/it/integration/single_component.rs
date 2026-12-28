@@ -2575,6 +2575,7 @@ fn canif_buffers_only_selected_transmit_pdus_and_preserves_shared_slice() {
         .split_once("};")
         .unwrap()
         .0;
+    let buffers = super::collapse_c_ws(buffers);
     assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_TxValue, 0u, 3u"));
     assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_DiagResponse, 0u, 3u"));
     assert!(!buffers.contains("UnusedTx"), "{buffers}");

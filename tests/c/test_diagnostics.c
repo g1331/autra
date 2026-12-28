@@ -31,34 +31,36 @@ enum
 static const uint8 defaults[DEM_IMAGE_SIZE] = {0x12u, 0x34u};
 static uint8       transfer[DEM_IMAGE_SIZE + 1u];
 
-uint8                Dem_NvRam[DEM_IMAGE_SIZE];
-uint8 *const         NvM_TransferBuffer          = transfer;
-const NvM_BlockType  NvM_Blocks[NVM_BLOCK_COUNT] = {{
-    .id                       = DEM_NVM_BLOCK_ID,
-    .slot_a                   = PRIMARY_SLOT,
-    .slot_b                   = REDUNDANT_SLOT,
-    .length                   = DEM_IMAGE_SIZE,
-    .crc_bytes                = 1u,
-    .device_index             = 0u,
-    .management               = NVM_BLOCK_REDUNDANT,
-    .nv_block_num             = 2u,
-    .rom_block_num            = 1u,
-    .priority                 = 1u,
-    .max_read_retries         = 0u,
-    .max_write_retries        = 0u,
-    .write_prot               = FALSE,
-    .write_once               = FALSE,
-    .select_read_all          = TRUE,
-    .select_write_all         = TRUE,
-    .select_first_init_all    = FALSE,
-    .use_set_ram_block_status = FALSE,
-    .auto_validation          = FALSE,
-    .ram                      = Dem_NvRam,
-    .rom                      = defaults,
-    .single_callback          = NULL_PTR,
-    .init_callback            = NULL_PTR,
-}};
-const NvM_ConfigType NvM_Config                  = {
+uint8               Dem_NvRam[DEM_IMAGE_SIZE];
+uint8 *const        NvM_TransferBuffer          = transfer;
+const NvM_BlockType NvM_Blocks[NVM_BLOCK_COUNT] = {
+    {
+     .id                       = DEM_NVM_BLOCK_ID,
+     .slot_a                   = PRIMARY_SLOT,
+     .slot_b                   = REDUNDANT_SLOT,
+     .length                   = DEM_IMAGE_SIZE,
+     .crc_bytes                = 1u,
+     .device_index             = 0u,
+     .management               = NVM_BLOCK_REDUNDANT,
+     .nv_block_num             = 2u,
+     .rom_block_num            = 1u,
+     .priority                 = 1u,
+     .max_read_retries         = 0u,
+     .max_write_retries        = 0u,
+     .write_prot               = FALSE,
+     .write_once               = FALSE,
+     .select_read_all          = TRUE,
+     .select_write_all         = TRUE,
+     .select_first_init_all    = FALSE,
+     .use_set_ram_block_status = FALSE,
+     .auto_validation          = FALSE,
+     .ram                      = Dem_NvRam,
+     .rom                      = defaults,
+     .single_callback          = NULL_PTR,
+     .init_callback            = NULL_PTR,
+     }
+};
+const NvM_ConfigType NvM_Config = {
     .blocks                 = NvM_Blocks,
     .block_count            = NVM_BLOCK_COUNT,
     .transfer_buffer        = transfer,
@@ -88,22 +90,26 @@ initialize_monitor(Dem_InitMonitorReasonType reason)
     return E_OK;
 }
 
-const Dem_EventConfigType     Dem_Events[DEM_EVENT_COUNT]                        = {{
-    .dtc              = DTC,
-    .id               = EVENT_ID,
-    .condition_count  = 1u,
-    .passed_threshold = -3,
-    .failed_threshold = 3,
-    .increment        = 2u,
-    .decrement        = 3u,
-    .confirmation     = 1u,
-    .init_monitor     = initialize_monitor,
-    .monitor_changed  = monitor_changed,
-    .policy           = DEM_DURING_SHUTDOWN,
-}};
-const uint8                   Dem_Cycles[DEM_CYCLE_COUNT]                        = {0u};
-const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY]             = {{CONDITION_ID, TRUE}};
-const uint16                  Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
+const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT] = {
+    {
+     .dtc              = DTC,
+     .id               = EVENT_ID,
+     .condition_count  = 1u,
+     .passed_threshold = -3,
+     .failed_threshold = 3,
+     .increment        = 2u,
+     .decrement        = 3u,
+     .confirmation     = 1u,
+     .init_monitor     = initialize_monitor,
+     .monitor_changed  = monitor_changed,
+     .policy           = DEM_DURING_SHUTDOWN,
+     }
+};
+const uint8                   Dem_Cycles[DEM_CYCLE_COUNT]            = {0u};
+const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY] = {
+    {CONDITION_ID, TRUE}
+};
+const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY] = {0u};
 
 static struct
 {
@@ -133,7 +139,8 @@ static const Dcm_SubAccessType rules[]      = {
     {0x28u, 0u, {0u, 0u}},
     {0x28u, 1u, {0u, 0u}},
     {0x28u, 2u, {0u, 0u}},
-    {0x28u, 3u, {0u, 0u}}};
+    {0x28u, 3u, {0u, 0u}}
+};
 static const Dcm_ControlConfigType control_config = {
     rules,
     9u,
@@ -217,9 +224,13 @@ read_environment(uint8 *data)
     return read_failed ? E_NOT_OK : E_OK;
 }
 
-static const uint8          numbers[]                    = {3u, 7u};
-static const Dem_DidType    dids[]                       = {{0x1234u, 1u, read_environment}};
-const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {{0u, 5u, 2u, 2u, 1u, numbers, dids, TRUE, TRUE}};
+static const uint8       numbers[] = {3u, 7u};
+static const Dem_DidType dids[]    = {
+    {0x1234u, 1u, read_environment}
+};
+const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT] = {
+    {0u, 5u, 2u, 2u, 1u, numbers, dids, TRUE, TRUE}
+};
 
 static void
 enter_area(void)
@@ -322,16 +333,14 @@ Fee_GetJobResult(void)
     return observed.fee_result;
 }
 
-static const MemIf_DeviceConfigType diag_memif_devices[] = {{
-    0u,
-    Fee_Read,
-    Fee_Write,
-    NULL_PTR,
-    NULL_PTR,
-    Fee_GetJobResult,
-    NULL_PTR,
-    NULL_PTR,
-}};
+static const MemIf_DeviceConfigType diag_memif_devices[] = {
+    {
+     0u, Fee_Read,
+     Fee_Write, NULL_PTR,
+     NULL_PTR, Fee_GetJobResult,
+     NULL_PTR, NULL_PTR,
+     }
+};
 
 #define MEMIF_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "MemIf_MemMap.h"
@@ -1177,9 +1186,12 @@ static void
 test_SWS_Dcm_01623_snapshot_records_and_aging(void)
 {
     static const Dcm_ConnectionConfigType connection = {.receive = RX_ID, .channel = NETWORK};
-    static const Dcm_ServiceConfigType    services[] = {{.sid = 0x19u, .subfunctions = 22u}, {.sid = 0x14u}};
-    static const Dcm_UdsConfigType        uds    = {.services = services, .service_count = 2u, .p2_star_ticks = 100u};
-    Dcm_ConfigType                        config = {
+    static const Dcm_ServiceConfigType    services[] = {
+        {.sid = 0x19u, .subfunctions = 22u},
+        {.sid = 0x14u}
+    };
+    static const Dcm_UdsConfigType uds    = {.services = services, .service_count = 2u, .p2_star_ticks = 100u};
+    Dcm_ConfigType                 config = {
         .connections         = &connection,
         .connection_count    = 1u,
         .p2_ticks            = 50u,
@@ -1276,7 +1288,8 @@ test_SWS_Dcm_00512_control_and_restart(void)
     static const Dcm_ServiceConfigType    services[] = {
         {.sid = 0x10u, .subfunctions = 14u},
         {.sid = 0x11u, .subfunctions = 10u},
-        {.sid = 0x28u, .access = {8u, 0u}, .subfunctions = 15u}};
+        {.sid = 0x28u, .access = {8u, 0u}, .subfunctions = 15u}
+    };
     static const Dcm_UdsConfigType uds =
         {.services = services, .service_count = 3u, .control = &control_config, .p2_star_ticks = 100u};
     static const Dcm_ConfigType config = {

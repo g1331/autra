@@ -188,10 +188,8 @@ main(int argc, char **argv)
     queued                           = strcmp(scenario, "queued") == 0 || strcmp(scenario, "queued-resources") == 0;
     const Os_TaskConfigType tasks[3] = {
         {0u,
-         task_name_0,
-         owner,
-         2u,
-         1u,
+         task_name_0, owner,
+         2u, 1u,
          strcmp(scenario, "extended") == 0 ? OS_EXTENDED_TASK : OS_BASIC_TASK,
          queued ? 3u : 1u,
          internal ? OS_SCHEDULE_NON : OS_SCHEDULE_FULL,
@@ -200,9 +198,10 @@ main(int argc, char **argv)
         {2u, task_name_2, monitor, 1u, 1u, OS_BASIC_TASK, 1u, OS_SCHEDULE_FULL, 0u},
     };
     const Os_ResourceConfigType external[3] = {
-        {0u, 3u, 3u, 0u, 0u, 0u},
-        {1u, 3u, 3u, 0u, 0u, 0u},
-        {RES_SCHEDULER, 3u, 7u, 0u, 0u, 0u}};
+        {0u,            3u, 3u, 0u, 0u, 0u},
+        {1u,            3u, 3u, 0u, 0u, 0u},
+        {RES_SCHEDULER, 3u, 7u, 0u, 0u, 0u}
+    };
     const Os_HookConfigType   hooks = {&ErrorHook, &PreTaskHook, &PostTaskHook};
     const Os_TargetConfigType target =
         {tasks, 3u, 262144u, external, 3u, NULL, 0u, 0u, 0u, 0u, NULL, configured ? &hooks : NULL, NULL, 0u};
