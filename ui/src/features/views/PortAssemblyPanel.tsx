@@ -696,7 +696,7 @@ export function PortAssemblyPanel({
     return (
       <div
         key={portView.key}
-        className={`asm-port-row asm-cand-row${isSelected ? ' is-selected' : ''}${status === 'blocked' ? ' is-blocked' : ''}${status === 'connected' ? ' is-connected' : ''}`}
+        className={`asm-port-row${isSelected ? ' is-selected' : ''}${status === 'blocked' ? ' is-blocked' : ''}`}
       >
         <Button
           variant="ghost"

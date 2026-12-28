@@ -1707,7 +1707,11 @@ export function SchedulingTasksPanel({
                         {t(eventKindLabelKey(selectedEvent.kind))}
                       </code>
                       {selectedEvent.osEvent ? (
-                        <Badge tone="neutral" className="mono" title={selectedEvent.osEvent}>
+                        <Badge
+                          tone="neutral"
+                          className="mono sched-event-os-badge"
+                          title={selectedEvent.osEvent}
+                        >
                           {shortPathName(selectedEvent.osEvent)}
                         </Badge>
                       ) : null}

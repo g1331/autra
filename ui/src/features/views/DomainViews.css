@@ -593,16 +593,36 @@
   flex-wrap: wrap;
   gap: var(--space-1);
   align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 .did-binding-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-1);
+  flex: 1 1 100%;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.did-binding-meta {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  max-width: 100%;
+  flex-wrap: wrap;
+  min-width: 0;
 }
-.did-ref-select {
-  min-width: 96px;
+.diag-stage .did-binding-editor > .select-trigger.is-cell.did-ref-select {
+  flex: 1 1 112px;
+  width: auto;
+  min-width: 0;
   max-width: 100%;
+  margin-left: 0;
+  padding: 0 var(--space-1);
+  gap: var(--space-1);
+  box-sizing: border-box;
 }
 .autra-badge.did-binding-chip {
   font-size: var(--font-size-xs);
@@ -615,10 +635,6 @@
 }
 
 @container diag-stage (max-width: 920px) {
-  .kv-strip,
-  .autra-section.kv-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .kv-strip.cols-5,
   .autra-section.kv-strip.cols-5 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -629,22 +645,30 @@
     font-size: var(--font-size-xs);
   }
   .diag-did-table .col-did-hex {
-    width: 68px;
+    width: 66px;
   }
   .diag-did-table .col-did-name {
-    width: 24%;
+    width: 21%;
   }
   .diag-did-table .col-did-access {
-    width: 76px;
+    width: 82px;
+  }
+  .diag-did-table td.col-did-access {
+    white-space: normal;
+  }
+  .diag-did-table td.col-did-access .autra-badge {
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.25;
   }
   .diag-did-table .col-did-sessions {
-    width: 18%;
+    width: 15%;
   }
   .diag-did-table .col-did-len {
-    width: 44px;
+    width: 48px;
   }
   .diag-did-table .col-did-action {
-    width: 104px;
+    width: 96px;
   }
   .diag-did-table .diag-row-actions {
     gap: 2px;
@@ -653,24 +677,82 @@
     padding: 0 var(--space-1);
     font-size: var(--font-size-xs);
   }
+  .diag-stage .did-binding-editor {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
+  .diag-stage .did-binding-editor > .select-trigger.is-cell.did-ref-select {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 @container diag-stage (max-width: 640px) {
+  .kv-strip,
+  .autra-section.kv-strip,
   .kv-strip.cols-5,
   .autra-section.kv-strip.cols-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .diag-did-table th {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: break-word;
+    line-height: 1.25;
+  }
+  .diag-did-table td.col-did-access {
+    white-space: normal;
+  }
+  .diag-did-table td.col-did-access .autra-badge {
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.25;
+  }
   .diag-did-table .col-did-hex {
-    width: 60px;
+    width: 58px;
+  }
+  .diag-did-table .col-did-name {
+    width: 19%;
   }
   .diag-did-table .col-did-access {
-    width: 64px;
+    width: 60px;
+  }
+  .diag-did-table .col-did-sessions {
+    width: 14%;
   }
   .diag-did-table .col-did-len {
-    width: 38px;
+    width: 48px;
   }
   .diag-did-table .col-did-action {
-    width: 82px;
+    width: 78px;
+  }
+}
+
+@container diag-stage (max-width: 440px) {
+  .diag-did-table th,
+  .diag-did-table td {
+    padding: var(--space-1) 2px;
+  }
+  .diag-did-table .col-did-hex {
+    width: 48px;
+  }
+  .diag-did-table .col-did-name {
+    width: 17%;
+  }
+  .diag-did-table .col-did-access {
+    width: 50px;
+  }
+  .diag-did-table .col-did-sessions {
+    width: 13%;
+  }
+  .diag-did-table .col-did-len {
+    width: 36px;
+  }
+  .diag-did-table .col-did-action {
+    width: 72px;
   }
 }
 

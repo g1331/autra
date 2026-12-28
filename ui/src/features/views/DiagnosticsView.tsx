@@ -659,7 +659,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         >
                           <span className="diag-wrap-name">ActiveDiagnosticSession</span>
                         </td>
-                        <td className="cell-nowrap">
+                        <td className="col-did-access cell-nowrap">
                           <Badge tone="neutral">{t('editor.diag.accessBuiltIn')}</Badge>
                         </td>
                         <td className="mono secondary">
@@ -751,7 +751,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                             <td className="mono cell-strong col-did-name" title={did.name}>
                               <span className="diag-wrap-name">{did.name}</span>
                             </td>
-                            <td className="cell-nowrap">
+                            <td className="col-did-access cell-nowrap">
                               <Badge tone={did.writable ? 'warning' : 'neutral'}>
                                 {accessLabel}
                               </Badge>
@@ -773,7 +773,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 ) : null}
                               </div>
                             </td>
-                            <td onClick={(event) => event.stopPropagation()}>
+                            <td
+                              className="col-did-signals"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <div className="did-bindings-wrap">
                                 {did.bindings.length ? (
                                   did.bindings.map((binding) => {
@@ -795,9 +798,6 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                     if (canEditRef && binding.dataRefField) {
                                       return (
                                         <div key={binding.id} className="did-binding-editor">
-                                          <span className="mono kv-hint">
-                                            +{binding.byteOffset}B
-                                          </span>
                                           <SelectField
                                             variant="cell"
                                             className="did-ref-select"
@@ -828,11 +828,14 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                               label: cand.shortName,
                                             }))}
                                           />
-                                          {binding.byteLength !== null ? (
-                                            <span className="mono kv-hint">
-                                              ({binding.byteLength}B)
-                                            </span>
-                                          ) : null}
+                                          <span className="did-binding-meta mono">
+                                            <span className="kv-hint">+{binding.byteOffset}B</span>
+                                            {binding.byteLength !== null ? (
+                                              <span className="kv-hint">
+                                                ({binding.byteLength}B)
+                                              </span>
+                                            ) : null}
+                                          </span>
                                         </div>
                                       );
                                     }

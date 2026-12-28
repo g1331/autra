@@ -751,6 +751,14 @@
   font-size: var(--font-size-sm);
   color: var(--secondary);
 }
+.autra-badge.sched-event-os-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
 .sched-event-detail-sub {
   display: flex;
   align-items: baseline;
@@ -1105,12 +1113,13 @@
 .asm-port-row + .asm-port-row {
   border-top: var(--border-width) solid var(--line);
 }
-.asm-port-row.is-selected {
-  background: var(--selection);
-  color: var(--selection-text);
-}
 .asm-port-row.is-blocked {
   background: var(--well);
+}
+.sched-stage .asm-port-row.is-selected,
+.sched-stage .asm-port-row.is-blocked.is-selected {
+  background: var(--selection);
+  color: var(--selection-text);
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-port-row-trigger {
   width: 100%;
@@ -1156,7 +1165,12 @@
   .asm-port-row.is-selected
   button.autra-btn.autra-btn-ghost.asm-port-row-trigger:not(:disabled):not(
     [aria-disabled='true']
-  ):hover {
+  ):hover,
+.sched-stage
+  .asm-port-row.is-selected
+  button.autra-btn.autra-btn-ghost.asm-port-row-trigger:not(:disabled):not(
+    [aria-disabled='true']
+  ):active {
   background-color: var(--selection);
   color: var(--selection-text);
 }

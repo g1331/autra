@@ -2,7 +2,7 @@
 import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { generate, parse } from 'css-tree';
+import { generate, parse, walk } from 'css-tree';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage } from '../src/i18n';
@@ -103,7 +103,7 @@ function compareSpecificity(left, right) {
   return 0;
 }
 
-function parseTopLevelRules(cssText) {
+function parseStylesheetRules(cssText) {
   const ast = parse(cssText, {
     parseCustomProperty: true,
     onParseError(err) {
@@ -111,207 +111,660 @@ function parseTopLevelRules(cssText) {
     },
   });
   const rules = [];
-  ast.children.forEach((node) => {
-    if (node.type !== 'Rule' || !node.prelude || node.prelude.type !== 'SelectorList') return;
-    const decls = new Map();
-    node.block.children.forEach((child) => {
-      if (child.type === 'Declaration') {
-        decls.set(child.property.toLowerCase(), generate(child.value).trim());
+  const allDeclarations = [];
+  let order = 0;
+
+  function visitBlock(children, atRules) {
+    children.forEach((node) => {
+      if (node.type === 'Atrule') {
+        const prelude = node.prelude ? generate(node.prelude).trim() : '';
+        const header = `@${node.name}${prelude ? ` ${prelude}` : ''}`;
+        if (node.block?.children) {
+          visitBlock(node.block.children, [...atRules, header]);
+        }
+        return;
       }
-    });
-    const selectors = [];
-    node.prelude.children.forEach((sel) => {
-      selectors.push({
-        text: generate(sel).replace(/\s+/g, ' ').trim(),
-        specificity: selectorSpecificity(sel),
+      if (node.type !== 'Rule' || !node.prelude || node.prelude.type !== 'SelectorList') return;
+      const decls = new Map();
+      node.block.children.forEach((child) => {
+        if (child.type === 'Declaration') {
+          const prop = child.property.toLowerCase();
+          const val = generate(child.value).trim();
+          decls.set(prop, val);
+          allDeclarations.push({ prop, val, atRules });
+        }
       });
+      const selectors = [];
+      node.prelude.children.forEach((sel) => {
+        selectors.push({
+          node: sel,
+          text: generate(sel).replace(/\s+/g, ' ').trim(),
+          specificity: selectorSpecificity(sel),
+        });
+      });
+      rules.push({ selectors, decls, atRules, order });
+      order += 1;
     });
-    rules.push({ selectors, decls });
+  }
+
+  visitBlock(ast.children, []);
+
+  // Belt-and-suspenders full AST walk to catch any declaration nested in unexpected nodes
+  walk(ast, (node) => {
+    if (node.type === 'Declaration') {
+      const val = generate(node.value).trim();
+      if (/color-mix\s*\(/i.test(val)) {
+        allDeclarations.push({ prop: node.property.toLowerCase(), val, atRules: ['<walk>'] });
+      }
+    }
   });
-  return rules;
+
+  return { rules, allDeclarations };
+}
+
+function splitSelectorChain(selNode) {
+  const segments = [[]];
+  const combinators = [];
+  selNode.children.forEach((child) => {
+    if (child.type === 'Combinator') {
+      combinators.push(child.name.trim() || ' ');
+      segments.push([]);
+    } else if (child.type === 'WhiteSpace') {
+      if (segments[segments.length - 1].length > 0) {
+        combinators.push(' ');
+        segments.push([]);
+      }
+    } else {
+      segments[segments.length - 1].push(child);
+    }
+  });
+  return { segments, combinators };
+}
+
+function compoundMatchesNode(simpleNodes, elSpec, isTarget) {
+  const classes = elSpec.classes ?? [];
+  const attrs = elSpec.attrs ?? {};
+  for (const n of simpleNodes) {
+    if (n.type === 'TypeSelector') {
+      if (n.name !== '*' && n.name.toLowerCase() !== (elSpec.tag ?? '').toLowerCase()) return false;
+      continue;
+    }
+    if (n.type === 'ClassSelector') {
+      if (!classes.includes(n.name)) return false;
+      continue;
+    }
+    if (n.type === 'IdSelector') {
+      if (elSpec.id !== n.name) return false;
+      continue;
+    }
+    if (n.type === 'AttributeSelector') {
+      const attrName = n.name.name.toLowerCase();
+      if (!(attrName in attrs)) return false;
+      if (n.matcher) {
+        if (n.matcher !== '=') return false;
+        const expected =
+          n.value?.type === 'String'
+            ? n.value.value
+            : n.value?.type === 'Identifier'
+              ? n.value.name
+              : null;
+        if (attrs[attrName] !== expected) return false;
+      }
+      continue;
+    }
+    if (n.type === 'PseudoElementSelector') {
+      return false;
+    }
+    if (n.type === 'PseudoClassSelector') {
+      const name = n.name.toLowerCase();
+      if (name === 'hover' || name === 'active') {
+        if (!isTarget || elSpec.pseudo !== name) return false;
+        continue;
+      }
+      if (name === 'disabled') {
+        if (!elSpec.disabled) return false;
+        continue;
+      }
+      if (name === 'not') {
+        const list = n.children?.first;
+        if (!list || list.type !== 'SelectorList') return false;
+        let matchedInner = false;
+        list.children.forEach((innerSel) => {
+          const { segments } = splitSelectorChain(innerSel);
+          if (segments.length === 1 && compoundMatchesNode(segments[0], elSpec, isTarget)) {
+            matchedInner = true;
+          }
+        });
+        if (matchedInner) return false;
+        continue;
+      }
+      if (name === 'is' || name === 'where') {
+        const list = n.children?.first;
+        if (!list || list.type !== 'SelectorList') return false;
+        let matchedInner = false;
+        list.children.forEach((innerSel) => {
+          const { segments } = splitSelectorChain(innerSel);
+          if (segments.length === 1 && compoundMatchesNode(segments[0], elSpec, isTarget)) {
+            matchedInner = true;
+          }
+        });
+        if (!matchedInner) return false;
+        continue;
+      }
+      return false;
+    }
+    return false;
+  }
+  return true;
+}
+
+function selectorMatchesSpec(selNode, targetSpec) {
+  const { segments, combinators } = splitSelectorChain(selNode);
+  if (segments.some((seg) => seg.length === 0)) return false;
+  if (combinators.some((c) => c !== ' ' && c !== '>')) return false;
+
+  const lastIdx = segments.length - 1;
+  if (!compoundMatchesNode(segments[lastIdx], targetSpec, true)) return false;
+  if (lastIdx === 0) return true;
+
+  const ancestors = targetSpec.ancestors ?? [];
+
+  function matchLeft(segIdx, ancIdx) {
+    if (segIdx < 0) return true;
+    if (ancIdx < 0) return false;
+    const comb = combinators[segIdx];
+    if (comb === '>') {
+      if (!compoundMatchesNode(segments[segIdx], ancestors[ancIdx], false)) return false;
+      return matchLeft(segIdx - 1, ancIdx - 1);
+    }
+    for (let i = ancIdx; i >= 0; i -= 1) {
+      if (
+        compoundMatchesNode(segments[segIdx], ancestors[i], false) &&
+        matchLeft(segIdx - 1, i - 1)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  return matchLeft(lastIdx - 1, ancestors.length - 1);
+}
+
+function resolveCascade(rules, targetSpec, props) {
+  const propList = Array.isArray(props) ? props : [props];
+  let best = null;
+  for (const rule of rules) {
+    if (rule.atRules.length > 0) continue;
+    let val = null;
+    for (const p of propList) {
+      if (rule.decls.has(p)) val = rule.decls.get(p);
+    }
+    if (val === null) continue;
+    for (const sel of rule.selectors) {
+      if (!selectorMatchesSpec(sel.node, targetSpec)) continue;
+      if (
+        !best ||
+        compareSpecificity(sel.specificity, best.specificity) > 0 ||
+        (compareSpecificity(sel.specificity, best.specificity) === 0 && rule.order >= best.order)
+      ) {
+        best = {
+          value: val,
+          specificity: sel.specificity,
+          order: rule.order,
+          selector: sel.text,
+          node: sel.node,
+        };
+      }
+    }
+  }
+  return best;
 }
 
 const BUTTON_HOVER_FLOOR = [0, 5, 0]; // Button.css `.autra-btn.autra-btn-{variant}:not(:disabled):not([aria-disabled='true']):hover`
+const SELECT_CELL_FLOOR = [0, 2, 0]; // SelectField.css `.select-trigger.is-cell`
 
 /**
- * Verifies resting + active + hover/active specificity and multi-line row invariants
- * for converged Diagnostics & Scheduling stylesheets using real css-tree AST rules.
+ * Verifies cascade-resolved resting + active + hover/active specificity, exact ancestor chains,
+ * multi-line row height: auto invariants, and recursive zero color-mix() across all 3 stylesheets.
  */
 function assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss }) {
-  const domainRules = parseTopLevelRules(domainCss);
-  const authoringRules = parseTopLevelRules(authoringCss);
-  const schedRules = parseTopLevelRules(schedulingCss);
+  const domain = parseStylesheetRules(domainCss);
+  const authoring = parseStylesheetRules(authoringCss);
+  const sched = parseStylesheetRules(schedulingCss);
 
-  function requireMatchingRule(rules, label, selectorTest, declTest, minSpec = null) {
-    const matched = rules.some(
-      (rule) =>
-        declTest(rule.decls) &&
-        rule.selectors.some(
-          (sel) =>
-            selectorTest(sel.text) &&
-            (!minSpec || compareSpecificity(sel.specificity, minSpec) > 0),
-        ),
-    );
-    if (!matched) {
-      throw new Error(`Missing required CSS AST invariant: ${label}`);
+  function expectCascadeWin(
+    rules,
+    label,
+    targetSpec,
+    props,
+    expectedVal,
+    minSpec = null,
+    requirePseudo = false,
+  ) {
+    const win = resolveCascade(rules, targetSpec, props);
+    if (!win) {
+      throw new Error(`Missing required CSS AST invariant: ${label} (no matching rule)`);
     }
-  }
-
-  // 0. Zero forbidden color-mix() in all 3 converged stylesheets
-  for (const [name, rules] of [
-    ['DomainViews.css', domainRules],
-    ['DiagnosticsAuthoring.css', authoringRules],
-    ['AssemblyScheduling.css', schedRules],
-  ]) {
-    for (const rule of rules) {
-      for (const [prop, val] of rule.decls) {
-        if (/color-mix\s*\(/i.test(val)) {
-          throw new Error(`Forbidden color-mix() found in ${name} (${prop}: ${val})`);
-        }
+    if (expectedVal !== null && win.value !== expectedVal) {
+      throw new Error(
+        `CSS cascade invariant failed for ${label}: expected ${expectedVal}, got ${win.value} (from ${win.selector})`,
+      );
+    }
+    if (minSpec && compareSpecificity(win.specificity, minSpec) <= 0) {
+      throw new Error(
+        `CSS specificity invariant failed for ${label}: ${JSON.stringify(win.specificity)} <= ${JSON.stringify(minSpec)} (from ${win.selector})`,
+      );
+    }
+    if (requirePseudo && targetSpec.pseudo) {
+      const { segments } = splitSelectorChain(win.node);
+      const targetSeg = segments[segments.length - 1] ?? [];
+      const hasExplicitPseudo = targetSeg.some(
+        (n) => n.type === 'PseudoClassSelector' && n.name.toLowerCase() === targetSpec.pseudo,
+      );
+      if (!hasExplicitPseudo) {
+        throw new Error(
+          `CSS pseudo-state invariant failed for ${label}: winning selector ${win.selector} lacks explicit :${targetSpec.pseudo}`,
+        );
       }
     }
   }
 
-  // 1. Diagnostics sub-tab active states (resting, :hover, :active) must beat Button.css (0,5,0)
-  for (const state of ['', ':hover', ':active']) {
-    const isState = (s) =>
-      s.includes('.diag-stage') &&
-      s.includes('button.autra-btn.autra-btn-ghost.seg-btn.active') &&
-      (state === '' ? !s.includes(':hover') && !s.includes(':active') : s.endsWith(state));
-    requireMatchingRule(
-      domainRules,
-      `Diagnostics active seg-btn (${state || 'resting'}) > (0,5,0)`,
-      isState,
-      (d) =>
-        (d.get('background') === 'var(--selection)' ||
-          d.get('background-color') === 'var(--selection)') &&
-        d.get('color') === 'var(--selection-text)',
+  // 0. Zero forbidden color-mix() anywhere in all 3 converged stylesheets (including @container/@media)
+  for (const [name, parsed] of [
+    ['DomainViews.css', domain],
+    ['DiagnosticsAuthoring.css', authoring],
+    ['AssemblyScheduling.css', sched],
+  ]) {
+    for (const decl of parsed.allDeclarations) {
+      if (/color-mix\s*\(/i.test(decl.val)) {
+        const scope = decl.atRules.length ? ` inside ${decl.atRules.join(' > ')}` : '';
+        throw new Error(
+          `Forbidden color-mix() found in ${name}${scope} (${decl.prop}: ${decl.val})`,
+        );
+      }
+    }
+  }
+
+  // 1. Diagnostics sub-tab active states (resting, :hover, :active) beat Button.css (0,5,0) with exact ancestors
+  const diagStageSegAncestors = [
+    { tag: 'div', classes: ['document-page', 'stage-fluid', 'diag-stage'] },
+    { tag: 'div', classes: ['autra-filter-bar', 'diag-subtab-row'] },
+    { tag: 'div', classes: ['seg-group'] },
+  ];
+  for (const pseudo of [null, 'hover', 'active']) {
+    const spec = {
+      tag: 'button',
+      classes: ['autra-btn', 'autra-btn-ghost', 'seg-btn', 'active'],
+      ancestors: diagStageSegAncestors,
+      pseudo,
+    };
+    expectCascadeWin(
+      domain.rules,
+      `Diagnostics active seg-btn (${pseudo ? `:${pseudo}` : 'resting'}) bg > (0,5,0)`,
+      spec,
+      ['background', 'background-color'],
+      'var(--selection)',
       BUTTON_HOVER_FLOOR,
+      Boolean(pseudo),
+    );
+    expectCascadeWin(
+      domain.rules,
+      `Diagnostics active seg-btn (${pseudo ? `:${pseudo}` : 'resting'}) color > (0,5,0)`,
+      spec,
+      'color',
+      'var(--selection-text)',
+      BUTTON_HOVER_FLOOR,
+      Boolean(pseudo),
     );
   }
 
-  // 2. Diagnostics DID table fixed layout + wrapping names (zero column cramping/truncation)
-  requireMatchingRule(
-    domainRules,
-    '.eng-table.diag-did-table table-layout: fixed; width: 100%',
-    (s) => s === '.eng-table.diag-did-table',
-    (d) => d.get('table-layout') === 'fixed' && d.get('width') === '100%',
+  // 2. Diagnostics DID table fixed layout, wrapping names, and narrow writable SelectField override
+  expectCascadeWin(
+    domain.rules,
+    '.eng-table.diag-did-table table-layout: fixed',
+    {
+      tag: 'table',
+      classes: ['eng-table', 'diag-did-table'],
+      ancestors: [{ tag: 'div', classes: ['diag-stage'] }],
+    },
+    'table-layout',
+    'fixed',
   );
-  requireMatchingRule(
-    domainRules,
+  expectCascadeWin(
+    domain.rules,
+    '.eng-table.diag-did-table width: 100%',
+    {
+      tag: 'table',
+      classes: ['eng-table', 'diag-did-table'],
+      ancestors: [{ tag: 'div', classes: ['diag-stage'] }],
+    },
+    'width',
+    '100%',
+  );
+  expectCascadeWin(
+    domain.rules,
+    '.diag-wrap-name white-space: normal',
+    {
+      tag: 'span',
+      classes: ['diag-wrap-name'],
+      ancestors: [{ tag: 'div', classes: ['diag-stage'] }],
+    },
+    'white-space',
+    'normal',
+  );
+  expectCascadeWin(
+    domain.rules,
     '.diag-wrap-name overflow-wrap: anywhere',
-    (s) => s === '.diag-wrap-name',
-    (d) => d.get('white-space') === 'normal' && d.get('overflow-wrap') === 'anywhere',
+    {
+      tag: 'span',
+      classes: ['diag-wrap-name'],
+      ancestors: [{ tag: 'div', classes: ['diag-stage'] }],
+    },
+    'overflow-wrap',
+    'anywhere',
+  );
+  const didSelectSpec = {
+    tag: 'button',
+    classes: ['select-trigger', 'is-cell', 'did-ref-select'],
+    ancestors: [
+      { tag: 'div', classes: ['diag-stage'] },
+      { tag: 'div', classes: ['did-binding-editor'] },
+    ],
+  };
+  expectCascadeWin(
+    domain.rules,
+    'DID writable select min-width: 0 > .select-trigger.is-cell (0,2,0)',
+    didSelectSpec,
+    'min-width',
+    '0',
+    SELECT_CELL_FLOOR,
+  );
+  expectCascadeWin(
+    domain.rules,
+    'DID writable select max-width: 100% > .select-trigger.is-cell (0,2,0)',
+    didSelectSpec,
+    'max-width',
+    '100%',
+    SELECT_CELL_FLOOR,
   );
 
   // 3. Diagnostics authoring delete hover & active toggle chips beat Button.css (0,5,0)
-  requireMatchingRule(
-    authoringRules,
-    'Diagnostics delete hover > (0,5,0)',
-    (s) => s.includes('button.autra-btn.autra-btn-ghost.diag-delete-btn') && s.endsWith(':hover'),
-    (d) => d.get('color') === 'var(--error)' && d.get('background-color') === 'var(--error-bg)',
+  const diagDeleteHoverSpec = {
+    tag: 'button',
+    classes: ['autra-btn', 'autra-btn-ghost', 'diag-delete-btn'],
+    ancestors: [{ tag: 'div', classes: ['diag-stage'] }],
+    pseudo: 'hover',
+  };
+  expectCascadeWin(
+    authoring.rules,
+    'Diagnostics delete hover color > (0,5,0)',
+    diagDeleteHoverSpec,
+    'color',
+    'var(--error)',
     BUTTON_HOVER_FLOOR,
   );
-  for (const state of ['', ':hover', ':active']) {
-    requireMatchingRule(
-      authoringRules,
-      `Dialog toggle chip active (${state || 'resting'}) > (0,5,0)`,
-      (s) =>
-        s.includes('button.autra-btn.autra-btn-secondary.diag-toggle-chip.is-active') &&
-        (state === '' ? !s.includes(':hover') && !s.includes(':active') : s.endsWith(state)),
-      (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('border-color') === 'var(--primary)' &&
-        d.get('color') === 'var(--selection-text)',
+  expectCascadeWin(
+    authoring.rules,
+    'Diagnostics delete hover bg > (0,5,0)',
+    diagDeleteHoverSpec,
+    ['background', 'background-color'],
+    'var(--error-bg)',
+    BUTTON_HOVER_FLOOR,
+  );
+  for (const pseudo of [null, 'hover', 'active']) {
+    const chipSpec = {
+      tag: 'button',
+      classes: ['autra-btn', 'autra-btn-secondary', 'diag-toggle-chip', 'is-active'],
+      ancestors: [{ tag: 'div', classes: ['workbench-dialog', 'diag-create-dialog'] }],
+      pseudo,
+    };
+    expectCascadeWin(
+      authoring.rules,
+      `Dialog toggle chip active (${pseudo ? `:${pseudo}` : 'resting'}) bg > (0,5,0)`,
+      chipSpec,
+      ['background', 'background-color'],
+      'var(--selection)',
       BUTTON_HOVER_FLOOR,
+      Boolean(pseudo),
+    );
+    expectCascadeWin(
+      authoring.rules,
+      `Dialog toggle chip active (${pseudo ? `:${pseudo}` : 'resting'}) border > (0,5,0)`,
+      chipSpec,
+      'border-color',
+      'var(--primary)',
+      BUTTON_HOVER_FLOOR,
+      Boolean(pseudo),
+    );
+    expectCascadeWin(
+      authoring.rules,
+      `Dialog toggle chip active (${pseudo ? `:${pseudo}` : 'resting'}) color > (0,5,0)`,
+      chipSpec,
+      'color',
+      'var(--selection-text)',
+      BUTTON_HOVER_FLOOR,
+      Boolean(pseudo),
     );
   }
 
-  // 4. Scheduling active/pressed/current overrides on ghost & secondary buttons beat Button.css (0,5,0)
+  // 4. Scheduling active / aria-current / aria-pressed overrides beat Button.css (0,5,0) with exact ancestors
+  const schedStageAnc = [{ tag: 'div', classes: ['document-page', 'stage-fluid', 'sched-stage'] }];
   const schedActiveContracts = [
     {
       name: 'Scheduling subtab active',
-      match: 'button.autra-btn.autra-btn-ghost.sched-subtab-btn.is-active',
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('color') === 'var(--selection-text)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-subtab-btn', 'is-active'],
+        ancestors: [...schedStageAnc, { tag: 'div', classes: ['sched-subtab-bar'] }],
+      },
+      expectedBorder: null,
     },
     {
       name: 'Scheduling timeline toggle pressed',
-      match: 'button.autra-btn.autra-btn-secondary.sched-timeline-toggle[aria-pressed="true"]',
-      altMatch: "button.autra-btn.autra-btn-secondary.sched-timeline-toggle[aria-pressed='true']",
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('border-color') === 'var(--primary)' &&
-        d.get('color') === 'var(--selection-text)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-secondary', 'sched-timeline-toggle'],
+        attrs: { 'aria-pressed': 'true' },
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: 'var(--primary)',
     },
     {
-      name: 'Scheduling master rail active',
-      match: 'button.autra-btn.autra-btn-ghost.sched-rail-item.is-active',
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('color') === 'var(--selection-text)',
+      name: 'Scheduling master rail active (.is-active)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-rail-item', 'is-active'],
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: null,
     },
     {
-      name: 'Scheduling sequence row active',
-      match: 'button.autra-btn.autra-btn-ghost.sched-seq-row.is-item.is-active',
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('color') === 'var(--selection-text)',
+      name: 'Scheduling master rail active ([aria-current="true"])',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-rail-item'],
+        attrs: { 'aria-current': 'true' },
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: null,
+    },
+    {
+      name: 'Scheduling sequence row active (.is-active)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-seq-row', 'is-item', 'is-active'],
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: null,
+    },
+    {
+      name: 'Scheduling sequence row active ([aria-current="true"])',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-seq-row', 'is-item'],
+        attrs: { 'aria-current': 'true' },
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: null,
     },
     {
       name: 'Port assembly segmented tab active',
-      match: 'button.autra-btn.autra-btn-ghost.seg-btn.active',
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('color') === 'var(--selection-text)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'seg-btn', 'active'],
+        ancestors: [...schedStageAnc, { tag: 'div', classes: ['seg-group'] }],
+      },
+      expectedBorder: null,
     },
     {
       name: 'Port assembly origin chip locked',
-      match: 'button.autra-btn.autra-btn-secondary.asm-origin-chip.is-locked',
-      check: (d) =>
-        d.get('background-color') === 'var(--selection)' &&
-        d.get('border-color') === 'var(--primary)' &&
-        d.get('color') === 'var(--selection-text)',
+      base: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-secondary', 'asm-origin-chip', 'is-locked'],
+        ancestors: schedStageAnc,
+      },
+      expectedBorder: 'var(--primary)',
     },
   ];
 
   for (const contract of schedActiveContracts) {
-    for (const state of ['', ':hover', ':active']) {
-      requireMatchingRule(
-        schedRules,
-        `${contract.name} (${state || 'resting'}) > (0,5,0)`,
-        (s) =>
-          (s.includes(contract.match) || (contract.altMatch && s.includes(contract.altMatch))) &&
-          (state === '' ? !s.includes(':hover') && !s.includes(':active') : s.endsWith(state)),
-        contract.check,
+    for (const pseudo of [null, 'hover', 'active']) {
+      const spec = { ...contract.base, pseudo };
+      const label = `${contract.name} (${pseudo ? `:${pseudo}` : 'resting'})`;
+      expectCascadeWin(
+        sched.rules,
+        `${label} bg > (0,5,0)`,
+        spec,
+        ['background', 'background-color'],
+        'var(--selection)',
         BUTTON_HOVER_FLOOR,
+        Boolean(pseudo),
       );
+      expectCascadeWin(
+        sched.rules,
+        `${label} color > (0,5,0)`,
+        spec,
+        'color',
+        'var(--selection-text)',
+        BUTTON_HOVER_FLOOR,
+        Boolean(pseudo),
+      );
+      if (contract.expectedBorder) {
+        expectCascadeWin(
+          sched.rules,
+          `${label} border > (0,5,0)`,
+          spec,
+          'border-color',
+          contract.expectedBorder,
+          BUTTON_HOVER_FLOOR,
+          Boolean(pseudo),
+        );
+      }
     }
   }
 
-  // 5. Multi-line interactive list buttons explicitly set height: auto & wrapping text helper
-  for (const rowSel of [
-    'button.autra-btn.autra-btn-ghost.sched-rail-item',
-    'button.autra-btn.autra-btn-ghost.sched-seq-row.is-item',
-    'button.autra-btn.autra-btn-ghost.sched-tl-row.is-interactive',
-    'button.autra-btn.autra-btn-secondary.asm-origin-chip',
-    'button.autra-btn.autra-btn-secondary.asm-related-chip',
-    'button.autra-btn.autra-btn-ghost.asm-port-row-trigger',
-  ]) {
-    requireMatchingRule(
-      schedRules,
-      `${rowSel} declares height: auto`,
-      (s) =>
-        s.includes(rowSel) && !s.includes(':hover') && !s.includes(':active') && !s.includes('>'),
-      (d) => d.get('height') === 'auto' && d.has('min-height'),
-    );
+  // 5. Cascade-resolved multi-line interactive rows keep height: auto & min-height, plus OS badge & blocked-selected priority
+  const multiLineButtonSpecs = [
+    {
+      label: 'sched-rail-item',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-rail-item'],
+        ancestors: schedStageAnc,
+      },
+    },
+    {
+      label: 'sched-seq-row.is-item',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-seq-row', 'is-item'],
+        ancestors: schedStageAnc,
+      },
+    },
+    {
+      label: 'sched-tl-row.is-interactive',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'sched-tl-row', 'is-interactive'],
+        ancestors: schedStageAnc,
+      },
+    },
+    {
+      label: 'asm-origin-chip',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-secondary', 'asm-origin-chip'],
+        ancestors: schedStageAnc,
+      },
+    },
+    {
+      label: 'asm-related-chip',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-secondary', 'asm-related-chip'],
+        ancestors: schedStageAnc,
+      },
+    },
+    {
+      label: 'asm-port-row-trigger',
+      spec: {
+        tag: 'button',
+        classes: ['autra-btn', 'autra-btn-ghost', 'asm-port-row-trigger'],
+        ancestors: [...schedStageAnc, { tag: 'div', classes: ['asm-port-row'] }],
+      },
+    },
+  ];
+  for (const { label, spec } of multiLineButtonSpecs) {
+    expectCascadeWin(sched.rules, `${label} winning height: auto`, spec, 'height', 'auto');
+    expectCascadeWin(sched.rules, `${label} winning min-height`, spec, 'min-height', null);
   }
-  requireMatchingRule(
-    schedRules,
+  expectCascadeWin(
+    sched.rules,
+    '.sched-wrap-text white-space: normal',
+    { tag: 'span', classes: ['sched-wrap-text'], ancestors: schedStageAnc },
+    'white-space',
+    'normal',
+  );
+  expectCascadeWin(
+    sched.rules,
     '.sched-wrap-text overflow-wrap: anywhere',
-    (s) => s === '.sched-wrap-text',
-    (d) => d.get('white-space') === 'normal' && d.get('overflow-wrap') === 'anywhere',
+    { tag: 'span', classes: ['sched-wrap-text'], ancestors: schedStageAnc },
+    'overflow-wrap',
+    'anywhere',
+  );
+  expectCascadeWin(
+    sched.rules,
+    '.autra-badge.sched-event-os-badge wraps safely',
+    {
+      tag: 'span',
+      classes: ['autra-badge', 'mono', 'sched-event-os-badge'],
+      ancestors: schedStageAnc,
+    },
+    'white-space',
+    'normal',
+  );
+  expectCascadeWin(
+    sched.rules,
+    '.autra-badge.sched-event-os-badge overflow-wrap: anywhere',
+    {
+      tag: 'span',
+      classes: ['autra-badge', 'mono', 'sched-event-os-badge'],
+      ancestors: schedStageAnc,
+    },
+    'overflow-wrap',
+    'anywhere',
+  );
+  expectCascadeWin(
+    sched.rules,
+    'Blocked + selected candidate port row keeps selection background over .is-blocked',
+    {
+      tag: 'div',
+      classes: ['asm-port-row', 'is-blocked', 'is-selected'],
+      ancestors: schedStageAnc,
+    },
+    ['background', 'background-color'],
+    'var(--selection)',
   );
 }
 
@@ -534,7 +987,7 @@ describe('Wave 3B: DiagnosticsView & SchedulingView convergence onto frozen shar
     );
     expect(() =>
       assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: missingRailHover }),
-    ).toThrow(/Scheduling master rail active \(:hover\)/);
+    ).toThrow(/Scheduling master rail active \(\.is-active\) \(:hover\)/);
 
     // 3c. Replace height: auto with fixed height on multi-line sequence row
     const fixedHeightSeq = schedulingCss.replace(
@@ -543,7 +996,7 @@ describe('Wave 3B: DiagnosticsView & SchedulingView convergence onto frozen shar
     );
     expect(() =>
       assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: fixedHeightSeq }),
-    ).toThrow(/sched-seq-row\.is-item declares height: auto/);
+    ).toThrow(/sched-seq-row\.is-item winning height: auto/);
 
     // 3d. Remove table-layout: fixed from .diag-did-table
     const unfixedDidTable = domainCss.replace('table-layout: fixed;', 'table-layout: auto;');
@@ -551,10 +1004,46 @@ describe('Wave 3B: DiagnosticsView & SchedulingView convergence onto frozen shar
       assertWave3bCssContracts({ domainCss: unfixedDidTable, authoringCss, schedulingCss }),
     ).toThrow(/diag-did-table table-layout: fixed/);
 
-    // 3e. Inject color-mix() into AssemblyScheduling.css -> caught by AST contract
+    // 3e. Inject color-mix() at top-level into AssemblyScheduling.css -> caught by AST contract
     const withColorMix = `${schedulingCss}\n.bad { background: color-mix(in srgb, var(--primary) 15%, transparent); }`;
     expect(() =>
       assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: withColorMix }),
     ).toThrow(/Forbidden color-mix\(\)/);
+
+    // 3f. Wrong ancestor on Diagnostics active sub-tab -> fails exact ancestor AST match
+    const wrongAncestor = domainCss.replace(
+      /\.diag-stage\s+\.seg-group\s+>\s+button\.autra-btn\.autra-btn-ghost\.seg-btn\.active/g,
+      '.diag-stage .wrong-group > button.autra-btn.autra-btn-ghost.seg-btn.active',
+    );
+    expect(() =>
+      assertWave3bCssContracts({ domainCss: wrongAncestor, authoringCss, schedulingCss }),
+    ).toThrow(/Diagnostics active seg-btn/);
+
+    // 3g. Broken [aria-current='true'] on Scheduling rail items -> fails independently of .is-active
+    const brokenAriaCurrent = schedulingCss.replace(
+      /\[aria-current='true'\]/g,
+      "[data-stale='true']",
+    );
+    expect(() =>
+      assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: brokenAriaCurrent }),
+    ).toThrow(/\[aria-current="true"\]/);
+
+    // 3h. Later overriding height: 28px after height: auto -> caught by cascade resolution
+    const laterHeightOverride = `${schedulingCss}\n.sched-stage button.autra-btn.autra-btn-ghost.sched-seq-row.is-item { height: 28px; }`;
+    expect(() =>
+      assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: laterHeightOverride }),
+    ).toThrow(/sched-seq-row\.is-item winning height: auto.*got 28px/);
+
+    // 3i. color-mix() hidden inside @container / @media nested block -> caught by recursive AST walk
+    const nestedColorMix = `${domainCss}\n@container diag-stage (max-width: 920px) {\n  .nested-bad { background: color-mix(in srgb, var(--primary) 15%, transparent); }\n}`;
+    expect(() =>
+      assertWave3bCssContracts({ domainCss: nestedColorMix, authoringCss, schedulingCss }),
+    ).toThrow(/Forbidden color-mix\(\) found in DomainViews\.css inside @container/);
+
+    // 3j. .is-blocked overriding .is-selected on replaceable occupied port -> caught by cascade resolution
+    const blockedWipesSelected = `${schedulingCss}\n.sched-stage .asm-port-row.is-blocked.is-selected { background: var(--well); }`;
+    expect(() =>
+      assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss: blockedWipesSelected }),
+    ).toThrow(/Blocked \+ selected candidate port row/);
   });
 });
