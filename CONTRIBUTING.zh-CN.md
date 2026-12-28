@@ -21,7 +21,14 @@ just --list
 
 ## 3. 检查改动
 
-按改动范围运行最小有效检查（详见 [最小有效反馈](docs/development/testing/feedback.md)）：
+交付前运行 `just preflight`。它从当前分支与 `origin/master` 的共同祖先开始，合并已提交、已暂存、未暂存和未忽略的未跟踪改动，始终检查仓库质量，并按 CI 规则选择专项检查。
+
+- 用 `just preflight --dry-run` 查看计划。目标分支不同时可用 `just preflight origin/main --dry-run`。
+- 界面视觉改动可加 `--with-ui-review`。检查结束后核对 `[SKIP]` 提示，缺少工具时补装后重跑。
+- 未安装 just 时运行 `uv run --locked python -X utf8 -m autosar_tooling preflight`，可用 `--base` 指定基线。
+- Python 单元测试限定为顶层测试，C 单元测试使用 CTest。进程、原生集成与桌面测试按改动另行运行。
+
+按需单独复核各项检查（详见 [最小有效反馈](docs/development/testing/feedback.md)）：
 
 | 范围 | 命令 |
 | --- | --- |
