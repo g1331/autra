@@ -19,6 +19,12 @@ const runtime = new Set([
   '--comm-signals-ratio',
   '--comm-spacer-height',
   '--editor-spacer-height',
+  '--tree-indent',
+  '--tree-row-top',
+  '--tree-row-height',
+  '--tree-scrollbar-width',
+  '--tree-spacer-height',
+  '--tab-drag-x',
   '--lin-slot-weight',
   '--sched-tick-left',
   '--update-progress-width',
@@ -52,11 +58,6 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'app/Statusbar.css',
   'app/ToolWindows.css',
   'app/Workspace.css',
-  'features/project/CanChannelRemovalDialog.css',
-  'features/project/DbcDeltaDialog.css',
-  'features/project/LdfImportDialog.css',
-  'features/project/ProjectTree.css',
-  'features/project/SourceDocument.css',
 ]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
