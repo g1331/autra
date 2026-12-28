@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDownLeft,
   ArrowRight,
+  ArrowUpRight,
   GitFork,
   Info,
   MapPin,
@@ -20,8 +22,7 @@ import type {
   GatewaySignalEndpoint,
   PduRGatewayRouteProjection,
 } from '../../ipc/types';
-import { EmptyState } from '../../shared/ui/Primitives';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
+import { Badge, Banner, Button, Card, EmptyState, FilterBar, Section } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import {
   formatBitRange,
@@ -275,56 +276,64 @@ export function CommunicationGatewayPanel({
     const idFmt = ep ? formatIdFormatShort(ep.idFormat) : '—';
     const lenStr = ep && ep.length !== null ? `${ep.length} B` : t('editor.comm.gw.notProvided');
     const hasErr = route.issues.some((i) => i.severity === 'error');
+    const dirTone = role === 'source' ? 'rx' : 'tx';
+    const dirIcon = role === 'source' ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />;
 
     return (
-      <div
+      <Card
         key={`${route.path}:${role}`}
-        role="button"
-        tabIndex={0}
         className={`gw-item-card${isSelected ? (role === 'source' ? ' is-selected' : ' is-selected-target') : ''}${hasErr ? ' has-error' : ''}`}
         data-testid={`gw-pdur-${role}-${route.shortName}`}
-        onClick={() => onSelectRouteId(route.path)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onSelectRouteId(route.path);
-          }
-        }}
       >
-        <div className="gw-item-top">
-          <div className="gw-item-title-wrap">
-            <span className={`gw-chip-dir ${role === 'source' ? 'rx' : 'tx'}`}>
-              {role === 'source' ? 'Rx' : 'Tx'}
-            </span>
-            <span className="mono gw-item-name" title={ep?.canIfPduPath ?? route.path}>
-              {ep?.canIfPduName ?? route.shortName}
-            </span>
-          </div>
-          <div className="gw-item-badges">
-            <span className={`gw-pill ${role === 'source' ? 'blue' : 'teal'}`}>{chLabel}</span>
-            {hasErr ? (
-              <span className="gw-pill err">
-                {t('editor.comm.gw.conflictCount', { count: route.issues.length })}
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={isSelected}
+          className="gw-item-select"
+          onClick={() => onSelectRouteId(route.path)}
+        >
+          <span className="gw-item-top">
+            <span className="gw-item-title-wrap">
+              <Badge
+                tone={dirTone}
+                icon={dirIcon}
+                className={`gw-chip-dir ${dirTone}`}
+                data-direction={dirTone}
+              >
+                {role === 'source' ? 'Rx' : 'Tx'}
+              </Badge>
+              <span className="mono gw-item-name" title={ep?.canIfPduPath ?? route.path}>
+                {ep?.canIfPduName ?? route.shortName}
               </span>
-            ) : null}
-          </div>
-        </div>
-        <div className="gw-item-meta mono">
-          <span className="gw-meta-token">
-            {idFmt} {canIdStr}
+            </span>
+            <span className="gw-item-badges">
+              <Badge tone={role === 'source' ? 'info' : 'teal'}>{chLabel}</Badge>
+              {hasErr ? (
+                <Badge tone="error">
+                  {t('editor.comm.gw.conflictCount', { count: route.issues.length })}
+                </Badge>
+              ) : null}
+            </span>
           </span>
-          <span className="gw-meta-token">{ep ? (ep.isFd ? 'CAN FD' : 'Classic') : '—'}</span>
-          <span className="gw-meta-token">{lenStr}</span>
-          <span className="gw-meta-token">{route.shortName}</span>
-        </div>
-        <div className="gw-item-path mono" title={ep?.canIfPduPath ?? route.path}>
-          {ep?.canIfPduPath ?? route.path}
-        </div>
-        <div className="gw-item-actions" onClick={(e) => e.stopPropagation()}>
+          <span className="gw-item-meta mono">
+            <span className="gw-meta-token">
+              {idFmt} {canIdStr}
+            </span>
+            <span className="gw-meta-token">{ep ? (ep.isFd ? 'CAN FD' : 'Classic') : '—'}</span>
+            <span className="gw-meta-token">{lenStr}</span>
+            <span className="gw-meta-token">{route.shortName}</span>
+          </span>
+          <span className="gw-item-path mono" title={ep?.canIfPduPath ?? route.path}>
+            {ep?.canIfPduPath ?? route.path}
+          </span>
+        </Button>
+        <div className="gw-item-actions">
           {ep?.channelId ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<MapPin size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
               data-testid={`gw-locate-matrix-${role}-${route.shortName}`}
               onClick={() =>
                 onLocateMatrix(
@@ -333,21 +342,21 @@ export function CommunicationGatewayPanel({
                 )
               }
             >
-              <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.gw.locateMatrix')}</span>
-            </button>
+              {t('editor.comm.gw.locateMatrix')}
+            </Button>
           ) : null}
           {ep?.canIfPduObjectId || route.objectId ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gw-mini-btn"
               onClick={() => void c.selectObject((ep?.canIfPduObjectId ?? route.objectId)!)}
             >
-              <span>{t('editor.comm.gw.locateTree')}</span>
-            </button>
+              {t('editor.comm.gw.locateTree')}
+            </Button>
           ) : null}
         </div>
-      </div>
+      </Card>
     );
   };
 
@@ -361,14 +370,21 @@ export function CommunicationGatewayPanel({
     const hasErr = dest.issues.some((i) => i.severity === 'error');
 
     return (
-      <div
+      <Card
         key={dest.containerPath}
         className={`gw-item-card is-selected-target${hasErr ? ' has-error' : ''}`}
         data-testid={`gw-com-dest-${dest.containerName}`}
       >
         <div className="gw-item-top">
           <div className="gw-item-title-wrap">
-            <span className="gw-chip-dir tx">Tx</span>
+            <Badge
+              tone="tx"
+              icon={<ArrowUpRight size={11} />}
+              className="gw-chip-dir tx"
+              data-direction="tx"
+            >
+              Tx
+            </Badge>
             <span
               className="mono gw-item-name"
               title={sig?.signalPath ?? dest.signalPath ?? dest.containerPath}
@@ -379,11 +395,11 @@ export function CommunicationGatewayPanel({
             </span>
           </div>
           <div className="gw-item-badges">
-            <span className="gw-pill teal">{chLabel}</span>
+            <Badge tone="teal">{chLabel}</Badge>
             {hasErr ? (
-              <span className="gw-pill err">
+              <Badge tone="error">
                 {t('editor.comm.gw.conflictCount', { count: dest.issues.length })}
-              </span>
+              </Badge>
             ) : null}
           </div>
         </div>
@@ -413,9 +429,10 @@ export function CommunicationGatewayPanel({
         {dest.issues.length > 0 ? (
           <div className="gw-bridge-issues">
             {dest.issues.map((issue, idx) => (
-              <div
+              <Banner
                 key={`${issue.code}-${idx}`}
-                className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
+                tone={issue.severity === 'error' ? 'error' : 'warning'}
+                className="gw-issue-item"
               >
                 <ShieldAlert
                   size={iconSize.inline - 2}
@@ -423,15 +440,17 @@ export function CommunicationGatewayPanel({
                   aria-hidden="true"
                 />
                 <span>{text(issue.message)}</span>
-              </div>
+              </Banner>
             ))}
           </div>
         ) : null}
         <div className="gw-item-actions">
           {sig?.channelId ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<MapPin size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
               data-testid={`gw-locate-matrix-com-dest-${sig.signalName}`}
               onClick={() =>
                 onLocateMatrix(
@@ -444,23 +463,25 @@ export function CommunicationGatewayPanel({
                 )
               }
             >
-              <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.gw.locateMatrix')}</span>
-            </button>
+              {t('editor.comm.gw.locateMatrix')}
+            </Button>
           ) : null}
           {sig?.signalObjectId || dest.objectId ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gw-mini-btn"
               onClick={() => void c.selectObject((sig?.signalObjectId ?? dest.objectId)!)}
             >
-              <span>{t('editor.comm.gw.locateTree')}</span>
-            </button>
+              {t('editor.comm.gw.locateTree')}
+            </Button>
           ) : null}
           {!c.disabled && !hasStagedDrafts ? (
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn is-danger"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Trash2 size={iconSize.inline - 2} />}
+              className="gw-mini-btn is-danger"
               data-testid={`gw-delete-com-branch-${dest.containerName}`}
               onClick={() =>
                 setDeleteTarget({
@@ -472,17 +493,16 @@ export function CommunicationGatewayPanel({
                 })
               }
             >
-              <Trash2 size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.gw.deleteAction')}</span>
-            </button>
+              {t('editor.comm.gw.deleteAction')}
+            </Button>
           ) : null}
         </div>
-      </div>
+      </Card>
     );
   };
 
   return (
-    <section
+    <Section
       className="comm-gateway-section comm-gw-shell"
       aria-label={t('editor.comm.gatewayTab')}
       data-testid="comm-gateway-panel"
@@ -495,8 +515,9 @@ export function CommunicationGatewayPanel({
           aria-label={t('editor.comm.gw.modeAria')}
           data-testid="gw-mode-switcher"
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             role="tab"
             aria-selected={gwMode === 'pdur'}
             className={`seg-btn${gwMode === 'pdur' ? ' active' : ''}`}
@@ -504,9 +525,10 @@ export function CommunicationGatewayPanel({
             onClick={() => onChangeGwMode('pdur')}
           >
             {t('editor.comm.gw.tabPduR', { count: model.pdurCount })}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             role="tab"
             aria-selected={gwMode === 'com'}
             className={`seg-btn${gwMode === 'com' ? ' active' : ''}`}
@@ -514,9 +536,10 @@ export function CommunicationGatewayPanel({
             onClick={() => onChangeGwMode('com')}
           >
             {t('editor.comm.gw.tabCom', { count: model.comMappingCount })}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             role="tab"
             aria-selected={gwMode === 'other'}
             className={`seg-btn${gwMode === 'other' ? ' active' : ''}`}
@@ -524,57 +547,55 @@ export function CommunicationGatewayPanel({
             onClick={() => onChangeGwMode('other')}
           >
             {t('editor.comm.gw.tabOther', { count: model.otherCount })}
-          </button>
+          </Button>
         </div>
 
         <div className="gw-mode-actions">
           {c.native ? (
-            <DisabledTooltip
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<RefreshCw size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
               disabled={reloading || Boolean(c.busy)}
-              reason={
+              disabledReason={
                 c.busy
                   ? t('shell.busy', { operation: text(c.busy) })
                   : t('editor.comm.gw.reloadingHint')
               }
+              data-testid="gw-reload-projection-btn"
+              onClick={() => {
+                setReloading(true);
+                void c.loadGatewayProjection().finally(() => setReloading(false));
+              }}
             >
-              <button
-                type="button"
-                className="ghost-button gw-mini-btn"
-                disabled={reloading || Boolean(c.busy)}
-                data-testid="gw-reload-projection-btn"
-                onClick={() => {
-                  setReloading(true);
-                  void c.loadGatewayProjection().finally(() => setReloading(false));
-                }}
-              >
-                <RefreshCw size={iconSize.inline - 2} aria-hidden="true" />
-                <span>{t('editor.comm.gw.reloadView')}</span>
-              </button>
-            </DisabledTooltip>
+              {t('editor.comm.gw.reloadView')}
+            </Button>
           ) : null}
           {gwMode !== 'other' ? (
-            <DisabledTooltip disabled={!canCreateCurrent} reason={createBlockedTitle}>
-              <button
-                type="button"
-                className="primary-button gw-primary-cta"
-                disabled={!canCreateCurrent}
-                title={createBlockedTitle}
-                data-testid={gwMode === 'pdur' ? 'gw-add-pdur-btn' : 'gw-add-com-btn'}
-                onClick={openCreateFromCurrent}
-              >
-                <Plus size={iconSize.inline} aria-hidden="true" />
-                <span>
-                  {gwMode === 'pdur' ? t('editor.comm.gw.addPduR') : t('editor.comm.gw.addCom')}
-                </span>
-              </button>
-            </DisabledTooltip>
+            <Button
+              variant="primary"
+              size="md"
+              icon={<Plus size={iconSize.inline} />}
+              className="gw-primary-cta"
+              disabled={!canCreateCurrent}
+              disabledReason={createBlockedTitle}
+              data-testid={gwMode === 'pdur' ? 'gw-add-pdur-btn' : 'gw-add-com-btn'}
+              onClick={openCreateFromCurrent}
+            >
+              {gwMode === 'pdur' ? t('editor.comm.gw.addPduR') : t('editor.comm.gw.addCom')}
+            </Button>
           ) : null}
         </div>
       </div>
 
       {/* Explicit Com Signal Generation Boundary Notice (1A) */}
       {gwMode === 'com' ? (
-        <div className="gw-notice-strip is-warning" data-testid="gw-com-generation-notice">
+        <Banner
+          tone="warning"
+          className="gw-notice-strip is-warning"
+          data-testid="gw-com-generation-notice"
+        >
           <div className="gw-notice-main">
             <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
@@ -590,16 +611,20 @@ export function CommunicationGatewayPanel({
           </div>
           <div className="gw-notice-actions">
             {model.comMappings.length > 0 ? (
-              <span className="gw-pill ok">{t('editor.comm.gw.configWrittenBadge')}</span>
+              <Badge tone="success">{t('editor.comm.gw.configWrittenBadge')}</Badge>
             ) : null}
-            <span className="gw-pill warn">{t('editor.comm.gw.genUnavailableBadge')}</span>
+            <Badge tone="warning">{t('editor.comm.gw.genUnavailableBadge')}</Badge>
           </div>
-        </div>
+        </Banner>
       ) : null}
 
       {/* Single-channel (<2 CAN) Read-Only Notice */}
       {singleChannelMode && gwMode !== 'other' ? (
-        <div className="gw-notice-strip is-info" data-testid="gw-single-channel-notice">
+        <Banner
+          tone="info"
+          className="gw-notice-strip is-info"
+          data-testid="gw-single-channel-notice"
+        >
           <div className="gw-notice-main">
             <Info size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
@@ -616,26 +641,25 @@ export function CommunicationGatewayPanel({
             </div>
           </div>
           <div className="gw-notice-actions">
-            <DisabledTooltip disabled={Boolean(dbcActionReasonText)} reason={dbcActionReasonText}>
-              <button
-                type="button"
-                className="ghost-button gw-mini-btn"
-                disabled={Boolean(dbcActionReasonText)}
-                title={dbcActionReasonText}
-                data-testid="gw-single-channel-add-btn"
-                onClick={onOpenAddChannel}
-              >
-                <Plus size={iconSize.inline - 2} aria-hidden="true" />
-                <span>{t('editor.comm.addChannel')}</span>
-              </button>
-            </DisabledTooltip>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Plus size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
+              disabled={Boolean(dbcActionReasonText)}
+              disabledReason={dbcActionReasonText}
+              data-testid="gw-single-channel-add-btn"
+              onClick={onOpenAddChannel}
+            >
+              {t('editor.comm.addChannel')}
+            </Button>
           </div>
-        </div>
+        </Banner>
       ) : null}
 
       {/* Forwarding Cycle Alert Banner */}
       {model.cycles.length > 0 && gwMode !== 'other' ? (
-        <div className="gw-notice-strip is-error" data-testid="gw-cycle-banner">
+        <Banner tone="error" className="gw-notice-strip is-error" data-testid="gw-cycle-banner">
           <div className="gw-notice-main">
             <ShieldAlert size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
@@ -653,12 +677,12 @@ export function CommunicationGatewayPanel({
               ))}
             </div>
           </div>
-        </div>
+        </Banner>
       ) : null}
 
       {/* Temporary Filter Banner when jumped from Matrix Rx row */}
       {sourcePduFilter && gwMode !== 'other' ? (
-        <div className="gw-notice-strip is-info" data-testid="gw-temp-filter-banner">
+        <Banner tone="info" className="gw-notice-strip is-info" data-testid="gw-temp-filter-banner">
           <div className="gw-notice-main">
             <MapPin size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
             <div className="gw-notice-copy">
@@ -670,56 +694,67 @@ export function CommunicationGatewayPanel({
           </div>
           <div className="gw-notice-actions">
             {canCreateCurrent ? (
-              <button
-                type="button"
-                className="primary-button gw-mini-btn"
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Plus size={iconSize.inline - 2} />}
+                className="gw-mini-btn"
                 data-testid="gw-create-from-source-btn"
                 onClick={openCreateFromCurrent}
               >
-                <Plus size={iconSize.inline - 2} aria-hidden="true" />
-                <span>{t('editor.comm.gw.createFromSource')}</span>
-              </button>
+                {t('editor.comm.gw.createFromSource')}
+              </Button>
             ) : null}
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<X size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
               data-testid="gw-clear-temp-filter-btn"
               onClick={onClearSourcePduFilter}
             >
-              <X size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.gw.clearTempFilter')}</span>
-            </button>
+              {t('editor.comm.gw.clearTempFilter')}
+            </Button>
           </div>
-        </div>
+        </Banner>
       ) : null}
 
       {/* Pinned Dual Physical Channel Filter Bar */}
       {gwMode !== 'other' ? (
-        <div className="gw-channel-filter-bar" data-testid="gw-channel-filter-bar">
+        <FilterBar className="gw-channel-filter-bar" data-testid="gw-channel-filter-bar">
           <div
             className="gw-channel-group"
             role="group"
             aria-label={t('editor.comm.gw.sourceRxFilter')}
           >
             <span className="gw-channel-group-label">
-              <span className="gw-chip-dir rx">Rx</span>
+              <Badge
+                tone="rx"
+                icon={<ArrowDownLeft size={11} />}
+                className="gw-chip-dir rx"
+                data-direction="rx"
+              >
+                Rx
+              </Badge>
               <span>{t('editor.comm.gw.sourceRxFilter')}</span>
             </span>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               className={`gw-channel-chip${sourceChannelFilter === 'ALL' ? ' is-active' : ''}`}
               aria-pressed={sourceChannelFilter === 'ALL'}
               data-testid="gw-src-channel-ALL"
               onClick={() => onChangeSourceChannel('ALL')}
             >
               {t('editor.comm.gw.allChannels')}
-            </button>
+            </Button>
             {model.channels.map((ch) => {
               const linked = activeLinkedSourceChannel === ch.id;
               return (
-                <button
+                <Button
                   key={`src-${ch.id}`}
-                  type="button"
+                  variant="secondary"
+                  size="sm"
                   className={`gw-channel-chip${sourceChannelFilter === ch.id ? ' is-active' : ''}${linked ? ' is-linked-source' : ''}`}
                   aria-pressed={sourceChannelFilter === ch.id}
                   data-testid={`gw-src-channel-${ch.name}`}
@@ -727,8 +762,15 @@ export function CommunicationGatewayPanel({
                   onClick={() => onChangeSourceChannel(ch.id)}
                 >
                   <span>{ch.name}</span>
-                  <span className="gw-chip-dir rx">Rx</span>
-                </button>
+                  <Badge
+                    tone="rx"
+                    icon={<ArrowDownLeft size={10} />}
+                    className="gw-chip-dir rx"
+                    data-direction="rx"
+                  >
+                    Rx
+                  </Badge>
+                </Button>
               );
             })}
           </div>
@@ -743,24 +785,33 @@ export function CommunicationGatewayPanel({
             aria-label={t('editor.comm.gw.targetTxFilter')}
           >
             <span className="gw-channel-group-label">
-              <span className="gw-chip-dir tx">Tx</span>
+              <Badge
+                tone="tx"
+                icon={<ArrowUpRight size={11} />}
+                className="gw-chip-dir tx"
+                data-direction="tx"
+              >
+                Tx
+              </Badge>
               <span>{t('editor.comm.gw.targetTxFilter')}</span>
             </span>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               className={`gw-channel-chip${targetChannelFilter === 'ALL' ? ' is-active' : ''}`}
               aria-pressed={targetChannelFilter === 'ALL'}
               data-testid="gw-dst-channel-ALL"
               onClick={() => onChangeTargetChannel('ALL')}
             >
               {t('editor.comm.gw.allChannels')}
-            </button>
+            </Button>
             {model.channels.map((ch) => {
               const linked = activeLinkedTargetChannels.has(ch.id);
               return (
-                <button
+                <Button
                   key={`dst-${ch.id}`}
-                  type="button"
+                  variant="secondary"
+                  size="sm"
                   className={`gw-channel-chip${targetChannelFilter === ch.id ? ' is-active' : ''}${linked ? ' is-linked-target' : ''}`}
                   aria-pressed={targetChannelFilter === ch.id}
                   data-testid={`gw-dst-channel-${ch.name}`}
@@ -768,38 +819,44 @@ export function CommunicationGatewayPanel({
                   onClick={() => onChangeTargetChannel(ch.id)}
                 >
                   <span>{ch.name}</span>
-                  <span className="gw-chip-dir tx">Tx</span>
-                </button>
+                  <Badge
+                    tone="tx"
+                    icon={<ArrowUpRight size={10} />}
+                    className="gw-chip-dir tx"
+                    data-direction="tx"
+                  >
+                    Tx
+                  </Badge>
+                </Button>
               );
             })}
           </div>
-        </div>
+        </FilterBar>
       ) : null}
 
       {/* Main Content Area by Mode */}
       {gwMode === 'pdur' ? (
         filteredPduRRoutes.length === 0 ? (
-          <div className="gw-empty-box" data-testid="gw-pdur-empty">
+          <Card className="gw-empty-box" data-testid="gw-pdur-empty">
             <p>
               {sourcePduFilter
                 ? t('editor.comm.gw.emptyFromSource')
                 : t('editor.comm.gw.emptyPduR')}
             </p>
             {canCreateCurrent ? (
-              <button
-                type="button"
-                className="primary-button gw-primary-cta"
+              <Button
+                variant="secondary"
+                size="md"
+                icon={<Plus size={iconSize.inline} />}
+                className="gw-primary-cta"
                 onClick={openCreateFromCurrent}
               >
-                <Plus size={iconSize.inline} aria-hidden="true" />
-                <span>
-                  {sourcePduFilter
-                    ? t('editor.comm.gw.createFromSource')
-                    : t('editor.comm.gw.addPduR')}
-                </span>
-              </button>
+                {sourcePduFilter
+                  ? t('editor.comm.gw.createFromSource')
+                  : t('editor.comm.gw.addPduR')}
+              </Button>
             ) : null}
-          </div>
+          </Card>
         ) : (
           <div className="gw-workspace-grid" data-testid="gw-pdur-workspace">
             {/* Left Pane: Source Rx */}
@@ -822,12 +879,12 @@ export function CommunicationGatewayPanel({
 
             {/* Center Bridge: Strategy Summary */}
             {activePduRRoute ? (
-              <div className="gw-bridge-card" data-testid="gw-pdur-strategy-bridge">
+              <Card className="gw-bridge-card" data-testid="gw-pdur-strategy-bridge">
                 <div className="gw-bridge-head">
                   <span className="gw-bridge-title mono" title={activePduRRoute.path}>
                     {activePduRRoute.shortName}
                   </span>
-                  <span className="gw-pill blue">{t('editor.comm.gw.wholeFrameForward')}</span>
+                  <Badge tone="info">{t('editor.comm.gw.wholeFrameForward')}</Badge>
                 </div>
 
                 <div
@@ -876,22 +933,21 @@ export function CommunicationGatewayPanel({
                 </dl>
 
                 <div className="gw-bridge-status-row">
-                  <span className="gw-pill neutral">{t('editor.comm.gw.configWrittenBadge')}</span>
-                  <span
-                    className={activePduRRoute.generationSupported ? 'gw-pill ok' : 'gw-pill err'}
-                  >
+                  <Badge tone="neutral">{t('editor.comm.gw.configWrittenBadge')}</Badge>
+                  <Badge tone={activePduRRoute.generationSupported ? 'success' : 'error'}>
                     {activePduRRoute.generationSupported
                       ? t('editor.comm.gw.genReadyBadge')
                       : t('editor.comm.gw.genUnavailableBadge')}
-                  </span>
+                  </Badge>
                 </div>
 
                 {activePduRRoute.issues.length > 0 ? (
                   <div className="gw-bridge-issues">
                     {activePduRRoute.issues.map((issue, idx) => (
-                      <div
+                      <Banner
                         key={`${issue.code}-${idx}`}
-                        className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
+                        tone={issue.severity === 'error' ? 'error' : 'warning'}
+                        className="gw-issue-item"
                       >
                         <ShieldAlert
                           size={iconSize.inline - 2}
@@ -899,25 +955,28 @@ export function CommunicationGatewayPanel({
                           aria-hidden="true"
                         />
                         <span>{text(issue.message)}</span>
-                      </div>
+                      </Banner>
                     ))}
                   </div>
                 ) : null}
 
                 <div className="gw-bridge-footer">
                   {activePduRRoute.objectId ? (
-                    <button
-                      type="button"
-                      className="ghost-button gw-mini-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gw-mini-btn"
                       onClick={() => void c.selectObject(activePduRRoute.objectId!)}
                     >
-                      <span>{t('editor.comm.gw.locateTree')}</span>
-                    </button>
+                      {t('editor.comm.gw.locateTree')}
+                    </Button>
                   ) : null}
                   {!c.disabled && !hasStagedDrafts ? (
-                    <button
-                      type="button"
-                      className="ghost-button gw-mini-btn is-danger"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Trash2 size={iconSize.inline - 2} />}
+                      className="gw-mini-btn is-danger"
                       data-testid={`gw-delete-pdur-${activePduRRoute.shortName}`}
                       onClick={() =>
                         setDeleteTarget({
@@ -927,12 +986,11 @@ export function CommunicationGatewayPanel({
                         })
                       }
                     >
-                      <Trash2 size={iconSize.inline - 2} aria-hidden="true" />
-                      <span>{t('editor.comm.gw.deleteAction')}</span>
-                    </button>
+                      {t('editor.comm.gw.deleteAction')}
+                    </Button>
                   ) : null}
                 </div>
-              </div>
+              </Card>
             ) : null}
 
             {/* Right Pane: Target Tx */}
@@ -956,25 +1014,24 @@ export function CommunicationGatewayPanel({
         )
       ) : gwMode === 'com' ? (
         filteredComMappings.length === 0 ? (
-          <div className="gw-empty-box" data-testid="gw-com-empty">
+          <Card className="gw-empty-box" data-testid="gw-com-empty">
             <p>
               {sourcePduFilter ? t('editor.comm.gw.emptyFromSource') : t('editor.comm.gw.emptyCom')}
             </p>
             {canCreateCurrent ? (
-              <button
-                type="button"
-                className="primary-button gw-primary-cta"
+              <Button
+                variant="secondary"
+                size="md"
+                icon={<Plus size={iconSize.inline} />}
+                className="gw-primary-cta"
                 onClick={openCreateFromCurrent}
               >
-                <Plus size={iconSize.inline} aria-hidden="true" />
-                <span>
-                  {sourcePduFilter
-                    ? t('editor.comm.gw.createFromSource')
-                    : t('editor.comm.gw.addCom')}
-                </span>
-              </button>
+                {sourcePduFilter
+                  ? t('editor.comm.gw.createFromSource')
+                  : t('editor.comm.gw.addCom')}
+              </Button>
             ) : null}
-          </div>
+          </Card>
         ) : (
           <div className="gw-workspace-grid" data-testid="gw-com-workspace">
             {/* Left Pane: Source Rx Com Signals */}
@@ -994,71 +1051,79 @@ export function CommunicationGatewayPanel({
                     src?.channelName ?? src?.channelId ?? t('editor.comm.gw.notProvided');
 
                   return (
-                    <div
+                    <Card
                       key={mapping.path}
-                      role="button"
-                      tabIndex={0}
                       className={`gw-item-card${isSel ? ' is-selected' : ''}${totalIssues > 0 ? ' has-error' : ''}`}
                       data-testid={`gw-com-source-${mapping.shortName}`}
-                      onClick={() => onSelectRouteId(mapping.path)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          onSelectRouteId(mapping.path);
-                        }
-                      }}
                     >
-                      <div className="gw-item-top">
-                        <div className="gw-item-title-wrap">
-                          <span className="gw-chip-dir rx">Rx</span>
-                          <span
-                            className="mono gw-item-name"
-                            title={src?.signalPath ?? mapping.sourceSignalPath ?? mapping.path}
-                          >
-                            {src?.signalName ?? mapping.shortName}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-pressed={isSel}
+                        className="gw-item-select"
+                        onClick={() => onSelectRouteId(mapping.path)}
+                      >
+                        <span className="gw-item-top">
+                          <span className="gw-item-title-wrap">
+                            <Badge
+                              tone="rx"
+                              icon={<ArrowDownLeft size={11} />}
+                              className="gw-chip-dir rx"
+                              data-direction="rx"
+                            >
+                              Rx
+                            </Badge>
+                            <span
+                              className="mono gw-item-name"
+                              title={src?.signalPath ?? mapping.sourceSignalPath ?? mapping.path}
+                            >
+                              {src?.signalName ?? mapping.shortName}
+                            </span>
                           </span>
-                        </div>
-                        <div className="gw-item-badges">
-                          <span className="gw-pill blue">{chLabel}</span>
-                          {mapping.destinations.length > 1 ? (
-                            <span className="gw-pill neutral">
-                              {t('editor.comm.gw.branchCount', {
-                                count: mapping.destinations.length,
-                              })}
-                            </span>
-                          ) : null}
-                          {totalIssues > 0 ? (
-                            <span className="gw-pill err">
-                              {t('editor.comm.gw.conflictCount', { count: totalIssues })}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                      <div className="gw-item-meta mono">
-                        <span className="gw-meta-token">
-                          {src?.comIpduName ?? t('editor.comm.gw.notProvided')} ·{' '}
-                          {src
-                            ? formatGatewayCanId(src.canId, src.idFormat, idRadix)
-                            : t('editor.comm.gw.notProvided')}
+                          <span className="gw-item-badges">
+                            <Badge tone="info">{chLabel}</Badge>
+                            {mapping.destinations.length > 1 ? (
+                              <Badge tone="neutral">
+                                {t('editor.comm.gw.branchCount', {
+                                  count: mapping.destinations.length,
+                                })}
+                              </Badge>
+                            ) : null}
+                            {totalIssues > 0 ? (
+                              <Badge tone="error">
+                                {t('editor.comm.gw.conflictCount', { count: totalIssues })}
+                              </Badge>
+                            ) : null}
+                          </span>
                         </span>
-                        <span className="gw-meta-token">
-                          {formatBitRange(src?.startBit, src?.bitLength)}
+                        <span className="gw-item-meta mono">
+                          <span className="gw-meta-token">
+                            {src?.comIpduName ?? t('editor.comm.gw.notProvided')} ·{' '}
+                            {src
+                              ? formatGatewayCanId(src.canId, src.idFormat, idRadix)
+                              : t('editor.comm.gw.notProvided')}
+                          </span>
+                          <span className="gw-meta-token">
+                            {formatBitRange(src?.startBit, src?.bitLength)}
+                          </span>
+                          <span className="gw-meta-token">
+                            {src?.signalType ?? t('editor.comm.gw.notProvided')}
+                          </span>
+                          <span className="gw-meta-token">
+                            {src?.endianness ?? t('editor.comm.gw.notProvided')}
+                          </span>
+                          <span className="gw-meta-token">
+                            {src ? formatSignalScalingText(src) : t('editor.comm.gw.notProvided')}
+                          </span>
                         </span>
-                        <span className="gw-meta-token">
-                          {src?.signalType ?? t('editor.comm.gw.notProvided')}
-                        </span>
-                        <span className="gw-meta-token">
-                          {src?.endianness ?? t('editor.comm.gw.notProvided')}
-                        </span>
-                        <span className="gw-meta-token">
-                          {src ? formatSignalScalingText(src) : t('editor.comm.gw.notProvided')}
-                        </span>
-                      </div>
-                      <div className="gw-item-actions" onClick={(e) => e.stopPropagation()}>
+                      </Button>
+                      <div className="gw-item-actions">
                         {src?.channelId ? (
-                          <button
-                            type="button"
-                            className="ghost-button gw-mini-btn"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<MapPin size={iconSize.inline - 2} />}
+                            className="gw-mini-btn"
                             data-testid={`gw-locate-matrix-com-src-${mapping.shortName}`}
                             onClick={() =>
                               onLocateMatrix(
@@ -1071,23 +1136,23 @@ export function CommunicationGatewayPanel({
                               )
                             }
                           >
-                            <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-                            <span>{t('editor.comm.gw.locateMatrix')}</span>
-                          </button>
+                            {t('editor.comm.gw.locateMatrix')}
+                          </Button>
                         ) : null}
                         {src?.signalObjectId || mapping.objectId ? (
-                          <button
-                            type="button"
-                            className="ghost-button gw-mini-btn"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="gw-mini-btn"
                             onClick={() =>
                               void c.selectObject((src?.signalObjectId ?? mapping.objectId)!)
                             }
                           >
-                            <span>{t('editor.comm.gw.locateTree')}</span>
-                          </button>
+                            {t('editor.comm.gw.locateTree')}
+                          </Button>
                         ) : null}
                       </div>
-                    </div>
+                    </Card>
                   );
                 })}
               </div>
@@ -1095,12 +1160,12 @@ export function CommunicationGatewayPanel({
 
             {/* Center Bridge: Com Signal Strategy Summary */}
             {activeComMapping ? (
-              <div className="gw-bridge-card" data-testid="gw-com-strategy-bridge">
+              <Card className="gw-bridge-card" data-testid="gw-com-strategy-bridge">
                 <div className="gw-bridge-head">
                   <span className="gw-bridge-title mono" title={activeComMapping.path}>
                     {activeComMapping.shortName}
                   </span>
-                  <span className="gw-pill blue">{t('editor.comm.gw.signalMappingBadge')}</span>
+                  <Badge tone="info">{t('editor.comm.gw.signalMappingBadge')}</Badge>
                 </div>
 
                 <div
@@ -1113,7 +1178,7 @@ export function CommunicationGatewayPanel({
                   <ArrowRight size={iconSize.inline} aria-hidden="true" />
                   <span className="gw-rail-channel">
                     {activeComMapping.destinations.length === 1
-                      ? `${activeComMapping.destinations[0].signal?.channelName ?? t('editor.comm.gw.notProvided')} Tx`
+                      ? `${activeComMapping.destinations[0]!.signal?.channelName ?? t('editor.comm.gw.notProvided')} Tx`
                       : t('editor.comm.gw.branchCount', {
                           count: activeComMapping.destinations.length,
                         })}
@@ -1138,16 +1203,17 @@ export function CommunicationGatewayPanel({
                 })()}
 
                 <div className="gw-bridge-status-row">
-                  <span className="gw-pill ok">{t('editor.comm.gw.configWrittenBadge')}</span>
-                  <span className="gw-pill warn">{t('editor.comm.gw.genUnavailableBadge')}</span>
+                  <Badge tone="success">{t('editor.comm.gw.configWrittenBadge')}</Badge>
+                  <Badge tone="warning">{t('editor.comm.gw.genUnavailableBadge')}</Badge>
                 </div>
 
                 {activeComMapping.issues.length > 0 ? (
                   <div className="gw-bridge-issues">
                     {activeComMapping.issues.map((issue, idx) => (
-                      <div
+                      <Banner
                         key={`${issue.code}-${idx}`}
-                        className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
+                        tone={issue.severity === 'error' ? 'error' : 'warning'}
+                        className="gw-issue-item"
                       >
                         <ShieldAlert
                           size={iconSize.inline - 2}
@@ -1155,16 +1221,18 @@ export function CommunicationGatewayPanel({
                           aria-hidden="true"
                         />
                         <span>{text(issue.message)}</span>
-                      </div>
+                      </Banner>
                     ))}
                   </div>
                 ) : null}
 
                 <div className="gw-bridge-footer">
                   {canCreateCurrent && activeComMapping.sourceSignal ? (
-                    <button
-                      type="button"
-                      className="ghost-button gw-mini-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<GitFork size={iconSize.inline - 2} />}
+                      className="gw-mini-btn"
                       data-testid={`gw-add-com-branch-${activeComMapping.shortName}`}
                       onClick={() =>
                         setCreateDialog({
@@ -1175,14 +1243,15 @@ export function CommunicationGatewayPanel({
                         })
                       }
                     >
-                      <GitFork size={iconSize.inline - 2} aria-hidden="true" />
-                      <span>{t('editor.comm.gw.addBranch')}</span>
-                    </button>
+                      {t('editor.comm.gw.addBranch')}
+                    </Button>
                   ) : null}
                   {!c.disabled && !hasStagedDrafts ? (
-                    <button
-                      type="button"
-                      className="ghost-button gw-mini-btn is-danger"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<Trash2 size={iconSize.inline - 2} />}
+                      className="gw-mini-btn is-danger"
                       data-testid={`gw-delete-com-${activeComMapping.shortName}`}
                       onClick={() =>
                         setDeleteTarget({
@@ -1193,12 +1262,11 @@ export function CommunicationGatewayPanel({
                         })
                       }
                     >
-                      <Trash2 size={iconSize.inline - 2} aria-hidden="true" />
-                      <span>{t('editor.comm.gw.deleteAction')}</span>
-                    </button>
+                      {t('editor.comm.gw.deleteAction')}
+                    </Button>
                   ) : null}
                 </div>
-              </div>
+              </Card>
             ) : null}
 
             {/* Right Pane: Target Tx Destination Signal Branches */}
@@ -1231,7 +1299,7 @@ export function CommunicationGatewayPanel({
         />
       ) : (
         <div className="eng-table-wrap" data-testid="gw-other-routes-table">
-          <table className="eng-table">
+          <table className="eng-table gw-other-table">
             <thead>
               <tr>
                 <th scope="col">{t('editor.comm.routePdu')}</th>
@@ -1248,10 +1316,10 @@ export function CommunicationGatewayPanel({
                     <span className="cell-ellipsis">{route.pduName}</span>
                   </td>
                   <td>
-                    <span className="role-tag role-blue">{route.sourceModule}</span>
+                    <Badge tone="info">{route.sourceModule}</Badge>
                   </td>
                   <td>
-                    <span className="role-tag role-teal">{route.destinationModule}</span>
+                    <Badge tone="teal">{route.destinationModule}</Badge>
                   </td>
                   <td className="mono secondary">
                     {route.channelName
@@ -1261,9 +1329,11 @@ export function CommunicationGatewayPanel({
                   <td>
                     <div className="diag-row-actions">
                       {route.channelId && route.canIfPduPath ? (
-                        <button
-                          type="button"
-                          className="ghost-button gw-mini-btn"
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<MapPin size={iconSize.inline - 2} />}
+                          className="gw-mini-btn"
                           onClick={() =>
                             onLocateMatrix(
                               {
@@ -1274,18 +1344,18 @@ export function CommunicationGatewayPanel({
                             )
                           }
                         >
-                          <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-                          <span>{t('editor.comm.gw.locateMatrix')}</span>
-                        </button>
+                          {t('editor.comm.gw.locateMatrix')}
+                        </Button>
                       ) : null}
                       {route.objectId ? (
-                        <button
-                          type="button"
-                          className="ghost-button gw-mini-btn"
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="gw-mini-btn"
                           onClick={() => void c.selectObject(route.objectId!)}
                         >
-                          <span>{t('editor.comm.gw.locateTree')}</span>
-                        </button>
+                          {t('editor.comm.gw.locateTree')}
+                        </Button>
                       ) : null}
                     </div>
                   </td>
@@ -1335,6 +1405,6 @@ export function CommunicationGatewayPanel({
           }}
         />
       ) : null}
-    </section>
+    </Section>
   );
 }

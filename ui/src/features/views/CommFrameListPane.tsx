@@ -1,8 +1,16 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { CircleCheck, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CircleCheck,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+} from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import { Badge, Button, Card, FilterBar } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -87,41 +95,50 @@ export function CommFrameListPane({
     : 0;
 
   if (framesCollapsed && activeFrame) {
+    const dirTone = activeFrame.direction === 'RX' ? 'rx' : 'tx';
+    const dirIcon =
+      activeFrame.direction === 'RX' ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />;
     return (
-      <div className="collapsed-frame-strip" data-testid="collapsed-frame-strip">
+      <Card className="collapsed-frame-strip" data-testid="collapsed-frame-strip">
         <div className="collapsed-frame-info">
           <span className="secondary">{t('editor.comm.currentFrame')}</span>
           <span className="mono cell-strong" title={activeFrame.name}>
             {activeFrame.name}
           </span>
-          <span className="role-tag mono">
+          <Badge tone="neutral" className="mono">
             {formatIdentifier(
               activeFrame.canIdRaw,
               idRadix,
               activeFrame.idType === '29-bit' ? 8 : 3,
             )}{' '}
             · {activeFrame.isFd ? 'FD' : 'Classic'} {activeFrame.dlc} B
-          </span>
-          <span className={`dir-badge ${activeFrame.direction.toLowerCase()}`}>
+          </Badge>
+          <Badge
+            tone={dirTone}
+            icon={dirIcon}
+            className={`dir-badge ${dirTone}`}
+            data-direction={dirTone}
+          >
             {activeFrame.direction}
-          </span>
+          </Badge>
         </div>
-        <button
-          type="button"
-          className="ghost-button comm-locate-btn"
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<PanelLeftOpen size={iconSize.inline} />}
+          className="comm-locate-btn"
           data-testid="toggle-frame-list"
           onClick={onToggleFramesCollapsed}
         >
-          <PanelLeftOpen size={iconSize.inline} aria-hidden="true" />
-          <span>{t('editor.comm.expandAllFrames', { count: filteredFrames.length })}</span>
-        </button>
-      </div>
+          {t('editor.comm.expandAllFrames', { count: filteredFrames.length })}
+        </Button>
+      </Card>
     );
   }
 
   return (
     <aside className="comm-master-pane" data-testid="comm-master-pane">
-      <div className="comm-master-toolbar">
+      <FilterBar className="comm-master-toolbar">
         <div className="comm-master-search-row">
           <label className="comm-search-wrap comm-master-search">
             <Search size={iconSize.inline} aria-hidden="true" />
@@ -134,30 +151,31 @@ export function CommFrameListPane({
               placeholder={t('editor.comm.searchPlaceholder')}
             />
           </label>
-          <button
-            type="button"
-            className="icon-button comm-master-collapse-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<PanelLeftClose size={iconSize.inline} />}
+            className="comm-master-collapse-btn"
             onClick={onToggleFramesCollapsed}
             data-testid="toggle-frame-list"
             title={t('editor.comm.collapseFrames')}
             aria-label={t('editor.comm.collapseFrames')}
-          >
-            <PanelLeftClose size={iconSize.inline} aria-hidden="true" />
-          </button>
+          />
         </div>
 
         <div className="comm-master-filter-row">
           <div className="seg-group" role="group" aria-label={t('editor.overview.direction')}>
             {(['ALL', 'TX', 'RX'] as const).map((dir) => (
-              <button
+              <Button
                 key={dir}
-                type="button"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${dirFilter === dir ? ' active' : ''}`}
                 aria-pressed={dirFilter === dir}
                 onClick={() => onDirFilterChange(dir)}
               >
                 {dir === 'ALL' ? t('editor.comm.allDirections') : dir}
-              </button>
+              </Button>
             ))}
           </div>
           <div
@@ -167,22 +185,23 @@ export function CommFrameListPane({
             data-testid="can-id-radix-toggle"
           >
             {(['hex', 'dec'] as const).map((radix) => (
-              <button
+              <Button
                 key={radix}
-                type="button"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn mono${idRadix === radix ? ' active' : ''}`}
                 aria-pressed={idRadix === radix}
                 onClick={() => onIdRadixChange(radix)}
               >
                 {radix.toUpperCase()}
-              </button>
+              </Button>
             ))}
           </div>
           <span className="comm-master-count mono">
             {t('editor.comm.frameListCount', { count: filteredFrames.length })}
           </span>
         </div>
-      </div>
+      </FilterBar>
 
       <div
         ref={frameScrollerRef}
@@ -201,7 +220,7 @@ export function CommFrameListPane({
           <tbody>
             {frameTopSpacer > 0 ? (
               <tr aria-hidden="true" className="virtual-spacer-row">
-                <td style={{ height: frameTopSpacer, padding: 0, border: 0 }} />
+                <td style={{ '--comm-spacer-height': `${frameTopSpacer}px` } as CSSProperties} />
               </tr>
             ) : null}
             {visibleFrames.length ? (
@@ -218,6 +237,13 @@ export function CommFrameListPane({
                   altDisplay && altDisplay !== '—'
                     ? `${altRadix.toUpperCase()}: ${altDisplay}`
                     : undefined;
+                const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
+                const dirIcon =
+                  frame.direction === 'RX' ? (
+                    <ArrowDownLeft size={11} />
+                  ) : (
+                    <ArrowUpRight size={11} />
+                  );
 
                 return (
                   <tr
@@ -278,9 +304,14 @@ export function CommFrameListPane({
                               {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
                             </span>
                           )}
-                          <span className={`dir-badge ${frame.direction.toLowerCase()}`}>
+                          <Badge
+                            tone={dirTone}
+                            icon={dirIcon}
+                            className={`dir-badge ${dirTone}`}
+                            data-direction={dirTone}
+                          >
                             {frame.direction}
-                          </span>
+                          </Badge>
                         </div>
                       </div>
                       <div className="comm-master-row-meta mono">
@@ -299,17 +330,13 @@ export function CommFrameListPane({
                         </span>
                         <span className="comm-master-meta-status">
                           {hasOverlap ? (
-                            <span className="status-pill-err">
-                              {t('editor.comm.statusOverlap')}
-                            </span>
+                            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
                           ) : hasOverflow ? (
-                            <span className="status-pill-err">
-                              {t('editor.comm.statusOverflow')}
-                            </span>
+                            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
                           ) : frame.ecucErrors > 0 ? (
-                            <span className="status-pill-err">
+                            <Badge tone="error">
                               {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
-                            </span>
+                            </Badge>
                           ) : (
                             <CircleCheck
                               size={12}
@@ -330,7 +357,7 @@ export function CommFrameListPane({
             )}
             {frameBottomSpacer > 0 ? (
               <tr aria-hidden="true" className="virtual-spacer-row">
-                <td style={{ height: frameBottomSpacer, padding: 0, border: 0 }} />
+                <td style={{ '--comm-spacer-height': `${frameBottomSpacer}px` } as CSSProperties} />
               </tr>
             ) : null}
           </tbody>

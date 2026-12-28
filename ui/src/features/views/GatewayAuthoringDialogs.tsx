@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, FileDiff, GitFork, MapPin, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, FileDiff, GitFork, MapPin, ShieldAlert } from 'lucide-react';
 import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
@@ -8,8 +8,7 @@ import type {
   GatewayPreview,
   GatewaySignalEndpoint,
 } from '../../ipc/types';
-import { Dialog } from '../../shared/ui/Dialog';
-import { SelectField } from '../../shared/ui/SelectField';
+import { Badge, Banner, Button, Dialog, SelectField, type Tone } from '../../shared/ui';
 import { errorText, type Notice } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
@@ -73,11 +72,11 @@ function statusLabelKey(status: GatewayCandidateStatus): string {
   return 'editor.comm.gw.statusBlocked';
 }
 
-function statusPillClass(status: GatewayCandidateStatus): string {
-  if (status === 'connectable') return 'gw-pill ok';
-  if (status === 'connected') return 'gw-pill blue';
-  if (status === 'pending') return 'gw-pill warn';
-  return 'gw-pill err';
+function statusBadgeTone(status: GatewayCandidateStatus): Tone {
+  if (status === 'connectable') return 'success';
+  if (status === 'connected') return 'info';
+  if (status === 'pending') return 'warning';
+  return 'error';
 }
 
 export function GatewayCreateDialog({
@@ -555,16 +554,17 @@ export function GatewayCreateDialog({
               <span>{t('editor.comm.gw.continueAdding')}</span>
             </label>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={disabled}
             data-testid="gw-create-cancel-btn"
             onClick={onClose}
           >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} />}
             disabled={disabled || hasDraftChanges}
             data-testid="gw-create-preview-btn"
             onClick={() => {
@@ -576,24 +576,22 @@ export function GatewayCreateDialog({
               }
             }}
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
             {isDiffOpen ? t('editor.comm.gw.hideDiff') : t('editor.comm.gw.previewDiff')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={disabled || hasDraftChanges}
             data-testid="gw-create-submit-btn"
             onClick={() => void handleSubmit()}
           >
             {isDiffOpen ? t('editor.comm.gw.confirmApply') : t('editor.comm.gw.applyNow')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-create-body" data-testid={`gw-create-form-${mode.kind}`}>
         {!isPduR ? (
-          <div className="gw-notice-strip is-warning">
+          <Banner tone="warning" className="gw-notice-strip is-warning">
             <div className="gw-notice-main">
               <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
               <div className="gw-notice-copy">
@@ -607,7 +605,7 @@ export function GatewayCreateDialog({
                 </span>
               </div>
             </div>
-          </div>
+          </Banner>
         ) : null}
 
         <div className="diag-form-stack">
@@ -679,7 +677,14 @@ export function GatewayCreateDialog({
             </span>
             {isAddBranch && selectedSourceSig ? (
               <div className="diag-delete-target">
-                <span className="gw-pill blue">Rx</span>
+                <Badge
+                  tone="rx"
+                  icon={<ArrowDownLeft size={11} />}
+                  className="gw-chip-dir rx"
+                  data-direction="rx"
+                >
+                  Rx
+                </Badge>
                 <span className="mono diag-delete-target-name" title={selectedSourceSig.signalPath}>
                   {selectedSourceSig.channelName} ·{' '}
                   {formatGatewayCanId(selectedSourceSig.canId, selectedSourceSig.idFormat, idRadix)}{' '}
@@ -713,7 +718,11 @@ export function GatewayCreateDialog({
           </div>
 
           {isPduR && selectedSourcePdu && selectedSourcePdu.ownerKind === 'com' ? (
-            <div className="gw-notice-strip is-warning" data-testid="gw-source-com-owned-warning">
+            <Banner
+              tone="warning"
+              className="gw-notice-strip is-warning"
+              data-testid="gw-source-com-owned-warning"
+            >
               <div className="gw-notice-main">
                 <ShieldAlert size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
                 <div className="gw-notice-copy">
@@ -733,17 +742,18 @@ export function GatewayCreateDialog({
               </div>
               {onSwitchToCom ? (
                 <div className="gw-notice-actions">
-                  <button
-                    type="button"
-                    className="ghost-button gw-mini-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<GitFork size={iconSize.inline - 2} />}
+                    className="gw-mini-btn"
                     onClick={() => onSwitchToCom(selectedSourcePdu.channelId)}
                   >
-                    <GitFork size={iconSize.inline - 2} aria-hidden="true" />
-                    <span>{t('editor.comm.gw.addCom')}</span>
-                  </button>
+                    {t('editor.comm.gw.addCom')}
+                  </Button>
                 </div>
               ) : null}
-            </div>
+            </Banner>
           ) : null}
 
           <div className="diag-field">
@@ -823,15 +833,16 @@ export function GatewayCreateDialog({
                           </label>
                         </div>
                         <div className="gw-item-badges gw-candidate-badges">
-                          <span
-                            className="gw-pill teal gw-candidate-channel-pill"
+                          <Badge
+                            tone="teal"
+                            className="gw-candidate-channel-pill"
                             title={ep.channelName ?? ep.channelId ?? undefined}
                           >
                             {ep.channelName ?? ep.channelId}
-                          </span>
-                          <span className={statusPillClass(evalResult.status)}>
+                          </Badge>
+                          <Badge tone={statusBadgeTone(evalResult.status)}>
                             {t(statusLabelKey(evalResult.status))}
-                          </span>
+                          </Badge>
                         </div>
                         <div className="gw-candidate-meta mono">
                           <span>
@@ -853,17 +864,18 @@ export function GatewayCreateDialog({
                           >
                             <span>{t(iss.messageKey, iss.params)}</span>
                             {evalResult.existingRoutePath ? (
-                              <button
-                                type="button"
-                                className="ghost-button gw-mini-btn"
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={<MapPin size={iconSize.inline - 2} />}
+                                className="gw-mini-btn"
                                 onClick={() => {
                                   onLocateExisting(evalResult.existingRoutePath!, 'pdur');
                                   onClose();
                                 }}
                               >
-                                <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-                                <span>{t('editor.comm.gw.locateExisting')}</span>
-                              </button>
+                                {t('editor.comm.gw.locateExisting')}
+                              </Button>
                             ) : null}
                           </div>
                         ))}
@@ -915,15 +927,16 @@ export function GatewayCreateDialog({
                         </label>
                       </div>
                       <div className="gw-item-badges gw-candidate-badges">
-                        <span
-                          className="gw-pill teal gw-candidate-channel-pill"
+                        <Badge
+                          tone="teal"
+                          className="gw-candidate-channel-pill"
                           title={sig.channelName ?? sig.channelId ?? undefined}
                         >
                           {sig.channelName ?? sig.channelId}
-                        </span>
-                        <span className={statusPillClass(evalResult.status)}>
+                        </Badge>
+                        <Badge tone={statusBadgeTone(evalResult.status)}>
                           {t(statusLabelKey(evalResult.status))}
-                        </span>
+                        </Badge>
                       </div>
                       <div className="gw-candidate-meta mono">
                         <span>
@@ -951,17 +964,18 @@ export function GatewayCreateDialog({
                         >
                           <span>{t(iss.messageKey, iss.params)}</span>
                           {evalResult.existingRoutePath ? (
-                            <button
-                              type="button"
-                              className="ghost-button gw-mini-btn"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<MapPin size={iconSize.inline - 2} />}
+                              className="gw-mini-btn"
                               onClick={() => {
                                 onLocateExisting(evalResult.existingRoutePath!, 'com');
                                 onClose();
                               }}
                             >
-                              <MapPin size={iconSize.inline - 2} aria-hidden="true" />
-                              <span>{t('editor.comm.gw.locateExisting')}</span>
-                            </button>
+                              {t('editor.comm.gw.locateExisting')}
+                            </Button>
                           ) : null}
                         </div>
                       ))}
@@ -1093,40 +1107,39 @@ export function GatewayDeleteDialog({
       footer={
         <>
           {preview && preview.files.length > 0 && !blocked ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              icon={<FileDiff size={iconSize.inline} />}
               className="diag-delete-diff-toggle"
               disabled={submitting}
               data-testid="gw-delete-diff-toggle"
               onClick={() => setShowDiff((prev) => !prev)}
             >
-              <FileDiff size={iconSize.inline} aria-hidden="true" />
               {showDiff ? t('editor.comm.gw.hideDiff') : t('editor.comm.gw.previewDiff')}
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={submitting}
             data-testid="gw-delete-cancel-btn"
             onClick={onClose}
           >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="danger-button"
+          </Button>
+          <Button
+            variant="danger"
             disabled={loading || submitting || blocked || !preview}
             data-testid="gw-delete-confirm-btn"
             onClick={() => void handleConfirm()}
           >
             {t('editor.comm.gw.confirmDelete')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-delete-body" data-testid="gw-delete-dialog-body">
         <div className="diag-delete-target">
-          <span className="gw-pill blue">{target.kind === 'pdur' ? 'PduR' : 'ComGw'}</span>
+          <Badge tone="info">{target.kind === 'pdur' ? 'PduR' : 'ComGw'}</Badge>
           <span className="mono diag-delete-target-name" title={target.label}>
             {target.label}
           </span>

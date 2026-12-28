@@ -1,9 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { CircleCheck, GitFork, Info, Layers, MessageSquareText } from 'lucide-react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  CircleCheck,
+  GitFork,
+  Info,
+  Layers,
+  MessageSquareText,
+} from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { SelectField } from '../../shared/ui/SelectField';
+import { Badge, Button, SelectField } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatIdentifier, parseNonNegativeInt } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -19,7 +27,7 @@ import { CommSignalBitGrid } from './CommSignalBitGrid';
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
-const DEFAULT_SIGNAL_RATIO = 0.42;
+const DEFAULT_SIGNAL_RATIO = 0.3;
 const MIN_SIGNAL_RATIO = 0.22;
 const MAX_SIGNAL_RATIO = 0.72;
 const LONG_FRAME_COMMENT_LEN = 48;
@@ -58,8 +66,6 @@ export function CommFrameDetailPane({
   frame,
   selectedSignal,
   onSelectSignal,
-  compactEmptyBytes,
-  onToggleCompactEmpty,
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
@@ -71,8 +77,6 @@ export function CommFrameDetailPane({
   frame: CommFrameView;
   selectedSignal: CommSignalView | null;
   onSelectSignal: (signalId: string) => void;
-  compactEmptyBytes: boolean;
-  onToggleCompactEmpty: () => void;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
@@ -263,6 +267,9 @@ export function CommFrameDetailPane({
   };
 
   const clampRatio = (r: number) => Math.max(MIN_SIGNAL_RATIO, Math.min(MAX_SIGNAL_RATIO, r));
+  const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
+  const dirIcon =
+    frame.direction === 'RX' ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />;
 
   return (
     <section
@@ -275,16 +282,24 @@ export function CommFrameDetailPane({
           <span className="mono cell-strong comm-detail-frame-name" title={frame.name}>
             {frame.name}
           </span>
-          <span className={`dir-badge ${frame.direction.toLowerCase()}`}>{frame.direction}</span>
-          <span className="role-tag mono">
+          <Badge
+            tone={dirTone}
+            icon={dirIcon}
+            className={`dir-badge ${dirTone}`}
+            data-direction={dirTone}
+          >
+            {frame.direction}
+          </Badge>
+          <Badge tone="neutral" className="mono">
             {formatIdentifier(frame.canIdRaw, idRadix, frame.idType === '29-bit' ? 8 : 3)}
-          </span>
-          <span
-            className="role-tag mono"
+          </Badge>
+          <Badge
+            tone="neutral"
+            className="mono"
             title={!frame.isFd && frame.acceptsFd ? t('editor.comm.rxAcceptsFdHint') : undefined}
           >
             {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
-          </span>
+          </Badge>
           <div className="comm-detail-dlc">
             <span className="comm-detail-meta-label">DLC</span>
             {canEditDlc && frame.dlcField ? (
@@ -310,34 +325,31 @@ export function CommFrameDetailPane({
             <span className="mono secondary comm-detail-period">{frame.periodText}</span>
           ) : null}
           {frame.signalGroups.length > 0 ? (
-            <span
-              className="role-tag role-teal comm-group-summary-tag"
+            <Badge
+              tone="teal"
+              icon={<Layers size={11} />}
+              className="comm-group-summary-tag"
               data-testid="comm-frame-groups-badge"
               title={frame.signalGroups.map((g) => g.name).join(', ')}
             >
-              <Layers size={11} aria-hidden="true" />
-              <span>
-                {frame.signalGroups.length === 1
-                  ? t('editor.comm.signalGroupSummarySingle', {
-                      name: frame.signalGroups[0].name,
-                    })
-                  : t('editor.comm.signalGroupSummaryMulti', {
-                      count: frame.signalGroups.length,
-                    })}
-              </span>
-            </span>
+              {frame.signalGroups.length === 1
+                ? t('editor.comm.signalGroupSummarySingle', {
+                    name: frame.signalGroups[0]!.name,
+                  })
+                : t('editor.comm.signalGroupSummaryMulti', {
+                    count: frame.signalGroups.length,
+                  })}
+            </Badge>
           ) : null}
         </div>
 
         <div className="comm-detail-head-right">
           {hasOverlap ? (
-            <span className="status-pill-err">{t('editor.comm.statusOverlap')}</span>
+            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
           ) : hasOverflow ? (
-            <span className="status-pill-err">{t('editor.comm.statusOverflow')}</span>
+            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
           ) : frame.ecucErrors > 0 ? (
-            <span className="status-pill-err">
-              {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
-            </span>
+            <Badge tone="error">{t('editor.arch.errorsShort', { count: frame.ecucErrors })}</Badge>
           ) : (
             <span className="status-ok-inline">
               <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
@@ -345,15 +357,16 @@ export function CommFrameDetailPane({
             </span>
           )}
           {frame.direction === 'RX' ? (
-            <button
-              type="button"
-              className="ghost-button comm-rx-gw-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<GitFork size={iconSize.inline - 2} />}
+              className="comm-rx-gw-btn"
               data-testid={`comm-rx-view-gw-${frame.name}`}
               onClick={() => onOpenGatewayForRxFrame(frame)}
             >
-              <GitFork size={iconSize.inline - 2} aria-hidden="true" />
-              <span>{t('editor.comm.viewGateway')}</span>
-            </button>
+              {t('editor.comm.viewGateway')}
+            </Button>
           ) : null}
           {narrowDetail ? (
             <div
@@ -362,8 +375,9 @@ export function CommFrameDetailPane({
               aria-label={t('editor.comm.detailTabsAria')}
               data-testid="comm-detail-tabs"
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 className={`seg-btn${narrowTab === 'signals' ? ' active' : ''}`}
                 aria-selected={narrowTab === 'signals'}
@@ -371,9 +385,10 @@ export function CommFrameDetailPane({
                 onClick={() => setNarrowTab('signals')}
               >
                 {t('editor.comm.detailTabSignals', { count: frame.signals.length })}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 className={`seg-btn${narrowTab === 'bitgrid' ? ' active' : ''}`}
                 aria-selected={narrowTab === 'bitgrid'}
@@ -381,7 +396,7 @@ export function CommFrameDetailPane({
                 onClick={() => setNarrowTab('bitgrid')}
               >
                 {t('editor.comm.detailTabBitgrid', { dlc: frame.dlc })}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -405,9 +420,10 @@ export function CommFrameDetailPane({
             {frame.comment}
           </span>
           {frameCommentExpandable ? (
-            <button
-              type="button"
-              className="ghost-button comm-meta-toggle-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="comm-meta-toggle-btn"
               data-testid="comm-frame-comment-toggle"
               aria-expanded={frameCommentExpanded}
               onClick={() =>
@@ -417,26 +433,29 @@ export function CommFrameDetailPane({
               {frameCommentExpanded
                 ? t('editor.comm.commentCollapse')
                 : t('editor.comm.commentExpand')}
-            </button>
+            </Button>
           ) : null}
         </div>
       ) : null}
 
-      {hasScalingMeta ? (
-        <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
-          <Info size={iconSize.inline - 1} aria-hidden="true" />
-          <span data-copy-role="standing" data-copy-key="editor.comm.scaleReadonlyHint">
-            {t('editor.comm.scaleReadonlyHint')}
-          </span>
-        </div>
-      ) : null}
-
-      {showFirstTimeoutColumn ? (
-        <div className="comm-scale-note" data-testid="comm-first-timeout-guidance">
-          <Info size={iconSize.inline - 1} aria-hidden="true" />
-          <span data-copy-role="standing" data-copy-key="editor.comm.firstTimeoutGuidance">
-            {t('editor.comm.firstTimeoutGuidance')}
-          </span>
+      {hasScalingMeta || showFirstTimeoutColumn ? (
+        <div className="comm-detail-notes">
+          {hasScalingMeta ? (
+            <div className="comm-scale-note" data-testid="comm-scale-readonly-note">
+              <Info size={iconSize.inline - 1} aria-hidden="true" />
+              <span data-copy-role="standing" data-copy-key="editor.comm.scaleReadonlyHint">
+                {t('editor.comm.scaleReadonlyHint')}
+              </span>
+            </div>
+          ) : null}
+          {showFirstTimeoutColumn ? (
+            <div className="comm-scale-note" data-testid="comm-first-timeout-guidance">
+              <Info size={iconSize.inline - 1} aria-hidden="true" />
+              <span data-copy-role="standing" data-copy-key="editor.comm.firstTimeoutGuidance">
+                {t('editor.comm.firstTimeoutGuidance')}
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -444,11 +463,9 @@ export function CommFrameDetailPane({
         ref={splitBodyRef}
         className="comm-detail-split-body"
         style={
-          !narrowDetail
-            ? ({
-                '--comm-signals-ratio': `${(signalRatio * 100).toFixed(2)}%`,
-              } as React.CSSProperties)
-            : undefined
+          {
+            '--comm-signals-ratio': `${(signalRatio * 100).toFixed(2)}%`,
+          } as CSSProperties
         }
       >
         {/* Top Split: Signals Table */}
@@ -474,11 +491,7 @@ export function CommFrameDetailPane({
               </span>
             ) : null}
           </div>
-          <div
-            ref={tableWrapRef}
-            className="eng-table-wrap comm-signals-table-wrap"
-            data-allow-hscroll="true"
-          >
+          <div ref={tableWrapRef} className="eng-table-wrap comm-signals-table-wrap">
             <table
               className={`eng-table comm-signals-table${showFirstTimeoutColumn ? ' has-first-timeout' : ''}`}
             >
@@ -596,6 +609,7 @@ export function CommFrameDetailPane({
                         onClick={() => onSelectSignal(sig.id)}
                       >
                         <td
+                          className="comm-sig-name-td"
                           title={[
                             sig.comSignalPath ?? sig.name,
                             sig.signalGroupName
@@ -622,7 +636,8 @@ export function CommFrameDetailPane({
                               <div className="sig-name-primary-row">
                                 <span className="mono cell-ellipsis">{sig.name}</span>
                                 {sig.valueDescriptions.length > 0 ? (
-                                  <span
+                                  <Badge
+                                    tone="neutral"
                                     className="comm-sig-val-tag mono"
                                     data-testid={`comm-signal-val-badge-${sig.name}`}
                                     title={sig.valueDescriptions
@@ -632,7 +647,7 @@ export function CommFrameDetailPane({
                                     {t('editor.comm.valueTableCount', {
                                       count: sig.valueDescriptions.length,
                                     })}
-                                  </span>
+                                  </Badge>
                                 ) : null}
                               </div>
                               {sig.comment ? (
@@ -645,21 +660,26 @@ export function CommFrameDetailPane({
                                 </span>
                               ) : null}
                               {sig.signalGroupName ? (
-                                <span
+                                <Badge
+                                  tone="teal"
+                                  icon={<Layers size={10} />}
                                   className="comm-sig-group-tag mono"
                                   data-signal-group-badge={sig.signalGroupName}
                                   title={t('editor.comm.signalGroupMemberHint', {
                                     group: sig.signalGroupName,
                                   })}
                                 >
-                                  <Layers size={10} aria-hidden="true" />
                                   <span className="cell-ellipsis">{sig.signalGroupName}</span>
-                                </span>
+                                </Badge>
                               ) : null}
                             </div>
                           </div>
                         </td>
-                        <td onClick={(event) => event.stopPropagation()}>
+                        <td
+                          className="comm-sig-param-td"
+                          data-col-label={t('editor.comm.startBit')}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {canEditStartBit && sig.startBitField ? (
                             <input
                               type="number"
@@ -696,7 +716,11 @@ export function CommFrameDetailPane({
                             </span>
                           )}
                         </td>
-                        <td onClick={(event) => event.stopPropagation()}>
+                        <td
+                          className="comm-sig-param-td"
+                          data-col-label={t('editor.comm.bitLength')}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {sig.isByteArray ? (
                             canEditByteLength && sig.signalLengthField ? (
                               <div
@@ -779,6 +803,8 @@ export function CommFrameDetailPane({
                           )}
                         </td>
                         <td
+                          className="comm-sig-param-td"
+                          data-col-label={t('editor.comm.endianness')}
                           onClick={(event) => event.stopPropagation()}
                           title={
                             endianLockedOpaque ? t('editor.comm.uint8nOpaqueOnlyHint') : undefined
@@ -810,7 +836,11 @@ export function CommFrameDetailPane({
                             </span>
                           )}
                         </td>
-                        <td onClick={(event) => event.stopPropagation()}>
+                        <td
+                          className="comm-sig-param-td"
+                          data-col-label={t('editor.comm.signalType')}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {canEditType && sig.signalTypeField ? (
                             <SelectField
                               variant="cell"
@@ -833,7 +863,11 @@ export function CommFrameDetailPane({
                             </span>
                           )}
                         </td>
-                        <td onClick={(event) => event.stopPropagation()}>
+                        <td
+                          className="comm-sig-param-td"
+                          data-col-label={t('editor.comm.initValue')}
+                          onClick={(event) => event.stopPropagation()}
+                        >
                           {canEditInit && sig.initValueField ? (
                             <input
                               type="text"
@@ -855,6 +889,8 @@ export function CommFrameDetailPane({
                         </td>
                         {showFirstTimeoutColumn ? (
                           <td
+                            className="comm-sig-param-td comm-first-timeout-td"
+                            data-col-label={t('editor.comm.firstTimeout')}
                             onClick={(event) => event.stopPropagation()}
                             title={t('editor.comm.firstTimeoutGuidance')}
                           >
@@ -895,27 +931,40 @@ export function CommFrameDetailPane({
                                   }}
                                 />
                                 {sig.firstTimeoutMs === 0 ? (
-                                  <span
+                                  <Badge
+                                    tone="info"
                                     className="comm-first-timeout-tag mono"
                                     data-testid={`comm-first-timeout-zero-${sig.name}`}
                                   >
                                     {t('editor.comm.firstTimeoutZeroTag')}
-                                  </span>
+                                  </Badge>
                                 ) : null}
                               </div>
                             ) : (
-                              <span className="mono secondary">
-                                {sig.firstTimeoutMs === 0
-                                  ? `0 (${t('editor.comm.firstTimeoutZeroTag')})`
-                                  : sig.firstTimeoutMs !== null
-                                    ? `${Number((sig.firstTimeoutMs / 1000).toFixed(3))} s`
-                                    : '—'}
-                              </span>
+                              <div className="comm-first-timeout-cell">
+                                <span className="mono secondary">
+                                  {sig.firstTimeoutMs === 0
+                                    ? '0'
+                                    : sig.firstTimeoutMs !== null
+                                      ? `${Number((sig.firstTimeoutMs / 1000).toFixed(3))} s`
+                                      : '—'}
+                                </span>
+                                {sig.firstTimeoutMs === 0 ? (
+                                  <Badge
+                                    tone="info"
+                                    className="comm-first-timeout-tag mono"
+                                    data-testid={`comm-first-timeout-zero-${sig.name}`}
+                                  >
+                                    {t('editor.comm.firstTimeoutZeroTag')}
+                                  </Badge>
+                                ) : null}
+                              </div>
                             )}
                           </td>
                         ) : null}
                         <td
-                          className="mono secondary comm-sig-scale-cell"
+                          className="mono secondary comm-sig-scale-cell comm-sig-param-td"
+                          data-col-label={t('editor.comm.scaleUnit')}
                           data-signal-scale={sig.id}
                           title={
                             sig.scalingMeta
@@ -927,27 +976,21 @@ export function CommFrameDetailPane({
                               : t('editor.comm.scaleReadonlyHint')
                           }
                         >
-                          {sig.scaleText}
+                          <span className="comm-sig-scale-text">{sig.scaleText}</span>
                         </td>
                         <td className="comm-sig-pos-cell">
                           {isOverlap ? (
-                            <span className="status-pill-err">
-                              {t('editor.comm.statusOverlap')}
-                            </span>
+                            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
                           ) : isOverflow ? (
-                            <span className="status-pill-err">
-                              {t('editor.comm.statusOverflow')}
-                            </span>
+                            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
                           ) : isUnaligned ? (
-                            <span className="status-pill-err">
-                              {t('editor.comm.statusUnaligned')}
-                            </span>
+                            <Badge tone="error">{t('editor.comm.statusUnaligned')}</Badge>
                           ) : isEndianMismatch ? (
-                            <span className="status-pill-err">
+                            <Badge tone="error">
                               {sig.isByteArray
                                 ? t('editor.comm.statusOpaqueRequired')
                                 : t('editor.comm.statusEndianConflict')}
-                            </span>
+                            </Badge>
                           ) : sig.isByteArray && byteCount > 1 ? (
                             <span className="mono secondary">
                               Byte {Math.floor(sig.startBit / 8)}–
@@ -991,9 +1034,10 @@ export function CommFrameDetailPane({
                   </span>
                 ) : null}
                 {signalMetaExpandable ? (
-                  <button
-                    type="button"
-                    className="ghost-button comm-meta-toggle-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="comm-meta-toggle-btn"
                     data-testid="comm-selected-meta-toggle"
                     aria-expanded={signalMetaExpanded}
                     onClick={() =>
@@ -1007,7 +1051,7 @@ export function CommFrameDetailPane({
                       : hiddenValCount > 0
                         ? t('editor.comm.valueTableMore', { count: hiddenValCount })
                         : t('editor.comm.commentExpand')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               {selectedSignal.valueDescriptions.length > 0 ? (
@@ -1118,8 +1162,6 @@ export function CommFrameDetailPane({
             onSelectSignal={onSelectSignal}
             overlapIds={overlapIds}
             overflowIds={overflowIds}
-            compactEmptyBytes={compactEmptyBytes}
-            onToggleCompactEmpty={onToggleCompactEmpty}
             canMoveSelected={canMoveSelected}
             editBlocked={editBlocked}
             onMoveSignalToBit={moveSignalToBit}
