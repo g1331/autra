@@ -408,36 +408,24 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
             items={[
               {
                 key: 'appearance',
-                label: (
-                  <>
-                    <Sun size={iconSize.inline} aria-hidden="true" />
-                    <span>{t('shell.settings.appearance')}</span>
-                  </>
-                ),
+                icon: <Sun size={iconSize.inline} aria-hidden="true" />,
+                label: t('shell.settings.appearance'),
               },
               {
                 key: 'definitions',
-                label: (
-                  <>
-                    <Shield size={iconSize.inline} aria-hidden="true" />
-                    <span>{t('shell.settings.definitions')}</span>
-                  </>
-                ),
+                icon: <Shield size={iconSize.inline} aria-hidden="true" />,
+                label: t('shell.settings.definitions'),
               },
               {
                 key: 'tools',
-                label: (
-                  <>
-                    <Wrench size={iconSize.inline} aria-hidden="true" />
-                    <span>{t('shell.settings.tools')}</span>
-                  </>
-                ),
+                icon: <Wrench size={iconSize.inline} aria-hidden="true" />,
+                label: t('shell.settings.tools'),
               },
               {
                 key: 'updates',
+                icon: <Download size={iconSize.inline} aria-hidden="true" />,
                 label: (
                   <>
-                    <Download size={iconSize.inline} aria-hidden="true" />
                     <span>{t('shell.settings.updates')}</span>
                     {c.updateCheck?.available ? (
                       <span className="settings-tab-dot" aria-hidden="true" />

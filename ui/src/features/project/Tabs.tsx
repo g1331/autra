@@ -1,3 +1,4 @@
+import { Button } from '../../shared/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ContextMenu } from 'radix-ui';
 import type {
@@ -24,10 +25,12 @@ export type TabContextMenuItem = {
 export type TabItem<K extends string> = {
   key: K;
   label: ReactNode;
+  icon?: ReactNode;
   /** Pointer close button beside the tab, out of the tab order; Delete closes from the keyboard. */
   onClose?: () => void;
   /** Disables close button, middle-click close, and Delete close when true. */
   closeDisabled?: boolean;
+  closeDisabledReason?: string | null;
   closeLabel?: string;
   closeIcon?: ReactNode;
   /** Optional IDE-style context menu items (Close, Close Others, Close to the Right, Close All). */
@@ -444,6 +447,7 @@ export function Tabs<K extends string>({
       {items.map((item, index) => {
         const active = item.key === selected;
         const closable = Boolean(item.onClose) && !item.closeDisabled;
+        const closeReason = item.closeDisabled ? item.closeDisabledReason : null;
         const isDragged = activeDragVisual?.originIndex === index;
         let shiftX = 0;
         if (activeDragVisual && !isDragged) {
@@ -461,11 +465,6 @@ export function Tabs<K extends string>({
             shiftX = activeDragVisual.originWidth;
           }
         }
-        const chipStyle: CSSProperties | undefined = activeDragVisual
-          ? {
-              transform: `translate3d(${isDragged ? activeDragVisual.deltaX : shiftX}px, 0, 0)`,
-            }
-          : undefined;
         const chipClass = [
           active ? 'active' : '',
           draggable ? 'is-reorderable' : '',
@@ -482,7 +481,13 @@ export function Tabs<K extends string>({
             }}
             role="presentation"
             className={chipClass || undefined}
-            style={chipStyle}
+            style={
+              {
+                '--tab-drag-x': activeDragVisual
+                  ? `${isDragged ? activeDragVisual.deltaX : shiftX}px`
+                  : undefined,
+              } as CSSProperties
+            }
             onPointerDown={(event) => handleChipPointerDown(index, event)}
             onMouseDown={(event) => {
               // Prevent middle-click autoscroll indicator before auxclick closes the tab.
@@ -495,31 +500,35 @@ export function Tabs<K extends string>({
               }
             }}
           >
-            <button
+            <Button
               type="button"
               role="tab"
-              className="ghost-button"
+              icon={item.icon}
+              className="project-tab"
+              variant="ghost"
               id={tabId(id, item.key)}
               aria-selected={active}
               aria-controls={tabPanelId(id)}
               aria-keyshortcuts={closable ? 'Delete' : undefined}
+              aria-description={closeReason ?? undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(item.key)}
             >
               {item.label}
-            </button>
+            </Button>
             {item.onClose ? (
-              <Tooltip label={item.closeLabel ?? ''}>
-                <button
+              <Tooltip label={closeReason ?? item.closeLabel ?? ''}>
+                <Button
+                  icon={item.closeIcon}
                   type="button"
-                  className="icon-button tab-close"
+                  variant="ghost"
+                  size="sm"
+                  className="tab-close"
                   tabIndex={-1}
                   disabled={item.closeDisabled}
                   aria-label={item.closeLabel}
                   onClick={closable ? item.onClose : undefined}
-                >
-                  {item.closeIcon}
-                </button>
+                />
               </Tooltip>
             ) : null}
           </span>

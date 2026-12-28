@@ -1825,7 +1825,7 @@ test('ProjectTree Collapse All collapses deep BswM/EcuC/CanIf subtrees, clears t
   expect(view.getByRole('treeitem', { name: 'PowertrainRxPdu' })).toBeTruthy();
 
   const collapseAllBtn = view.getByTestId('tree-collapse-all');
-  expect(collapseAllBtn.disabled).toBe(false);
+  expect(view.getByTestId('tree-collapse-all').disabled).toBe(false);
   expect(collapseAllBtn.getAttribute('aria-label')).toBe(translate('shell.tree.collapseAll'));
 
   fireEvent.click(collapseAllBtn);
@@ -1840,7 +1840,7 @@ test('ProjectTree Collapse All collapses deep BswM/EcuC/CanIf subtrees, clears t
   expect(view.queryByRole('treeitem', { name: 'BswM' })).toBeNull();
   const bswModulesGroup = view.getByRole('treeitem', { name: 'BSW modules' });
   expect(bswModulesGroup.getAttribute('aria-expanded')).toBe('false');
-  expect(collapseAllBtn.disabled).toBe(true);
+  expect(view.getByTestId('tree-collapse-all').disabled).toBe(true);
 
   // Expanding BSW modules shows BswM / CanIf / Com / EcuC collapsed at 1 line each (not exploded!)
   fireEvent.click(bswModulesGroup);
@@ -1848,5 +1848,5 @@ test('ProjectTree Collapse All collapses deep BswM/EcuC/CanIf subtrees, clears t
   expect(view.getByRole('treeitem', { name: 'CanIf' }).getAttribute('aria-expanded')).toBe('false');
   expect(view.getByRole('treeitem', { name: 'EcuC' }).getAttribute('aria-expanded')).toBe('false');
   expect(view.queryByRole('treeitem', { name: 'StartupRule' })).toBeNull();
-  expect(collapseAllBtn.disabled).toBe(false);
+  expect(view.getByTestId('tree-collapse-all').disabled).toBe(false);
 });

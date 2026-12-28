@@ -1,3 +1,4 @@
+import { Button } from '../../shared/ui';
 import { ExternalLink, FolderOpen } from 'lucide-react';
 import type { useLocale } from '../../i18n';
 import { projectNeedsSave } from './state';
@@ -26,6 +27,7 @@ export function renderDraftGuard(
 ) {
   const { t, text } = locale;
   if (c.guard) {
+    const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
     const project = c.guard.kind === 'project';
     const unappliedCount = c.changes.length + (c.integrationUnapplied ? 1 : 0);
     return (
@@ -39,30 +41,34 @@ export function renderDraftGuard(
         onClose={() => void c.resolveGuard('cancel')}
         footer={
           <>
-            <button
+            <Button
               type="button"
               data-initial-focus
               disabled={Boolean(c.busy)}
+              disabledReason={busyReason}
               onClick={() => void c.resolveGuard('cancel')}
             >
               {t('action.cancel')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="danger-button"
+              variant="ghost"
+              className="project-discard"
               disabled={Boolean(c.busy)}
+              disabledReason={busyReason}
               onClick={() => void c.resolveGuard('discard')}
             >
-              {project ? t('action.discardContinue') : t('action.discardContinue')}
-            </button>
-            <button
+              {t('action.discardContinue')}
+            </Button>
+            <Button
               type="button"
-              className="primary-button"
+              variant="primary"
               disabled={Boolean(c.busy)}
+              disabledReason={busyReason}
               onClick={() => void c.resolveGuard('apply')}
             >
               {project ? t('action.saveContinue') : t('action.applyContinue')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -95,20 +101,20 @@ export function renderCatalogConfirmation(
         onClose={() => c.resolveCatalogConfirmation(false)}
         footer={
           <>
-            <button
+            <Button
               type="button"
               data-initial-focus
               onClick={() => c.resolveCatalogConfirmation(false)}
             >
               {t('action.cancel')}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className={remove ? 'danger-button' : 'primary-button'}
+              variant={remove ? 'danger' : 'primary'}
               onClick={() => c.resolveCatalogConfirmation(true)}
             >
               {t(remove ? 'action.removeDefinitions' : 'action.confirmAccept')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -142,9 +148,10 @@ export function renderProjectPreview(
   projectFile: string,
   setProjectFile: (path: string) => void,
 ) {
-  const { t } = locale;
+  const { t, text } = locale;
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
   if (c.projectPreview) {
+    const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
     const preview = c.projectPreview;
     const selected = preview.files.find((file) => file.path === projectFile) ?? preview.files[0];
     const closePreview = () => {
@@ -157,7 +164,7 @@ export function renderProjectPreview(
     return (
       <Dialog
         size="preview"
-        className="preview-split-dialog"
+        className="preview-split-dialog project-preview-dialog"
         {...busy}
         notice={c.notice}
         title={
@@ -171,17 +178,23 @@ export function renderProjectPreview(
         footer={
           <>
             <span>{t('workflow.project.fileCount', { count: preview.files.length })}</span>
-            <button type="button" disabled={Boolean(c.busy)} onClick={closePreview}>
-              {t('action.cancel')}
-            </button>
-            <button
+            <Button
               type="button"
               disabled={Boolean(c.busy)}
-              className="primary-button"
+              disabledReason={busyReason}
+              onClick={closePreview}
+            >
+              {t('action.cancel')}
+            </Button>
+            <Button
+              type="button"
+              disabled={Boolean(c.busy)}
+              disabledReason={busyReason}
+              variant="primary"
               onClick={() => void c.confirmProjectPreview()}
             >
               {isCreate ? t('action.confirmCreate') : t('action.confirmSave')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -200,15 +213,15 @@ export function renderProjectPreview(
         <div className="preview-layout">
           <nav aria-label={t('workflow.project.files')}>
             {preview.files.map((file) => (
-              <button
+              <Button
                 key={file.path}
                 type="button"
-                className="ghost-button"
+                variant="ghost"
                 aria-current={selected?.path === file.path ? 'true' : undefined}
                 onClick={() => setProjectFile(file.path)}
               >
                 {file.path}
-              </button>
+              </Button>
             ))}
           </nav>
           <section>
@@ -284,8 +297,27 @@ export function renderDbcExportPreview(
   selectedChannel: string,
   setSelectedChannel: (name: string) => void,
 ) {
-  const { t } = locale;
+  const { t, text } = locale;
   if (!c.dbcExportPreview) return null;
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
+  const directoryReason = !c.dbcExportDirectory.trim()
+    ? t('workflow.dbc.exportRequireDirectory')
+    : null;
+  const browseReason = busyReason ?? (!c.native ? t('workflow.dbc.browseDesktopOnly') : null);
+  const openDirectoryReason = browseReason ?? directoryReason;
+  const openDirectoryButton = (
+    <Button
+      icon={<ExternalLink size={iconSize.control} aria-hidden="true" />}
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-testid="dbc-export-open-dir"
+      aria-label={t('action.openInFileManager')}
+      disabled={Boolean(openDirectoryReason)}
+      disabledReason={openDirectoryReason}
+      onClick={() => void c.openInFileManager?.(c.dbcExportDirectory)}
+    />
+  );
   const bundle = c.dbcExportPreview;
   const selected =
     bundle.channels.find((channel) => channel.channelName === selectedChannel) ??
@@ -293,7 +325,7 @@ export function renderDbcExportPreview(
   return (
     <Dialog
       size="preview"
-      className="preview-split-dialog"
+      className="preview-split-dialog project-preview-dialog"
       busy={c.busy}
       onCancelBusy={c.cancelOperation}
       notice={c.notice}
@@ -302,21 +334,23 @@ export function renderDbcExportPreview(
       footer={
         <>
           <span>{t('workflow.dbc.exportChannelCount', { count: bundle.channels.length })}</span>
-          <button
+          <Button
             type="button"
             disabled={Boolean(c.busy)}
+            disabledReason={busyReason}
             onClick={() => c.setDbcExportPreview(null)}
           >
             {t('action.cancel')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="primary-button"
+            variant="primary"
             disabled={Boolean(c.busy) || !c.dbcExportDirectory.trim()}
+            disabledReason={busyReason ?? directoryReason}
             onClick={() => void c.confirmExportDbc()}
           >
             {t('action.confirmExport')}
-          </button>
+          </Button>
         </>
       }
     >
@@ -345,7 +379,8 @@ export function renderDbcExportPreview(
               }
               aria-label={t('workflow.dbc.exportDirectory')}
             />
-            <button
+            <Button
+              icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
               type="button"
               onClick={() =>
                 void c.chooseDirectory((path) => {
@@ -358,32 +393,26 @@ export function renderDbcExportPreview(
                 }, c.dbcExportDirectory || c.capabilities?.projectPaths?.projectRoot)
               }
               disabled={!c.native || Boolean(c.busy)}
+              disabledReason={browseReason}
             >
-              <FolderOpen size={iconSize.control} aria-hidden="true" />
               {t('action.browse')}
-            </button>
-            <Tooltip label={t('action.openInFileManager')}>
-              <button
-                type="button"
-                className="icon-button"
-                data-testid="dbc-export-open-dir"
-                aria-label={t('action.openInFileManager')}
-                disabled={!c.native || Boolean(c.busy) || !c.dbcExportDirectory.trim()}
-                onClick={() => void c.openInFileManager?.(c.dbcExportDirectory)}
-              >
-                <ExternalLink size={iconSize.control} aria-hidden="true" />
-              </button>
-            </Tooltip>
+            </Button>
+            {openDirectoryReason ? (
+              openDirectoryButton
+            ) : (
+              <Tooltip label={t('action.openInFileManager')}>{openDirectoryButton}</Tooltip>
+            )}
           </div>
         </label>
       </div>
       <div className="preview-layout">
         <nav aria-label={t('workflow.dbc.exportChannels')}>
           {bundle.channels.map((channel) => (
-            <button
+            <Button
               key={channel.channelName}
               type="button"
-              className="ghost-button dbc-export-channel-btn"
+              variant="ghost"
+              className="dbc-export-channel-btn"
               aria-current={selected?.channelName === channel.channelName ? 'true' : undefined}
               onClick={() => setSelectedChannel(channel.channelName)}
             >
@@ -398,7 +427,7 @@ export function renderDbcExportPreview(
                   bitrate: channel.nominalBitrate,
                 })}
               </small>
-            </button>
+            </Button>
           ))}
         </nav>
         <section>
