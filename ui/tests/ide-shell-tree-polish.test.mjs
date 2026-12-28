@@ -419,7 +419,9 @@ test('F7: action button labels strip trailing ellipses while input placeholders 
   });
 
   const archView = render(React.createElement(ArchitectureCanvas, { controller: baseController }));
-  for (const btn of archView.container.querySelectorAll('.stage-actions > button')) {
+  const archActions = archView.container.querySelectorAll('.autra-page-actions button');
+  expect(archActions).toHaveLength(3);
+  for (const btn of archActions) {
     expect(btn.querySelector('svg')).not.toBeNull();
     expect(btn.textContent).not.toMatch(/(…|\.\.\.)$/);
   }

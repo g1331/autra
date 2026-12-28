@@ -58,8 +58,6 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'features/project/ProjectTree.css',
   'features/project/SourceDocument.css',
   'features/settings/SettingsPage.css',
-  'features/views/ArchitectureCanvas.css',
-  'features/views/SystemIoOverviewView.css',
 ]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
@@ -842,6 +840,16 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
 
   test('forbids redefining protected global tokens outside base.css', () => {
     expect(findProtectedRedefinitions(sheets, base)).toEqual([]);
+  });
+
+  test('Wave 3C stylesheets stay under strict token checks', () => {
+    for (const file of [
+      'features/views/ArchitectureCanvas.css',
+      'features/views/SystemIoOverviewView.css',
+    ]) {
+      expect(sheets.has(file)).toBe(true);
+      expect(isStrictCssFile(file)).toBe(true);
+    }
   });
 
   test('Welcome and Testbench enroll all styles and keep normal-state geometry and cursor strokes', () => {

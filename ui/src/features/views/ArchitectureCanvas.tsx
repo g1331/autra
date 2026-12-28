@@ -1,3 +1,4 @@
+import { Badge, Button, Banner, PageHeader, FilterBar, Section } from '../../shared/ui';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -62,7 +63,7 @@ function writePersistedModuleScope(scope: ArchModuleScope): void {
 type SvgConnector = { id: string; d: string };
 
 export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const guidePanelId = useId();
   const guide = usePersistedCollapse(ARCH_GUIDE_EXPANDED_KEY, true);
   const [moduleScope, setModuleScopeState] = useState<ArchModuleScope>(readPersistedModuleScope);
@@ -378,7 +379,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       if (!mod.plannedTag) return null;
       const badgeLabel =
         mod.plannedTag === 'planned' ? t('editor.arch.plannedShortTag') : mod.plannedTag;
-      return <span className="m2-tag">{badgeLabel}</span>;
+      return <Badge tone="neutral">{badgeLabel}</Badge>;
     }
     if (mod.errors > 0) {
       const fullTooltip =
@@ -386,17 +387,17 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           ? `${t('editor.arch.errorsShort', { count: mod.errors })} · ${t('editor.arch.warningsShort', { count: mod.warnings })}`
           : t('editor.arch.errorsShort', { count: mod.errors });
       return (
-        <span className="status-pill-err" title={fullTooltip} aria-label={fullTooltip}>
+        <Badge tone="error" title={fullTooltip} aria-label={fullTooltip}>
           {t('editor.arch.errorsShort', { count: mod.errors })}
-        </span>
+        </Badge>
       );
     }
     if (mod.warnings > 0) {
       const warnText = t('editor.arch.warningsShort', { count: mod.warnings });
       return (
-        <span className="status-pill-warn" title={warnText} aria-label={warnText}>
+        <Badge tone="warning" title={warnText} aria-label={warnText}>
           {warnText}
-        </span>
+        </Badge>
       );
     }
     if (mod.configState === 'loading') {
@@ -412,9 +413,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       return <span className="status-dot muted" title={label} aria-label={label} />;
     }
     return (
-      <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
-        <CircleCheck size={13} aria-hidden="true" />
-      </span>
+      <Badge
+        tone="success"
+        className="status-icon-ok"
+        title={t('editor.arch.statusOk')}
+        aria-label={t('editor.arch.statusOk')}
+        icon={<CircleCheck size={13} />}
+      />
     );
   };
 
@@ -447,7 +452,6 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       mod.planned ? 'planned' : '',
       isUnconfigured ? 'is-unconfigured' : '',
       options?.wide ? 'wide-bar' : '',
-      options?.companionTag ? 'is-companion' : '',
       hoverClass(modId),
     ]
       .filter(Boolean)
@@ -460,8 +464,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         : mod.label;
 
     const button = (
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         className={cardClass}
         data-mod={modId}
         data-present={mod.present ? 'true' : 'false'}
@@ -481,7 +486,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       >
         {options?.wide ? (
           <>
-            <div className="mod-wide-group">
+            <span className="mod-wide-group">
               <span className="mod-name" title={mod.label}>
                 {mod.label}
               </span>
@@ -490,30 +495,30 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   {metric}
                 </span>
               ) : null}
-            </div>
+            </span>
             {renderStatus(mod)}
           </>
         ) : (
           <>
-            <div className="mod-head">
+            <span className="mod-head">
               <span className="mod-name" title={mod.label}>
                 {mod.label}
               </span>
-              <div className="mod-head-right">
+              <span className="mod-head-right">
                 {options?.companionTag ? (
                   <span className="companion-tag mono" title={options.companionTag}>
                     {options.companionTag}
                   </span>
                 ) : null}
                 {renderStatus(mod)}
-              </div>
-            </div>
-            <div className="mod-metric mono" title={metric}>
+              </span>
+            </span>
+            <span className="mod-metric mono" title={metric}>
               {metric}
-            </div>
+            </span>
           </>
         )}
-      </button>
+      </Button>
     );
 
     if (mod.planned) return button;
@@ -551,14 +556,14 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   if (!c.projection) {
     return (
       <div className="document-page stage-fluid">
-        <p className="empty-state">{t('editor.tree.loading')}</p>
+        <Banner>{t('editor.tree.loading')}</Banner>
       </div>
     );
   }
 
   const projectName = workspaceTitle(c);
   const canExportDbc = !c.disabled && Boolean(c.workspace);
-  const canImportDbc = !c.actionReason('create');
+  const importReason = c.actionReason('create');
   const hoveredSwc = arch.swcs.find((s) => s.id === activeMod);
   const flowLabel = activePath
     ? t(activePath.labelKey, { name: hoveredSwc?.name ?? activeMod ?? '' })
@@ -683,42 +688,53 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   return (
     <div className="document-page stage-fluid arch-stage" data-testid="architecture-canvas">
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text" title={`${projectName} · ${t('editor.arch.title')}`}>
-              {projectName} · {t('editor.arch.title')}
-            </span>
-            <span className="role-tag mono">{c.projection.release}</span>
-          </h1>
-          <p className="stage-subtitle mono" data-copy-role="data">
-            {t('editor.arch.summary', {
-              channels: arch.summary.channels,
-              frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
-              signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
-              services: t('editor.arch.unitUdsService', { count: arch.summary.udsServices }),
-              dids: t('editor.arch.unitDid', { count: arch.summary.dids }),
-              tasks: t('editor.arch.unitSlot', { count: arch.summary.tasks }),
-            })}
-          </p>
-        </div>
-        <div className="stage-actions">
-          <button type="button" disabled={!canImportDbc} onClick={() => c.openProjectEntry('dbc')}>
-            <FileUp size={iconSize.inline} aria-hidden="true" />
-            <span>{t('action.importDbc')}</span>
-          </button>
-          <button type="button" disabled={!canExportDbc} onClick={() => void c.previewExportDbc()}>
-            <Download size={iconSize.inline} aria-hidden="true" />
-            <span>{t('action.exportDbc')}</span>
-          </button>
-          <button type="button" onClick={() => c.openDocument({ kind: 'configuration' })}>
-            <FolderTree size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.views.ecucTree')}</span>
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        as="h1"
+        title={`${projectName} · ${t('editor.arch.title')}`}
+        meta={<Badge className="mono">{c.projection.release}</Badge>}
+        subtitle={t('editor.arch.summary', {
+          channels: arch.summary.channels,
+          frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
+          signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
+          services: t('editor.arch.unitUdsService', { count: arch.summary.udsServices }),
+          dids: t('editor.arch.unitDid', { count: arch.summary.dids }),
+          tasks: t('editor.arch.unitSlot', { count: arch.summary.tasks }),
+        })}
+        actions={
+          <>
+            <Button
+              icon={<FileUp size={iconSize.inline} aria-hidden="true" />}
+              variant="ghost"
+              size="sm"
+              disabled={Boolean(importReason)}
+              disabledReason={text(importReason)}
+              onClick={() => c.openProjectEntry('dbc')}
+            >
+              <span>{t('action.importDbc')}</span>
+            </Button>
+            <Button
+              icon={<Download size={iconSize.inline} aria-hidden="true" />}
+              variant="ghost"
+              size="sm"
+              disabled={!canExportDbc}
+              disabledReason={t(c.workspace ? 'shell.reason.backend' : 'shell.reason.noProject')}
+              onClick={() => void c.previewExportDbc()}
+            >
+              <span>{t('action.exportDbc')}</span>
+            </Button>
+            <Button
+              icon={<FolderTree size={iconSize.inline} aria-hidden="true" />}
+              variant="secondary"
+              size="sm"
+              onClick={() => c.openDocument({ kind: 'configuration' })}
+            >
+              <span>{t('editor.views.ecucTree')}</span>
+            </Button>
+          </>
+        }
+      />
 
-      <section
+      <Section
         className="arch-guide-panel"
         aria-label={t('editor.arch.guideHeading')}
         data-testid="arch-quick-strip"
@@ -726,43 +742,47 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       >
         <div className="arch-guide-head">
           <div className="arch-guide-head-left">
-            <button
-              type="button"
-              className="ghost-button arch-guide-toggle"
+            <Button
+              icon={
+                <ChevronDown
+                  size={iconSize.inline}
+                  className="collapsible-chevron is-flip"
+                  data-open={guide.expanded ? 'true' : 'false'}
+                  aria-hidden="true"
+                />
+              }
+              variant="ghost"
+              size="sm"
+              className="arch-guide-toggle"
               aria-expanded={guide.expanded}
               aria-controls={guidePanelId}
               data-testid="arch-guide-toggle"
               onClick={guide.toggle}
             >
-              <ChevronDown
-                size={iconSize.inline}
-                className="collapsible-chevron is-flip"
-                data-open={guide.expanded ? 'true' : 'false'}
-                aria-hidden="true"
-              />
-              <span className="arch-guide-title">{t('editor.arch.guideHeading')}</span>
-            </button>
+              <span>{t('editor.arch.guideHeading')}</span>
+            </Button>
             {guide.collapsed && recommendedStep ? (
-              <button
-                type="button"
-                className="ghost-button arch-guide-collapsed-next"
+              <Button
+                icon={<ArrowRight size={12} aria-hidden="true" />}
+                variant="ghost"
+                size="sm"
+                className="arch-guide-collapsed-next"
                 onClick={recommendedStep.onClick}
               >
-                <span className="arch-guide-next-pill">{t('editor.arch.guideNextBadge')}</span>
+                <Badge tone="info">{t('editor.arch.guideNextBadge')}</Badge>
                 <span>{recommendedStep.title}</span>
-                <ArrowRight size={12} aria-hidden="true" />
-              </button>
+              </Button>
             ) : null}
           </div>
-          <div
-            className="seg-group arch-scope-toggle"
+          <FilterBar
+            className="arch-scope-toggle"
             role="group"
             aria-label={t('editor.arch.scopeLabel')}
             data-testid="arch-module-scope-toggle"
           >
-            <button
-              type="button"
-              className={`seg-btn${moduleScope === 'configured' ? ' active' : ''}`}
+            <Button
+              variant="ghost"
+              size="sm"
               aria-pressed={moduleScope === 'configured'}
               data-testid="arch-scope-configured"
               onClick={() => setModuleScope('configured')}
@@ -771,27 +791,34 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 configured: configuredDeliveredCount,
                 total: totalDeliveredCount,
               })}
-            </button>
-            <button
-              type="button"
-              className={`seg-btn${moduleScope === 'all' ? ' active' : ''}`}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               aria-pressed={moduleScope === 'all'}
               data-testid="arch-scope-all"
               onClick={() => setModuleScope('all')}
             >
               {t('editor.arch.scopeAll', { total: totalDeliveredCount })}
-            </button>
-          </div>
+            </Button>
+          </FilterBar>
         </div>
         <CollapsiblePanel open={guide.expanded} id={guidePanelId}>
-          <div className="arch-guide-steps" role="list">
+          <div className="arch-guide-steps">
             {guideSteps.map((step, index) => {
               const isRecommended = recommendedStep?.id === step.id;
               return (
-                <button
+                <Button
                   key={step.id}
-                  type="button"
-                  role="listitem"
+                  variant="ghost"
+                  size="sm"
+                  icon={
+                    step.done ? (
+                      <CircleCheck size={14} />
+                    ) : (
+                      <span className="mono">{index + 1}</span>
+                    )
+                  }
                   className={`arch-guide-step${step.done ? ' is-done' : ''}${isRecommended ? ' is-recommended' : ''}`}
                   data-testid={step.testId}
                   data-step-id={step.id}
@@ -799,39 +826,29 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   data-done={step.done ? 'true' : 'false'}
                   onClick={step.onClick}
                 >
-                  <div className="arch-guide-step-head">
-                    <span className="arch-guide-step-index mono">
-                      {step.done ? (
-                        <CircleCheck
-                          size={13}
-                          className="arch-guide-done-icon"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        `${index + 1}`
-                      )}
-                    </span>
+                  <span className="arch-guide-step-head">
                     <span className="arch-guide-step-title" title={step.title}>
                       {step.title}
                     </span>
                     {isRecommended ? (
-                      <span className="arch-guide-next-pill" data-testid="arch-guide-next-badge">
+                      <Badge tone="info" data-testid="arch-guide-next-badge">
                         {t('editor.arch.guideNextBadge')}
-                      </span>
+                      </Badge>
                     ) : null}
-                  </div>
+                  </span>
                   <span className="arch-guide-step-sub mono" title={step.summary}>
                     {step.summary}
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>
         </CollapsiblePanel>
-      </section>
+      </Section>
 
-      <div
-        className={`arch-flow-strip${activePath ? ' active' : ''}`}
+      <Banner
+        tone={activePath ? 'info' : 'neutral'}
+        className="arch-flow-strip"
         data-testid="arch-flow-strip"
       >
         <div className="arch-flow-chain" title={flowLabel}>
@@ -862,7 +879,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         >
           {t('editor.arch.legend')}
         </span>
-      </div>
+      </Banner>
 
       <div
         ref={canvasRef}
@@ -871,11 +888,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       >
         <svg
           className="arch-svg-overlay"
-          style={
-            svgSize.width > 0 && svgSize.height > 0
-              ? { width: `${svgSize.width}px`, height: `${svgSize.height}px` }
-              : undefined
-          }
+          width={svgSize.width || '100%'}
+          height={svgSize.height || '100%'}
           viewBox={
             svgSize.width > 0 && svgSize.height > 0
               ? `0 0 ${svgSize.width} ${svgSize.height}`
@@ -898,7 +912,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         </svg>
 
         {/* LAYER 1: Application Layer (SWCs) */}
-        <section className="arch-layer" aria-label={t('editor.arch.layer.application')}>
+        <Section className="arch-layer" aria-label={t('editor.arch.layer.application')}>
           <div className="layer-label">
             <span className="layer-label-title">Application</span>
             <span className="layer-label-sub">{t('editor.arch.layer.application')}</span>
@@ -914,14 +928,14 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     >
                       {selectedSwc.name}
                     </span>
-                    <button
-                      type="button"
-                      className="ghost-button arch-swc-ctx-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       data-testid="arch-swc-ctx-tasks"
                       onClick={() => openSwcTarget(selectedSwc, 'tasks')}
                     >
                       <span>{t('editor.sched.tab.tasks')}</span>
-                    </button>
+                    </Button>
                   </>
                 ) : (
                   <span className="arch-app-head-summary mono">
@@ -932,9 +946,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className="ghost-button arch-layer-assembly-btn"
+              <Button
+                icon={<GitFork size={12} aria-hidden="true" />}
+                variant="ghost"
+                size="sm"
                 data-testid="arch-app-assembly-btn"
                 onClick={() =>
                   selectedSwc
@@ -947,22 +962,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     : t('editor.arch.portAssembly')
                 }
               >
-                <GitFork size={12} aria-hidden="true" />
                 <span>{t('editor.arch.portAssembly')}</span>
-              </button>
+              </Button>
             </div>
-            <div
-              className="arch-row-cards"
-              style={{
-                gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, arch.swcs.length || 1))}, minmax(0, 1fr))`,
-              }}
-            >
+            <div className="arch-row-cards">
               {arch.swcs.length ? (
                 arch.swcs.map((swc) => {
                   const isSelected = selectedSwcId === swc.id;
                   const cardBtn = (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={isSelected}
                       className={`mod-card${hoverClass(swc.id)}${isSelected ? ' is-selected' : ''}`}
                       data-mod={swc.id}
                       data-swc-instance={swc.instancePath ?? undefined}
@@ -976,21 +987,25 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                       onBlur={() => setFocusedMod((prev) => (prev === swc.id ? null : prev))}
                       onClick={() => openSwcTarget(swc, 'tasks')}
                     >
-                      <div className="mod-head">
+                      <span className="mod-head">
                         <span className="mod-name" title={swc.instancePath ?? swc.name}>
                           {swc.name}
                         </span>
                         {swc.errors > 0 ? (
-                          <span className="status-pill-err">
+                          <Badge tone="error">
                             {t('editor.arch.errorsShort', { count: swc.errors })}
-                          </span>
+                          </Badge>
                         ) : (
-                          <span className="status-icon-ok" title={t('editor.arch.statusOk')}>
-                            <CircleCheck size={13} aria-hidden="true" />
-                          </span>
+                          <Badge
+                            tone="success"
+                            className="status-icon-ok"
+                            title={t('editor.arch.statusOk')}
+                            aria-label={t('editor.arch.statusOk')}
+                            icon={<CircleCheck size={13} />}
+                          />
                         )}
-                      </div>
-                      <div
+                      </span>
+                      <span
                         className="mod-metric mono"
                         title={
                           swc.periodMs
@@ -1007,8 +1022,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                               periodMs: swc.periodMs,
                             })
                           : t('editor.arch.swcMetricPorts', { count: swc.portCount })}
-                      </div>
-                    </button>
+                      </span>
+                    </Button>
                   );
                   return (
                     <ContextMenu.Root key={swc.id}>
@@ -1041,31 +1056,33 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   );
                 })
               ) : (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className="mod-card planned"
                   onClick={() => navigateToScheduling({ tab: 'assembly' })}
                 >
-                  <div className="mod-head">
+                  <span className="mod-head">
                     <span className="mod-name">{t('editor.arch.noSwc')}</span>
-                    <span className="m2-tag">{t('editor.arch.portAssembly')}</span>
-                  </div>
-                  <div className="mod-metric">{t('editor.arch.noSwcHint')}</div>
-                </button>
+                    <Badge tone="neutral">{t('editor.arch.portAssembly')}</Badge>
+                  </span>
+                  <span className="mod-metric">{t('editor.arch.noSwcHint')}</span>
+                </Button>
               )}
             </div>
           </div>
-        </section>
+        </Section>
 
         {/* LAYER 2: RTE + BSW Scheduler */}
-        <section className="arch-layer" aria-label={t('editor.arch.layer.rte')}>
+        <Section className="arch-layer" aria-label={t('editor.arch.layer.rte')}>
           <div className="layer-label">
             <span className="layer-label-title">RTE</span>
             <span className="layer-label-sub">{t('editor.arch.layer.rte')}</span>
           </div>
           <div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className={`mod-card wide-bar${hoverClass('RTE')}`}
               data-mod="RTE"
               data-role="teal"
@@ -1075,11 +1092,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               onBlur={() => setFocusedMod((prev) => (prev === 'RTE' ? null : prev))}
               onClick={() => activateModule(arch.modules.RTE)}
             >
-              <div className="mod-wide-group">
+              <span className="mod-wide-group">
                 <span className="mod-name">RTE + BSW Scheduler</span>
-                <span className="role-tag role-teal">{t('editor.arch.rteTag')}</span>
-              </div>
-              <div className="mod-wide-right">
+                <Badge tone="teal">{t('editor.arch.rteTag')}</Badge>
+              </span>
+              <span className="mod-wide-right">
                 <span className="mod-metric mono" title={arch.modules.RTE.metric}>
                   {t('editor.arch.rteMetric', {
                     runnables: t('editor.arch.unitRunnable', {
@@ -1090,13 +1107,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   })}
                 </span>
                 {renderStatus(arch.modules.RTE)}
-              </div>
-            </button>
+              </span>
+            </Button>
           </div>
-        </section>
+        </Section>
 
         {/* LAYER 3: Classic BSW Stack (System & Watchdog | Memory | Communication & Diag | I/O) */}
-        <section className="arch-layer arch-layer-bsw" aria-label={t('editor.arch.layer.bsw')}>
+        <Section className="arch-layer arch-layer-bsw" aria-label={t('editor.arch.layer.bsw')}>
           <div className="layer-label">
             <span className="layer-label-title">BSW Stack</span>
             <span className="layer-label-sub">{t('editor.arch.layer.bsw')}</span>
@@ -1107,7 +1124,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <div className="bsw-column bsw-col-system">
                 <div className="bsw-col-head">
                   <span className="bsw-col-title">System</span>
-                  <span className="role-tag role-teal">{t('editor.arch.col.system')}</span>
+                  <Badge tone="teal">{t('editor.arch.col.system')}</Badge>
                 </div>
                 {renderModuleCard('Os', {
                   metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
@@ -1171,18 +1188,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               <div className="bsw-column bsw-col-memory">
                 <div className="bsw-col-head">
                   <span className="bsw-col-title">Memory</span>
-                  <span
-                    className={
+                  <Badge
+                    tone={
                       arch.modules.NvM.present ||
                       arch.modules.MemIf.present ||
                       arch.modules.Fee.present ||
                       arch.modules.MemAcc.present
-                        ? 'role-tag role-teal'
-                        : 'role-tag'
+                        ? 'teal'
+                        : 'neutral'
                     }
                   >
                     {t('editor.arch.col.memory')}
-                  </span>
+                  </Badge>
                 </div>
                 {renderModuleCard('NvM', {
                   metricOverride: arch.modules.NvM.present
@@ -1221,13 +1238,13 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <div className="bsw-column bsw-col-comm">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">Communication &amp; Diagnostics</span>
-                <span className="role-tag role-blue">{t('editor.arch.col.comm')}</span>
+                <Badge tone="info">{t('editor.arch.col.comm')}</Badge>
               </div>
 
               {showCommCommon ? (
                 <>
                   <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
-                  <div className="comm-subrow cols-3-common">
+                  <div className="comm-subrow">
                     {renderModuleCard('Com', {
                       metricOverride: t('editor.arch.comMetric', {
                         frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
@@ -1276,7 +1293,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               {showCommCan ? (
                 <>
                   <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
-                  <div className="comm-subrow cols-3-can">
+                  <div className="comm-subrow">
                     {renderModuleCard('CanSM', {
                       metricOverride: nm.hasCanSm
                         ? t('editor.arch.cansmMetricFull', {
@@ -1322,7 +1339,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               {showCommLin ? (
                 <>
                   <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
-                  <div className="comm-subrow cols-3-lin">
+                  <div className="comm-subrow">
                     {renderModuleCard('LinSM', {
                       metricOverride: arch.modules.LinSM.present
                         ? t('editor.arch.linsmMetric', {
@@ -1358,7 +1375,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             <div className="bsw-column bsw-col-io">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">I/O</span>
-                <span className="role-tag role-teal">{t('editor.arch.col.io')}</span>
+                <Badge tone="teal">{t('editor.arch.col.io')}</Badge>
               </div>
               <div className="bsw-io-cards">
                 {renderModuleCard('IoHwAb', {
@@ -1370,11 +1387,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               </div>
             </div>
           </div>
-        </section>
+        </Section>
 
         {/* LAYER 4: Shared MCAL Bottom Row (8 drivers: Wdg, Gpt, Fls, Can, Lin, Dio, Adc, Pwm) */}
         {showMcal ? (
-          <section
+          <Section
             className="arch-layer arch-layer-mcal"
             aria-label={t('editor.arch.layer.mcal')}
             data-testid="arch-layer-mcal"
@@ -1432,18 +1449,19 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   : t('editor.arch.notConfigured'),
               })}
             </div>
-          </section>
+          </Section>
         ) : null}
 
         {/* LAYER 5: Virtual Host Runtime Base */}
-        <section className="arch-layer" aria-label={t('editor.arch.layer.host')}>
+        <Section className="arch-layer" aria-label={t('editor.arch.layer.host')}>
           <div className="layer-label">
             <span className="layer-label-title">Virtual Host</span>
             <span className="layer-label-sub">{t('editor.arch.layer.host')}</span>
           </div>
           <div>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className={`mod-card host-bar${hoverClass('VHOST')}`}
               data-mod="VHOST"
               onMouseEnter={() => setHoveredMod('VHOST')}
@@ -1455,11 +1473,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 c.openDocument({ kind: 'testbench' });
               }}
             >
-              <div className="mod-wide-group">
+              <span className="mod-wide-group">
                 <span className="mod-name">Virtual Host Runtime · C99 + FreeRTOS SC1</span>
-                <span className="role-tag mono">{targetLabel(c.buildTarget)}</span>
-              </div>
-              <div className="mod-wide-right">
+                <Badge tone="neutral">{targetLabel(c.buildTarget)}</Badge>
+              </span>
+              <span className="mod-wide-right">
                 <span className="mod-metric mono" title={hostStatusText}>
                   {hostStatusText}
                 </span>
@@ -1470,16 +1488,20 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 ) : c.stages.virtual.state === 'done' ||
                   c.stages.build.state === 'done' ||
                   tb?.freshness === 'fresh' ? (
-                  <span className="status-icon-ok" title={hostStatusText}>
-                    <CircleCheck size={14} aria-hidden="true" />
-                  </span>
+                  <Badge
+                    tone="success"
+                    className="status-icon-ok"
+                    title={hostStatusText}
+                    aria-label={hostStatusText}
+                    icon={<CircleCheck size={14} />}
+                  />
                 ) : (
                   <span className="status-dot muted" title={hostStatusText} />
                 )}
-              </div>
-            </button>
+              </span>
+            </Button>
           </div>
-        </section>
+        </Section>
       </div>
 
       {instancePicker ? (
@@ -1488,9 +1510,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           size="confirm"
           onClose={() => setInstancePicker(null)}
           footer={
-            <button type="button" onClick={() => setInstancePicker(null)}>
+            <Button variant="secondary" size="sm" onClick={() => setInstancePicker(null)}>
               {t('action.cancel')}
-            </button>
+            </Button>
           }
         >
           <p
@@ -1502,9 +1524,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           </p>
           <div className="arch-instance-picker-list" data-testid="arch-instance-picker-list">
             {instancePicker.instances.map((inst) => (
-              <button
+              <Button
                 key={inst.path}
-                type="button"
+                variant="ghost"
+                size="sm"
                 className="arch-instance-picker-item"
                 data-instance-path={inst.path}
                 onClick={() => {
@@ -1523,7 +1546,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 <span className="mono arch-instance-picker-path" title={inst.path}>
                   {inst.path}
                 </span>
-              </button>
+              </Button>
             ))}
           </div>
         </Dialog>

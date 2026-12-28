@@ -414,8 +414,8 @@ describe('ArchitectureCanvas wide-screen fluid layout invariants', () => {
 
     const svg = wrap.querySelector('.arch-svg-overlay');
     expect(svg.getAttribute('viewBox')).toBe('0 0 1600 1360');
-    expect(svg.style.width).toBe('1600px');
-    expect(svg.style.height).toBe('1360px');
+    expect(svg.getAttribute('width')).toBe('1600');
+    expect(svg.getAttribute('height')).toBe('1360');
 
     const paths = [...svg.querySelectorAll('path')].map((node) => node.getAttribute('d'));
     // Can (bottom=1130) -> VHOST (top=1260) connector must extend past 1040px intact
