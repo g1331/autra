@@ -349,6 +349,22 @@ def document_size_errors(paths: list[Path] | None = None) -> list[str]:
     return errors
 
 
+def markdown_badge_errors(paths: list[Path] | None = None) -> list[str]:
+    """Reject GitHub workflow badge paths served from the Shields domain."""
+    errors = []
+    malformed = "img.shields.io/" + "actions/workflows/"
+    for path in repository_paths() if paths is None else paths:
+        if path.suffix.lower() != ".md" or not (ROOT / path).is_file():
+            continue
+        for number, line in enumerate((ROOT / path).read_text(encoding="utf-8").splitlines(), 1):
+            if malformed in line:
+                errors.append(
+                    f"{path.as_posix()}:{number}: malformed workflow badge URL; "
+                    "use github.com/<owner>/<repo>/actions/workflows/<workflow>/badge.svg"
+                )
+    return errors
+
+
 def paired_tool_errors(lock: Path | None = None) -> list[str]:
     packages = tomllib.loads((lock or ROOT / "uv.lock").read_text(encoding="utf-8"))["package"]
     versions = {package["name"]: package["version"] for package in packages if package["name"] in PAIRED_TOOLS}
@@ -1321,6 +1337,8 @@ def check(
         fuzz_tidy = fuzz_clang_tidy_errors()
         fuzz_tidy_status = "failed" if fuzz_tidy else "clean"
         errors.extend(fuzz_tidy)
+    badges = markdown_badge_errors()
+    errors.extend(badges)
     oversized = document_size_errors()
     errors.extend(oversized)
     from autosar_tooling import documentation
@@ -1350,7 +1368,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
