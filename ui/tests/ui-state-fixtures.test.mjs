@@ -13,7 +13,11 @@ import {
 } from './ui-review/diff-and-collage.mjs';
 import { generateReportHtml } from './ui-review/report-html.mjs';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
-import { resolveReviewAsset, validateReviewDirectories } from './ui-review/runner.mjs';
+import {
+  buildReviewAssetIndex,
+  resolveReviewAsset,
+  validateReviewDirectories,
+} from './ui-review/runner.mjs';
 
 const tempDirs = [];
 
@@ -665,15 +669,55 @@ describe('Review runner directory safety validation (#1128)', () => {
   });
 });
 
-test('review assets cannot resolve into a sibling sharing the build prefix', () => {
+test('review asset allowlist serves valid static files, falls back for SPA routes, and blocks path traversal', () => {
   const root = makeTempDir();
   const build = path.join(root, 'dir');
-  fs.mkdirSync(build);
-  fs.mkdirSync(path.join(root, 'dir-other'));
-  fs.writeFileSync(path.join(root, 'dir-other', 'asset.js'), 'sibling');
-  fs.writeFileSync(path.join(build, 'asset.js'), 'local');
-  expect(resolveReviewAsset(build, '/asset.js?v=1')).toBe(path.join(build, 'asset.js'));
-  expect(resolveReviewAsset(build, '/../dir-other/asset.js')).toBe(path.join(build, 'index.html'));
+  const assetsDir = path.join(build, 'assets');
+  const siblingDir = path.join(root, 'dir-other');
+  fs.mkdirSync(assetsDir, { recursive: true });
+  fs.mkdirSync(siblingDir, { recursive: true });
+
+  const indexPath = path.join(build, 'index.html');
+  const localAsset = path.join(build, 'asset.js');
+  const nestedAsset = path.join(assetsDir, 'app.bundle.js');
+  fs.writeFileSync(indexPath, '<!doctype html>');
+  fs.writeFileSync(localAsset, 'local');
+  fs.writeFileSync(nestedAsset, 'bundle');
+  fs.writeFileSync(path.join(siblingDir, 'asset.js'), 'sibling');
+  fs.writeFileSync(path.join(root, 'package.json'), '{"name":"outside"}');
+  fs.writeFileSync(path.join(root, 'secret'), 'top-secret');
+
+  const assetIndex = buildReviewAssetIndex(build);
+
+  // Legitimate static asset hits (including query strings & fragments)
+  expect(resolveReviewAsset(assetIndex, '/')).toBe(indexPath);
+  expect(resolveReviewAsset(assetIndex, '/index.html')).toBe(indexPath);
+  expect(resolveReviewAsset(assetIndex, '/asset.js?v=1')).toBe(localAsset);
+  expect(resolveReviewAsset(assetIndex, '/assets/app.bundle.js#section')).toBe(nestedAsset);
+
+  // SPA fallback & directory requests
+  expect(resolveReviewAsset(assetIndex, '/workspace/diagnostics')).toBe(indexPath);
+  expect(resolveReviewAsset(assetIndex, '/assets')).toBe(indexPath);
+  expect(resolveReviewAsset(assetIndex, '/assets/')).toBe(indexPath);
+
+  // Path traversal & malformed URL negative cases must fall back to index.html
+  for (const traversalUrl of [
+    '/../dir-other/asset.js',
+    '/../package.json',
+    '/%2e%2e/secret',
+    '/%2e%2e%2fpackage.json',
+    '/assets/../../secret',
+    '/..\\package.json',
+    '/%E0%A4%A',
+  ]) {
+    const resolved = resolveReviewAsset(assetIndex, traversalUrl);
+    expect(resolved).toBe(indexPath);
+    expect(resolved.startsWith(build + path.sep)).toBe(true);
+  }
+
+  // Static snapshot: files added after build indexing are never served dynamically
+  fs.writeFileSync(path.join(build, 'late-added.js'), 'late');
+  expect(resolveReviewAsset(assetIndex, '/late-added.js')).toBe(indexPath);
 });
 
 test('double-dot prefixes are ordinary child names in review directories', () => {

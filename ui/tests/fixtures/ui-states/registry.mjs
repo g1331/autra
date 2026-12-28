@@ -1,26 +1,18 @@
 /**
  * Central Registry for Autra's Lightweight UI State Fixture Gallery (#1128).
  *
- * - 8 Core Views × 27 View States + 3 Heavy Modal Sub-States = 30 Deterministic States
- * - Orthogonal Sampling:
- *     1. dark-zh-1080  (1080×720, Dark, zh-CN) — all 30 states
- *     2. light-en-1440 (1440×900, Light, en)   — all 30 states
- *     3. dark-zh-1440  (1440×900, Dark, zh-CN) — 5 flagship views
- *   Total full matrix = 30 × 2 + 5 = 65 real Chromium captures.
+ * - Combines view fixtures (`buildBasicViewFixtures`) and advanced/modal fixtures
+ *   (`buildAdvancedViewAndModalFixtures`) into `UI_STATE_FIXTURES`.
+ * - Orthogonal Sampling (expanded dynamically by `expandFixtureMatrix`):
+ *     1. `dark-zh-1080`  (1080×720, Dark, zh-CN) — all fixtures
+ *     2. `light-en-1440` (1440×900, Light, en)   — all fixtures
+ *     3. `dark-zh-1440`  (1440×900, Dark, zh-CN) — fixtures marked `flagship: true`
+ *     4. `light-en-1080` (1080×720, Light, en)   — fixtures marked `en1080: true`
+ *   Total captures = `UI_STATE_FIXTURES.length × ORTHOGONAL_BASELINES.length`
+ *   plus the `flagship` and `en1080` extra baseline entries.
  */
 import { buildBasicViewFixtures } from './views-basic.mjs';
 import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';
-
-export const CORE_VIEWS = [
-  'source-entry',
-  'architecture',
-  'communication',
-  'scheduling',
-  'diagnostics',
-  'system-io',
-  'delivery',
-  'testbench',
-];
 
 export const ORTHOGONAL_BASELINES = [
   {

@@ -115,20 +115,30 @@
 
 ### 从源码构建
 
-先按 [环境配置指南](docs/development/environment.md) 准备本地平台依赖（工具链版本要求见 [贡献指南](CONTRIBUTING.zh-CN.md)），随后执行：
+先按 [环境配置指南](docs/development/environment.md) 准备本地平台依赖（工具链版本要求见 [贡献指南](CONTRIBUTING.zh-CN.md)），再安装一次前端依赖：
 
 ```sh
-# 安装前端依赖并启动浏览器界面预览
 npm ci --prefix ui
-npm run dev --prefix ui
-
-# 运行无头 CLI（可执行命令为 autra，Cargo 包名为 autra-cli）
-cargo run --locked -p autra-cli -- --version
-
-# 启动完整 Tauri 桌面工作台（开发 / 打包发布）
-npm run tauri --prefix ui -- dev
-npm run tauri --prefix ui -- build
 ```
+
+- **浏览器前端预览（仅界面）** — 在 `http://127.0.0.1:1420` 启动 Vite（`strictPort: true`）：
+
+  ```sh
+  npm run dev --prefix ui
+  ```
+
+- **完整 Tauri 桌面工作台联调与打包** — `src-tauri/tauri.conf.json` 的 `beforeDevCommand` 会自动启动 `npm --prefix ../ui run dev` 并复用同一固定端口 `1420`（`strictPort: true`）。启动桌面联调（`npm run tauri --prefix ui -- dev` 或 `cargo tauri dev`）前请先停掉独立的浏览器预览进程，避免撞端口冲突：
+
+  ```sh
+  npm run tauri --prefix ui -- dev
+  npm run tauri --prefix ui -- build
+  ```
+
+- **无头 CLI**（可执行命令为 `autra`，Cargo 包名为 `autra-cli`）：
+
+  ```sh
+  cargo run --locked -p autra-cli -- --version
+  ```
 
 ---
 

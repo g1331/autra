@@ -43,11 +43,17 @@ target_link_libraries(my_ecu_firmware PRIVATE
 
 ### Bare-Metal Config-Only Without a Full External RTOS (`AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON`)
 
-When `AUTRA_EXTERNAL_OS=ON` is set for a bare-metal Cortex-M firmware image that has no full external RTOS `Os.h`, enable `AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON` (alongside the default `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON`) and link the exported `autra_target_cortex_m_os_header` `INTERFACE` target onto `autra_gendata_headers` so Config-Only `SchM_Main.c` (for example, `Dcm` mode-switch routines calling `SuspendAllInterrupts()` / `ResumeAllInterrupts()`) resolves standard `Os.h` without pulling in Autra's host `runtime/os/include/` or any vendor NOP OS stub:
+When `AUTRA_EXTERNAL_OS=ON` is set for a bare-metal Cortex-M firmware image that has no full external RTOS `Os.h`, enable `AUTRA_CORTEXM_PROVIDE_OS_HEADER=ON` (alongside the default `AUTRA_CORTEXM_PROVIDE_OS_WRAPPERS=ON`) and link the exported `autra_target_cortex_m_os_header` `INTERFACE` target onto **both** `autra_gendata` (`PUBLIC`) and `autra_gendata_headers` (`INTERFACE`). Because `autra_gendata` is a standalone `OBJECT` library that does not inherit `autra_gendata_headers`, linking only `autra_gendata_headers` leaves `autra_gendata` unable to find `Os.h` when compiling Config-Only `generated/src/SchM_Main.c` (including bare-metal `Dcm` mode-switch routines such as `SchM_Switch_Dcm_*` calling `SuspendAllInterrupts()` / `ResumeAllInterrupts()`). Linking both targets lets `autra_gendata` compile `SchM_Main.c` and lets downstream bare-metal `Dcm` / BSW targets or executables linked against `autra_gendata_headers` and `autra_target_cortex_m` resolve `Os.h` and its wrapper symbols without pulling in Autra's host `runtime/os/include/` or any vendor NOP OS stub:
 
 ```cmake
 set(AUTRA_CORTEXM_PROVIDE_OS_HEADER ON CACHE BOOL "" FORCE)
 # After including autra_gendata.cmake and autra_target_cortex_m.cmake:
 target_link_libraries(autra_gendata PUBLIC autra_target_cortex_m_os_header)
 target_link_libraries(autra_gendata_headers INTERFACE autra_target_cortex_m_os_header)
+
+# Bare-metal Dcm / BSW consumer (or firmware executable):
+target_link_libraries(my_ecu_firmware PRIVATE
+  autra_gendata          # or autra_gendata_headers when compiling SchM_Main.c / BSW sources directly
+  autra_target_cortex_m
+)
 ```

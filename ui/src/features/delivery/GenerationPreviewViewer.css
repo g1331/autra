@@ -481,17 +481,6 @@
   color: var(--warning);
 }
 
-.gen-removed-hint {
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--error-bg);
-  color: var(--text);
-  font-size: 12px;
-  flex: none;
-}
-
 .gen-diff-card {
   flex: 1;
   min-height: 0;
