@@ -11,6 +11,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
+import { ProblemsTable } from '../src/app/Problems';
 import {
   defaultTreeModeForGroup,
   defaultTreeVisibleForGroup,
@@ -88,7 +89,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function makeProjectBackend(projectsByPath) {
+function makeProjectBackend(projectsByPath, options = {}) {
   let activePath = null;
   let rev = 0;
 
@@ -137,59 +138,90 @@ function makeProjectBackend(projectsByPath) {
       activePath = args.path;
       rev += 1;
       const proj = currentProject();
+      const extraFiles = options.extraSources ? [`${proj.root}/system_extract.arxml`] : [];
       return reply(
         mockWorkspace({
           name: proj.name,
-          files: [`${proj.root}/ecuc.arxml`],
+          files: [`${proj.root}/ecuc.arxml`, ...extraFiles],
           integrationCandidate: true,
+          ...(options.workspaceIssues ? { issues: options.workspaceIssues(proj) } : {}),
         }),
         inputFp,
       );
     }
     if (command === 'project_projection') {
       const proj = currentProject();
+      const sources = [
+        {
+          sourceId: 'src-ecuc',
+          path: `${proj.root}/ecuc.arxml`,
+          readonly: false,
+          sha256: 'sha-1',
+        },
+        ...(options.extraSources
+          ? [
+              {
+                sourceId: 'src-extract',
+                path: `${proj.root}/system_extract.arxml`,
+                readonly: false,
+                sha256: 'sha-2',
+              },
+            ]
+          : []),
+      ];
+      const baseObjects = [
+        {
+          objectId: 'obj-com',
+          parentId: null,
+          sourceId: 'src-ecuc',
+          path: '/Ecuc/Com',
+          shortName: 'Com',
+          kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+          definitionId: '/AUTOSAR/EcucDefs/Com',
+          writable: true,
+          reason: null,
+        },
+        {
+          objectId: 'obj-os',
+          parentId: null,
+          sourceId: 'src-ecuc',
+          path: '/Ecuc/Os',
+          shortName: 'Os',
+          kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+          definitionId: '/AUTOSAR/EcucDefs/Os',
+          writable: true,
+          reason: null,
+        },
+      ];
+      const extraObjects = options.extraObjects ? options.extraObjects(proj) : [];
+      const fields = options.fields ? options.fields(proj) : [];
+      const diagnostics = options.diagnostics ? options.diagnostics(proj) : [];
       return reply(
         mockProjection({
           projectPath: activePath,
-          sources: [
-            {
-              sourceId: 'src-ecuc',
-              path: `${proj.root}/ecuc.arxml`,
-              readonly: false,
-              sha256: 'sha-1',
-            },
+          sources,
+          objects: [...baseObjects, ...extraObjects],
+          fields,
+          diagnostics,
+          capabilities: [
+            { action: 'edit', available: true, reason: null },
+            { action: 'prepare-change', available: true, reason: null },
+            { action: 'save', available: true, reason: null },
           ],
-          objects: [
-            {
-              objectId: 'obj-com',
-              parentId: null,
-              sourceId: 'src-ecuc',
-              path: '/Ecuc/Com',
-              shortName: 'Com',
-              kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
-              definitionId: '/AUTOSAR/EcucDefs/Com',
-              writable: true,
-              reason: null,
-            },
-            {
-              objectId: 'obj-os',
-              parentId: null,
-              sourceId: 'src-ecuc',
-              path: '/Ecuc/Os',
-              shortName: 'Os',
-              kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
-              definitionId: '/AUTOSAR/EcucDefs/Os',
-              writable: true,
-              reason: null,
-            },
-          ],
-          fields: [],
         }),
         inputFp,
       );
     }
     if (command === 'read_project_source') {
-      return reply('<AUTOSAR><SHORT-NAME>Ecuc</SHORT-NAME></AUTOSAR>\n', inputFp);
+      if (options.onReadSource) {
+        const content = await options.onReadSource(args.sourceId);
+        return reply(content, inputFp);
+      }
+      if (options.failReadSource) {
+        throw new Error('Synthetic source read failure');
+      }
+      const label = args.sourceId === 'src-extract' ? 'SystemExtract' : 'Ecuc';
+      return reply(`<AUTOSAR><SHORT-NAME>${label}</SHORT-NAME></AUTOSAR>\n`, inputFp);
     }
     if (command === 'inspect_integration') {
       return reply(
@@ -431,7 +463,7 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
     expect(JSON.parse(savedBeforeReveal)).toEqual({
       version: 1,
       projects: {
-        'root:/projects/alpha': { configuration: false },
+        'project:/projects/alpha/Alpha.autra': { configuration: false },
       },
     });
 
@@ -463,8 +495,13 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
   test('4. Quick Open object & source jump temporarily reveals without overwriting manual prefs', async () => {
     writePersistedTreePreferences(
       setProjectGroupTreePreference(
-        setProjectGroupTreePreference({}, 'root:/projects/alpha', 'configuration', false),
-        'root:/projects/alpha',
+        setProjectGroupTreePreference(
+          {},
+          'project:/projects/alpha/Alpha.autra',
+          'configuration',
+          false,
+        ),
+        'project:/projects/alpha/Alpha.autra',
         'source',
         false,
       ),
@@ -596,5 +633,696 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
     await waitFor(() => expect(frame.dataset.treeOverlay).toBeUndefined());
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('true');
     expect(frame.querySelector(':scope > .panel-resize-tree')).not.toBeNull();
+  });
+
+  test('6. P1-2: isolates manual preferences between multiple .autra manifests in the same directory', async () => {
+    expect(
+      resolveTreeProjectKey({
+        projectRoot: '/projects/shared',
+        memberProjectPath: '/projects/shared/A.autra',
+        projectionProjectPath: '/projects/shared/A.autra',
+      }),
+    ).toBe('project:/projects/shared/A.autra');
+    expect(
+      resolveTreeProjectKey({
+        projectRoot: '/projects/shared',
+        memberProjectPath: '/projects/shared/B.autra',
+        projectionProjectPath: '/projects/shared/B.autra',
+      }),
+    ).toBe('project:/projects/shared/B.autra');
+    expect(
+      resolveTreeProjectKey({
+        projectRoot: '\\\\?\\C:\\Work\\Shared\\',
+        memberProjectPath: '\\\\?\\C:\\Work\\Shared\\A.autra',
+      }),
+    ).toBe('project:C:/Work/Shared/A.autra');
+    expect(
+      resolveTreeProjectKey({
+        projectRoot: '/projects/shared',
+        memberProjectPath: null,
+        projectionProjectPath: null,
+      }),
+    ).toBe('root:/projects/shared');
+
+    makeProjectBackend({
+      '/projects/shared/A.autra': { name: 'EcuA', root: '/projects/shared' },
+      '/projects/shared/B.autra': { name: 'EcuB', root: '/projects/shared' },
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+    // Open A.autra -> manually expand domain group.
+    await act(async () => {
+      await result.current.openMemberProjectPath('/projects/shared/A.autra');
+    });
+    await waitFor(() => expect(result.current.projection).not.toBeNull());
+    expect(result.current.treeVisible).toBe(false);
+    act(() => result.current.setTreeVisible(true));
+    expect(result.current.treeVisible).toBe(true);
+
+    // Open B.autra in the EXACT SAME directory -> must NOT inherit A.autra's domain=true preference.
+    await act(async () => {
+      await result.current.openMemberProjectPath('/projects/shared/B.autra');
+    });
+    await waitFor(() => expect(result.current.projection).not.toBeNull());
+    expect(result.current.treeVisible).toBe(false);
+
+    // Manually collapse configuration group on B.autra only.
+    act(() => result.current.openDocument({ kind: 'configuration' }));
+    expect(result.current.treeVisible).toBe(true);
+    act(() => result.current.setTreeVisible(false));
+    expect(result.current.treeVisible).toBe(false);
+
+    // Switch back to A.autra -> restores A.autra's domain=true and clean configuration default=true.
+    await act(async () => {
+      await result.current.openMemberProjectPath('/projects/shared/A.autra');
+    });
+    await waitFor(() => expect(result.current.projection).not.toBeNull());
+    expect(result.current.treeVisible).toBe(true);
+    act(() => result.current.openDocument({ kind: 'configuration' }));
+    expect(result.current.treeVisible).toBe(true);
+
+    // Switch back to B.autra -> restores B.autra's domain=false (default) and configuration=false.
+    await act(async () => {
+      await result.current.openMemberProjectPath('/projects/shared/B.autra');
+    });
+    await waitFor(() => expect(result.current.projection).not.toBeNull());
+    expect(result.current.treeVisible).toBe(false);
+    act(() => result.current.openDocument({ kind: 'configuration' }));
+    expect(result.current.treeVisible).toBe(false);
+  });
+
+  test('7. P1-1, P1-3 & P2-4: narrow 860px silent Problems/Quick Open, explicit reveal collapse on selection, and Escape in tree search', async () => {
+    makeProjectBackend(
+      {
+        '/projects/alpha/Alpha.autra': { name: 'Alpha', root: '/projects/alpha' },
+      },
+      {
+        extraSources: true,
+        diagnostics: () => [
+          {
+            code: 'WDGM_ERR',
+            ruleId: 'DEF-1',
+            scope: 'definition',
+            severity: 'error',
+            file: '/projects/alpha/ecuc.arxml',
+            sourceId: 'src-ecuc',
+            path: '/Ecuc/Os',
+            objectId: 'obj-os',
+            fieldId: null,
+            message: 'Os configuration error',
+            remedy: 'Fix Os container',
+          },
+        ],
+        workspaceIssues: (proj) => [
+          {
+            code: 'SOURCE_ERR',
+            severity: 'error',
+            path: null,
+            file: `${proj.root}/system_extract.arxml`,
+            message: 'Source file syntax issue',
+          },
+        ],
+      },
+    );
+
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.getByText('Alpha')).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(view.getByText('Alpha').closest('button'));
+    });
+    await waitFor(() => expect(view.getByTestId('left-sidebar-island')).toBeTruthy());
+
+    // Enter narrow viewport (860px <= 960px).
+    act(() => setViewportWidth(860));
+    const frame = view.container.querySelector('.workspace-frame.is-islands');
+    await waitFor(() => expect(frame.dataset.treeOverlay).toBe('true'));
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+
+    // Open Problems bottom panel to test P1-1 on BOTH object and source locate.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'j', code: 'KeyJ', ctrlKey: true });
+    });
+    const osProblemRow = await waitFor(() =>
+      view.container.querySelector('[data-problem-code="WDGM_ERR"]'),
+    );
+    expect(osProblemRow).toBeTruthy();
+
+    // P1-1a: Problems Locate (object) opens target editor WITHOUT popping overlay drawer.
+    await act(async () => {
+      fireEvent.click(within(osProblemRow).getByTestId('problem-ecuc-tree-btn'));
+    });
+    await waitFor(() => {
+      const configTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+        name: /configuration/i,
+      });
+      expect(configTab.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P1-1b: Problems Locate (source) opens source tab WITHOUT popping overlay drawer.
+    const srcProblemRow = view.container.querySelector('[data-problem-code="SOURCE_ERR"]');
+    expect(srcProblemRow).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(within(srcProblemRow).getByRole('button', { name: /view source/i }));
+    });
+    await waitFor(() => {
+      const srcTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+        name: 'system_extract.arxml',
+      });
+      expect(srcTab.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // Close bottom Problems panel before Quick Open checks.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'j', code: 'KeyJ', ctrlKey: true });
+    });
+
+    // P1-1c: Quick Open (object) at 860px navigates WITHOUT popping overlay drawer.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const quickInput1 = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(quickInput1, { target: { value: '/Ecuc/Com' } });
+    const comOption = await waitFor(() => {
+      const match = view.getAllByRole('option').find((el) => el.textContent?.includes('/Ecuc/Com'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(comOption);
+    });
+    await waitFor(() => {
+      const configTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+        name: /configuration/i,
+      });
+      expect(configTab.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P1-1d: Quick Open (source) at 860px opens source WITHOUT popping overlay drawer.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const quickInput2 = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(quickInput2, { target: { value: 'ecuc.arxml' } });
+    const ecucOption = await waitFor(() => {
+      const match = view
+        .getAllByRole('option')
+        .find((el) => el.textContent?.includes('ecuc.arxml'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(ecucOption);
+    });
+    await waitFor(() => {
+      const ecucTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+        name: 'ecuc.arxml',
+      });
+      expect(ecucTab.getAttribute('aria-selected')).toBe('true');
+    });
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P1-3 (object): explicit "Reveal in project tree" pops narrow drawer, then single-clicking B closes it!
+    const configTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+      name: /configuration/i,
+    });
+    fireEvent.click(configTab);
+    fireEvent.contextMenu(configTab);
+    const tabMenu = await waitFor(() => document.querySelector('[role="menu"]'));
+    const revealItem = Array.from(tabMenu.querySelectorAll('[role="menuitem"]')).find((el) =>
+      /reveal in project tree/i.test(el.textContent ?? ''),
+    );
+    expect(revealItem).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(revealItem);
+    });
+    await waitFor(() => expect(view.getByTestId('tree-overlay-backdrop')).toBeTruthy());
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('true');
+
+    // Now single-click object B (Os) while staying on Configuration -> drawer MUST collapse cleanly!
+    const osTreeItem = await waitFor(() => view.getByRole('treeitem', { name: 'Os' }));
+    await act(async () => {
+      fireEvent.click(osTreeItem);
+    });
+    await waitFor(() => expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull());
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P1-3 (source): explicit reveal on source tab pops narrow drawer, then clicking another source closes it!
+    const ecucTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+      name: 'ecuc.arxml',
+    });
+    fireEvent.click(ecucTab);
+    fireEvent.contextMenu(ecucTab);
+    const srcMenu = await waitFor(() => document.querySelector('[role="menu"]'));
+    const revealSrcItem = Array.from(srcMenu.querySelectorAll('[role="menuitem"]')).find((el) =>
+      /reveal in project tree/i.test(el.textContent ?? ''),
+    );
+    await act(async () => {
+      fireEvent.click(revealSrcItem);
+    });
+    await waitFor(() => expect(view.getByTestId('tree-overlay-backdrop')).toBeTruthy());
+    const extractRow = await waitFor(() =>
+      view.container.querySelector('[data-source-id="src-extract"]'),
+    );
+    await act(async () => {
+      fireEvent.click(extractRow);
+    });
+    await waitFor(() => expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull());
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P2-4: pressing Escape inside the tree search input closes the narrow overlay drawer,
+    // unless a higher-level menu/popup is currently open.
+    fireEvent.click(view.getByTestId('layout-toggle-left'));
+    await waitFor(() => expect(view.getByTestId('tree-overlay-backdrop')).toBeTruthy());
+    const treeSearch = view.container.querySelector('.project-tree .search-field input');
+    expect(treeSearch).toBeTruthy();
+    treeSearch.focus();
+    fireEvent.change(treeSearch, { target: { value: 'ecuc' } });
+
+    // Higher-level menu open -> Escape must NOT dismiss the narrow overlay drawer underneath.
+    const fakeMenu = document.createElement('div');
+    fakeMenu.setAttribute('role', 'menu');
+    document.body.appendChild(fakeMenu);
+    fireEvent.keyDown(treeSearch, { key: 'Escape', code: 'Escape', bubbles: true });
+    expect(view.getByTestId('tree-overlay-backdrop')).toBeTruthy();
+    fakeMenu.remove();
+
+    // Without any higher-level popup -> Escape inside tree search closes the narrow overlay drawer.
+    fireEvent.keyDown(treeSearch, { key: 'Escape', code: 'Escape', bubbles: true });
+    await waitFor(() => expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull());
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // P2-4 negative guard: pressing Escape inside a non-tree input (Problems search) does NOT close the bottom panel.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'j', code: 'KeyJ', ctrlKey: true });
+    });
+    const problemSearch = await waitFor(() =>
+      view.getByRole('textbox', { name: /filter problem text/i }),
+    );
+    problemSearch.focus();
+    fireEvent.keyDown(problemSearch, { key: 'Escape', code: 'Escape', bubbles: true });
+    expect(view.getByRole('textbox', { name: /filter problem text/i })).toBeTruthy();
+  });
+
+  test('8. P2-1: switching views clears stale treeRevealRequest and returning does not scroll back to old target', async () => {
+    makeProjectBackend(
+      {
+        '/projects/alpha/Alpha.autra': { name: 'Alpha', root: '/projects/alpha' },
+      },
+      {
+        extraObjects: () =>
+          Array.from({ length: 60 }, (_, idx) => ({
+            objectId: `obj-task-${idx}`,
+            parentId: 'obj-os',
+            sourceId: 'src-ecuc',
+            path: `/Ecuc/Os/Task_${idx}`,
+            shortName: `Task_${idx}`,
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Os/OsTask',
+            writable: true,
+            reason: null,
+          })),
+      },
+    );
+
+    // 8a. Store-level check: switching views clears pending treeRevealRequest immediately.
+    const hook = renderHook(() => useWorkbench());
+    await waitFor(() => expect(hook.result.current.capabilities).not.toBeNull());
+    await act(async () => {
+      await hook.result.current.openMemberProjectPath('/projects/alpha/Alpha.autra');
+    });
+    await waitFor(() => expect(hook.result.current.projection).not.toBeNull());
+    act(() => hook.result.current.revealInProjectTree('object', 'obj-task-50'));
+    expect(hook.result.current.treeRevealRequest).toMatchObject({
+      kind: 'object',
+      id: 'obj-task-50',
+    });
+    act(() => hook.result.current.openDocument({ kind: 'communication' }));
+    expect(hook.result.current.treeRevealRequest).toBeNull();
+    expect(hook.result.current.treeRevealId).toBeNull();
+    hook.unmount();
+
+    // 8b. Full App scroll check: reveal target A, scroll to top, switch to Architecture and back -> stays at 0.
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.getByText('Alpha')).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(view.getByText('Alpha').closest('button'));
+    });
+    await waitFor(() => expect(view.getByTestId('left-sidebar-island')).toBeTruthy());
+
+    // Jump to Task_50 via Quick Open -> opens Configuration and scrolls tree down.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const paletteInput = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(paletteInput, { target: { value: 'Task_50' } });
+    const taskOption = await waitFor(() => {
+      const match = view.getAllByRole('option').find((el) => el.textContent?.includes('Task_50'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(taskOption);
+    });
+    const scroller = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree .tree-content');
+      expect(el).toBeTruthy();
+      expect(el.scrollTop).toBeGreaterThan(0);
+      return el;
+    });
+
+    // User scrolls back to the top, switches to Architecture (tree collapses), then returns to Configuration.
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(scroller.scrollTop).toBe(0);
+
+    const archTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+      name: /architecture/i,
+    });
+    fireEvent.click(archTab);
+    await waitFor(() =>
+      expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false'),
+    );
+
+    const configTab = within(view.container.querySelector('.document-tabs')).getByRole('tab', {
+      name: /configuration/i,
+    });
+    fireEvent.click(configTab);
+    await waitFor(() =>
+      expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('true'),
+    );
+    expect(scroller.scrollTop).toBe(0);
+  });
+
+  test('9. P2-2: Problems locate does not call revealInProjectTree when readSource returns false or active doc moved away', async () => {
+    const baseController = (overrides = {}) => ({
+      projection: {
+        objects: [
+          {
+            objectId: 'obj-os',
+            parentId: null,
+            sourceId: 'src-ecuc',
+            path: '/Ecuc/Os',
+            shortName: 'Os',
+            kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+            definitionId: '/AUTOSAR/EcucDefs/Os',
+            writable: true,
+            reason: null,
+          },
+        ],
+        fields: [],
+        sources: [{ sourceId: 'src-ecuc', path: 'ecuc.arxml' }],
+      },
+      diagnostics: [
+        {
+          code: 'OS_ERR',
+          ruleId: 'DEF-1',
+          scope: 'definition',
+          severity: 'error',
+          file: 'ecuc.arxml',
+          sourceId: 'src-ecuc',
+          path: '/Ecuc/Os',
+          objectId: 'obj-os',
+          fieldId: null,
+          message: 'Os error',
+          remedy: 'Fix Os',
+        },
+      ],
+      issues: [],
+      integrationIssues: [
+        {
+          category: 'input',
+          code: 'STANDARD_INPUT',
+          file: 'ecuc.arxml',
+          object: null,
+          message: 'Bad input',
+          remedy: 'Check file',
+        },
+      ],
+      rejection: null,
+      activeObjectId: null,
+      objectSelection: [],
+      openDocument: vi.fn(),
+      guardContext: vi.fn((_title, action) => action()),
+      selectObject: vi.fn().mockResolvedValue(undefined),
+      setActiveFieldId: vi.fn(),
+      readSource: vi.fn().mockResolvedValue(false),
+      setTreeVisible: vi.fn(),
+      revealInProjectTree: vi.fn(),
+      setInspectorVisible: vi.fn(),
+      setInspectorTab: vi.fn(),
+      setTreeFilter: vi.fn(),
+      setObjectFilter: vi.fn(),
+      ...overrides,
+    });
+
+    // 9a: readSource returns false -> revealInProjectTree must NOT be called.
+    const failedReadCtrl = baseController({ readSource: vi.fn().mockResolvedValue(false) });
+    const view1 = render(React.createElement(ProblemsTable, { controller: failedReadCtrl }));
+    const srcRow = view1.container.querySelector('[data-problem-code="STANDARD_INPUT · Input"]');
+    await act(async () => {
+      fireEvent.click(within(srcRow).getByRole('button', { name: 'View source' }));
+    });
+    expect(failedReadCtrl.readSource).toHaveBeenCalledWith('src-ecuc');
+    expect(failedReadCtrl.revealInProjectTree).not.toHaveBeenCalled();
+    view1.unmount();
+
+    // 9b: selectObject returns false -> revealInProjectTree must NOT be called.
+    const failedSelectCtrl = baseController({
+      selectObject: vi.fn().mockResolvedValue(false),
+    });
+    const view2 = render(React.createElement(ProblemsTable, { controller: failedSelectCtrl }));
+    const objRow2 = view2.container.querySelector('[data-problem-code="OS_ERR"]');
+    await act(async () => {
+      fireEvent.click(within(objRow2).getByRole('button', { name: 'Locate' }));
+    });
+    expect(failedSelectCtrl.selectObject).toHaveBeenCalledWith('obj-os');
+    expect(failedSelectCtrl.revealInProjectTree).not.toHaveBeenCalled();
+    view2.unmount();
+
+    // 9c: real App — user navigates away to Architecture while read_project_source is in flight ->
+    // readSource resolves false and MUST NOT reveal tree over Architecture!
+    let resolveReadSource;
+    makeProjectBackend(
+      {
+        '/projects/alpha/Alpha.autra': { name: 'Alpha', root: '/projects/alpha' },
+      },
+      {
+        workspaceIssues: (proj) => [
+          {
+            code: 'SLOW_SRC_ERR',
+            severity: 'error',
+            path: null,
+            file: `${proj.root}/ecuc.arxml`,
+            message: 'Delayed source error',
+          },
+        ],
+        onReadSource: () =>
+          new Promise((resolve) => {
+            resolveReadSource = resolve;
+          }),
+      },
+    );
+    const appView = render(React.createElement(App));
+    await waitFor(() => expect(appView.getByText('Alpha')).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(appView.getByText('Alpha').closest('button'));
+    });
+    await waitFor(() => expect(appView.getByTestId('left-sidebar-island')).toBeTruthy());
+    expect(appView.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'j', code: 'KeyJ', ctrlKey: true });
+    });
+    const slowRow = await waitFor(() =>
+      appView.container.querySelector('[data-problem-code="SLOW_SRC_ERR"]'),
+    );
+    fireEvent.click(within(slowRow).getByRole('button', { name: /view source/i }));
+    await waitFor(() => expect(typeof resolveReadSource).toBe('function'));
+
+    // Navigate back to Architecture before read_project_source finishes.
+    const archTab = within(appView.container.querySelector('.document-tabs')).getByRole('tab', {
+      name: /architecture/i,
+    });
+    fireEvent.click(archTab);
+    expect(appView.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // Now finish the stale read_project_source -> must NOT reveal tree on Architecture!
+    await act(async () => {
+      resolveReadSource('<AUTOSAR/>\n');
+    });
+    expect(appView.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('10. P2-3: Quick Open with unsaved drafts reveals only after draft guard confirms (wide reveals, narrow stays silent, cancel does not reveal)', async () => {
+    writePersistedTreePreferences(
+      setProjectGroupTreePreference(
+        {},
+        'project:/projects/alpha/Alpha.autra',
+        'configuration',
+        false,
+      ),
+    );
+    const savedPrefs = localStorage.getItem(TREE_PREFERENCES_STORAGE_KEY);
+    makeProjectBackend(
+      {
+        '/projects/alpha/Alpha.autra': { name: 'Alpha', root: '/projects/alpha' },
+      },
+      {
+        fields: () => [
+          {
+            fieldId: 'field-com-period',
+            objectId: 'obj-com',
+            definitionId: '/AUTOSAR/EcucDefs/Com/ComMainFunctionPeriod',
+            elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+            kind: 'integer',
+            lowerMultiplicity: 1,
+            upperMultiplicity: 1,
+            unit: 'ms',
+            minimum: '1',
+            maximum: '100',
+            enumeration: [],
+            defaultValue: { kind: 'integer', lexeme: '10' },
+            defaultOrigin: 'definition',
+            referenceDestinations: [],
+            description: null,
+            writable: true,
+            reason: null,
+            current: { state: 'explicit', value: { kind: 'integer', lexeme: '10' } },
+            reference: null,
+            linkedEdit: null,
+          },
+        ],
+      },
+    );
+
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.getByText('Alpha')).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(view.getByText('Alpha').closest('button'));
+    });
+    await waitFor(() => expect(view.getByTestId('left-sidebar-island')).toBeTruthy());
+
+    // Open Com via Quick Open first, then stage an unsaved draft on ComMainFunctionPeriod.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const initQuick = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(initQuick, { target: { value: '/Ecuc/Com' } });
+    const comOpt = await waitFor(() => {
+      const match = view.getAllByRole('option').find((el) => el.textContent?.includes('/Ecuc/Com'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(comOpt);
+    });
+    const fieldInput = await waitFor(() =>
+      view.container.querySelector('[data-field-id="field-com-period"]'),
+    );
+    expect(fieldInput).toBeTruthy();
+
+    // Re-collapse tree (preserving configuration: false) so reveal after guard confirmation is observable.
+    fireEvent.click(view.getByTestId('layout-toggle-left'));
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // Stage a draft edit on Com.
+    fireEvent.change(fieldInput, { target: { value: '20' } });
+
+    // Trigger Quick Open to Os -> intercepted by unsaved-draft confirmation dialog!
+    const triggerQuickOpenOs = async () => {
+      await act(async () => {
+        fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+      });
+      const input = await waitFor(() =>
+        view.getByRole('combobox', { name: /quick open|jump|search/i }),
+      );
+      fireEvent.change(input, { target: { value: '/Ecuc/Os' } });
+      const osOpt = await waitFor(() => {
+        const match = view
+          .getAllByRole('option')
+          .find((el) => el.textContent?.includes('/Ecuc/Os'));
+        expect(match).toBeTruthy();
+        return match;
+      });
+      await act(async () => {
+        fireEvent.click(osOpt);
+      });
+    };
+
+    await triggerQuickOpenOs();
+    const cancelGuardDialog = await waitFor(() => view.getByRole('alertdialog'));
+    // While guard dialog is open, tree must NOT reveal yet.
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // Cancel guard -> stays on Com, does NOT reveal tree.
+    await act(async () => {
+      fireEvent.click(within(cancelGuardDialog).getByRole('button', { name: /cancel/i }));
+    });
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+
+    // Trigger Quick Open to Os again -> Discard draft -> switches to Os AND reveals tree on wide!
+    await triggerQuickOpenOs();
+    const discardGuardDialog = await waitFor(() => view.getByRole('alertdialog'));
+    await act(async () => {
+      fireEvent.click(within(discardGuardDialog).getByRole('button', { name: /discard/i }));
+    });
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() =>
+      expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('true'),
+    );
+    expect(localStorage.getItem(TREE_PREFERENCES_STORAGE_KEY)).toBe(savedPrefs);
+
+    // Repeat on narrow viewport (860px): stage draft on Com, Quick Open Os -> Discard -> stays silent (no backdrop).
+    act(() => setViewportWidth(860));
+    const frame = view.container.querySelector('.workspace-frame.is-islands');
+    await waitFor(() => expect(frame.dataset.treeOverlay).toBe('true'));
+
+    // Navigate back to Com cleanly without drafts, stage draft, then Quick Open Os -> Discard.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const narrowQuickCom = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(narrowQuickCom, { target: { value: '/Ecuc/Com' } });
+    const narrowComOpt = await waitFor(() => {
+      const match = view.getAllByRole('option').find((el) => el.textContent?.includes('/Ecuc/Com'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(narrowComOpt);
+    });
+    const narrowFieldInput = await waitFor(() =>
+      view.container.querySelector('[data-field-id="field-com-period"]'),
+    );
+    fireEvent.change(narrowFieldInput, { target: { value: '25' } });
+
+    await triggerQuickOpenOs();
+    const narrowDiscardDialog = await waitFor(() => view.getByRole('alertdialog'));
+    await act(async () => {
+      fireEvent.click(within(narrowDiscardDialog).getByRole('button', { name: /discard/i }));
+    });
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
+    expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
   });
 });

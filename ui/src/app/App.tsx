@@ -634,18 +634,40 @@ export default function App() {
       linProjection: c.linProjection,
       linProjectionStatus: c.linProjectionStatus,
     };
-    if (item.kind === 'module') {
-      const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
-      executeModuleNavigation(c, target, {
-        translate: (key) => t(key),
-        onPickLinChannel: (picker) => {
-          setQuickOpenLinPicker({
-            moduleId: picker.moduleId,
-            targetSubTab: picker.targetSubTab,
-            channels: picker.channels,
-          });
+    const selectQuickOpenObject = (target: { objectId: string; clearTreeFilter?: boolean }) => {
+      c.setPlannedModuleHelp(null);
+      c.setUnconfiguredModuleHint(null);
+      if (target.clearTreeFilter && c.treeFilter) {
+        c.setTreeFilter('');
+      }
+      void c.selectObject(target.objectId, false, {
+        onSelected: () => {
+          const snapshot = c.store.getSnapshot();
+          if (
+            snapshot.activeDocument.kind === 'configuration' &&
+            snapshot.activeObjectId === target.objectId
+          ) {
+            c.revealInProjectTree('object', target.objectId, { openNarrowOverlay: false });
+          }
         },
       });
+    };
+    if (item.kind === 'module') {
+      const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
+      if (target.kind === 'select-object') {
+        selectQuickOpenObject(target);
+      } else {
+        executeModuleNavigation(c, target, {
+          translate: (key) => t(key),
+          onPickLinChannel: (picker) => {
+            setQuickOpenLinPicker({
+              moduleId: picker.moduleId,
+              targetSubTab: picker.targetSubTab,
+              channels: picker.channels,
+            });
+          },
+        });
+      }
     } else if (item.kind === 'lin-channel') {
       const target = resolveLinChannelTarget(
         item.linChannelPath,
@@ -680,20 +702,7 @@ export default function App() {
         navContext,
       );
       if (target.kind === 'select-object') {
-        c.setPlannedModuleHelp(null);
-        c.setUnconfiguredModuleHint(null);
-        if (target.clearTreeFilter && c.treeFilter) {
-          c.setTreeFilter('');
-        }
-        void Promise.resolve(c.selectObject(target.objectId)).then(() => {
-          const snapshot = c.store.getSnapshot();
-          if (
-            snapshot.activeDocument.kind === 'configuration' &&
-            snapshot.activeObjectId === target.objectId
-          ) {
-            c.revealInProjectTree('object', target.objectId);
-          }
-        });
+        selectQuickOpenObject(target);
       } else {
         executeModuleNavigation(c, target, { translate: (key) => t(key) });
       }
@@ -727,7 +736,7 @@ export default function App() {
           snapshot.activeDocument.kind === 'source' &&
           snapshot.activeDocument.sourceId === item.sourceId
         ) {
-          c.revealInProjectTree('source', item.sourceId);
+          c.revealInProjectTree('source', item.sourceId, { openNarrowOverlay: false });
         }
       });
     }
@@ -887,11 +896,25 @@ export default function App() {
       return;
     }
 
-    // Keys typed into a field belong to the field, Escape included (open menus and dialogs handle their own).
-    if (inEditableField) return;
     if (event.key === 'Escape') {
       if (modal) return;
-      if (c.treeNarrowViewport && c.treeVisible) {
+      const isTreeSearchTarget = (target: EventTarget | null) =>
+        target instanceof Element && Boolean(target.closest('.project-tree .search-field'));
+      const inTreeSearch =
+        isTreeSearchTarget(event.target) || isTreeSearchTarget(document.activeElement);
+      const hasFloatingPopup = Boolean(
+        document.querySelector('[role="menu"], [role="listbox"]') || c.notificationCenterOpen,
+      );
+      if (inTreeSearch && c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
+        event.preventDefault();
+        if (document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur();
+        }
+        c.setTreeVisible(false);
+        return;
+      }
+      if (inEditableField) return;
+      if (c.treeNarrowViewport && c.treeVisible && !hasFloatingPopup) {
         event.preventDefault();
         c.setTreeVisible(false);
         return;
@@ -908,6 +931,9 @@ export default function App() {
       }
       return;
     }
+
+    // Keys typed into a field belong to the field (open menus and dialogs handle their own).
+    if (inEditableField) return;
     if (modal) return;
     // `code` is the physical key, so shortcuts also work with non-Latin keyboard layouts.
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {

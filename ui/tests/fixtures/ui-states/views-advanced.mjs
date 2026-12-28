@@ -2664,9 +2664,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Release Diagnostic Blocking (Headers Complete + Conflict)',
       flagship: false,
-      localStorage: makeTreeOpenLocalStorage(
-        '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
-      ),
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2720,9 +2718,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Explicit R21-11 (4.7) Override Unblocking Diagnostic',
       flagship: false,
-      localStorage: makeTreeOpenLocalStorage(
-        '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
-      ),
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2782,9 +2778,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Delivery · External SDK Auto-Detected R21-11 (4.7) Ready',
       flagship: false,
-      localStorage: makeTreeOpenLocalStorage(
-        '/workspace/汽车电子平台工程组/CortexM4_多版本外置MCAL_SDK_ConfigOnly_长路径接缝验证工程',
-      ),
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2840,7 +2834,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Delivery · External SDK Path Entered (Unprobed)',
       flagship: false,
       en1080: true,
-      localStorage: makeTreeOpenLocalStorage('/workspace/demo-ecu'),
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {
@@ -2882,7 +2876,7 @@ export function buildAdvancedViewAndModalFixtures() {
       title: 'Delivery · External SDK Compile Passed (Localized Status, No Raw Seam Summary)',
       flagship: false,
       en1080: true,
-      localStorage: makeTreeOpenLocalStorage('/workspace/demo-ecu'),
+      localStorage: makeTreeOpenLocalStorage(),
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: {

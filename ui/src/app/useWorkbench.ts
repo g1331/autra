@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
@@ -56,6 +56,7 @@ import { useWorkbenchSession } from './useWorkbenchSession';
 function useWorkbenchController() {
   const session = useWorkbenchSession();
   const { state, field, call, invalidateOperation, cancelOperation } = session;
+  const treeRevealSeqRef = useRef(0);
 
   const { acceptView, refreshProjection } = createProjectProjection(session);
   const { invalidateAfterEdit, markStage } = createStageActions(session);
@@ -442,8 +443,19 @@ function useWorkbenchController() {
         ...(next === null ? { treeRevealRequest: null } : {}),
       });
     },
-    revealInProjectTree: (kind: 'object' | 'source', id: string) => {
+    consumeTreeRevealRequest: (seq: number) => {
+      if (session.stateRef.current.treeRevealRequest?.seq === seq) {
+        session.patchState({ treeRevealRequest: null });
+      }
+    },
+    revealInProjectTree: (
+      kind: 'object' | 'source',
+      id: string,
+      options?: { openNarrowOverlay?: boolean },
+    ) => {
       const current = session.stateRef.current;
+      const openNarrowOverlay = options?.openNarrowOverlay ?? true;
+      const shouldOpenTree = !current.treeNarrowViewport || openNarrowOverlay;
       const query = current.treeFilter.trim().toLocaleLowerCase();
       let clearFilter = false;
       if (query) {
@@ -474,10 +486,18 @@ function useWorkbenchController() {
           clearFilter = !object || !haystack.includes(query);
         }
       }
-      const nextSeq = (current.treeRevealRequest?.seq ?? 0) + 1;
+      const nextSeq = Math.max(treeRevealSeqRef.current, current.treeRevealRequest?.seq ?? 0) + 1;
+      treeRevealSeqRef.current = nextSeq;
       session.patchState({
-        treeRevealOverride: true,
-        ...(current.treeNarrowViewport ? { treeNarrowOpen: true } : {}),
+        ...(shouldOpenTree
+          ? {
+              treeRevealOverride: true,
+              ...(current.treeNarrowViewport ? { treeNarrowOpen: true } : {}),
+            }
+          : {
+              treeRevealOverride: false,
+              treeNarrowOpen: false,
+            }),
         treeMode: kind === 'source' ? 'files' : 'objects',
         ...(clearFilter ? { treeFilter: '' } : {}),
         treeRevealId: kind === 'object' ? id : current.treeRevealId,

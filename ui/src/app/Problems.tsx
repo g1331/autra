@@ -211,19 +211,26 @@ export function useLocate(c: ProblemsView) {
       c.activeObjectId === target.objectId &&
       c.objectSelection.length <= 1;
     const run = async () => {
-      c.setTreeFilter('');
-      c.setObjectFilter('');
       if (target.objectId) {
+        c.setTreeFilter('');
+        c.setObjectFilter('');
         const objectId = target.objectId;
-        if (current) c.openDocument({ kind: 'configuration' });
-        else await c.selectObject(objectId);
+        if (current) {
+          c.openDocument({ kind: 'configuration' });
+        } else {
+          const selected = await c.selectObject(objectId);
+          if (selected === false) return;
+        }
         if (target.fieldId) c.setActiveFieldId(target.fieldId);
-        c.revealInProjectTree?.('object', objectId);
+        c.revealInProjectTree?.('object', objectId, { openNarrowOverlay: false });
         cancelLocateRef.current?.();
         cancelLocateRef.current = scheduleLocateFocus(objectId, target.fieldId);
       } else if (target.sourceId) {
-        await c.readSource(target.sourceId);
-        c.revealInProjectTree?.('source', target.sourceId);
+        const opened = await c.readSource(target.sourceId);
+        if (opened === false) return;
+        c.setTreeFilter('');
+        c.setObjectFilter('');
+        c.revealInProjectTree?.('source', target.sourceId, { openNarrowOverlay: false });
       }
     };
     if (current) await run();

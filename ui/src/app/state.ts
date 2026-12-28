@@ -164,9 +164,21 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
       treePatch.treeRevealOverride = false;
       hasTreePatch = true;
     }
-    if (nextNarrowViewport && !Object.hasOwn(patch, 'treeNarrowOpen') && nextNarrowOpen) {
+    if (!Object.hasOwn(patch, 'treeNarrowOpen') && nextNarrowOpen) {
       nextNarrowOpen = false;
       treePatch.treeNarrowOpen = false;
+      hasTreePatch = true;
+    }
+    if (!Object.hasOwn(patch, 'treeRevealRequest') && state.shell.treeRevealRequest !== null) {
+      treePatch.treeRevealRequest = null;
+      hasTreePatch = true;
+    }
+    if (
+      ((docChanged && nextDoc.kind !== 'configuration') || workspaceBoundaryChanged) &&
+      !Object.hasOwn(patch, 'treeRevealId') &&
+      state.shell.treeRevealId !== null
+    ) {
+      treePatch.treeRevealId = null;
       hasTreePatch = true;
     }
     if ((groupChanged || workspaceBoundaryChanged) && !Object.hasOwn(patch, 'treeMode')) {
@@ -184,11 +196,23 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
       treePatch.treeNarrowOpen = false;
       hasTreePatch = true;
     }
-    if (nextNarrowViewport && !Object.hasOwn(patch, 'treeRevealOverride') && nextRevealOverride) {
+    if (!Object.hasOwn(patch, 'treeRevealOverride') && nextRevealOverride) {
       nextRevealOverride = false;
       treePatch.treeRevealOverride = false;
       hasTreePatch = true;
     }
+  }
+
+  if (
+    nextNarrowViewport &&
+    Object.hasOwn(patch, 'treeNarrowOpen') &&
+    !nextNarrowOpen &&
+    !Object.hasOwn(patch, 'treeRevealOverride') &&
+    nextRevealOverride
+  ) {
+    nextRevealOverride = false;
+    treePatch.treeRevealOverride = false;
+    hasTreePatch = true;
   }
 
   const treeLayerInputsChanged =

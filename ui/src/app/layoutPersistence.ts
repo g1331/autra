@@ -88,16 +88,17 @@ function normalizeProjectKeyPath(raw: string | null | undefined): string {
 
 /**
  * Resolves a stable per-project key for contextual tree preferences.
- * Prioritizes `projectRoot` (already populated on open replies before async projection loads)
- * so the key never flickers mid-open.
+ * Prioritizes the normalized `.autra` manifest file path (`projectionProjectPath` /
+ * `memberProjectPath`) so multiple manifests inside the same directory stay isolated,
+ * falling back to `projectRoot` only for non-manifest workspaces.
  */
 export function resolveTreeProjectKey(source: TreeProjectKeySource): string {
-  const root = normalizeProjectKeyPath(source.projectRoot);
-  if (root) return `root:${root}`;
-  const member = normalizeProjectKeyPath(source.memberProjectPath);
-  if (member) return `project:${member}`;
   const projPath = normalizeProjectKeyPath(source.projectionProjectPath);
   if (projPath) return `project:${projPath}`;
+  const member = normalizeProjectKeyPath(source.memberProjectPath);
+  if (member) return `project:${member}`;
+  const root = normalizeProjectKeyPath(source.projectRoot);
+  if (root) return `root:${root}`;
   const files = (source.workspaceFiles ?? [])
     .map((entry) => normalizeProjectKeyPath(typeof entry === 'string' ? entry : entry?.path))
     .filter(Boolean)
