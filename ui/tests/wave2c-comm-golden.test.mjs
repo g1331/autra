@@ -54,10 +54,98 @@ function setRect(el, rect) {
   });
 }
 
+const INTERACTIVE_PSEUDOS = new Set([
+  'hover',
+  'active',
+  'focus',
+  'focus-visible',
+  'focus-within',
+  'checked',
+]);
+const STATE_QUALIFIER_CLASSES = new Set([
+  'is-active-byte',
+  'is-selected',
+  'is-signal-byte',
+  'is-group-peer-byte',
+  'selected',
+  'sig-selected',
+  'sig-group-peer',
+]);
+const RESTING_OVERVIEW_CONFLICT_CLASSES = new Set([
+  'autra-btn',
+  'autra-btn-ghost',
+  'bit-overview-cell',
+  'is-conflict',
+]);
+const RESTING_TICK_CONFLICT_CLASSES = new Set(['bit-tick', 'is-overlap']);
+const RESTING_LOCAL_CONFLICT_CLASSES = new Set([
+  'autra-btn',
+  'autra-btn-ghost',
+  'bit-cell',
+  'overlap',
+]);
+const RESTING_BIT_CELL_CLASSES = new Set(['autra-btn', 'autra-btn-ghost', 'bit-cell']);
+
+function inspectSelector(selNode) {
+  const text = generate(selNode).replace(/\s+/g, ' ').trim();
+  const nodes = selNode.children.toArray();
+  let lastCombIdx = -1;
+  let hasInteractivePseudo = false;
+  let hasStateQualifier = false;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const n = nodes[i];
+    if (n.type === 'Combinator') lastCombIdx = i;
+    if (n.type === 'PseudoClassSelector' && INTERACTIVE_PSEUDOS.has(n.name.toLowerCase())) {
+      hasInteractivePseudo = true;
+    }
+    if (n.type === 'ClassSelector' && STATE_QUALIFIER_CLASSES.has(n.name)) {
+      hasStateQualifier = true;
+    }
+  }
+  const targetNodes = nodes.slice(lastCombIdx + 1);
+  const targetClasses = new Set(
+    targetNodes.filter((n) => n.type === 'ClassSelector').map((n) => n.name),
+  );
+  const targetHasPseudoOrAttr = targetNodes.some(
+    (n) =>
+      n.type === 'PseudoClassSelector' ||
+      n.type === 'PseudoElementSelector' ||
+      n.type === 'AttributeSelector',
+  );
+  return {
+    text,
+    hasInteractivePseudo,
+    hasStateQualifier,
+    targetClasses,
+    targetHasPseudoOrAttr,
+  };
+}
+
+function isRestingTarget(selInfo, requiredClasses, allowedClasses) {
+  if (selInfo.hasInteractivePseudo || selInfo.hasStateQualifier || selInfo.targetHasPseudoOrAttr) {
+    return false;
+  }
+  for (const cls of requiredClasses) {
+    if (!selInfo.targetClasses.has(cls)) return false;
+  }
+  if (allowedClasses) {
+    for (const cls of selInfo.targetClasses) {
+      if (!allowedClasses.has(cls)) return false;
+    }
+  }
+  return true;
+}
+
+function isConcretePositiveMaxHeight(val) {
+  if (!val) return false;
+  const match = val.trim().match(/^(\d+(?:\.\d+)?)(px|rem|em|lh|rlh)$/i);
+  return Boolean(match && Number(match[1]) > 0);
+}
+
 /**
- * Parses CommunicationView.css with css-tree AST and verifies exact rule selectors and
- * declarations for precision bit-ruler conflict hatching, legend height capping, and
- * wrapping conflict readouts. Throws on any missing local rule so mutations fail loudly.
+ * Parses CommunicationView.css with css-tree AST and verifies exact resting-state rule selectors
+ * and declarations for precision bit-ruler conflict hatching, concrete numeric legend height cap,
+ * and wrapping conflict readouts. Throws on any missing local rule so mutations fail loudly.
  */
 function assertBitRulerCssContract(cssText) {
   const ast = parse(cssText, {
@@ -73,7 +161,7 @@ function assertBitRulerCssContract(cssText) {
       if (!rule.prelude || rule.prelude.type !== 'SelectorList') return;
       const selectors = [];
       rule.prelude.children.forEach((sel) => {
-        selectors.push(generate(sel).replace(/\s+/g, ' ').trim());
+        selectors.push(inspectSelector(sel));
       });
       const decls = new Map();
       rule.block.children.forEach((child) => {
@@ -88,10 +176,15 @@ function assertBitRulerCssContract(cssText) {
   const hasRule = (selectorPredicate, propPredicate) =>
     rules.some((r) => r.selectors.some(selectorPredicate) && propPredicate(r.decls));
 
-  // 1. Overview conflict byte cell uses var(--conflict-hatch) + var(--conflict-fg)
+  // 1. Resting overview conflict byte cell (not hover/selected-only) uses var(--conflict-hatch) + var(--conflict-fg)
   if (
     !hasRule(
-      (sel) => sel.includes('.bit-overview-cell.is-conflict'),
+      (sel) =>
+        isRestingTarget(
+          sel,
+          ['bit-overview-cell', 'is-conflict'],
+          RESTING_OVERVIEW_CONFLICT_CLASSES,
+        ),
       (d) =>
         (d.get('background') === 'var(--conflict-hatch)' ||
           d.get('background-image') === 'var(--conflict-hatch)') &&
@@ -99,28 +192,28 @@ function assertBitRulerCssContract(cssText) {
     )
   ) {
     throw new Error(
-      'Missing overview conflict byte rule (.bit-overview-cell.is-conflict) with --conflict-hatch and --conflict-fg',
+      'Missing resting overview conflict byte rule (.bit-overview-cell.is-conflict) with --conflict-hatch and --conflict-fg',
     );
   }
 
-  // 2. Overview conflict tick uses var(--conflict-fg)
+  // 2. Resting overview conflict tick uses var(--conflict-fg)
   if (
     !hasRule(
-      (sel) => sel === '.bit-tick.is-overlap' || sel.endsWith(' .bit-tick.is-overlap'),
+      (sel) => isRestingTarget(sel, ['bit-tick', 'is-overlap'], RESTING_TICK_CONFLICT_CLASSES),
       (d) =>
         d.get('background') === 'var(--conflict-fg)' ||
         d.get('background-color') === 'var(--conflict-fg)',
     )
   ) {
     throw new Error(
-      'Missing overview conflict tick rule (.bit-tick.is-overlap) with --conflict-fg',
+      'Missing resting overview conflict tick rule (.bit-tick.is-overlap) with --conflict-fg',
     );
   }
 
-  // 3. Local ruler conflict cell uses var(--conflict-hatch) + var(--conflict-fg)
+  // 3. Resting local ruler conflict cell (not hover/selected-only) uses var(--conflict-hatch) + var(--conflict-fg)
   if (
     !hasRule(
-      (sel) => sel.includes('.bit-cell.overlap'),
+      (sel) => isRestingTarget(sel, ['bit-cell', 'overlap'], RESTING_LOCAL_CONFLICT_CLASSES),
       (d) =>
         (d.get('background') === 'var(--conflict-hatch)' ||
           d.get('background-image') === 'var(--conflict-hatch)') &&
@@ -128,29 +221,32 @@ function assertBitRulerCssContract(cssText) {
     )
   ) {
     throw new Error(
-      'Missing local ruler conflict cell rule (.bit-cell.overlap) with --conflict-hatch and --conflict-fg',
+      'Missing resting local ruler conflict cell rule (.bit-cell.overlap) with --conflict-hatch and --conflict-fg',
     );
   }
 
-  // 4. Legend wraps AND bounds vertical height with vertical scroll so 64-signal frames never starve bitgrid-body
-  if (
-    !hasRule(
-      (sel) => sel === '.bitgrid-legend',
-      (d) =>
-        d.get('flex-wrap') === 'wrap' &&
-        Boolean(d.get('max-height')) &&
-        d.get('overflow-y') === 'auto',
-    )
-  ) {
+  // 4. Legend wraps AND enforces a concrete positive numeric max-height (rejecting none/auto/initial) with vertical scroll
+  const hasBoundedLegend = hasRule(
+    (sel) => sel.text === '.bitgrid-legend',
+    (d) =>
+      d.get('flex-wrap') === 'wrap' &&
+      isConcretePositiveMaxHeight(d.get('max-height')) &&
+      d.get('overflow-y') === 'auto',
+  );
+  const hasUnboundedLegendOverride = hasRule(
+    (sel) => sel.text === '.bitgrid-legend',
+    (d) => d.has('max-height') && !isConcretePositiveMaxHeight(d.get('max-height')),
+  );
+  if (!hasBoundedLegend || hasUnboundedLegendOverride) {
     throw new Error(
-      'Missing height-bounded scrollable .bitgrid-legend rule (flex-wrap: wrap, max-height, overflow-y: auto)',
+      'Missing concrete numeric height-bounded scrollable .bitgrid-legend rule (flex-wrap: wrap, positive numeric max-height, overflow-y: auto)',
     );
   }
 
-  // 5. Conflict readout badges allow safe wrapping without horizontal clipping
+  // 5. Resting conflict readout badges allow safe wrapping without horizontal clipping
   if (
     !hasRule(
-      (sel) => sel.includes('.bit-ruler-conflict-badge'),
+      (sel) => isRestingTarget(sel, ['bit-ruler-conflict-badge']),
       (d) => d.get('white-space') === 'normal' && d.get('overflow-wrap') === 'anywhere',
     )
   ) {
@@ -159,16 +255,16 @@ function assertBitRulerCssContract(cssText) {
     );
   }
 
-  // 6. Precision numeric typography (tabular-nums + ligatures disabled) on bit cells & overview
+  // 6. Precision numeric typography (tabular-nums + ligatures disabled) on resting .bit-cell
   if (
     !hasRule(
-      (sel) => sel.includes('.bit-cell') && !sel.includes('.empty') && !sel.includes('.overlap'),
+      (sel) => isRestingTarget(sel, ['bit-cell'], RESTING_BIT_CELL_CLASSES),
       (d) =>
         d.get('font-variant-numeric') === 'tabular-nums' &&
         d.get('font-variant-ligatures') === 'none',
     )
   ) {
-    throw new Error('Missing tabular-nums + font-variant-ligatures: none on .bit-cell');
+    throw new Error('Missing tabular-nums + font-variant-ligatures: none on resting .bit-cell');
   }
 }
 
@@ -355,28 +451,71 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     );
     expect(() => assertBitRulerCssContract(commCss)).not.toThrow();
 
-    // Mutation 1: removing --conflict-hatch from .bit-overview-cell.is-conflict must fail
-    const noOverviewHatch = commCss.replace(
-      /(\.bit-overview-cell\.is-conflict[^{]*\{[^}]*)background:\s*var\(--conflict-hatch\);/g,
+    // Mutation 1 (selected-byte-only overview hatch): remove ONLY the resting conflict rule while
+    // keeping .bit-overview-cell.is-conflict.is-active-byte hatch intact -> MUST fail
+    const selectedOnlyOverviewHatch = commCss.replace(
+      /(\.bit-overview-cell\.is-conflict,\s*[\s\S]*?\{[^}]*)background:\s*var\(--conflict-hatch\);/,
       '$1background: var(--surface);',
     );
-    expect(() => assertBitRulerCssContract(noOverviewHatch)).toThrow(/overview conflict byte/);
+    expect(selectedOnlyOverviewHatch).not.toBe(commCss);
+    expect(selectedOnlyOverviewHatch).toMatch(
+      /\.bit-overview-cell\.is-conflict\.is-active-byte[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(selectedOnlyOverviewHatch)).toThrow(
+      /overview conflict byte/,
+    );
 
-    // Mutation 2: removing .bit-tick.is-overlap fill must fail
+    // Mutation 2 (hover-only overview hatch): drop resting selector so ONLY :hover/:active keeps
+    // --conflict-hatch on .bit-overview-cell.is-conflict -> MUST fail
+    const hoverOnlyOverviewHatch = commCss
+      .replace(
+        /\.comm-stage\s+\.bit-overview-grid\s+button\.autra-btn\.autra-btn-ghost\.bit-overview-cell\.is-conflict,\s*/,
+        '',
+      )
+      .replace(
+        /(\.bit-overview-cell\.is-conflict\.is-active-byte[\s\S]*?\{[^}]*)background:\s*var\(--conflict-hatch\);/,
+        '$1background: var(--surface);',
+      );
+    expect(hoverOnlyOverviewHatch).not.toBe(commCss);
+    expect(hoverOnlyOverviewHatch).toMatch(
+      /\.bit-overview-cell\.is-conflict:not\(:disabled\):not\(\s*\[aria-disabled='true'\]\s*\):hover[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(hoverOnlyOverviewHatch)).toThrow(
+      /overview conflict byte/,
+    );
+
+    // Mutation 3: removing .bit-tick.is-overlap fill must fail
     const noTickConflict = commCss.replace(
       /\.bit-tick\.is-overlap\s*\{[^}]*\}/,
       '.bit-tick.is-overlap { opacity: 1; }',
     );
     expect(() => assertBitRulerCssContract(noTickConflict)).toThrow(/overview conflict tick/);
 
-    // Mutation 3: removing --conflict-hatch from .bit-cell.overlap must fail
-    const noLocalHatch = commCss.replace(
-      /(\.bit-cell\.overlap[^{]*\{[^}]*)background:\s*var\(--conflict-hatch\);/g,
-      '$1background: var(--error-bg);',
+    // Mutation 4 (hover-only local ruler hatch): drop resting .bit-cell.overlap selector while
+    // keeping :hover hatch intact -> MUST fail
+    const hoverOnlyLocalHatch = commCss.replace(
+      /\.comm-stage\s+\.bit-ruler-grid\s+button\.autra-btn\.autra-btn-ghost\.bit-cell\.overlap,\s*/,
+      '',
     );
-    expect(() => assertBitRulerCssContract(noLocalHatch)).toThrow(/local ruler conflict cell/);
+    expect(hoverOnlyLocalHatch).not.toBe(commCss);
+    expect(hoverOnlyLocalHatch).toMatch(
+      /\.bit-cell\.overlap:not\(:disabled\):not\(\s*\[aria-disabled='true'\]\s*\):hover[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(hoverOnlyLocalHatch)).toThrow(
+      /local ruler conflict cell/,
+    );
 
-    // Mutation 4: removing height cap / vertical scroll from .bitgrid-legend must fail
+    // Mutation 5: replacing .bitgrid-legend max-height with none / auto / initial MUST fail
+    for (const invalidHeight of ['none', 'auto', 'initial']) {
+      const nonNumericLegend = commCss.replace(
+        /(\.bitgrid-legend\s*\{[^}]*?)max-height:\s*[^;]+;/,
+        `$1max-height: ${invalidHeight};`,
+      );
+      expect(nonNumericLegend).not.toBe(commCss);
+      expect(() => assertBitRulerCssContract(nonNumericLegend)).toThrow(/bitgrid-legend/);
+    }
+
+    // Mutation 6: removing height cap / vertical scroll from .bitgrid-legend must fail
     const unboundedLegend = commCss.replace(
       /\.bitgrid-legend\s*\{[^}]*\}/,
       '.bitgrid-legend { display: flex; flex-wrap: wrap; }',
@@ -635,7 +774,7 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     document.documentElement.removeAttribute('style');
     document.body.innerHTML = `
       <div>
-        <span class="autra-badge dir-badge rx" data-testid="missing-token-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);">RX</span>
+        <span class="autra-badge dir-badge rx" data-testid="missing-token-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);"><svg style="color: rgb(22, 76, 169); stroke: rgb(22, 76, 169);"></svg>RX</span>
       </div>
     `;
     setRect(document.querySelector('[data-testid="missing-token-rx"]'), {
@@ -653,7 +792,7 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       ),
     ).toBe(true);
 
-    // Positive test: exact token match including embedded SVG icon passes cleanly
+    // Positive test: exact token match including embedded SVG icon (and Testbench plain-text exception) passes cleanly
     document.documentElement.style.setProperty('--direction-rx-fg', '#164ca9');
     document.documentElement.style.setProperty('--direction-rx-bg', '#e1e9f5');
     document.documentElement.style.setProperty('--direction-tx-fg', '#005d59');
@@ -675,12 +814,14 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       [],
     );
 
-    // P2-3 Negative test 2: foreground drift + icon stroke drift + missing text label ALL hard-fail
+    // P2-3 Negative test 2: foreground drift + icon stroke drift + missing arrow <svg> (matrix RX & gateway TX) + missing text label ALL hard-fail
     document.body.innerHTML = `
       <div>
-        <span class="autra-badge dir-badge rx" data-testid="drifted-rx" data-direction="rx" style="color: rgb(0, 93, 89); background-color: rgb(225, 233, 245);">RX</span>
+        <span class="autra-badge dir-badge rx" data-testid="drifted-rx" data-direction="rx" style="color: rgb(0, 93, 89); background-color: rgb(225, 233, 245);"><svg style="color: rgb(22, 76, 169); stroke: rgb(22, 76, 169);"></svg>RX</span>
         <span class="autra-badge dir-badge rx" data-testid="drifted-icon-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);"><svg style="stroke: rgb(255, 0, 0);"></svg>RX</span>
-        <span class="autra-badge gw-chip-dir tx" data-testid="unlabeled-tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);">→</span>
+        <span class="autra-badge dir-badge rx" data-testid="missing-icon-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);">RX</span>
+        <span class="autra-badge gw-chip-dir tx" data-testid="missing-icon-gw-tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);">Tx</span>
+        <span class="autra-badge gw-chip-dir tx" data-testid="unlabeled-tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);"><svg style="color: rgb(0, 93, 89); stroke: rgb(0, 93, 89);"></svg>→</span>
       </div>
     `;
     for (const el of document.querySelectorAll('span')) {
@@ -690,12 +831,20 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     const dirViolations = driftedAudit.violations.filter(
       (v) => v.category === 'direction-color-mismatch',
     );
-    expect(dirViolations).toHaveLength(3);
+    expect(dirViolations).toHaveLength(5);
     expect(dirViolations.map((v) => v.selector)).toEqual([
       expect.stringContaining('drifted-rx'),
       expect.stringContaining('drifted-icon-rx'),
+      expect.stringContaining('missing-icon-rx'),
+      expect.stringContaining('missing-icon-gw-tx'),
       expect.stringContaining('unlabeled-tx'),
     ]);
+    expect(dirViolations.find((v) => v.selector.includes('missing-icon-rx'))?.message).toContain(
+      'missing its directional arrow <svg> icon',
+    );
+    expect(dirViolations.find((v) => v.selector.includes('missing-icon-gw-tx'))?.message).toContain(
+      'missing its directional arrow <svg> icon',
+    );
   });
 
   test('renders zero/unset ComFirstTimeout cleanly stacked in RX frames with guidance banner', () => {

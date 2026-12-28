@@ -849,9 +849,26 @@ export function auditDomHardAssertions(options = {}) {
       }
     }
 
-    // Verify embedded direction arrow icon matches the locked direction foreground color
+    // Communication matrix & gateway direction badges MUST carry a directional arrow <svg>
+    // (Testbench plain-text .tb-dir-rx / .tb-dir-tx and legacy non-Badge spans remain exempt)
+    const isTestbenchTextDir =
+      el.classList.contains('tb-dir-rx') || el.classList.contains('tb-dir-tx');
+    const requiresDirectionIcon =
+      !isTestbenchTextDir &&
+      (el.classList.contains('gw-chip-dir') ||
+        el.hasAttribute('data-direction') ||
+        (el.classList.contains('dir-badge') &&
+          (el.classList.contains('autra-badge') ||
+            Boolean(el.closest('[data-testid="communication-view"], .comm-stage, .gw-panel')))));
     const iconSvg = el.querySelector('svg');
-    if (iconSvg && expectedFg) {
+    if (requiresDirectionIcon && !iconSvg) {
+      violations.push({
+        category: 'direction-color-mismatch',
+        selector: describeEl(el),
+        message: `Direction "${dir.toUpperCase()}" badge is missing its directional arrow <svg> icon`,
+        detail: { dir, prop: 'icon', actual: 'missing', expected: 'svg' },
+      });
+    } else if (iconSvg && expectedFg) {
       const svgStyle = win.getComputedStyle(iconSvg);
       const svgColor = normalizeRgbColor(svgStyle.color);
       const svgStrokeRaw = (svgStyle.stroke || '').trim().toLowerCase();
