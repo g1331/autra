@@ -491,7 +491,7 @@ describe('#1041 F11: CommunicationView Master-Detail layout, resize handles, nar
       expect(wrap).not.toBeNull();
       expect(wrap.getAttribute('data-disabled-reason')?.trim().length).toBeGreaterThan(0);
     }
-    const exportBtn = within(commView.container.querySelector('.stage-header')).getByRole(
+    const exportBtn = within(commView.container.querySelector('.autra-page-header')).getByRole(
       'button',
       { name: translate('editor.comm.exportChannelDbc') },
     );

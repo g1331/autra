@@ -1,7 +1,7 @@
 /**
  * Hard-fail geometric & runtime DOM assertions executed in real Chromium (#1128).
  *
- * 5 Hard-Fail Categories (exit != 0 on any violation):
+ * 7 Hard-Fail Categories (exit != 0 on any violation):
  *   1. Horizontal overflow: `scrollWidth <= clientWidth + 1` on root, main stage,
  *      modals, scroll containers, and notice rows (`data-allow-hscroll="true"` exempted).
  *   2. Viewport bounds & button bbox overlap: visible primary buttons, dialog footer
@@ -19,6 +19,11 @@
  *      not clipping even through inner `overflow: auto/scroll`), every `[data-copy-role]` value is
  *      valid and consistent with its registered key, and every visible standing-slot selector
  *      carries an explicit `data-copy-role`.
+ *   6. DID table last-column action button full-visibility check.
+ *   7. Cross-view RX/TX direction color & dual text encoding consistency (#1235):
+ *      every visible RX/TX badge across Communication Matrix, LIN, Gateway, and Testbench
+ *      must match `:root` `--direction-rx-{fg,bg}` / `--direction-tx-{fg,bg}` and carry
+ *      explicit `RX`/`TX` text (never color-only encoding).
  */
 
 import {
@@ -721,6 +726,119 @@ export function auditDomHardAssertions(options = {}) {
             scrollWidth: btn.scrollWidth,
             clientWidth: btn.clientWidth,
           },
+        });
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 7. Cross-view RX/TX direction color & dual text encoding consistency (#1235)
+  //    Covers Communication Matrix (.dir-badge), Gateway (.gw-chip-dir),
+  //    LIN (.dir-badge), Testbench (.tb-dir-rx/.tb-dir-tx), and any
+  //    [data-direction="rx"|"tx"] badge.
+  // ------------------------------------------------------------------
+  const normalizeRgbColor = (raw) => {
+    if (!raw || typeof raw !== 'string') return '';
+    const v = raw.trim().toLowerCase();
+    const hex3 = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/.exec(v);
+    if (hex3) {
+      return `rgb(${parseInt(hex3[1] + hex3[1], 16)}, ${parseInt(hex3[2] + hex3[2], 16)}, ${parseInt(hex3[3] + hex3[3], 16)})`;
+    }
+    const hex6 = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(v);
+    if (hex6) {
+      return `rgb(${parseInt(hex6[1], 16)}, ${parseInt(hex6[2], 16)}, ${parseInt(hex6[3], 16)})`;
+    }
+    const rgbComma = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)$/.exec(v);
+    if (rgbComma) {
+      if (rgbComma[4] !== undefined && Number(rgbComma[4]) !== 1) {
+        return `rgba(${rgbComma[1]}, ${rgbComma[2]}, ${rgbComma[3]}, ${Number(rgbComma[4])})`;
+      }
+      return `rgb(${rgbComma[1]}, ${rgbComma[2]}, ${rgbComma[3]})`;
+    }
+    const rgbSpace = /^rgba?\(\s*(\d+)\s+(\d+)\s+(\d+)(?:\s*\/\s*([0-9.]+%?))?\s*\)$/.exec(v);
+    if (rgbSpace) {
+      if (rgbSpace[4] !== undefined && rgbSpace[4] !== '1' && rgbSpace[4] !== '100%') {
+        return `rgba(${rgbSpace[1]}, ${rgbSpace[2]}, ${rgbSpace[3]}, ${rgbSpace[4]})`;
+      }
+      return `rgb(${rgbSpace[1]}, ${rgbSpace[2]}, ${rgbSpace[3]})`;
+    }
+    return v;
+  };
+
+  const rootStyle = win.getComputedStyle(doc.documentElement);
+  const expectedDirTokens = {
+    rx: {
+      fg: normalizeRgbColor(rootStyle.getPropertyValue('--direction-rx-fg')),
+      bg: normalizeRgbColor(rootStyle.getPropertyValue('--direction-rx-bg')),
+    },
+    tx: {
+      fg: normalizeRgbColor(rootStyle.getPropertyValue('--direction-tx-fg')),
+      bg: normalizeRgbColor(rootStyle.getPropertyValue('--direction-tx-bg')),
+    },
+  };
+
+  if (expectedDirTokens.rx.fg && expectedDirTokens.tx.fg) {
+    const dirNodes = doc.querySelectorAll(
+      [
+        '.dir-badge.rx',
+        '.dir-badge.tx',
+        '.gw-chip-dir.rx',
+        '.gw-chip-dir.tx',
+        '.tb-dir-rx',
+        '.tb-dir-tx',
+        '[data-direction="rx"]',
+        '[data-direction="tx"]',
+      ].join(','),
+    );
+
+    for (const el of dirNodes) {
+      if (!isVisible(el)) continue;
+      if (activeDialog && !activeDialog.contains(el)) continue;
+      const attrDir = (el.getAttribute('data-direction') || '').toLowerCase();
+      const dir =
+        attrDir === 'rx' || el.classList.contains('rx') || el.classList.contains('tb-dir-rx')
+          ? 'rx'
+          : attrDir === 'tx' || el.classList.contains('tx') || el.classList.contains('tb-dir-tx')
+            ? 'tx'
+            : null;
+      if (!dir) continue;
+
+      const style = win.getComputedStyle(el);
+      const actualFg = normalizeRgbColor(style.color);
+      const expectedFg = expectedDirTokens[dir].fg;
+      if (actualFg && actualFg !== expectedFg) {
+        violations.push({
+          category: 'direction-color-mismatch',
+          selector: describeEl(el),
+          message: `Direction "${dir.toUpperCase()}" foreground color (${actualFg}) does not match --direction-${dir}-fg (${expectedFg})`,
+          detail: { dir, prop: 'color', actual: actualFg, expected: expectedFg },
+        });
+      }
+
+      const isFilledBadge =
+        el.classList.contains('dir-badge') ||
+        el.classList.contains('gw-chip-dir') ||
+        el.classList.contains('autra-badge');
+      const expectedBg = expectedDirTokens[dir].bg;
+      if (isFilledBadge && expectedBg) {
+        const actualBg = normalizeRgbColor(style.backgroundColor);
+        if (actualBg && actualBg !== expectedBg) {
+          violations.push({
+            category: 'direction-color-mismatch',
+            selector: describeEl(el),
+            message: `Direction "${dir.toUpperCase()}" badge background (${actualBg}) does not match --direction-${dir}-bg (${expectedBg})`,
+            detail: { dir, prop: 'backgroundColor', actual: actualBg, expected: expectedBg },
+          });
+        }
+      }
+
+      const labelText = (el.textContent || '').trim();
+      if (!new RegExp(`\\b${dir}\\b`, 'i').test(labelText)) {
+        violations.push({
+          category: 'direction-color-mismatch',
+          selector: describeEl(el),
+          message: `Direction "${dir.toUpperCase()}" badge lacks explicit "${dir.toUpperCase()}" text encoding (got "${labelText.slice(0, 40)}")`,
+          detail: { dir, text: labelText.slice(0, 40) },
         });
       }
     }
