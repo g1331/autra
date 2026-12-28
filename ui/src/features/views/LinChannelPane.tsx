@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, MapPin, Plus, Search, Trash2 } from 'lucide-react';
+import type { CSSProperties, KeyboardEvent } from 'react';
+import {
+  ArrowDown,
+  ArrowDownLeft,
+  ArrowLeft,
+  ArrowUp,
+  ArrowUpRight,
+  MapPin,
+  Plus,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
@@ -10,10 +20,17 @@ import type {
   LinScheduleEntryProjection,
   LinScheduleTableProjection,
 } from '../../ipc/types';
-import { Disclosure } from '../../shared/ui/Primitives';
-import { EmptyState } from '../../shared/ui/Primitives';
-import { SelectField } from '../../shared/ui/SelectField';
-import { Tooltip } from '../../shared/ui/Tooltip';
+import {
+  Badge,
+  Banner,
+  Button,
+  Disclosure,
+  EmptyState,
+  FilterBar,
+  Section,
+  SelectField,
+  Tooltip,
+} from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 
 function formatHexByte(val: number | null | undefined): string {
@@ -622,21 +639,23 @@ export function LinChannelPane({
       <div className="lin-header-bar">
         <div className="lin-header-meta">
           <span className="lin-header-name">{channel.shortName}</span>
-          <span className="role-tag role-teal" data-testid="lin-channel-role">
+          <Badge tone="teal" data-testid="lin-channel-role">
             {roleLabel}
-          </span>
+          </Badge>
           {channel.baudrate != null ? (
-            <span className="lin-meta-chip mono">
+            <Badge tone="neutral" className="lin-meta-chip mono">
               {t('editor.comm.lin.baudrate', { bps: channel.baudrate })}
-            </span>
+            </Badge>
           ) : null}
           {channel.mainFunctionPeriodMs != null ? (
-            <span className="lin-meta-chip mono">
+            <Badge tone="neutral" className="lin-meta-chip mono">
               {t('editor.comm.lin.mainPeriod', { ms: channel.mainFunctionPeriodMs })}
-            </span>
+            </Badge>
           ) : null}
           {channel.linChannelId != null ? (
-            <span className="lin-meta-chip mono">LinChannelId {channel.linChannelId}</span>
+            <Badge tone="neutral" className="lin-meta-chip mono">
+              LinChannelId {channel.linChannelId}
+            </Badge>
           ) : null}
         </div>
         <div
@@ -645,8 +664,9 @@ export function LinChannelPane({
           aria-label={t('editor.comm.lin.subTabAria')}
           data-testid="lin-subtab-switcher"
         >
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             role="tab"
             aria-selected={subTab === 'frames'}
             className={`seg-btn${subTab === 'frames' ? ' active' : ''}`}
@@ -657,9 +677,10 @@ export function LinChannelPane({
             data-testid="lin-subtab-frames"
           >
             {t('editor.comm.lin.tabFrames', { count: channel.frames.length })}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             role="tab"
             aria-selected={subTab === 'schedules'}
             className={`seg-btn${subTab === 'schedules' ? ' active' : ''}`}
@@ -675,21 +696,17 @@ export function LinChannelPane({
             data-testid="lin-subtab-schedules"
           >
             {t('editor.comm.lin.tabSchedules', { count: channel.schedules.length })}
-          </button>
+          </Button>
         </div>
       </div>
 
       {guardBlockedNotice ? (
-        <div className="page-guidance" role="status" data-testid="lin-schedule-guard-notice">
+        <Banner tone="info" className="lin-guard-notice" data-testid="lin-schedule-guard-notice">
           <span>{t('editor.comm.lin.scheduleGuardBlocked')}</span>
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => setGuardBlockedNotice(false)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setGuardBlockedNotice(false)}>
             {t('action.close')}
-          </button>
-        </div>
+          </Button>
+        </Banner>
       ) : null}
 
       {/* Expandable Reference Chain */}
@@ -703,25 +720,22 @@ export function LinChannelPane({
                   {item.path}
                 </span>
               </div>
-              <button
-                type="button"
-                className="ghost-button"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<MapPin size={iconSize.inline} />}
                 onClick={() => jumpToObjectPath(item.path)}
               >
-                <MapPin size={iconSize.inline} aria-hidden="true" />
                 {t('editor.comm.lin.jumpTree')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
       </Disclosure>
 
       {subTab === 'frames' ? (
-        <div
-          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-          data-testid="lin-frames-tab"
-        >
-          <div className="lin-toolbar">
+        <Section className="lin-tab-stack" data-testid="lin-frames-tab">
+          <FilterBar className="lin-toolbar">
             <div className="lin-toolbar-group">
               <div className="lin-search-box">
                 <Search size={iconSize.inline} className="lin-search-icon" aria-hidden="true" />
@@ -745,12 +759,16 @@ export function LinChannelPane({
                   ]}
                 />
               ) : (
-                <span className="lin-meta-chip" data-testid="lin-publisher-unrecorded">
+                <Badge
+                  tone="neutral"
+                  className="lin-meta-chip"
+                  data-testid="lin-publisher-unrecorded"
+                >
                   {t('editor.comm.lin.publisherUnrecorded')}
-                </span>
+                </Badge>
               )}
             </div>
-          </div>
+          </FilterBar>
 
           <div className="lin-table-card">
             {filteredFrames.length > 0 ? (
@@ -774,6 +792,13 @@ export function LinChannelPane({
                       : frame.direction === 'TX'
                         ? t('editor.comm.lin.dirTxTooltip')
                         : t('editor.comm.lin.dirRxTooltip');
+                    const dirTone = frame.direction === 'TX' ? 'tx' : 'rx';
+                    const dirIcon =
+                      frame.direction === 'TX' ? (
+                        <ArrowUpRight size={11} />
+                      ) : (
+                        <ArrowDownLeft size={11} />
+                      );
                     return (
                       <tr
                         key={frame.path}
@@ -785,22 +810,27 @@ export function LinChannelPane({
                         <td className="mono">
                           <strong>{frame.shortName}</strong>
                           {frame.frameId === 0x3c ? (
-                            <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+                            <Badge tone="neutral" className="lin-meta-chip lin-diag-chip mono">
                               {t('editor.comm.lin.diagMrfBadge')}
-                            </span>
+                            </Badge>
                           ) : frame.frameId === 0x3d ? (
-                            <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+                            <Badge tone="neutral" className="lin-meta-chip lin-diag-chip mono">
                               {t('editor.comm.lin.diagSrfBadge')}
-                            </span>
+                            </Badge>
                           ) : null}
                         </td>
                         <td className="mono">{formatHexByte(frame.frameId)}</td>
                         <td className="mono">{formatHexByte(frame.pid)}</td>
                         <td>
                           <Tooltip label={dirTooltip}>
-                            <span className={`dir-badge ${frame.direction === 'TX' ? 'tx' : 'rx'}`}>
+                            <Badge
+                              tone={dirTone}
+                              icon={dirIcon}
+                              className={`dir-badge ${dirTone}`}
+                              data-direction={dirTone}
+                            >
                               {frame.direction}
-                            </span>
+                            </Badge>
                           </Tooltip>
                         </td>
                         <td className="mono">{frame.length != null ? `${frame.length} B` : '—'}</td>
@@ -851,24 +881,25 @@ export function LinChannelPane({
                     <strong>{t('editor.comm.lin.frameDetailPdu')}:</strong>{' '}
                     {activeFrame.pduRef ?? '—'}
                   </span>
-                  <button
-                    type="button"
-                    className="ghost-button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<MapPin size={iconSize.inline} />}
                     onClick={() => jumpToObjectPath(activeFrame.path)}
                   >
-                    <MapPin size={iconSize.inline} aria-hidden="true" />
                     {t('editor.comm.lin.jumpTree')}
-                  </button>
+                  </Button>
                 </div>
                 <div>
                   <span className="ldf-field-label">{t('editor.comm.lin.frameDetailSlots')}</span>
                   {activeFrame.referencingSlots.length > 0 ? (
-                    <div className="lin-slot-ref-chips" style={{ marginTop: 6 }}>
+                    <div className="lin-slot-ref-chips">
                       {activeFrame.referencingSlots.map((ref) => (
-                        <button
+                        <Button
                           key={ref.entryPath}
-                          type="button"
-                          className="ghost-button mono"
+                          variant="ghost"
+                          size="sm"
+                          className="mono"
                           data-testid={`lin-jump-slot-${ref.entryPath}`}
                           onClick={() => {
                             setReturnFrameContext({
@@ -881,11 +912,11 @@ export function LinChannelPane({
                           }}
                         >
                           {ref.scheduleName} · #{ref.slotNumber}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   ) : (
-                    <p className="secondary" style={{ margin: '4px 0 0' }}>
+                    <p className="secondary lin-empty-slot-note">
                       {t('editor.comm.lin.frameNoSlotRefs')}
                     </p>
                   )}
@@ -893,39 +924,40 @@ export function LinChannelPane({
               </div>
             ) : null}
           </div>
-        </div>
+        </Section>
       ) : (
-        <div
-          style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
-          data-testid="lin-schedules-tab"
-        >
+        <Section className="lin-tab-stack" data-testid="lin-schedules-tab">
           {returnFrameContext ? (
-            <div className="lin-return-strip" data-testid="lin-return-frame-strip">
+            <Banner tone="info" className="lin-return-strip" data-testid="lin-return-frame-strip">
               <span>{t('editor.comm.lin.returnToFrame', { frame: returnFrameContext.name })}</span>
-              <button
-                type="button"
-                className="ghost-button"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<ArrowLeft size={iconSize.inline} />}
                 onClick={() => {
                   setSelectedFramePath(returnFrameContext.path);
                   setSubTab('frames');
                   setReturnFrameContext(null);
                 }}
               >
-                <ArrowLeft size={iconSize.inline} aria-hidden="true" />
                 {t('editor.comm.lin.returnToFrame', { frame: returnFrameContext.name })}
-              </button>
-            </div>
+              </Button>
+            </Banner>
           ) : null}
 
           {staleSchedulePath ? (
-            <div className="page-guidance" role="status" data-testid="lin-stale-schedule-notice">
+            <Banner
+              tone="warning"
+              className="lin-guard-notice"
+              data-testid="lin-stale-schedule-notice"
+            >
               <span>{t('editor.comm.lin.staleScheduleNotice', { path: staleSchedulePath })}</span>
-            </div>
+            </Banner>
           ) : null}
 
           {scheduleChoiceRequired && !activeSchedule ? (
             <div className="lin-table-card" data-testid="lin-schedule-picker">
-              <div style={{ padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div className="lin-schedule-picker-body">
                 <p
                   className="field-help"
                   data-copy-role="standing"
@@ -947,10 +979,10 @@ export function LinChannelPane({
                 <div className="arch-instance-picker-list">
                   {filteredPickerSchedules.length > 0 ? (
                     filteredPickerSchedules.map((sch) => (
-                      <button
+                      <Button
                         key={sch.path}
-                        type="button"
-                        className="arch-instance-picker-item"
+                        variant="ghost"
+                        className="arch-instance-picker-item lin-picker-item"
                         data-lin-schedule-path={sch.path}
                         onClick={() => {
                           clearAllDelayDrafts();
@@ -963,13 +995,15 @@ export function LinChannelPane({
                         <span className="arch-picker-item-head">
                           <span className="mono arch-instance-picker-name">{sch.shortName}</span>
                           {sch.handle != null ? (
-                            <span className="role-tag role-blue mono">#{sch.handle}</span>
+                            <Badge tone="info" className="mono">
+                              #{sch.handle}
+                            </Badge>
                           ) : null}
                         </span>
                         <span className="mono arch-instance-picker-path" title={sch.path}>
                           {sch.path}
                         </span>
-                      </button>
+                      </Button>
                     ))
                   ) : (
                     <EmptyState
@@ -1027,21 +1061,31 @@ export function LinChannelPane({
                       ]}
                     />
                   ) : (
-                    <span className="lin-meta-chip mono">{activeSchedule.runMode}</span>
+                    <Badge tone="neutral" className="lin-meta-chip mono">
+                      {activeSchedule.runMode}
+                    </Badge>
                   )}
                 </div>
-                <span className="lin-meta-chip mono" data-testid="lin-schedule-cycle-summary">
+                <Badge
+                  tone="neutral"
+                  className="lin-meta-chip mono"
+                  data-testid="lin-schedule-cycle-summary"
+                >
                   {t('editor.comm.lin.cycleSummary', {
                     slots: activeSchedule.entries.length,
                     configured: activeSchedule.configuredDurationMs ?? '—',
                     effective: activeSchedule.quantizedDurationMs ?? '—',
                   })}
-                </span>
+                </Badge>
               </div>
 
               {/* Read-only banner */}
               {!activeSchedule.editable ? (
-                <div className="lin-readonly-banner" data-testid="lin-schedule-readonly-banner">
+                <Banner
+                  tone="warning"
+                  className="lin-readonly-banner"
+                  data-testid="lin-schedule-readonly-banner"
+                >
                   <div>
                     <strong>{t('editor.comm.lin.readonlyBannerTitle')}</strong>
                     {' — '}
@@ -1055,15 +1099,15 @@ export function LinChannelPane({
                             : t('editor.comm.lin.readonlyUnknownRole')}
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    className="ghost-button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<MapPin size={iconSize.inline} />}
                     onClick={() => jumpToObjectPath(activeSchedule.path)}
                   >
-                    <MapPin size={iconSize.inline} aria-hidden="true" />
                     {t('editor.comm.lin.jumpTree')}
-                  </button>
-                </div>
+                  </Button>
+                </Banner>
               ) : null}
 
               {/* Proportional timeline bar (strictly no fake playhead) */}
@@ -1079,12 +1123,12 @@ export function LinChannelPane({
                       const selected = activeEntry?.path === entry.path;
                       const weight = Math.max(1, entry.delayMs ?? 10);
                       return (
-                        <button
+                        <Button
                           key={entry.path}
-                          type="button"
+                          variant="ghost"
                           role="listitem"
                           className={`lin-timeline-slot${selected ? ' is-selected' : ''}`}
-                          style={{ flex: `${weight} 0 68px` }}
+                          style={{ '--lin-slot-weight': String(weight) } as CSSProperties}
                           onClick={() => setSelectedEntryPath(entry.path)}
                           data-testid={`lin-timeline-slot-${entry.displayOrder}`}
                           data-entry-path={entry.path}
@@ -1099,12 +1143,12 @@ export function LinChannelPane({
                               ? ` → ${entry.effectiveDelayMs} ms`
                               : ''}
                           </span>
-                        </button>
+                        </Button>
                       );
                     })}
                   </div>
                 ) : (
-                  <p className="secondary" style={{ margin: 0 }}>
+                  <p className="secondary lin-timeline-empty-note">
                     {t('editor.comm.lin.timelineEmpty')}
                   </p>
                 )}
@@ -1139,27 +1183,28 @@ export function LinChannelPane({
                       }}
                       data-testid="lin-new-slot-delay-input"
                     />
-                    <button
-                      type="button"
-                      className="primary-button"
+                    <Button
+                      variant="primary"
+                      size="md"
+                      icon={<Plus size={iconSize.inline} />}
                       onPointerDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                       onMouseDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                       onClick={() => handleAddSlot(null)}
                       data-testid="lin-add-slot-btn"
                     >
-                      <Plus size={iconSize.inline} aria-hidden="true" />
                       {t('editor.comm.lin.addSlotEnd')}
-                    </button>
+                    </Button>
                     {activeEntry ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="md"
                         onPointerDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                         onMouseDown={() => armDeferredBlurIntent({ kind: 'addSlot' })}
                         onClick={() => handleAddSlot(activeEntry.path)}
                         data-testid="lin-insert-before-btn"
                       >
                         {t('editor.comm.lin.insertBefore')}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                   {newSlotDelayError ? (
@@ -1306,10 +1351,12 @@ export function LinChannelPane({
                           {canEditSchedule ? (
                             <td>
                               <div className="lin-slot-actions">
-                                <button
-                                  type="button"
-                                  className="ghost-button"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<ArrowUp size={iconSize.inline} />}
                                   disabled={isFirst}
+                                  title={t('editor.comm.lin.moveUp')}
                                   aria-label={t('editor.comm.lin.moveUp')}
                                   data-testid={`lin-slot-up-${idx}`}
                                   onPointerDown={() =>
@@ -1332,13 +1379,13 @@ export function LinChannelPane({
                                       target_position: idx - 1,
                                     });
                                   }}
-                                >
-                                  <ArrowUp size={iconSize.inline} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ghost-button"
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<ArrowDown size={iconSize.inline} />}
                                   disabled={isLast}
+                                  title={t('editor.comm.lin.moveDown')}
                                   aria-label={t('editor.comm.lin.moveDown')}
                                   data-testid={`lin-slot-down-${idx}`}
                                   onPointerDown={() =>
@@ -1361,13 +1408,13 @@ export function LinChannelPane({
                                       target_position: idx + 1,
                                     });
                                   }}
-                                >
-                                  <ArrowDown size={iconSize.inline} aria-hidden="true" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ghost-button"
+                                />
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<Trash2 size={iconSize.inline} />}
                                   disabled={isSole}
+                                  title={t('editor.comm.lin.deleteSlot')}
                                   aria-label={t('editor.comm.lin.deleteSlot')}
                                   data-testid={`lin-slot-delete-${idx}`}
                                   onPointerDown={() =>
@@ -1389,9 +1436,7 @@ export function LinChannelPane({
                                       entry_path: entry.path,
                                     });
                                   }}
-                                >
-                                  <Trash2 size={iconSize.inline} aria-hidden="true" />
-                                </button>
+                                />
                               </div>
                             </td>
                           ) : null}
@@ -1417,7 +1462,7 @@ export function LinChannelPane({
               }
             />
           )}
-        </div>
+        </Section>
       )}
     </div>
   );

@@ -426,7 +426,9 @@ test('F7: action button labels strip trailing ellipses while input placeholders 
   archView.unmount();
 
   const commView = render(React.createElement(CommunicationView, { controller: baseController }));
-  for (const btn of commView.container.querySelectorAll('.stage-actions > button')) {
+  const commActionBtns = commView.container.querySelectorAll('.autra-page-actions button');
+  expect(commActionBtns.length).toBeGreaterThan(0);
+  for (const btn of commActionBtns) {
     expect(btn.querySelector('svg')).not.toBeNull();
     expect(btn.textContent).not.toMatch(/(…|\.\.\.)$/);
   }

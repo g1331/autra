@@ -5,9 +5,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import {
   analyzeFrameBitLayout,
-  buildByteRows,
   computeSignalBitIndices,
   findNextFreeStartBit,
+  formatBitRanges,
 } from '../src/features/views/bitLayout';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { CommunicationView } from '../src/features/views/CommunicationView';
@@ -1096,18 +1096,20 @@ test('bitLayout computes Intel and Motorola sawtooth bits, detects overlaps/over
     ),
   ).toBe(16);
 
-  // 64B empty tail folding
+  // Compact bit range formatting for conflict & local ruler readouts
+  expect(formatBitRanges([14, 15])).toBe('14–15 (B1)');
+  expect(formatBitRanges([14, 15, 16, 17])).toBe('14–17 (B1–B2)');
+  expect(formatBitRanges([0, 3, 4])).toBe('0, 3–4 (B0)');
+  expect(formatBitRanges([])).toBe('—');
+
+  // 64B empty byte tracking
   const fdAnalysis = analyzeFrameBitLayout(64, [
     { id: 'spd', name: 'Speed', startBit: 0, bitLength: 16, endian: 'Intel' },
   ]);
-  const folded = buildByteRows(0, 64, 64, fdAnalysis.emptyBytes, true);
-  expect(folded).toEqual([
-    { kind: 'byte', byteIndex: 0 },
-    { kind: 'byte', byteIndex: 1 },
-    { kind: 'fold', startByte: 2, endByte: 63, span: 62, isTail: true },
-  ]);
-  const expanded = buildByteRows(0, 64, 64, fdAnalysis.emptyBytes, false);
-  expect(expanded).toHaveLength(64);
+  expect(fdAnalysis.emptyBytes.size).toBe(62);
+  expect(fdAnalysis.emptyBytes.has(0)).toBe(false);
+  expect(fdAnalysis.emptyBytes.has(1)).toBe(false);
+  expect(fdAnalysis.emptyBytes.has(2)).toBe(true);
 });
 
 test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, and honestly explains planned M2 modules', () => {
@@ -1180,15 +1182,19 @@ test('ArchitectureCanvas highlights hover paths (Dcm & Com), drills into views, 
   expect(c.openDocument).toHaveBeenCalledWith({ kind: 'diagnostics' });
 });
 
-test('CommunicationView supports 64B empty-tail folding, collapsible frame table, overlap quick-fix, and shared ECUC staging', () => {
+test('CommunicationView supports 64B precision bit ruler, collapsible frame table, overlap quick-fix, and shared ECUC staging', () => {
   const c = makeRichController();
   const view = render(React.createElement(CommunicationView, { controller: c }));
 
-  // Starts on CAN0 (64B FD frame) with empty tail folded by default
-  expect(view.getByTestId('bit-empty-fold-row')).toBeTruthy();
-  fireEvent.click(view.getByTestId('toggle-empty-bytes'));
-  expect(view.queryByTestId('bit-empty-fold-row')).toBeNull();
-  expect(view.container.querySelectorAll('[data-bit-index]')).toHaveLength(512);
+  // Starts on CAN0 (64B FD frame) with 8-column 64-byte overview + coupled b7..b0 local ruler
+  expect(view.getByTestId('bit-byte-overview')).toBeTruthy();
+  expect(view.container.querySelectorAll('[data-byte-index]')).toHaveLength(64);
+  expect(view.container.querySelectorAll('[data-tick-bit]')).toHaveLength(512);
+  expect(view.getByTestId('bit-local-ruler').getAttribute('data-selected-byte')).toBe('0');
+  expect(view.container.querySelectorAll('[data-bit-index]')).toHaveLength(8);
+  fireEvent.click(view.getByTestId('bit-overview-byte-1'));
+  expect(view.getByTestId('bit-local-ruler').getAttribute('data-selected-byte')).toBe('1');
+  expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B1');
 
   // Collapse frame list shows compact summary strip
   fireEvent.click(view.getByTestId('toggle-frame-list'));
@@ -1197,23 +1203,26 @@ test('CommunicationView supports 64B empty-tail folding, collapsible frame table
 
   // Direct DBC export connects #727
   fireEvent.click(
-    within(view.container.querySelector('.stage-header')).getByRole('button', {
+    within(view.container.querySelector('.autra-page-header')).getByRole('button', {
       name: translate('editor.comm.exportChannelDbc'),
     }),
   );
   expect(c.previewExportDbc).toHaveBeenCalled();
 
-  // Switch to CAN1 where Sig_HeadlightMode (8..15) and Sig_TurnSignal (14..17) overlap
+  // Switch to CAN1 where Sig_HeadlightMode (8..15) and Sig_TurnSignal (14..17) overlap on B1 (14..15)
   fireEvent.click(
     within(view.container.querySelector('.comm-tab-list')).getByRole('tab', { name: /CAN1/ }),
   );
   expect(view.getByTestId('bitgrid-overlap-alert')).toBeTruthy();
+  expect(view.getByTestId('bitgrid-overlap-range').textContent).toContain('14–15 (B1)');
+  expect(view.getByTestId('bit-local-ruler').getAttribute('data-selected-byte')).toBe('1');
   expect(view.container.querySelectorAll('[data-bit-overlap="true"]')).toHaveLength(2);
+  expect(view.getByTestId('bit-overview-byte-1').getAttribute('data-byte-conflict')).toBe('true');
 
-  // Clicking one-click resolve stages ComBitPosition = 16 into shared c.changes
+  // Clicking one-click resolve names the exact target signal and stages ComBitPosition = 16
   fireEvent.click(
     within(view.getByTestId('bitgrid-overlap-alert')).getByRole('button', {
-      name: /Move to Bit 16/,
+      name: /Move Sig_TurnSignal to Bit 16/,
     }),
   );
   expect(c.stageChange).toHaveBeenCalledWith(

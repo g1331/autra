@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import { ArrowLeft, Download, FileUp, FolderTree, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
@@ -8,7 +8,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
-import { DisabledTooltip, Tooltip } from '../../shared/ui/Tooltip';
+import { Badge, Banner, Button, Card, PageHeader, Tooltip } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -47,6 +47,7 @@ const dbcExtractMetaCache = new Map<string, ParsedDbcExtractMeta>();
 const DEFAULT_MASTER_WIDTH = 336;
 const MIN_MASTER_WIDTH = 260;
 const MAX_MASTER_WIDTH = 520;
+const SIDE_BY_SIDE_MIN_STAGE_WIDTH = 1100;
 const MASTER_WIDTH_KEY = 'autra.comm.masterWidth';
 
 function readPersistedMasterWidth(): number {
@@ -87,7 +88,6 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>('ALL');
   const [idRadix, setIdRadix] = useState<IdentifierRadix>('hex');
   const [framesCollapsed, setFramesCollapsed] = useState(false);
-  const [compactEmptyBytes, setCompactEmptyBytes] = useState(true);
   const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
   const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
   const [masterWidth, setMasterWidth] = useState<number>(readPersistedMasterWidth);
@@ -95,9 +95,17 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const masterDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(
     null,
   );
-  const [narrowViewport, setNarrowViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' && window.innerWidth > 0 ? window.innerWidth < 1200 : false,
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [stageWidth, setStageWidth] = useState<number | null>(null);
+  const [windowWidth, setWindowWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 0,
   );
+  const narrowViewport =
+    stageWidth !== null && stageWidth > 0
+      ? stageWidth < SIDE_BY_SIDE_MIN_STAGE_WIDTH
+      : windowWidth > 0
+        ? windowWidth < 1200
+        : false;
   const [gwMode, setGwMode] = useState<GatewaySubMode>('pdur');
   const [gwSourceChannel, setGwSourceChannel] = useState<string>('ALL');
   const [gwTargetChannel, setGwTargetChannel] = useState<string>('ALL');
@@ -120,10 +128,23 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   useEffect(() => {
     const syncViewport = () => {
-      if (window.innerWidth > 0) setNarrowViewport(window.innerWidth < 1200);
+      if (window.innerWidth > 0) setWindowWidth(window.innerWidth);
     };
     window.addEventListener('resize', syncViewport);
     return () => window.removeEventListener('resize', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const w = el.clientWidth;
+      if (w > 0) setStageWidth(w);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const extractSources = useMemo(() => {
@@ -361,6 +382,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     filteredFrames[0] ??
     null;
 
+  const explicitSignalSelected = Boolean(
+    activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
+  );
+
   const activeSignal: CommSignalView | null = activeFrame
     ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
       activeFrame.signals[0] ??
@@ -441,7 +466,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       setSelectedFrameId(matchedFrame.id);
       if (target.signalPath) {
         const matchedSig = matchedFrame.signals.find((s) => s.comSignalPath === target.signalPath);
-        if (matchedSig) setSelectedSignalId(matchedSig.id);
+        setSelectedSignalId(matchedSig ? matchedSig.id : null);
+      } else {
+        setSelectedSignalId(null);
       }
     }
   };
@@ -471,8 +498,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
-    if (frame.signals.length && !frame.signals.some((s) => s.id === requestedSignalId)) {
-      setSelectedSignalId(frame.signals[0].id);
+    if (!frame.signals.some((s) => s.id === requestedSignalId)) {
+      setSelectedSignalId(null);
     }
     if (c.commFocus) c.setCommFocus(null);
   };
@@ -593,79 +620,76 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     );
   }
 
+  const stackSummary = [
+    nm.hasCanNm || nm.hasOsekNm || nm.hasCanSm
+      ? [
+          'Com',
+          nm.hasCanNm ? 'CanNm' : null,
+          nm.hasOsekNm ? 'OsekNm' : null,
+          'CanSM',
+          'PduR',
+          'CanIf',
+          'Can',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : 'Com · PduR · CanIf · Can',
+    linChannels.length > 0 ? 'LinSM · LinIf · Lin' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
     <div
+      ref={stageRef}
       className={`document-page stage-fluid comm-stage${showingMatrix ? ' is-matrix-layout' : ''}`}
       data-testid="communication-view"
     >
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text">{t('editor.comm.title')}</span>
-            <span className="role-tag role-blue">
-              {[
-                nm.hasCanNm || nm.hasOsekNm || nm.hasCanSm
-                  ? [
-                      'Com',
-                      nm.hasCanNm ? 'CanNm' : null,
-                      nm.hasOsekNm ? 'OsekNm' : null,
-                      'CanSM',
-                      'PduR',
-                      'CanIf',
-                      'Can',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')
-                  : 'Com · PduR · CanIf · Can',
-                linChannels.length > 0 ? 'LinSM · LinIf · Lin' : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </span>
-          </h1>
-        </div>
-        <div className="stage-actions">
-          <DisabledTooltip disabled={Boolean(dbcActionReason)} reason={dbcActionReasonText}>
-            <button
-              type="button"
+      <PageHeader
+        as="h1"
+        className="comm-page-header"
+        title={t('editor.comm.title')}
+        meta={<Badge tone="info">{stackSummary}</Badge>}
+        actions={
+          <>
+            <Button
+              size="md"
+              icon={<FileUp size={iconSize.inline} />}
               data-testid="comm-dbc-delta-btn"
               disabled={Boolean(dbcActionReason)}
+              disabledReason={dbcActionReasonText}
               title={dbcActionReasonText}
               onClick={openUnifiedDbcDialog}
             >
-              <FileUp size={iconSize.inline} aria-hidden="true" />
-              <span>{t('action.dbcDeltaUpdate')}</span>
-            </button>
-          </DisabledTooltip>
-          <DisabledTooltip disabled={Boolean(ldfActionReason)} reason={ldfActionReasonText}>
-            <button
-              type="button"
+              {t('action.dbcDeltaUpdate')}
+            </Button>
+            <Button
+              size="md"
+              icon={<FileUp size={iconSize.inline} />}
               data-testid="comm-import-ldf-btn"
               disabled={Boolean(ldfActionReason)}
+              disabledReason={ldfActionReasonText}
               title={ldfActionReasonText}
               onClick={() => c.openLdfImport()}
             >
-              <FileUp size={iconSize.inline} aria-hidden="true" />
-              <span>{t('action.importLdf')}</span>
-            </button>
-          </DisabledTooltip>
-          <DisabledTooltip disabled={!canExportDbc} reason={exportDbcReasonText}>
-            <button
-              type="button"
+              {t('action.importLdf')}
+            </Button>
+            <Button
+              size="md"
+              icon={<Download size={iconSize.inline} />}
               disabled={!canExportDbc}
+              disabledReason={exportDbcReasonText}
               title={exportDbcReasonText}
               onClick={() => void c.previewExportDbc()}
             >
-              <Download size={iconSize.inline} aria-hidden="true" />
-              <span>{t('editor.comm.exportChannelDbc')}</span>
-            </button>
-          </DisabledTooltip>
-          <button type="button" onClick={jumpToEcucTree}>
-            <FolderTree size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.views.openInEcuc')}</span>
-          </button>
-        </div>
-      </header>
+              {t('editor.comm.exportChannelDbc')}
+            </Button>
+            <Button size="md" icon={<FolderTree size={iconSize.inline} />} onClick={jumpToEcucTree}>
+              {t('editor.views.openInEcuc')}
+            </Button>
+          </>
+        }
+      />
 
       {/* Channel Tabs + Gateway Tab */}
       <div className="comm-tab-strip">
@@ -678,8 +702,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           {comm.channels.map((ch, idx) => (
             <ContextMenu.Root key={ch.id}>
               <ContextMenu.Trigger asChild>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="md"
                   role="tab"
                   aria-selected={activeChannelTab === ch.id}
                   data-testid={`comm-channel-tab-${ch.name}`}
@@ -691,9 +716,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} · {ch.frameCount}
                   </span>
                   {ch.hasConflict ? (
-                    <span className="status-pill-err">{t('editor.comm.conflictBadge')}</span>
+                    <Badge tone="error">{t('editor.comm.conflictBadge')}</Badge>
                   ) : null}
-                </button>
+                </Button>
               </ContextMenu.Trigger>
               <ContextMenu.Portal>
                 <ContextMenu.Content
@@ -742,9 +767,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             const linTabId = `lin:${linCh.linIfChannelPath}`;
             const selected = activeChannelTab === linTabId;
             return (
-              <button
+              <Button
                 key={linTabId}
-                type="button"
+                variant="ghost"
+                size="md"
                 role="tab"
                 aria-selected={selected}
                 data-testid={`comm-lin-channel-tab-${linCh.shortName}`}
@@ -753,25 +779,26 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               >
                 <span className="comm-tab-name">{linCh.shortName}</span>
                 <span className="comm-tab-meta mono">LIN · {linCh.frames.length}</span>
-              </button>
+              </Button>
             );
           })}
-          <DisabledTooltip disabled={Boolean(dbcActionReason)} reason={dbcActionReasonText}>
-            <button
-              type="button"
-              className="ghost-button comm-add-channel-btn"
-              data-testid="comm-add-channel-btn"
-              disabled={Boolean(dbcActionReason)}
-              title={dbcActionReasonText}
-              onClick={openAddChannelDialog}
-            >
-              <Plus size={iconSize.inline} aria-hidden="true" />
-              <span>{t('editor.comm.addChannel')}</span>
-            </button>
-          </DisabledTooltip>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<Plus size={iconSize.inline} />}
+            className="comm-add-channel-btn"
+            data-testid="comm-add-channel-btn"
+            disabled={Boolean(dbcActionReason)}
+            disabledReason={dbcActionReasonText}
+            title={dbcActionReasonText}
+            onClick={openAddChannelDialog}
+          >
+            {t('editor.comm.addChannel')}
+          </Button>
           <span className="comm-tab-divider" aria-hidden="true" />
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="md"
             role="tab"
             aria-selected={activeChannelTab === 'GW'}
             data-testid="comm-channel-tab-GW"
@@ -789,7 +816,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     })
                   : t('editor.comm.routeCount', { count: gatewayModel.otherCount })}
             </span>
-          </button>
+          </Button>
         </div>
         <span className="comm-channel-bitrate mono">
           {activeChannel
@@ -831,26 +858,26 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           dbcActionReasonText={dbcActionReasonText}
         />
       ) : explicitLinLoading ? (
-        <section className="comm-zero-channels" data-testid="comm-lin-loading" role="status">
+        <Card className="comm-zero-channels" data-testid="comm-lin-loading" role="status">
           <h2 className="comm-zero-channels-title">{t('editor.comm.linLoadingTitle')}</h2>
-        </section>
+        </Card>
       ) : explicitLinUnmatched ? (
-        <section className="comm-zero-channels" data-testid="comm-lin-missing" role="status">
+        <Card className="comm-zero-channels" data-testid="comm-lin-missing" role="status">
           <h2 className="comm-zero-channels-title">{t('editor.comm.linMissingTitle')}</h2>
           <p className="comm-zero-channels-hint">
             {t('editor.comm.linMissingHint', { path: explicitLinRequestPath ?? '' })}
           </p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <button
-              type="button"
-              className="primary-button comm-zero-add-btn"
+          <div className="comm-zero-actions">
+            <Button
+              variant="primary"
+              className="comm-zero-add-btn"
               data-testid="comm-lin-reset-focus"
               onClick={() => c.setCommFocus(null)}
             >
-              <span>{t('editor.comm.linChooseOther')}</span>
-            </button>
+              {t('editor.comm.linChooseOther')}
+            </Button>
           </div>
-        </section>
+        </Card>
       ) : activeLinChannel ? (
         <LinChannelPane
           key={activeLinChannel.linIfChannelPath}
@@ -862,7 +889,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           focusRequestId={c.commFocus?.requestId ?? null}
         />
       ) : !activeChannel ? (
-        <section className="comm-zero-channels" data-testid="comm-zero-channels">
+        <Card className="comm-zero-channels" data-testid="comm-zero-channels">
           <h2 className="comm-zero-channels-title">{t('editor.comm.zeroChannelsTitle')}</h2>
           <p
             className="comm-zero-channels-hint"
@@ -871,35 +898,33 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           >
             {t('editor.comm.zeroChannelsHint')}
           </p>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-            <DisabledTooltip disabled={Boolean(dbcActionReason)} reason={dbcActionReasonText}>
-              <button
-                type="button"
-                className="primary-button comm-zero-add-btn"
-                data-testid="comm-zero-add-channel-btn"
-                disabled={Boolean(dbcActionReason)}
-                title={dbcActionReasonText}
-                onClick={openAddChannelDialog}
-              >
-                <Plus size={iconSize.inline} aria-hidden="true" />
-                <span>{t('editor.comm.zeroChannelsAddAction')}</span>
-              </button>
-            </DisabledTooltip>
-            <DisabledTooltip disabled={Boolean(ldfActionReason)} reason={ldfActionReasonText}>
-              <button
-                type="button"
-                className="comm-zero-add-btn"
-                data-testid="comm-zero-import-ldf-btn"
-                disabled={Boolean(ldfActionReason)}
-                title={ldfActionReasonText}
-                onClick={() => c.openLdfImport()}
-              >
-                <FileUp size={iconSize.inline} aria-hidden="true" />
-                <span>{t('action.importLdf')}</span>
-              </button>
-            </DisabledTooltip>
+          <div className="comm-zero-actions">
+            <Button
+              variant="primary"
+              icon={<Plus size={iconSize.inline} />}
+              className="comm-zero-add-btn"
+              data-testid="comm-zero-add-channel-btn"
+              disabled={Boolean(dbcActionReason)}
+              disabledReason={dbcActionReasonText}
+              title={dbcActionReasonText}
+              onClick={openAddChannelDialog}
+            >
+              {t('editor.comm.zeroChannelsAddAction')}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<FileUp size={iconSize.inline} />}
+              className="comm-zero-add-btn"
+              data-testid="comm-zero-import-ldf-btn"
+              disabled={Boolean(ldfActionReason)}
+              disabledReason={ldfActionReasonText}
+              title={ldfActionReasonText}
+              onClick={() => c.openLdfImport()}
+            >
+              {t('action.importLdf')}
+            </Button>
           </div>
-        </section>
+        </Card>
       ) : (
         <>
           {/* Channel Sub-View Switcher: Signal Matrix | Network Management & Bus-Off */}
@@ -910,8 +935,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               aria-label={t('editor.comm.nm.subTabAria')}
               data-testid="comm-subtab-switcher"
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={effectiveSubTab === 'matrix'}
                 className={`seg-btn${effectiveSubTab === 'matrix' ? ' active' : ''}`}
@@ -919,9 +945,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 data-testid="comm-subtab-matrix"
               >
                 {t('editor.comm.nm.tabMatrix', { count: activeChannel.frameCount })}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={effectiveSubTab === 'nm'}
                 className={`seg-btn${effectiveSubTab === 'nm' ? ' active' : ''}`}
@@ -939,35 +966,45 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                       .join(' · ')}
                   </span>
                 ) : null}
-              </button>
+              </Button>
             </div>
             <div className="comm-channel-actions">
-              <Tooltip
-                label={
-                  dbcActionReasonText ??
-                  t('editor.comm.removeChannelTooltip', { channel: activeChannel.name })
-                }
-              >
-                <span
-                  className="comm-action-tooltip-wrap"
-                  tabIndex={dbcActionReason ? 0 : undefined}
+              {dbcActionReason ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<Trash2 size={iconSize.inline} />}
+                  className="comm-remove-channel-btn"
+                  data-testid="comm-remove-channel-btn"
+                  disabled
+                  disabledReason={dbcActionReasonText}
+                  title={dbcActionReasonText}
+                  onClick={() => {
+                    const idx = comm.channels.findIndex((item) => item.id === activeChannel.id);
+                    requestRemoveChannel(activeChannel, idx);
+                  }}
                 >
-                  <button
-                    type="button"
-                    className="danger-button comm-remove-channel-btn"
+                  {t('action.removeCanChannel')}
+                </Button>
+              ) : (
+                <Tooltip
+                  label={t('editor.comm.removeChannelTooltip', { channel: activeChannel.name })}
+                >
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    icon={<Trash2 size={iconSize.inline} />}
+                    className="comm-remove-channel-btn"
                     data-testid="comm-remove-channel-btn"
-                    disabled={Boolean(dbcActionReason)}
-                    title={dbcActionReasonText}
                     onClick={() => {
                       const idx = comm.channels.findIndex((item) => item.id === activeChannel.id);
                       requestRemoveChannel(activeChannel, idx);
                     }}
                   >
-                    <Trash2 size={iconSize.inline} aria-hidden="true" />
-                    <span>{t('action.removeCanChannel')}</span>
-                  </button>
-                </span>
-              </Tooltip>
+                    {t('action.removeCanChannel')}
+                  </Button>
+                </Tooltip>
+              )}
             </div>
           </div>
 
@@ -984,7 +1021,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             <>
               {/* Temporary Locate Banner / Return to GW Context */}
               {gwReturnContext || matrixSavedFilters ? (
-                <div className="gw-notice-strip is-info" data-testid="comm-matrix-locate-banner">
+                <Banner
+                  tone="info"
+                  className="gw-notice-strip is-info"
+                  data-testid="comm-matrix-locate-banner"
+                >
                   <div className="gw-notice-main">
                     <MapPin size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
                     <div className="gw-notice-copy">
@@ -1002,9 +1043,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   </div>
                   <div className="gw-notice-actions">
                     {matrixSavedFilters ? (
-                      <button
-                        type="button"
-                        className="ghost-button gw-mini-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<X size={iconSize.inline - 2} />}
+                        className="gw-mini-btn"
                         data-testid="comm-matrix-restore-filter-btn"
                         onClick={() => {
                           setSearch(matrixSavedFilters.search);
@@ -1012,34 +1055,30 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                           setMatrixSavedFilters(null);
                         }}
                       >
-                        <X size={iconSize.inline - 2} aria-hidden="true" />
-                        <span>{t('editor.comm.gw.clearTempFilter')}</span>
-                      </button>
+                        {t('editor.comm.gw.clearTempFilter')}
+                      </Button>
                     ) : null}
                     {gwReturnContext ? (
-                      <button
-                        type="button"
-                        className="ghost-button gw-mini-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<ArrowLeft size={iconSize.inline - 2} />}
+                        className="gw-mini-btn"
                         data-testid="comm-matrix-return-gw-btn"
                         onClick={returnToGatewayFromMatrix}
                       >
-                        <ArrowLeft size={iconSize.inline - 2} aria-hidden="true" />
-                        <span>{t('editor.comm.gw.returnToGw')}</span>
-                      </button>
+                        {t('editor.comm.gw.returnToGw')}
+                      </Button>
                     ) : null}
                   </div>
-                </div>
+                </Banner>
               ) : null}
 
               {/* Master–Detail Split Workspace */}
               <div
                 className={`comm-master-detail${framesCollapsed ? ' is-master-collapsed' : ''}${resizingMaster ? ' is-resizing' : ''}${narrowViewport ? ' is-narrow' : ''}`}
                 data-testid="comm-master-detail"
-                style={
-                  !framesCollapsed
-                    ? ({ '--comm-master-width': `${masterWidth}px` } as React.CSSProperties)
-                    : undefined
-                }
+                style={{ '--comm-master-width': `${masterWidth}px` } as CSSProperties}
               >
                 <CommFrameListPane
                   controller={c}
@@ -1151,9 +1190,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     controller={c}
                     frame={activeFrame}
                     selectedSignal={activeSignal}
+                    hasExplicitSignalSelection={explicitSignalSelected}
                     onSelectSignal={chooseSignal}
-                    compactEmptyBytes={compactEmptyBytes}
-                    onToggleCompactEmpty={() => setCompactEmptyBytes((prev) => !prev)}
                     editBlocked={editBlocked}
                     handleFieldKeyDown={handleFieldKeyDown}
                     equivDrafts={equivDrafts}
@@ -1162,9 +1200,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     onOpenGatewayForRxFrame={openGatewayForRxFrame}
                   />
                 ) : (
-                  <section className="comm-detail-empty" data-testid="comm-detail-empty">
+                  <Card className="comm-detail-empty" data-testid="comm-detail-empty">
                     <p>{t('editor.comm.noFrames')}</p>
-                  </section>
+                  </Card>
                 )}
               </div>
             </>

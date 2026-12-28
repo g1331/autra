@@ -27,6 +27,19 @@ describe('ESLint flat config anti-drift guardrails', () => {
     expect(
       LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/delivery/')),
     ).toEqual([]);
+    for (const commFile of [
+      'src/features/views/CommFrameDetailPane.tsx',
+      'src/features/views/CommFrameListPane.tsx',
+      'src/features/views/CommSignalBitGrid.tsx',
+      'src/features/views/CommunicationGatewayPanel.tsx',
+      'src/features/views/CommunicationNmPanel.tsx',
+      'src/features/views/CommunicationView.tsx',
+      'src/features/views/GatewayAuthoringDialogs.tsx',
+      'src/features/views/LinChannelPane.tsx',
+      'src/features/views/LinChannelPickerDialog.tsx',
+    ]) {
+      expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain(commFile);
+    }
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/main.tsx');
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/Button.tsx');
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/SelectField.tsx');
@@ -167,6 +180,8 @@ describe('ESLint flat config anti-drift guardrails', () => {
 
   test('strict scope allows registered layout CSS vars in both JSX and createElement without false positives', async () => {
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--comm-signals-ratio');
+    expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--comm-spacer-height');
+    expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--lin-slot-weight');
     expect(ALLOWED_INLINE_LAYOUT_VARS).toContain('--vcv-gutter-ch');
 
     const valid = await lintSnippet(

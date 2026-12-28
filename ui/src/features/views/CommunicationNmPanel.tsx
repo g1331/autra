@@ -2,7 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { HelpHint } from '../../shared/ui/Primitives';
+import { Badge, Banner, Button, HelpHint, Section, type Tone } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { stageFieldLexeme, type CommNmChannelView, type NetworkManagementModel } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
@@ -108,14 +108,14 @@ export function CommunicationNmPanel({
           : bindingStatus === 'missing'
             ? t('editor.comm.nm.boundProtocolMissing')
             : t('editor.comm.nm.boundProtocolNone');
-  const boundProtocolBadgeClass =
+  const boundProtocolTone: Tone =
     bindingStatus === 'bound_oseknm' || bindingStatus === 'bound_cannm'
-      ? 'role-tag comm-nm-protocol-badge role-blue'
+      ? 'info'
       : bindingStatus === 'conflict'
-        ? 'role-tag comm-nm-protocol-badge is-error'
+        ? 'error'
         : bindingStatus === 'missing'
-          ? 'role-tag comm-nm-protocol-badge is-warning'
-          : 'role-tag comm-nm-protocol-badge';
+          ? 'warning'
+          : 'neutral';
   const nmBindingTargetId =
     channel?.nmBusTypeObjectId ??
     channel?.nmChannelObjectId ??
@@ -228,14 +228,15 @@ export function CommunicationNmPanel({
           <span className="kv-label">{t('editor.comm.nm.commChannelLabel')}</span>
           <div className="kv-val">
             {channel?.comMChannelName ? (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className="kv-link mono"
                 onClick={() => jumpToEcucObject(channel.comMChannelObjectId)}
               >
                 {channel.comMChannelName}
                 {channel.comMChannelId !== null ? ` (#${channel.comMChannelId})` : ''}
-              </button>
+              </Button>
             ) : (
               <span className="kv-readonly-val muted">—</span>
             )}
@@ -263,37 +264,44 @@ export function CommunicationNmPanel({
       {/* 2-Column Flat Engineering Configuration Grid */}
       <div className="comm-nm-grid">
         {/* Block 1: Per-Channel Bound BusNm Configuration (CanNm / OsekNm) */}
-        <section className="comm-nm-section" aria-label={busNmSectionTitle}>
+        <Section className="comm-nm-section" aria-label={busNmSectionTitle}>
           <div className="comm-nm-section-head">
             <h2 className="comm-nm-section-title">{busNmSectionTitle}</h2>
             <div className="comm-nm-section-head-actions">
-              <span
-                className={boundProtocolBadgeClass}
+              <Badge
+                tone={boundProtocolTone}
+                className="comm-nm-protocol-badge"
                 data-testid="comm-nm-bound-protocol"
                 data-protocol={boundProtocol}
                 data-binding-status={bindingStatus}
               >
                 {boundProtocolLabel}
-              </span>
+              </Badge>
               {bindingStatus === 'bound_oseknm' && osekNm ? (
-                <span className="role-tag mono">OsekNmChannelConfig</span>
+                <Badge tone="neutral" className="mono">
+                  OsekNmChannelConfig
+                </Badge>
               ) : bindingStatus === 'bound_cannm' && canNm ? (
-                <span className="role-tag mono">CanNmChannelConfig</span>
+                <Badge tone="neutral" className="mono">
+                  CanNmChannelConfig
+                </Badge>
               ) : null}
-              <button
-                type="button"
-                className="ghost-button comm-locate-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="comm-locate-btn"
                 data-testid="comm-nm-binding-jump"
                 onClick={() => jumpToEcucObject(nmBindingTargetId)}
               >
                 {t('editor.comm.nm.inspectNmBinding')}
-              </button>
+              </Button>
             </div>
           </div>
 
           {bindingStatus === 'conflict' || bindingStatus === 'missing' ? (
             <div className="comm-nm-section-body">
-              <div
+              <Banner
+                tone={bindingStatus === 'conflict' ? 'error' : 'warning'}
                 className={`comm-nm-warning${bindingStatus === 'conflict' ? ' is-error' : ''}`}
                 role="alert"
                 data-testid="comm-nm-binding-warning"
@@ -303,15 +311,16 @@ export function CommunicationNmPanel({
                   <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                   <span>{bindingWarningText}</span>
                 </div>
-                <button
-                  type="button"
-                  className="ghost-button comm-nm-sync-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="comm-nm-sync-btn"
                   data-testid="comm-nm-binding-warning-jump"
                   onClick={() => jumpToEcucObject(nmBindingTargetId)}
                 >
                   {t('editor.comm.nm.inspectNmBinding')}
-                </button>
-              </div>
+                </Button>
+              </Banner>
             </div>
           ) : boundProtocol === 'OsekNm' ? (
             osekNm ? (
@@ -453,14 +462,15 @@ export function CommunicationNmPanel({
                                   ? t('editor.comm.nm.passiveModePassive')
                                   : t('editor.comm.nm.passiveModeActive')}
                               </span>
-                              <button
-                                type="button"
-                                className="ghost-button comm-locate-btn"
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="comm-locate-btn"
                                 data-testid="comm-oseknm-global-passive-jump"
                                 onClick={() => jumpToEcucObject(nm.osekGlobalConfigObjectId)}
                               >
                                 {t('editor.comm.nm.passiveAdjustInTree')}
-                              </button>
+                              </Button>
                             </div>
                             <p
                               className="comm-nm-passive-note"
@@ -660,9 +670,9 @@ export function CommunicationNmPanel({
                 </div>
 
                 {osekNm.timingInvalid ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-timing-warning"
                   >
                     <div className="comm-nm-warning-body">
@@ -674,26 +684,26 @@ export function CommunicationNmPanel({
                         })}
                       </span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.nodeIdOutOfRange ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-nodeid-warning"
                   >
                     <div className="comm-nm-warning-body">
                       <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                       <span>{t('editor.comm.nm.osekNodeIdWarning')}</span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.shutdownMismatch ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-shutdown-warning"
                   >
                     <div className="comm-nm-warning-body">
@@ -706,9 +716,10 @@ export function CommunicationNmPanel({
                       </span>
                     </div>
                     {osekNm.genericShutdownField?.writable && !editBlocked ? (
-                      <button
-                        type="button"
-                        className="ghost-button comm-nm-sync-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="comm-nm-sync-btn"
                         data-testid="comm-oseknm-sync-shutdown-btn"
                         onClick={() => {
                           if (osekNm.genericShutdownField && osekNm.tWaitBusSleepRaw) {
@@ -721,15 +732,15 @@ export function CommunicationNmPanel({
                         }}
                       >
                         {t('editor.comm.nm.osekSyncShutdownBtn')}
-                      </button>
+                      </Button>
                     ) : null}
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.frameTypeMismatch ? (
-                  <div
+                  <Banner
+                    tone="error"
                     className="comm-nm-warning is-error"
-                    role="alert"
                     data-testid="comm-oseknm-frametype-warning"
                   >
                     <div className="comm-nm-warning-body">
@@ -741,13 +752,13 @@ export function CommunicationNmPanel({
                         })}
                       </span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.baseIdOutOfRange || osekNm.txCanIdOutOfRange ? (
-                  <div
+                  <Banner
+                    tone="error"
                     className="comm-nm-warning is-error"
-                    role="alert"
                     data-testid="comm-oseknm-txid-range-warning"
                   >
                     <div className="comm-nm-warning-body">
@@ -767,13 +778,13 @@ export function CommunicationNmPanel({
                         })}
                       </span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.txCanIdMismatch ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-txid-warning"
                   >
                     <div className="comm-nm-warning-body">
@@ -788,9 +799,10 @@ export function CommunicationNmPanel({
                     {osekNm.txCanIdField?.writable &&
                     !editBlocked &&
                     osekNm.computedTxCanId !== null ? (
-                      <button
-                        type="button"
-                        className="ghost-button comm-nm-sync-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="comm-nm-sync-btn"
                         data-testid="comm-oseknm-sync-txid-btn"
                         disabled={
                           osekNm.txCanIdOutOfRange ||
@@ -820,15 +832,15 @@ export function CommunicationNmPanel({
                         }}
                       >
                         {t('editor.comm.nm.osekSyncTxIdBtn')}
-                      </button>
+                      </Button>
                     ) : null}
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.rxFilterIssue !== 'none' ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-rxfilter-warning"
                     data-issue={osekNm.rxFilterIssue}
                   >
@@ -836,9 +848,10 @@ export function CommunicationNmPanel({
                       <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                       <span>{renderOsekRxFilterWarningText(osekNm)}</span>
                     </div>
-                    <button
-                      type="button"
-                      className="ghost-button comm-nm-sync-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="comm-nm-sync-btn"
                       data-testid="comm-oseknm-rxfilter-jump"
                       onClick={() =>
                         jumpToEcucObject(
@@ -847,58 +860,60 @@ export function CommunicationNmPanel({
                       }
                     >
                       {t('editor.comm.nm.osekInspectRxFilterBtn')}
-                    </button>
-                  </div>
+                    </Button>
+                  </Banner>
                 ) : null}
 
                 {osekNm.rxLimitInvalid || osekNm.txLimitInvalid ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-limits-warning"
                   >
                     <div className="comm-nm-warning-body">
                       <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                       <span>{t('editor.comm.nm.osekLimitsWarning')}</span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.userDataInitInvalid ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-userdata-init-warning"
                   >
                     <div className="comm-nm-warning-body">
                       <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                       <span>{t('editor.comm.nm.osekUserDataInitWarning')}</span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
 
                 {osekNm.comControlEnabled ? (
-                  <div
+                  <Banner
+                    tone="warning"
                     className="comm-nm-warning"
-                    role="status"
                     data-testid="comm-oseknm-comcontrol-warning"
                   >
                     <div className="comm-nm-warning-body">
                       <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                       <span>{t('editor.comm.nm.osekComControlWarning')}</span>
                     </div>
-                  </div>
+                  </Banner>
                 ) : null}
               </div>
             ) : (
-              <div
+              <Banner
+                tone="neutral"
                 className="scope-notice comm-nm-notice"
                 data-testid="comm-oseknm-unconfigured-notice"
               >
                 <span>{t('editor.comm.nm.osekNmUnconfigured')}</span>
-                <button
-                  type="button"
-                  className="ghost-button comm-locate-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="comm-locate-btn"
                   onClick={() =>
                     jumpToEcucObject(
                       channel?.nmBusTypeObjectId ??
@@ -909,8 +924,8 @@ export function CommunicationNmPanel({
                   }
                 >
                   {t('editor.comm.nm.viewInEcucTree')}
-                </button>
-              </div>
+                </Button>
+              </Banner>
             )
           ) : boundProtocol === 'CanNm' && canNm ? (
             <div className="comm-nm-section-body">
@@ -1049,14 +1064,15 @@ export function CommunicationNmPanel({
                                 ? t('editor.comm.nm.passiveModePassive')
                                 : t('editor.comm.nm.passiveModeActive')}
                             </span>
-                            <button
-                              type="button"
-                              className="ghost-button comm-locate-btn"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="comm-locate-btn"
                               data-testid="comm-nm-global-passive-jump"
                               onClick={() => jumpToEcucObject(nm.globalConfigObjectId)}
                             >
                               {t('editor.comm.nm.passiveAdjustInTree')}
-                            </button>
+                            </Button>
                           </div>
                           <p
                             className="comm-nm-passive-note"
@@ -1127,7 +1143,11 @@ export function CommunicationNmPanel({
               </div>
 
               {canNm.timingWarning ? (
-                <div className="comm-nm-warning" role="status" data-testid="comm-nm-timing-warning">
+                <Banner
+                  tone="warning"
+                  className="comm-nm-warning"
+                  data-testid="comm-nm-timing-warning"
+                >
                   <div className="comm-nm-warning-body">
                     <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                     <span>
@@ -1138,19 +1158,24 @@ export function CommunicationNmPanel({
                       })}
                     </span>
                   </div>
-                </div>
+                </Banner>
               ) : null}
             </div>
           ) : (
-            <div className="scope-notice comm-nm-notice" data-testid="comm-nm-unconfigured-notice">
+            <Banner
+              tone="neutral"
+              className="scope-notice comm-nm-notice"
+              data-testid="comm-nm-unconfigured-notice"
+            >
               <span>
                 {boundProtocol === 'CanNm'
                   ? t('editor.comm.nm.canNmUnconfigured')
                   : t('editor.comm.nm.busNmUnconfigured')}
               </span>
-              <button
-                type="button"
-                className="ghost-button comm-locate-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="comm-locate-btn"
                 onClick={() =>
                   jumpToEcucObject(
                     channel?.nmBusTypeObjectId ??
@@ -1162,16 +1187,18 @@ export function CommunicationNmPanel({
                 }
               >
                 {t('editor.comm.nm.viewInEcucTree')}
-              </button>
-            </div>
+              </Button>
+            </Banner>
           )}
-        </section>
+        </Section>
 
         {/* Block 2: CanSM Bus-Off L1 / L2 Recovery */}
-        <section className="comm-nm-section" aria-label={t('editor.comm.nm.canSmTitle')}>
+        <Section className="comm-nm-section" aria-label={t('editor.comm.nm.canSmTitle')}>
           <div className="comm-nm-section-head">
             <h2 className="comm-nm-section-title">{t('editor.comm.nm.canSmTitle')}</h2>
-            <span className="role-tag mono">CanSMManagerNetwork</span>
+            <Badge tone="neutral" className="mono">
+              CanSMManagerNetwork
+            </Badge>
           </div>
           {canSm ? (
             <div className="comm-nm-section-body">
@@ -1241,8 +1268,9 @@ export function CommunicationNmPanel({
                       <th scope="row">{t('editor.comm.nm.demEventLabel')}</th>
                       <td>
                         {canSm.demEventName ? (
-                          <button
-                            type="button"
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             className="kv-link mono"
                             data-testid="comm-cansm-dem-jump"
                             onClick={() => {
@@ -1252,7 +1280,7 @@ export function CommunicationNmPanel({
                           >
                             {canSm.demEventName}
                             {canSm.demDtcHex ? ` · DTC ${canSm.demDtcHex}` : ''} →
-                          </button>
+                          </Button>
                         ) : (
                           <span className="secondary">{t('editor.comm.nm.demUnbound')}</span>
                         )}
@@ -1318,20 +1346,25 @@ export function CommunicationNmPanel({
               </div>
             </div>
           ) : (
-            <div className="scope-notice comm-nm-notice" data-testid="comm-cansm-cdd-notice">
+            <Banner
+              tone="neutral"
+              className="scope-notice comm-nm-notice"
+              data-testid="comm-cansm-cdd-notice"
+            >
               <span data-copy-role="standing" data-copy-key="editor.comm.nm.canSmCddNotice">
                 {t('editor.comm.nm.canSmCddNotice')}
               </span>
-              <button
-                type="button"
-                className="ghost-button comm-locate-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="comm-locate-btn"
                 onClick={() => jumpToEcucObject(nm.canSmObjectId ?? nm.comMObjectId)}
               >
                 {t('editor.comm.nm.viewInEcucTree')}
-              </button>
-            </div>
+              </Button>
+            </Banner>
           )}
-        </section>
+        </Section>
       </div>
     </div>
   );

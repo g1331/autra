@@ -29,6 +29,12 @@ export type BitOverlap = {
   bits: number[];
 };
 
+export type BitConflictGroup = {
+  key: string;
+  signals: BitSignalInput[];
+  bits: number[];
+};
+
 export type BitOverflow = {
   signal: BitSignalInput;
   outCount: number;
@@ -42,10 +48,6 @@ export type FrameBitAnalysis = {
   maxBits: number;
   emptyBytes: Set<number>;
 };
-
-export type ByteRenderRow =
-  | { kind: 'byte'; byteIndex: number }
-  | { kind: 'fold'; startByte: number; endByte: number; span: number; isTail: boolean };
 
 /**
  * Computes occupied absolute bit indices for a CAN / CAN FD signal.
@@ -185,6 +187,36 @@ export function analyzeFrameBitLayout(
 }
 
 /**
+ * Groups overlapping bits within a single byte strictly by their exact owner-signal set,
+ * preventing independent collisions in the same byte (e.g. A×B on b0..b1 and C×D on b6..b7)
+ * from being merged into one misleading combined group.
+ */
+export function groupByteConflicts(
+  bitMap: ReadonlyMap<number, readonly BitOwner[]>,
+  byteIndex: number,
+): BitConflictGroup[] {
+  const byOwners = new Map<string, BitConflictGroup>();
+  for (let bit = 0; bit < 8; bit += 1) {
+    const absBit = byteIndex * 8 + bit;
+    const owners = bitMap.get(absBit);
+    if (!owners || owners.length < 2) continue;
+    const ordered = [...owners].sort((a, b) => a.signalIndex - b.signalIndex);
+    const key = ordered.map((owner) => owner.signal.id).join('|');
+    let group = byOwners.get(key);
+    if (!group) {
+      group = {
+        key,
+        signals: ordered.map((owner) => owner.signal),
+        bits: [],
+      };
+      byOwners.set(key, group);
+    }
+    group.bits.push(absBit);
+  }
+  return [...byOwners.values()].sort((a, b) => (a.bits[0] ?? 0) - (b.bits[0] ?? 0));
+}
+
+/**
  * Finds the next non-overlapping, in-bounds startBit for `targetSignalId`
  * inside a frame of `dlcBytes`, starting from its current startBit.
  */
@@ -223,39 +255,34 @@ export function findNextFreeStartBit(
 }
 
 /**
- * Builds byte rows for rendering a byte range `[startByte, endByte)`, optionally
- * collapsing contiguous unoccupied runs of >= 2 bytes (including empty 64B tails).
+ * Formats a set of absolute bit indices into compact sorted engineering bit-range segments,
+ * e.g. `[8,9,10,11,12,13,14,15]` -> `"8–15 (B1)"`, `[14,15,16,17]` -> `"14–17 (B1–B2)"`.
  */
-export function buildByteRows(
-  startByte: number,
-  endByte: number,
-  totalDlc: number,
-  emptyBytes: ReadonlySet<number>,
-  foldEmpty: boolean,
-): ByteRenderRow[] {
-  const rows: ByteRenderRow[] = [];
-  let cursor = startByte;
-  while (cursor < endByte) {
-    if (foldEmpty && emptyBytes.has(cursor)) {
-      let runEnd = cursor;
-      while (runEnd < endByte && emptyBytes.has(runEnd)) runEnd += 1;
-      const span = runEnd - cursor;
-      if (span >= 2) {
-        rows.push({
-          kind: 'fold',
-          startByte: cursor,
-          endByte: runEnd - 1,
-          span,
-          isTail: runEnd === totalDlc,
-        });
-        cursor = runEnd;
-        continue;
-      }
+export function formatBitRanges(bits: readonly number[]): string {
+  const unique = [...new Set(bits.filter((b) => Number.isInteger(b) && b >= 0))].sort(
+    (a, b) => a - b,
+  );
+  if (unique.length === 0) return '—';
+  const segments: Array<[number, number]> = [];
+  let start = unique[0]!;
+  let prev = unique[0]!;
+  for (let i = 1; i < unique.length; i += 1) {
+    const cur = unique[i]!;
+    if (cur === prev + 1) {
+      prev = cur;
+    } else {
+      segments.push([start, prev]);
+      start = cur;
+      prev = cur;
     }
-    rows.push({ kind: 'byte', byteIndex: cursor });
-    cursor += 1;
   }
-  return rows;
+  segments.push([start, prev]);
+
+  const bitText = segments.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(', ');
+  const firstByte = Math.floor(unique[0]! / 8);
+  const lastByte = Math.floor(unique[unique.length - 1]! / 8);
+  const byteText = firstByte === lastByte ? `B${firstByte}` : `B${firstByte}–B${lastByte}`;
+  return `${bitText} (${byteText})`;
 }
 
 export type IdentifierRadix = 'hex' | 'dec';

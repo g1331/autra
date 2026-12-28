@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useLocale } from '../../i18n';
-import { Dialog } from '../../shared/ui/Dialog';
-import { EmptyState } from '../../shared/ui/Primitives';
+import { Badge, Button, Dialog, EmptyState } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import type { LinChannelChoice } from './model';
 
@@ -43,9 +42,9 @@ export function LinChannelPickerDialog({
       size="confirm"
       onClose={onClose}
       footer={
-        <button type="button" onClick={onClose}>
+        <Button variant="secondary" onClick={onClose}>
           {t('action.cancel')}
-        </button>
+        </Button>
       }
     >
       <p
@@ -71,10 +70,10 @@ export function LinChannelPickerDialog({
           filtered.map((choice) => {
             const { channel, matchedPath } = choice;
             return (
-              <button
+              <Button
                 key={`${channel.linIfChannelPath}:${matchedPath}`}
-                type="button"
-                className="arch-instance-picker-item"
+                variant="ghost"
+                className="arch-instance-picker-item lin-picker-item"
                 data-lin-channel-path={channel.linIfChannelPath}
                 onClick={() => onSelect(choice)}
               >
@@ -83,13 +82,15 @@ export function LinChannelPickerDialog({
                     {channel.shortName}
                   </span>
                   {channel.linChannelId !== null ? (
-                    <span className="role-tag role-blue mono">Ch #{channel.linChannelId}</span>
+                    <Badge tone="info" className="mono">
+                      Ch #{channel.linChannelId}
+                    </Badge>
                   ) : null}
                 </span>
                 <span className="mono arch-instance-picker-path" title={matchedPath}>
                   {matchedPath}
                 </span>
-              </button>
+              </Button>
             );
           })
         ) : (

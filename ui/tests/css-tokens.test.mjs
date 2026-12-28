@@ -17,6 +17,8 @@ const runtime = new Set([
   '--vcv-gutter-ch',
   '--comm-master-width',
   '--comm-signals-ratio',
+  '--comm-spacer-height',
+  '--lin-slot-weight',
   // Radix sets these on the corresponding popup or its wrapper.
   '--radix-context-menu-content-available-height',
   '--radix-context-menu-content-transform-origin',
@@ -58,11 +60,8 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'features/settings/SettingsPage.css',
   'features/views/ArchitectureCanvas.css',
   'features/views/AssemblyScheduling.css',
-  'features/views/CommunicationGateway.css',
-  'features/views/CommunicationView.css',
   'features/views/DiagnosticsAuthoring.css',
   'features/views/DomainViews.css',
-  'features/views/LinChannelPane.css',
   'features/views/SystemIoOverviewView.css',
   'features/views/TestbenchLinStimulus.css',
   'features/views/TestbenchView.css',
@@ -870,6 +869,9 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(strictFiles).toContain('shared/ui/Dialog.css');
     expect(strictFiles).toContain('shared/ui/SelectField.css');
     expect(strictFiles).toContain('features/settings/AppearancePanel.css');
+    expect(strictFiles).toContain('features/views/CommunicationView.css');
+    expect(strictFiles).toContain('features/views/CommunicationGateway.css');
+    expect(strictFiles).toContain('features/views/LinChannelPane.css');
     const violations = strictFiles.flatMap((file) => strictTokenViolations(file, sheets.get(file)));
     expect(violations).toEqual([]);
   });

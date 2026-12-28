@@ -297,8 +297,6 @@ export const STANDING_COPY_KEYS = [
   'editor.comm.scaleReadonlyHint',
   'editor.comm.signalsSubtitle',
   'editor.comm.placeBitHint',
-  'editor.comm.emptyTailFold',
-  'editor.comm.emptyRangeFold',
   'editor.comm.lin.readonlyNullSchedule',
 
   // Diagnostics

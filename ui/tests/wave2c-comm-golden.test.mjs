@@ -1,0 +1,893 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { generate, parse, walk } from 'css-tree';
+import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { previewLanguage, translate } from '../src/i18n';
+import {
+  analyzeFrameBitLayout,
+  formatBitRanges,
+  groupByteConflicts,
+} from '../src/features/views/bitLayout';
+import { CommunicationView } from '../src/features/views/CommunicationView';
+import { CommSignalBitGrid } from '../src/features/views/CommSignalBitGrid';
+import { TestbenchView } from '../src/features/views/TestbenchView';
+import { auditDomHardAssertions } from './ui-review/assertions.mjs';
+import {
+  buildCanFdStressScenario,
+  buildGatewayProjection,
+  buildLinProjection,
+} from './fixtures/ui-states/views-basic.mjs';
+import { buildTestbenchSnapshot } from './fixtures/ui-states/views-advanced.mjs';
+import { mockCapabilities, mockController } from './support/workbench-state.mjs';
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
+
+beforeEach(() => {
+  previewLanguage('en');
+});
+
+afterEach(() => {
+  cleanup();
+  document.documentElement.removeAttribute('style');
+  document.body.innerHTML = '';
+  previewLanguage('system');
+});
+
+function setRect(el, rect) {
+  Object.defineProperty(el, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({
+      width: rect.right - rect.left,
+      height: rect.bottom - rect.top,
+      x: rect.left,
+      y: rect.top,
+      ...rect,
+    }),
+  });
+}
+
+const INTERACTIVE_PSEUDOS = new Set([
+  'hover',
+  'active',
+  'focus',
+  'focus-visible',
+  'focus-within',
+  'checked',
+]);
+const STATE_QUALIFIER_CLASSES = new Set([
+  'is-active-byte',
+  'is-selected',
+  'is-signal-byte',
+  'is-group-peer-byte',
+  'selected',
+  'sig-selected',
+  'sig-group-peer',
+]);
+const RESTING_OVERVIEW_CONFLICT_CLASSES = new Set([
+  'autra-btn',
+  'autra-btn-ghost',
+  'bit-overview-cell',
+  'is-conflict',
+]);
+const RESTING_TICK_CONFLICT_CLASSES = new Set(['bit-tick', 'is-overlap']);
+const RESTING_LOCAL_CONFLICT_CLASSES = new Set([
+  'autra-btn',
+  'autra-btn-ghost',
+  'bit-cell',
+  'overlap',
+]);
+const RESTING_BIT_CELL_CLASSES = new Set(['autra-btn', 'autra-btn-ghost', 'bit-cell']);
+
+function inspectSelector(selNode) {
+  const text = generate(selNode).replace(/\s+/g, ' ').trim();
+  const nodes = selNode.children.toArray();
+  let lastCombIdx = -1;
+  let hasInteractivePseudo = false;
+  let hasStateQualifier = false;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const n = nodes[i];
+    if (n.type === 'Combinator') lastCombIdx = i;
+    if (n.type === 'PseudoClassSelector' && INTERACTIVE_PSEUDOS.has(n.name.toLowerCase())) {
+      hasInteractivePseudo = true;
+    }
+    if (n.type === 'ClassSelector' && STATE_QUALIFIER_CLASSES.has(n.name)) {
+      hasStateQualifier = true;
+    }
+  }
+  const targetNodes = nodes.slice(lastCombIdx + 1);
+  const targetClasses = new Set(
+    targetNodes.filter((n) => n.type === 'ClassSelector').map((n) => n.name),
+  );
+  const targetHasPseudoOrAttr = targetNodes.some(
+    (n) =>
+      n.type === 'PseudoClassSelector' ||
+      n.type === 'PseudoElementSelector' ||
+      n.type === 'AttributeSelector',
+  );
+  return {
+    text,
+    hasInteractivePseudo,
+    hasStateQualifier,
+    targetClasses,
+    targetHasPseudoOrAttr,
+  };
+}
+
+function isRestingTarget(selInfo, requiredClasses, allowedClasses) {
+  if (selInfo.hasInteractivePseudo || selInfo.hasStateQualifier || selInfo.targetHasPseudoOrAttr) {
+    return false;
+  }
+  for (const cls of requiredClasses) {
+    if (!selInfo.targetClasses.has(cls)) return false;
+  }
+  if (allowedClasses) {
+    for (const cls of selInfo.targetClasses) {
+      if (!allowedClasses.has(cls)) return false;
+    }
+  }
+  return true;
+}
+
+function isConcretePositiveMaxHeight(val) {
+  if (!val) return false;
+  const match = val.trim().match(/^(\d+(?:\.\d+)?)(px|rem|em|lh|rlh)$/i);
+  return Boolean(match && Number(match[1]) > 0);
+}
+
+/**
+ * Parses CommunicationView.css with css-tree AST and verifies exact resting-state rule selectors
+ * and declarations for precision bit-ruler conflict hatching, concrete numeric legend height cap,
+ * and wrapping conflict readouts. Throws on any missing local rule so mutations fail loudly.
+ */
+function assertBitRulerCssContract(cssText) {
+  const ast = parse(cssText, {
+    parseCustomProperty: true,
+    onParseError(err) {
+      throw err;
+    },
+  });
+  const rules = [];
+  walk(ast, {
+    visit: 'Rule',
+    enter(rule) {
+      if (!rule.prelude || rule.prelude.type !== 'SelectorList') return;
+      const selectors = [];
+      rule.prelude.children.forEach((sel) => {
+        selectors.push(inspectSelector(sel));
+      });
+      const decls = new Map();
+      rule.block.children.forEach((child) => {
+        if (child.type === 'Declaration') {
+          decls.set(child.property.toLowerCase(), generate(child.value).trim());
+        }
+      });
+      rules.push({ selectors, decls });
+    },
+  });
+
+  const hasRule = (selectorPredicate, propPredicate) =>
+    rules.some((r) => r.selectors.some(selectorPredicate) && propPredicate(r.decls));
+
+  // 1. Resting overview conflict byte cell (not hover/selected-only) uses var(--conflict-hatch) + var(--conflict-fg)
+  if (
+    !hasRule(
+      (sel) =>
+        isRestingTarget(
+          sel,
+          ['bit-overview-cell', 'is-conflict'],
+          RESTING_OVERVIEW_CONFLICT_CLASSES,
+        ),
+      (d) =>
+        (d.get('background') === 'var(--conflict-hatch)' ||
+          d.get('background-image') === 'var(--conflict-hatch)') &&
+        d.get('border-color') === 'var(--conflict-fg)',
+    )
+  ) {
+    throw new Error(
+      'Missing resting overview conflict byte rule (.bit-overview-cell.is-conflict) with --conflict-hatch and --conflict-fg',
+    );
+  }
+
+  // 2. Resting overview conflict tick uses var(--conflict-fg)
+  if (
+    !hasRule(
+      (sel) => isRestingTarget(sel, ['bit-tick', 'is-overlap'], RESTING_TICK_CONFLICT_CLASSES),
+      (d) =>
+        d.get('background') === 'var(--conflict-fg)' ||
+        d.get('background-color') === 'var(--conflict-fg)',
+    )
+  ) {
+    throw new Error(
+      'Missing resting overview conflict tick rule (.bit-tick.is-overlap) with --conflict-fg',
+    );
+  }
+
+  // 3. Resting local ruler conflict cell (not hover/selected-only) uses var(--conflict-hatch) + var(--conflict-fg)
+  if (
+    !hasRule(
+      (sel) => isRestingTarget(sel, ['bit-cell', 'overlap'], RESTING_LOCAL_CONFLICT_CLASSES),
+      (d) =>
+        (d.get('background') === 'var(--conflict-hatch)' ||
+          d.get('background-image') === 'var(--conflict-hatch)') &&
+        d.get('color') === 'var(--conflict-fg)',
+    )
+  ) {
+    throw new Error(
+      'Missing resting local ruler conflict cell rule (.bit-cell.overlap) with --conflict-hatch and --conflict-fg',
+    );
+  }
+
+  // 4. Legend wraps AND enforces a concrete positive numeric max-height (rejecting none/auto/initial) with vertical scroll
+  const hasBoundedLegend = hasRule(
+    (sel) => sel.text === '.bitgrid-legend',
+    (d) =>
+      d.get('flex-wrap') === 'wrap' &&
+      isConcretePositiveMaxHeight(d.get('max-height')) &&
+      d.get('overflow-y') === 'auto',
+  );
+  const hasUnboundedLegendOverride = hasRule(
+    (sel) => sel.text === '.bitgrid-legend',
+    (d) => d.has('max-height') && !isConcretePositiveMaxHeight(d.get('max-height')),
+  );
+  if (!hasBoundedLegend || hasUnboundedLegendOverride) {
+    throw new Error(
+      'Missing concrete numeric height-bounded scrollable .bitgrid-legend rule (flex-wrap: wrap, positive numeric max-height, overflow-y: auto)',
+    );
+  }
+
+  // 5. Resting conflict readout badges allow safe wrapping without horizontal clipping
+  if (
+    !hasRule(
+      (sel) => isRestingTarget(sel, ['bit-ruler-conflict-badge']),
+      (d) => d.get('white-space') === 'normal' && d.get('overflow-wrap') === 'anywhere',
+    )
+  ) {
+    throw new Error(
+      'Missing wrapping rule on .bit-ruler-conflict-badge (white-space: normal; overflow-wrap: anywhere)',
+    );
+  }
+
+  // 6. Precision numeric typography (tabular-nums + ligatures disabled) on resting .bit-cell
+  if (
+    !hasRule(
+      (sel) => isRestingTarget(sel, ['bit-cell'], RESTING_BIT_CELL_CLASSES),
+      (d) =>
+        d.get('font-variant-numeric') === 'tabular-nums' &&
+        d.get('font-variant-ligatures') === 'none',
+    )
+  ) {
+    throw new Error('Missing tabular-nums + font-variant-ligatures: none on resting .bit-cell');
+  }
+}
+
+function makeSyntheticFrame(dlc, signalSpecs) {
+  const signals = signalSpecs.map((spec, idx) => ({
+    id: spec.id,
+    name: spec.name,
+    objectId: `obj-${spec.id}`,
+    comSignalPath: `/Config/Com/${spec.name}`,
+    startBit: spec.startBit,
+    bitLength: spec.bitLength,
+    byteLength: spec.endian === 'Opaque' ? Math.ceil(spec.bitLength / 8) : null,
+    isByteArray: spec.endian === 'Opaque',
+    endian: spec.endian ?? 'Intel',
+    signalTypeLexeme: spec.endian === 'Opaque' ? 'UINT8_N' : 'UINT8',
+    initValue: '0',
+    scaleText: '1 · raw',
+    scalingMeta: null,
+    comment: null,
+    valueDescriptions: [],
+    signalGroupId: null,
+    signalGroupName: null,
+    firstTimeoutMs: null,
+    firstTimeoutField: null,
+    startBitField: {
+      fieldId: `field-sb-${spec.id}`,
+      objectId: `obj-${spec.id}`,
+      definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition',
+      label: 'ComBitPosition',
+      kind: 'integer',
+      writable: spec.writable !== false,
+      lowerMultiplicity: 1,
+      upperMultiplicity: 1,
+      enumeration: [],
+      current: { state: 'explicit', value: { kind: 'integer', lexeme: String(spec.startBit) } },
+      default: null,
+      reason: null,
+    },
+    bitLengthField: null,
+    signalLengthField: null,
+    endianField: null,
+    signalTypeField: null,
+    initValueField: null,
+    staged: false,
+    modified: false,
+    ecucErrors: 0,
+    index: idx,
+  }));
+
+  const analysis = analyzeFrameBitLayout(
+    dlc,
+    signals.map((s) => ({
+      id: s.id,
+      name: s.name,
+      startBit: s.startBit,
+      bitLength: s.bitLength,
+      endian: s.endian,
+    })),
+  );
+
+  return {
+    id: 'frame-synthetic',
+    name: 'SyntheticCanFdFrame',
+    objectId: 'obj-frame-synthetic',
+    comPduObjectId: 'obj-pdu-synthetic',
+    channelId: 'CAN0',
+    direction: 'RX',
+    canIdRaw: '0x123',
+    canIdDisplay: '0x123',
+    idType: '11-bit',
+    isFd: dlc > 8,
+    acceptsFd: dlc > 8,
+    dlc,
+    dlcField: null,
+    canIdField: null,
+    periodText: '10 ms',
+    comment: null,
+    signals,
+    signalGroups: [],
+    analysis,
+    staged: false,
+    modified: false,
+    ecucErrors: 0,
+  };
+}
+
+describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
+  test('renders PageHeader(h1), frozen shared primitives, zero data-allow-hscroll on signal table & legend, and <= 1 primary CTA', () => {
+    const scenario = buildCanFdStressScenario({ withOverlap: true });
+    const controller = mockController({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: scenario.workspace,
+      projection: scenario.projection,
+      integrationInspection: scenario.integrationInspection,
+    });
+
+    const view = render(React.createElement(CommunicationView, { controller }));
+
+    const heading = view.getByRole('heading', { level: 1 });
+    expect(heading.textContent).toBe(translate('editor.comm.title'));
+    expect(heading.closest('header.autra-page-header')).not.toBeNull();
+
+    const tableWrap = view.container.querySelector('.comm-signals-table-wrap');
+    expect(tableWrap).not.toBeNull();
+    expect(tableWrap.hasAttribute('data-allow-hscroll')).toBe(false);
+    const legend = view.getByTestId('bitgrid-legend');
+    expect(legend.hasAttribute('data-allow-hscroll')).toBe(false);
+
+    expect(view.container.querySelector('.autra-filter-bar.comm-master-toolbar')).not.toBeNull();
+    expect(view.container.querySelectorAll('.autra-btn-primary').length).toBeLessThanOrEqual(1);
+    expect(view.container.querySelectorAll('select')).toHaveLength(0);
+  });
+
+  test('64B precision bit ruler displays 8-column overview ticks, coupled b7..b0 local ruler, and passes css-tree AST + negative mutation checks', () => {
+    const scenario = buildCanFdStressScenario({ withOverlap: true });
+    const controller = mockController({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: scenario.workspace,
+      projection: scenario.projection,
+      integrationInspection: scenario.integrationInspection,
+      stageChange: vi.fn(),
+    });
+
+    const view = render(React.createElement(CommunicationView, { controller }));
+
+    const overview = view.getByTestId('bit-byte-overview');
+    expect(overview.querySelectorAll('[data-byte-index]')).toHaveLength(64);
+    expect(overview.querySelectorAll('[data-tick-bit]')).toHaveLength(512);
+    const rowBases = Array.from(overview.querySelectorAll('.bit-overview-row-base')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(rowBases).toEqual(['00', '08', '16', '24', '32', '40', '48', '56']);
+    const colHeads = Array.from(overview.querySelectorAll('.bit-overview-col-head')).map((el) =>
+      el.textContent?.trim(),
+    );
+    expect(colHeads).toEqual(['+0', '+1', '+2', '+3', '+4', '+5', '+6', '+7']);
+
+    const alert = view.getByTestId('bitgrid-overlap-alert');
+    expect(alert.className).toContain('autra-banner');
+    expect(view.getByTestId('bitgrid-overlap-range').textContent).toContain('8–15 (B1)');
+    expect(view.getByTestId('bit-overview-byte-1').getAttribute('data-byte-conflict')).toBe('true');
+
+    const localRuler = view.getByTestId('bit-local-ruler');
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('1');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B1 · bits 15–8');
+    expect(view.getByTestId('bit-ruler-conflict-readout').textContent).toContain('8–15 (B1)');
+    expect(localRuler.querySelectorAll('[data-bit-overlap="true"]')).toHaveLength(8);
+
+    // Quick-move button explicitly names target signal and stages ONLY that signal
+    const quickMoveBtn = view.getByTestId('bitgrid-quick-move-btn');
+    expect(quickMoveBtn.textContent).toContain('Move YawRateOverlapSensor to Bit 16');
+    fireEvent.click(quickMoveBtn);
+    expect(controller.stageChange).toHaveBeenCalledTimes(1);
+    expect(controller.stageChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        op: 'set-value',
+        changeId: 'f-sig-overlap-pos',
+        value: { state: 'explicit', value: { kind: 'integer', lexeme: '16' } },
+      }),
+    );
+
+    // Next / Prev steppers navigate bytes cleanly across 0..63
+    fireEvent.click(view.getByTestId('bit-ruler-next-byte'));
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('2');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B2 · bits 23–16');
+    fireEvent.click(view.getByTestId('bit-ruler-prev-byte'));
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('1');
+
+    // Direct byte selection jumps to B63 (bits 511..504) and disables next stepper
+    fireEvent.click(view.getByTestId('bit-overview-byte-63'));
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('63');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B63 · bits 511–504');
+    expect(view.getByTestId('bit-ruler-next-byte').disabled).toBe(true);
+    expect(
+      Array.from(localRuler.querySelectorAll('[data-bit-index]')).map((el) =>
+        Number(el.getAttribute('data-bit-index')),
+      ),
+    ).toEqual([511, 510, 509, 508, 507, 506, 505, 504]);
+
+    // css-tree AST verification + negative mutation tests (deleting any local conflict rule MUST fail)
+    const commCss = readFileSync(
+      resolve(import.meta.dirname, '../src/features/views/CommunicationView.css'),
+      'utf8',
+    );
+    expect(() => assertBitRulerCssContract(commCss)).not.toThrow();
+
+    // Mutation 1 (selected-byte-only overview hatch): remove ONLY the resting conflict rule while
+    // keeping .bit-overview-cell.is-conflict.is-active-byte hatch intact -> MUST fail
+    const selectedOnlyOverviewHatch = commCss.replace(
+      /(\.bit-overview-cell\.is-conflict,\s*[\s\S]*?\{[^}]*)background:\s*var\(--conflict-hatch\);/,
+      '$1background: var(--surface);',
+    );
+    expect(selectedOnlyOverviewHatch).not.toBe(commCss);
+    expect(selectedOnlyOverviewHatch).toMatch(
+      /\.bit-overview-cell\.is-conflict\.is-active-byte[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(selectedOnlyOverviewHatch)).toThrow(
+      /overview conflict byte/,
+    );
+
+    // Mutation 2 (hover-only overview hatch): drop resting selector so ONLY :hover/:active keeps
+    // --conflict-hatch on .bit-overview-cell.is-conflict -> MUST fail
+    const hoverOnlyOverviewHatch = commCss
+      .replace(
+        /\.comm-stage\s+\.bit-overview-grid\s+button\.autra-btn\.autra-btn-ghost\.bit-overview-cell\.is-conflict,\s*/,
+        '',
+      )
+      .replace(
+        /(\.bit-overview-cell\.is-conflict\.is-active-byte[\s\S]*?\{[^}]*)background:\s*var\(--conflict-hatch\);/,
+        '$1background: var(--surface);',
+      );
+    expect(hoverOnlyOverviewHatch).not.toBe(commCss);
+    expect(hoverOnlyOverviewHatch).toMatch(
+      /\.bit-overview-cell\.is-conflict:not\(:disabled\):not\(\s*\[aria-disabled='true'\]\s*\):hover[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(hoverOnlyOverviewHatch)).toThrow(
+      /overview conflict byte/,
+    );
+
+    // Mutation 3: removing .bit-tick.is-overlap fill must fail
+    const noTickConflict = commCss.replace(
+      /\.bit-tick\.is-overlap\s*\{[^}]*\}/,
+      '.bit-tick.is-overlap { opacity: 1; }',
+    );
+    expect(() => assertBitRulerCssContract(noTickConflict)).toThrow(/overview conflict tick/);
+
+    // Mutation 4 (hover-only local ruler hatch): drop resting .bit-cell.overlap selector while
+    // keeping :hover hatch intact -> MUST fail
+    const hoverOnlyLocalHatch = commCss.replace(
+      /\.comm-stage\s+\.bit-ruler-grid\s+button\.autra-btn\.autra-btn-ghost\.bit-cell\.overlap,\s*/,
+      '',
+    );
+    expect(hoverOnlyLocalHatch).not.toBe(commCss);
+    expect(hoverOnlyLocalHatch).toMatch(
+      /\.bit-cell\.overlap:not\(:disabled\):not\(\s*\[aria-disabled='true'\]\s*\):hover[\s\S]*?background:\s*var\(--conflict-hatch\);/,
+    );
+    expect(() => assertBitRulerCssContract(hoverOnlyLocalHatch)).toThrow(
+      /local ruler conflict cell/,
+    );
+
+    // Mutation 5: replacing .bitgrid-legend max-height with none / auto / initial MUST fail
+    for (const invalidHeight of ['none', 'auto', 'initial']) {
+      const nonNumericLegend = commCss.replace(
+        /(\.bitgrid-legend\s*\{[^}]*?)max-height:\s*[^;]+;/,
+        `$1max-height: ${invalidHeight};`,
+      );
+      expect(nonNumericLegend).not.toBe(commCss);
+      expect(() => assertBitRulerCssContract(nonNumericLegend)).toThrow(/bitgrid-legend/);
+    }
+
+    // Mutation 6: removing height cap / vertical scroll from .bitgrid-legend must fail
+    const unboundedLegend = commCss.replace(
+      /\.bitgrid-legend\s*\{[^}]*\}/,
+      '.bitgrid-legend { display: flex; flex-wrap: wrap; }',
+    );
+    expect(() => assertBitRulerCssContract(unboundedLegend)).toThrow(/bitgrid-legend/);
+  });
+
+  test('P1-2: separates two independent same-byte conflicts (A×B on 0–1, C×D on 6–7) without merging and quick-move names exact target signal in zh-CN & en', () => {
+    const frame = makeSyntheticFrame(8, [
+      { id: 'sig-a', name: 'AlphaLongConflictSignal_A', startBit: 0, bitLength: 2 },
+      { id: 'sig-b', name: 'BetaLongConflictSignal_B', startBit: 0, bitLength: 2 },
+      { id: 'sig-c', name: 'GammaLongConflictSignal_C', startBit: 6, bitLength: 2 },
+      { id: 'sig-d', name: 'DeltaLongConflictSignal_D', startBit: 6, bitLength: 2 },
+    ]);
+
+    // Pure helper verifies exact owner-set grouping
+    const groups = groupByteConflicts(frame.analysis.bitMap, 0);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].bits).toEqual([0, 1]);
+    expect(groups[0].signals.map((s) => s.name)).toEqual([
+      'AlphaLongConflictSignal_A',
+      'BetaLongConflictSignal_B',
+    ]);
+    expect(groups[1].bits).toEqual([6, 7]);
+    expect(groups[1].signals.map((s) => s.name)).toEqual([
+      'GammaLongConflictSignal_C',
+      'DeltaLongConflictSignal_D',
+    ]);
+
+    const onMove = vi.fn();
+    const overlapIds = new Set(['sig-a', 'sig-b', 'sig-c', 'sig-d']);
+    const view = render(
+      React.createElement(CommSignalBitGrid, {
+        frame,
+        selectedSignal: frame.signals[0],
+        hasExplicitSignalSelection: false,
+        onSelectSignal: vi.fn(),
+        overlapIds,
+        overflowIds: new Set(),
+        canMoveSelected: true,
+        editBlocked: false,
+        onMoveSignalToBit: onMove,
+      }),
+    );
+
+    // Local ruler conflict readout renders TWO distinct badges — never C × D × A × B
+    const badges = view.getAllByTestId('bit-ruler-conflict-group');
+    expect(badges).toHaveLength(2);
+    expect(badges[0].textContent).toContain('0–1 (B0)');
+    expect(badges[0].textContent).toContain('AlphaLongConflictSignal_A × BetaLongConflictSignal_B');
+    expect(badges[0].textContent).not.toContain('GammaLongConflictSignal_C');
+    expect(badges[1].textContent).toContain('6–7 (B0)');
+    expect(badges[1].textContent).toContain(
+      'GammaLongConflictSignal_C × DeltaLongConflictSignal_D',
+    );
+    expect(badges[1].textContent).not.toContain('AlphaLongConflictSignal_A');
+
+    // Quick-move CTA names BetaLongConflictSignal_B explicitly and passes only BetaLongConflictSignal_B to onMove
+    const quickBtn = view.getByTestId('bitgrid-quick-move-btn');
+    expect(quickBtn.textContent).toBe('Move BetaLongConflictSignal_B to Bit 2');
+    fireEvent.click(quickBtn);
+    expect(onMove).toHaveBeenCalledTimes(1);
+    expect(onMove).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'sig-b', name: 'BetaLongConflictSignal_B' }),
+      2,
+    );
+
+    // Also check zh-CN wording explicitly names target signal and bit
+    previewLanguage('zh-CN');
+    view.rerender(
+      React.createElement(CommSignalBitGrid, {
+        frame,
+        selectedSignal: frame.signals[0],
+        hasExplicitSignalSelection: false,
+        onSelectSignal: vi.fn(),
+        overlapIds,
+        overflowIds: new Set(),
+        canMoveSelected: true,
+        editBlocked: false,
+        onMoveSignalToBit: onMove,
+      }),
+    );
+    expect(view.getByTestId('bitgrid-quick-move-btn').textContent).toBe(
+      '将 BetaLongConflictSignal_B 移至 Bit 2',
+    );
+  });
+
+  test('P2-2: defaults local ruler to first conflict byte (B2) even when first signal at B0 has no conflict, and follows explicit user signal click', () => {
+    const frame = makeSyntheticFrame(8, [
+      { id: 'sig-clean', name: 'CleanFirstSignalAtB0', startBit: 0, bitLength: 8 },
+      { id: 'sig-ov1', name: 'OverlapAtB2_Primary', startBit: 16, bitLength: 8 },
+      { id: 'sig-ov2', name: 'OverlapAtB2_Secondary', startBit: 20, bitLength: 4 },
+    ]);
+
+    const overlapIds = new Set(['sig-ov1', 'sig-ov2']);
+    const view = render(
+      React.createElement(CommSignalBitGrid, {
+        frame,
+        selectedSignal: frame.signals[0],
+        hasExplicitSignalSelection: false,
+        onSelectSignal: vi.fn(),
+        overlapIds,
+        overflowIds: new Set(),
+        canMoveSelected: true,
+        editBlocked: false,
+        onMoveSignalToBit: vi.fn(),
+      }),
+    );
+
+    // First signal is clean at B0, yet local ruler automatically focuses conflicting byte B2!
+    const localRuler = view.getByTestId('bit-local-ruler');
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('2');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B2 · bits 23–16');
+    expect(view.getByTestId('bit-ruler-conflict-readout').textContent).toContain('20–23 (B2)');
+
+    // Once user explicitly selects CleanFirstSignalAtB0, local ruler switches to B0
+    view.rerender(
+      React.createElement(CommSignalBitGrid, {
+        frame,
+        selectedSignal: frame.signals[0],
+        hasExplicitSignalSelection: true,
+        onSelectSignal: vi.fn(),
+        overlapIds,
+        overflowIds: new Set(),
+        canMoveSelected: true,
+        editBlocked: false,
+        onMoveSignalToBit: vi.fn(),
+      }),
+    );
+    expect(localRuler.getAttribute('data-selected-byte')).toBe('0');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B0 · bits 7–0');
+  });
+
+  test('P1-1: 64-signal 64B CAN FD frame keeps legend bounded and allows selecting B63 with bits 511–504', () => {
+    const specs = Array.from({ length: 64 }, (_, byteIdx) => ({
+      id: `sig-b${byteIdx}`,
+      name: `Powertrain_HighPrecisionSlot_${String(byteIdx).padStart(2, '0')}_RawValue`,
+      startBit: byteIdx * 8,
+      bitLength: 8,
+    }));
+    const frame = makeSyntheticFrame(64, specs);
+    const view = render(
+      React.createElement(CommSignalBitGrid, {
+        frame,
+        selectedSignal: frame.signals[0],
+        hasExplicitSignalSelection: false,
+        onSelectSignal: vi.fn(),
+        overlapIds: new Set(),
+        overflowIds: new Set(),
+        canMoveSelected: true,
+        editBlocked: false,
+        onMoveSignalToBit: vi.fn(),
+      }),
+    );
+
+    expect(view.getByTestId('bitgrid-legend').querySelectorAll('.legend-item')).toHaveLength(64);
+    expect(
+      view.getByTestId('bit-byte-overview').querySelectorAll('[data-byte-index]'),
+    ).toHaveLength(64);
+    fireEvent.click(view.getByTestId('bit-overview-byte-63'));
+    expect(view.getByTestId('bit-local-ruler').getAttribute('data-selected-byte')).toBe('63');
+    expect(view.getByTestId('bit-ruler-byte-label').textContent).toContain('B63 · bits 511–504');
+    expect(
+      Array.from(view.getByTestId('bit-local-ruler').querySelectorAll('[data-bit-index]')).map(
+        (el) => Number(el.getAttribute('data-bit-index')),
+      ),
+    ).toEqual([511, 510, 509, 508, 507, 506, 505, 504]);
+  });
+
+  test('formatBitRanges compresses contiguous and disjoint bit indices with byte labels', () => {
+    expect(formatBitRanges([8, 9, 10, 11, 12, 13, 14, 15])).toBe('8–15 (B1)');
+    expect(formatBitRanges([7, 8, 9])).toBe('7–9 (B0–B1)');
+    expect(formatBitRanges([511, 504, 505])).toBe('504–505, 511 (B63)');
+  });
+
+  test('unifies RX/TX badges across Matrix, LIN, Gateway, and Testbench and enforces non-skippable Category 7 direction-color + icon audit', () => {
+    const scenario = buildCanFdStressScenario({ withOverlap: false });
+    const gwCtrl = mockController({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: scenario.workspace,
+      projection: scenario.projection,
+      integrationInspection: scenario.integrationInspection,
+      gatewayProjection: buildGatewayProjection(),
+      linProjection: buildLinProjection(),
+    });
+    const commView = render(React.createElement(CommunicationView, { controller: gwCtrl }));
+
+    const matrixRxBadges = commView.container.querySelectorAll(
+      '.dir-badge.rx[data-direction="rx"]',
+    );
+    const matrixTxBadges = commView.container.querySelectorAll(
+      '.dir-badge.tx[data-direction="tx"]',
+    );
+    expect(matrixRxBadges.length).toBeGreaterThan(0);
+    expect(matrixTxBadges.length).toBeGreaterThan(0);
+    for (const badge of matrixRxBadges) {
+      expect(badge.getAttribute('data-tone')).toBe('rx');
+      expect(badge.textContent).toMatch(/\bRX\b/i);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+    for (const badge of matrixTxBadges) {
+      expect(badge.getAttribute('data-tone')).toBe('tx');
+      expect(badge.textContent).toMatch(/\bTX\b/i);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+
+    const linTab = commView.container.querySelector('[data-testid^="comm-lin-channel-tab-"]');
+    expect(linTab).not.toBeNull();
+    fireEvent.click(linTab);
+    const linDirBadges = commView.container.querySelectorAll('.dir-badge[data-direction]');
+    expect(linDirBadges.length).toBeGreaterThan(0);
+    for (const badge of linDirBadges) {
+      expect(badge.textContent).toMatch(/\b(RX|TX)\b/i);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+
+    fireEvent.click(commView.getByTestId('comm-channel-tab-GW'));
+    const gwPanel = commView.getByTestId('comm-gateway-panel');
+    expect(gwPanel.querySelectorAll('.autra-btn-primary').length).toBeLessThanOrEqual(1);
+    const gwRx = gwPanel.querySelectorAll('.gw-chip-dir.rx[data-direction="rx"]');
+    const gwTx = gwPanel.querySelectorAll('.gw-chip-dir.tx[data-direction="tx"]');
+    expect(gwRx.length).toBeGreaterThan(0);
+    expect(gwTx.length).toBeGreaterThan(0);
+    for (const badge of gwRx) {
+      expect(badge.getAttribute('data-tone')).toBe('rx');
+      expect(badge.textContent).toMatch(/\bRX\b/i);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+    for (const badge of gwTx) {
+      expect(badge.getAttribute('data-tone')).toBe('tx');
+      expect(badge.textContent).toMatch(/\bTX\b/i);
+      expect(badge.querySelector('svg')).not.toBeNull();
+    }
+    commView.unmount();
+
+    const tbScenario = buildCanFdStressScenario({ withOverlap: false });
+    const tbCtrl = mockController({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: tbScenario.workspace,
+      projection: tbScenario.projection,
+      integrationInspection: tbScenario.integrationInspection,
+      testbenchSnapshot: buildTestbenchSnapshot({ running: true }),
+    });
+    const tbView = render(React.createElement(TestbenchView, { controller: tbCtrl }));
+    expect(tbView.container.querySelectorAll('.tb-dir-rx').length).toBeGreaterThan(0);
+    expect(tbView.container.querySelectorAll('.tb-dir-tx').length).toBeGreaterThan(0);
+    for (const node of tbView.container.querySelectorAll('.tb-dir-rx')) {
+      expect(node.textContent).toMatch(/\bRX\b/i);
+    }
+    for (const node of tbView.container.querySelectorAll('.tb-dir-tx')) {
+      expect(node.textContent).toMatch(/\bTX\b/i);
+    }
+    tbView.unmount();
+
+    // P2-3 Negative test 1: missing --direction-* tokens on :root MUST hard-fail (never silently pass)
+    document.documentElement.removeAttribute('style');
+    document.body.innerHTML = `
+      <div>
+        <span class="autra-badge dir-badge rx" data-testid="missing-token-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);"><svg style="color: rgb(22, 76, 169); stroke: rgb(22, 76, 169);"></svg>RX</span>
+      </div>
+    `;
+    setRect(document.querySelector('[data-testid="missing-token-rx"]'), {
+      left: 10,
+      top: 10,
+      right: 60,
+      bottom: 28,
+    });
+    const missingTokenAudit = auditDomHardAssertions({ doc: document, win: window });
+    expect(
+      missingTokenAudit.violations.some(
+        (v) =>
+          v.category === 'direction-color-mismatch' &&
+          v.message.includes('Missing required direction CSS token'),
+      ),
+    ).toBe(true);
+
+    // Positive test: exact token match including embedded SVG icon (and Testbench plain-text exception) passes cleanly
+    document.documentElement.style.setProperty('--direction-rx-fg', '#164ca9');
+    document.documentElement.style.setProperty('--direction-rx-bg', '#e1e9f5');
+    document.documentElement.style.setProperty('--direction-tx-fg', '#005d59');
+    document.documentElement.style.setProperty('--direction-tx-bg', '#dfebeb');
+
+    document.body.innerHTML = `
+      <div>
+        <span class="autra-badge dir-badge rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);"><svg style="color: rgb(22, 76, 169); stroke: rgb(22, 76, 169);"></svg>RX</span>
+        <span class="autra-badge gw-chip-dir tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);"><svg style="color: rgb(0, 93, 89); stroke: rgb(0, 93, 89);"></svg>Tx</span>
+        <span class="tb-dir-rx" style="color: rgb(22, 76, 169);">Rx</span>
+        <span class="tb-dir-tx" style="color: rgb(0, 93, 89);">Tx</span>
+      </div>
+    `;
+    for (const el of document.querySelectorAll('span')) {
+      setRect(el, { left: 10, top: 10, right: 60, bottom: 28 });
+    }
+    const cleanAudit = auditDomHardAssertions({ doc: document, win: window });
+    expect(cleanAudit.violations.filter((v) => v.category === 'direction-color-mismatch')).toEqual(
+      [],
+    );
+
+    // P2-3 Negative test 2: foreground drift + icon stroke drift + missing arrow <svg> (matrix RX & gateway TX) + missing text label ALL hard-fail
+    document.body.innerHTML = `
+      <div>
+        <span class="autra-badge dir-badge rx" data-testid="drifted-rx" data-direction="rx" style="color: rgb(0, 93, 89); background-color: rgb(225, 233, 245);"><svg style="color: rgb(22, 76, 169); stroke: rgb(22, 76, 169);"></svg>RX</span>
+        <span class="autra-badge dir-badge rx" data-testid="drifted-icon-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);"><svg style="stroke: rgb(255, 0, 0);"></svg>RX</span>
+        <span class="autra-badge dir-badge rx" data-testid="missing-icon-rx" data-direction="rx" style="color: rgb(22, 76, 169); background-color: rgb(225, 233, 245);">RX</span>
+        <span class="autra-badge gw-chip-dir tx" data-testid="missing-icon-gw-tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);">Tx</span>
+        <span class="autra-badge gw-chip-dir tx" data-testid="unlabeled-tx" data-direction="tx" style="color: rgb(0, 93, 89); background-color: rgb(223, 235, 235);"><svg style="color: rgb(0, 93, 89); stroke: rgb(0, 93, 89);"></svg>→</span>
+      </div>
+    `;
+    for (const el of document.querySelectorAll('span')) {
+      setRect(el, { left: 10, top: 10, right: 60, bottom: 28 });
+    }
+    const driftedAudit = auditDomHardAssertions({ doc: document, win: window });
+    const dirViolations = driftedAudit.violations.filter(
+      (v) => v.category === 'direction-color-mismatch',
+    );
+    expect(dirViolations).toHaveLength(5);
+    expect(dirViolations.map((v) => v.selector)).toEqual([
+      expect.stringContaining('drifted-rx'),
+      expect.stringContaining('drifted-icon-rx'),
+      expect.stringContaining('missing-icon-rx'),
+      expect.stringContaining('missing-icon-gw-tx'),
+      expect.stringContaining('unlabeled-tx'),
+    ]);
+    expect(dirViolations.find((v) => v.selector.includes('missing-icon-rx'))?.message).toContain(
+      'missing its directional arrow <svg> icon',
+    );
+    expect(dirViolations.find((v) => v.selector.includes('missing-icon-gw-tx'))?.message).toContain(
+      'missing its directional arrow <svg> icon',
+    );
+  });
+
+  test('renders zero/unset ComFirstTimeout cleanly stacked in RX frames with guidance banner', () => {
+    const scenario = buildCanFdStressScenario({ withOverlap: false });
+    const comSignals = scenario.projection.objects.filter((o) =>
+      o.definitionId?.endsWith('/ComSignal'),
+    );
+    expect(comSignals.length).toBeGreaterThan(0);
+    const rxFields = comSignals.map((sig, idx) => ({
+      fieldId: `f-wave2c-first-timeout-${idx}`,
+      objectId: sig.objectId,
+      definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout',
+      label: 'ComFirstTimeout',
+      kind: 'float',
+      writable: true,
+      lowerMultiplicity: 0,
+      upperMultiplicity: 1,
+      enumeration: [],
+      current: { state: 'explicit', value: { kind: 'float', lexeme: '0' } },
+      default: null,
+      reason: null,
+    }));
+    const controller = mockController({
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      workspace: scenario.workspace,
+      projection: {
+        ...scenario.projection,
+        fields: [...scenario.projection.fields, ...rxFields],
+      },
+      integrationInspection: scenario.integrationInspection,
+    });
+
+    const view = render(React.createElement(CommunicationView, { controller }));
+    const rxRow = Array.from(view.container.querySelectorAll('[data-frame-row]')).find((row) =>
+      row.querySelector('.dir-badge.rx'),
+    );
+    expect(rxRow).toBeTruthy();
+    fireEvent.click(rxRow);
+
+    const zeroTag = view.container.querySelector('[data-testid^="comm-first-timeout-zero-"]');
+    expect(zeroTag).not.toBeNull();
+    expect(zeroTag.className).toContain('autra-badge');
+    expect(zeroTag.getAttribute('data-tone')).toBe('info');
+    expect(within(view.getByTestId('comm-first-timeout-guidance')).getByText(/0 =/)).toBeTruthy();
+  });
+});

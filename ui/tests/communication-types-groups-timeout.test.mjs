@@ -934,31 +934,38 @@ test('CommunicationView renders FLOAT32, UINT8_N (ComSignalLength + OPAQUE), Com
   const bytesEndianTrigger = view.container.querySelector('[data-field-id="f-bytes-end"]');
   expect(bytesEndianTrigger.disabled).toBe(true);
 
-  // Bit grid renders 24 cells for Bytes (bits 40..63), tagged with group & neutral dot marker
-  const bytesCells = Array.from(view.container.querySelectorAll('[data-bit-signal="gsig-bytes"]'));
-  expect(bytesCells).toHaveLength(24);
-  const bytesBitIndices = bytesCells
-    .map((el) => Number(el.getAttribute('data-bit-index')))
+  // Overview renders 24 ticks for Bytes (bits 40..63), tagged with group; local ruler focuses Byte 5 on click
+  const bytesTicks = Array.from(view.container.querySelectorAll('[data-tick-signal="gsig-bytes"]'));
+  expect(bytesTicks).toHaveLength(24);
+  const bytesBitIndices = bytesTicks
+    .map((el) => Number(el.getAttribute('data-tick-bit')))
     .sort((a, b) => a - b);
   expect(bytesBitIndices).toEqual(Array.from({ length: 24 }, (_, i) => 40 + i));
-  expect(bytesCells[0].getAttribute('data-bit-group')).toBe('RxRecordGroup');
-  expect(bytesCells[0].textContent).toContain('·');
-  expect(bytesCells[0].textContent).not.toContain('M');
-  expect(bytesCells[0].textContent).not.toContain('L');
+  expect(bytesTicks[0].getAttribute('data-tick-group')).toBe('RxRecordGroup');
 
   // Legend displays 40+24b OPAQUE and group tag
   const legendText = view.container.querySelector('.bitgrid-legend').textContent;
   expect(legendText).toContain('40+24b OPAQUE');
   expect(legendText).toContain('RxRecordGroup');
 
-  // Selecting Bytes highlights sibling ComSignalGroup members (Flag, Load) with .sig-group-peer
+  // Selecting Bytes focuses Byte 5 in local ruler with neutral dot marker & highlights sibling ComSignalGroup members
   fireEvent.click(bytesRow);
-  expect(view.container.querySelector('[data-bit-signal="gsig-bytes"]').className).toContain(
-    'sig-selected',
+  const bytesCells = Array.from(view.container.querySelectorAll('[data-bit-signal="gsig-bytes"]'));
+  expect(bytesCells).toHaveLength(8);
+  expect(bytesCells[0].getAttribute('data-bit-group')).toBe('RxRecordGroup');
+  expect(bytesCells[0].textContent).toContain('·');
+  expect(bytesCells[0].textContent).not.toContain('M');
+  expect(bytesCells[0].textContent).not.toContain('L');
+  expect(bytesCells[0].className).toContain('sig-selected');
+  expect(view.container.querySelector('[data-tick-signal="gsig-load"]').className).toContain(
+    'is-group-peer',
   );
-  expect(view.container.querySelector('[data-bit-signal="gsig-load"]').className).toContain(
-    'sig-group-peer',
+  expect(view.container.querySelector('[data-tick-signal="gsig-flag"]').className).toContain(
+    'is-group-peer',
   );
+
+  // Switch local ruler to Byte 0 and verify sibling group cells carry .sig-group-peer
+  fireEvent.click(view.getByTestId('bit-overview-byte-0'));
   expect(view.container.querySelector('[data-bit-signal="gsig-flag"]').className).toContain(
     'sig-group-peer',
   );
@@ -986,15 +993,23 @@ test('CommunicationView filters frames by ComSignalGroup name and renders 64B CA
   expect(view.container.querySelectorAll('[data-frame-row]')).toHaveLength(1);
   expect(view.container.querySelector('[data-frame-row="canif-rx-grp"]')).toBeTruthy();
 
-  // Clear search and select 64B CAN FD frame -> 12-byte UINT8_N renders all 96 bit cells (64..159)
+  // Clear search and select 64B CAN FD frame -> 12-byte UINT8_N renders all 96 overview ticks (64..159) + Byte 8 local ruler
   fireEvent.change(searchInput, { target: { value: '' } });
   fireEvent.click(view.container.querySelector('[data-frame-row="canif-txfd"]'));
-  const fdCells = Array.from(view.container.querySelectorAll('[data-bit-signal="sig-fd-bytes"]'));
-  expect(fdCells).toHaveLength(96);
-  const fdBitIndices = fdCells
-    .map((el) => Number(el.getAttribute('data-bit-index')))
+  expect(view.container.querySelectorAll('[data-byte-index]')).toHaveLength(64);
+  const fdTicks = Array.from(view.container.querySelectorAll('[data-tick-signal="sig-fd-bytes"]'));
+  expect(fdTicks).toHaveLength(96);
+  const fdBitIndices = fdTicks
+    .map((el) => Number(el.getAttribute('data-tick-bit')))
     .sort((a, b) => a - b);
   expect(fdBitIndices).toEqual(Array.from({ length: 96 }, (_, i) => 64 + i));
+  const localFdCells = Array.from(
+    view.container.querySelectorAll('[data-bit-signal="sig-fd-bytes"]'),
+  );
+  expect(localFdCells).toHaveLength(8);
+  expect(
+    localFdCells.map((el) => Number(el.getAttribute('data-bit-index'))).sort((a, b) => a - b),
+  ).toEqual([64, 65, 66, 67, 68, 69, 70, 71]);
 });
 
 test('CommunicationView enforces R24-11 pairing when switching signal types between UINT8_N, FLOAT32, and BOOLEAN', () => {
