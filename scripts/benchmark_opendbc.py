@@ -5,6 +5,7 @@ import json
 import math
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -93,23 +94,25 @@ def run_stage(stage, row, args, root, temp):
         command = ["validate", row.pop("project")]
 
     def invoke(*flags):
+        argv = [args.autra_bin, *command, *flags]
+        remaining = args.timeout - (perf_counter() - start)
+        if remaining <= 0:
+            raise subprocess.TimeoutExpired(argv, args.timeout)
         return subprocess.run(
-            [args.autra_bin, *command, *flags],
+            argv,
             check=False,
             capture_output=True,
-            timeout=args.timeout - (perf_counter() - start),
+            timeout=remaining,
         )
 
     start = perf_counter()
     try:
-        proc = invoke("--json")
-        # Current validate uses --format json. Retry only the explicit usage error.
-        if (
-            stage == "validate"
-            and proc.returncode == 2
-            and b"unknown option '--json'" in proc.stderr
-        ):
+        if stage == "validate":
             proc = invoke("--format", "json")
+            if proc.returncode == 2 and b"unknown option '--format'" in proc.stderr:
+                proc = invoke("--json")
+        else:
+            proc = invoke("--json")
         data = json.loads(proc.stdout)
         result = classify(stage, proc.returncode, data)
         if stage == "import" and result["status"] == "passed":
@@ -144,6 +147,7 @@ def summarize(rows):
     def affected(status):
         return sum(any(r.get(s, {}).get("status") == status for s in STAGES) for r in rows)
 
+    checks = Counter(r["check"]["status"] for r in rows)
     clean = [r for r in rows if r["check"]["status"] == "clean"]
     non_template = [r for r in rows if r["check"]["status"] != "template"]
     validated = [r["validate"] for r in rows if "validate" in r]
@@ -159,8 +163,11 @@ def summarize(rows):
     return {
         "total": len(rows),
         "conflict_free": len(clean),
-        "conflicts": affected("conflict"),
-        "templates": affected("template"),
+        "conflicts": checks["conflict"],
+        "templates": checks["template"],
+        "rejected": checks["rejected"],
+        "check_crashes": checks["crash"],
+        "check_timeouts": checks["timeout"],
         "crashes": affected("crash"),
         "timeouts": affected("timeout"),
         "imports": {
@@ -214,8 +221,11 @@ def markdown(report):
         "",
         (
             f"Files: {s['total']} · conflict-free: {s['conflict_free']} · conflicts: {s['conflicts']} · "
-            f"templates: {s['templates']} · crashes: {s['crashes']} · timeouts: {s['timeouts']}"
+            f"templates: {s['templates']} · rejected: {s['rejected']} · "
+            f"check crashes: {s['check_crashes']} · check timeouts: {s['check_timeouts']}"
         ),
+        "",
+        (f"All stages: crashes: {s['crashes']} · timeouts: {s['timeouts']}"),
         "",
         "| Import cohort | Passed | Rate |",
         "| --- | ---: | ---: |",
@@ -257,6 +267,7 @@ def main(argv=None):
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--markdown-out", type=Path)
     parser.add_argument("--min-pass-count", type=int)
+    parser.add_argument("--max-validation-errors", type=int, default=0)
     parser.add_argument("--max-timeouts", type=int)
     parser.add_argument("--max-crashes", type=int)
     args = parser.parse_args(argv)
@@ -267,11 +278,13 @@ def main(argv=None):
         report = benchmark(args, Path(directory))
     summary = report["summary"]
     failed = []
-    if (
-        args.min_pass_count is not None
-        and summary["imports"]["all"]["passed"] < args.min_pass_count
+    if args.min_pass_count is not None and (
+        summary["imports"]["all"]["passed"] < args.min_pass_count
+        or summary["validation"]["passed"] < args.min_pass_count
     ):
         failed.append("min-pass-count")
+    if summary["validation"]["errors"] > args.max_validation_errors:
+        failed.append("max-validation-errors")
     if args.max_timeouts is not None and summary["timeouts"] > args.max_timeouts:
         failed.append("max-timeouts")
     if args.max_crashes is not None and summary["crashes"] > args.max_crashes:
@@ -282,8 +295,10 @@ def main(argv=None):
         output += "\nFailed thresholds: " + ", ".join(failed) + "\n"
     print(output, end="")
     if args.json_out:
+        args.json_out.parent.mkdir(parents=True, exist_ok=True)
         args.json_out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     if args.markdown_out:
+        args.markdown_out.parent.mkdir(parents=True, exist_ok=True)
         args.markdown_out.write_text(output, encoding="utf-8")
     return int(bool(failed))
 

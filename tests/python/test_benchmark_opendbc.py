@@ -32,9 +32,9 @@ class BenchmarkTests(unittest.TestCase):
         path = Path(path)
         code = 0
         if action == "validate":
-            if flags == ["--json"] and path.stem == "warn":
-                return subprocess.CompletedProcess(command, 2, b"", b"unknown option '--json'")
-            self.assertEqual(flags, ["--format", "json"] if path.stem == "warn" else ["--json"])
+            if flags == ["--format", "json"] and path.stem == "legacy":
+                return subprocess.CompletedProcess(command, 2, b"", b"unknown option '--format'")
+            self.assertEqual(flags, ["--json"] if path.stem == "legacy" else ["--format", "json"])
             self.assertTrue(path.is_file())
             code = int(path.stem == "invalid")
             data = {"summary": {"errorCount": code, "warningCount": int(path.stem == "warn")}}
@@ -44,6 +44,9 @@ class BenchmarkTests(unittest.TestCase):
             stats = {"frames": 1, "signals": 5}
             data = {"stats": stats, "diagnostics": [{"message": "private payload"}]}
             if flags[0] == "--check":
+                if path.stem == "malformed":
+                    data["stats"] = {}
+                    return subprocess.CompletedProcess(command, 1, json.dumps(data).encode())
                 code = int(path.stem == "conflict")
                 if path.stem == "empty":
                     stats.update(frames=0, signals=0)
@@ -53,7 +56,7 @@ class BenchmarkTests(unittest.TestCase):
                     raise subprocess.TimeoutExpired(command, 15)
                 if path.stem == "crash":
                     return subprocess.CompletedProcess(command, -11, b"")
-                if path.stem == "empty":
+                if path.stem in {"empty", "malformed"}:
                     code = 1
                 else:
                     project = Path(flags[1]) / path.with_suffix(".autra").name
@@ -70,8 +73,8 @@ class BenchmarkTests(unittest.TestCase):
             path = self.corpus / name
             path.parent.mkdir(exist_ok=True)
             path.write_text("synthetic", encoding="utf-8")
-        output = self.root / "results.json"
-        md = self.root / "results.md"
+        output = self.root / "nested/json/results.json"
+        md = self.root / "nested/md/results.md"
         stdout = io.StringIO()
         with patch.object(bench.subprocess, "run", self.stub), redirect_stdout(stdout):
             code = bench.main(
@@ -95,7 +98,9 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_three_stages_and_reports(self):
         names = ["z/warn.dbc", "empty.dbc", "conflict.dbc", "invalid.dbc"]
-        code, report, md = self.invoke([*names, "ignore.txt"], "--min-pass-count", "3")
+        code, report, md = self.invoke(
+            [*names, "ignore.txt"], "--min-pass-count", "2", "--max-validation-errors", "1"
+        )
         self.assertEqual(code, 0)
         self.assertEqual([r["file"] for r in report["files"]], sorted(names))
         s = report["summary"]
@@ -112,6 +117,36 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(len(self.projects), 3)
         self.assertEqual(len(report["timings"]["validate"]["top5"]), 3)
 
+    def test_validation_failure_trips_default_error_limit(self):
+        code, report, _ = self.invoke(["invalid.dbc"])
+        self.assertEqual(code, 1)
+        self.assertEqual(report["failed_thresholds"], ["max-validation-errors"])
+
+    def test_minimum_requires_validation_even_when_errors_are_allowed(self):
+        code, report, _ = self.invoke(
+            ["invalid.dbc"], "--min-pass-count", "1", "--max-validation-errors", "1"
+        )
+        self.assertEqual(report["summary"]["imports"]["all"]["passed"], 1)
+        self.assertEqual(code, 1)
+        self.assertEqual(report["failed_thresholds"], ["min-pass-count"])
+
+    def test_check_counts_exclude_later_rejections_and_crashes(self):
+        code, report, md = self.invoke(["legacy.dbc", "malformed.dbc", "empty.dbc", "crash.dbc"])
+        self.assertEqual(code, 0)
+        s = report["summary"]
+        self.assertEqual(s["rejected"], 1)
+        self.assertIn("rejected: 1", md)
+        self.assertEqual(s["validation"]["passed"], 1)
+        categories = (
+            "conflict_free",
+            "conflicts",
+            "templates",
+            "rejected",
+            "check_crashes",
+            "check_timeouts",
+        )
+        self.assertEqual(sum(s[key] for key in categories), s["total"])
+
     def test_signal_mismatches_do_not_cancel_across_files(self):
         _, report, md = self.invoke(["under.dbc", "over.dbc"])
         self.assertFalse(report["summary"]["signal_counts"]["closed"])
@@ -126,7 +161,9 @@ class BenchmarkTests(unittest.TestCase):
             root, commit = bench.fetch(self.root, bench.UPSTREAM, bench.REVISION)
         self.assertEqual(commit, "abc")
         self.assertEqual(bench.discover(root), ["input.dbc"])
-        self.assertIn("--depth=1", git.call_args_list[1].args[0])
+        fetch = git.call_args_list[1].args[0]
+        self.assertIn("--depth=1", fetch)
+        self.assertEqual(fetch[-3:], ["--", bench.UPSTREAM, bench.REVISION])
 
     def test_thresholds_and_slowest_files(self):
         names = ["timeout.dbc", "crash.dbc"] + [f"{n}.dbc" for n in range(5)]
@@ -171,5 +208,10 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIs(checkout["with"]["persist-credentials"], False)
         self.assertEqual(upload["with"]["path"].splitlines(), ["benchmark.json", "benchmark.md"])
         commands = "\n".join(step.get("run", "") for step in steps)
-        self.assertIn("--min-pass-count 96 --max-timeouts 0 --max-crashes 0", commands)
+        self.assertEqual(upload["with"]["if-no-files-found"], "warn")
+        self.assertNotIn("${{", commands)
+        self.assertIn(
+            "--min-pass-count 96 --max-validation-errors 0 --max-timeouts 0 --max-crashes 0",
+            commands,
+        )
         self.assertIn("$GITHUB_STEP_SUMMARY", commands)

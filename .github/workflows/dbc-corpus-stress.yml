@@ -41,7 +41,7 @@ jobs:
             args+=("--opendbc-ref=$OPENDBC_REF")
           fi
           python3 scripts/benchmark_opendbc.py --autra-bin target/release/autra \
-            "${args[@]}" --jobs="$JOBS" --min-pass-count 96 --max-timeouts 0 --max-crashes 0 \
+            "${args[@]}" --jobs="$JOBS" --min-pass-count 96 --max-validation-errors 0 --max-timeouts 0 --max-crashes 0 \
             --json-out benchmark.json --markdown-out benchmark.md
       - name: Summarize results
         if: always() && hashFiles('benchmark.md') != ''
@@ -53,4 +53,4 @@ jobs:
           path: |
             benchmark.json
             benchmark.md
-          if-no-files-found: error
+          if-no-files-found: warn
