@@ -3422,3 +3422,80 @@ fn controller_fallback_follows_canif_instead_of_document_order() {
         250_000
     );
 }
+
+#[test]
+fn tx_only_sources_without_cross_node_receivers_keep_their_transmit_direction() {
+    for receivers in ["Sender,Vector__XXX", "Sender", "Vector__XXX"] {
+        let source = format!(
+            "VERSION \"\"\nBS_:\nBU_: Sender Vector__XXX\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" {receivers}\n"
+        );
+        let inputs = [DbcTextInput {
+            channel_name: "Bus".into(),
+            file_name: "bus.dbc".into(),
+            bytes: source.into_bytes(),
+        }];
+        let (_, report) =
+            autosar_config_core::dbc::generate_dbc_project_files("Sender", "Sender", &inputs)
+                .unwrap();
+        assert!(report.can_import);
+        assert_eq!((report.rx_signals, report.tx_signals), (0, 1));
+        assert_eq!(
+            (report.imported_signal_count, report.skipped_signal_count),
+            (1, 0)
+        );
+        assert_eq!(report.channels[0].messages[0].direction, DbcDirection::Tx);
+    }
+}
+
+#[test]
+fn inspection_signal_counts_include_unsupported_and_ecu_filtered_signals() {
+    let inputs = [DbcTextInput {
+        channel_name: "Bus".into(), file_name: "bus.dbc".into(),
+        bytes: b"VERSION \"\"\nBS_:\nBU_: Sender Receiver Other\nBO_ 321 Status: 16 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Receiver\n SG_ Wide : 8|64@1+ (1,0) [0|100] \"\" Receiver\n SG_ Mux M : 72|8@1+ (1,0) [0|255] \"\" Receiver\n SG_ Branch m1 : 80|8@1+ (1,0) [0|255] \"\" Receiver\nBO_ 322 OtherStatus: 8 Sender\n SG_ OtherValue : 0|8@1+ (1,0) [0|255] \"\" Other\n".to_vec(),
+    }];
+    for (ecu, retained, skipped) in [(None, 2, 3), (Some("Receiver"), 1, 4)] {
+        let report = inspect_dbc_texts(&inputs, ecu).unwrap();
+        assert_eq!(report.total_signals, 5);
+        assert_eq!(report.imported_signal_count, retained);
+        assert_eq!(report.skipped_signal_count, skipped);
+        let mut wire = serde_json::to_value(&report).unwrap();
+        assert_eq!(wire["importedSignalCount"], retained);
+        assert_eq!(wire["skippedSignalCount"], skipped);
+        assert_eq!(
+            serde_json::from_value::<autosar_config_core::dbc::DbcInspectionReport>(wire.clone())
+                .unwrap(),
+            report
+        );
+        wire.as_object_mut().unwrap().remove("importedSignalCount");
+        wire.as_object_mut().unwrap().remove("skippedSignalCount");
+        let legacy: autosar_config_core::dbc::DbcInspectionReport =
+            serde_json::from_value(wire).unwrap();
+        assert_eq!(
+            (legacy.imported_signal_count, legacy.skipped_signal_count),
+            (0, 0)
+        );
+    }
+}
+
+#[test]
+fn additional_transmitters_are_not_mistaken_for_cross_node_receivers() {
+    let inputs = [DbcTextInput { channel_name: "Bus".into(), file_name: "bus.dbc".into(), bytes: b"VERSION \"\"\nBS_:\nBU_: Sender Extra\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Extra\nBO_TX_BU_ 321 : Sender,Extra;\n".to_vec() }];
+    for node in ["Sender", "Extra"] {
+        let report = inspect_dbc_texts(&inputs, Some(node)).unwrap();
+        assert!(report.can_import, "{:?}", report.conflicts);
+        assert_eq!((report.rx_signals, report.tx_signals), (0, 1));
+    }
+}
+
+#[test]
+fn skipped_count_includes_signals_in_omitted_independent_messages() {
+    let inputs = [DbcTextInput { channel_name: "Bus".into(), file_name: "bus.dbc".into(), bytes: b"VERSION \"\"\nBS_:\nBU_: Sender Receiver\nBO_ 321 Status: 8 Sender\n SG_ Value : 0|8@1+ (1,0) [0|255] \"\" Receiver\nBO_ 322 VECTOR__INDEPENDENT_SIG_MSG: 8 Vector__XXX\n SG_ Independent : 0|8@1+ (1,0) [0|255] \"\" Vector__XXX\n".to_vec() }];
+    for ecu in [None, Some("Receiver")] {
+        let report = inspect_dbc_texts(&inputs, ecu).unwrap();
+        assert_eq!(report.total_signals, 2);
+        assert_eq!(
+            (report.imported_signal_count, report.skipped_signal_count),
+            (1, 1)
+        );
+    }
+}

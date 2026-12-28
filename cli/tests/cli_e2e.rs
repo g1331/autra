@@ -29,6 +29,10 @@ fn temp_dir(label: &str) -> PathBuf {
     dir
 }
 
+#[cfg(target_os = "linux")]
+#[path = "cli_e2e/can_loopback.rs"]
+mod can_loopback;
+
 #[path = "cli_e2e/import_dbc.rs"]
 mod import_dbc;
 
