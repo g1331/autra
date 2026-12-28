@@ -305,10 +305,9 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
 
   test('index.html pre-paint script guards prototype keys and handles throwing localStorage safely', () => {
     const html = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8');
-    expect(html).toContain('Object.prototype.hasOwnProperty.call(shells');
-    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
-    expect(scriptMatch).not.toBeNull();
-    const bootstrapBody = scriptMatch[1];
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const bootstrapBody = page.querySelector('head script:not([src])')?.textContent;
+    expect(bootstrapBody).toContain('Object.prototype.hasOwnProperty.call(shells');
 
     // Poisoned prototype key (`constructor` / `toString`) falls back to harbor safely
     for (const poisonedPreset of ['constructor', 'toString', '__proto__']) {

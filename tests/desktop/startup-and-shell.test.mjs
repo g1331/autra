@@ -27,6 +27,7 @@ const {
   fieldBy,
   selectObject,
   importAuthoredInputs,
+  refreshSurface,
 } = await openWorkbench('startup-and-shell');
 
 check('startup-boundary-and-settings', async () => {
@@ -92,7 +93,7 @@ check('startup-boundary-and-settings', async () => {
 });
 
 check('themes-language-settings-and-shortcuts', async () => {
-  await importAuthoredInputs();
+  const { sources } = await importAuthoredInputs();
   await until(
     `Boolean(document.querySelector('[data-testid="context-toolbar"]') && document.querySelector('[data-testid="central-workspace"]') && document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="stage-pipeline"]') && document.querySelector('[data-testid="architecture-canvas"]'))`,
     'new shell workspace and living architecture landmarks after import',
@@ -114,14 +115,35 @@ check('themes-language-settings-and-shortcuts', async () => {
   await resize(1280, 800);
   await click('设置');
   await until(`Boolean(${dialogNamed('设置')})`, 'settings dialog');
-  for (const theme of ['light', 'dark', 'system']) {
-    await click('外观', "document.querySelector('[role=dialog]')");
-    await input(label('主题'), theme);
-    await click('保存外观', "document.querySelector('[role=dialog]')");
+  const settings = "document.querySelector('[role=dialog]')";
+  await click('外观', settings);
+  const savedAppearance = "JSON.parse(localStorage.getItem('autra.appearance.v1'))";
+  async function checkAppearance(mode) {
+    const resolvedMode =
+      mode === 'system'
+        ? "(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')"
+        : json(mode);
     await until(
-      `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).appearance === ${json(theme)})()`,
-      `persisted theme ${theme}`,
+      `document.querySelector('[data-testid="appearance-mode-${mode}"][aria-pressed="true"]') &&
+        document.querySelector('[data-testid="appearance-preset-slate"][aria-pressed="true"]') &&
+        document.documentElement.dataset.themePreset === 'slate' &&
+        document.documentElement.dataset.theme === ${resolvedMode}`,
+      `applied slate preset and ${mode} mode`,
     );
+    const saved = await evaluate(savedAppearance);
+    assert.equal(saved.activePreset, 'slate');
+    assert.equal(saved.mode, mode);
+  }
+
+  assert.equal(await evaluate('document.documentElement.dataset.themePreset'), 'harbor');
+  await click('岩蓝', settings);
+  for (const [theme, name] of [
+    ['light', '浅色'],
+    ['dark', '深色'],
+    ['system', '跟随系统'],
+  ]) {
+    await click(name, settings);
+    await checkAppearance(theme);
     assert.equal(
       (await projection()).workspaceEpoch,
       view.workspaceEpoch,
@@ -129,6 +151,8 @@ check('themes-language-settings-and-shortcuts', async () => {
     );
   }
 
+  const systemAppearance = await evaluate(savedAppearance);
+  const legacyMode = (await capabilities()).appearance;
   for (const scheme of ['dark', 'light']) {
     const reduceMotion = scheme === 'dark';
     await media(scheme, reduceMotion);
@@ -146,11 +170,12 @@ check('themes-language-settings-and-shortcuts', async () => {
         'reduced-motion styles update after the native preference event',
       );
     }
-    assert.equal(
-      (await capabilities()).appearance,
-      'system',
+    assert.deepEqual(
+      await evaluate(savedAppearance),
+      systemAppearance,
       'System events cannot rewrite the saved appearance preference',
     );
+    assert.equal((await capabilities()).appearance, legacyMode);
     assert.equal(
       await evaluate(`document.querySelector(${json(draftSelector)}).value`),
       draftValue,
@@ -162,12 +187,8 @@ check('themes-language-settings-and-shortcuts', async () => {
   const beforeCategorySave = await capabilities();
   await input(label('编译器'), path.join(scratch, 'must-not-be-saved'));
   await click('外观', "document.querySelector('[role=dialog]')");
-  await input(label('主题'), 'light');
-  await click('保存外观', "document.querySelector('[role=dialog]')");
-  await until(
-    `(async()=> (await window.__TAURI_INTERNALS__.invoke('workbench_capabilities')).appearance === 'light')()`,
-    'category save',
-  );
+  await click('浅色', settings);
+  await checkAppearance('light');
   const afterCategorySave = await capabilities();
   assert.deepEqual(
     afterCategorySave.configuredExecutionTools,
@@ -191,7 +212,8 @@ check('themes-language-settings-and-shortcuts', async () => {
     'Saved English preference',
   );
   await until(
-    `Boolean([...document.querySelectorAll('[role=dialog] button.primary-button')].find(button => !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    `document.querySelector('[role=dialog] .settings-result')?.textContent.includes('Language saved.') &&
+      !document.querySelector('[role=dialog] button.primary-button')`,
     'English language save completed',
   );
   await key('Escape');
@@ -210,7 +232,8 @@ check('themes-language-settings-and-shortcuts', async () => {
     'Saved Chinese preference',
   );
   await until(
-    `Boolean([...document.querySelectorAll('[role=dialog] button.primary-button')].find(button => !button.disabled && button.getAttribute('aria-busy') === 'false'))`,
+    `document.querySelector('[role=dialog] .settings-result')?.textContent.includes('语言已保存。') &&
+      !document.querySelector('[role=dialog] button.primary-button')`,
     'Chinese language save completed',
   );
   await key('Escape');
@@ -223,6 +246,14 @@ check('themes-language-settings-and-shortcuts', async () => {
     'unapplied draft reverted before next scenario',
   );
   await resize(1480, 920);
+
+  // Restart the webview application with the same profile and reopen the authored inputs.
+  await refreshSurface(null, sources);
+  await click('设置');
+  await click('外观', settings);
+  await checkAppearance('light');
+  await key('Escape');
+  await until(`!document.querySelector('[role=dialog]')`, 'restored settings close');
 });
 
 check('owned-process-failure-and-cancel-fence', async () => {
