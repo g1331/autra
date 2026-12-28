@@ -278,7 +278,6 @@ export function DbcDeltaUpdatePane({
               icon={<GitCompareArrows size={iconSize.control} aria-hidden="true" />}
               disabledReason={compareReason}
               type="button"
-
               data-testid="dbc-delta-compare-btn"
               disabled={compareDisabled}
               onClick={() => void c.previewDbcDeltaUpdate()}

@@ -51,7 +51,7 @@
   background: var(--primary-soft);
   color: var(--primary);
 }
-.can-remove-zero-banner {
+.autra-banner.can-remove-zero-banner {
   display: flex;
   align-items: flex-start;
   gap: 8px;

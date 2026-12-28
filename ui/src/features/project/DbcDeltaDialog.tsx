@@ -226,7 +226,6 @@ export function DbcDeltaDialog({
             aria-selected={mode === 'delta'}
             data-testid="dbc-mode-delta"
             disabled={deltaModeDisabled}
-
             onClick={() => c.setDbcDialogMode('delta')}
           >
             {t('workflow.dbc.modeDelta')}

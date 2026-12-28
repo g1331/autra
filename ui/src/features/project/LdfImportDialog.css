@@ -330,7 +330,10 @@
 .ldf-import-dialog .autra-btn-label {
   min-width: 0;
 }
-.ldf-import-dialog .ldf-summary-card dd,
+.ldf-diag-body strong + .lin-meta-chip {
+  margin-left: var(--space-1);
+}
+.ldf-import-dialog .ldf-summary-card .ldf-metric-value,
 .ldf-source-meta .ldf-source-name {
   white-space: normal;
   overflow-wrap: anywhere;

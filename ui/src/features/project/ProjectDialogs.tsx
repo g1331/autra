@@ -304,6 +304,20 @@ export function renderDbcExportPreview(
     ? t('workflow.dbc.exportRequireDirectory')
     : null;
   const browseReason = busyReason ?? (!c.native ? t('workflow.dbc.browseDesktopOnly') : null);
+  const openDirectoryReason = browseReason ?? directoryReason;
+  const openDirectoryButton = (
+    <Button
+      icon={<ExternalLink size={iconSize.control} aria-hidden="true" />}
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-testid="dbc-export-open-dir"
+      aria-label={t('action.openInFileManager')}
+      disabled={Boolean(openDirectoryReason)}
+      disabledReason={openDirectoryReason}
+      onClick={() => void c.openInFileManager?.(c.dbcExportDirectory)}
+    />
+  );
   const bundle = c.dbcExportPreview;
   const selected =
     bundle.channels.find((channel) => channel.channelName === selectedChannel) ??
@@ -383,19 +397,11 @@ export function renderDbcExportPreview(
             >
               {t('action.browse')}
             </Button>
-            <Tooltip label={t('action.openInFileManager')}>
-              <Button
-                icon={<ExternalLink size={iconSize.control} aria-hidden="true" />}
-                type="button"
-                variant="ghost"
-                size="sm"
-                data-testid="dbc-export-open-dir"
-                aria-label={t('action.openInFileManager')}
-                disabled={!c.native || Boolean(c.busy) || !c.dbcExportDirectory.trim()}
-                disabledReason={browseReason ?? directoryReason}
-                onClick={() => void c.openInFileManager?.(c.dbcExportDirectory)}
-              />
-            </Tooltip>
+            {openDirectoryReason ? (
+              openDirectoryButton
+            ) : (
+              <Tooltip label={t('action.openInFileManager')}>{openDirectoryButton}</Tooltip>
+            )}
           </div>
         </label>
       </div>

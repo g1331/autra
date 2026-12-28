@@ -656,12 +656,12 @@
   flex-shrink: 0;
 }
 .dbc-add-stat-pill.is-rx {
-  color: var(--teal);
-  border-color: var(--teal);
+  color: var(--direction-rx-fg);
+  border-color: var(--direction-rx-fg);
 }
 .dbc-add-stat-pill.is-tx {
-  color: var(--blue);
-  border-color: var(--blue);
+  color: var(--direction-tx-fg);
+  border-color: var(--direction-tx-fg);
 }
 .dbc-add-stat-pill.is-remap {
   background: var(--warning-bg);
@@ -781,12 +781,14 @@
 .workbench-dialog > footer button.autra-btn.autra-btn-ghost.project-discard {
   color: var(--error);
 }
-.workbench-dialog > footer button.autra-btn.autra-btn-ghost.project-discard:hover {
+.workbench-dialog
+  > footer
+  button.autra-btn.autra-btn-ghost.project-discard:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   background: var(--error-bg);
 }
-:is(.project-preview-dialog, .dbc-delta-dialog, .ldf-import-dialog, .can-remove-dialog)
-  > footer
-  > .disabled-tooltip-wrap {
+.workbench-dialog > footer > .disabled-tooltip-wrap {
   margin-right: 0;
 }
 .dbc-add-advanced .disclosure-trigger,

@@ -1,4 +1,3 @@
-import { translate } from '../../i18n';
 import { Button } from '../../shared/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ContextMenu } from 'radix-ui';
@@ -31,6 +30,7 @@ export type TabItem<K extends string> = {
   onClose?: () => void;
   /** Disables close button, middle-click close, and Delete close when true. */
   closeDisabled?: boolean;
+  closeDisabledReason?: string | null;
   closeLabel?: string;
   closeIcon?: ReactNode;
   /** Optional IDE-style context menu items (Close, Close Others, Close to the Right, Close All). */
@@ -447,6 +447,7 @@ export function Tabs<K extends string>({
       {items.map((item, index) => {
         const active = item.key === selected;
         const closable = Boolean(item.onClose) && !item.closeDisabled;
+        const closeReason = item.closeDisabled ? item.closeDisabledReason : null;
         const isDragged = activeDragVisual?.originIndex === index;
         let shiftX = 0;
         if (activeDragVisual && !isDragged) {
@@ -509,13 +510,14 @@ export function Tabs<K extends string>({
               aria-selected={active}
               aria-controls={tabPanelId(id)}
               aria-keyshortcuts={closable ? 'Delete' : undefined}
+              aria-description={closeReason ?? undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => onSelect(item.key)}
             >
               {item.label}
             </Button>
             {item.onClose ? (
-              <Tooltip label={item.closeLabel ?? ''}>
+              <Tooltip label={closeReason ?? item.closeLabel ?? ''}>
                 <Button
                   icon={item.closeIcon}
                   type="button"
@@ -524,7 +526,6 @@ export function Tabs<K extends string>({
                   className="tab-close"
                   tabIndex={-1}
                   disabled={item.closeDisabled}
-                  disabledReason={item.closeDisabled ? translate('shell.reason.soleHomeTab') : null}
                   aria-label={item.closeLabel}
                   onClick={closable ? item.onClose : undefined}
                 />

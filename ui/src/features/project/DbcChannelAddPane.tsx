@@ -397,7 +397,6 @@ export function DbcChannelAddPane({
                 icon={<RefreshCw size={iconSize.control} aria-hidden="true" />}
                 disabledReason={previewBtnReason}
                 type="button"
-
                 data-testid="dbc-add-preview-btn"
                 disabled={previewBtnDisabled}
                 onClick={triggerPreview}

@@ -842,10 +842,13 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(findProtectedRedefinitions(sheets, base)).toEqual([]);
   });
 
-  test('Wave 3C and Wave 3D-1 stylesheets stay under strict token checks', () => {
+  test('Wave 3C, 3D-1 and 3D-2 stylesheets stay under strict token checks', () => {
     expect(
       [...LEGACY_CSS_STRICT_ALLOWLIST].filter(
-        (file) => file.startsWith('features/editing/') || file.startsWith('features/settings/'),
+        (file) =>
+          file.startsWith('features/editing/') ||
+          file.startsWith('features/settings/') ||
+          file.startsWith('features/project/'),
       ),
     ).toEqual([]);
     for (const file of [

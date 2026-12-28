@@ -847,6 +847,19 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         );
     }
   }
+  const collapseButton = (
+    <Button
+      icon={<ChevronsDownUp size={iconSize.inline} aria-hidden="true" />}
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-testid="tree-collapse-all"
+      aria-label={t('shell.tree.collapseAll')}
+      disabled={!canCollapseAll}
+      disabledReason={t('shell.tree.alreadyCollapsed')}
+      onClick={collapseAll}
+    />
+  );
   const treeCollapsed = treePhase !== 'open';
   const treeHidden = treePhase === 'hidden';
   return (
@@ -885,19 +898,11 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                 </Tooltip>
               ) : null}
               {c.treeMode === 'objects' ? (
-                <Tooltip label={t('shell.tree.collapseAll')}>
-                  <Button
-                    icon={<ChevronsDownUp size={iconSize.inline} aria-hidden="true" />}
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    data-testid="tree-collapse-all"
-                    aria-label={t('shell.tree.collapseAll')}
-                    disabled={!canCollapseAll}
-                    disabledReason={t('shell.tree.alreadyCollapsed')}
-                    onClick={collapseAll}
-                  />
-                </Tooltip>
+                canCollapseAll ? (
+                  <Tooltip label={t('shell.tree.collapseAll')}>{collapseButton}</Tooltip>
+                ) : (
+                  collapseButton
+                )
               ) : null}
               <Tooltip label={t('editor.tree.collapse')}>
                 <Button

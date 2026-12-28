@@ -781,7 +781,9 @@ export function auditDomHardAssertions(options = {}) {
     ...doc.querySelectorAll(
       [
         '.dir-badge.rx',
+        '.dbc-add-stat-pill.is-rx',
         '.dir-badge.tx',
+        '.dbc-add-stat-pill.is-tx',
         '.gw-chip-dir.rx',
         '.gw-chip-dir.tx',
         '.tb-dir-rx',
@@ -813,9 +815,15 @@ export function auditDomHardAssertions(options = {}) {
   for (const el of dirNodes) {
     const attrDir = (el.getAttribute('data-direction') || '').toLowerCase();
     const dir =
-      attrDir === 'rx' || el.classList.contains('rx') || el.classList.contains('tb-dir-rx')
+      attrDir === 'rx' ||
+      el.classList.contains('rx') ||
+      el.classList.contains('tb-dir-rx') ||
+      el.classList.contains('is-rx')
         ? 'rx'
-        : attrDir === 'tx' || el.classList.contains('tx') || el.classList.contains('tb-dir-tx')
+        : attrDir === 'tx' ||
+            el.classList.contains('tx') ||
+            el.classList.contains('tb-dir-tx') ||
+            el.classList.contains('is-tx')
           ? 'tx'
           : null;
     if (!dir) continue;
