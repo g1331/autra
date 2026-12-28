@@ -393,7 +393,9 @@ describe('Virtual ECU Testbench', () => {
 
     // Trace row bit-grid cross-view jump
     const traceList = getByTestId('tb-trace-list');
-    const jumpBtn = within(traceList).getByRole('button');
+    const jumpBtn = within(traceList).getByRole('button', {
+      name: translate('editor.testbench.jumpBitGrid'),
+    });
     fireEvent.click(jumpBtn);
     expect(controller.setCommFocus).toHaveBeenCalled();
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
@@ -942,6 +944,63 @@ describe('Virtual ECU Testbench', () => {
     expect(writeText.mock.calls[0][0].split(' ')).toHaveLength(64);
   });
 
+  test('trace cursors use event identity, exact signed milliseconds and no samples in gaps', () => {
+    const sample = runningSnapshot().traces[0];
+    const traces = [100, 101, 101, 1100].map((epochMs, index) => ({
+      ...sample,
+      id: index + 1,
+      epochMs,
+    }));
+    const controller = mockController({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: runningSnapshot({ traces }),
+      testbenchBuildGeneration: 1,
+    });
+    const view = render(React.createElement(TestbenchView, { controller }));
+    const instrument = view.container.querySelector('.tb-instrument');
+    const values = () =>
+      Array.from(instrument.querySelectorAll('strong'), (node) => node.textContent);
+    const pins = view.getByTestId('tb-trace-list').querySelectorAll('.tb-pin');
+    const times = view.getByTestId('tb-trace-list').querySelectorAll('.tb-time');
+    expect(
+      view.container.querySelectorAll('.autra-btn-primary,.autra-btn-danger').length,
+    ).toBeLessThanOrEqual(1);
+    expect(values()).toEqual(['0x321', '1100 ms', '—']);
+    expect(instrument.querySelector('path,polyline,polygon')).toBeNull();
+    const events = instrument.querySelectorAll("line[data-event='Tx']");
+    expect(Array.from(events, (e) => e.getAttribute('x1'))).toEqual(['100%', '0.1%', '0.1%', '0%']);
+    for (const event of events) expect(event.getAttribute('x1')).toBe(event.getAttribute('x2'));
+    fireEvent.click(pins[2]);
+    expect(values()[2]).toBe('+999 ms');
+    expect(instrument.querySelector('.tb-reference').getAttribute('x1')).toBe('0.1%');
+    fireEvent.click(times[3]);
+    expect(values()).toEqual(['0x321', '100 ms', '-1 ms']);
+    expect(instrument.querySelector('.tb-current').getAttribute('x1')).toBe('0%');
+    fireEvent.click(pins[0]);
+    expect(values()[2]).toBe('-1000 ms');
+    expect(pins[2].getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pins[0]);
+    expect(values()[2]).toBe('—');
+    expect(instrument.querySelector('.tb-reference')).toBeNull();
+    fireEvent.click(times[1]);
+    fireEvent.click(pins[2]);
+    expect(values()[2]).toBe('+0 ms');
+    view.rerender(
+      React.createElement(TestbenchView, {
+        controller: { ...controller, testbenchBuildGeneration: 2 },
+      }),
+    );
+    expect(values()).toEqual(['0x321', '1100 ms', '—']);
+    view.rerender(
+      React.createElement(TestbenchView, {
+        controller: { ...controller, testbenchClearedBeforeId: 4 },
+      }),
+    );
+    expect(view.container.querySelector('.tb-instrument')).toBeNull();
+  });
+
   test('P2-07: distinguishes stopped/running/filtered empty states, formats DLC with B unit, and preserves traces after stop', () => {
     // 1) Stopped with no traces -> stopped empty state
     const stoppedEmpty = mockController({
@@ -986,7 +1045,11 @@ describe('Virtual ECU Testbench', () => {
     expect(getByTestId('tb-trace-list').textContent).toContain('78 56 34 12');
 
     // Jump to bit grid still works after stopping
-    fireEvent.click(within(getByTestId('tb-trace-list')).getByRole('button'));
+    fireEvent.click(
+      within(getByTestId('tb-trace-list')).getByRole('button', {
+        name: translate('editor.testbench.jumpBitGrid'),
+      }),
+    );
     expect(stoppedRetained.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 

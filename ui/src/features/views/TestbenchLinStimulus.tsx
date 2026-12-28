@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BellRing, Eraser, Send, StepForward } from 'lucide-react';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchLinChannelCatalog,
@@ -292,14 +293,13 @@ export function TestbenchLinStimulus({
                 label: `${sch.name} (#${sch.handle})`,
               }))}
             />
-            <button
-              type="button"
+            <Button
               disabled={!canInteract}
               onClick={handleRequestSchedule}
               data-testid="tb-lin-switch-schedule-btn"
             >
               {t('editor.testbench.lin.switchScheduleBtn')}
-            </button>
+            </Button>
           </div>
         ) : null}
       </Disclosure>
@@ -360,7 +360,7 @@ export function TestbenchLinStimulus({
             ) : null}
 
             <Disclosure label={t('editor.testbench.lin.advancedOptions')} defaultOpen={false}>
-              <label className="ldf-checkbox-row" style={{ paddingTop: 4 }}>
+              <label className="ldf-checkbox-row tb-lin-checkbox">
                 <input
                   type="checkbox"
                   checked={corruptChecksum}
@@ -372,34 +372,30 @@ export function TestbenchLinStimulus({
             </Disclosure>
 
             <div className="tb-action-bar">
-              <button
-                type="button"
-                className="primary-button"
+              <Button
+                icon={<Send size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canSetResponse}
                 onClick={handleSetResponse}
                 data-testid="tb-lin-set-response-btn"
               >
-                <Send size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.lin.setResponseBtn')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                icon={<Eraser size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canClearResponse}
                 onClick={handleClearResponse}
                 data-testid="tb-lin-clear-response-btn"
               >
-                <Eraser size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.lin.clearResponseBtn')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                icon={<StepForward size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canInteract}
                 onClick={() => onStepMs(defaultStepMs)}
                 data-testid="tb-lin-step-btn"
               >
-                <StepForward size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.stepBtn', { ms: defaultStepMs })}
-              </button>
+              </Button>
             </div>
 
             {lastStagedBanner ? (
@@ -426,8 +422,8 @@ export function TestbenchLinStimulus({
                 ? t('editor.testbench.lin.wakeupLatched')
                 : `${channel.name} · ${channelState?.linStatus ?? ''}`}
         </span>
-        <button
-          type="button"
+        <Button
+          icon={<BellRing size={iconSize.inline} aria-hidden="true" />}
           disabled={!canWakeup}
           onClick={() =>
             onTriggerWakeup({
@@ -438,9 +434,8 @@ export function TestbenchLinStimulus({
           }
           data-testid="tb-lin-wakeup-btn"
         >
-          <BellRing size={iconSize.inline} aria-hidden="true" />
           {t('editor.testbench.lin.wakeupBtn')}
-        </button>
+        </Button>
       </div>
     </div>
   );

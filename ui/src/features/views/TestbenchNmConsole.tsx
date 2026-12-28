@@ -1,5 +1,7 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Radio, ShieldAlert } from 'lucide-react';
+import { Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchNmCatalog,
@@ -191,7 +193,7 @@ export function TestbenchNmConsole({
       });
 
   return (
-    <section
+    <Section
       className="tb-pane"
       aria-label={t('editor.testbench.nm.paneTitle')}
       data-testid="tb-nm-console"
@@ -200,29 +202,33 @@ export function TestbenchNmConsole({
       <div className="tb-pane-head">
         <div className="tb-uds-inline">
           <span className="tb-pane-title">{t('editor.testbench.nm.paneTitle')}</span>
-          <button
-            type="button"
-            className="ghost-button tb-collapse-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={
+              <ChevronDown
+                size={iconSize.inline}
+                className="collapsible-chevron is-flip"
+                data-open={!collapsed ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+            }
+            className="tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={nmPanelId}
             onClick={toggle}
             data-testid="tb-nm-toggle"
           >
-            <ChevronDown
-              size={iconSize.inline}
-              className="collapsible-chevron is-flip"
-              data-open={!collapsed ? 'true' : 'false'}
-              aria-hidden="true"
-            />
             {collapsed ? t('editor.testbench.nm.expand') : t('editor.testbench.nm.collapse')}
-          </button>
+          </Button>
         </div>
         {nmCatalog.channels.length > 1 ? (
           <div className="seg-group" role="tablist" data-testid="tb-nm-channel-tabs">
             {nmCatalog.channels.map((ch) => (
-              <button
+              <Button
+                variant="ghost"
+                size="sm"
                 key={ch.commChannelId}
-                type="button"
                 role="tab"
                 aria-selected={activeChannel.commChannelId === ch.commChannelId}
                 className={`seg-btn mono${activeChannel.commChannelId === ch.commChannelId ? ' active' : ''}`}
@@ -230,7 +236,7 @@ export function TestbenchNmConsole({
                 data-testid={`tb-nm-ch-${ch.channelName}`}
               >
                 {ch.channelName}
-              </button>
+              </Button>
             ))}
           </div>
         ) : (
@@ -295,8 +301,9 @@ export function TestbenchNmConsole({
             <div className="tb-uds-inline">
               <span className="tb-field-label">{t('editor.testbench.nm.localRequestLabel')}</span>
               <div className="seg-group" role="group" data-testid="tb-nm-comm-group">
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className={`seg-btn${localRequest ? ' active' : ''}`}
                   disabled={!canSendLocalRequest}
                   title={localRequestDisabledReason ?? undefined}
@@ -310,9 +317,10 @@ export function TestbenchNmConsole({
                   data-testid="tb-nm-comm-full"
                 >
                   {t('editor.testbench.nm.requestFull')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className={`seg-btn${!localRequest ? ' active' : ''}`}
                   disabled={!canSendLocalRequest}
                   title={localRequestDisabledReason ?? undefined}
@@ -326,21 +334,21 @@ export function TestbenchNmConsole({
                   data-testid="tb-nm-comm-no"
                 >
                   {t('editor.testbench.nm.releaseNo')}
-                </button>
+                </Button>
               </div>
             </div>
             <div className="tb-uds-inline" data-testid="tb-nm-quick-steps">
               {[100, 500, 2000].map((ms) => (
-                <button
+                <Button
+                  size="sm"
                   key={ms}
-                  type="button"
                   className="tb-mini-chip mono"
                   disabled={!canInteract}
                   onClick={() => onStepMs(ms)}
                   data-testid={`tb-nm-step-${ms}`}
                 >
                   +{ms} ms
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -391,9 +399,8 @@ export function TestbenchNmConsole({
                   <span>{t('editor.testbench.nm.rmrCheckbox')}</span>
                 </label>
               </div>
-              <button
-                type="button"
-                className="primary-button"
+              <Button
+                icon={<Radio size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canInjectNm}
                 onClick={() =>
                   onInjectNmFrame({
@@ -406,9 +413,8 @@ export function TestbenchNmConsole({
                 }
                 data-testid="tb-nm-inject-btn"
               >
-                <Radio size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.nm.injectNmBtn', { id: targetRxIdLabel })}
-              </button>
+              </Button>
             </div>
           ) : null}
 
@@ -433,8 +439,8 @@ export function TestbenchNmConsole({
               </span>
             </div>
             <div className="tb-action-bar">
-              <button
-                type="button"
+              <Button
+                icon={<ShieldAlert size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canInteract}
                 onClick={() =>
                   onInjectBusOff({
@@ -445,13 +451,10 @@ export function TestbenchNmConsole({
                 }
                 data-testid="tb-nm-busoff-once"
               >
-                <ShieldAlert size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.nm.borOnceBtn')}
-              </button>
+              </Button>
               {nmCatalog.supportsSustainedBusOff ? (
-                <button
-                  type="button"
-                  className={busOffSustained ? 'danger-button' : undefined}
+                <Button
                   disabled={!canInteract}
                   onClick={() =>
                     onInjectBusOff({
@@ -465,7 +468,7 @@ export function TestbenchNmConsole({
                   {busOffSustained
                     ? t('editor.testbench.nm.borLatchOffBtn')
                     : t('editor.testbench.nm.borLatchOnBtn')}
-                </button>
+                </Button>
               ) : null}
             </div>
             {activeChannel.demBusoffDtcHex || activeChannel.demBusoffEventName ? (
@@ -478,6 +481,6 @@ export function TestbenchNmConsole({
           </div>
         </div>
       </CollapsiblePanel>
-    </section>
+    </Section>
   );
 }

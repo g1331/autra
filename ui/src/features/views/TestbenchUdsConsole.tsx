@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Copy, RotateCcw, Send, StepForward } from 'lucide-react';
+import { Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchDiagnosticInfo,
@@ -698,7 +700,7 @@ export function TestbenchUdsConsole({
       : t('editor.testbench.statusSecLocked');
 
   return (
-    <section className="tb-pane" aria-label={t('editor.testbench.udsPaneTitle')}>
+    <Section className="tb-pane" aria-label={t('editor.testbench.udsPaneTitle')}>
       <div className="tb-pane-head">
         <span className="tb-pane-title">{t('editor.testbench.udsPaneTitle')}</span>
         {diag ? (
@@ -728,9 +730,10 @@ export function TestbenchUdsConsole({
                     ['raw', t('editor.testbench.udsTabRaw')],
                   ] as const
                 ).map(([key, label]) => (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     key={key}
-                    type="button"
                     role="tab"
                     aria-selected={activeTab === key}
                     className={`seg-btn${activeTab === key ? ' active' : ''}`}
@@ -738,7 +741,7 @@ export function TestbenchUdsConsole({
                     onClick={() => onTabChange(key)}
                   >
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -747,8 +750,7 @@ export function TestbenchUdsConsole({
             {activeTab === 'session' ? (
               <div className="tb-col" data-testid="tb-uds-panel-session">
                 <div className="tb-uds-grid">
-                  <button
-                    type="button"
+                  <Button
                     className={`tb-uds-btn${activeSession === 0x01 ? ' is-active' : ''}`}
                     disabled={!canInteract}
                     onClick={() => sendSessionCmd('10', 0x01, 'Default Session')}
@@ -758,9 +760,8 @@ export function TestbenchUdsConsole({
                     <span className="tb-uds-btn-desc">
                       {t('editor.testbench.udsDefaultSession')}
                     </span>
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
                     className={`tb-uds-btn${activeSession === 0x03 ? ' is-active' : ''}`}
                     disabled={!canInteract}
                     onClick={() => sendSessionCmd('10', 0x03, 'Extended Session')}
@@ -770,9 +771,8 @@ export function TestbenchUdsConsole({
                     <span className="tb-uds-btn-desc">
                       {t('editor.testbench.udsExtendedSession')}
                     </span>
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
                     className={`tb-uds-btn${activeSession === 0x02 ? ' is-active' : ''}`}
                     disabled={!canInteract || !programmingEnabled}
                     onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
@@ -784,9 +784,8 @@ export function TestbenchUdsConsole({
                         ? t('editor.testbench.udsProgrammingSession')
                         : t('editor.testbench.udsProgrammingSessionDisabled')}
                     </span>
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
                     className="tb-uds-btn"
                     disabled={!canInteract}
                     onClick={() => sendSessionCmd('3E', 0x00, 'TesterPresent')}
@@ -796,7 +795,7 @@ export function TestbenchUdsConsole({
                     <span className="tb-uds-btn-desc">
                       {t('editor.testbench.udsTesterPresent')}
                     </span>
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="tb-uds-row-between">
@@ -810,32 +809,25 @@ export function TestbenchUdsConsole({
                     <span>{t('editor.testbench.udsSprmib')}</span>
                   </label>
                   <div className="tb-uds-inline">
-                    <button
-                      type="button"
+                    <Button
+                      icon={<StepForward size={iconSize.inline} aria-hidden="true" />}
                       className="mono"
                       disabled={!canInteract}
                       onClick={() => onStepMs(10)}
                     >
-                      <StepForward size={iconSize.inline} aria-hidden="true" />
                       +10 ms
-                    </button>
-                    <button
-                      type="button"
-                      className="mono"
-                      disabled={!canInteract}
-                      onClick={() => onStepMs(1000)}
-                    >
+                    </Button>
+                    <Button className="mono" disabled={!canInteract} onClick={() => onStepMs(1000)}>
                       +1000 ms
-                    </button>
-                    <button
-                      type="button"
+                    </Button>
+                    <Button
                       className="mono"
                       disabled={!canInteract}
                       onClick={() => onStepMs(5000)}
                       data-testid="tb-uds-step-5000"
                     >
                       +5000 ms
-                    </button>
+                    </Button>
                   </div>
                 </div>
 
@@ -949,9 +941,8 @@ export function TestbenchUdsConsole({
                               : t('editor.testbench.ccNoResultYet')}
                           </strong>
                         </span>
-                        <button
-                          type="button"
-                          className="primary-button"
+                        <Button
+                          icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract || !commControlReqHex}
                           onClick={() => {
                             if (!commControlReqHex) return;
@@ -962,9 +953,8 @@ export function TestbenchUdsConsole({
                           }}
                           data-testid="tb-uds-28-send"
                         >
-                          <Send size={iconSize.inline} aria-hidden="true" />
                           {t('editor.testbench.ccSendBtn', { hex: commControlReqHex ?? '28 ??' })}
-                        </button>
+                        </Button>
                       </div>
 
                       {ccPrecondUnmet ? (
@@ -981,10 +971,13 @@ export function TestbenchUdsConsole({
                       <p className="tb-uds-disabled-note" data-testid="tb-cc-not-configured">
                         {t('editor.testbench.ccNotConfigured')}
                       </p>
-                      <button type="button" disabled data-testid="tb-uds-28-send">
-                        <Send size={iconSize.inline} aria-hidden="true" />
+                      <Button
+                        icon={<Send size={iconSize.inline} aria-hidden="true" />}
+                        disabled
+                        data-testid="tb-uds-28-send"
+                      >
                         {t('editor.testbench.ccSendBtn', { hex: '28' })}
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1047,23 +1040,22 @@ export function TestbenchUdsConsole({
                           </span>
                         ) : null}
                       </div>
-                      <button
-                        type="button"
+                      <Button
                         disabled={!canInteract}
                         onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
                         data-testid="tb-uds-boot-10-02"
                       >
                         {t('editor.testbench.bootEnterProgBtn', { hex: progReqHex })}
-                      </button>
+                      </Button>
                     </div>
                   ) : (
                     <div className="tb-uds-row-between">
                       <p className="tb-uds-disabled-note" data-testid="tb-prog-not-configured">
                         {t('editor.testbench.progNotConfigured')}
                       </p>
-                      <button type="button" disabled data-testid="tb-uds-boot-10-02">
+                      <Button disabled data-testid="tb-uds-boot-10-02">
                         {t('editor.testbench.bootEnterProgBtn', { hex: '10 02' })}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -1086,9 +1078,8 @@ export function TestbenchUdsConsole({
                             };
                           })}
                         />
-                        <button
-                          type="button"
-                          className="primary-button"
+                        <Button
+                          icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract || !ecuResetReqHex}
                           onClick={() => {
                             if (!ecuResetReqHex) return;
@@ -1096,9 +1087,8 @@ export function TestbenchUdsConsole({
                           }}
                           data-testid="tb-uds-11-send"
                         >
-                          <Send size={iconSize.inline} aria-hidden="true" />
                           {t('editor.testbench.resetSendBtn', { hex: ecuResetReqHex ?? '11 ??' })}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   ) : (
@@ -1106,10 +1096,13 @@ export function TestbenchUdsConsole({
                       <p className="tb-uds-disabled-note" data-testid="tb-reset-not-configured">
                         {t('editor.testbench.resetNotConfigured')}
                       </p>
-                      <button type="button" disabled data-testid="tb-uds-11-send">
-                        <Send size={iconSize.inline} aria-hidden="true" />
+                      <Button
+                        icon={<Send size={iconSize.inline} aria-hidden="true" />}
+                        disabled
+                        data-testid="tb-uds-11-send"
+                      >
                         {t('editor.testbench.resetSendBtn', { hex: '11' })}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
@@ -1252,23 +1245,24 @@ export function TestbenchUdsConsole({
                               </span>
                               <div className="tb-uds-inline">
                                 {latestSeedHex ? (
-                                  <button
-                                    type="button"
-                                    className="ghost-button tb-jump-btn"
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    icon={
+                                      seedCopied ? (
+                                        <Check size={iconSize.inline} aria-hidden="true" />
+                                      ) : (
+                                        <Copy size={iconSize.inline} aria-hidden="true" />
+                                      )
+                                    }
+                                    className="tb-jump-btn"
                                     aria-label={t('editor.testbench.copySeedAria')}
                                     title={t('editor.testbench.copySeedAria')}
                                     onClick={handleCopySeed}
                                     data-testid="tb-sec-copy-seed"
-                                  >
-                                    {seedCopied ? (
-                                      <Check size={iconSize.inline} aria-hidden="true" />
-                                    ) : (
-                                      <Copy size={iconSize.inline} aria-hidden="true" />
-                                    )}
-                                  </button>
+                                  />
                                 ) : null}
-                                <button
-                                  type="button"
+                                <Button
                                   disabled={!canInteract}
                                   onClick={() =>
                                     onSendUds(seedReq, `Request Seed L${activeSec.level}`)
@@ -1276,7 +1270,7 @@ export function TestbenchUdsConsole({
                                   data-testid="tb-uds-27-seed"
                                 >
                                   {t('editor.testbench.secRequestSeed', { hex: seedReq })}
-                                </button>
+                                </Button>
                               </div>
                             </div>
                             {seedIsAllZero ? (
@@ -1306,19 +1300,17 @@ export function TestbenchUdsConsole({
                                 {activeSec.keySize} B
                               </span>
                               {lastSentKeyHex ? (
-                                <button
-                                  type="button"
-                                  className="ghost-button tb-jump-btn"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<RotateCcw size={iconSize.inline} aria-hidden="true" />}
+                                  className="tb-jump-btn"
                                   aria-label={t('editor.testbench.secRecallKey')}
                                   title={t('editor.testbench.secRecallKey')}
                                   onClick={() => setKeyHexInput(lastSentKeyHex)}
-                                >
-                                  <RotateCcw size={iconSize.inline} aria-hidden="true" />
-                                </button>
+                                />
                               ) : null}
-                              <button
-                                type="button"
-                                className="primary-button"
+                              <Button
                                 disabled={!canSendKey}
                                 title={!canSendKey ? sendKeyDisabledReason : undefined}
                                 onClick={() => {
@@ -1332,7 +1324,7 @@ export function TestbenchUdsConsole({
                                 data-testid="tb-uds-27-send-key"
                               >
                                 {t('editor.testbench.secSendKey', { hex: `27 ${keySub}` })}
-                              </button>
+                              </Button>
                             </div>
                             <p className="tb-precond-hint">
                               {t('editor.testbench.secNoFakeKeygenHint')}
@@ -1517,16 +1509,14 @@ export function TestbenchUdsConsole({
                                   </span>
                                 ) : null}
                               </div>
-                              <button
-                                type="button"
-                                className="primary-button"
+                              <Button
                                 disabled={!canReadDid}
                                 title={readDisabledTitle}
                                 onClick={() => onSendUds(readReq, `Read ${activeDid.name}`)}
                                 data-testid={`tb-uds-22-${hi}${lo}`}
                               >
                                 {t('editor.testbench.didReadBtn', { hex: readReq })}
-                              </button>
+                              </Button>
                             </div>
 
                             <div
@@ -1626,16 +1616,17 @@ export function TestbenchUdsConsole({
                                 </span>
                                 <div className="tb-uds-inline">
                                   {canFillLastDidRead && latestPositiveLiveDidRead?.didDataHex ? (
-                                    <button
-                                      type="button"
-                                      className="ghost-button tb-jump-btn"
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="tb-jump-btn"
                                       onClick={() =>
                                         setDidWriteHex(latestPositiveLiveDidRead.didDataHex ?? '')
                                       }
                                       data-testid="tb-did-fill-last-read"
                                     >
                                       {t('editor.testbench.didFillLastRead')}
-                                    </button>
+                                    </Button>
                                   ) : null}
                                   <span
                                     className={`tb-byte-badge mono${
@@ -1666,9 +1657,8 @@ export function TestbenchUdsConsole({
                                   onChange={(e) => setDidWriteHex(e.target.value)}
                                   data-testid="tb-did-write-input"
                                 />
-                                <button
-                                  type="button"
-                                  className="primary-button"
+                                <Button
+                                  icon={<Send size={iconSize.inline} aria-hidden="true" />}
                                   disabled={!canSendWriteDid}
                                   onClick={() => {
                                     if (!parsedDidWrite.ok) return;
@@ -1679,9 +1669,8 @@ export function TestbenchUdsConsole({
                                   }}
                                   data-testid="tb-did-write-send"
                                 >
-                                  <Send size={iconSize.inline} aria-hidden="true" />
                                   {t('editor.testbench.didWriteBtn', { hex: writePrefix })}
-                                </button>
+                                </Button>
                               </div>
 
                               {didWriteExceedsBuffer && parsedDidWrite.ok ? (
@@ -1757,9 +1746,10 @@ export function TestbenchUdsConsole({
                             ['03', '03 Result', activeRoutine.supportsResults],
                           ] as const
                         ).map(([code, lbl, configured]) => (
-                          <button
+                          <Button
+                            variant="ghost"
+                            size="sm"
                             key={code}
-                            type="button"
                             className={`seg-btn mono${routineSubFn === code ? ' active' : ''}${configured ? '' : ' tb-subfn-unconfigured'}`}
                             title={
                               configured
@@ -1770,7 +1760,7 @@ export function TestbenchUdsConsole({
                             data-testid={`tb-routine-sub-${code}`}
                           >
                             {lbl}
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     </div>
@@ -1816,9 +1806,7 @@ export function TestbenchUdsConsole({
                                 ? `${routineExpectedInBytes} B (≤ ${routineMaxBytes} B)`
                                 : `${routineMaxBytes} B`}
                             </span>
-                            <button
-                              type="button"
-                              className="primary-button"
+                            <Button
                               disabled={!canSendRoutine}
                               onClick={() => {
                                 if (!parsedRoutineOpt.ok) return;
@@ -1830,7 +1818,7 @@ export function TestbenchUdsConsole({
                               data-testid="tb-routine-run-btn"
                             >
                               {t('editor.testbench.routineRunBtn', { hex: prefix })}
-                            </button>
+                            </Button>
                           </div>
 
                           {activeRoutineSubCfg ? (
@@ -2030,9 +2018,7 @@ export function TestbenchUdsConsole({
                     )}
 
                     <div className="tb-action-bar">
-                      <button
-                        type="button"
-                        className="primary-button"
+                      <Button
                         disabled={!canSendSnapshot}
                         onClick={() => {
                           if (!snapshotRequestHex || !activeSnapshotEvent) return;
@@ -2046,7 +2032,7 @@ export function TestbenchUdsConsole({
                         {t('editor.testbench.dtcSnapshotReadBtn', {
                           hex: snapshotRequestHex ?? '19 04 ??',
                         })}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : (
@@ -2070,22 +2056,20 @@ export function TestbenchUdsConsole({
                             ['04', t('editor.testbench.dtcMaskPending')],
                           ] as const
                         ).map(([code, lbl]) => (
-                          <button
+                          <Button
+                            size="sm"
                             key={code}
-                            type="button"
                             className={`tb-mini-chip mono${maskByteHex === code ? ' active' : ''}`}
                             onClick={() => setDtcMaskHex(code)}
                           >
                             {lbl}
-                          </button>
+                          </Button>
                         ))}
                       </div>
                     </div>
 
                     <div className="tb-action-bar">
-                      <button
-                        type="button"
-                        className="primary-button"
+                      <Button
                         disabled={!canInteract || !maskByteHex}
                         onClick={() => {
                           if (!maskByteHex) return;
@@ -2096,7 +2080,7 @@ export function TestbenchUdsConsole({
                         {t('editor.testbench.dtcReadBtn', {
                           hex: `19 ${dtcSubFn} ${maskByteHex ?? '??'}`,
                         })}
-                      </button>
+                      </Button>
                     </div>
                   </>
                 )}
@@ -2113,9 +2097,7 @@ export function TestbenchUdsConsole({
                         onChange={(e) => setDtcGroupHex(e.target.value)}
                         data-testid="tb-dtc-group-input"
                       />
-                      <button
-                        type="button"
-                        className="danger-button"
+                      <Button
                         disabled={!canInteract || !groupHexNormalized}
                         onClick={() => {
                           if (!groupHexNormalized) return;
@@ -2126,31 +2108,29 @@ export function TestbenchUdsConsole({
                         {t('editor.testbench.dtcClearBtn', {
                           hex: `14 ${groupHexNormalized ?? '??'}`,
                         })}
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
                   <div className="tb-dtc-ctrl-row">
                     <span className="tb-field-label">{t('editor.testbench.dtcSettingLabel')}</span>
                     <div className="tb-uds-inline">
-                      <button
-                        type="button"
+                      <Button
                         className={`tb-dtc-toggle-btn${dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
                         onClick={() => onSendUds('85 01', 'ControlDTCSetting ON')}
                         data-testid="tb-dtc-85-01"
                       >
                         {t('editor.testbench.dtcSettingOnBtn')}
-                      </button>
-                      <button
-                        type="button"
+                      </Button>
+                      <Button
                         className={`tb-dtc-toggle-btn${!dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
                         onClick={() => onSendUds('85 02', 'ControlDTCSetting OFF')}
                         data-testid="tb-dtc-85-02"
                       >
                         {t('editor.testbench.dtcSettingOffBtn')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -2183,15 +2163,13 @@ export function TestbenchUdsConsole({
                     }}
                     data-testid="tb-custom-uds-input"
                   />
-                  <button
-                    type="button"
-                    className="primary-button"
+                  <Button
                     disabled={!canSendRawUds}
                     onClick={handleSendRawUds}
                     data-testid="tb-custom-uds-send"
                   >
                     {t('editor.testbench.sendUds')}
-                  </button>
+                  </Button>
                 </div>
 
                 {rawUdsExceedsBuffer && parsedRawUds.ok ? (
@@ -2206,14 +2184,14 @@ export function TestbenchUdsConsole({
                 <div className="tb-chip-row">
                   <span className="tb-field-label">{t('editor.testbench.rawUdsQuick')}</span>
                   {QUICK_RAW_PRESETS.map((preset) => (
-                    <button
+                    <Button
+                      size="sm"
                       key={preset}
-                      type="button"
                       className="tb-mini-chip mono"
                       onClick={() => setRawUdsText(preset)}
                     >
                       {preset}
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
@@ -2221,14 +2199,14 @@ export function TestbenchUdsConsole({
                   <div className="tb-chip-row" data-testid="tb-raw-uds-recent">
                     <span className="tb-field-label">{t('editor.testbench.rawUdsRecent')}</span>
                     {recentRawUds.map((item) => (
-                      <button
+                      <Button
+                        size="sm"
                         key={item}
-                        type="button"
                         className="tb-mini-chip mono"
                         onClick={() => setRawUdsText(item)}
                       >
                         {item}
-                      </button>
+                      </Button>
                     ))}
                   </div>
                 ) : null}
@@ -2245,6 +2223,6 @@ export function TestbenchUdsConsole({
           </p>
         )}
       </div>
-    </section>
+    </Section>
   );
 }

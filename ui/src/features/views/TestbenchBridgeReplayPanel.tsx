@@ -1,3 +1,5 @@
+import { Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { type ChangeEvent, useId, useRef, useState } from 'react';
 import { ChevronDown, FileUp, Info, Network, Play, Square } from 'lucide-react';
 import { useLocale } from '../../i18n';
@@ -106,7 +108,7 @@ export function TestbenchBridgeReplayPanel({
   };
 
   return (
-    <section
+    <Section
       className="tb-pane"
       aria-label={t('editor.testbench.bridge.paneTitle')}
       data-testid="tb-bridge-replay-panel"
@@ -118,24 +120,27 @@ export function TestbenchBridgeReplayPanel({
           <span className="tb-pane-title" title={t('editor.testbench.bridge.paneTitle')}>
             {t('editor.testbench.bridge.paneTitle')}
           </span>
-          <button
-            type="button"
-            className="ghost-button tb-collapse-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={
+              <ChevronDown
+                size={iconSize.inline}
+                className="collapsible-chevron is-flip"
+                data-open={!collapsed ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+            }
+            className="tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
             onClick={handleToggle}
             data-testid="tb-bridge-toggle"
           >
-            <ChevronDown
-              size={iconSize.inline}
-              className="collapsible-chevron is-flip"
-              data-open={!collapsed ? 'true' : 'false'}
-              aria-hidden="true"
-            />
             {collapsed
               ? t('editor.testbench.bridge.expand')
               : t('editor.testbench.bridge.collapse')}
-          </button>
+          </Button>
         </div>
         <div className="tb-pane-head-pills">
           <span className="tb-rt-badge mono" data-testid="tb-bridge-protocol-pill">
@@ -181,18 +186,20 @@ export function TestbenchBridgeReplayPanel({
                   onChange={handleFileChange}
                   data-testid="tb-replay-file-input"
                 />
-                <button
-                  type="button"
-                  className="ghost-button tb-mini-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<FileUp size={12} aria-hidden="true" />}
+                  className="tb-mini-btn"
                   onClick={() => fileInputRef.current?.click()}
                   data-testid="tb-replay-load-btn"
                 >
-                  <FileUp size={12} aria-hidden="true" />
                   {t('editor.testbench.bridge.replayImportFile')}
-                </button>
-                <button
-                  type="button"
-                  className="primary-button tb-mini-btn"
+                </Button>
+                <Button
+                  size="sm"
+                  icon={<Play size={12} aria-hidden="true" />}
+                  className="tb-mini-btn"
                   disabled={!canRunReplay}
                   onClick={() =>
                     onReplayTrace({
@@ -205,9 +212,8 @@ export function TestbenchBridgeReplayPanel({
                   }
                   data-testid="tb-replay-run-btn"
                 >
-                  <Play size={12} aria-hidden="true" />
                   {t('editor.testbench.bridge.replayRunBtn')}
-                </button>
+                </Button>
               </div>
             </div>
             <textarea
@@ -242,19 +248,20 @@ export function TestbenchBridgeReplayPanel({
             <div className="tb-br-card-head">
               <span className="tb-field-label">{t('editor.testbench.bridge.vbusSection')}</span>
               {isBridgeLive ? (
-                <button
-                  type="button"
-                  className="danger-button tb-mini-btn"
+                <Button
+                  size="sm"
+                  icon={<Square size={12} aria-hidden="true" />}
+                  className="tb-mini-btn"
                   onClick={onStopBridge}
                   data-testid="tb-bridge-stop-btn"
                 >
-                  <Square size={12} aria-hidden="true" />
                   {t('editor.testbench.bridge.stopBtn')}
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  className="primary-button tb-mini-btn"
+                <Button
+                  size="sm"
+                  icon={<Play size={12} aria-hidden="true" />}
+                  className="tb-mini-btn"
                   disabled={!canStartBridge}
                   onClick={() =>
                     onStartBridge({
@@ -266,9 +273,8 @@ export function TestbenchBridgeReplayPanel({
                   }
                   data-testid="tb-bridge-start-btn"
                 >
-                  <Play size={12} aria-hidden="true" />
                   {t('editor.testbench.bridge.startBtn')}
-                </button>
+                </Button>
               )}
             </div>
             <div className="tb-br-controls">
@@ -338,6 +344,6 @@ export function TestbenchBridgeReplayPanel({
           </div>
         </div>
       </CollapsiblePanel>
-    </section>
+    </Section>
   );
 }
