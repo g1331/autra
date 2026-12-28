@@ -499,16 +499,60 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     expect(resolveVal(crumbSep, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 960))).toBe('none');
 
     // 840px: inactive document tab compacts to shrinkable block ellipsis without overflowing Button flex-shrink: 0
+    const docTabWrap = el('', { role: 'presentation' }, { ancestors: [el('document-tabs')] });
     const docTab = btn(
       'autra-btn-ghost autra-btn-md project-tab',
       [el('document-tabs'), el('', { role: 'presentation' })],
       { role: 'tab' },
     );
-    expect(resolveVal(docTab, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 841))).toBe(
-      'inline-flex',
+    const docTabAncestor = el(
+      'autra-btn autra-btn-ghost autra-btn-md project-tab',
+      { role: 'tab' },
+      { tag: 'button' },
     );
-    expect(resolveVal(docTab, 'display', rulesAtMediaWidth(FULL_PARSED.rules, 840))).toBe('block');
-    expect(resolveVal(docTab, 'flex', rulesAtMediaWidth(FULL_PARSED.rules, 840))).toBe('1 1 auto');
+    const docTabContent = el(
+      'autra-btn-content',
+      {},
+      { ancestors: [el('document-tabs'), el('', { role: 'presentation' }), docTabAncestor] },
+    );
+    const docTabLabel = el(
+      'autra-btn-label',
+      {},
+      {
+        ancestors: [
+          el('document-tabs'),
+          el('', { role: 'presentation' }),
+          docTabAncestor,
+          el('autra-btn-content'),
+        ],
+      },
+    );
+    const rulesAt841 = rulesAtMediaWidth(FULL_PARSED.rules, 841);
+    const rulesAt840 = rulesAtMediaWidth(FULL_PARSED.rules, 840);
+    expect(resolveVal(docTabWrap, 'overflow', rulesAt841)).toBeUndefined();
+    expect(resolveVal(docTabWrap, 'overflow', rulesAt840)).toBe('hidden');
+    expect(resolveVal(docTab, 'display', rulesAt841)).toBe('inline-flex');
+    expect(resolveVal(docTab, 'display', rulesAt840)).toBe('block');
+    expect(resolveVal(docTab, 'flex', rulesAt840)).toBe('1 1 auto');
+    expect(resolveVal(docTabContent, 'display', rulesAt841)).toBe('inline-flex');
+    expect(resolveVal(docTabContent, 'overflow', rulesAt841)).toBeUndefined();
+    expect(resolveVal(docTabContent, 'text-overflow', rulesAt841)).toBeUndefined();
+    expect(resolveVal(docTabContent, 'display', rulesAt840)).toBe('block');
+    expect(resolveVal(docTabContent, 'overflow', rulesAt840)).toBe('hidden');
+    expect(resolveVal(docTabContent, 'text-overflow', rulesAt840)).toBe('ellipsis');
+    expect(resolveVal(docTabLabel, 'display', rulesAt841)).toBe('inline-flex');
+    expect(resolveVal(docTabLabel, 'display', rulesAt840)).toBe('inline');
+
+    const clippedTabContent = mutateOwnedSheets({
+      'app/Workspace.css': (css) =>
+        css.replace(
+          ".document-tabs [role='presentation']:not(.active) [role='tab'] > .autra-btn-content {\n    display: block;\n    overflow: hidden;\n    text-overflow: ellipsis;",
+          ".document-tabs [role='presentation']:not(.active) [role='tab'] > .autra-btn-content {\n    display: block;\n    overflow: hidden;\n    text-overflow: clip;",
+        ),
+    });
+    expect(
+      resolveVal(docTabContent, 'text-overflow', rulesAtMediaWidth(clippedTabContent, 840)),
+    ).toBe('clip');
 
     // 820px: window controls shrink from 44px to 34px
     const winBtn = btn('autra-btn-ghost autra-btn-sm window-control', [el('window-controls')]);
