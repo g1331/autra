@@ -47,9 +47,6 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'app/Statusbar.css',
   'app/ToolWindows.css',
   'app/Workspace.css',
-  'features/delivery/GenerationPreviewViewer.css',
-  'features/delivery/GitDiffViewer.css',
-  'features/delivery/IntegrationDelivery.css',
   'features/editing/ContainerView.css',
   'features/editing/ObjectEditor.css',
   'features/project/CanChannelRemovalDialog.css',
@@ -864,8 +861,9 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(isStrictCssFile('features/demo/NewFeature.css')).toBe(true);
     expect(isStrictCssFile('shared/ui/NewPrimitive.css')).toBe(true);
     expect(isStrictCssFile('app/NewPanel.css')).toBe(true);
-    // Existing pre-Wave-2/3 files in the controlled allowlist are exempted until migrated.
-    expect(isStrictCssFile('features/delivery/IntegrationDelivery.css')).toBe(false);
+    for (const file of sheets.keys())
+      if (file.startsWith('features/delivery/')) expect(isStrictCssFile(file)).toBe(true);
+    expect(isStrictCssFile('shared/ui/Surfaces.css')).toBe(true);
 
     const strictFiles = [...sheets.keys()].filter((file) => isStrictCssFile(file)).sort();
     expect(strictFiles).toContain('shared/ui/Button.css');

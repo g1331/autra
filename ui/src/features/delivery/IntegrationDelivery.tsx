@@ -16,6 +16,8 @@ import {
   RotateCcw,
   Wrench,
 } from 'lucide-react';
+import { Badge, Banner, Card, PageHeader, Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
 import { HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -33,6 +35,14 @@ import type { Workbench } from '../../app/useWorkbench';
 import { ExternalSdkSeamSection } from './ExternalSdkSeamSection';
 import { deriveExternalSdkStatus } from './externalSdkStatus';
 
+const stageTones = {
+  pending: 'neutral',
+  running: 'info',
+  done: 'success',
+  failed: 'error',
+  stale: 'warning',
+  not_applicable: 'neutral',
+} as const;
 type DeliveryView = Workbench;
 
 export function IntegrationDelivery({
@@ -247,6 +257,20 @@ export function IntegrationDelivery({
       controller.stages.build.state === 'done' ||
       virtualStageState === 'done',
     );
+  // The preview dialog owns confirmation (or re-preview) while it is open.
+  const nextAction = preview
+    ? null
+    : !sourceReady || configOnly || !generated || controller.stages.generate.state !== 'done'
+      ? 'preview'
+      : !built || controller.stages.build.state !== 'done'
+        ? 'build-ecu'
+        : hostNotApplicable || verified?.passed
+          ? 'testbench'
+          : 'verify-ecu';
+  const stepAction = (id: string) => ({
+    command: command(id),
+    className: nextAction === id ? 'primary-button' : undefined,
+  });
   const guidanceSuccess =
     !busy && !failed && Boolean((!configOnly && (verified?.passed || built)) || generated);
   const deliveryModeOptions: {
@@ -319,14 +343,10 @@ export function IntegrationDelivery({
       buildDirectory !== projectPaths.defaultBuildDirectory),
   );
   const choose = (onChoose: (path: string) => void, defaultPath?: string | null) => (
-    <button
-      type="button"
-      disabled={busy || !native}
-      onClick={() => void chooseDirectory(onChoose, defaultPath)}
-    >
+    <Button disabled={busy || !native} onClick={() => void chooseDirectory(onChoose, defaultPath)}>
       <FolderOpen size={iconSize.control} aria-hidden="true" />
       {t('action.browse')}
-    </button>
+    </Button>
   );
   return (
     <div
@@ -335,15 +355,11 @@ export function IntegrationDelivery({
       hidden={!active}
       data-testid="ecu-delivery"
     >
-      <div className="section-header">
-        <div>
-          <p className="eyebrow">{t('shell.delivery.eyebrow')}</p>
-          <h2>{t(configOnly ? 'shell.delivery.configOnlyTitle' : 'shell.delivery.title')}</h2>
-        </div>
-        {projectPaths ? (
-          <div className="section-actions">
-            <button
-              type="button"
+      <PageHeader
+        title={t(configOnly ? 'shell.delivery.configOnlyTitle' : 'shell.delivery.title')}
+        actions={
+          projectPaths ? (
+            <Button
               disabled={busy || !native || !canRestoreDefaults}
               title={
                 busy
@@ -359,10 +375,10 @@ export function IntegrationDelivery({
             >
               <RotateCcw size={iconSize.control} aria-hidden="true" />
               {t('action.restoreDefaults')}
-            </button>
-          </div>
-        ) : null}
-      </div>
+            </Button>
+          ) : null
+        }
+      />
       <div className="delivery-mode-strip" data-testid="delivery-mode-cards">
         <span className="delivery-mode-label" id="delivery-mode-heading">
           {t('shell.delivery.modeLabel')}
@@ -377,22 +393,22 @@ export function IntegrationDelivery({
             {deliveryModeOptions.map((option) => {
               const selected = deliveryMode === option.value;
               return (
-                <button
+                <Button
                   key={option.value}
-                  type="button"
                   role="radio"
                   aria-checked={selected}
                   disabled={busy || !native}
+                  variant="ghost"
                   className={`delivery-mode-card${selected ? ' is-selected' : ''}`}
                   data-testid={`delivery-mode-${option.value}`}
                   onClick={() => void controller.changeDeliveryMode?.(option.value)}
                 >
-                  <div className="delivery-mode-card-head">
+                  <span className="delivery-mode-card-head">
                     <span className="delivery-mode-card-title">{option.title}</span>
                     <span className="delivery-mode-card-tag is-secondary-tag mono">
                       {option.tag}
                     </span>
-                  </div>
+                  </span>
                   <span
                     className="delivery-mode-card-line"
                     data-copy-role="standing"
@@ -400,14 +416,14 @@ export function IntegrationDelivery({
                   >
                     {option.oneLiner}
                   </span>
-                </button>
+                </Button>
               );
             })}
           </div>
-          <button
+          <Button
             ref={sdkModeCardRef}
-            type="button"
             disabled={busy || !native}
+            variant="ghost"
             className={`delivery-mode-card is-sdk-seam is-sdk-${externalSdkStatus}`}
             data-testid="delivery-mode-external-sdk"
             data-sdk-bound={hasExternalSdkPath ? 'true' : 'false'}
@@ -431,40 +447,14 @@ export function IntegrationDelivery({
             >
               {t('shell.delivery.modeCardExternalSdk')}
             </span>
-          </button>
+          </Button>
         </div>
       </div>
-      <ol className="stage-list">
-        {stages.map(([name, state, label], index) => {
-          const Icon = icons[state];
-          return (
-            <li className={`stage ${state}`} key={name} title={`${name} · ${label}`}>
-              <span className="stage-number">{index + 1}</span>
-              <div className="stage-copy">
-                <strong>{name}</strong>
-              </div>
-              <span className="stage-pill" data-stage={name}>
-                <Icon size={iconSize.inline} aria-hidden="true" />
-                <span>{label}</span>
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p
-        className="field-help"
-        data-copy-role="standing"
-        data-copy-key="shell.delivery.outsideProduct"
-      >
-        {t('shell.delivery.outsideProduct')}
-      </p>
       {controller.applicationWarnings.length || controller.applicationRecoveryFiles.length ? (
-        <section className="delivery-step">
+        <Section className="delivery-step">
           <h3>{t('shell.delivery.liveSource')}</h3>
           {controller.applicationWarnings.map((warning, index) => (
-            <p key={index} className="notice info">
-              {text(warning)}
-            </p>
+            <Banner key={index}>{text(warning)}</Banner>
           ))}
           {controller.applicationRecoveryFiles.length ? (
             <>
@@ -479,11 +469,11 @@ export function IntegrationDelivery({
               </ul>
             </>
           ) : null}
-        </section>
+        </Section>
       ) : null}
-      <section className="delivery-step">
+      <Section className="delivery-step">
         <h3>{t('shell.stage.generate')}</h3>
-        <div className="form-fields">
+        <div className={configOnly ? 'form-fields' : 'form-fields delivery-targets'}>
           {!configOnly ? (
             <label>
               {t('shell.delivery.target')}
@@ -516,16 +506,14 @@ export function IntegrationDelivery({
               />
               {choose((path) => changeOutput(path, true), output || projectPaths?.projectRoot)}
               <Tooltip label={t('action.openInFileManager')}>
-                <button
-                  type="button"
-                  className="icon-button"
+                <Button
+                  variant="ghost"
+                  icon={<ExternalLink size={iconSize.control} />}
                   data-testid="delivery-open-output-dir"
                   aria-label={t('action.openInFileManager')}
                   disabled={busy || !native || !output.trim()}
                   onClick={() => void controller.openInFileManager?.(output)}
-                >
-                  <ExternalLink size={iconSize.control} aria-hidden="true" />
-                </button>
+                />
               </Tooltip>
             </div>
           </label>
@@ -572,29 +560,43 @@ export function IntegrationDelivery({
             </div>
           ) : null}
         </div>
+        <ol className="stage-list">
+          {stages.map(([name, state, label]) => {
+            const Icon = icons[state];
+            return (
+              <li className={`stage ${state}`} key={name} title={`${name} · ${label}`}>
+                <div className="stage-copy">
+                  <strong>{name}</strong>
+                </div>
+                <Badge
+                  className="stage-pill"
+                  data-stage={name}
+                  tone={stageTones[state]}
+                  icon={<Icon size={iconSize.inline} />}
+                >
+                  <span>{label}</span>
+                </Badge>
+              </li>
+            );
+          })}
+        </ol>
+        <p
+          className="field-help"
+          data-copy-role="standing"
+          data-copy-key="shell.delivery.outsideProduct"
+        >
+          {t('shell.delivery.outsideProduct')}
+        </p>
         {/* Generation itself is confirmed in the preview dialog, once. */}
         <CommandActions
           actions={
-            configOnly
-              ? [
-                  {
-                    command: command('preview'),
-                    className: 'primary-button',
-                  },
-                ]
-              : [
-                  {
-                    command: command('preview'),
-                    className: 'primary-button',
-                  },
-                  { command: command('preflight') },
-                ]
+            configOnly ? [stepAction('preview')] : [stepAction('preview'), stepAction('preflight')]
           }
         />
-      </section>
+      </Section>
       {configOnly ? (
         <>
-          <section
+          <Section
             className="delivery-step delivery-boundary-section"
             data-testid="delivery-config-only-boundary"
           >
@@ -626,12 +628,12 @@ export function IntegrationDelivery({
                 </p>
               </div>
             </div>
-          </section>
+          </Section>
           <ExternalSdkSeamSection controller={controller} active={active} />
         </>
       ) : (
         <>
-          <section className="delivery-step">
+          <Section className="delivery-step">
             <h3>{t('shell.stage.build')}</h3>
             <div className="form-fields">
               <label>
@@ -655,44 +657,34 @@ export function IntegrationDelivery({
                     buildDirectory || projectPaths?.projectRoot,
                   )}
                   <Tooltip label={t('action.openInFileManager')}>
-                    <button
-                      type="button"
-                      className="icon-button"
+                    <Button
+                      variant="ghost"
+                      icon={<ExternalLink size={iconSize.control} />}
                       data-testid="delivery-open-build-dir"
                       aria-label={t('action.openInFileManager')}
                       disabled={busy || !native || !buildDirectory.trim()}
                       onClick={() => void controller.openInFileManager?.(buildDirectory)}
-                    >
-                      <ExternalLink size={iconSize.control} aria-hidden="true" />
-                    </button>
+                    />
                   </Tooltip>
                 </div>
               </label>
             </div>
-            <CommandActions
-              actions={[
-                {
-                  command: command('build-ecu'),
-                  className: 'primary-button',
-                },
-              ]}
-            />
-          </section>
-          <section className="delivery-step" data-testid="delivery-host-verify-section">
+            <CommandActions actions={[stepAction('build-ecu')]} />
+          </Section>
+          <Section className="delivery-step" data-testid="delivery-host-verify-section">
             <div className="host-verify-section-head">
               <h3>{t('shell.stage.host')}</h3>
               {hostNotApplicable ? (
-                <span
-                  className="host-verify-state-badge is-neutral"
+                <Badge
+                  icon={<Ban size={iconSize.inline} />}
                   data-testid="host-verify-applicability-badge"
                 >
-                  <Ban size={iconSize.inline} aria-hidden="true" />
-                  <span>{t('shell.stage.notApplicable')}</span>
-                </span>
+                  {t('shell.stage.notApplicable')}
+                </Badge>
               ) : null}
             </div>
             {hostNotApplicable && hostApplicability ? (
-              <div
+              <Card
                 className="host-verify-applicability-card"
                 data-testid="host-verify-not-applicable-card"
               >
@@ -727,41 +719,35 @@ export function IntegrationDelivery({
                 </ul>
                 <div className="host-verify-applicability-actions">
                   {!buildOrVerifySucceeded ? (
-                    <button
-                      type="button"
-                      className="primary-button delivery-testbench-cta"
+                    <Button
+                      className="delivery-testbench-cta"
+                      variant={nextAction === 'testbench' ? 'primary' : 'secondary'}
                       data-testid="host-verify-open-testbench"
                       onClick={() => controller.openDocument({ kind: 'testbench' })}
                     >
                       <Cpu size={iconSize.inline} aria-hidden="true" />
                       <span>{t('action.openTestbench')}</span>
                       <ArrowRight size={iconSize.inline} aria-hidden="true" />
-                    </button>
+                    </Button>
                   ) : null}
-                  <button
-                    type="button"
+                  <Button
                     data-testid="host-verify-custom-test-docs"
                     onClick={() => void controller.openCustomTestDocs?.()}
                   >
                     <BookOpen size={iconSize.inline} aria-hidden="true" />
                     <span>{t('action.openCustomTestDocs')}</span>
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             ) : (
-              <CommandActions
-                actions={[
-                  {
-                    command: command('verify-ecu'),
-                    className: 'primary-button',
-                  },
-                ]}
-              />
+              <CommandActions actions={[stepAction('verify-ecu')]} />
             )}
-          </section>
+          </Section>
         </>
       )}
-      <div
+      <Banner
+        role="group"
+        tone={failed ? 'error' : guidanceSuccess ? 'success' : 'neutral'}
         className={`page-guidance delivery-result-bar${failed ? ' error' : guidanceSuccess ? ' success' : ''}`}
       >
         <div className="delivery-result-copy">
@@ -781,8 +767,7 @@ export function IntegrationDelivery({
         <div className="delivery-result-actions">
           {!busy && !failed && ((!configOnly && built) || generated) ? (
             <>
-              <button
-                type="button"
+              <Button
                 disabled={!native}
                 data-testid="delivery-result-open-fm"
                 onClick={() =>
@@ -793,7 +778,7 @@ export function IntegrationDelivery({
               >
                 <ExternalLink size={iconSize.control} aria-hidden="true" />
                 {t('action.openInFileManager')}
-              </button>
+              </Button>
               <CopyText
                 text={displayPath(
                   !configOnly && built ? built.binaryPath : generated!.outputDirectory,
@@ -803,19 +788,19 @@ export function IntegrationDelivery({
             </>
           ) : null}
           {buildOrVerifySucceeded ? (
-            <button
-              type="button"
-              className="primary-button delivery-testbench-cta"
+            <Button
+              className="delivery-testbench-cta"
+              variant={nextAction === 'testbench' ? 'primary' : 'secondary'}
               data-testid="delivery-open-testbench"
               onClick={() => controller.openDocument({ kind: 'testbench' })}
             >
               <Cpu size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.openTestbench')}</span>
               <ArrowRight size={iconSize.inline} aria-hidden="true" />
-            </button>
+            </Button>
           ) : null}
         </div>
-      </div>
+      </Banner>
       {!configOnly && built && <OwnedLog text={built.log} label={t('shell.delivery.buildLog')} />}
       {!configOnly && verified && verifiedOutcome !== 'not_applicable' && (
         <OwnedLog text={verified.log} label={t('shell.delivery.behaviorLog')} />

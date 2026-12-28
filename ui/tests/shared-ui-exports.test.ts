@@ -3,6 +3,11 @@ import { describe, expect, test } from 'vitest';
 import indexMd from '../src/shared/ui/INDEX.md?raw';
 import * as sharedUi from '../src/shared/ui';
 import {
+  Badge,
+  Banner,
+  Card,
+  PageHeader,
+  Section,
   Button,
   CollapsiblePanel,
   CopyInline,
@@ -23,7 +28,13 @@ import {
   VirtualCodeViewer,
   iconSize,
 } from '../src/shared/ui';
-import type { ButtonProps, DialogSize, SelectFieldProps } from '../src/shared/ui';
+import type {
+  PageHeaderProps,
+  Tone,
+  ButtonProps,
+  DialogSize,
+  SelectFieldProps,
+} from '../src/shared/ui';
 
 describe('shared/ui INDEX.md and TypeScript export contract', () => {
   test('INDEX.md stays strictly under 60 lines and every documented component is exported', () => {
@@ -32,6 +43,11 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
 
     const documented = [
       'Button',
+      'PageHeader',
+      'Section',
+      'Card',
+      'Badge',
+      'Banner',
       'SelectField',
       'Dialog',
       'NoticeBanner',
@@ -74,6 +90,17 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
 
     const buttonEl = createElement(Button, buttonProps, 'Run');
     const selectEl = createElement(SelectField, selectProps);
+    const tone: Tone = 'success';
+    const headerProps: PageHeaderProps = {
+      as: 'h1',
+      title: createElement('span', null, 'Artifacts'),
+      meta: createElement(Badge, { tone }, '3'),
+      className: 'overview',
+      actions: buttonEl,
+    };
+    expect(createElement(PageHeader, headerProps).type).toBe(PageHeader);
+    const card = createElement(Card, null, createElement(Banner, { tone }, 'Built'));
+    expect(createElement(Section, null, card).type).toBe(Section);
     expect(buttonEl.type).toBe(Button);
     expect(selectEl.type).toBe(SelectField);
     expect(dialogSize).toBe('confirm');

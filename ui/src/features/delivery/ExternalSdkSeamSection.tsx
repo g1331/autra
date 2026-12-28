@@ -11,6 +11,8 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { Badge, Banner, Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { CopyText, OwnedLog } from '../../shared/ui/Dialog';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
@@ -24,6 +26,12 @@ import {
   normalizeExternalMcalArMinor,
 } from './externalSdkStatus';
 
+const badgeTone = {
+  'is-neutral': 'neutral',
+  'is-ready': 'success',
+  'is-missing': 'warning',
+  'is-failed': 'error',
+} as const;
 export function ExternalSdkSeamSection({
   controller,
   active = true,
@@ -131,7 +139,7 @@ export function ExternalSdkSeamSection({
                 : missingHeaderCount > 0
                   ? t('shell.delivery.externalSdkVerifyBlockedMissingHeaders')
                   : t('shell.delivery.externalSdkVerifyBlockedProbeError');
-  const badgeVariant: 'is-ready' | 'is-missing' | 'is-failed' | 'is-neutral' = probing
+  const badgeVariant: keyof typeof badgeTone = probing
     ? 'is-neutral'
     : sdkStatus === 'build-passed' || sdkStatus === 'probe-passed'
       ? 'is-ready'
@@ -239,8 +247,7 @@ export function ExternalSdkSeamSection({
                 })
               }
             />
-            <button
-              type="button"
+            <Button
               disabled={busy || !native}
               data-testid="external-sdk-browse-btn"
               onClick={() =>
@@ -252,16 +259,15 @@ export function ExternalSdkSeamSection({
             >
               <FolderOpen size={iconSize.control} aria-hidden="true" />
               {t('action.browse')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={busy || !hasPath}
               data-testid="external-sdk-clear-btn"
               onClick={() => clearExternalSdkDirectory?.()}
             >
               <X size={iconSize.control} aria-hidden="true" />
               {t('action.clearBinding')}
-            </button>
+            </Button>
           </div>
         </label>
         <div className="sdk-release-field">
@@ -296,8 +302,7 @@ export function ExternalSdkSeamSection({
         </div>
       </div>
       <div className="section-actions sdk-seam-actions">
-        <button
-          type="button"
+        <Button
           disabled={busy || probing || !native || !hasPath}
           data-testid="external-sdk-probe-btn"
           onClick={() => probeExternalSdk?.()}
@@ -308,10 +313,8 @@ export function ExternalSdkSeamSection({
             <Search size={iconSize.control} aria-hidden="true" />
           )}
           {t('action.probeExternalSdk')}
-        </button>
-        <button
-          type="button"
-          className="primary-button"
+        </Button>
+        <Button
           disabled={verifyDisabled}
           title={verifyDisabledTitle}
           data-testid="external-sdk-verify-btn"
@@ -319,7 +322,7 @@ export function ExternalSdkSeamSection({
         >
           <Hammer size={iconSize.control} aria-hidden="true" />
           {t('action.verifyExternalSdkBuild')}
-        </button>
+        </Button>
       </div>
 
       <div
@@ -327,8 +330,9 @@ export function ExternalSdkSeamSection({
         data-testid="external-sdk-status-bar"
         data-sdk-status={sdkStatus}
       >
-        <span
-          className={`sdk-status-badge ${badgeVariant}`}
+        <Badge
+          tone={badgeTone[badgeVariant]}
+          className={badgeVariant}
           data-testid="external-sdk-status-badge"
           data-sdk-status={sdkStatus}
           data-sdk-icon={badgeIconKind}
@@ -345,7 +349,7 @@ export function ExternalSdkSeamSection({
             <CircleDashed size={iconSize.inline} aria-hidden="true" />
           )}
           <span>{badgeText}</span>
-        </span>
+        </Badge>
         {!probing && releaseBadge ? (
           <span
             className={`sdk-release-badge mono${releaseBadge.isOverride ? ' is-override' : ''}`}
@@ -397,13 +401,9 @@ export function ExternalSdkSeamSection({
           {probeError.remedy ? <p className="sdk-error-remedy">{text(probeError.remedy)}</p> : null}
           {isDirectoryProbeError ? (
             <div className="sdk-error-actions">
-              <button
-                type="button"
-                data-testid="external-sdk-error-focus-btn"
-                onClick={focusSdkInput}
-              >
+              <Button data-testid="external-sdk-error-focus-btn" onClick={focusSdkInput}>
                 {t('action.focusExternalSdkInput')}
-              </button>
+              </Button>
             </div>
           ) : null}
         </div>
@@ -602,7 +602,9 @@ export function ExternalSdkSeamSection({
 
       {build ? (
         <div className="sdk-build-result" data-testid="external-sdk-build-result">
-          <div
+          <Banner
+            role="group"
+            tone={build.passed ? 'success' : 'error'}
             className={`page-guidance delivery-result-bar ${build.passed ? 'success' : 'error'}`}
           >
             <div className="delivery-result-copy">
@@ -652,7 +654,7 @@ export function ExternalSdkSeamSection({
                     })}
               </span>
             ) : null}
-          </div>
+          </Banner>
           {build.log ? (
             <OwnedLog text={build.log} label={t('shell.delivery.externalSdkBuildLog')} />
           ) : null}
@@ -669,13 +671,13 @@ export function ExternalSdkSeamSection({
   );
 
   return (
-    <section
+    <Section
       ref={sectionRef}
       className="delivery-step delivery-sdk-section"
       data-testid="delivery-external-sdk-seam"
     >
       <h3>{t('shell.delivery.externalSdkTitle')}</h3>
       {body}
-    </section>
+    </Section>
   );
 }

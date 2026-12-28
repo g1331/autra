@@ -29,3 +29,12 @@ export {
 export { PanelResizeHandle } from './PanelResizeHandle';
 export { VirtualCodeViewer } from './VirtualCodeViewer';
 export { iconSize } from './icons';
+export {
+  PageHeader,
+  Section,
+  Card,
+  Badge,
+  Banner,
+  type PageHeaderProps,
+  type Tone,
+} from './Surfaces';

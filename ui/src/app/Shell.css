@@ -609,6 +609,8 @@
   overflow: hidden;
 }
 .workspace-frame.is-islands {
+  /* Only the document and side panes scroll. Centering a descendant must not move the tab strip. */
+  overflow: clip;
   gap: 6px;
   padding: 0 6px 4px 6px;
   background: var(--shell);

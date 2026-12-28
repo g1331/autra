@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Columns2, FileCode2, FileDiff, ListTree } from 'lucide-react';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { iconSize } from '../../shared/ui/icons';
@@ -116,24 +117,26 @@ export function GitDiffViewer({
       <div className="diff-toolbar">
         {!isExternalDiskChange ? (
           <div className="diff-toolbar-group" role="group" aria-label={t('workflow.save.modeDiff')}>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className="diff-seg-btn"
+              icon={<FileDiff size={iconSize.inline} />}
               aria-pressed={effectiveViewMode === 'diff'}
               onClick={() => setViewMode('diff')}
             >
-              <FileDiff size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.modeDiff')}</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               className="diff-seg-btn"
+              icon={<ListTree size={iconSize.inline} />}
               aria-pressed={effectiveViewMode === 'summary'}
               onClick={() => setViewMode('summary')}
             >
-              <ListTree size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.modeSummary')}</span>
-            </button>
+            </Button>
           </div>
         ) : null}
 
@@ -143,35 +146,37 @@ export function GitDiffViewer({
             role="group"
             aria-label={t('workflow.save.layoutUnified')}
           >
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className="diff-seg-btn"
               aria-pressed={layout === 'unified'}
               onClick={() => setLayout('unified')}
             >
               <span>{t('workflow.save.layoutUnified')}</span>
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
               className="diff-seg-btn"
+              icon={<Columns2 size={iconSize.inline} />}
               aria-pressed={layout === 'split'}
               onClick={() => setLayout('split')}
             >
-              <Columns2 size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.layoutSplit')}</span>
-            </button>
+            </Button>
           </div>
         ) : null}
 
         <div className="diff-toolbar-meta">
-          <button
-            type="button"
-            className="ghost-button diff-filter-toggle"
+          <Button
+            variant="ghost"
+            className="diff-filter-toggle"
             aria-pressed={changedOnly}
             onClick={() => setChangedOnly((prev) => !prev)}
           >
             {changedOnly ? t('workflow.save.showChangedOnly') : t('workflow.save.showAllFiles')}
-          </button>
+          </Button>
           <span className="diff-stats mono">
             <span className="diff-stat-add">+{totalAdditions}</span>
             <span className="diff-stat-del">−{totalDeletions}</span>
@@ -185,10 +190,10 @@ export function GitDiffViewer({
             const shown = displayPath(file.path);
             const fileName = shown.split(/[\\/]/).at(-1) ?? shown;
             return (
-              <button
-                type="button"
+              <Button
                 key={file.path}
-                className="ghost-button diff-file-nav-item"
+                variant="ghost"
+                className="diff-file-nav-item"
                 aria-current={activeEntry?.file.path === file.path ? 'true' : undefined}
                 title={shown}
                 onClick={() => onSelectPath(file.path)}
@@ -207,7 +212,7 @@ export function GitDiffViewer({
                     <span className="diff-stat-muted">{t('workflow.save.unchanged')}</span>
                   )}
                 </span>
-              </button>
+              </Button>
             );
           })}
         </nav>

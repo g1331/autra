@@ -1,0 +1,90 @@
+.autra-page-title,
+.autra-page-header,
+.autra-page-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.autra-page-header {
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+.autra-page-header > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+.autra-page-title > :is(h1, h2) {
+  margin: 0;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+}
+.autra-page-header p {
+  margin: 0;
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.autra-section {
+  min-width: 0;
+  border-top: var(--border-width) solid var(--line);
+  padding-block: var(--space-4);
+}
+.autra-section > h3:first-child {
+  margin-top: 0;
+}
+.autra-card,
+.autra-banner {
+  min-width: 0;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+.autra-card {
+  padding: var(--space-4);
+  background: var(--surface);
+}
+.autra-banner {
+  padding: var(--space-2) var(--space-3);
+}
+.autra-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-md);
+  font-weight: var(--font-weight-semibold);
+}
+.autra-badge > span[aria-hidden] {
+  display: inline-flex;
+}
+:is(.autra-badge, .autra-banner)[data-tone='neutral'] {
+  color: var(--secondary);
+  background: var(--well);
+}
+:is(.autra-badge, .autra-banner)[data-tone='info'] {
+  color: var(--info-fg);
+  background: var(--info-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='teal'] {
+  color: var(--data-teal-fg);
+  background: var(--data-teal-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='success'] {
+  color: var(--success);
+  background: var(--success-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='warning'] {
+  color: var(--warning);
+  background: var(--warning-bg);
+}
+:is(.autra-badge, .autra-banner)[data-tone='error'] {
+  color: var(--error);
+  background: var(--error-bg);
+}

@@ -24,6 +24,9 @@ import {
   TriangleAlert,
   UnfoldVertical,
 } from 'lucide-react';
+import { Badge } from '../../shared/ui/Surfaces';
+import { Tooltip } from '../../shared/ui/Tooltip';
+import { Button } from '../../shared/ui/Button';
 import { i18n, useLocale } from '../../i18n';
 import type { GenerationPreview, GenerationPreviewFileContent } from '../../ipc/types';
 import { CollapsiblePanel } from '../../shared/ui/Collapsible';
@@ -133,7 +136,7 @@ export type GenerationPreviewCounts = {
   resulting: number;
 };
 
-export function classifyGenerationFile(file: GenerationPreviewFile): FileCategory {
+export function classifyGenerationFile(file: Pick<GenerationPreviewFile, 'status'>): FileCategory {
   switch (file.status) {
     case 'new':
     case 'added':
@@ -260,13 +263,17 @@ function splitMiddleEllipsisName(name: string): { stem: string; tail: string } |
   };
 }
 
-function renderFileName(name: string) {
+function renderFileName(name: string, path?: string) {
   const split = splitMiddleEllipsisName(name);
   if (!split) {
-    return <span className="gen-file-name mono">{name}</span>;
+    return (
+      <span title={path} className="gen-file-name mono">
+        {name}
+      </span>
+    );
   }
   return (
-    <span className="gen-file-name is-middle-ellipsis mono">
+    <span title={path} className="gen-file-name is-middle-ellipsis mono">
       <span className="gen-file-stem">{split.stem}</span>
       <span className="gen-file-tail">{split.tail}</span>
     </span>
@@ -278,7 +285,6 @@ const PreviewTreeFileRow = memo(function PreviewTreeFileRow({
   name,
   status,
   statusLabel,
-  depth,
   selected,
   onFocusPath,
   onBlurPath,
@@ -286,31 +292,28 @@ const PreviewTreeFileRow = memo(function PreviewTreeFileRow({
 }: {
   path: string;
   name: string;
-  status: string;
+  status: GenerationPreviewFile['status'];
   statusLabel: string;
-  depth: number;
   selected: boolean;
   onFocusPath: (path: string) => void;
   onBlurPath: (path: string) => void;
   onSelectPath: (path: string) => void;
 }) {
   return (
-    <button
-      type="button"
-      className="ghost-button gen-file-row"
-      style={{ paddingLeft: `${22 + depth * 12}px` }}
+    <Button
+      variant="ghost"
+      className="gen-file-row"
       aria-current={selected ? 'true' : undefined}
       aria-label={`${path} · ${statusLabel}`}
-      title={path}
       data-file-path={path}
       onFocus={() => onFocusPath(path)}
       onBlur={() => onBlurPath(path)}
       onClick={() => onSelectPath(path)}
     >
       <FileCode2 size={iconSize.inline} className="gen-file-icon" aria-hidden="true" />
-      {renderFileName(name)}
-      <span className={`gen-status-pill ${statusToneClass(status)}`}>{statusLabel}</span>
-    </button>
+      {renderFileName(name, path)}
+      <FileMarker status={status} />
+    </Button>
   );
 });
 
@@ -412,22 +415,29 @@ function buildFileTree(files: readonly GenerationPreviewFile[]): TreeEntryNode[]
   return finalize(root).entries;
 }
 
-function statusToneClass(status: string): string {
-  switch (status) {
-    case 'new':
-    case 'added':
-      return 'is-added';
-    case 'changed':
-    case 'modified':
-      return 'is-changed';
-    case 'removed':
-    case 'deleted':
-      return 'is-removed';
-    case 'preserved':
-      return 'is-preserved';
-    default:
-      return 'is-unchanged';
-  }
+const fileMarkers = {
+  added: ['A', 'success'],
+  modified: ['M', 'warning'],
+  removed: ['D', 'error'],
+  preserved: ['P', 'teal'],
+  unchanged: ['–', 'neutral'],
+} as const;
+
+function FileMarker({
+  status,
+  full = false,
+}: {
+  status: GenerationPreviewFile['status'];
+  full?: boolean;
+}) {
+  const [letter, tone] = fileMarkers[classifyGenerationFile({ status })];
+  const label = fileStatusLabel(status);
+  const badge = (
+    <Badge className="gen-status-pill" tone={tone} aria-label={label}>
+      {full ? label : letter}
+    </Badge>
+  );
+  return full ? badge : <Tooltip label={label}>{badge}</Tooltip>;
 }
 
 function renderInlineTokens(
@@ -832,7 +842,7 @@ export function GenerationPreviewViewer({
     });
   };
 
-  const renderTreeNodes = (nodes: readonly TreeEntryNode[], depth: number) =>
+  const renderTreeNodes = (nodes: readonly TreeEntryNode[]) =>
     nodes.map((node) => {
       if (node.kind === 'folder') {
         const expanded = !collapsedFolders.has(node.path);
@@ -846,10 +856,9 @@ export function GenerationPreviewViewer({
             : 'gen-folder-dot';
         return (
           <div key={`dir:${node.path}`} className="gen-tree-branch">
-            <button
-              type="button"
-              className={`ghost-button gen-tree-folder${allRemoved ? ' is-removed-dir' : allPreserved ? ' is-preserved-dir' : ''}`}
-              style={{ paddingLeft: `${8 + depth * 12}px` }}
+            <Button
+              variant="ghost"
+              className={`gen-tree-folder${allRemoved ? ' is-removed-dir' : allPreserved ? ' is-preserved-dir' : ''}`}
               aria-expanded={expanded}
               aria-label={t('workflow.generation.toggleFolder', { name: node.name })}
               title={node.path}
@@ -872,9 +881,9 @@ export function GenerationPreviewViewer({
                 ) : null}
                 {allRemoved ? `−${node.fileCount}` : node.fileCount}
               </span>
-            </button>
+            </Button>
             <CollapsiblePanel open={expanded} className="gen-tree-children">
-              {renderTreeNodes(node.children, depth + 1)}
+              {renderTreeNodes(node.children)}
             </CollapsiblePanel>
           </div>
         );
@@ -888,7 +897,7 @@ export function GenerationPreviewViewer({
           name={node.name}
           status={node.file.status}
           statusLabel={fileStatusLabel(node.file.status)}
-          depth={depth}
+
           selected={selected}
           onFocusPath={handleRowFocus}
           onBlurPath={handleRowBlur}
@@ -903,15 +912,15 @@ export function GenerationPreviewViewer({
     if (!isExpanded) {
       return (
         <div className="gen-diff-fold-row" key={gap.key}>
-          <button
-            type="button"
-            className="ghost-button gen-diff-fold-btn"
+          <Button
+            variant="ghost"
+            className="gen-diff-fold-btn"
             data-testid={`expand-gap-${gap.key}`}
             onClick={() => expandGap(activeFile.path, gap.key)}
           >
             <UnfoldVertical size={iconSize.inline} aria-hidden="true" />
             <span>{t('workflow.generation.expandContext', { count: gap.count })}</span>
-          </button>
+          </Button>
         </div>
       );
     }
@@ -993,10 +1002,10 @@ export function GenerationPreviewViewer({
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.previewStaleRead')}</p>
                 {onRepreview ? (
-                  <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                  <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
                     {t('action.repreviewSource')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </div>
@@ -1011,10 +1020,10 @@ export function GenerationPreviewViewer({
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.lazyLoadFailed', { detail: activeLazyEntry.detail })}</p>
-                <button type="button" data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
+                <Button data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
                   <RefreshCw size={iconSize.inline} aria-hidden="true" />
                   {t('action.retryRead')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -1028,10 +1037,10 @@ export function GenerationPreviewViewer({
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.removedMissingOnDisk')}</p>
                 {onRepreview ? (
-                  <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                  <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
                     {t('action.repreviewSource')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </div>
@@ -1155,10 +1164,10 @@ export function GenerationPreviewViewer({
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.previewStaleRead')}</p>
                 {onRepreview ? (
-                  <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                  <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
                     {t('action.repreviewSource')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             </div>
@@ -1173,10 +1182,10 @@ export function GenerationPreviewViewer({
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.lazyLoadFailed', { detail: activeLazyEntry.detail })}</p>
-                <button type="button" data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
+                <Button data-testid="gen-lazy-retry" onClick={retryActiveLazyLoad}>
                   <RefreshCw size={iconSize.inline} aria-hidden="true" />
                   {t('action.retryRead')}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -1244,10 +1253,10 @@ export function GenerationPreviewViewer({
                 <div className="gen-degraded-body">
                   <p>{t('workflow.generation.removedMissingOnDisk')}</p>
                   {onRepreview ? (
-                    <button type="button" data-testid="gen-missing-repreview" onClick={onRepreview}>
+                    <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                       <RefreshCw size={iconSize.inline} aria-hidden="true" />
                       {t('action.repreviewSource')}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               </div>
@@ -1299,14 +1308,13 @@ export function GenerationPreviewViewer({
           <TriangleAlert size={iconSize.control} aria-hidden="true" />
           <div className="gen-degraded-body">
             <p>{t('workflow.generation.diffDegraded')}</p>
-            <button
-              type="button"
+            <Button
               data-testid="gen-degraded-switch-source"
               onClick={() => setContentMode('source')}
             >
               <FileCode2 size={iconSize.inline} aria-hidden="true" />
               {t('workflow.generation.switchToFullSource')}
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1318,10 +1326,10 @@ export function GenerationPreviewViewer({
           {previewInvalidated ? renderOutdatedBanner() : null}
           <div className="gen-empty-card" data-testid="gen-diff-unchanged">
             <p className="diff-empty">{t('workflow.generation.unchangedHint')}</p>
-            <button type="button" onClick={() => setContentMode('source')}>
+            <Button onClick={() => setContentMode('source')}>
               <FileCode2 size={iconSize.inline} aria-hidden="true" />
               {t('workflow.generation.switchToFullSource')}
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -1344,23 +1352,25 @@ export function GenerationPreviewViewer({
               role="group"
               aria-label={t('workflow.save.layoutUnified')}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className="diff-seg-btn"
                 aria-pressed={diffLayout === 'unified'}
                 onClick={() => setDiffLayout('unified')}
               >
                 <span>{t('workflow.save.layoutUnified')}</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 className="diff-seg-btn"
+                icon={<Columns2 size={iconSize.inline} />}
                 aria-pressed={diffLayout === 'split'}
                 onClick={() => setDiffLayout('split')}
               >
-                <Columns2 size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.save.layoutSplit')}</span>
-              </button>
+              </Button>
             </div>
             <CopyText
               text={effectiveAfter ?? effectiveBefore ?? ''}
@@ -1451,67 +1461,73 @@ export function GenerationPreviewViewer({
           role="group"
           aria-label={t('workflow.generation.filterAll', { count: counts.total })}
         >
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant="ghost"
             className="gen-filter-chip"
             aria-pressed={effectiveFilter === 'all'}
             data-testid="gen-filter-all"
             onClick={() => setFileFilter('all')}
           >
             {t('workflow.generation.filterAll', { count: counts.total })}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
             className="gen-filter-chip"
             aria-pressed={effectiveFilter === 'changed'}
             data-testid="gen-filter-changed"
             onClick={() => setFileFilter('changed')}
           >
             {t('workflow.generation.filterChanged', { count: counts.changed })}
-          </button>
+          </Button>
           {counts.added > 0 ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
               className="gen-filter-chip is-added"
               aria-pressed={effectiveFilter === 'added'}
               data-testid="gen-filter-added"
               onClick={() => setFileFilter('added')}
             >
               {t('workflow.generation.filterAdded', { count: counts.added })}
-            </button>
+            </Button>
           ) : null}
           {counts.modified > 0 ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
               className="gen-filter-chip is-changed"
               aria-pressed={effectiveFilter === 'modified'}
               data-testid="gen-filter-modified"
               onClick={() => setFileFilter('modified')}
             >
               {t('workflow.generation.filterModified', { count: counts.modified })}
-            </button>
+            </Button>
           ) : null}
           {counts.removed > 0 ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
               className="gen-filter-chip is-removed"
               aria-pressed={effectiveFilter === 'removed'}
               data-testid="gen-filter-removed"
               onClick={() => setFileFilter('removed')}
             >
               {t('workflow.generation.filterRemoved', { count: counts.removed })}
-            </button>
+            </Button>
           ) : null}
           {counts.preserved > 0 ? (
-            <button
-              type="button"
+            <Button
+              size="sm"
+              variant="ghost"
               className="gen-filter-chip is-preserved"
               aria-pressed={effectiveFilter === 'preserved'}
               data-testid="gen-filter-preserved"
               onClick={() => setFileFilter('preserved')}
             >
               {t('workflow.generation.filterPreserved', { count: counts.preserved })}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>
@@ -1528,26 +1544,28 @@ export function GenerationPreviewViewer({
               role="group"
               aria-label={t('workflow.generation.viewTree')}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className="diff-seg-btn"
+                icon={<FolderTree size={iconSize.inline} />}
                 aria-pressed={explorerMode === 'tree'}
                 data-testid="gen-view-tree"
                 onClick={() => setExplorerMode('tree')}
               >
-                <FolderTree size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.generation.viewTree')}</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 className="diff-seg-btn"
+                icon={<List size={iconSize.inline} />}
                 aria-pressed={explorerMode === 'list'}
                 data-testid="gen-view-list"
                 onClick={() => setExplorerMode('list')}
               >
-                <List size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.generation.viewList')}</span>
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -1559,19 +1577,18 @@ export function GenerationPreviewViewer({
                   : t('workflow.generation.noMatchingFiles')}
               </p>
             ) : explorerMode === 'tree' ? (
-              renderTreeNodes(treeEntries, 0)
+              renderTreeNodes(treeEntries)
             ) : (
               filteredFiles.map((item) => {
                 const { dir, base } = splitDirAndBase(item.path);
                 const selected = activeFile?.path === item.path;
                 return (
-                  <button
+                  <Button
                     key={item.path}
-                    type="button"
-                    className="ghost-button gen-list-row"
+                    variant="ghost"
+                    className="gen-list-row"
                     aria-current={selected ? 'true' : undefined}
                     aria-label={`${item.path} · ${fileStatusLabel(item.status)}`}
-                    title={item.path}
                     data-file-path={item.path}
                     onFocus={() => setFocusedFilePath(item.path)}
                     onBlur={() => setFocusedFilePath((cur) => (cur === item.path ? null : cur))}
@@ -1582,14 +1599,12 @@ export function GenerationPreviewViewer({
                       className="gen-file-icon"
                       aria-hidden="true"
                     />
-                    <span className="gen-list-main">
+                    <span className="gen-list-main" title={item.path}>
                       {renderFileName(base)}
                       {dir ? <span className="gen-list-dir mono">{dir}</span> : null}
                     </span>
-                    <span className={`gen-status-pill ${statusToneClass(item.status)}`}>
-                      {fileStatusLabel(item.status)}
-                    </span>
-                  </button>
+                    <FileMarker status={item.status} />
+                  </Button>
                 );
               })
             )}
@@ -1608,15 +1623,13 @@ export function GenerationPreviewViewer({
         <section className="gen-stage">
           {activeFile ? (
             <>
-              <div className="preview-file-meta gen-file-header">
+              <div className="gen-file-header">
                 <div className="gen-file-header-top">
                   <span className="preview-file-meta-path mono" title={activeFile.path}>
                     {activeFile.path}
                   </span>
                   <div className="gen-file-header-right">
-                    <span className={`gen-status-pill ${statusToneClass(activeFile.status)}`}>
-                      {fileStatusLabel(activeFile.status)}
-                    </span>
+                    <FileMarker status={activeFile.status} full />
                     {activeDiff && !activeDiff.degraded && activeDiff.hunks.length > 0 ? (
                       <span className="diff-stats mono">
                         <span className="diff-stat-add">+{activeDiff.additions}</span>
@@ -1629,26 +1642,28 @@ export function GenerationPreviewViewer({
                         role="group"
                         aria-label={t('workflow.generation.modeDiff')}
                       >
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           className="diff-seg-btn"
+                          icon={<FileDiff size={iconSize.inline} />}
                           aria-pressed={contentMode === 'diff'}
                           data-testid="gen-mode-diff"
                           onClick={() => setContentMode('diff')}
                         >
-                          <FileDiff size={iconSize.inline} aria-hidden="true" />
                           <span>{t('workflow.generation.modeDiff')}</span>
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           className="diff-seg-btn"
+                          icon={<FileCode2 size={iconSize.inline} />}
                           aria-pressed={contentMode === 'source'}
                           data-testid="gen-mode-source"
                           onClick={() => setContentMode('source')}
                         >
-                          <FileCode2 size={iconSize.inline} aria-hidden="true" />
                           <span>{t('workflow.generation.modeSource')}</span>
-                        </button>
+                        </Button>
                       </div>
                     ) : null}
                   </div>

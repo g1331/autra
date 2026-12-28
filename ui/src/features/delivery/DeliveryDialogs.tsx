@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
+import { Button } from '../../shared/ui/Button';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { GenerationPreview } from '../../ipc/types';
@@ -59,17 +60,17 @@ export function renderApplicationPreview(
         footer={
           <>
             <span>{t('workflow.application.seedCount', { count: preview.files.length })}</span>
-            <button type="button" disabled={Boolean(c.busy)} onClick={close}>
+            <Button disabled={Boolean(c.busy)} onClick={close}>
               {t('action.cancel')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               className="primary-button"
               disabled={Boolean(c.busy)}
               onClick={() => void c.initializeApplicationPreviewed()}
             >
               {t('action.confirmInitialize')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -120,15 +121,14 @@ export function renderApplicationPreview(
         <div className="preview-layout">
           <nav aria-label={t('workflow.application.seedFiles')}>
             {preview.files.map((file) => (
-              <button
+              <Button
                 key={file.path}
-                type="button"
-                className="ghost-button"
+                variant="ghost"
                 aria-current={selected?.path === file.path ? 'true' : undefined}
                 onClick={() => setApplicationFile(file.path)}
               >
                 {file.path}
-              </button>
+              </Button>
             ))}
           </nav>
           <section>
@@ -217,11 +217,11 @@ export function renderSavePreview(
                 count: save.files.filter((file) => file.changed).length,
               })}
             </span>
-            <button type="button" onClick={close} disabled={Boolean(c.busy)}>
+            <Button onClick={close} disabled={Boolean(c.busy)}>
               {t('action.cancel')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               className="primary-button"
               onClick={standard ? c.saveIntegration : c.confirmSave}
               disabled={
@@ -232,7 +232,7 @@ export function renderSavePreview(
               }
             >
               {t('action.confirmSave')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -352,12 +352,12 @@ function GenerationPreviewDialog({
                   })}
           </span>
           <div className="gen-footer-actions">
-            <button type="button" disabled={Boolean(c.busy)} onClick={close}>
+            <Button disabled={Boolean(c.busy)} onClick={close}>
               {t('action.cancel')}
-            </button>
+            </Button>
             {previewStale ? (
-              <button
-                type="button"
+              <Button
+                variant="primary"
                 className="primary-button"
                 data-testid="gen-preview-repreview"
                 disabled={Boolean(c.busy)}
@@ -365,10 +365,10 @@ function GenerationPreviewDialog({
               >
                 <RefreshCw size={iconSize.inline} aria-hidden="true" />
                 {t('action.repreviewSource')}
-              </button>
+              </Button>
             ) : null}
-            <button
-              type="button"
+            <Button
+              variant={previewStale ? 'secondary' : 'primary'}
               className={previewStale ? undefined : 'primary-button'}
               data-testid="gen-preview-confirm"
               disabled={Boolean(c.busy) || previewStale}
@@ -378,12 +378,12 @@ function GenerationPreviewDialog({
               {c.generationKind === 'handoff'
                 ? t('action.confirmExport')
                 : t('action.confirmGenerate')}
-            </button>
+            </Button>
           </div>
         </>
       }
     >
-      <div className="preview-banner">
+      <div className="preview-banner gen-destination">
         <span className="preview-banner-main mono" title={outputDir}>
           {outputDir}
         </span>
@@ -457,17 +457,17 @@ export function renderHandoffImport(
         onClose={close}
         footer={
           <>
-            <button type="button" disabled={Boolean(c.busy)} onClick={close}>
+            <Button disabled={Boolean(c.busy)} onClick={close}>
               {t('action.cancel')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               className="primary-button"
               disabled={Boolean(c.busy) || !c.ecuImportDirectory || !c.handoffImportDestination}
               onClick={() => void c.confirmHandoffImport()}
             >
               {t('action.import')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -481,14 +481,13 @@ export function renderHandoffImport(
                 value={c.ecuImportDirectory}
                 readOnly
               />
-              <button
-                type="button"
+              <Button
                 disabled={Boolean(c.busy)}
                 onClick={() => void c.chooseDirectory(c.setEcuImportDirectory)}
               >
                 <FolderOpen size={iconSize.inline} aria-hidden="true" />
                 <span>{t('action.browse')}</span>
-              </button>
+              </Button>
             </div>
           </label>
           <label>
@@ -499,14 +498,13 @@ export function renderHandoffImport(
                 value={c.handoffImportDestination}
                 readOnly
               />
-              <button
-                type="button"
+              <Button
                 disabled={Boolean(c.busy)}
                 onClick={() => void c.chooseDirectory(c.setHandoffImportDestination)}
               >
                 <FolderOpen size={iconSize.inline} aria-hidden="true" />
                 <span>{t('action.browse')}</span>
-              </button>
+              </Button>
             </div>
           </label>
         </div>
