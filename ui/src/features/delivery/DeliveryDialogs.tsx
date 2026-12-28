@@ -65,6 +65,7 @@ export function renderApplicationPreview(
             </Button>
             <Button
               variant="primary"
+              className="primary-button"
               disabled={Boolean(c.busy)}
               onClick={() => void c.initializeApplicationPreviewed()}
             >
@@ -221,6 +222,7 @@ export function renderSavePreview(
             </Button>
             <Button
               variant="primary"
+              className="primary-button"
               onClick={standard ? c.saveIntegration : c.confirmSave}
               disabled={
                 Boolean(c.busy) ||
@@ -356,6 +358,7 @@ function GenerationPreviewDialog({
             {previewStale ? (
               <Button
                 variant="primary"
+                className="primary-button"
                 data-testid="gen-preview-repreview"
                 disabled={Boolean(c.busy)}
                 onClick={() => void c.previewEcu()}
@@ -366,6 +369,7 @@ function GenerationPreviewDialog({
             ) : null}
             <Button
               variant={previewStale ? 'secondary' : 'primary'}
+              className={previewStale ? undefined : 'primary-button'}
               data-testid="gen-preview-confirm"
               disabled={Boolean(c.busy) || previewStale}
               title={previewStale ? t('workflow.generation.staleConfirmDisabled') : undefined}
@@ -458,6 +462,7 @@ export function renderHandoffImport(
             </Button>
             <Button
               variant="primary"
+              className="primary-button"
               disabled={Boolean(c.busy) || !c.ecuImportDirectory || !c.handoffImportDestination}
               onClick={() => void c.confirmHandoffImport()}
             >
