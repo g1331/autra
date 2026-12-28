@@ -121,20 +121,20 @@ export function GitDiffViewer({
               variant="ghost"
               size="sm"
               className="diff-seg-btn"
+              icon={<FileDiff size={iconSize.inline} />}
               aria-pressed={effectiveViewMode === 'diff'}
               onClick={() => setViewMode('diff')}
             >
-              <FileDiff size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.modeDiff')}</span>
             </Button>
             <Button
               variant="ghost"
               size="sm"
               className="diff-seg-btn"
+              icon={<ListTree size={iconSize.inline} />}
               aria-pressed={effectiveViewMode === 'summary'}
               onClick={() => setViewMode('summary')}
             >
-              <ListTree size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.modeSummary')}</span>
             </Button>
           </div>
@@ -159,10 +159,10 @@ export function GitDiffViewer({
               variant="ghost"
               size="sm"
               className="diff-seg-btn"
+              icon={<Columns2 size={iconSize.inline} />}
               aria-pressed={layout === 'split'}
               onClick={() => setLayout('split')}
             >
-              <Columns2 size={iconSize.inline} aria-hidden="true" />
               <span>{t('workflow.save.layoutSplit')}</span>
             </Button>
           </div>

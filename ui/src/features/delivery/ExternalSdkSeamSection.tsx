@@ -332,7 +332,7 @@ export function ExternalSdkSeamSection({
       >
         <Badge
           tone={badgeTone[badgeVariant]}
-          className={`sdk-status-badge ${badgeVariant}`}
+          className={badgeVariant}
           data-testid="external-sdk-status-badge"
           data-sdk-status={sdkStatus}
           data-sdk-icon={badgeIconKind}

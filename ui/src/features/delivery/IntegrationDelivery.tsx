@@ -260,9 +260,9 @@ export function IntegrationDelivery({
   // The preview dialog owns confirmation (or re-preview) while it is open.
   const nextAction = preview
     ? null
-    : !sourceReady || configOnly || !generated || failed === 'generate'
+    : !sourceReady || configOnly || !generated || controller.stages.generate.state !== 'done'
       ? 'preview'
-      : !built || failed === 'build'
+      : !built || controller.stages.build.state !== 'done'
         ? 'build-ecu'
         : hostNotApplicable || verified?.passed
           ? 'testbench'
@@ -507,14 +507,13 @@ export function IntegrationDelivery({
               {choose((path) => changeOutput(path, true), output || projectPaths?.projectRoot)}
               <Tooltip label={t('action.openInFileManager')}>
                 <Button
-                  className="icon-button"
+                  variant="ghost"
+                  icon={<ExternalLink size={iconSize.control} />}
                   data-testid="delivery-open-output-dir"
                   aria-label={t('action.openInFileManager')}
                   disabled={busy || !native || !output.trim()}
                   onClick={() => void controller.openInFileManager?.(output)}
-                >
-                  <ExternalLink size={iconSize.control} aria-hidden="true" />
-                </Button>
+                />
               </Tooltip>
             </div>
           </label>
@@ -575,7 +574,7 @@ export function IntegrationDelivery({
                   tone={stageTones[state]}
                   icon={<Icon size={iconSize.inline} />}
                 >
-                  {label}
+                  <span>{label}</span>
                 </Badge>
               </li>
             );
@@ -659,14 +658,13 @@ export function IntegrationDelivery({
                   )}
                   <Tooltip label={t('action.openInFileManager')}>
                     <Button
-                      className="icon-button"
+                      variant="ghost"
+                      icon={<ExternalLink size={iconSize.control} />}
                       data-testid="delivery-open-build-dir"
                       aria-label={t('action.openInFileManager')}
                       disabled={busy || !native || !buildDirectory.trim()}
                       onClick={() => void controller.openInFileManager?.(buildDirectory)}
-                    >
-                      <ExternalLink size={iconSize.control} aria-hidden="true" />
-                    </Button>
+                    />
                   </Tooltip>
                 </div>
               </label>
@@ -677,13 +675,12 @@ export function IntegrationDelivery({
             <div className="host-verify-section-head">
               <h3>{t('shell.stage.host')}</h3>
               {hostNotApplicable ? (
-                <span
-                  className="host-verify-state-badge is-neutral"
+                <Badge
+                  icon={<Ban size={iconSize.inline} />}
                   data-testid="host-verify-applicability-badge"
                 >
-                  <Ban size={iconSize.inline} aria-hidden="true" />
-                  <span>{t('shell.stage.notApplicable')}</span>
-                </span>
+                  {t('shell.stage.notApplicable')}
+                </Badge>
               ) : null}
             </div>
             {hostNotApplicable && hostApplicability ? (

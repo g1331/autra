@@ -36,19 +36,19 @@
 .gen-filter-chip.autra-btn {
   font-variant-numeric: tabular-nums;
 }
-.gen-filter-chip.is-added {
+.gen-filter-pills button.autra-btn.autra-btn-ghost.gen-filter-chip.is-added {
   color: var(--success);
 }
-.gen-filter-chip.is-changed {
+.gen-filter-pills button.autra-btn.autra-btn-ghost.gen-filter-chip.is-changed {
   color: var(--warning);
 }
-.gen-filter-chip.is-removed {
+.gen-filter-pills button.autra-btn.autra-btn-ghost.gen-filter-chip.is-removed {
   color: var(--error);
 }
-.gen-filter-chip.is-preserved {
+.gen-filter-pills button.autra-btn.autra-btn-ghost.gen-filter-chip.is-preserved {
   color: var(--data-teal-fg);
 }
-.gen-filter-chip.autra-btn[aria-pressed='true'] {
+.gen-filter-pills button.autra-btn.autra-btn-ghost.gen-filter-chip[aria-pressed='true'] {
   border-color: currentColor;
   background: var(--selection);
   font-weight: var(--font-weight-semibold);
@@ -87,7 +87,7 @@
   width: 100%;
 }
 
-.gen-seg-group > .diff-seg-btn {
+.gen-seg-group > .autra-btn.diff-seg-btn {
   width: 100%;
   justify-content: center;
   padding: 2px 6px;
@@ -121,6 +121,7 @@
 .gen-tree-folder,
 .gen-file-row,
 .gen-list-row {
+  height: auto;
   width: 100%;
   min-width: 0;
   justify-content: flex-start;
@@ -132,7 +133,7 @@
   flex: none;
 }
 
-.gen-tree-folder {
+.gen-tree-branch .autra-btn.gen-tree-folder {
   min-height: 26px;
   padding: 3px 8px;
   font-size: var(--font-size-sm);
@@ -201,14 +202,6 @@
   padding: 4px 8px;
   font-size: var(--font-size-sm);
   align-items: center;
-}
-
-.gen-file-row[aria-current='true'],
-.gen-file-row[aria-current='true']:not(:disabled):hover,
-.gen-list-row[aria-current='true'],
-.gen-list-row[aria-current='true']:not(:disabled):hover {
-  background: var(--selection);
-  color: var(--selection-text);
 }
 
 .gen-file-icon {
@@ -439,7 +432,7 @@
   border-top: 1px solid var(--line);
 }
 
-.gen-diff-fold-btn {
+.gen-diff-fold-row .autra-btn.gen-diff-fold-btn {
   width: 100%;
   justify-content: center;
   min-height: 26px;
@@ -447,10 +440,6 @@
   border-radius: 0;
   font-size: var(--font-size-sm);
   color: var(--blue);
-}
-
-.gen-diff-fold-btn:not(:disabled):hover {
-  background: var(--hover);
 }
 
 .gen-empty-card,

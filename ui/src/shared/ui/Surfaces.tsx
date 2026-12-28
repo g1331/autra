@@ -1,16 +1,29 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
 
 export type PageHeaderProps = {
-  title: string;
+  as?: 'h1' | 'h2';
+  title: ReactNode;
+  meta?: ReactNode;
+  className?: string;
   subtitle?: string;
   actions?: ReactNode;
 };
 
-export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
+export function PageHeader({
+  as: Heading = 'h2',
+  title,
+  meta,
+  className = '',
+  subtitle,
+  actions,
+}: PageHeaderProps) {
   return (
-    <header className="autra-page-header">
+    <header className={`autra-page-header ${className}`.trim()}>
       <div>
-        <h2>{title}</h2>
+        <div className="autra-page-title">
+          <Heading>{title}</Heading>
+          {meta}
+        </div>
         {subtitle && <p title={subtitle}>{subtitle}</p>}
       </div>
       {actions && <div className="autra-page-actions">{actions}</div>}

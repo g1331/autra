@@ -83,20 +83,6 @@ label.checkbox-field > input[type='checkbox'] {
 .host-verify-section-head > h3 {
   margin: 0;
 }
-.host-verify-state-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  white-space: nowrap;
-  flex-shrink: 0;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--secondary);
-}
 .host-verify-applicability-card {
   display: flex;
   flex-direction: column;
@@ -215,7 +201,7 @@ label.checkbox-field > input[type='checkbox'] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
-.delivery-mode-card.autra-btn.is-selected {
+.delivery-mode-group button.autra-btn.autra-btn-ghost.delivery-mode-card.is-selected {
   border-color: var(--primary);
   background: var(--primary-soft);
 }

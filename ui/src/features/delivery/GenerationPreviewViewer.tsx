@@ -263,13 +263,17 @@ function splitMiddleEllipsisName(name: string): { stem: string; tail: string } |
   };
 }
 
-function renderFileName(name: string) {
+function renderFileName(name: string, path?: string) {
   const split = splitMiddleEllipsisName(name);
   if (!split) {
-    return <span className="gen-file-name mono">{name}</span>;
+    return (
+      <span title={path} className="gen-file-name mono">
+        {name}
+      </span>
+    );
   }
   return (
-    <span className="gen-file-name is-middle-ellipsis mono">
+    <span title={path} className="gen-file-name is-middle-ellipsis mono">
       <span className="gen-file-stem">{split.stem}</span>
       <span className="gen-file-tail">{split.tail}</span>
     </span>
@@ -301,14 +305,13 @@ const PreviewTreeFileRow = memo(function PreviewTreeFileRow({
       className="gen-file-row"
       aria-current={selected ? 'true' : undefined}
       aria-label={`${path} · ${statusLabel}`}
-      title={path}
       data-file-path={path}
       onFocus={() => onFocusPath(path)}
       onBlur={() => onBlurPath(path)}
       onClick={() => onSelectPath(path)}
     >
       <FileCode2 size={iconSize.inline} className="gen-file-icon" aria-hidden="true" />
-      {renderFileName(name)}
+      {renderFileName(name, path)}
       <FileMarker status={status} />
     </Button>
   );
@@ -1362,10 +1365,10 @@ export function GenerationPreviewViewer({
                 variant="ghost"
                 size="sm"
                 className="diff-seg-btn"
+                icon={<Columns2 size={iconSize.inline} />}
                 aria-pressed={diffLayout === 'split'}
                 onClick={() => setDiffLayout('split')}
               >
-                <Columns2 size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.save.layoutSplit')}</span>
               </Button>
             </div>
@@ -1545,22 +1548,22 @@ export function GenerationPreviewViewer({
                 variant="ghost"
                 size="sm"
                 className="diff-seg-btn"
+                icon={<FolderTree size={iconSize.inline} />}
                 aria-pressed={explorerMode === 'tree'}
                 data-testid="gen-view-tree"
                 onClick={() => setExplorerMode('tree')}
               >
-                <FolderTree size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.generation.viewTree')}</span>
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 className="diff-seg-btn"
+                icon={<List size={iconSize.inline} />}
                 aria-pressed={explorerMode === 'list'}
                 data-testid="gen-view-list"
                 onClick={() => setExplorerMode('list')}
               >
-                <List size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.generation.viewList')}</span>
               </Button>
             </div>
@@ -1586,7 +1589,6 @@ export function GenerationPreviewViewer({
                     className="gen-list-row"
                     aria-current={selected ? 'true' : undefined}
                     aria-label={`${item.path} · ${fileStatusLabel(item.status)}`}
-                    title={item.path}
                     data-file-path={item.path}
                     onFocus={() => setFocusedFilePath(item.path)}
                     onBlur={() => setFocusedFilePath((cur) => (cur === item.path ? null : cur))}
@@ -1597,7 +1599,7 @@ export function GenerationPreviewViewer({
                       className="gen-file-icon"
                       aria-hidden="true"
                     />
-                    <span className="gen-list-main">
+                    <span className="gen-list-main" title={item.path}>
                       {renderFileName(base)}
                       {dir ? <span className="gen-list-dir mono">{dir}</span> : null}
                     </span>
@@ -1644,22 +1646,22 @@ export function GenerationPreviewViewer({
                           variant="ghost"
                           size="sm"
                           className="diff-seg-btn"
+                          icon={<FileDiff size={iconSize.inline} />}
                           aria-pressed={contentMode === 'diff'}
                           data-testid="gen-mode-diff"
                           onClick={() => setContentMode('diff')}
                         >
-                          <FileDiff size={iconSize.inline} aria-hidden="true" />
                           <span>{t('workflow.generation.modeDiff')}</span>
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
                           className="diff-seg-btn"
+                          icon={<FileCode2 size={iconSize.inline} />}
                           aria-pressed={contentMode === 'source'}
                           data-testid="gen-mode-source"
                           onClick={() => setContentMode('source')}
                         >
-                          <FileCode2 size={iconSize.inline} aria-hidden="true" />
                           <span>{t('workflow.generation.modeSource')}</span>
                         </Button>
                       </div>

@@ -16,7 +16,20 @@ test('page heading, optional context and action stay distinct from section conte
   expect(view.getByRole('heading', { level: 2 }).textContent).toBe('Source delivery');
   expect(view.getByTitle('Project A').textContent).toBe('Project A');
   expect(view.getByRole('button').dataset.variant).toBe('primary');
-  view.rerender(h(PageHeader, { title: 'Build' }));
+  view.rerender(
+    h(PageHeader, {
+      as: 'h1',
+      title: h('span', null, 'Build'),
+      meta: h(Badge, null, '3'),
+      className: 'overview',
+    }),
+  );
+  expect(
+    view
+      .getByRole('heading', { level: 1, name: 'Build' })
+      .closest('header.overview')
+      .contains(view.getByText('3')),
+  ).toBe(true);
   expect(view.queryByRole('button')).toBeNull();
   expect(view.queryByTitle('Project A')).toBeNull();
 });

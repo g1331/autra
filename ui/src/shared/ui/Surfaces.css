@@ -1,3 +1,4 @@
+.autra-page-title,
 .autra-page-header,
 .autra-page-actions {
   display: flex;
@@ -13,7 +14,7 @@
   min-width: 0;
   max-width: 100%;
 }
-.autra-page-header h2 {
+.autra-page-title > :is(h1, h2) {
   margin: 0;
   font-size: var(--font-size-title);
   line-height: var(--line-height-title);

@@ -72,7 +72,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-control);
 }
-.diff-seg-btn {
+.diff-toolbar-group .autra-btn.diff-seg-btn {
   min-height: 24px;
   padding: 2px 9px;
   border: 0;
@@ -83,7 +83,8 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
-.diff-seg-btn[aria-pressed='true'] {
+.diff-toolbar-group button.autra-btn.autra-btn-ghost.diff-seg-btn[aria-pressed='true'],
+.diff-toolbar-meta button.autra-btn.autra-btn-ghost.diff-filter-toggle[aria-pressed='true'] {
   background: var(--selection);
   color: var(--selection-text);
   font-weight: 600;
@@ -94,7 +95,7 @@
   gap: 10px;
   margin-left: auto;
 }
-.diff-filter-toggle {
+.diff-toolbar-meta .autra-btn.diff-filter-toggle {
   min-height: 24px;
   padding: 2px 8px;
   font-size: var(--font-size-sm);
@@ -144,6 +145,7 @@
   scrollbar-gutter: stable;
 }
 .preview-layout > .diff-file-nav > .diff-file-nav-item {
+  height: auto;
   width: 100%;
   min-height: 32px;
   padding: 5px 8px;

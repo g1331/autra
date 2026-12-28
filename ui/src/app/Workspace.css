@@ -246,7 +246,8 @@ tbody tr:not([aria-current='true']):hover {
   .document-tabs [role='presentation']:not(.active) [role='tab'] {
     display: block;
     min-width: 0;
-    padding-inline: var(--space-2);
+    padding: 0 var(--space-2);
+    line-height: var(--control-height-lg);
     overflow: hidden;
     text-overflow: ellipsis;
   }

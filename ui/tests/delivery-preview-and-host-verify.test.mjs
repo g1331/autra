@@ -260,6 +260,7 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
       for (const [index, letter] of [
         [0, 'A'],
         [1, 'M'],
+        [2, '–'],
         [3, 'D'],
         [7, 'P'],
       ]) {
@@ -269,6 +270,11 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
         expect(marker.textContent).toBe(letter);
         const label = marker.getAttribute('aria-label');
         expect(label).toBeTruthy();
+        expect(marker.getAttribute('data-tooltip-label')).toBe(label);
+        expect(row.hasAttribute('title')).toBe(false);
+        expect(row.querySelector(mode === 'tree' ? '.gen-file-name' : '.gen-list-main').title).toBe(
+          path,
+        );
         expect(row.getAttribute('aria-label')).toBe(`${path} · ${label}`);
       }
     }
@@ -904,7 +910,7 @@ describe('GenerationPreviewViewer (#1135 mode-switch removal & preservation prev
       'button[data-file-path="app/App_DiagnosticsLongName.c"]',
     );
     expect(longAppBtn).toBeTruthy();
-    expect(longAppBtn.getAttribute('title')).toBe('app/App_DiagnosticsLongName.c');
+    expect(longAppBtn.querySelector('.gen-file-name').title).toBe('app/App_DiagnosticsLongName.c');
     expect(longAppBtn.getAttribute('aria-label')).toContain('app/App_DiagnosticsLongName.c');
     expect(longAppBtn.querySelector('.gen-file-tail')?.textContent).toContain('.c');
     fireEvent.focus(longAppBtn);
@@ -1420,6 +1426,10 @@ describe('Host Verification applicability & neutral not_applicable stage (#1135)
 
     // Since Build bar already shows the Testbench CTA, card must NOT render a duplicate Testbench button
     expect(view.queryByTestId('host-verify-open-testbench')).toBeNull();
+    expect(view.getByTestId('host-verify-applicability-badge').dataset.tone).toBe('neutral');
+    expect([...view.container.querySelectorAll('.primary-button,.autra-btn-primary')]).toEqual([
+      view.getByTestId('delivery-open-testbench'),
+    ]);
     fireEvent.click(view.getByTestId('delivery-open-testbench'));
     expect(openDocument).toHaveBeenCalledWith({ kind: 'testbench' });
 
