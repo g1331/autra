@@ -223,6 +223,8 @@ jobs:
             core-cargo-linux-
       - run: cargo test --locked -p autosar-config-core
       - run: cargo test --locked -p autra-cli
+      - name: Measure large DBC import and validation in release mode
+        run: cargo test --locked --release -p autra-cli --test cli_e2e large_import_and_validate_retain_repeated_signal_names -- --nocapture
       - run: cargo build --locked -p autra-cli
       - name: Verify runtime asset discovery and FreeRTOS pins
         run: python3 -B -m unittest discover -s tests/python/native -p test_asset_build.py
