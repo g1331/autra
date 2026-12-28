@@ -8,8 +8,8 @@ use autosar_config_core::{
         DbcChannelAdditionRequest, DbcChannelInput, DbcDeltaRequest, DbcFinding,
         DbcInspectionReport, DbcProjectCreationRequest, apply_dbc_channel_addition,
         apply_dbc_delta_update, create_dbc_project_previewed, inspect_dbc_files_with_encoding,
-        list_workspace_dbc_channels, preview_dbc_channel_addition, preview_dbc_delta_update,
-        preview_dbc_project_creation,
+        inspect_dbc_texts_with_encoding, list_workspace_dbc_channels, preview_dbc_channel_addition,
+        preview_dbc_delta_update, preview_dbc_project_creation, read_dbc_channel_inputs,
     },
 };
 use serde_json::{Value, json};
@@ -96,7 +96,9 @@ fn print_report(report: &Report) {
     }
     if let Some(impacts) = report.stats["referenceImpacts"].as_array() {
         for impact in impacts {
-            let _ = writeln!(io::stderr(), "Reference: {}", impact["referencingPath"]);
+            if let Some(path) = impact["referencingPath"].as_str() {
+                let _ = writeln!(io::stderr(), "Reference: {path}");
+            }
         }
     }
 }
@@ -150,6 +152,17 @@ pub(crate) fn run(
     ExitCode::from(code)
 }
 
+fn project_name(node: &str) -> String {
+    let mut name = String::new();
+    if !node.starts_with(|c: char| c.is_ascii_alphabetic()) {
+        name.push_str("Ecu_");
+    }
+    for c in node.chars().take(128 - name.len()) {
+        name.push(if c.is_ascii_alphanumeric() { c } else { '_' });
+    }
+    name
+}
+
 fn execute(
     paths: Vec<String>,
     mode: DbcMode,
@@ -181,20 +194,22 @@ fn execute(
             let ecu_node = match ecu {
                 Some(name) => name,
                 None => {
-                    let report = inspect_dbc_files_with_encoding(&channels, None, encoding)
+                    let inputs = read_dbc_channel_inputs(&channels).map_err(validation)?;
+                    // The unfiltered report includes layout conflicts outside a candidate's traffic.
+                    let report = inspect_dbc_texts_with_encoding(&inputs, None, encoding)
                         .map_err(validation)?;
-                    if !report.conflicts.is_empty() {
-                        return Ok(inspection(report, vec![], None));
-                    }
                     let mut selected = None;
-                    for node in report.nodes {
+                    for node in &report.nodes {
                         let candidate =
-                            inspect_dbc_files_with_encoding(&channels, Some(&node), encoding)
+                            inspect_dbc_texts_with_encoding(&inputs, Some(node), encoding)
                                 .map_err(validation)?;
                         if candidate.can_import && candidate.rx_signals > 0 {
-                            selected = Some(node);
+                            selected = Some(node.clone());
                             break;
                         }
+                    }
+                    if selected.is_none() && !report.conflicts.is_empty() {
+                        return Ok(inspection(report, vec![], None));
                     }
                     selected.ok_or_else(|| {
                         (
@@ -206,7 +221,7 @@ fn execute(
             };
             let request = DbcProjectCreationRequest {
                 directory: out,
-                name: ecu_node.clone(),
+                name: project_name(&ecu_node),
                 ecu_node,
                 channels,
                 encoding: Some(encoding),
@@ -367,6 +382,8 @@ fn sync(
             .filter(|f| f.changed)
             .map(|f| f.path)
             .collect(),
-        manifest: Some(project.display().to_string()),
+        manifest: workspace
+            .project_manifest_path()
+            .map(|p| p.display().to_string()),
     })
 }

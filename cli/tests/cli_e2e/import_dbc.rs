@@ -199,3 +199,106 @@ fn multiple_channels_require_a_unique_target() {
     assert_eq!(snapshot(&dir.join("project")), before);
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn auto_selection_skips_nodes_with_conflicting_frames() {
+    let dir = temp_dir("dbc-select");
+    let body = BODY_DBC.replace(
+        "BU_: BodyEcu Sensor",
+        "BU_: AReceiver ASender BodyEcu Sensor",
+    );
+    let dbc = format!(
+        "{body}BO_ 768 Other: 1 ASender\n SG_ Overflow : 8|8@1+ (1,0) [0|255] \"\" AReceiver\n"
+    );
+    fs::write(dir.join("Body.dbc"), dbc).unwrap();
+    let check = import(&dir, &["Body.dbc", "--check"], 1);
+    assert!(
+        check["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "signalOutOfBounds" && d["signalName"] == "Overflow")
+    );
+    let created = import(&dir, &["Body.dbc", "--out", "project"], 0);
+    assert_eq!(created["stats"]["ecu"], "BodyEcu");
+    run(&dir, &["validate", created["project"].as_str().unwrap()], 0);
+
+    fs::write(dir.join("Body.dbc"), BODY_DBC.replace("0|16", "64|16")).unwrap();
+    let blocked = import(&dir, &["Body.dbc", "--out", "invalid"], 1);
+    assert_eq!(blocked["written"], false);
+    assert!(!dir.join("invalid").exists());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn project_name_is_sanitized_without_changing_the_dbc_node() {
+    let dir = temp_dir("dbc-name");
+    // Numeric names are accepted as receivers but not as BO_ transmitters.
+    let rx_only = BODY_DBC.split_once("BO_ 512").unwrap().0;
+    for (out, node, expected) in [
+        ("numeric", "1Body".to_owned(), "Ecu_1Body".to_owned()),
+        ("underscore", "_Body".to_owned(), "Ecu__Body".to_owned()),
+        ("long", "A".repeat(129), "A".repeat(128)),
+    ] {
+        fs::write(dir.join("Body.dbc"), rx_only.replace("BodyEcu", &node)).unwrap();
+        let mut args = vec!["Body.dbc", "--out", out];
+        if node.starts_with('_') {
+            args.extend(["--ecu", &node]);
+        }
+        let report = import(&dir, &args, 0);
+        assert_eq!(report["stats"]["ecu"], node);
+        let manifest = Path::new(report["project"].as_str().unwrap());
+        assert!(manifest.ends_with(format!("{expected}.autra")));
+        assert!(manifest.is_file());
+        run(&dir, &["validate", out], 0);
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn blocked_sync_reports_plain_reference_and_manifest_without_writing() {
+    let dir = temp_dir("dbc-blocked");
+    let dbc = dir.join("Body.dbc");
+    fs::write(&dbc, BODY_DBC).unwrap();
+    let created = import(&dir, &["Body.dbc", "--out", "project"], 0);
+    let project = dir.join("project");
+    let ecuc = project.join("ecuc.arxml");
+    let mut xml = fs::read_to_string(&ecuc).unwrap();
+    let config = xml
+        .find("/AUTOSAR/EcucDefs/Dcm/DcmConfigSet</DEFINITION-REF>")
+        .unwrap();
+    let index = xml[..config].rfind("<DEFINITION-REF").unwrap();
+    xml.insert_str(
+        index,
+        r#"<ADMIN-DATA><SDGS><SDG GID="AutosarWorkbenchDtc">
+        <SD GID="MonitorFrameRef">/Extract/StatusMsgFrame</SD>
+    </SDG></SDGS></ADMIN-DATA>"#,
+    );
+    fs::write(ecuc, xml).unwrap();
+    fs::write(dbc, BODY_DBC.split_once("BO_ 512").unwrap().0).unwrap();
+
+    let before = snapshot(&project);
+    let args = ["import-dbc", "Body.dbc", "--project", "project", "--write"];
+    let output = run(&dir, &args, 1);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.starts_with("DBC BLOCKED:"));
+    assert!(stdout.contains("removedMessages=1"));
+    assert!(stdout.contains(&format!(
+        "Project: {}",
+        created["project"].as_str().unwrap()
+    )));
+    assert!(
+        String::from_utf8(output.stderr)
+            .unwrap()
+            .lines()
+            .any(|line| line == "Reference: /Configuration/Dcm/Config")
+    );
+    let report = import(&dir, &args[1..], 1);
+    assert_eq!(report["project"], created["project"]);
+    assert_eq!(report["written"], false);
+    let impact = &report["stats"]["referenceImpacts"][0];
+    assert_eq!(impact["blocking"], true);
+    assert_eq!(impact["targetPath"], "/Extract/StatusMsgFrame");
+    assert_eq!(snapshot(&project), before);
+    fs::remove_dir_all(dir).unwrap();
+}
