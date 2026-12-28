@@ -54,7 +54,11 @@ def main() -> int:
         default="all",
     )
     quality.add_argument("--c-samples", type=Path)
-    quality.add_argument("--commit-msg", type=Path)
+    quick_check = quality.add_mutually_exclusive_group()
+    quick_check.add_argument("--commit-msg", type=Path, help="Check only this commit-msg hook file")
+    quick_check.add_argument(
+        "--pr-title", metavar="TITLE", help="Check only this English Conventional Commits PR title"
+    )
     quality.add_argument("--commit-head", default="HEAD")
     c_check = commands.add_parser(
         "c-check", help="Run single-tree Cppcheck + MISRA C:2012 analysis"
@@ -165,6 +169,8 @@ def main() -> int:
         )
         if args.c_samples:
             options += ["--c-samples", str(args.c_samples)]
+        if args.pr_title is not None:
+            options.append(f"--pr-title={args.pr_title}")
         if args.commit_msg:
             options += ["--commit-msg", str(args.commit_msg)]
         options += ["--commit-head", args.commit_head]

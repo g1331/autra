@@ -94,6 +94,11 @@ COMMIT_TITLE = re.compile(
     r"(?:feat|fix|docs|test|refactor|perf|build|ci|chore)"
     r"(?:\([^\s()]+\))?(?P<breaking>!)?: \S[^\r\n]*"
 )
+ISSUE_CLOSING_REFERENCE = re.compile(
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b(?:[ \t]*:)?[ \t]*"
+    r"(?:(?:[\w-]+/[\w.-]+)?#[0-9]+|https?://github\.com/[\w-]+/[\w.-]+/issues/[0-9]+)\b",
+    re.IGNORECASE | re.ASCII,
+)
 GIT_REVERT = re.compile(
     r'^Revert "[^\n]+"\n\nThis reverts commit [0-9a-f]{40}'
     r"(?:\.|, reversing\nchanges made to [0-9a-f]{40}\.)(?:\n|$)"
@@ -202,13 +207,31 @@ def commit_message_errors(message: str, identity: str, *, merge: bool = False) -
     """Apply Conventional Commits title rules and text-leak checks to a stored commit or commit-msg file."""
     title = message.split("\n", 1)[0]
     prefix = f"commit {identity} ({title!r})"
+    return _title_errors(
+        title, prefix, commit=message, exempt=merge or bool(GIT_REVERT.match(message))
+    )
+
+
+def pr_title_errors(title: str) -> list[str]:
+    """Check a PR title without requiring a commit body for breaking changes."""
+    return _title_errors(title, "PR title")
+
+
+def _title_errors(
+    title: str, prefix: str, *, commit: str | None = None, exempt: bool = False
+) -> list[str]:
+    message = title if commit is None else commit
     errors = [
         f"{prefix}: line {number} contains forbidden {label}; "
         "remove personal host paths and internal orchestration handles"
         for number, label in find_text_leaks(message)
     ]
-    if merge or GIT_REVERT.match(message):
+    if exempt:
         return errors
+    if not title.isascii() or not title.isprintable():
+        errors.append(f"{prefix}: use English with printable ASCII characters only")
+    if ISSUE_CLOSING_REFERENCE.search(message):
+        errors.append(f"{prefix}: put issue-closing keywords in the PR body only; use Refs #N here")
     match = COMMIT_TITLE.fullmatch(title)
     if match is None:
         errors.append(
@@ -216,7 +239,11 @@ def commit_message_errors(message: str, identity: str, *, merge: bool = False) -
             "<type>[(<scope>)][!]: <description>; "
             "type must be feat, fix, docs, test, refactor, perf, build, ci or chore"
         )
-    elif match["breaking"] and not re.search(r"^BREAKING CHANGE: \S", message, re.MULTILINE):
+    elif (
+        commit is not None
+        and match["breaking"]
+        and not re.search(r"^BREAKING CHANGE: \S", message, re.MULTILINE)
+    ):
         errors.append(f"{prefix}: ! requires a BREAKING CHANGE: footer")
     return errors
 
@@ -1582,8 +1609,17 @@ def main(argv: list[str] | None = None) -> int:
         help="Also run clang-tidy over these generated Linux samples and require zero in-scope findings",
     )
     parser.add_argument("--commit-head", default="HEAD", help="Commit range end (PR head in CI)")
-    parser.add_argument("--commit-msg", type=Path, help="Check only this commit-msg hook file")
+    quick_check = parser.add_mutually_exclusive_group()
+    quick_check.add_argument("--commit-msg", type=Path, help="Check only this commit-msg hook file")
+    quick_check.add_argument(
+        "--pr-title", metavar="TITLE", help="Check only this English Conventional Commits PR title"
+    )
     arguments = parser.parse_args(argv)
+    if arguments.pr_title is not None:
+        errors = pr_title_errors(arguments.pr_title)
+        for error in errors:
+            print(error, file=sys.stderr)
+        return int(bool(errors))
     if arguments.commit_msg:
         try:
             message = strip_commit_msg_comments(arguments.commit_msg.read_text(encoding="utf-8"))

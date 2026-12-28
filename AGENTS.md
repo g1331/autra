@@ -28,6 +28,14 @@ uv run --locked python -m autosar_tooling requirements
 | 界面／桌面测试 | [ui/AGENTS.md](ui/AGENTS.md)、[DESIGN.zh-CN.md](DESIGN.zh-CN.md)、[组件规范](docs/architecture/design/components.md)、[桌面测试](docs/development/testing/desktop.md) |
 | 资产／官方对照／发行 | [资产](docs/development/assets.md)、[官方对照](docs/development/testing/official.md)、[发行](docs/development/releasing.md) |
 
+## 标准交付流程
+
+1. 确认 Issue 范围与验收标准，按改动区域查阅上表中的二级规范。
+2. 从最新目标分支创建主题分支，使用语义前缀（`feat/`、`fix/`、`refactor/`、`perf/`、`docs/`、`ci/`、`chore/`）。
+3. 实现改动并补齐测试，运行对应检查，复核差异。
+4. 按职责提交，规则文件独立提交。Git 提交与 PR 标题必须使用英文 Conventional Commits（仅 ASCII，禁中文）。提交标题和正文禁写 `Closes #N`、`Fixes #N`、`Resolves #N`，可写 `Refs #N`。
+5. 推送分支并创建 PR，正文写明改动、验证结果与 `Closes #N`。
+
 ## 核心原则
 
 - **先查成熟做法**：优先采用成熟社区标准；偏离须说明理由。
