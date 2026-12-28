@@ -263,7 +263,22 @@ export function auditDomHardAssertions(options = {}) {
     return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
   });
 
-  const rects = overlapPool.map((btn) => ({ btn, rect: btn.getBoundingClientRect() }));
+  // A scrollable document can place an off-screen action behind the footer in layout
+  // coordinates. Only the part painted inside its scrollport can overlap another button.
+  const rects = overlapPool.map((btn) => {
+    const rect = btn.getBoundingClientRect();
+    const scrollport = findVerticalScrollAncestor(btn)?.getBoundingClientRect();
+    if (!scrollport) return { btn, rect };
+    return {
+      btn,
+      rect: {
+        left: rect.left,
+        right: rect.right,
+        top: Math.max(rect.top, scrollport.top),
+        bottom: Math.min(rect.bottom, scrollport.bottom),
+      },
+    };
+  });
   for (let i = 0; i < rects.length; i += 1) {
     for (let j = i + 1; j < rects.length; j += 1) {
       const a = rects[i];

@@ -39,9 +39,9 @@ export function createStageActions({ field, patchState, stateRef }: WorkbenchSes
 
   function markStage(key: Stage, state: StageState, detail: Text) {
     setStages((previous) => ({ ...previous, [key]: { state, detail } }));
-    if (state === 'failed' && (key === 'validate' || key === 'generate' || key === 'build')) {
+    if (state === 'failed' && (key === 'generate' || key === 'build')) {
       patchState({
-        toolWindow: key === 'validate' ? 'problems' : key === 'generate' ? 'generation' : 'build',
+        toolWindow: key === 'generate' ? 'generation' : 'build',
       });
     }
     const deliverySucceeded =

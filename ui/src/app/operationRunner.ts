@@ -142,6 +142,8 @@ export function createOperationRunner(
         );
       }
       if (stage) markStage(stage, 'failed', text);
+      // A background integration inspection also updates validation, but must not open the drawer.
+      if (stage === 'validate') field('toolWindow')('problems');
       if (stateRef.current.savingForReplacement && operation.kind === 'savePreview') {
         pendingReplacement.current = null;
         patchState({ savingForReplacement: false, replacementReady: false });
