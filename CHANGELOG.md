@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- DBC inspection adds defaulted `importedSignalCount` and `skippedSignalCount` fields; import sessions reuse parsed inputs and support Tx-only sources without cross-node receivers.
+
 ## v0.5.0
 
 ### Highlights

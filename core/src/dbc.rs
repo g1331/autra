@@ -41,7 +41,7 @@ pub use import::{
     create_dbc_project_previewed, generate_dbc_project_files, preview_dbc_project_creation,
 };
 pub use parse::{
-    inspect_dbc_files, inspect_dbc_files_with_encoding, inspect_dbc_texts,
+    DbcImportSession, inspect_dbc_files, inspect_dbc_files_with_encoding, inspect_dbc_texts,
     inspect_dbc_texts_with_encoding,
 };
 
@@ -233,6 +233,12 @@ pub struct DbcInspectionReport {
     pub channels: Vec<DbcChannelSummary>,
     pub total_messages: u32,
     pub total_signals: u32,
+    /// Supported signals retained for the selected ECU (all supported signals when unselected).
+    #[serde(default)]
+    pub imported_signal_count: u32,
+    /// Source signals omitted due to unsupported features or ECU filtering.
+    #[serde(default)]
+    pub skipped_signal_count: u32,
     pub rx_messages: u32,
     pub tx_messages: u32,
     pub rx_signals: u32,

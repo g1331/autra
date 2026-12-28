@@ -5,11 +5,10 @@ use crate::{
 use autosar_config_core::{
     LocalizedText, NetworkTextEncoding,
     dbc::{
-        DbcChannelAdditionRequest, DbcChannelInput, DbcDeltaRequest, DbcFinding,
+        DbcChannelAdditionRequest, DbcChannelInput, DbcDeltaRequest, DbcFinding, DbcImportSession,
         DbcInspectionReport, DbcProjectCreationRequest, apply_dbc_channel_addition,
-        apply_dbc_delta_update, create_dbc_project_previewed, inspect_dbc_files_with_encoding,
-        inspect_dbc_texts_with_encoding, list_workspace_dbc_channels, preview_dbc_channel_addition,
-        preview_dbc_delta_update, preview_dbc_project_creation, read_dbc_channel_inputs,
+        apply_dbc_delta_update, inspect_dbc_files_with_encoding, list_workspace_dbc_channels,
+        preview_dbc_channel_addition, preview_dbc_delta_update,
     },
 };
 use serde_json::{Value, json};
@@ -191,30 +190,32 @@ fn execute(
             Ok(inspection(report, vec![], None))
         }
         DbcMode::Create { out, ecu } => {
+            let session = DbcImportSession::read(&channels, encoding).map_err(validation)?;
             let ecu_node = match ecu {
                 Some(name) => name,
                 None => {
-                    let inputs = read_dbc_channel_inputs(&channels).map_err(validation)?;
                     // The unfiltered report includes layout conflicts outside a candidate's traffic.
-                    let report = inspect_dbc_texts_with_encoding(&inputs, None, encoding)
-                        .map_err(validation)?;
+                    let report = session.inspect(None).map_err(validation)?;
                     let mut selected = None;
+                    let mut fallback = None;
                     for node in &report.nodes {
-                        let candidate =
-                            inspect_dbc_texts_with_encoding(&inputs, Some(node), encoding)
-                                .map_err(validation)?;
+                        let candidate = session.inspect(Some(node)).map_err(validation)?;
+                        if candidate.can_import && fallback.is_none() {
+                            fallback = Some(node.clone());
+                        }
                         if candidate.can_import && candidate.rx_signals > 0 {
                             selected = Some(node.clone());
                             break;
                         }
                     }
+                    let selected = selected.or(fallback);
                     if selected.is_none() && !report.conflicts.is_empty() {
                         return Ok(inspection(report, vec![], None));
                     }
                     selected.ok_or_else(|| {
                         (
                             EXIT_VALIDATION_ERRORS,
-                            "no suitable receiving node found for --ecu".into(),
+                            "no suitable ECU node found for --ecu".into(),
                         )
                     })?
                 }
@@ -226,8 +227,8 @@ fn execute(
                 channels,
                 encoding: Some(encoding),
             };
-            let preview = preview_dbc_project_creation(&request).map_err(validation)?;
-            let mut workspace = create_dbc_project_previewed(&preview).map_err(runtime)?;
+            let preview = session.preview(&request).map_err(validation)?;
+            let mut workspace = session.create(&preview).map_err(runtime)?;
             let app = workspace
                 .preview_application_initialization()
                 .map_err(runtime)?;
@@ -275,6 +276,8 @@ fn inspection(report: DbcInspectionReport, files: Vec<String>, manifest: Option<
         blocked: !report.conflicts.is_empty(),
         stats: json!({
             "frames": report.total_messages, "signals": report.total_signals,
+            "importedSignalCount": report.imported_signal_count,
+            "skippedSignalCount": report.skipped_signal_count,
             "channels": channels, "ecu": report.selected_ecu_node, "nodes": report.nodes,
         }),
         diagnostics: report

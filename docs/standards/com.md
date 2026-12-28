@@ -34,6 +34,8 @@ R24-11 通过 `ComUserCallbackType=COM_RX_TOUT` 和 `ComUserCallbackName=Rte_COM
 
 `tests/c/test_com.c` 验证两种启动窗口、重复超时、组启停和锁外回读。`core/tests/native/integration/uds.rs` 用生成 ECU 的逻辑时钟、CAN 收帧和诊断请求验证端口状态、故障与恢复。
 
+纯发送 ECU 可以保留空的接收组 0；不得存在未映射的接收 I-PDU。发送信号仍通过发送端口与发送 I-PDU 映射，不补建接收连接。
+
 ## 发送时序与保护
 
 - `PERIODIC` 沿用每次 Tx 主函数发送一次的配置。默认工程不生成扩展表和定时器。`DIRECT` 在信号写入或组提交后最迟下个 Tx 主函数发起请求。`MIXED` 另按主函数周期的整数倍计时，同拍只发一次。`NONE` 只更新缓冲，仍允许显式发送。

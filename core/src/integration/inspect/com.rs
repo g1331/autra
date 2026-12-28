@@ -303,7 +303,13 @@ pub(in crate::integration) fn inspect(
         .filter(|signal| signal.receive)
         .map(|signal| signal.com_pdu.as_str())
         .collect();
-    if rx_paths.is_empty() {
+    // A genuine Tx-only ECU has no receive PDUs. Keep rejecting dangling
+    // receive configuration when its application mapping has been removed.
+    if rx_paths.is_empty()
+        && containers(graph, "ComIPdu")
+            .iter()
+            .any(|pdu| value(graph, *pdu, "ComIPduDirection", false) == Some("RECEIVE"))
+    {
         return Err(fail(graph, group, "COM_RX_GROUP"));
     }
     let selected_paths: BTreeSet<_> = signals

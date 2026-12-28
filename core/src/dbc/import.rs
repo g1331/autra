@@ -12,7 +12,7 @@ pub(super) use types::render_types;
 
 use super::parse::{
     ParsedChannel, ParsedDbcBundle, ParsedMessage, ParsedSignal, ParsedSignalGroup, format_f64,
-    parse_dbc_bundle, parse_dbc_bundle_with_encoding, read_channel_inputs,
+    parse_dbc_bundle,
 };
 use super::{DbcDirection, DbcProjectCreationPreview, DbcProjectCreationRequest, DbcTextInput};
 use crate::Workspace;
@@ -291,67 +291,106 @@ pub fn preview_dbc_project_creation(
     if ecu_node.is_empty() {
         return Err(crate::product_message!("backend.dbc.ecu_node_required"));
     }
-    let inputs = read_channel_inputs(&request.channels)?;
-    let encoding = request.encoding.unwrap_or_default();
-    let bundle = parse_dbc_bundle_with_encoding(&inputs, Some(ecu_node), encoding)?;
-    if !bundle.report.conflicts.is_empty() {
-        let mut messages = vec![crate::product_message!(
-            "backend.dbc.import_blocked_by_conflicts",
-            "count" => bundle.report.conflicts.len()
-        )];
-        messages.extend(
-            bundle
-                .report
-                .conflicts
-                .iter()
-                .map(|item| item.message.clone()),
-        );
-        return Err(LocalizedText::messages(messages));
-    }
-    if !bundle.report.can_import {
-        return Err(crate::product_message!(
-            "backend.dbc.finding.no_mapped_signals",
-            "ecu" => ecu_node
-        ));
-    }
+    let session =
+        super::DbcImportSession::read(&request.channels, request.encoding.unwrap_or_default())?;
+    session.preview(request)
+}
 
-    let files = build_arxml_files(&request.name, ecu_node, &bundle)?;
-    let project_inputs = files
-        .iter()
-        .map(|file| ProjectInput {
-            path: file.path.clone(),
-            role_hint: "source".into(),
+impl super::DbcImportSession {
+    /// Build a validated preview from this immutable parsed snapshot.
+    pub fn preview(
+        &self,
+        request: &DbcProjectCreationRequest,
+    ) -> Result<DbcProjectCreationPreview, LocalizedText> {
+        if !crate::arxml::valid_name(&request.name) {
+            return Err(crate::product_message!(
+                "backend.arxml.project.project_name_constraints"
+            ));
+        }
+        let ecu_node = request.ecu_node.trim();
+        if ecu_node.is_empty() {
+            return Err(crate::product_message!("backend.dbc.ecu_node_required"));
+        }
+        if request.channels != self.channels
+            || request.encoding.unwrap_or_default() != self.encoding
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.project.creation_preview_changed"
+            ));
+        }
+        let inputs = &self.inputs;
+        let encoding = self.encoding;
+        let bundle = self.bundle(Some(ecu_node))?;
+        if !bundle.report.conflicts.is_empty() {
+            let mut messages = vec![crate::product_message!(
+                "backend.dbc.import_blocked_by_conflicts",
+                "count" => bundle.report.conflicts.len()
+            )];
+            messages.extend(
+                bundle
+                    .report
+                    .conflicts
+                    .iter()
+                    .map(|item| item.message.clone()),
+            );
+            return Err(LocalizedText::messages(messages));
+        }
+        if !bundle.report.can_import {
+            return Err(crate::product_message!(
+                "backend.dbc.finding.no_mapped_signals",
+                "ecu" => ecu_node
+            ));
+        }
+
+        let files = build_arxml_files(&request.name, ecu_node, &bundle)?;
+        let project_inputs = files
+            .iter()
+            .map(|file| ProjectInput {
+                path: file.path.clone(),
+                role_hint: "source".into(),
+            })
+            .collect();
+
+        let mut digest = Sha256::new();
+        digest.update(b"dbc-import-v1\0");
+        digest.update(ecu_node.as_bytes());
+        digest.update(b"\0");
+        digest.update(encoding.as_str().as_bytes());
+        for input in inputs {
+            digest.update((input.channel_name.len() as u64).to_le_bytes());
+            digest.update(input.channel_name.as_bytes());
+            digest.update((input.bytes.len() as u64).to_le_bytes());
+            digest.update(&input.bytes);
+        }
+        let salt = hex::encode(digest.finalize());
+
+        let project = crate::arxml::build_and_validate_preview(
+            Path::new(&request.directory),
+            &request.name,
+            "dbc-import",
+            files,
+            project_inputs,
+            crate::integration::PROFILE.into(),
+            &salt,
+        )?;
+
+        Ok(DbcProjectCreationPreview {
+            request: request.clone(),
+            inspection: bundle.report,
+            project,
         })
-        .collect();
-
-    let mut digest = Sha256::new();
-    digest.update(b"dbc-import-v1\0");
-    digest.update(ecu_node.as_bytes());
-    digest.update(b"\0");
-    digest.update(encoding.as_str().as_bytes());
-    for input in &inputs {
-        digest.update((input.channel_name.len() as u64).to_le_bytes());
-        digest.update(input.channel_name.as_bytes());
-        digest.update((input.bytes.len() as u64).to_le_bytes());
-        digest.update(&input.bytes);
     }
-    let salt = hex::encode(digest.finalize());
 
-    let project = crate::arxml::build_and_validate_preview(
-        Path::new(&request.directory),
-        &request.name,
-        "dbc-import",
-        files,
-        project_inputs,
-        crate::integration::PROFILE.into(),
-        &salt,
-    )?;
-
-    Ok(DbcProjectCreationPreview {
-        request: request.clone(),
-        inspection: bundle.report,
-        project,
-    })
+    /// Validate and publish using the same immutable parsed source snapshot.
+    pub fn create(&self, preview: &DbcProjectCreationPreview) -> Result<Workspace, LocalizedText> {
+        let expected = self.preview(&preview.request)?;
+        if preview.project != expected.project {
+            return Err(crate::product_message!(
+                "backend.arxml.project.creation_preview_changed"
+            ));
+        }
+        crate::arxml::publish_preview(&expected.project)
+    }
 }
 
 /// Atomically publish and open a previously previewed DBC-imported project.
