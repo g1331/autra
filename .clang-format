@@ -19,10 +19,7 @@ BinPackParameters: OnePerLine
 IndentCaseLabels: true
 AlignConsecutiveMacros: Consecutive
 AlignConsecutiveDeclarations: Consecutive
-AlignConsecutiveAssignments:
-  Enabled: true
-  AlignCompound: true
-  PadOperators: true
+AlignConsecutiveAssignments: Consecutive
 AlignArrayOfStructures: Left
 AttributeMacros:
   - ADC_SEC_CODE

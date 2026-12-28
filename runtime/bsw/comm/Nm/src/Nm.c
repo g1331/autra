@@ -622,8 +622,8 @@ Nm_Expire(Nm_RequestsType *requests, uint32 reset)
         const uint8 bit = (uint8)(1u << i);
         if ((requests->pending & bit) != 0u)
         {
-            requests->remaining[i]  = reset;
-            requests->active       |= bit;
+            requests->remaining[i] = reset;
+            requests->active |= bit;
         }
         else if (requests->remaining[i] != 0u)
         {
@@ -692,7 +692,7 @@ Nm_PncBitVectorRxIndication(
         *RelevantPncRequestDetectedPtr = relevant != 0u;
         SchM_Enter_Nm_NM_STATE();
         nm_state[slot].external.pending |= relevant;
-        nm_aggregate.pending            |= relevant;
+        nm_aggregate.pending |= relevant;
         SchM_Exit_Nm_NM_STATE();
     }
 }
@@ -718,7 +718,7 @@ Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVector
     if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR))
     {
         SchM_Enter_Nm_NM_STATE();
-        *PncBitVectorPtr      = nm_state[slot].internal;
+        *PncBitVectorPtr = nm_state[slot].internal;
         nm_aggregate.pending |= nm_state[slot].internal & channel->filter;
         SchM_Exit_Nm_NM_STATE();
     }

@@ -241,9 +241,9 @@ gpt_step_channel_slot(uint32 slot, uint64 *remaining_ticks)
         }
         else if ((rt->notification_enabled == TRUE) && (cfg->notification != NULL_PTR))
         {
-            rt->elapsed       = 0u;
+            rt->elapsed = 0u;
             *remaining_ticks -= need;
-            callback          = cfg->notification;
+            callback = cfg->notification;
         }
         else
         {

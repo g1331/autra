@@ -1040,8 +1040,8 @@ static CANTP_SEC_CODE void
 CanTp_CompleteConsecutive(CanTp_ConnectionType *connection, PduLengthType length, PduLengthType available)
 {
     connection->rx.position += length;
-    connection->rx.sequence  = (uint8)((connection->rx.sequence + 1u) % 16u);
-    const uint8 block_size   = connection->config->rx_block_size;
+    connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
+    const uint8 block_size  = connection->config->rx_block_size;
     if (block_size > 0u)
     {
         ++connection->rx.block_received;

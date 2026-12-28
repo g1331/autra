@@ -105,7 +105,7 @@ PduR_CanTpCopyTxData(PduIdType id, const PduInfoType *info, const RetryInfoType 
         info->SduDataPtr[i] = payload[observed.payload_offset + i];
     }
     observed.payload_offset += info->SduLength;
-    *available               = sizeof(payload) - observed.payload_offset;
+    *available = sizeof(payload) - observed.payload_offset;
     return BUFREQ_OK;
 }
 

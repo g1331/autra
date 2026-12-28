@@ -83,7 +83,7 @@ OS_SEC_CODE void
 ShutdownHook(StatusType Error)
 {
     mock_shutdown_hook_hits += 1u;
-    mock_shutdown_error      = Error;
+    mock_shutdown_error = Error;
     if (mock_hook_reenables_irq == TRUE)
     {
         TargetCortexM_WritePrimask(0u);

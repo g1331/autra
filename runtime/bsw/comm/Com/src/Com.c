@@ -469,12 +469,12 @@ Com_Pack(uint16 index, uint8 *bytes)
         }
         for (ordinal = 0u; ordinal < signal->bit_length; ++ordinal)
         {
-            const uint16 bit      = Com_Bit(signal, ordinal);
-            const uint16 shift    = Com_Shift(signal, ordinal);
-            const uint16 offset   = bit / COM_BITS_PER_BYTE;
-            const uint8  mask     = (uint8)(1u << (bit % COM_BITS_PER_BYTE));
-            const uint8  cleared  = (uint8)~mask;
-            bytes[offset]        &= cleared;
+            const uint16 bit     = Com_Bit(signal, ordinal);
+            const uint16 shift   = Com_Shift(signal, ordinal);
+            const uint16 offset  = bit / COM_BITS_PER_BYTE;
+            const uint8  mask    = (uint8)(1u << (bit % COM_BITS_PER_BYTE));
+            const uint8  cleared = (uint8)~mask;
+            bytes[offset] &= cleared;
             if (((signal_values[row] >> shift) & 1u) != 0u)
             {
                 bytes[offset] |= mask;
@@ -504,13 +504,13 @@ Com_Decode(uint16 row, const PduInfoType *info)
             uint16 ordinal;
             for (ordinal = 0u; ordinal < signal->bit_length; ++ordinal)
             {
-                const uint16 bit          = Com_Bit(signal, ordinal);
-                const uint16 offset       = bit / COM_BITS_PER_BYTE;
-                const uint32 byte         = (uint32)info->SduDataPtr[offset];
-                const uint16 bit_in_byte  = bit % COM_BITS_PER_BYTE;
-                const uint32 shifted      = byte >> bit_in_byte;
-                const uint32 value        = shifted & 1u;
-                raw                      |= value << Com_Shift(signal, ordinal);
+                const uint16 bit         = Com_Bit(signal, ordinal);
+                const uint16 offset      = bit / COM_BITS_PER_BYTE;
+                const uint32 byte        = (uint32)info->SduDataPtr[offset];
+                const uint16 bit_in_byte = bit % COM_BITS_PER_BYTE;
+                const uint32 shifted     = byte >> bit_in_byte;
+                const uint32 value       = shifted & 1u;
+                raw |= value << Com_Shift(signal, ordinal);
             }
             signal_values[row] = Com_Extend(signal, raw);
         }
@@ -1485,8 +1485,8 @@ Com_ValidateConfig(const Com_ConfigType *config)
             }
             else
             {
-                status          = Com_ValidateSignals(config, index);
-                next_signal    += pdu->signal_count;
+                status = Com_ValidateSignals(config, index);
+                next_signal += pdu->signal_count;
                 deferred_bytes += stride * (uint32)pdu->deferred_depth;
             }
             for (previous = 0u; previous < index; ++previous)
@@ -2120,16 +2120,16 @@ Com_Init(const Com_ConfigType *config)
             Com_StartSchedule(config, index);
             if (COM_DEFERRED_CAPACITY != 0u)
             {
-                deferred_rings[index].offset  = deferred_offset;
-                deferred_offset              += ((uint32)pdu->length + 1u) * (uint32)pdu->deferred_depth;
+                deferred_rings[index].offset = deferred_offset;
+                deferred_offset += ((uint32)pdu->length + 1u) * (uint32)pdu->deferred_depth;
             }
             for (row = pdu->first_signal; row < end; ++row)
             {
                 signal_receives[row] = pdu->receive;
                 if ((COM_ARRAY_CAPACITY != 0u) && (config->signals[row].type == COM_UINT8_N))
                 {
-                    array_offsets[row]  = offset;
-                    offset             += config->signals[row].bit_length / COM_BITS_PER_BYTE;
+                    array_offsets[row] = offset;
+                    offset += config->signals[row].bit_length / COM_BITS_PER_BYTE;
                 }
                 Com_InitializeSignal(row);
             }

@@ -794,15 +794,15 @@ Dcm_ReadValue(Dcm_WorkType *work, uint16 did)
         work->message.resData[offset + 1u] = (uint8)(did % 256u);
         if (did == DCM_SESSION_DID)
         {
-            data[0]                   = work->session;
+            data[0] = work->session;
             work->message.resDataLen += 3u;
         }
         else if (availability != 0u)
         {
-            data[0]                   = (uint8)(availability >> 24u);
-            data[1]                   = (uint8)(availability >> 16u);
-            data[2]                   = (uint8)(availability >> 8u);
-            data[3]                   = (uint8)availability;
+            data[0] = (uint8)(availability >> 24u);
+            data[1] = (uint8)(availability >> 16u);
+            data[2] = (uint8)(availability >> 8u);
+            data[3] = (uint8)availability;
             work->message.resDataLen += 6u;
         }
         else
@@ -860,8 +860,8 @@ Dcm_ReadData(Dcm_WorkType *work)
         /* ISO 14229-1 Figure 15: validate the complete response before reading data. */
         for (i = 0u; i < work->message.reqDataLen; i += 2u)
         {
-            const uint16 did  = ((uint16)work->message.reqData[i] * 256u) + work->message.reqData[i + 1u];
-            length           += Dcm_ReadSize(work, did);
+            const uint16 did = ((uint16)work->message.reqData[i] * 256u) + work->message.reqData[i + 1u];
+            length += Dcm_ReadSize(work, did);
         }
         if (length == 0u)
         {
@@ -1335,7 +1335,7 @@ Dcm_CopyFrames(Dcm_MsgContextType *msg, uint8 client, uint32 *length)
         if ((result == E_OK) && (bytes != 0u))
         {
             *length += bytes;
-            size    -= bytes;
+            size -= bytes;
         }
         else
         {
@@ -1744,8 +1744,8 @@ Dcm_ProcessBase(Dcm_WorkType *work)
     if (((work->request[0] == DCM_SID_SESSION) || (work->request[0] == DCM_SID_TESTER)) &&
         (work->message.reqDataLen >= 1u))
     {
-        work->message.msgAddInfo.suppressPosResponse  = ((work->message.reqData[0] & DCM_SPRMIB) != 0u) ? 1u : 0u;
-        work->message.reqData[0]                     &= DCM_SUBFUNCTION;
+        work->message.msgAddInfo.suppressPosResponse = ((work->message.reqData[0] & DCM_SPRMIB) != 0u) ? 1u : 0u;
+        work->message.reqData[0] &= DCM_SUBFUNCTION;
     }
     if (work->request[0] == DCM_SID_READ)
     {
@@ -2312,9 +2312,9 @@ Dcm_CopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *bufferSizeP
             {
                 dcm_request[dcm_received + i] = info->SduDataPtr[i];
             }
-            dcm_received   += info->SduLength;
-            *bufferSizePtr  = (PduLengthType)(dcm_configuration->buffer_length - dcm_received);
-            result          = BUFREQ_OK;
+            dcm_received += info->SduLength;
+            *bufferSizePtr = (PduLengthType)(dcm_configuration->buffer_length - dcm_received);
+            result         = BUFREQ_OK;
         }
         else
         {

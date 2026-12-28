@@ -648,7 +648,7 @@ Fee_ScanCommit(void)
         Fee_IndexRecord();
     }
     fee_engine.cursor += Fee_RecordSize(fee_config, fee_engine.length);
-    fee_engine.phase   = FEE_SCAN_HEADER;
+    fee_engine.phase = FEE_SCAN_HEADER;
 }
 
 static FEE_SEC_CODE void

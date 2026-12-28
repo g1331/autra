@@ -68,7 +68,7 @@ Os_ResourceGroupAccess(const Os_TargetConfigType *config, uint32 root)
         if (Os_ResourceRoot(config, i) == root)
         {
             access.tasks |= config->resources[i].task_access;
-            access.isrs  |= config->resources[i].isr_access;
+            access.isrs |= config->resources[i].isr_access;
         }
     }
     return access;

@@ -148,8 +148,8 @@ TargetCortexM_SchMEnterArea(uint8 area_id)
 
     if (schm_lock_depth < TARGET_CORTEXM_SCHM_MAX_DEPTH)
     {
-        schm_area_stack[schm_lock_depth]  = area_id;
-        schm_lock_depth                  += 1u;
+        schm_area_stack[schm_lock_depth] = area_id;
+        schm_lock_depth += 1u;
         if (schm_lock_depth > schm_peak_depth)
         {
             schm_peak_depth = schm_lock_depth;

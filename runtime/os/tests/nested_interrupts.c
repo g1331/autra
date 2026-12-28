@@ -472,7 +472,7 @@ main(int argc, char **argv)
     else if (is("ceiling"))
     {
         resources[0].isr_access |= UINT32_C(1) << 6u;
-        resources[0].ceiling     = 9u;
+        resources[0].ceiling = 9u;
     }
     else if (is("hook") || is("mask-os") || is("mask-all") || is("mask-cat1-leak"))
     {

@@ -56,7 +56,7 @@ test_p01(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_WRONGCRC, rx.Status);
-    data[4]       ^= 1u;
+    data[4] ^= 1u;
     config.DataID ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P01Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P01STATUS_WRONGCRC, rx.Status);
@@ -273,7 +273,7 @@ test_p02(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P02Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P02STATUS_WRONGCRC, rx.Status);
-    data[4]              ^= 1u;
+    data[4] ^= 1u;
     config.DataIDList[1] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P02Check(&config, &rx, data));
     TEST_ASSERT_EQUAL_INT(E2E_P02STATUS_WRONGCRC, rx.Status);
@@ -327,7 +327,7 @@ test_p05(void)
     data[4] ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P05Check(&config, &rx, data, 8u));
     TEST_ASSERT_EQUAL_INT(E2E_P05STATUS_ERROR, rx.Status);
-    data[4]       ^= 1u;
+    data[4] ^= 1u;
     config.DataID ^= 1u;
     TEST_ASSERT_EQUAL_UINT8(E_OK, E2E_P05Check(&config, &rx, data, 8u));
     TEST_ASSERT_EQUAL_INT(E2E_P05STATUS_ERROR, rx.Status);

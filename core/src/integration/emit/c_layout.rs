@@ -1275,7 +1275,6 @@ struct DeclOrAssign {
     decl: Option<(String, String, String)>,
     assign_lhs: Option<String>,
     assign_rhs: Option<String>,
-    operator: String,
     comment: Option<String>,
     original: String,
 }
@@ -1319,17 +1318,34 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
     if code.is_empty() {
         return None;
     }
-    // Match assignment operators as tokens, keeping comparisons out of the run.
-    let assignment = code.split_whitespace().find(|word| {
-        matches!(
-            *word,
-            "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>="
-        )
+    // Check for `=` (not `==`, `!=`, `<=`, `>=`, `+=`, etc.).
+    let eq_pos = code.as_bytes().windows(2).enumerate().find_map(|(i, w)| {
+        if w[0] == b'='
+            && w[1] != b'='
+            && (i == 0
+                || !matches!(
+                    code.as_bytes()[i - 1],
+                    b'=' | b'!'
+                        | b'<'
+                        | b'>'
+                        | b'+'
+                        | b'-'
+                        | b'*'
+                        | b'/'
+                        | b'%'
+                        | b'&'
+                        | b'|'
+                        | b'^'
+                ))
+        {
+            Some(i)
+        } else {
+            None
+        }
     });
-    if let Some(operator) = assignment {
-        let (lhs, rhs) = code.split_once(operator)?;
-        let lhs = lhs.trim_end();
-        let rhs = rhs.trim_start();
+    if let Some(eq) = eq_pos {
+        let lhs = code[..eq].trim_end();
+        let rhs = code[eq + 1..].trim_start();
         if lhs.is_empty() || rhs.is_empty() || !(rhs.ends_with(';') || rhs.ends_with('{')) {
             return None;
         }
@@ -1339,7 +1355,6 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
                 decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
                 assign_lhs: None,
                 assign_rhs: Some(rhs.to_owned()),
-                operator: operator.to_owned(),
                 comment,
                 original: line.to_owned(),
             });
@@ -1350,7 +1365,6 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
                 decl: None,
                 assign_lhs: Some(lhs.to_owned()),
                 assign_rhs: Some(rhs.to_owned()),
-                operator: operator.to_owned(),
                 comment,
                 original: line.to_owned(),
             });
@@ -1368,7 +1382,6 @@ fn parse_decl_or_assign(line: &str) -> Option<DeclOrAssign> {
         decl: Some((ty.to_owned(), stars.to_owned(), rest.to_owned())),
         assign_lhs: None,
         assign_rhs: None,
-        operator: String::new(),
         comment,
         original: line.to_owned(),
     })
@@ -1402,10 +1415,7 @@ fn flush_decl_assign_run(run: &[DeclOrAssign], out: &mut String) {
                     item.original.len()
                 };
                 let full_len = lhs_len
-                    + item
-                        .assign_rhs
-                        .as_deref()
-                        .map_or(1, |r| 2 + item.operator.len() + r.len())
+                    + item.assign_rhs.as_deref().map_or(1, |r| 3 + r.len())
                     + item.comment.as_deref().map_or(0, |c| 1 + c.len());
                 full_len <= COLUMNS
             });
@@ -1460,19 +1470,13 @@ fn flush_decl_assign_subrun(run: &[DeclOrAssign], out: &mut String) {
         .map(|(_, lhs)| lhs.len())
         .max()
         .unwrap_or(0);
-    let op_width = run
-        .iter()
-        .map(|item| item.operator.len())
-        .max()
-        .unwrap_or(0);
     for (item, lhs) in run.iter().zip(&rendered_lhs) {
         let code = if let Some(rhs) = &item.assign_rhs {
-            let op = &item.operator;
-            let candidate = format!("{lhs:width$} {op:>op_width$} {rhs}");
+            let candidate = format!("{lhs:width$} = {rhs}");
             if candidate.len() + item.comment.as_deref().map_or(0, |c| 1 + c.len()) <= COLUMNS {
                 candidate
             } else {
-                format!("{lhs} {op} {rhs}")
+                format!("{lhs} = {rhs}")
             }
         } else {
             format!("{lhs};")
@@ -1701,12 +1705,20 @@ mod tests {
     }
 
     #[test]
-    fn align_attributes_tables_and_compound_assignments() {
+    fn compound_assignments_end_the_alignment_run() {
+        assert_eq!(
+            normalize_c_formatting("x = 1;\ndata[0] = 2;\nwork->message.resDataLen += 4u;\n"),
+            "x       = 1;\ndata[0] = 2;\nwork->message.resDataLen += 4u;\n"
+        );
+    }
+
+    #[test]
+    fn align_attributes_and_tables() {
         assert_eq!(
             normalize_c_formatting(
-                "static uint8 x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n\nflags = 1;\na |= 2;\nb <<= 3;\n"
+                "static uint8 x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n"
             ),
-            "static uint8  x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n\nflags   = 1;\na      |= 2;\nb     <<= 3;\n"
+            "static uint8  x DEMO_SEC_DATA;\nstatic uint16 y[2] DEMO_SEC_DATA;\n"
         );
         let rows = [
             Item::Row(strings(&["1u", "TRUE"])),

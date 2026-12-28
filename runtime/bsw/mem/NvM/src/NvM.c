@@ -695,9 +695,9 @@ NvM_StepReadRepairResult(
 {
     if (lower == MEMIF_JOB_OK)
     {
-        out->clear_lor  = TRUE;
+        out->clear_lor = TRUE;
         out->dem_flags |= (uint8)(NVM_DEM_MASK_LOR_PASS | NVM_DEM_MASK_INT_PASS | NVM_DEM_MASK_REQ_PASS);
-        out->result     = NVM_REQ_OK;
+        out->result = NVM_REQ_OK;
     }
     else if (job->retries_left > 0u)
     {
@@ -707,9 +707,9 @@ NvM_StepReadRepairResult(
     else
     {
         /* SWS_NvM_00546 / 00868: report loss of redundancy when online repair fails. */
-        out->set_lor    = TRUE;
+        out->set_lor = TRUE;
         out->dem_flags |= (uint8)(NVM_DEM_MASK_LOR_FAIL | NVM_DEM_MASK_REQ_FAIL);
-        out->result     = NVM_REQ_OK;
+        out->result = NVM_REQ_OK;
     }
     if (out->result == NVM_REQ_OK)
     {
@@ -747,9 +747,9 @@ NvM_StepReadWait(const NvM_ConfigType *cfg, NvM_JobType *job, const NvM_BlockTyp
         }
         else
         {
-            out->mark_ram_valid   = (job->destination == NULL_PTR);
-            out->lock_write_once  = block->write_once;
-            out->dem_flags       |= (uint8)(NVM_DEM_MASK_INT_PASS | NVM_DEM_MASK_REQ_PASS);
+            out->mark_ram_valid  = (job->destination == NULL_PTR);
+            out->lock_write_once = block->write_once;
+            out->dem_flags |= (uint8)(NVM_DEM_MASK_INT_PASS | NVM_DEM_MASK_REQ_PASS);
             if (block->management == NVM_BLOCK_REDUNDANT)
             {
                 out->dem_flags |= NVM_DEM_MASK_LOR_PASS;
@@ -815,31 +815,31 @@ NvM_StepWriteDone(NvM_JobType *job, const NvM_BlockType *block, boolean copy_ok,
         }
         else if (job->copy_a_ok && copy_ok)
         {
-            out->clear_lor  = TRUE;
+            out->clear_lor = TRUE;
             out->dem_flags |= (uint8)(NVM_DEM_MASK_REQ_PASS | NVM_DEM_MASK_LOR_PASS);
-            out->result     = NVM_REQ_OK;
+            out->result = NVM_REQ_OK;
         }
         else if (job->copy_a_ok || copy_ok)
         {
-            out->set_lor    = TRUE;
+            out->set_lor = TRUE;
             out->dem_flags |= (uint8)(NVM_DEM_MASK_LOR_FAIL | NVM_DEM_MASK_REQ_FAIL);
-            out->result     = NVM_REQ_OK;
+            out->result = NVM_REQ_OK;
         }
         else
         {
             out->dem_flags |= NVM_DEM_MASK_REQ_FAIL;
-            out->result     = NVM_REQ_NOT_OK;
+            out->result = NVM_REQ_NOT_OK;
         }
     }
     else if (copy_ok)
     {
         out->dem_flags |= NVM_DEM_MASK_REQ_PASS;
-        out->result     = NVM_REQ_OK;
+        out->result = NVM_REQ_OK;
     }
     else
     {
         out->dem_flags |= NVM_DEM_MASK_REQ_FAIL;
-        out->result     = NVM_REQ_NOT_OK;
+        out->result = NVM_REQ_NOT_OK;
     }
     if (out->result == NVM_REQ_OK)
     {
@@ -909,7 +909,7 @@ NvM_StepEraseOrInvalidate(
         else
         {
             out->dem_flags |= NVM_DEM_MASK_REQ_FAIL;
-            out->result     = NVM_REQ_NOT_OK;
+            out->result = NVM_REQ_NOT_OK;
         }
     }
     else
@@ -920,7 +920,7 @@ NvM_StepEraseOrInvalidate(
             if (lower != MEMIF_JOB_OK)
             {
                 out->dem_flags |= NVM_DEM_MASK_REQ_FAIL;
-                out->result     = NVM_REQ_NOT_OK;
+                out->result = NVM_REQ_NOT_OK;
             }
             else if ((block->management == NVM_BLOCK_REDUNDANT) && (job->phase == NVM_PHASE_PRIMARY))
             {
@@ -930,7 +930,7 @@ NvM_StepEraseOrInvalidate(
             else
             {
                 out->dem_flags |= NVM_DEM_MASK_REQ_PASS;
-                out->result     = NVM_REQ_OK;
+                out->result = NVM_REQ_OK;
             }
         }
     }

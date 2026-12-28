@@ -133,10 +133,10 @@ write_erased(FILE *file, uint32 length)
     boolean written = TRUE;
     while ((length != 0u) && written)
     {
-        const uint32 capacity  = (uint32)sizeof(erased);
-        const uint32 chunk     = (length < capacity) ? length : capacity;
-        written                = fwrite(erased, 1u, chunk, file) == chunk;
-        length                -= chunk;
+        const uint32 capacity = (uint32)sizeof(erased);
+        const uint32 chunk    = (length < capacity) ? length : capacity;
+        written               = fwrite(erased, 1u, chunk, file) == chunk;
+        length -= chunk;
     }
     return written;
 }

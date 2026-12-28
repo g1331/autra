@@ -402,8 +402,8 @@ CanIf_CancelAccepted(uint8 controller, CanIf_ControllerStateType *state)
     {
         if (canif_configuration->transmit[i].controller == controller)
         {
-            owed[i]           += canif_accepted[i];
-            canif_accepted[i]  = 0u;
+            owed[i] += canif_accepted[i];
+            canif_accepted[i] = 0u;
         }
     }
 }

@@ -567,7 +567,7 @@ main(int argc, char **argv)
     }
     else if (strcmp(scenario, "input-category1") == 0)
     {
-        config.input_event     = 4u;
+        config.input_event = 4u;
         config.category1_isrs |= UINT32_C(1) << OS_INPUT_INTERRUPT;
     }
     else if (strcmp(scenario, "category1-resource") == 0)
