@@ -43,7 +43,7 @@ import {
 } from '../src/features/delivery/deliveryActions';
 import { stageDefaults } from '../src/features/delivery/stages';
 import { workbenchCommands, commandById } from '../src/app/commands';
-import { computePipelineStages } from '../src/app/StagePipeline';
+import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import { ToolWindows } from '../src/app/ToolWindows';
 import { useWorkbenchSession } from '../src/app/useWorkbenchSession';
 import { createOperationRunner } from '../src/app/operationRunner';
@@ -1362,11 +1362,10 @@ describe('Host Verification applicability & neutral not_applicable stage (#1135)
     assert.deepEqual(verifyCmd.reason, message('shell.reason.hostVerifyNotApplicable'));
     expect(verifyCmd.remedy?.id).toBe('testbench');
 
-    // StagePipeline keeps Validate, Generate, AND Run ready (never red!) when Build succeeded & Host Verify is not_applicable
-    const pipeline = computePipelineStages(controller, vi.fn());
-    expect(pipeline.find((s) => s.id === 'validate')?.state).toBe('ready');
-    expect(pipeline.find((s) => s.id === 'generate')?.state).toBe('ready');
-    expect(pipeline.find((s) => s.id === 'run')?.state).toBe('ready');
+    // Activity bar ECU status stays non-error (idle) when Build succeeded & Host Verify is not_applicable
+    const railStatus = computeTestbenchRailStatus(controller);
+    expect(railStatus.state).toBe('idle');
+    expect(railStatus.ecuRunning).toBe(false);
 
     const view = render(
       createElement(

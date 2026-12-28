@@ -21,7 +21,7 @@ import { message, previewLanguage, translate } from '../src/i18n';
 import { chooseSelectOption } from './support/select.mjs';
 import { withCommands } from './support/commands.mjs';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
-import { computePipelineStages } from '../src/app/StagePipeline';
+import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import {
   TESTBENCH_BRIDGE_PANEL_EXPANDED_KEY,
   TESTBENCH_FAULT_PANEL_EXPANDED_KEY,
@@ -405,7 +405,7 @@ describe('Virtual ECU Testbench', () => {
     expect(udsDetail.textContent).toContain('7F 2E 11');
   });
 
-  test('ArchitectureCanvas VHOST card and StagePipeline run stage route directly to testbench', () => {
+  test('ArchitectureCanvas VHOST card routes directly to testbench and rail status tracks running ECU', () => {
     const controller = mockController({
       workspace: mockWorkspace({ dirty: false }),
       capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
@@ -425,11 +425,8 @@ describe('Virtual ECU Testbench', () => {
     fireEvent.click(vhost);
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'testbench' });
 
-    const stages = computePipelineStages(controller, vi.fn());
-    const runStage = stages.find((s) => s.id === 'run');
-    expect(runStage?.state).toBe('running');
-    runStage?.onActivate();
-    expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'testbench' });
+    const railStatus = computeTestbenchRailStatus(controller);
+    expect(railStatus).toMatchObject({ state: 'running', ecuRunning: true });
   });
 
   test('P1-01 & P1-04: testbench rebuild uses isolated managed directory and clears resolved build errors on success', async () => {
@@ -547,7 +544,7 @@ describe('Virtual ECU Testbench', () => {
 
       // Scenario A: after formal delivery, user edits & saves -> formal delivery stages are pending
       // and generated/built/virtualResult are cleared. Running the full testbench lifecycle must
-      // keep formal delivery stages pending while StagePipeline run stage follows testbenchSnapshot.
+      // keep formal delivery stages pending while the activity bar ECU status follows testbenchSnapshot.
       const stateA = {
         ...mockController({
           workspace: mockWorkspace({ dirty: false }),
@@ -612,10 +609,9 @@ describe('Virtual ECU Testbench', () => {
       expect(stateA.stages.build.state).toBe('pending');
       expect(stateA.stages.virtual.state).toBe('pending');
 
-      let pipeline = computePipelineStages(stateA, vi.fn());
-      expect(pipeline.find((s) => s.id === 'generate')?.state).toBe('pending');
-      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
-        state: 'ready',
+      let railStatus = computeTestbenchRailStatus(stateA);
+      expect(railStatus).toMatchObject({
+        state: 'stopped',
         ecuRunning: false,
       });
 
@@ -626,8 +622,8 @@ describe('Virtual ECU Testbench', () => {
       expect(stateA.stages.virtual.state).toBe('pending');
       expect(stateA.built).toBeNull();
 
-      pipeline = computePipelineStages(stateA, vi.fn());
-      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
+      railStatus = computeTestbenchRailStatus(stateA);
+      expect(railStatus).toMatchObject({
         state: 'running',
         ecuRunning: true,
       });
@@ -646,10 +642,9 @@ describe('Virtual ECU Testbench', () => {
       expect(stateA.stages.virtual.state).toBe('pending');
       expect(stateA.built).toBeNull();
 
-      pipeline = computePipelineStages(stateA, vi.fn());
-      expect(pipeline.find((s) => s.id === 'generate')?.state).toBe('pending');
-      expect(pipeline.find((s) => s.id === 'run')).toMatchObject({
-        state: 'ready',
+      railStatus = computeTestbenchRailStatus(stateA);
+      expect(railStatus).toMatchObject({
+        state: 'stopped',
         ecuRunning: false,
       });
 
@@ -736,11 +731,10 @@ describe('Virtual ECU Testbench', () => {
       expect(stateB.stages.build.state).toBe('stale');
       expect(stateB.stages.virtual.state).toBe('stale');
 
-      // StagePipeline run stage reflects the fresh managed testbench even while formal delivery is stale.
-      const pipelineB = computePipelineStages(stateB, vi.fn());
-      expect(pipelineB.find((s) => s.id === 'generate')?.state).toBe('stale');
-      expect(pipelineB.find((s) => s.id === 'run')).toMatchObject({
-        state: 'ready',
+      // Activity bar ECU status reflects the fresh managed testbench even while formal delivery is stale.
+      const railStatusB = computeTestbenchRailStatus(stateB);
+      expect(railStatusB).toMatchObject({
+        state: 'stopped',
         ecuRunning: false,
       });
     } finally {

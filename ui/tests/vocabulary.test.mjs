@@ -489,7 +489,7 @@ async function importWorkbench(language) {
   await act(async () => {
     fireEvent.click(view.getByRole('button', { name: translate('action.import') }));
   });
-  await waitFor(() => expect(view.getByTestId('stage-pipeline')).toBeTruthy());
+  await waitFor(() => expect(view.getByTestId('breadcrumb-bar')).toBeTruthy());
   return view;
 }
 
@@ -497,13 +497,12 @@ test.each(languages)(
   '%s: menus, toolbar and palette share one label per action',
   async (language) => {
     const view = await importWorkbench(language);
-    expect(
-      within(view.getByTestId('stage-pipeline')).getByRole('button', {
-        name: translate('action.validate'),
-      }),
-    ).toBeTruthy();
+    expect(view.queryByTestId('stage-pipeline')).toBeNull();
+    expect(view.container.querySelector('.statusbar .statusbar-validation')?.textContent).toContain(
+      translate('shell.stage.validate'),
+    );
 
-    // Clean state keeps Validate in StagePipeline & Tools menu and hides static Save/Preview buttons
+    // Clean state keeps Validate in statusbar & Tools menu and hides static Save/Preview buttons
     // from context-toolbar until unsaved edits or drafts appear.
     const toolbar = within(view.container.querySelector('.context-toolbar')).getAllByRole('button');
     const toolbarNames = toolbar.map(

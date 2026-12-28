@@ -38,7 +38,7 @@ check('create-project-and-source-surface', async () => {
   );
   assert.equal(
     await evaluate(
-      `Boolean(document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="stage-pipeline"]') && !document.querySelector('[data-testid="auxiliary-drawer"]'))`,
+      `Boolean(document.querySelector('[data-testid="breadcrumb-bar"]') && document.querySelector('[data-testid="nav-rail-testbench"]') && !document.querySelector('[data-testid="stage-pipeline"]') && !document.querySelector('[data-testid="auxiliary-drawer"]'))`,
     ),
     true,
     'New centered dual-column shell landmarks are mounted with auxiliary drawer collapsed',

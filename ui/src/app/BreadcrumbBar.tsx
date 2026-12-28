@@ -3,29 +3,17 @@ import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Workbench } from './useWorkbench';
 import { projectNeedsSave } from '../features/project/state';
-import { labelFromPath } from '../shared/ui/forms';
 import { workspaceTitle } from '../shared/ui/labels';
 import { moduleLabel } from '../features/project/projectGroups';
 import { iconSize } from '../shared/ui/icons';
+import { Button } from '../shared/ui/Button';
 import { Tooltip } from '../shared/ui/Tooltip';
-
-const documentLabels = {
-  architecture: 'shell.document.architecture',
-  communication: 'shell.document.communication',
-  diagnostics: 'shell.document.diagnostics',
-  scheduling: 'shell.document.scheduling',
-  'system-io': 'shell.document.system-io',
-  testbench: 'shell.document.testbench',
-  configuration: 'shell.document.configuration',
-  integration: 'shell.document.integration',
-  delivery: 'shell.document.delivery',
-  source: 'shell.document.source',
-  'project-entry': 'shell.document.project-entry',
-};
 
 /**
  * Strict single-line topbar breadcrumb with graceful middle-segment ellipsis.
- * Never wraps onto two lines even at minimum window widths.
+ * Omits redundant document-level leaf labels that duplicate the active document
+ * tab immediately below, while retaining clickable parent navigation and full
+ * ECUC object path hierarchy when an object is selected.
  */
 export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
@@ -46,16 +34,8 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
     return list;
   }, [c.activeDocument.kind, c.activeObjectId, c.projection]);
 
-  const activeSource =
-    c.activeDocument.kind === 'source'
-      ? c.projection?.sources.find((item) => item.sourceId === c.activeDocument.sourceId)
-      : null;
-
-  const currentDocName =
-    c.activeDocument.kind === 'source'
-      ? labelFromPath(activeSource?.path ?? t(documentLabels.source))
-      : t(documentLabels[c.activeDocument.kind]);
-
+  const showArchitectureParent =
+    c.activeDocument.kind !== 'architecture' && c.activeDocument.kind !== 'project-entry';
   const rootObject = chain.length > 1 ? chain[0] : null;
   const hiddenMiddle = chain.length > 2 ? chain.slice(1, -1) : [];
   const leafObject = chain.length > 0 ? chain.at(-1)! : null;
@@ -70,33 +50,34 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
       <span className="toolbar-separator" aria-hidden="true" data-tauri-drag-region />
       <div className="nav-history-group" role="group" aria-label={t('shell.app.navHistory')}>
         <Tooltip label={t('shell.app.navBackShortcut')}>
-          <button
-            type="button"
-            className="ghost-button nav-history-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="nav-history-btn"
             data-testid="nav-back"
             aria-label={t('shell.app.navBackShortcut')}
             disabled={!c.canNavigateBack || Boolean(c.busy)}
             onClick={() => void c.navigateBack?.()}
-          >
-            <ArrowLeft size={iconSize.inline} aria-hidden="true" />
-          </button>
+            icon={<ArrowLeft size={iconSize.inline} aria-hidden="true" />}
+          />
         </Tooltip>
         <Tooltip label={t('shell.app.navForwardShortcut')}>
-          <button
-            type="button"
-            className="ghost-button nav-history-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="nav-history-btn"
             data-testid="nav-forward"
             aria-label={t('shell.app.navForwardShortcut')}
             disabled={!c.canNavigateForward || Boolean(c.busy)}
             onClick={() => void c.navigateForward?.()}
-          >
-            <ArrowRight size={iconSize.inline} aria-hidden="true" />
-          </button>
+            icon={<ArrowRight size={iconSize.inline} aria-hidden="true" />}
+          />
         </Tooltip>
       </div>
-      <button
-        type="button"
-        className="ghost-button project-chip"
+      <Button
+        variant="ghost"
+        size="sm"
+        className="project-chip"
         title={title}
         onClick={() => c.clearActiveObject()}
       >
@@ -110,9 +91,9 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
             title={t('shell.app.unsaved')}
           />
         ) : null}
-      </button>
+      </Button>
 
-      {c.activeDocument.kind !== 'architecture' && c.activeDocument.kind !== 'project-entry' ? (
+      {showArchitectureParent ? (
         <>
           <ChevronRight
             size={iconSize.inline - 2}
@@ -120,14 +101,15 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
             aria-hidden="true"
             data-tauri-drag-region
           />
-          <button
-            type="button"
-            className="ghost-button crumb-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="crumb-btn"
             title={t('shell.app.architectureShortcut')}
             onClick={() => c.openDocument({ kind: 'architecture' })}
           >
-            <span>{t('shell.document.architecture')}</span>
-          </button>
+            <span className="crumb-btn-text">{t('shell.document.architecture')}</span>
+          </Button>
         </>
       ) : null}
 
@@ -141,14 +123,15 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
                 aria-hidden="true"
                 data-tauri-drag-region
               />
-              <button
-                type="button"
-                className="ghost-button crumb-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="crumb-btn"
                 title={rootObject.path}
                 onClick={() => void c.selectObject(rootObject.objectId)}
               >
-                <span>{moduleLabel(rootObject)}</span>
-              </button>
+                <span className="crumb-btn-text">{moduleLabel(rootObject)}</span>
+              </Button>
             </>
           ) : null}
           {hiddenMiddle.length > 0 ? (
@@ -159,14 +142,15 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
                 aria-hidden="true"
                 data-tauri-drag-region
               />
-              <button
-                type="button"
-                className="ghost-button crumb-btn crumb-ellipsis"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="crumb-btn crumb-ellipsis"
                 title={hiddenMiddle.map((item) => moduleLabel(item)).join(' / ')}
                 onClick={() => void c.selectObject(hiddenMiddle.at(-1)!.objectId)}
               >
                 <span>…</span>
-              </button>
+              </Button>
             </>
           ) : null}
           <ChevronRight
@@ -175,23 +159,16 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
             aria-hidden="true"
             data-tauri-drag-region
           />
-          <span className="crumb-active" title={leafObject.path} data-tauri-drag-region>
+          <span
+            className="crumb-active"
+            aria-current="location"
+            title={leafObject.path}
+            data-tauri-drag-region
+          >
             <span data-tauri-drag-region>{moduleLabel(leafObject)}</span>
           </span>
         </>
-      ) : (
-        <>
-          <ChevronRight
-            size={iconSize.inline - 2}
-            className="crumb-sep"
-            aria-hidden="true"
-            data-tauri-drag-region
-          />
-          <span className="crumb-active" title={currentDocName} data-tauri-drag-region>
-            <span data-tauri-drag-region>{currentDocName}</span>
-          </span>
-        </>
-      )}
+      ) : null}
     </nav>
   );
 }

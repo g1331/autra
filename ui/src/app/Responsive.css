@@ -210,17 +210,12 @@
     max-width: 124px;
     padding: 0 5px;
   }
-  .crumb-btn {
+  .breadcrumb-bar .autra-btn.crumb-btn {
     max-width: 108px;
     padding: 0 4px;
   }
   .crumb-active {
     max-width: 168px;
-  }
-  .pipe-step {
-    padding: 0 5px;
-    gap: 4px;
-    font-size: 11px;
   }
   .menubar.is-busy .toolbar-busy-text {
     max-width: 96px;
@@ -242,6 +237,21 @@
     opacity: 0;
     pointer-events: none;
   }
+  .tool-rail.is-expanded .nav-rail-ecu-dot {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    margin-left: 0;
+    width: 7px;
+    height: 7px;
+    box-shadow: 0 0 0 1.5px var(--well);
+  }
+  .tool-rail.is-expanded .nav-rail-item:hover:not([aria-pressed='true']) .nav-rail-ecu-dot {
+    box-shadow: 0 0 0 1.5px var(--hover);
+  }
+  .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-ecu-dot {
+    box-shadow: 0 0 0 1.5px var(--selection);
+  }
   .document-page,
   .source-document,
   .workflow-page {
@@ -257,10 +267,10 @@
     min-width: 6px;
   }
 }
-@media (max-width: 1180px) {
-  /* At minimum 1080px width, keep menus + nav history + clean drag space instead of crushed 1-char crumbs. */
+@media (max-width: 960px) {
+  /* Below narrow-overlay threshold, keep menus + nav history + project chip without cramped crumbs. */
   .breadcrumb-bar .crumb-sep,
-  .breadcrumb-bar .crumb-btn,
+  .breadcrumb-bar .autra-btn.crumb-btn,
   .breadcrumb-bar .crumb-active {
     display: none;
   }
@@ -268,9 +278,9 @@
     display: none;
   }
 }
-@media (max-width: 1020px) {
-  /* High-zoom desktop viewports (e.g. 1440x900 @ 150-175% -> 823-960px CSS width):
-     keep menus, active pipeline stage, 3-panel toggles, settings & window controls unclipped. */
+@media (max-width: 820px) {
+  /* Compact & high-zoom viewports (600-820px CSS width):
+     keep menus, search, 3-panel toggles, settings & window controls unclipped with zero overflow. */
   .menubar {
     gap: 2px;
     padding-left: 6px;
@@ -280,16 +290,6 @@
   }
   .menubar-menus > button {
     padding: 0 4px;
-  }
-  .pipe-step {
-    padding: 0 5px;
-    gap: 3px;
-  }
-  .pipe-step:not(.is-active) {
-    padding: 0 4px;
-  }
-  .pipe-step:not(.is-active) .pipe-label {
-    display: none;
   }
   .window-control {
     width: 34px;
@@ -304,6 +304,11 @@
   }
   .topbar-drawer-group {
     padding-left: 4px;
+  }
+}
+@media (max-width: 680px) {
+  .menubar.is-busy .toolbar-busy-text {
+    display: none;
   }
 }
 /* Narrow-viewport project-tree overlay drawer (<= 960px, Wave 2A-1 #1210):

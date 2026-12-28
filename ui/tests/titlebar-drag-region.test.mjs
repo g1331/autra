@@ -114,6 +114,7 @@ test('BreadcrumbBar marks blank/display nodes draggable while keeping all jump b
 
   const active = nav.querySelector('.crumb-active');
   expect(active.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(active.getAttribute('aria-current')).toBe('location');
   expect(active.getAttribute('title')).toBe('/Ecuc/Com/ComConfig/VehicleSpeed');
   expect(active.querySelector('span').hasAttribute('data-tauri-drag-region')).toBe(true);
 
@@ -132,25 +133,46 @@ test('BreadcrumbBar marks blank/display nodes draggable while keeping all jump b
   expect(selectObject).toHaveBeenCalledWith('cfg');
 });
 
-test('BreadcrumbBar marks current document title draggable when no object is selected', () => {
+test('BreadcrumbBar omits duplicate document leaf on architecture and keeps clickable parent on domain views', () => {
   previewLanguage('en');
-  const c = {
+  const openDocument = vi.fn();
+  const base = {
     ...initialState(),
     memberProjectPath: '/tmp/GatewayEcu/workbench-project.json',
     workspace: { name: 'GatewayEcu', dirty: false },
-    activeDocument: { kind: 'architecture' },
     activeObjectId: null,
     projection: { objects: [], sources: [] },
+    openDocument,
   };
 
-  const view = render(React.createElement(BreadcrumbBar, { controller: c }));
-  const nav = view.getByTestId('breadcrumb-bar');
-  expect(nav.hasAttribute('data-tauri-drag-region')).toBe(true);
-  const active = nav.querySelector('.crumb-active');
-  expect(active.hasAttribute('data-tauri-drag-region')).toBe(true);
-  expect(active.getAttribute('title')).toBe(translate('shell.document.architecture'));
-  expect(active.querySelector('span').hasAttribute('data-tauri-drag-region')).toBe(true);
-  expectNoDragInsideButtons(nav);
+  // Architecture landing: only project chip, no duplicate "Architecture" leaf.
+  const archView = render(
+    React.createElement(BreadcrumbBar, {
+      controller: { ...base, activeDocument: { kind: 'architecture' } },
+    }),
+  );
+  const archNav = archView.getByTestId('breadcrumb-bar');
+  expect(archNav.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(archNav.querySelector('.crumb-active')).toBeNull();
+  expect(archNav.querySelectorAll('.crumb-sep')).toHaveLength(0);
+  expectNoDragInsideButtons(archNav);
+  archView.unmount();
+
+  // Domain view: clickable Architecture parent + draggable separator, no duplicate leaf repeating active tab.
+  const commView = render(
+    React.createElement(BreadcrumbBar, {
+      controller: { ...base, activeDocument: { kind: 'communication' } },
+    }),
+  );
+  const commNav = commView.getByTestId('breadcrumb-bar');
+  expect(commNav.querySelector('.crumb-active')).toBeNull();
+  expect(commNav.querySelectorAll('.crumb-sep')).toHaveLength(1);
+  expect(commNav.querySelector('.crumb-sep').hasAttribute('data-tauri-drag-region')).toBe(true);
+  const parentBtn = commNav.querySelector('.crumb-btn');
+  expect(parentBtn.textContent).toBe(translate('shell.document.architecture'));
+  fireEvent.click(parentBtn);
+  expect(openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+  expectNoDragInsideButtons(commNav);
 });
 
 beforeAll(async () => {
@@ -271,12 +293,7 @@ test('opened project topbar exposes drag regions across all blank containers wit
     '.menubar-logo',
     '[data-testid="breadcrumb-bar"]',
     '.toolbar-separator',
-    '.crumb-sep',
-    '.crumb-active',
-    '.crumb-active > span',
-    '[data-testid="topbar-drag-spacer-left"]',
-    '.topbar-center',
-    '[data-testid="topbar-drag-spacer-right"]',
+    '[data-testid="topbar-drag-spacer"]',
     '.topbar-right',
     '[data-testid="context-toolbar"]',
     '.topbar-drawer-group',
@@ -291,13 +308,12 @@ test('opened project topbar exposes drag regions across all blank containers wit
   }
   expect(header.hasAttribute('data-tauri-drag-region')).toBe(true);
 
-  // Deduplicated topbar keeps Validate in StagePipeline (not duplicated in context-toolbar),
-  // hides static Save/Preview buttons when clean, and exposes the 3-way IDE layout toggle group.
+  // Deduplicated topbar removes StagePipeline (validation stays in statusbar & Tools menu),
+  // hides static Save/Preview buttons when clean, and exposes the single 3-way IDE layout toggle group.
   const contextToolbar = within(within(header).getByTestId('context-toolbar'));
   expect(contextToolbar.queryByRole('button', { name: translate('action.validate') })).toBeNull();
-  expect(
-    within(header).getByTestId('stage-pipeline').querySelector('[data-stage-id="validate"]'),
-  ).toBeTruthy();
+  expect(within(header).queryByTestId('stage-pipeline')).toBeNull();
+  expect(header.querySelector('.topbar-center')).toBeNull();
   expect(contextToolbar.queryByTestId('toolbar-dirty-actions')).toBeNull();
   expect(within(header).getByTestId('layout-toggle-left')).toBeTruthy();
   expect(within(header).getByTestId('layout-toggle-bottom')).toBeTruthy();
@@ -345,7 +361,7 @@ test('Shell.css keeps decorative topbar separators transparent to hit-testing an
   expect(ruleBody('.breadcrumb-bar')).toMatch(/height:\s*100%;/);
   expect(ruleBody('.topbar-drag-spacer')).toMatch(/flex:\s*1 1 16px;/);
   expect(ruleBody('.topbar-drag-spacer')).toMatch(/height:\s*100%;/);
-  expect(ruleBody('.topbar-center')).toMatch(/height:\s*100%;/);
+  expect(css).not.toMatch(/\.topbar-center\s*\{/);
   expect(ruleBody('.menubar-menus')).not.toMatch(/height:\s*100%;/);
   expect(ruleBody('.crumb-sep')).toMatch(/pointer-events:\s*none;/);
   expect(ruleBody('.toolbar-separator')).toMatch(/pointer-events:\s*none;/);
