@@ -438,9 +438,16 @@ function useWorkbenchController() {
     setTreeMode: field('treeMode'),
     setTreeFilter: field('treeFilter'),
     setTreeRevealId: (next: string | null) => {
+      if (next === null) {
+        session.patchState({ treeRevealId: null, treeRevealRequest: null });
+        return;
+      }
+      const current = session.stateRef.current;
+      const nextSeq = Math.max(treeRevealSeqRef.current, current.treeRevealRequest?.seq ?? 0) + 1;
+      treeRevealSeqRef.current = nextSeq;
       session.patchState({
         treeRevealId: next,
-        ...(next === null ? { treeRevealRequest: null } : {}),
+        treeRevealRequest: { kind: 'object', id: next, seq: nextSeq },
       });
     },
     consumeTreeRevealRequest: (seq: number) => {

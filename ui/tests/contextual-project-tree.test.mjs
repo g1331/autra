@@ -1268,17 +1268,22 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
 
     await triggerQuickOpenOs();
     const cancelGuardDialog = await waitFor(() => view.getByRole('alertdialog'));
-    // While guard dialog is open, tree must NOT reveal yet.
+    // While guard dialog is open, object stays on Com and tree must NOT reveal yet.
+    expect(view.container.querySelector('[data-object-title="obj-com"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-object-title="obj-os"]')).toBeNull();
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
 
-    // Cancel guard -> stays on Com, does NOT reveal tree.
+    // Cancel guard -> stays on Com with draft intact, does NOT switch or reveal tree.
     await act(async () => {
       fireEvent.click(within(cancelGuardDialog).getByRole('button', { name: /cancel/i }));
     });
     await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    expect(view.container.querySelector('[data-object-title="obj-com"]')).toBeTruthy();
+    expect(view.container.querySelector('[data-object-title="obj-os"]')).toBeNull();
+    expect(view.container.querySelector('[data-field-id="field-com-period"]')?.value).toBe('20');
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
 
-    // Trigger Quick Open to Os again -> Discard draft -> switches to Os AND reveals tree on wide!
+    // Trigger Quick Open to Os again -> Discard draft -> truly switches to Os AND reveals tree on wide!
     await triggerQuickOpenOs();
     const discardGuardDialog = await waitFor(() => view.getByRole('alertdialog'));
     await act(async () => {
@@ -1286,11 +1291,15 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
     });
     await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
     await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="obj-os"]')).toBeTruthy(),
+    );
+    expect(view.container.querySelector('[data-object-title="obj-com"]')).toBeNull();
+    await waitFor(() =>
       expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('true'),
     );
     expect(localStorage.getItem(TREE_PREFERENCES_STORAGE_KEY)).toBe(savedPrefs);
 
-    // Repeat on narrow viewport (860px): stage draft on Com, Quick Open Os -> Discard -> stays silent (no backdrop).
+    // Repeat on narrow viewport (860px): stage draft on Com, Quick Open Os -> Discard -> switches to Os and stays silent (no backdrop).
     act(() => setViewportWidth(860));
     const frame = view.container.querySelector('.workspace-frame.is-islands');
     await waitFor(() => expect(frame.dataset.treeOverlay).toBe('true'));
@@ -1314,6 +1323,7 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
     const narrowFieldInput = await waitFor(() =>
       view.container.querySelector('[data-field-id="field-com-period"]'),
     );
+    expect(view.container.querySelector('[data-object-title="obj-com"]')).toBeTruthy();
     fireEvent.change(narrowFieldInput, { target: { value: '25' } });
 
     await triggerQuickOpenOs();
@@ -1322,7 +1332,89 @@ describe('Wave 2A-1 contextual project tree (3 context groups, 3-layer isolation
       fireEvent.click(within(narrowDiscardDialog).getByRole('button', { name: /discard/i }));
     });
     await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="obj-os"]')).toBeTruthy(),
+    );
+    expect(view.container.querySelector('[data-object-title="obj-com"]')).toBeNull();
     expect(view.queryByTestId('tree-overlay-backdrop')).toBeNull();
     expect(view.getByTestId('layout-toggle-left').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  test('11. P2-1 follow-up: "Reveal current object" after an unmatched tree filter clears filter and re-scrolls back to the same object', async () => {
+    makeProjectBackend(
+      {
+        '/projects/alpha/Alpha.autra': { name: 'Alpha', root: '/projects/alpha' },
+      },
+      {
+        extraObjects: () =>
+          Array.from({ length: 60 }, (_, idx) => ({
+            objectId: `obj-task-${idx}`,
+            parentId: 'obj-os',
+            sourceId: 'src-ecuc',
+            path: `/Ecuc/Os/Task_${idx}`,
+            shortName: `Task_${idx}`,
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Os/OsTask',
+            writable: true,
+            reason: null,
+          })),
+      },
+    );
+
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.getByText('Alpha')).toBeTruthy());
+    await act(async () => {
+      fireEvent.click(view.getByText('Alpha').closest('button'));
+    });
+    await waitFor(() => expect(view.getByTestId('left-sidebar-island')).toBeTruthy());
+
+    // Locate Task_50 via Quick Open -> scrolls long tree down and consumes the reveal request.
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    });
+    const paletteInput = await waitFor(() =>
+      view.getByRole('combobox', { name: /quick open|jump|search/i }),
+    );
+    fireEvent.change(paletteInput, { target: { value: 'Task_50' } });
+    const taskOption = await waitFor(() => {
+      const match = view.getAllByRole('option').find((el) => el.textContent?.includes('Task_50'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    await act(async () => {
+      fireEvent.click(taskOption);
+    });
+    const scroller = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree .tree-content');
+      expect(el).toBeTruthy();
+      expect(el.scrollTop).toBeGreaterThan(0);
+      return el;
+    });
+    const initialScrollTop = scroller.scrollTop;
+
+    // Enter an unmatched query in the tree search box -> empties rows, clamps scroll to 0, shows "Reveal current object".
+    const treeSearch = view.container.querySelector('.project-tree .search-field input');
+    expect(treeSearch).toBeTruthy();
+    fireEvent.change(treeSearch, { target: { value: 'NoMatchingObjectInTree' } });
+    scroller.scrollTop = 0;
+    fireEvent.scroll(scroller);
+    expect(scroller.scrollTop).toBe(0);
+
+    const retainedBanner = await waitFor(() => view.container.querySelector('.filter-retained'));
+    expect(retainedBanner).toBeTruthy();
+    const revealCurrentBtn = within(retainedBanner).getByRole('button', {
+      name: /reveal current object/i,
+    });
+
+    // Click "Reveal current object" -> clears filter AND re-scrolls back to Task_50 instead of staying at 0px!
+    await act(async () => {
+      fireEvent.click(revealCurrentBtn);
+    });
+    await waitFor(() => {
+      expect(treeSearch.value).toBe('');
+      expect(view.container.querySelector('.filter-retained')).toBeNull();
+      expect(scroller.scrollTop).toBe(initialScrollTop);
+      expect(view.container.querySelector('[data-tree-key="obj-task-50"]')).toBeTruthy();
+    });
   });
 });

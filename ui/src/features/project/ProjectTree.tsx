@@ -1106,6 +1106,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             <button
               type="button"
               onClick={() => {
+                lastScrolledObjectReveal.current = null;
                 c.setTreeFilter('');
                 c.setTreeRevealId(c.activeObjectId);
               }}
