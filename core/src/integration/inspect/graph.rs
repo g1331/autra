@@ -21,6 +21,8 @@ pub(in crate::integration) struct Graph {
     pub elements: Vec<Element>,
     pub objects: BTreeMap<String, usize>,
     pub external: BTreeMap<String, String>,
+    containers: std::sync::OnceLock<HashMap<String, Vec<usize>>>,
+    channel_connectors: std::sync::OnceLock<HashMap<usize, Vec<usize>>>,
 }
 
 impl Graph {
@@ -154,6 +156,8 @@ impl Graph {
         let mut graph = Self {
             elements: Vec::new(),
             objects: BTreeMap::new(),
+            containers: Default::default(),
+            channel_connectors: Default::default(),
             external,
         };
         let mut diagnostics = Vec::new();
@@ -243,9 +247,53 @@ impl Graph {
     }
 
     pub fn text(&self, index: usize, tag: &str) -> Option<&str> {
-        self.children(index, tag)
-            .first()
+        self.elements[index]
+            .children
+            .iter()
+            .find(|child| self.elements[**child].tag == tag)
             .map(|index| self.elements[*index].text.as_str())
+    }
+
+    // Populated after value-collection selection, in the same order as of_kind.
+    pub fn containers(&self, kind: &str) -> &[usize] {
+        self.containers
+            .get_or_init(|| {
+                let mut groups = HashMap::new();
+                for index in self.of_kind("ECUC-CONTAINER-VALUE") {
+                    if let Some((_, name)) = self
+                        .text(index, "DEFINITION-REF")
+                        .and_then(|path| path.rsplit_once('/'))
+                        && super::schedule::definition_is(self, index, name)
+                    {
+                        groups
+                            .entry(name.to_owned())
+                            .or_insert_with(Vec::new)
+                            .push(index);
+                    }
+                }
+                groups
+            })
+            .get(kind)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub fn channel_connectors(&self, channel: usize) -> &[usize] {
+        self.channel_connectors
+            .get_or_init(|| {
+                self.elements
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, node)| node.tag == "CAN-PHYSICAL-CHANNEL")
+                    .map(|(index, _)| {
+                        (
+                            index,
+                            self.descendants(index, "COMMUNICATION-CONNECTOR-REF"),
+                        )
+                    })
+                    .collect()
+            })
+            .get(&channel)
+            .map_or(&[], Vec::as_slice)
     }
 
     pub fn descendants(&self, index: usize, tag: &str) -> Vec<usize> {
@@ -366,7 +414,9 @@ impl Graph {
             .elements
             .iter()
             .enumerate()
-            .filter(|(index, element)| include(*index, element))
+            .filter(|(index, element)| {
+                element.attributes.contains_key("DEST") && include(*index, element)
+            })
         {
             if let Some(destination) = element.attributes.get("DEST") {
                 let kind = graph
@@ -465,10 +515,10 @@ impl Graph {
                         })
                 }),
         );
-        let mut visited = std::collections::BTreeSet::new();
+        let mut visited = vec![false; self.elements.len()];
         let mut consumers = std::collections::BTreeSet::new();
         while let Some(index) = pending.pop() {
-            if !visited.insert(index) {
+            if std::mem::replace(&mut visited[index], true) {
                 continue;
             }
             let element = &self.elements[index];
@@ -479,7 +529,7 @@ impl Graph {
             {
                 continue;
             }
-            consumers.insert(element.object.clone());
+            consumers.insert(element.object.as_str());
             pending.extend(element.children.iter().copied());
             if element.attributes.contains_key("DEST")
                 && let Some(target) = self.objects.get(&element.text)
@@ -487,7 +537,7 @@ impl Graph {
                 pending.push(*target);
             }
         }
-        consumers
+        consumers.into_iter().map(str::to_owned).collect()
     }
 }
 
@@ -612,6 +662,8 @@ mod tests {
             elements: Vec::new(),
             objects: Default::default(),
             external: Default::default(),
+            containers: Default::default(),
+            channel_connectors: Default::default(),
         };
         let missing = graph.index("/Pkg/Missing").unwrap_err();
         assert_eq!(missing[0].code, "REFERENCE_UNRESOLVED");

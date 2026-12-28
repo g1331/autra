@@ -30,6 +30,14 @@ fn validation(error: LocalizedText) -> Failure {
         LocalizedText::Message(msg) if msg.key.starts_with("backend.arxml.project.") => {
             EXIT_RUNTIME_ERROR
         }
+        // Publication may report both the original I/O error and failed cleanup.
+        LocalizedText::Messages(messages)
+            if messages.contains(&autosar_config_core::product_message!(
+                "backend.arxml.project.private_staging_cleanup_failed"
+            )) =>
+        {
+            EXIT_RUNTIME_ERROR
+        }
         _ => EXIT_VALIDATION_ERRORS,
     };
     (code, error.to_string())
@@ -237,14 +245,8 @@ fn execute(
                 channels,
                 encoding: Some(encoding),
             };
-            let preview = session.preview(&request).map_err(validation)?;
-            let mut workspace = session.create(&preview).map_err(runtime)?;
-            let app = workspace
-                .preview_application_initialization()
-                .map_err(runtime)?;
-            workspace
-                .initialize_application_previewed(&app)
-                .map_err(runtime)?;
+            let (preview, mut workspace) = session.create_project(&request).map_err(validation)?;
+            let app = workspace.initialize_application().map_err(runtime)?;
             let manifest = workspace
                 .project_manifest_path()
                 .map(|p| p.display().to_string());
@@ -406,4 +408,25 @@ fn sync(
             .project_manifest_path()
             .map(|p| p.display().to_string()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_publication_and_cleanup_remain_a_runtime_error() {
+        let failure = LocalizedText::messages([
+            "publish failed".into(),
+            autosar_config_core::product_message!(
+                "backend.arxml.project.private_staging_cleanup_failed"
+            ),
+            "cleanup failed".into(),
+        ]);
+        assert_eq!(validation(failure).0, EXIT_RUNTIME_ERROR);
+        let blocked = LocalizedText::messages([
+            autosar_config_core::product_message!("backend.dbc.import_blocked_by_conflicts", "count" => 1),
+        ]);
+        assert_eq!(validation(blocked).0, EXIT_VALIDATION_ERRORS);
+    }
 }

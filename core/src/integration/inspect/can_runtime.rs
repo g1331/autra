@@ -144,11 +144,7 @@ fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
     )]
 }
 fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
-    let found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect();
+    let found: Vec<_> = graph.containers(kind).to_vec();
     if found.len() == 1 {
         Ok(found[0])
     } else {

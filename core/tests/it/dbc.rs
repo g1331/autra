@@ -93,6 +93,227 @@ BA_ "GenSigTimeoutTime" SG_ 512 PackVoltage 100;
 "#;
 
 #[test]
+fn derived_names_are_unique_after_suffixing_case_folding_and_truncation() {
+    let scratch = Scratch::new();
+    let file = scratch.0.join("Hub.dbc");
+    let prefix = "X".repeat(96);
+    let mut dbc = String::from("VERSION \"\"\nBS_:\nBU_: Hub Sensor\n");
+    for (i, (frame, signal)) in [
+        ("Status", "StatusPdu"),
+        ("StatusPdu", "Value"),
+        ("StatusSource", "ValueSystem"),
+        ("StatusDestination", "value"),
+        ("ValueSignal", "Value"),
+        ("Flag", &format!("{prefix}A")),
+        ("FlagPdu", &format!("{prefix}B")),
+    ]
+    .iter()
+    .enumerate()
+    {
+        dbc.push_str(&format!(
+            "BO_ {} {frame}: 8 Sensor\n SG_ {signal} : 0|8@1+ (1,0) [0|255] \"\" Hub\n",
+            i + 1
+        ));
+    }
+    fs::write(&file, dbc).unwrap();
+    let request = DbcProjectCreationRequest {
+        directory: scratch.0.join("out").display().to_string(),
+        name: "Hub".into(),
+        ecu_node: "Hub".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "Hub".into(),
+            path: file.display().to_string(),
+        }],
+        encoding: None,
+    };
+    let preview = Workspace::preview_dbc_project_creation(&request).unwrap();
+    assert_eq!(preview.inspection.rx_signals, 7);
+    assert_eq!(
+        preview.project,
+        Workspace::preview_dbc_project_creation(&request)
+            .unwrap()
+            .project
+    );
+    let workspace = Workspace::create_dbc_project_previewed(&preview).unwrap();
+    let report = workspace.validation_report().unwrap();
+    assert_eq!(
+        (report.summary.error_count, report.summary.warning_count),
+        (0, 0)
+    );
+}
+
+fn synthetic_hub(scratch: &Scratch, name: &str, dbc: &str) -> Workspace {
+    let file = scratch.0.join("CAN0.dbc");
+    fs::write(&file, dbc).unwrap();
+    let preview = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: scratch.0.join("project").display().to_string(),
+        name: name.into(),
+        ecu_node: "Hub".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "CAN0".into(),
+            path: file.display().to_string(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    Workspace::create_dbc_project_previewed(&preview).unwrap()
+}
+
+#[test]
+fn reserved_suffix_fixed_extract_and_group_mapping_names_survive_initial_import() {
+    let scratch = Scratch::new();
+    let workspace = synthetic_hub(
+        &scratch,
+        "ReferenceExtract",
+        r#"VERSION ""
+BS_:
+BU_: Hub Sensor
+BO_ 101 First: 8 Sensor
+ SG_ Foo_2 : 0|8@1+ (1,0) [0|255] "" Hub
+BO_ 102 Second: 8 Sensor
+ SG_ Foo : 0|8@1+ (1,0) [0|255] "" Hub
+BO_ 103 Third: 8 Sensor
+ SG_ Foo : 0|8@1+ (1,0) [0|255] "" Hub
+ SG_ PairGroup : 8|8@1+ (1,0) [0|255] "" Hub
+ SG_ Left : 16|8@1+ (1,0) [0|255] "" Hub
+ SG_ Right : 24|8@1+ (1,0) [0|255] "" Hub
+SIG_GROUP_ 103 Pair 1 : Left Right;
+"#,
+    );
+    let extract = fs::read_to_string(scratch.0.join("project/extract.arxml")).unwrap();
+    for name in [
+        "ReferenceExtract_2",
+        "FooSignal",
+        "Foo_2Signal",
+        "Foo_3Signal",
+        "PairGroupMap",
+        "Pair_2GroupMap",
+    ] {
+        assert!(
+            extract.contains(&format!("<SHORT-NAME>{name}</SHORT-NAME>")),
+            "{name}"
+        );
+    }
+    let report = workspace.validation_report().unwrap();
+    assert_eq!(
+        (report.summary.error_count, report.summary.warning_count),
+        (0, 0)
+    );
+}
+
+#[test]
+fn channel_add_disambiguates_colliding_cluster_frame_and_buffer_paths() {
+    let scratch = Scratch::new();
+    let base = synthetic_hub(
+        &scratch,
+        "Hub",
+        r#"VERSION ""
+BS_:
+BU_: Hub Sensor
+BO_ 100 Initial: 8 Hub
+ SG_ Command : 0|8@1+ (1,0) [0|255] "" Sensor
+BO_ 101 Feedback: 8 Sensor
+ SG_ Reading : 0|8@1+ (1,0) [0|255] "" Hub
+"#,
+    );
+    for (channel, cluster, frame, expected) in [
+        ("Hub", "Hub_2", "Status", "StatusFrame"),
+        (
+            "ReferenceExtract",
+            "ReferenceExtract_2",
+            "Status",
+            "StatusFrame",
+        ),
+        (
+            "DiagRequestFrame",
+            "DiagRequestFrame_2",
+            "Status",
+            "StatusFrame",
+        ),
+        ("InitialFrame", "InitialFrame_2", "Status", "StatusFrame"),
+        ("ReadingSignal", "ReadingSignal_2", "Status", "StatusFrame"),
+        (
+            "StatusFrame",
+            "StatusFrame",
+            "Status",
+            "StatusFrame_StatusFrame",
+        ),
+        (
+            "CAN1",
+            "CAN1",
+            "TransmitBuffer",
+            "CAN1_TransmitBuffer_2Frame",
+        ),
+    ] {
+        let mut workspace = base.clone();
+        let request = DbcChannelAdditionRequest {
+            dbc_path: String::new(),
+            channel_name: channel.into(),
+            ecu_node: Some("Hub".into()),
+            fd_enabled: None,
+            nominal_bitrate: None,
+            data_bitrate: None,
+            encoding: None,
+        };
+        let input = DbcTextInput {
+            channel_name: channel.into(),
+            file_name: format!("{channel}.dbc"),
+            bytes: format!(
+                r#"VERSION ""
+BS_:
+BU_: Hub Sensor
+BO_ 300 {frame}: 8 Hub
+ SG_ Command : 0|8@1+ (1,0) [0|255] "" Sensor
+BO_ 301 Other: 8 Sensor
+ SG_ Command : 0|8@1+ (1,0) [0|255] "" Hub
+"#
+            )
+            .into_bytes(),
+        };
+        let preview = workspace
+            .preview_dbc_channel_addition_text(&request, &input)
+            .unwrap();
+        assert!(preview.can_apply, "{channel}: {:?}", preview.findings);
+        let extract = preview
+            .files
+            .iter()
+            .find(|file| file.path.ends_with("extract.arxml"))
+            .unwrap()
+            .after
+            .as_ref()
+            .unwrap();
+        for name in [
+            expected.to_owned(),
+            format!("{channel}_CommandSignal"),
+            format!("{channel}_Command_2Signal"),
+        ] {
+            assert!(
+                extract.contains(&format!("<SHORT-NAME>{name}</SHORT-NAME>")),
+                "{name}"
+            );
+        }
+        let stats = workspace
+            .apply_dbc_channel_addition_text(&request, &input, &preview.revision)
+            .unwrap();
+        assert_eq!(stats.cluster_path, format!("/Extract/{cluster}"));
+        assert!(
+            workspace
+                .list_dbc_channels()
+                .unwrap()
+                .iter()
+                .any(|added| added.channel_name == channel
+                    && added.cluster_path == stats.cluster_path)
+        );
+        let report = workspace.validation_report().unwrap();
+        assert_eq!(
+            (report.summary.error_count, report.summary.warning_count),
+            (0, 0),
+            "{channel}"
+        );
+    }
+}
+
+#[test]
 fn multi_channel_can_fd_11_29_bit_closed_loop_import_validate_generate_export_reparse() {
     let scratch = Scratch::new();
     let chassis_path = scratch.0.join("chassis.dbc");

@@ -26,6 +26,8 @@ pub struct ApplicationInitializationOutcome {
     pub retained_recovery_files: Vec<String>,
 }
 
+type Publication<T> = (T, Vec<crate::message::LocalizedText>, Vec<String>);
+
 fn absent(path: &Path) -> Result<(), crate::message::LocalizedText> {
     match fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -216,7 +218,8 @@ impl Workspace {
         })?;
         // This immutable preview already checked clean saved sources above.
         // Keep that error precedence without sealing the same files again.
-        let plan = crate::integration::build_plan_native(
+        let plan = crate::integration::build_workspace_plan(
+            self,
             &self
                 .integration_source_snapshot()
                 .map_err(super::integration_errors)?,
@@ -335,6 +338,34 @@ impl Workspace {
                 "backend.arxml.application.initialization_preview_stale"
             ));
         }
+        let (projection, warnings, retained_recovery_files) =
+            self.publish_application(&expected, publish, |workspace, fingerprint| {
+                let mut projection = workspace.project_projection(fingerprint)?;
+                projection.dirty = false;
+                Ok(projection)
+            })?;
+        Ok(ApplicationInitializationOutcome {
+            projection,
+            warnings,
+            retained_recovery_files,
+        })
+    }
+
+    /// Initialize directly from a fresh plan, without building editor state.
+    pub fn initialize_application(
+        &mut self,
+    ) -> Result<ApplicationInitializationPreview, crate::message::LocalizedText> {
+        let expected = self.preview_application_initialization()?;
+        self.publish_application(&expected, |from, to| fs::hard_link(from, to), |_, _| Ok(()))?;
+        Ok(expected)
+    }
+
+    fn publish_application<T>(
+        &mut self,
+        expected: &ApplicationInitializationPreview,
+        publish: impl Fn(&Path, &Path) -> std::io::Result<()>,
+        project_view: impl FnOnce(&Self, &str) -> Result<T, crate::message::LocalizedText>,
+    ) -> Result<Publication<T>, crate::message::LocalizedText> {
         let project = self.project.as_ref().ok_or_else(|| {
             crate::product_message!("backend.arxml.application.project_membership_missing")
         })?;
@@ -358,10 +389,10 @@ impl Workspace {
         let next_revision = self.revision.checked_add(1).ok_or_else(|| {
             crate::product_message!("backend.arxml.application.workspace_revision_exhausted")
         })?;
-        let mut projection = self.project_projection(
+        let projection = project_view(
+            self,
             &self.input_fingerprint_for_project(next_revision, Some(&membership))?,
         )?;
-        projection.dirty = false;
         let backup = PathBuf::from(format!("{}.autosar.bak", manifest_path.display()));
         absent(&backup)?;
         let stage = root.join(format!(
@@ -536,11 +567,7 @@ impl Workspace {
         self.project = Some(membership);
         self.revision = next_revision;
         self.clear_history();
-        Ok(ApplicationInitializationOutcome {
-            projection,
-            warnings,
-            retained_recovery_files,
-        })
+        Ok((projection, warnings, retained_recovery_files))
     }
 }
 

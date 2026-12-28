@@ -140,11 +140,7 @@ fn invalid(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
 }
 
 pub(super) fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
+    graph.containers(kind).to_vec()
 }
 
 fn child(graph: &Graph, index: usize, kind: &str) -> Result<Option<usize>, Vec<PlanDiagnostic>> {

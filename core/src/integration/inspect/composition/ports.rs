@@ -349,7 +349,7 @@ fn record_members(
 fn inspect_sender_receiver_port(
     graph: &Graph,
     instance: usize,
-    behavior: usize,
+    behavior: &component::BehaviorIndex,
     binding: PortBinding,
     runnables: &[Runnable],
     ports: &mut ComponentPorts,
@@ -468,16 +468,15 @@ fn inspect_sender_receiver_port(
     {
         return Err(fail(graph, specification, "TYPE_CONFLICT"));
     }
-    let accesses = graph
-        .descendants(behavior, "PORT-PROTOTYPE-REF")
-        .into_iter()
-        .filter(|reference| graph.elements[*reference].text == path(graph, port))
-        .collect::<Vec<_>>();
+    let accesses = behavior
+        .accesses
+        .get(graph.elements[port].object.as_str())
+        .map_or(&[][..], Vec::as_slice);
     if accesses.is_empty() {
         return Err(fail(graph, port, "PORT_ACCESS_MISSING"));
     }
     let mut owners = BTreeSet::new();
-    for access in accesses {
+    for &access in accesses {
         let owner = graph
             .ancestor(access, "RUNNABLE-ENTITY")
             .ok_or_else(|| fail(graph, access, "PORT_ACCESS_OWNERSHIP"))?;
@@ -967,14 +966,12 @@ fn validate_component_behavior_closure(
             return Err(fail(graph, event, "EVENT_OWNERSHIP"));
         }
     }
+    let mut access_counts = BTreeMap::new();
+    for access in &ports.data_accesses {
+        *access_counts.entry(&access.path).or_insert(0usize) += 1;
+    }
     for access in graph.descendants(behavior, "VARIABLE-ACCESS") {
-        if ports
-            .data_accesses
-            .iter()
-            .filter(|checked| checked.path == path(graph, access))
-            .count()
-            != 1
-        {
+        if access_counts.get(&graph.elements[access].object) != Some(&1) {
             return Err(fail(graph, access, "PORT_ACCESS_OWNERSHIP"));
         }
     }
@@ -1140,6 +1137,7 @@ impl<'a> ComponentInspector<'a> {
             diagnostic_mode_ports: Vec::new(),
             mode_ports: Vec::new(),
         };
+        let behavior_index = component::BehaviorIndex::new(graph, behavior);
         let mut interface_names = BTreeMap::new();
         for port in graph
             .descendants(component, "P-PORT-PROTOTYPE")
@@ -1184,7 +1182,12 @@ impl<'a> ComponentInspector<'a> {
             };
             match graph.elements[interface].tag.as_str() {
                 "SENDER-RECEIVER-INTERFACE" => inspect_sender_receiver_port(
-                    graph, instance, behavior, binding, &runnables, &mut ports,
+                    graph,
+                    instance,
+                    &behavior_index,
+                    binding,
+                    &runnables,
+                    &mut ports,
                 )?,
                 "CLIENT-SERVER-INTERFACE" => inspect_client_server_port(
                     owner, binding, &runnables, rte_types, arrays, &mut ports,

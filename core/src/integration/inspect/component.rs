@@ -222,24 +222,52 @@ pub(super) fn decimal_scaled(value: &str, precision: i32) -> Option<u128> {
     Some(amount)
 }
 
-pub(in crate::integration) fn implementation(
+pub(super) struct BehaviorIndex<'a> {
+    first_set: Option<usize>,
+    maps: std::collections::BTreeMap<usize, Vec<usize>>,
+    pub accesses: std::collections::BTreeMap<&'a str, Vec<usize>>,
+}
+
+impl<'a> BehaviorIndex<'a> {
+    pub fn new(graph: &'a Graph, behavior: usize) -> Self {
+        let mut index = Self {
+            first_set: None,
+            maps: Default::default(),
+            accesses: Default::default(),
+        };
+        for reference in graph.descendants(behavior, "DATA-TYPE-MAPPING-REF") {
+            if let Some(&set) = graph.objects.get(&graph.elements[reference].text) {
+                index.first_set.get_or_insert(set);
+                for map in graph.descendants(set, "DATA-TYPE-MAP") {
+                    if let Some(application) = graph.target(map, "APPLICATION-DATA-TYPE-REF") {
+                        index.maps.entry(application).or_default().push(map);
+                    }
+                }
+            }
+        }
+        for reference in graph.descendants(behavior, "PORT-PROTOTYPE-REF") {
+            index
+                .accesses
+                .entry(&graph.elements[reference].text)
+                .or_default()
+                .push(reference);
+        }
+        index
+    }
+}
+
+pub(super) fn implementation(
     graph: &Graph,
     context: usize,
-    behavior: usize,
+    behavior: &BehaviorIndex,
     application: usize,
 ) -> Result<(usize, usize), Vec<PlanDiagnostic>> {
-    let sets: Vec<_> = graph
-        .descendants(behavior, "DATA-TYPE-MAPPING-REF")
-        .iter()
-        .filter_map(|index| graph.objects.get(&graph.elements[*index].text).copied())
-        .collect();
-    let mapping_context = sets.first().copied().unwrap_or(context);
-    let maps: Vec<_> = sets
-        .into_iter()
-        .flat_map(|set| graph.descendants(set, "DATA-TYPE-MAP"))
-        .filter(|map| graph.target(*map, "APPLICATION-DATA-TYPE-REF") == Some(application))
-        .collect();
-    let [mapping] = maps.as_slice() else {
+    let maps = behavior
+        .maps
+        .get(&application)
+        .map_or(&[][..], Vec::as_slice);
+    let [mapping] = maps else {
+        let mapping_context = behavior.first_set.unwrap_or(context);
         return Err(reject(
             graph,
             maps.get(1).copied().unwrap_or(mapping_context),

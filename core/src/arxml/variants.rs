@@ -359,7 +359,7 @@ impl Workspace {
         sources: &[InputSource],
         catalog: &crate::definitions::DefinitionCatalog,
     ) -> Result<crate::integration::ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
-        let mut plan = crate::integration::build_plan_native(sources, catalog)?;
+        let mut plan = crate::integration::build_workspace_plan(self, sources, catalog)?;
         if self
             .project_manifest()
             .is_some_and(|manifest| manifest.layers.is_some())

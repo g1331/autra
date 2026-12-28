@@ -100,25 +100,18 @@ pub(super) fn inspect_transport<'a>(
     let mut source_handles = BTreeSet::new();
     let mut destination_handles = BTreeSet::new();
     let mut direction_counts = [0u16; 2];
+    let sources_by_pdu = super::schedule::referencing(graph, "PduRSrcPdu", "PduRSrcPduRef", false);
+    let destinations_by_pdu =
+        super::schedule::referencing(graph, "PduRDestPdu", "PduRDestPduRef", false);
+    let paths_by_source =
+        super::schedule::referencing(graph, "PduRRoutingPath", "PduRSrcPduRRef", false);
     for (pdu_path, receive, transport) in selected {
         let cdd = cdd_endpoints.remove(pdu_path);
         let context = graph.index(pdu_path)?;
-        let sources: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| {
-                definition_is(graph, *index, "PduRSrcPdu")
-                    && value(graph, *index, "PduRSrcPduRef", true) == Some(pdu_path)
-            })
-            .collect();
-        let destinations: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| {
-                definition_is(graph, *index, "PduRDestPdu")
-                    && value(graph, *index, "PduRDestPduRef", true) == Some(pdu_path)
-            })
-            .collect();
+        let sources = sources_by_pdu.get(pdu_path).map_or(&[][..], Vec::as_slice);
+        let destinations = destinations_by_pdu
+            .get(pdu_path)
+            .map_or(&[][..], Vec::as_slice);
         if sources.len() != 1 || destinations.len() != 1 {
             return Err(reject(
                 graph,
@@ -131,15 +124,14 @@ pub(super) fn inspect_transport<'a>(
         }
         let source = sources[0];
         let destination = destinations[0];
-        let paths: Vec<_> = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
+        let paths: Vec<_> = paths_by_source
+            .get(graph.elements[source].object.as_str())
             .into_iter()
+            .flatten()
+            .copied()
             .filter(|index| {
-                definition_is(graph, *index, "PduRRoutingPath")
-                    && value(graph, *index, "PduRSrcPduRRef", true)
-                        == Some(graph.elements[source].object.as_str())
-                    && values(graph, *index, "PduRDestPduRRef", true)
-                        == [graph.elements[destination].object.as_str()]
+                values(graph, *index, "PduRDestPduRRef", true)
+                    == [graph.elements[destination].object.as_str()]
             })
             .collect();
         if paths.len() != 1 {

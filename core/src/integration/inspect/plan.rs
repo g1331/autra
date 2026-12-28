@@ -1256,6 +1256,18 @@ fn assemble_composition(
     })
 }
 
+pub(crate) fn build_workspace_plan(
+    workspace: &crate::Workspace,
+    sources: &[InputSource],
+    catalog: &crate::definitions::DefinitionCatalog,
+) -> Result<ValidatedIntegrationPlan, Vec<PlanDiagnostic>> {
+    assemble_composition(crate::integration::inspect_inputs(
+        sources,
+        catalog,
+        Some(workspace),
+    )?)
+}
+
 /// Construct the same finite target plan using product-native validation.
 pub fn build_plan_native(
     sources: &[InputSource],

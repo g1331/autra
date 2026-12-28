@@ -181,11 +181,7 @@ fn reject(
 }
 
 fn one(graph: &Graph, context: usize, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
-    let mut found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect();
+    let mut found: Vec<_> = graph.containers(kind).to_vec();
     found.sort_unstable();
     unique(graph, context, &found)
 }

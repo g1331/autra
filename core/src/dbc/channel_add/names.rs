@@ -15,7 +15,17 @@ const SIGNAL_NAMES: &[(DbcNameRemapKind, &str)] = &[
 pub(super) fn allocate(xml: &WorkspaceXml<'_>, plan: &mut PlannedChannel<'_>) -> Vec<DbcNameRemap> {
     let channel = &plan.source.channel_name;
     plan.index = 1; // Incremental channels never carry the new-project diagnostic pair.
-    plan.cluster_name.clone_from(channel);
+    let mut clusters = NameAllocator::new(&[]);
+    let mut conflict = false;
+    for name in xml.extract_short_names() {
+        clusters.reserve(name);
+        conflict |= name.eq_ignore_ascii_case(channel);
+    }
+    plan.cluster_name = if conflict {
+        clusters.allocate(channel, "CanCluster")
+    } else {
+        channel.clone()
+    };
     let mut auxiliary = NameAllocator::new(&[]);
     for name in &xml.model.all_short_names {
         auxiliary.reserve(name);
@@ -65,7 +75,11 @@ pub(super) fn allocate(xml: &WorkspaceXml<'_>, plan: &mut PlannedChannel<'_>) ->
             }
         }
     }
+    for name in [&plan.cluster_name, &plan.tx_buffer_name] {
+        owners.insert(name.to_ascii_lowercase(), Some(channel.clone()));
+    }
     let mut allocation = Allocation {
+        candidates: NameAllocator::new(&[]),
         channel,
         owners,
         remaps: Vec::new(),
@@ -104,6 +118,7 @@ pub(super) fn allocate(xml: &WorkspaceXml<'_>, plan: &mut PlannedChannel<'_>) ->
 }
 
 struct Allocation<'a> {
+    candidates: NameAllocator,
     channel: &'a str,
     owners: BTreeMap<String, Option<String>>,
     remaps: Vec<DbcNameRemap>,
@@ -128,10 +143,9 @@ impl Allocation<'_> {
             .cloned();
         let conflict_channel = conflict.clone().flatten();
         let generated = if conflict.is_some() {
-            let mut allocator = NameAllocator::new(&[]);
             let base = sanitize_short_name(&format!("{}_{preferred}", self.channel), fallback);
             loop {
-                let candidate = allocator.allocate(&base, fallback);
+                let candidate = self.candidates.allocate(&base, fallback);
                 if suffixes.iter().all(|suffix| {
                     !self
                         .owners

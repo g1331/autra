@@ -46,10 +46,7 @@ fn reference(graph: &Graph, object: usize, parameter: &str) -> Option<usize> {
 }
 
 fn containers<'a>(graph: &'a Graph, kind: &'a str) -> impl Iterator<Item = usize> + 'a {
-    graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(move |index| definition_is(graph, *index, kind))
+    graph.containers(kind).iter().copied()
 }
 
 #[derive(Clone, Debug)]
