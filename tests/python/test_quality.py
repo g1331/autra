@@ -399,6 +399,8 @@ class CommitMessageTests(unittest.TestCase):
             ("fix: 修复超时", "ASCII"),
             ("fix: handle 超时", "ASCII"),
             ("fix: handle timeout！", "ASCII"),
+            ("fix: handle\ttimeout", "printable ASCII"),
+            ("fix: handle\x7ftimeout", "printable ASCII"),
             ("docs: update café", "ASCII"),
             ("style: tidy", "Conventional Commits"),
             ("Merge branch 'topic'", "Conventional Commits"),
@@ -409,10 +411,21 @@ class CommitMessageTests(unittest.TestCase):
                 self.assertIn(reason, quality.commit_message_errors(title, "abc")[0])
                 self.assertIn(reason, quality.pr_title_errors(title)[0])
 
+    def test_issue_closing_references_must_be_on_one_line(self):
+        for message in (
+            "fix(ui): avoid premature close\n\n#123 is unrelated\n",
+            "fix(core): apply parser fix\n\n#456 details\n",
+            "docs: explain conflicts\n\nHow to resolve:\n#789 details\n",
+        ):
+            with self.subTest(message=message):
+                self.assertEqual(quality.commit_message_errors(message, "abc"), [])
+
     def test_issue_closing_references_belong_in_pr_body(self):
         for reference in (
             "Close #123",
             "Closes #123",
+            "Closes https://github.com/g1331/autra/issues/123",
+            "Resolves https://github.com/g1331/autra/issues/123",
             "closed: g1331/autra#123",
             "FIX #123",
             "Fixes #123",
@@ -462,6 +475,27 @@ class CommitMessageTests(unittest.TestCase):
                     self.assertIn(reason, result.stderr)
                 else:
                     self.assertEqual(result.stderr, "")
+
+    def test_pr_title_cli_option_like_values_and_mutual_exclusion(self):
+        for entry in (("autosar_tooling", "quality"), ("autosar_tooling.quality",)):
+            for args, status, reason in (
+                (["--pr-title=--help"], 1, "PR title"),
+                (["--pr-title=-invalid"], 1, "PR title"),
+                (
+                    ["--pr-title=ci: check titles", "--commit-msg", "COMMIT_EDITMSG"],
+                    2,
+                    "not allowed",
+                ),
+            ):
+                with self.subTest(entry=entry, args=args):
+                    result = subprocess.run(
+                        [sys.executable, "-X", "utf8", "-m", *entry, *args],
+                        check=False,
+                        capture_output=True,
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertIn(reason, result.stderr)
 
     def test_merge_and_generated_revert_exemptions(self):
         self.assertEqual(

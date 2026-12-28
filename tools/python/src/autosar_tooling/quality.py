@@ -95,8 +95,8 @@ COMMIT_TITLE = re.compile(
     r"(?:\([^\s()]+\))?(?P<breaking>!)?: \S[^\r\n]*"
 )
 ISSUE_CLOSING_REFERENCE = re.compile(
-    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b(?:\s*:)?\s*"
-    r"(?:[\w-]+/[\w.-]+)?#[0-9]+\b",
+    r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\b(?:[ \t]*:)?[ \t]*"
+    r"(?:(?:[\w-]+/[\w.-]+)?#[0-9]+|https?://github\.com/[\w-]+/[\w.-]+/issues/[0-9]+)\b",
     re.IGNORECASE | re.ASCII,
 )
 GIT_REVERT = re.compile(

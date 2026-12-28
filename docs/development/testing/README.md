@@ -6,9 +6,12 @@
 
 | 时机 | Workflow | 覆盖范围 |
 | --- | --- | --- |
-| PR | `checks.yml` | 按改动路径并行启动 Linux 作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`linux-it-export` 共享导出、`c-analysis-linux` 两组并行、`c-native-linux` 4 分片）与 Windows 作业（`core-windows`、`python-windows`、`desktop-windows`）；触及 C 链时附加 `ccache` 加速的 3 分片 `native-windows`（`integration-generated`、`integration-os-nm-uds`、`integration-rest`），汇总为唯一必需检查 `CI required` |
+| PR | `checks.yml` | 按改动路径并行启动 Linux 作业（`lint`、`python`、`rust-core`、`ui`、`desktop-linux`、`linux-it-export` 共享导出、`c-analysis-linux` 两组并行、`c-native-linux` 4 分片）与 Windows 作业（`core-windows`、`python-windows`、`desktop-windows`）；触及 C 链时附加 `ccache` 加速的 3 分片 `native-windows`（`integration-generated`、`integration-os-nm-uds`、`integration-rest`），汇总为 `CI required` |
+| PR | `pr-title.yml`（Pull request title） | 打开、编辑、同步、重新打开或从草稿转为待审时运行 `Check PR title`，单独编辑标题或正文不会触发重型构建 |
 | `master` push | `checks.yml` / `desktop.yml` | 开启 `cancel-in-progress: true`，运行完整 6 分片 `native-windows`、双平台 `native-os`、`core-windows`、`python-windows`、`desktop-windows` 与双平台 `desktop-scenarios` |
 | 每日 / 手动 | `extended.yml` / `acceptance.yml` / `test-coverage.yml` | Linux／Windows 扩展 Python 与 UI 矩阵、双平台四样本零 Python 离线 `receiver`、Bounded Fuzzing、官方档案对照与覆盖率报告发布 |
+
+`master` 分支保护应将 `CI required` 和 `Check PR title` 同时列为必需状态检查。
 
 ## 专题说明
 
