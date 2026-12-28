@@ -239,9 +239,9 @@ tbody tr:not([aria-current='true']):hover {
 }
 
 /* Keep the active document and close targets visible before scrolling a long tab strip. */
-@media (max-width: 760px) {
+@media (max-width: 840px) {
   .document-tabs [role='presentation']:not(.active) {
-    max-width: max(96px, 17vw);
+    max-width: max(84px, 15vw);
   }
   .document-tabs [role='presentation']:not(.active) [role='tab'] {
     display: block;

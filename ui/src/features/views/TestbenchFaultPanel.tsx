@@ -1,5 +1,7 @@
 import { useId, useMemo } from 'react';
 import { ChevronDown, ShieldAlert, Volume2, VolumeX } from 'lucide-react';
+import { Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type {
   TestbenchChannel,
@@ -45,7 +47,7 @@ export function TestbenchFaultPanel({
   const activeFaultCount = mutedSet.size + busOffCount;
 
   return (
-    <section
+    <Section
       className="tb-pane"
       aria-label={t('editor.testbench.fault.paneTitle')}
       data-testid="tb-fault-panel"
@@ -57,22 +59,25 @@ export function TestbenchFaultPanel({
           <span className="tb-pane-title" title={t('editor.testbench.fault.paneTitle')}>
             {t('editor.testbench.fault.paneTitle')}
           </span>
-          <button
-            type="button"
-            className="ghost-button tb-collapse-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={
+              <ChevronDown
+                size={iconSize.inline}
+                className="collapsible-chevron is-flip"
+                data-open={!collapsed ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+            }
+            className="tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
             onClick={handleToggle}
             data-testid="tb-fault-toggle"
           >
-            <ChevronDown
-              size={iconSize.inline}
-              className="collapsible-chevron is-flip"
-              data-open={!collapsed ? 'true' : 'false'}
-              aria-hidden="true"
-            />
             {collapsed ? t('editor.testbench.fault.expand') : t('editor.testbench.fault.collapse')}
-          </button>
+          </Button>
         </div>
         <div className="tb-pane-head-pills">
           {mutedSet.size > 0 ? (
@@ -120,9 +125,16 @@ export function TestbenchFaultPanel({
                         {frame.name} ({idLabel})
                       </span>
                       <div className="tb-fault-item-actions">
-                        <button
-                          type="button"
-                          className={isMuted ? 'danger-button tb-mini-btn' : 'tb-mini-btn'}
+                        <Button
+                          size="sm"
+                          icon={
+                            isMuted ? (
+                              <Volume2 size={12} aria-hidden="true" />
+                            ) : (
+                              <VolumeX size={12} aria-hidden="true" />
+                            )
+                          }
+                          className="tb-mini-btn"
                           disabled={!canInteract}
                           onClick={() =>
                             onSetRxMute({
@@ -133,22 +145,15 @@ export function TestbenchFaultPanel({
                           }
                           data-testid={`tb-fault-mute-btn-${frame.name}`}
                         >
-                          {isMuted ? (
-                            <>
-                              <Volume2 size={12} aria-hidden="true" />
-                              {t('editor.testbench.fault.rxRestoreBtn')}
-                            </>
-                          ) : (
-                            <>
-                              <VolumeX size={12} aria-hidden="true" />
-                              {t('editor.testbench.fault.rxMuteBtn')}
-                            </>
-                          )}
-                        </button>
+                          {isMuted
+                            ? t('editor.testbench.fault.rxRestoreBtn')
+                            : t('editor.testbench.fault.rxMuteBtn')}
+                        </Button>
                         {!isMuted && stepMs > 0 ? (
-                          <button
-                            type="button"
-                            className="ghost-button tb-mini-btn mono"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="tb-mini-btn mono"
                             disabled={!canInteract}
                             onClick={() =>
                               onSetRxMute({
@@ -160,7 +165,7 @@ export function TestbenchFaultPanel({
                             data-testid={`tb-fault-timeout-btn-${frame.name}`}
                           >
                             {t('editor.testbench.fault.rxTriggerTimeoutBtn', { ms: stepMs + 20 })}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </div>
@@ -190,11 +195,9 @@ export function TestbenchFaultPanel({
                         {ch.name} · {mode}
                       </span>
                       <div className="tb-fault-item-actions">
-                        <button
-                          type="button"
-                          className={
-                            inBusOff ? 'primary-button tb-mini-btn' : 'danger-button tb-mini-btn'
-                          }
+                        <Button
+                          size="sm"
+                          className="tb-mini-btn"
                           disabled={!canInteract}
                           onClick={() =>
                             onSetChannelMode(ch.controllerId, inBusOff ? 'STARTED' : 'BUS_OFF')
@@ -204,7 +207,7 @@ export function TestbenchFaultPanel({
                           {inBusOff
                             ? t('editor.testbench.fault.busOffRecoverBtn')
                             : t('editor.testbench.fault.busOffInjectBtn')}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -214,6 +217,6 @@ export function TestbenchFaultPanel({
           ) : null}
         </div>
       </CollapsiblePanel>
-    </section>
+    </Section>
   );
 }

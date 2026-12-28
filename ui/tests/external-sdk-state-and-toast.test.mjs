@@ -836,8 +836,8 @@ describe('#1062 External SDK 4-state model, interpolation, isolation & race safe
 
     Element.prototype.scrollIntoView = vi.fn();
     const view = render(createElement(App));
-    const demoBtn = await waitFor(() => view.getByTestId('welcome-demo-btn'));
-    fireEvent.click(demoBtn);
+    await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
+    fireEvent.click(view.getByTestId('welcome-demo-btn'));
     await waitFor(() => expect(view.getByTestId('nav-rail-testbench')).toBeTruthy());
 
     // Open Source delivery via left activity bar (starts in config-only)

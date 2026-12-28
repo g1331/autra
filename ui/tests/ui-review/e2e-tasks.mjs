@@ -513,6 +513,15 @@ async function runScriptC(browser, baseUrl) {
         `Testbench main monitor top (${monitorTop}px) must be above fold (< ${Math.round(900 * 0.72)}px)`,
       );
 
+      const pins = page.locator('.tb-pin');
+      const delta = page.locator('.tb-readings strong').last();
+      await pins.nth(2).press('Enter');
+      assert((await delta.textContent()) === '+100 ms', 'Pinned event must yield +100 ms');
+      await page.locator('.tb-time').last().press('Space');
+      assert((await delta.textContent()) === '-10 ms', 'Earlier event must yield -10 ms');
+      await pins.nth(2).press('Space');
+      assert((await delta.textContent()) === '—', 'Clearing the pin must remove the delta');
+
       const initialTraceRows = await page.locator('[data-testid="tb-trace-list"] tbody tr').count();
       await page.locator('[data-testid="tb-send-can-btn"]').click();
       await page.waitForTimeout(80);

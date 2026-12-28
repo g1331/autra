@@ -99,6 +99,22 @@ describe('Issue #1045: Day-0 Demo ECU, 2-step New Project, and .ldf drag-drop', 
 
     const view = render(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
 
+    view.rerender(
+      React.createElement(SourceEntry, {
+        controller: { ...c, capabilities: null, actionReason: () => 'Reading capabilities' },
+        logo: '/logo.png',
+      }),
+    );
+    const pending = view.getByTestId('welcome-demo-btn');
+    expect(pending.closest('.disabled-tooltip-wrap').tabIndex).toBe(0);
+    expect(document.getElementById(pending.getAttribute('aria-describedby')).textContent).toBe(
+      'Reading capabilities',
+    );
+    expect(pending.hasAttribute('title')).toBe(false);
+    fireEvent.click(pending);
+    expect(c.openDemoEcuProject).not.toHaveBeenCalled();
+    view.rerender(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
+
     // 1. Prominent Demo ECU banner & CTA
     expect(view.getByTestId('welcome-demo-banner')).toBeTruthy();
     const demoBtn = view.getByTestId('welcome-demo-btn');
@@ -115,14 +131,23 @@ describe('Issue #1045: Day-0 Demo ECU, 2-step New Project, and .ldf drag-drop', 
     fireEvent.click(scaffoldBox);
     expect(c.setInitAppScaffold).toHaveBeenCalledWith(false);
 
-    // Primary button invokes 2-step direct creation; preview is secondary optional action
+    // Demo owns the initial primary slot. Editing the project moves it to direct creation.
     const createBtn = view.getByTestId('new-project-create-btn');
-    expect(createBtn.classList.contains('primary-button')).toBe(true);
+    expect(createBtn.dataset.variant).toBe('secondary');
+    view.rerender(
+      React.createElement(SourceEntry, {
+        controller: { ...c, projectName: 'BodyEcu' },
+        logo: '/logo.png',
+      }),
+    );
+    expect(demoBtn.dataset.variant).toBe('secondary');
+    expect(createBtn.dataset.variant).toBe('primary');
+    expect(view.container.querySelectorAll('.autra-btn-primary')).toHaveLength(1);
     fireEvent.click(createBtn);
     expect(c.createProjectDirect).toHaveBeenCalledTimes(1);
 
     const previewBtn = view.getByTestId('new-project-preview-btn');
-    expect(previewBtn.classList.contains('primary-button')).toBe(false);
+    expect(previewBtn.dataset.variant).toBe('secondary');
     fireEvent.click(previewBtn);
     expect(c.createProject).toHaveBeenCalledTimes(1);
 

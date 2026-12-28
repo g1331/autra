@@ -56,15 +56,12 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'features/project/LdfImportDialog.css',
   'features/project/ProjectTree.css',
   'features/project/SourceDocument.css',
-  'features/project/SourceEntry.css',
   'features/settings/SettingsPage.css',
   'features/views/ArchitectureCanvas.css',
   'features/views/AssemblyScheduling.css',
   'features/views/DiagnosticsAuthoring.css',
   'features/views/DomainViews.css',
   'features/views/SystemIoOverviewView.css',
-  'features/views/TestbenchLinStimulus.css',
-  'features/views/TestbenchView.css',
 ]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
@@ -847,6 +844,59 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
 
   test('forbids redefining protected global tokens outside base.css', () => {
     expect(findProtectedRedefinitions(sheets, base)).toEqual([]);
+  });
+
+  test('Welcome and Testbench enroll all styles and keep normal-state geometry and cursor strokes', () => {
+    for (const file of sheets.keys()) {
+      if (/^features\/(project\/SourceEntry|views\/Testbench.*)\.css$/.test(file))
+        expect(isStrictCssFile(file), file).toBe(true);
+    }
+    function normal(file, selector, property) {
+      const values = [];
+      // Check exact selectors in top-level rules only. Hover and media overrides cannot satisfy this.
+      sheets.get(file).ast.children.forEach((rule) => {
+        if (
+          rule.type !== 'Rule' ||
+          !rule.prelude.children.some((sel) => generate(sel) === selector)
+        )
+          return;
+        rule.block.children.forEach((decl) => {
+          if (decl.type === 'Declaration' && decl.property === property)
+            values.push(generate(decl.value));
+        });
+      });
+      return values.at(-1);
+    }
+    const source = 'features/project/SourceEntry.css',
+      bench = 'features/views/TestbenchView.css';
+    for (const scope of ['start-actions', 'entry-card-cta']) {
+      for (const state of ['', ':hover', ':active']) {
+        const selector = `.start-page .${scope} button.autra-btn.autra-btn-secondary[aria-pressed="true"]:not(:disabled)${state}`;
+        expect(normal(source, selector, 'background'), selector).toBe('var(--selection)');
+        expect(normal(source, selector, 'color'), selector).toBe('var(--selection-text)');
+      }
+    }
+    expect(normal(source, '.recent-row-kind', 'white-space')).toBe('nowrap');
+    expect(normal(source, '.recent-row-kind', 'flex')).toBe('none');
+    expect(
+      normal(
+        bench,
+        '.testbench-stage button.autra-btn.autra-btn-secondary.tb-mini-chip',
+        'min-height',
+      ),
+    ).toBe('var(--control-height-sm)');
+    for (const dir of ['Rx', 'Tx']) {
+      const token = `var(--direction-${dir.toLowerCase()}-fg)`;
+      expect(normal(bench, `.tb-instrument [data-event="${dir}"]`, 'color')).toBe(token);
+      expect(normal(bench, '.tb-dir-' + dir.toLowerCase(), 'color')).toBe(token);
+    }
+    expect(normal(source, '.recent-item .autra-btn.recent-row', 'height')).toBe('auto');
+    expect(normal(source, '.recent-row-main strong', 'overflow-wrap')).toBe('anywhere');
+    expect(normal(bench, '.tb-pane .autra-btn.tb-uds-btn', 'height')).toBe('auto');
+    expect(normal(bench, '.tb-readings strong', 'font-variant-numeric')).toBe('tabular-nums');
+    expect(normal(bench, '.tb-readings strong', 'font-variant-ligatures')).toBe('none');
+    expect(normal(bench, '.tb-instrument .tb-current', 'stroke-width')).toBe('1');
+    expect(normal(bench, '.tb-instrument .tb-reference', 'stroke-dasharray')).toBe('4 3');
   });
 
   test('legacy CSS allowlist contains only real existing stylesheets and new paths default to strict checking', () => {

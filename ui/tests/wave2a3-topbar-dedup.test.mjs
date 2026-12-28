@@ -715,8 +715,8 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     });
 
     const view = render(React.createElement(App));
-    const demoBtn = await waitFor(() => view.getByTestId('welcome-demo-btn'));
-    fireEvent.click(demoBtn);
+    await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
+    fireEvent.click(view.getByTestId('welcome-demo-btn'));
 
     await waitFor(() => expect(view.getByTestId('nav-rail-testbench')).toBeTruthy());
 
@@ -822,7 +822,8 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       localStorage.setItem('autra.language', 'en');
       setupAppMocks({ testbenchSnapshot: snapshot, language: 'en' });
       const view = render(React.createElement(App));
-      fireEvent.click(await waitFor(() => view.getByTestId('welcome-demo-btn')));
+      await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
+      fireEvent.click(view.getByTestId('welcome-demo-btn'));
       const tbBtn = await waitFor(() => view.getByTestId('nav-rail-testbench'));
       await waitFor(() => expect(tbBtn.getAttribute('data-ecu-state')).toBe(expectedState));
       expect(document.documentElement.lang).toBe('en');
@@ -845,7 +846,8 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       language: 'en',
     });
     const faultView = render(React.createElement(App));
-    fireEvent.click(await waitFor(() => faultView.getByTestId('welcome-demo-btn')));
+    await waitFor(() => expect(faultView.getByTestId('welcome-demo-btn').disabled).toBe(false));
+    fireEvent.click(faultView.getByTestId('welcome-demo-btn'));
     const tbRailBtn = await waitFor(() => faultView.getByTestId('nav-rail-testbench'));
     await waitFor(() => expect(tbRailBtn.getAttribute('data-ecu-state')).toBe('stopped'));
     expect(document.documentElement.lang).toBe('en');

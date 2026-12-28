@@ -318,6 +318,12 @@ test('Three-entry welcome page deduplicates hero branding, shows Get Started hea
     const view = render(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
     const cards = view.container.querySelectorAll('.entry-card');
     expect(cards).toHaveLength(3);
+    expect(view.container.querySelector('.welcome-hero.autra-page-header')).toBeTruthy();
+    expect(view.container.querySelector('.welcome-mark path')).toBeTruthy();
+    expect(view.container.querySelectorAll('.autra-btn-primary,.autra-btn-danger')).toHaveLength(1);
+    expect(view.getByTestId('welcome-demo-btn').dataset.variant).toBe('primary');
+    fireEvent.click(view.container.querySelector('.recent-row.autra-btn-ghost'));
+    expect(c.openRecentProject).toHaveBeenCalledWith(c.capabilities.recentProjects[0]);
 
     // Sidebar keeps the single authoritative brand identity; hero switches to task heading without duplicate logo.
     const brand = view.container.querySelector('.welcome-brand');

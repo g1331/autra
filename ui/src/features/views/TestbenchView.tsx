@@ -7,6 +7,7 @@ import {
   FileDiff,
   FolderPlus,
   Layers,
+  Pin,
   Play,
   RefreshCw,
   RotateCcw,
@@ -17,6 +18,9 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
+import { Badge, Banner, FilterBar, PageHeader, Section } from '../../shared/ui/Surfaces';
+import { TraceInstrument, traceIdentifier, traceDirection } from './TestbenchTraceInstrument';
+import { Button } from '../../shared/ui/Button';
 import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
@@ -37,7 +41,6 @@ import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
 import { CollapsiblePanel, EmptyState } from '../../shared/ui/Primitives';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -528,6 +531,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         }
       : (c.testbenchSelectedDid ?? null),
   );
+  const [currentId, setCurrentId] = useState<number | null>(null);
+  const [referenceId, setReferenceId] = useState<number | null>(null);
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
   const [selectedStimulusBus, setSelectedStimulusBus] = useState<string>('');
   const [linPrefill, setLinPrefill] = useState<LinPrefillRequest | null>(null);
@@ -685,6 +690,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     Boolean(c.workspace?.integrationCandidate) &&
     (hasExternalChanges || !effectiveUnsaved);
   const canStart = !c.busy && isFresh && !isRunning && !nativeBlocked;
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : undefined;
   const buildDisabledReason = canBuild
     ? undefined
     : c.busy
@@ -749,6 +755,24 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       return tr.kind !== 'lin' && tr.channelName === traceFilter;
     });
   }, [unfilteredTraces, traceFilter]);
+  // Filtering is reversible. Only a new capture or removal from the underlying buffer expires a cursor.
+  const project = c.projection?.projectPath ?? c.projection?.workspaceEpoch ?? '';
+  const capture = `${project}|${c.testbenchBuildGeneration}|${snapshot?.sessionId ?? ''}`;
+  const [cursorCapture, setCursorCapture] = useState(capture);
+  if (cursorCapture !== capture) setCursorCapture(capture);
+  if (
+    currentId !== null &&
+    (cursorCapture !== capture || !unfilteredTraces.some((tr) => tr.id === currentId))
+  )
+    setCurrentId(null);
+  if (
+    referenceId !== null &&
+    (cursorCapture !== capture || !unfilteredTraces.some((tr) => tr.id === referenceId))
+  )
+    setReferenceId(null);
+  const current =
+    currentId === null ? visibleTraces[0] : visibleTraces.find((tr) => tr.id === currentId);
+  const reference = visibleTraces.find((tr) => tr.id === referenceId);
 
   const signalRows: DecodedSignalValue[] = useMemo(() => snapshot?.signals ?? [], [snapshot]);
 
@@ -1108,30 +1132,28 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   return (
     <div className="document-page stage-fluid testbench-stage" data-testid="virtual-ecu-testbench">
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text">{t('editor.testbench.title')}</span>
-            <span className="role-tag role-teal mono" data-testid="tb-protocol-badge">
-              C99 + FreeRTOS SC1
-            </span>
-          </h1>
-        </div>
-        <div className="stage-actions">
-          <TestbenchDoctorChip controller={c} />
-          {c.busy ? (
-            <button
-              type="button"
-              className="danger-button"
-              onClick={() => void c.cancelOperation()}
-            >
-              <XCircle size={iconSize.inline} aria-hidden="true" />
-              {t('action.cancelOperation')}
-            </button>
-          ) : null}
-          <DisabledTooltip disabled={!canBuild} reason={buildDisabledReason}>
-            <button
-              type="button"
+      <PageHeader
+        as="h1"
+        title={t('editor.testbench.title')}
+        meta={
+          <Badge tone="teal" className="mono" data-testid="tb-protocol-badge">
+            C99 + FreeRTOS SC1
+          </Badge>
+        }
+        actions={
+          <>
+            <TestbenchDoctorChip controller={c} />
+            {c.busy ? (
+              <Button
+                icon={<XCircle size={iconSize.inline} aria-hidden="true" />}
+                onClick={() => void c.cancelOperation()}
+              >
+                {t('action.cancelOperation')}
+              </Button>
+            ) : null}
+            <Button
+              disabledReason={buildDisabledReason}
+              icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
               disabled={!canBuild}
               title={buildDisabledReason}
               onClick={() =>
@@ -1141,66 +1163,63 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               }
               data-testid="tb-rebuild-btn"
             >
-              <RefreshCw size={iconSize.inline} aria-hidden="true" />
               {hasExternalChanges
                 ? t('action.loadDiskChangesRebuild')
                 : isRunning && isStale
                   ? t('editor.testbench.stopAndRebuild')
                   : t('action.rebuildTestbench')}
-            </button>
-          </DisabledTooltip>
-          {isRunning && isFresh ? (
-            <button
-              type="button"
-              disabled={Boolean(c.busy)}
-              onClick={() => c.restartVirtualEcu(true)}
-              data-testid="tb-restart-btn"
-            >
-              <RotateCcw size={iconSize.inline} aria-hidden="true" />
-              {persistenceEnabled
-                ? t('action.restartVirtualEcuKeepNv')
-                : t('action.restartVirtualEcu')}
-            </button>
-          ) : null}
-          {persistenceEnabled && (isRunning || isFresh || nvStoreActive) ? (
-            <button
-              type="button"
-              disabled={Boolean(c.busy)}
-              onClick={() => setNvResetConfirmOpen((prev) => !prev)}
-              data-testid="tb-reset-nv-btn"
-            >
-              <Trash2 size={iconSize.inline} aria-hidden="true" />
-              {t('action.resetNvStore')}
-            </button>
-          ) : null}
-          {isRunning ? (
-            <button
-              type="button"
-              className="danger-button"
-              disabled={Boolean(c.busy)}
-              onClick={() => c.stopVirtualEcu()}
-              data-testid="tb-stop-btn"
-            >
-              <Square size={iconSize.inline} aria-hidden="true" />
-              {t('action.stopVirtualEcu')}
-            </button>
-          ) : (
-            <DisabledTooltip disabled={!canStart} reason={startDisabledReason}>
-              <button
-                type="button"
-                className="primary-button"
+            </Button>
+
+            {isRunning && isFresh ? (
+              <Button
+                icon={<RotateCcw size={iconSize.inline} aria-hidden="true" />}
+                disabledReason={busyReason}
+                disabled={Boolean(c.busy)}
+                onClick={() => c.restartVirtualEcu(true)}
+                data-testid="tb-restart-btn"
+              >
+                {persistenceEnabled
+                  ? t('action.restartVirtualEcuKeepNv')
+                  : t('action.restartVirtualEcu')}
+              </Button>
+            ) : null}
+            {persistenceEnabled && (isRunning || isFresh || nvStoreActive) ? (
+              <Button
+                icon={<Trash2 size={iconSize.inline} aria-hidden="true" />}
+                disabledReason={busyReason}
+                disabled={Boolean(c.busy)}
+                onClick={() => setNvResetConfirmOpen((prev) => !prev)}
+                data-testid="tb-reset-nv-btn"
+              >
+                {t('action.resetNvStore')}
+              </Button>
+            ) : null}
+            {isRunning ? (
+              <Button
+                icon={<Square size={iconSize.inline} aria-hidden="true" />}
+                disabledReason={busyReason}
+                disabled={Boolean(c.busy)}
+                onClick={() => c.stopVirtualEcu()}
+                data-testid="tb-stop-btn"
+              >
+                {t('action.stopVirtualEcu')}
+              </Button>
+            ) : (
+              <Button
+                disabledReason={startDisabledReason}
+                variant="primary"
+                icon={<Play size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canStart}
                 title={startDisabledReason}
                 onClick={() => c.startVirtualEcu()}
                 data-testid="tb-start-btn"
               >
-                <Play size={iconSize.inline} aria-hidden="true" />
                 {t('action.startVirtualEcu')}
-              </button>
-            </DisabledTooltip>
-          )}
-        </div>
-      </header>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {nvResetConfirmOpen ? (
         <Dialog
@@ -1211,19 +1230,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           busy={c.busy}
           footer={
             <>
-              <button
-                type="button"
-                className="ghost-button"
+              <Button
+                variant="ghost"
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 data-initial-focus=""
                 onClick={() => setNvResetConfirmOpen(false)}
                 data-testid="tb-reset-nv-cancel"
               >
                 {t('action.cancel')}
-              </button>
-              <button
-                type="button"
-                className="danger-button"
+              </Button>
+              <Button
+                variant="danger"
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 onClick={() => {
                   setNvResetConfirmOpen(false);
@@ -1232,7 +1251,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 data-testid="tb-reset-nv-confirm"
               >
                 {t('editor.testbench.nvResetConfirmBtn')}
-              </button>
+              </Button>
             </>
           }
         >
@@ -1250,27 +1269,26 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           busy={c.busy}
           footer={
             <>
-              <button
-                type="button"
-                className="ghost-button"
+              <Button
+                variant="ghost"
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 data-initial-focus=""
                 onClick={() => c.closeExternalSourceDiff()}
                 data-testid="tb-external-diff-close"
               >
                 {t('action.close')}
-              </button>
+              </Button>
               {externalDiffFiles.length > 0 ? (
-                <button
-                  type="button"
-                  className="primary-button"
+                <Button
+                  variant="primary"
+                  icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
                   disabled={!canBuild}
                   onClick={() => c.requestLoadExternalChangesAndRebuild()}
                   data-testid="tb-external-diff-reload-btn"
                 >
-                  <RefreshCw size={iconSize.inline} aria-hidden="true" />
                   {t('action.loadDiskChangesRebuild')}
-                </button>
+                </Button>
               ) : null}
             </>
           }
@@ -1302,34 +1320,34 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           busy={c.busy}
           footer={
             <>
-              <button
-                type="button"
-                className="ghost-button"
+              <Button
+                variant="ghost"
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 data-initial-focus=""
                 onClick={() => c.closeExternalUnsavedPrompt()}
                 data-testid="tb-external-unsaved-cancel"
               >
                 {t('action.cancel')}
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 onClick={() => c.inspectExternalSourceChanges()}
                 data-testid="tb-external-unsaved-compare"
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 {t('action.compareExternalDiff')}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
+              </Button>
+              <Button
+                variant="primary"
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 onClick={() => c.keepInMemoryEditsAndSyncExternalSources()}
                 data-testid="tb-external-unsaved-keep"
               >
                 {t('action.keepInMemoryEdits')}
-              </button>
+              </Button>
             </>
           }
         >
@@ -1349,7 +1367,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       ) : null}
 
       {/* Honest Freshness & Session Status Banner */}
-      <section
+      <Banner
+        tone={
+          bannerToneClass === 'is-error'
+            ? 'error'
+            : bannerToneClass === 'is-stale'
+              ? 'warning'
+              : 'neutral'
+        }
         className={`tb-status-banner ${bannerToneClass}`}
         data-testid="tb-status-banner"
         data-freshness={
@@ -1452,44 +1477,36 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
         <div className="tb-status-actions">
           {effectiveUnsaved ? (
-            <button type="button" className="primary-button" onClick={() => c.requestSave()}>
-              {t('action.previewSave')}
-            </button>
+            <Button onClick={() => c.requestSave()}>{t('action.previewSave')}</Button>
           ) : null}
           {!effectiveUnsaved && appNotInitialized ? (
-            <button
-              type="button"
-              className="primary-button"
+            <Button
+              icon={<FolderPlus size={iconSize.inline} aria-hidden="true" />}
+              disabledReason={busyReason}
               disabled={Boolean(c.busy)}
               onClick={() => void c.previewApplicationInitialization()}
             >
-              <FolderPlus size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.initializeApplication')}</span>
-            </button>
+            </Button>
           ) : null}
           {configErrorCount > 0 ? (
-            <button
-              type="button"
-              className="danger-button"
-              onClick={() => c.setToolWindow('problems')}
-            >
+            <Button onClick={() => c.setToolWindow('problems')}>
               {t('editor.arch.errorsShort', { count: configErrorCount })}
-            </button>
+            </Button>
           ) : null}
           {nativeBlocked ? (
-            <button
-              type="button"
+            <Button
+              icon={<Wrench size={iconSize.inline} aria-hidden="true" />}
               onClick={() => {
                 c.setSettingsCategory('tools');
                 c.setSettingsOpen(true);
               }}
             >
-              <Wrench size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.executionTools')}</span>
-            </button>
+            </Button>
           ) : null}
         </div>
-      </section>
+      </Banner>
 
       {/* Single consolidated prerequisite strip (replaces stacked warning/error banners) */}
       {nativeBlocked || appNotInitialized || configErrorCount > 0 ? (
@@ -1525,7 +1542,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
       {/* External Disk Source Changes Recovery Banner */}
       {hasExternalChanges ? (
-        <section
+        <Section
           className="tb-alert-box is-warning tb-external-banner"
           role="alert"
           data-testid="tb-external-changes-banner"
@@ -1536,26 +1553,24 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               {t('editor.testbench.externalChangesTitle')}
             </span>
             <div className="tb-external-actions">
-              <button
-                type="button"
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
+                disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
                 onClick={() => c.inspectExternalSourceChanges()}
                 data-testid="tb-external-diff-btn"
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 {t('action.viewExternalDiff')}
-              </button>
-              <button
-                type="button"
-                className="primary-button"
+              </Button>
+              <Button
+                icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canBuild}
-                title={buildDisabledReason}
+                disabledReason={buildDisabledReason}
                 onClick={() => c.requestLoadExternalChangesAndRebuild()}
                 data-testid="tb-external-reload-rebuild-btn"
               >
-                <RefreshCw size={iconSize.inline} aria-hidden="true" />
                 {t('action.loadDiskChangesRebuild')}
-              </button>
+              </Button>
             </div>
           </div>
           <p className="tb-alert-text">{t('editor.testbench.externalChangesHint')}</p>
@@ -1568,7 +1583,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ))}
             </div>
           ) : null}
-        </section>
+        </Section>
       ) : null}
 
       {c.testbenchError && !hasExternalChanges ? (
@@ -1590,16 +1605,15 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 <AlertTriangle size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.buildFailureTitle')}
               </span>
-              <button
-                type="button"
+              <Button
+                icon={<Wrench size={iconSize.inline} aria-hidden="true" />}
                 onClick={() => {
                   c.setSettingsCategory('tools');
                   c.setSettingsOpen(true);
                 }}
               >
-                <Wrench size={iconSize.inline} aria-hidden="true" />
                 <span>{t('action.executionTools')}</span>
-              </button>
+              </Button>
             </div>
             <p className="tb-alert-text">{t('editor.testbench.buildFailureHint')}</p>
             <OwnedLog text={text(c.testbenchError)} label={t('editor.dialog.details')} />
@@ -1614,24 +1628,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       ) : null}
 
-      {/* Lightweight Full-Width Runtime Status Snapshot */}
-      <TestbenchRuntimePanel
-        observation={snapshot?.runtimeObservation ?? null}
-        channels={channels}
-        channelModes={snapshot?.channelModes ?? {}}
-        nmChannels={nmChannelStates}
-        canInteract={canInteract}
-        onRefreshDtcs={() => c.refreshVirtualEcuDtcs()}
-        assemblyProjection={c.assemblyProjection}
-        linDroppedEvents={snapshot?.linDroppedEvents ?? 0}
-        bridgeDroppedFrames={snapshot?.bridgeStatus ? snapshot.bridgeStatus.droppedFrames : null}
-      />
-
       {/* Balanced Left / Right Dual-Column Testbench */}
       <div className="tb-split">
         {/* LEFT: CAN Stimulus + UDS Quick Panel */}
         <div className="tb-col">
-          <section
+          <Section
             className="tb-pane"
             aria-label={t('editor.testbench.canPaneTitle')}
             data-collapsed={canCollapsed ? 'true' : undefined}
@@ -1639,45 +1640,50 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <div className="tb-pane-head">
               <div className="tb-uds-inline">
                 <span className="tb-pane-title">{t('editor.testbench.canPaneTitle')}</span>
-                <button
-                  type="button"
-                  className="ghost-button tb-collapse-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={
+                    <ChevronDown
+                      size={iconSize.inline}
+                      className="collapsible-chevron is-flip"
+                      data-open={!canCollapsed ? 'true' : 'false'}
+                      aria-hidden="true"
+                    />
+                  }
+                  className="tb-collapse-btn"
                   aria-expanded={!canCollapsed}
                   aria-controls={canPanelId}
                   onClick={toggleCanCollapsed}
                   data-testid="tb-can-toggle"
                 >
-                  <ChevronDown
-                    size={iconSize.inline}
-                    className="collapsible-chevron is-flip"
-                    data-open={!canCollapsed ? 'true' : 'false'}
-                    aria-hidden="true"
-                  />
                   {canCollapsed
                     ? t('editor.testbench.canExpand')
                     : t('editor.testbench.canCollapse')}
-                </button>
+                </Button>
               </div>
               {!canCollapsed && !activeLinChannel ? (
                 <div className="seg-group" role="tablist">
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     role="tab"
                     aria-selected={stimulusMode === 'configured'}
                     className={`seg-btn${stimulusMode === 'configured' ? ' active' : ''}`}
                     onClick={() => setStimulusMode('configured')}
                   >
                     {t('editor.testbench.modeConfigured')}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     role="tab"
                     aria-selected={stimulusMode === 'raw'}
                     className={`seg-btn${stimulusMode === 'raw' ? ' active' : ''}`}
                     onClick={() => setStimulusMode('raw')}
                   >
                     {t('editor.testbench.modeRaw')}
-                  </button>
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -1884,8 +1890,9 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                         role="group"
                                         aria-label={sig.name}
                                       >
-                                        <button
-                                          type="button"
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
                                           className={`seg-btn${!draft ? ' active' : ''}`}
                                           aria-pressed={!draft}
                                           data-testid={`tb-bool-false-${sig.name}`}
@@ -1899,9 +1906,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                           }}
                                         >
                                           FALSE
-                                        </button>
-                                        <button
-                                          type="button"
+                                        </Button>
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
                                           className={`seg-btn${draft ? ' active' : ''}`}
                                           aria-pressed={Boolean(draft)}
                                           data-testid={`tb-bool-true-${sig.name}`}
@@ -1915,7 +1923,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                           }}
                                         >
                                           TRUE
-                                        </button>
+                                        </Button>
                                       </div>
                                       <span className="tb-signal-meta-chip mono">
                                         {draft ? '0x01' : '0x00'}
@@ -2105,44 +2113,47 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                           </div>
                           <div className="tb-hex-preview-actions">
                             {encodedPayload.bytes.length > 8 ? (
-                              <button
-                                type="button"
-                                className="ghost-button tb-jump-btn"
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                icon={
+                                  <ChevronDown
+                                    size={iconSize.inline}
+                                    className="collapsible-chevron is-flip"
+                                    data-open={previewExpanded ? 'true' : 'false'}
+                                    aria-hidden="true"
+                                  />
+                                }
+                                className="tb-jump-btn"
                                 onClick={() => setPreviewExpanded((prev) => !prev)}
                                 data-testid="tb-preview-toggle"
                               >
-                                <ChevronDown
-                                  size={iconSize.inline}
-                                  className="collapsible-chevron is-flip"
-                                  data-open={previewExpanded ? 'true' : 'false'}
-                                  aria-hidden="true"
-                                />
                                 {previewExpanded
                                   ? t('editor.testbench.previewCollapse')
                                   : t('editor.testbench.previewExpand', {
                                       count: encodedPayload.bytes.length,
                                     })}
-                              </button>
+                              </Button>
                             ) : null}
-                            <button
-                              type="button"
-                              className="ghost-button tb-jump-btn"
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={
+                                previewCopied ? (
+                                  <Check size={iconSize.inline} aria-hidden="true" />
+                                ) : (
+                                  <Copy size={iconSize.inline} aria-hidden="true" />
+                                )
+                              }
+                              className="tb-jump-btn"
                               disabled={!encodedPayload.bytes.length}
                               onClick={handleCopyEncodedPreview}
                               data-testid="tb-preview-copy"
                             >
-                              {previewCopied ? (
-                                <>
-                                  <Check size={iconSize.inline} aria-hidden="true" />
-                                  {t('editor.testbench.copiedHex')}
-                                </>
-                              ) : (
-                                <>
-                                  <Copy size={iconSize.inline} aria-hidden="true" />
-                                  {t('editor.testbench.copyHex')}
-                                </>
-                              )}
-                            </button>
+                              {previewCopied
+                                ? t('editor.testbench.copiedHex')
+                                : t('editor.testbench.copyHex')}
+                            </Button>
                           </div>
                         </div>
                         {encodedPayload.bytes.length === 0 ? (
@@ -2214,32 +2225,25 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </div>
 
                       <div className="tb-action-bar">
-                        <button
-                          type="button"
-                          className="primary-button"
+                        <Button
+                          icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canSendConfigured}
                           onClick={handleSendConfiguredFrame}
                           data-testid="tb-send-can-btn"
                         >
-                          <Send size={iconSize.inline} aria-hidden="true" />
                           {t('editor.testbench.sendFrame')}
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          icon={<StepForward size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract}
                           onClick={() => c.stepVirtualEcu(defaultStepMs)}
                           data-testid="tb-step-btn"
                         >
-                          <StepForward size={iconSize.inline} aria-hidden="true" />
                           {t('editor.testbench.stepBtn', { ms: defaultStepMs })}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!canInteract}
-                          onClick={() => c.stepVirtualEcu(100)}
-                        >
+                        </Button>
+                        <Button disabled={!canInteract} onClick={() => c.stepVirtualEcu(100)}>
                           {t('editor.testbench.stepBtn', { ms: 100 })}
-                        </button>
+                        </Button>
                       </div>
                     </>
                   ) : (
@@ -2355,16 +2359,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </div>
                     </div>
                     <div className="tb-action-bar">
-                      <button
-                        type="button"
-                        className="primary-button"
+                      <Button
+                        icon={<Send size={iconSize.inline} aria-hidden="true" />}
                         disabled={!canSendRaw}
                         onClick={handleSendRawFrame}
                         data-testid="tb-send-raw-btn"
                       >
-                        <Send size={iconSize.inline} aria-hidden="true" />
                         {t('editor.testbench.sendFrame')}
-                      </button>
+                      </Button>
                     </div>
                   </>
                 )}
@@ -2403,7 +2405,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 ) : null}
               </div>
             </CollapsiblePanel>
-          </section>
+          </Section>
 
           {/* Collapsible Network Management & Bus-Off Console (HostBatchV3 / CanSM+CanNm only) */}
           {hasNmConsole && nmCatalog ? (
@@ -2441,7 +2443,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
         {/* RIGHT: Live Bus Monitor (above fold) + Collapsed Fault Injection & Replay/Bridge */}
         <div className="tb-col tb-col-monitor">
-          <section className="tb-pane" aria-label={t('editor.testbench.monitorTitle')}>
+          <Section className="tb-pane" aria-label={t('editor.testbench.monitorTitle')}>
             <div className="tb-pane-head tb-monitor-head">
               <span className="tb-pane-title">{t('editor.testbench.monitorTitle')}</span>
               <div className="seg-group" role="tablist">
@@ -2453,9 +2455,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                     ['logs', t('editor.testbench.tabLogs')],
                   ] as const
                 ).map(([key, label]) => (
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     key={key}
-                    type="button"
                     role="tab"
                     aria-selected={monitorTab === key}
                     className={`seg-btn${monitorTab === key ? ' active' : ''}`}
@@ -2463,7 +2466,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                     data-testid={`tb-tab-${key}`}
                   >
                     {label}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -2471,17 +2474,19 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <div key={monitorTab} className="view-fade-pane">
               {monitorTab === 'traces' ? (
                 <>
-                  <div className="tb-trace-toolbar">
+                  <FilterBar className="tb-trace-toolbar">
                     <div className="seg-group">
                       {filterChoices.map((choice) => (
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           key={choice.id}
-                          type="button"
                           className={`seg-btn${traceFilter === choice.id ? ' active' : ''}`}
+                          aria-pressed={traceFilter === choice.id}
                           onClick={() => setTraceFilter(choice.id)}
                         >
                           {choice.label}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                     <div className="tb-trace-toolbar-right">
@@ -2492,20 +2497,30 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                           })}
                         </span>
                       ) : null}
-                      <button
-                        type="button"
-                        className="ghost-button tb-jump-btn"
-                        onClick={() => c.clearTestbenchTraces()}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="tb-jump-btn"
+                        onClick={() => {
+                          setCurrentId(null);
+                          setReferenceId(null);
+                          c.clearTestbenchTraces();
+                        }}
                       >
                         {t('editor.testbench.clearTraces')}
-                      </button>
+                      </Button>
                     </div>
-                  </div>
-                  <div
-                    className="tb-table-wrap"
-                    data-testid="tb-trace-list"
-                    data-allow-hscroll="true"
-                  >
+                  </FilterBar>
+                  {(current || currentId !== null) && (
+                    <TraceInstrument
+                      locked={currentId !== null}
+                      onResume={() => setCurrentId(null)}
+                      traces={visibleTraces}
+                      current={current}
+                      reference={reference}
+                    />
+                  )}
+                  <div className="tb-table-wrap" data-testid="tb-trace-list">
                     {visibleTraces.length > 0 ? (
                       <table className="tb-trace-table">
                         <thead>
@@ -2535,10 +2550,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                         : tr.kind === 'system'
                                           ? 'tb-row-sys'
                                           : undefined;
+                            const direction = traceDirection(tr);
                             const dirClass =
-                              tr.direction === 'Tx'
+                              direction === 'Tx'
                                 ? 'tb-dir-tx'
-                                : tr.direction === 'Rx'
+                                : direction === 'Rx'
                                   ? 'tb-dir-rx'
                                   : 'tb-dir-sys';
                             const isLinTrace = tr.kind === 'lin' && Boolean(tr.lin);
@@ -2587,6 +2603,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               <tr
                                 key={tr.id}
                                 className={rowClass}
+                                data-current={current?.id === tr.id || undefined}
+                                data-reference={reference?.id === tr.id || undefined}
                                 data-testid={isLinTrace ? `tb-lin-trace-${tr.id}` : undefined}
                                 onClick={
                                   isLinTrace
@@ -2598,15 +2616,40 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                     : undefined
                                 }
                               >
-                                <td className="mono tb-col-epoch">{tr.epochMs} ms</td>
+                                <td className="mono tb-col-epoch">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="tb-pin"
+                                    icon={<Pin size={14} />}
+                                    aria-pressed={reference?.id === tr.id}
+                                    aria-label={t('editor.testbench.reference', { id: tr.id })}
+                                    title={t('editor.testbench.reference', { id: tr.id })}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setReferenceId(reference?.id === tr.id ? null : tr.id);
+                                    }}
+                                  />
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="tb-time"
+                                    aria-label={`${t('editor.testbench.currentFrame')} #${tr.id} · ${tr.epochMs} ms`}
+                                    aria-current={current?.id === tr.id || undefined}
+                                    aria-pressed={currentId === tr.id}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setCurrentId(currentId === tr.id ? null : tr.id);
+                                    }}
+                                  >
+                                    {tr.epochMs} ms
+                                  </Button>
+                                </td>
                                 <td className="mono tb-col-ch">{tr.channelName}</td>
                                 <td className={`mono tb-col-dir ${dirClass}`}>{tr.direction}</td>
                                 <td className="mono tb-col-id">
-                                  {isLinTrace && linDetails
-                                    ? `0x${linDetails.frameId.toString(16).toUpperCase().padStart(2, '0')}`
-                                    : tr.canId != null
-                                      ? `${formatCanIdLabel(tr.canId, tr.extended)}${tr.fd ? ' FD' : ''}`
-                                      : '—'}
+                                  {traceIdentifier(tr)}
+                                  {tr.fd ? ' FD' : ''}
                                 </td>
                                 <td className="mono tb-col-dlc">
                                   {isLinTrace || tr.canId != null ? `${tr.dlc} B` : '—'}
@@ -2614,14 +2657,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 <td className="tb-col-payload">
                                   {isLinTrace && linDetails ? (
                                     <>
-                                      <div
-                                        style={{
-                                          display: 'flex',
-                                          alignItems: 'center',
-                                          gap: 6,
-                                          flexWrap: 'wrap',
-                                        }}
-                                      >
+                                      <div className="tb-lin-payload">
                                         {linStatusBadge ? (
                                           <span
                                             className={`tb-lin-status-badge ${linStatusBadge.cls}`}
@@ -2634,8 +2670,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                           <span className="mono secondary">—</span>
                                         ) : !linDetails.payloadValid && linDetails.hasWireBytes ? (
                                           <span
-                                            className="mono"
-                                            style={{ color: 'var(--error)' }}
+                                            className="mono tb-invalid-wire"
                                             data-testid={`tb-lin-wire-invalid-${tr.id}`}
                                           >
                                             {t('editor.testbench.lin.wireBytesNote', {
@@ -2696,9 +2731,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                 </td>
                                 <td className="tb-col-action">
                                   {canJump ? (
-                                    <button
-                                      type="button"
-                                      className="ghost-button tb-jump-btn"
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="tb-jump-btn"
                                       onClick={() =>
                                         resolveCommJump(
                                           tr.channelName,
@@ -2709,11 +2745,12 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                       }
                                     >
                                       {t('editor.testbench.jumpBitGrid')}
-                                    </button>
+                                    </Button>
                                   ) : linPrefillFrame && linDetails ? (
-                                    <button
-                                      type="button"
-                                      className="ghost-button tb-jump-btn"
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="tb-jump-btn"
                                       data-testid={`tb-lin-prefill-${tr.id}`}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -2727,7 +2764,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                       }}
                                     >
                                       {t('editor.testbench.lin.prefillResponse')}
-                                    </button>
+                                    </Button>
                                   ) : (
                                     <span className="secondary">—</span>
                                   )}
@@ -2746,13 +2783,14 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               traceFilter,
                           })}
                         </p>
-                        <button
-                          type="button"
-                          className="ghost-button tb-jump-btn"
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="tb-jump-btn"
                           onClick={() => setTraceFilter('ALL')}
                         >
                           {t('editor.testbench.resetFilter')}
-                        </button>
+                        </Button>
                       </div>
                     ) : (
                       <p
@@ -2898,9 +2936,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               <td className="mono tb-sig-col-type">{sig.nativeType}</td>
                               <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
                               <td className="tb-col-action">
-                                <button
-                                  type="button"
-                                  className="ghost-button tb-jump-btn"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="tb-jump-btn"
                                   onClick={() =>
                                     resolveCommJump(
                                       sig.channelName,
@@ -2911,7 +2950,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                   }
                                 >
                                   {t('editor.testbench.jumpBitGrid')}
-                                </button>
+                                </Button>
                               </td>
                             </tr>
                           );
@@ -2965,7 +3004,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                 </div>
               ) : null}
             </div>
-          </section>
+          </Section>
+
+          <TestbenchRuntimePanel
+            observation={snapshot?.runtimeObservation ?? null}
+            channels={channels}
+            channelModes={snapshot?.channelModes ?? {}}
+            nmChannels={nmChannelStates}
+            canInteract={canInteract}
+            onRefreshDtcs={() => c.refreshVirtualEcuDtcs()}
+            assemblyProjection={c.assemblyProjection}
+            linDroppedEvents={snapshot?.linDroppedEvents ?? 0}
+            bridgeDroppedFrames={
+              snapshot?.bridgeStatus ? snapshot.bridgeStatus.droppedFrames : null
+            }
+          />
 
           <TestbenchFaultPanel
             channels={channels}

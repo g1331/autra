@@ -15,6 +15,8 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { Badge, Card, FilterBar, PageHeader, Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import type { Workbench } from '../../app/useWorkbench';
@@ -23,7 +25,7 @@ import { Disclosure, FileQueue } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
-import { CommandButton, CommandReasons, reasonIdFor } from '../../app/CommandActions';
+import { CommandReasons, reasonIdFor } from '../../app/CommandActions';
 import { commandById } from '../../app/commands';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { buildProjectDirectoryFromParent, DEFAULT_NEW_PROJECT_NAME } from './projectActions';
@@ -43,6 +45,8 @@ export function SourceEntry({
   const [recentFilter, setRecentFilter] = useState('');
   const openReason = c.actionReason('open');
   const createReason = c.actionReason('create');
+  const emphasizeDemo =
+    !c.workspace && c.source === 'empty' && !c.projectName && !c.projectDirectory;
   const saveAs = c.source === 'save-as';
   const reasonsId = useId();
   const entryCommands = [commandById(c, 'member'), commandById(c, 'ecu-package')];
@@ -80,53 +84,57 @@ export function SourceEntry({
 
   const actionsBar = (
     <div className="start-actions" role="toolbar" aria-label={t('editor.source.heading')}>
-      <button
-        type="button"
+      <Button
+        icon={<FolderPlus size={iconSize.inline} aria-hidden="true" />}
         aria-pressed={c.source === 'empty'}
         onClick={() => c.openProjectEntry('empty')}
       >
-        <FolderPlus size={iconSize.inline} aria-hidden="true" />
         <span>{t('action.newProject')}</span>
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        icon={<FileCode2 size={iconSize.inline} aria-hidden="true" />}
         aria-pressed={c.source === 'import'}
         onClick={() => c.openProjectEntry('import')}
       >
-        <FileCode2 size={iconSize.inline} aria-hidden="true" />
         <span>{t('action.importArxml')}</span>
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        icon={<Network size={iconSize.inline} aria-hidden="true" />}
         aria-pressed={c.source === 'dbc'}
         onClick={() => c.openProjectEntry('dbc')}
       >
-        <Network size={iconSize.inline} aria-hidden="true" />
         <span>{t('action.importDbc')}</span>
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        icon={<Cable size={iconSize.inline} aria-hidden="true" />}
         disabled={Boolean(c.workspace ? c.disabled || c.unapplied : openReason)}
         onClick={() => void (c.workspace ? c.openLdfImport?.() : c.chooseLdfEntryFile?.())}
       >
-        <Cable size={iconSize.inline} aria-hidden="true" />
         <span>{t('action.importLdf')}</span>
-      </button>
+      </Button>
       {c.workspace ? (
-        <button type="button" aria-pressed={saveAs} onClick={() => c.openProjectEntry('save-as')}>
-          <Save size={iconSize.inline} aria-hidden="true" />
+        <Button
+          icon={<Save size={iconSize.inline} aria-hidden="true" />}
+          aria-pressed={saveAs}
+          onClick={() => c.openProjectEntry('save-as')}
+        >
           <span>{t('action.saveAs')}</span>
-        </button>
+        </Button>
       ) : null}
       <span className="toolbar-separator" />
       {(['member', 'ecu-package'] as const).map((id) => {
         const entry = commandById(c, id);
         const CmdIcon = id === 'member' ? FolderOpen : PackageOpen;
         return (
-          <CommandButton key={id} command={entry} reasonId={reasonId(entry)}>
-            <CmdIcon size={iconSize.inline} aria-hidden="true" />
+          <Button
+            icon={<CmdIcon size={iconSize.inline} aria-hidden="true" />}
+            key={id}
+            aria-disabled={Boolean(entry.reason)}
+            aria-describedby={entry.reason ? reasonId(entry) : undefined}
+            onClick={() => void entry.run()}
+          >
             <span>{text(entry.label)}</span>
-          </CommandButton>
+          </Button>
         );
       })}
     </div>
@@ -150,14 +158,14 @@ export function SourceEntry({
             <span className="import-queue-count">
               {t('editor.dbc.channelCount', { count: c.dbcChannels.length })}
             </span>
-            <button
-              type="button"
+            <Button
+              icon={<FolderOpen size={iconSize.inline} aria-hidden="true" />}
               onClick={() => void c.chooseDbcFiles()}
+              disabledReason={text(createReason)}
               disabled={Boolean(createReason)}
             >
-              <FolderOpen size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.chooseDbc')}</span>
-            </button>
+            </Button>
           </div>
           {c.dbcChannels.length ? (
             <ul className="dbc-channel-list">
@@ -174,16 +182,15 @@ export function SourceEntry({
                   <span className="mono dbc-channel-path" title={displayPath(channel.path)}>
                     {displayPath(channel.path)}
                   </span>
-                  <button
-                    type="button"
-                    className="ghost-button icon-button dbc-channel-remove"
+                  <Button
+                    variant="ghost"
+                    icon={<X size={iconSize.control} aria-hidden="true" />}
+                    className="dbc-channel-remove"
                     aria-label={t('editor.source.removeFile', {
                       name: displayPath(channel.path),
                     })}
                     onClick={() => c.removeDbcChannel(index)}
-                  >
-                    <X size={iconSize.control} aria-hidden="true" />
-                  </button>
+                  />
                 </li>
               ))}
             </ul>
@@ -217,13 +224,12 @@ export function SourceEntry({
                 options={buildDbcEncodingSelectOptions(t('workflow.dbc.encodingAuto'))}
               />
             </label>
-            <button
-              type="button"
+            <Button
               disabled={Boolean(createReason) || !c.dbcChannels.length}
               onClick={() => void c.inspectDbcImport()}
             >
               {t('action.inspectDbc')}
-            </button>
+            </Button>
           </div>
           {dbcInspection ? (
             <div className="dbc-inspection-card">
@@ -363,25 +369,23 @@ export function SourceEntry({
                 readOnly
                 aria-label={t('editor.source.directory')}
               />
-              <button
-                type="button"
+              <Button
+                icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
                 onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
                 disabled={!c.native || Boolean(c.busy)}
               >
-                <FolderOpen size={iconSize.control} aria-hidden="true" />
                 {t('action.browse')}
-              </button>
+              </Button>
             </div>
           </label>
           <div className="start-form-submit">
-            <button
-              className="primary-button"
-              type="button"
+            <Button
+              variant="primary"
               onClick={() => c.previewDbcProject()}
               disabled={!canPreviewDbc}
             >
               {t('editor.source.previewFiles')}
-            </button>
+            </Button>
           </div>
           {createReason ? (
             <p className="field-help" data-copy-role="diagnostic">
@@ -415,19 +419,18 @@ export function SourceEntry({
                 readOnly
                 aria-label={t('editor.source.directory')}
               />
-              <button
-                type="button"
+              <Button
+                icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
                 onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
                 disabled={!c.native || Boolean(c.busy)}
               >
-                <FolderOpen size={iconSize.control} aria-hidden="true" />
                 {t('action.browse')}
-              </button>
+              </Button>
             </div>
           </label>
           {!saveAs ? (
             <div className="new-project-scaffold-option">
-              <label className="checkbox-label">
+              <label>
                 <input
                   type="checkbox"
                   data-testid="new-project-init-scaffold"
@@ -451,47 +454,44 @@ export function SourceEntry({
               <span className="pending-ldf-text" title={displayPath(c.pendingLdfPath ?? '')}>
                 {t('editor.source.pendingLdfNotice', { file: pendingLdfName })}
               </span>
-              <button
-                type="button"
-                className="ghost-button icon-button"
+              <Button
+                variant="ghost"
+                icon={<X size={iconSize.inline} aria-hidden="true" />}
                 aria-label={t('editor.source.removeFile', { name: pendingLdfName })}
                 onClick={() => c.setPendingLdfPath?.(null)}
-              >
-                <X size={iconSize.inline} aria-hidden="true" />
-              </button>
+              />
             </div>
           ) : null}
           <div className="start-form-submit">
             {saveAs ? (
-              <button
-                className="primary-button"
-                type="button"
+              <Button
+                variant="primary"
                 onClick={() => void c.previewSaveAs()}
                 disabled={Boolean(c.actionReason('save'))}
               >
                 {t('editor.source.previewSaveAs')}
-              </button>
+              </Button>
             ) : (
               <>
-                <button
-                  className="primary-button"
-                  type="button"
+                <Button
+                  variant={emphasizeDemo ? 'secondary' : 'primary'}
                   data-testid="new-project-create-btn"
                   onClick={() =>
                     c.createProjectDirect ? c.createProjectDirect() : c.createProject()
                   }
+                  disabledReason={text(createReason)}
                   disabled={Boolean(createReason)}
                 >
                   {t('editor.source.createNow')}
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
                   data-testid="new-project-preview-btn"
                   onClick={() => c.createProject()}
+                  disabledReason={text(createReason)}
                   disabled={Boolean(createReason)}
                 >
                   {t('editor.source.previewFiles')}
-                </button>
+                </Button>
               </>
             )}
           </div>
@@ -514,14 +514,14 @@ export function SourceEntry({
             <span className="import-queue-count">
               {t('editor.source.inputCount', { count: c.importPaths.length })}
             </span>
-            <button
-              type="button"
+            <Button
+              icon={<FolderOpen size={iconSize.inline} aria-hidden="true" />}
               onClick={() => void c.chooseFiles()}
+              disabledReason={text(openReason)}
               disabled={Boolean(openReason)}
             >
-              <FolderOpen size={iconSize.inline} aria-hidden="true" />
               <span>{t('action.chooseArxml')}</span>
-            </button>
+            </Button>
           </div>
           <FileQueue
             files={c.importPaths}
@@ -552,14 +552,14 @@ export function SourceEntry({
             </label>
           </Disclosure>
           <div className="start-form-submit">
-            <button
-              type="button"
-              className="primary-button"
+            <Button
+              variant="primary"
+              disabledReason={text(openReason) || t('editor.source.noFiles')}
               disabled={Boolean(openReason) || !c.importPaths.length}
               onClick={c.importProject}
             >
               {t('action.import')}
-            </button>
+            </Button>
           </div>
           {openReason ? (
             <p className="field-help" data-copy-role="diagnostic">
@@ -612,70 +612,85 @@ export function SourceEntry({
             </div>
           </div>
           <nav className="welcome-nav" aria-label={t('editor.source.heading')}>
-            <button
-              type="button"
-              className="ghost-button welcome-nav-item active"
+            <Button
+              variant="ghost"
+              icon={<Folder size={iconSize.inline} aria-hidden="true" />}
+              className="welcome-nav-item active"
               aria-current="page"
             >
-              <Folder size={iconSize.inline} aria-hidden="true" />
               <span>{t('editor.source.projects')}</span>
-            </button>
-            <button
-              type="button"
-              className="ghost-button welcome-nav-item"
+            </Button>
+            <Button
+              variant="ghost"
+              icon={<Settings size={iconSize.inline} aria-hidden="true" />}
+              className="welcome-nav-item"
               onClick={() => c.setSettingsOpen(true)}
             >
-              <Settings size={iconSize.inline} aria-hidden="true" />
               <span>{t('shell.settings.title')}</span>
-            </button>
+            </Button>
           </nav>
           {release ? <div className="welcome-foot mono">{release}</div> : null}
         </aside>
         <div className="welcome-main">
           <div className="welcome-scroll">
             <div className="welcome-center stage-reading">
-              <header className="welcome-hero">
-                <div className="welcome-hero-copy">
-                  <h1>{t('editor.source.welcomeHeading')}</h1>
-                  <p data-copy-role="standing" data-copy-key="editor.source.subtitle">
-                    {t('editor.source.subtitle')}
-                  </p>
-                </div>
-                {release && !c.capabilities?.ruleError ? (
-                  <span className="role-tag welcome-rules-badge">
-                    <CheckCircle2 size={iconSize.inline - 2} aria-hidden="true" />
-                    <span>
+              <PageHeader
+                as="h1"
+                className="welcome-hero"
+                title={t('editor.source.welcomeHeading')}
+                subtitle={t('editor.source.subtitle')}
+                meta={
+                  release && !c.capabilities?.ruleError ? (
+                    <Badge
+                      className="welcome-rules-badge"
+                      icon={<CheckCircle2 size={iconSize.inline} />}
+                    >
                       {release} · {t('editor.source.rulesReady')}
-                    </span>
-                  </span>
-                ) : null}
-              </header>
-
-              <section
+                    </Badge>
+                  ) : null
+                }
+              />
+              <Card
+                role="region"
                 className="welcome-demo-banner"
                 data-testid="welcome-demo-banner"
                 aria-label={t('action.tryDemoEcu')}
               >
+                <svg
+                  className="welcome-mark"
+                  width="80"
+                  height="48"
+                  viewBox="0 0 80 48"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M8 27 14 21 21 10Q40 6 59 10L66 21 72 27V39H62V35H18V39H8Z M14 21Q40 17 66 21 M4 18H11L14 21 M76 18H69L66 21" />
+                  <path d="M14 26 26 28 28 31H17Z M66 26 54 28 52 31H63Z M34 30H46" />
+                </svg>
                 <div className="welcome-demo-copy">
                   <div className="welcome-demo-head">
                     <strong>{t('editor.source.demoTitle')}</strong>
-                    <span className="role-tag mono">CAN · UDS · FreeRTOS SC1</span>
+                    <Badge className="mono">CAN · UDS · FreeRTOS SC1</Badge>
                   </div>
                   <p data-copy-role="standing" data-copy-key="editor.source.demoDesc">
                     {t('editor.source.demoDesc')}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  className="primary-button welcome-demo-btn"
+                <Button
+                  variant={emphasizeDemo ? 'primary' : 'secondary'}
+                  icon={<Play size={iconSize.inline} aria-hidden="true" />}
+                  className="welcome-demo-btn"
                   data-testid="welcome-demo-btn"
+                  disabledReason={text(createReason)}
                   disabled={Boolean(createReason)}
                   onClick={() => void c.openDemoEcuProject?.()}
                 >
-                  <Play size={iconSize.inline} aria-hidden="true" />
                   <span>{t('action.tryDemoEcu')}</span>
-                </button>
-              </section>
+                </Button>
+              </Card>
 
               <section className="entry-grid" aria-label={t('editor.source.heading')}>
                 {entryCards.map(({ id, actionKey, descKey, meta, badge, Icon }) => {
@@ -691,7 +706,11 @@ export function SourceEntry({
                           <span className="entry-card-icon" aria-hidden="true">
                             <Icon size={iconSize.control} />
                           </span>
-                          {badge ? <span className="entry-card-badge">{badge}</span> : null}
+                          {badge ? (
+                            <Badge tone="info" className="entry-card-badge">
+                              {badge}
+                            </Badge>
+                          ) : null}
                         </div>
                         <span className="entry-card-meta mono" title={meta}>
                           {meta}
@@ -705,8 +724,7 @@ export function SourceEntry({
                         {t(descKey)}
                       </p>
                       <div className="entry-card-cta">
-                        <button
-                          type="button"
+                        <Button
                           aria-pressed={selected}
                           onClick={(event) => {
                             event.stopPropagation();
@@ -714,24 +732,28 @@ export function SourceEntry({
                           }}
                         >
                           {t(actionKey)}
-                        </button>
+                        </Button>
                       </div>
                     </article>
                   );
                 })}
               </section>
 
-              <div className="welcome-secondary-bar">
+              <FilterBar className="welcome-secondary-bar">
                 <div className="welcome-secondary-actions">
                   {(['member', 'ecu-package'] as const).map((id) => {
                     const entry = commandById(c, id);
                     const unavailableReason = text(entry.reason);
                     const CmdIcon = id === 'member' ? FolderOpen : PackageOpen;
                     const button = (
-                      <CommandButton command={entry} reasonId={reasonId(entry)}>
-                        <CmdIcon size={iconSize.inline} aria-hidden="true" />
+                      <Button
+                        icon={<CmdIcon size={iconSize.inline} aria-hidden="true" />}
+                        aria-disabled={Boolean(entry.reason)}
+                        aria-describedby={entry.reason ? reasonId(entry) : undefined}
+                        onClick={() => void entry.run()}
+                      >
                         <span>{text(entry.label)}</span>
-                      </CommandButton>
+                      </Button>
                     );
                     return unavailableReason ? (
                       <Tooltip key={id} label={unavailableReason}>
@@ -741,15 +763,15 @@ export function SourceEntry({
                       <Fragment key={id}>{button}</Fragment>
                     );
                   })}
-                  <button
-                    type="button"
+                  <Button
+                    icon={<Cable size={iconSize.inline} aria-hidden="true" />}
                     data-testid="welcome-import-ldf"
+                    disabledReason={text(openReason)}
                     disabled={Boolean(openReason)}
                     onClick={() => void c.chooseLdfEntryFile?.()}
                   >
-                    <Cable size={iconSize.inline} aria-hidden="true" />
                     <span>{t('action.importLdf')}</span>
-                  </button>
+                  </Button>
                   <span className="welcome-drop-hint mono" data-testid="welcome-drop-formats">
                     {t('editor.source.dropHint')}
                   </span>
@@ -768,24 +790,24 @@ export function SourceEntry({
                     onChange={(event) => setRecentFilter(event.target.value)}
                   />
                 ) : null}
-              </div>
+              </FilterBar>
 
               <div className="welcome-body-grid">
-                <div className="welcome-wizard-panel">{formContent}</div>
+                <Section>{formContent}</Section>
                 {recent.length ? (
-                  <section className="welcome-recent">
+                  <Section>
                     <div className="welcome-recent-head">
                       <h2 className="settings-section-title">{t('editor.source.recent')}</h2>
                       {hasMissingRecent ? (
-                        <button
-                          type="button"
-                          className="ghost-button recent-prune-btn"
+                        <Button
+                          variant="ghost"
+                          className="recent-prune-btn"
                           data-testid="recent-prune-missing"
                           disabled={!c.native || Boolean(c.busy)}
                           onClick={() => void c.pruneMissingRecentProjects()}
                         >
                           {t('action.cleanMissingRecent')}
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                     <ul className="recent-list">
@@ -799,10 +821,13 @@ export function SourceEntry({
                             key={`${entry.kind}:${entry.path}:${paths.join('|')}`}
                             className={missing ? 'recent-item is-missing' : 'recent-item'}
                           >
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
                               className="recent-row"
                               disabled={Boolean(openReason) || missing}
+                              disabledReason={
+                                missing ? t('editor.source.missingHint') : text(openReason)
+                              }
                               title={missing ? t('editor.source.missingHint') : undefined}
                               onClick={() => void c.openRecentProject(entry)}
                             >
@@ -813,12 +838,9 @@ export function SourceEntry({
                                 </small>
                               </span>
                               {missing ? (
-                                <span
-                                  className="recent-missing-badge"
-                                  data-testid="recent-missing-badge"
-                                >
+                                <Badge tone="warning" data-testid="recent-missing-badge">
                                   {t('editor.source.missing')}
-                                </span>
+                                </Badge>
                               ) : (
                                 <span className="recent-row-kind mono">
                                   {entry.kind === 'manifest'
@@ -828,48 +850,46 @@ export function SourceEntry({
                                     : `${paths.length || 1} ARXML`}
                                 </span>
                               )}
-                            </button>
+                            </Button>
                             <div className="recent-item-actions">
                               <Tooltip
                                 label={t('editor.source.openContainingFolder', {
                                   name: entry.name,
                                 })}
                               >
-                                <button
-                                  type="button"
-                                  className="ghost-button icon-button recent-action-btn"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<ExternalLink size={iconSize.inline} aria-hidden="true" />}
                                   aria-label={t('editor.source.openContainingFolder', {
                                     name: entry.name,
                                   })}
                                   disabled={!c.native || missing || !targetPath}
                                   onClick={() => void c.openInFileManager(targetPath)}
-                                >
-                                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
-                                </button>
+                                />
                               </Tooltip>
                               <Tooltip
                                 label={t('editor.source.removeRecentEntry', {
                                   name: entry.name,
                                 })}
                               >
-                                <button
-                                  type="button"
-                                  className="ghost-button icon-button recent-action-btn"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  icon={<X size={iconSize.inline} aria-hidden="true" />}
                                   aria-label={t('editor.source.removeRecentEntry', {
                                     name: entry.name,
                                   })}
                                   disabled={!c.native || Boolean(c.busy)}
                                   onClick={() => void c.removeRecentProject(entry)}
-                                >
-                                  <X size={iconSize.inline} aria-hidden="true" />
-                                </button>
+                                />
                               </Tooltip>
                             </div>
                           </li>
                         );
                       })}
                     </ul>
-                  </section>
+                  </Section>
                 ) : null}
               </div>
 
@@ -887,7 +907,6 @@ export function SourceEntry({
                   variant="inline"
                   label={t('editor.source.boundarySupportedToggle')}
                   testId="welcome-supported-disclosure"
-                  className="welcome-supported-disclosure"
                 >
                   <dl className="boundary-group-list">
                     <div className="boundary-group-row">
@@ -922,7 +941,7 @@ export function SourceEntry({
         <h1>{t('editor.source.heading')}</h1>
         <p>{t('editor.source.retained')}</p>
       </header>
-      <div className="start-layout">
+      <div>
         {actionsBar}
         <CommandReasons commands={entryCommands} id={reasonsId} />
         {formContent}

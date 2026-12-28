@@ -393,7 +393,9 @@ describe('Virtual ECU Testbench', () => {
 
     // Trace row bit-grid cross-view jump
     const traceList = getByTestId('tb-trace-list');
-    const jumpBtn = within(traceList).getByRole('button');
+    const jumpBtn = within(traceList).getByRole('button', {
+      name: translate('editor.testbench.jumpBitGrid'),
+    });
     fireEvent.click(jumpBtn);
     expect(controller.setCommFocus).toHaveBeenCalled();
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
@@ -942,6 +944,175 @@ describe('Virtual ECU Testbench', () => {
     expect(writeText.mock.calls[0][0].split(' ')).toHaveLength(64);
   });
 
+  test('trace cursors use event identity, exact signed milliseconds and no samples in gaps', () => {
+    const sample = runningSnapshot().traces[0];
+    const traces = [100, 101, 101, 1100].map((epochMs, index) => ({
+      ...sample,
+      id: index + 1,
+      epochMs,
+    }));
+    const controller = mockController({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: runningSnapshot({ traces }),
+      testbenchBuildGeneration: 1,
+    });
+    const view = render(React.createElement(TestbenchView, { controller }));
+    const instrument = view.container.querySelector('.tb-instrument');
+    const values = () =>
+      Array.from(instrument.querySelectorAll('strong'), (node) => node.textContent);
+    const pins = view.getByTestId('tb-trace-list').querySelectorAll('.tb-pin');
+    const times = view.getByTestId('tb-trace-list').querySelectorAll('.tb-time');
+    expect(
+      view.container.querySelectorAll('.autra-btn-primary,.autra-btn-danger').length,
+    ).toBeLessThanOrEqual(1);
+    expect(values()).toEqual(['0x321', '1100 ms', '—']);
+    expect(instrument.querySelector('path,polyline,polygon')).toBeNull();
+    const events = instrument.querySelectorAll("line[data-event='Tx']");
+    expect(Array.from(events, (e) => e.getAttribute('x1'))).toEqual(['100%', '0.1%', '0.1%', '0%']);
+    for (const event of events) expect(event.getAttribute('x1')).toBe(event.getAttribute('x2'));
+    fireEvent.click(pins[2]);
+    expect(values()[2]).toBe('+999 ms');
+    expect(instrument.querySelector('.tb-reference').getAttribute('x1')).toBe('0.1%');
+    fireEvent.click(times[3]);
+    expect(values()).toEqual(['0x321', '100 ms', '-1 ms']);
+    expect(instrument.querySelector('.tb-current').getAttribute('x1')).toBe('0%');
+    fireEvent.click(pins[0]);
+    expect(values()[2]).toBe('-1000 ms');
+    expect(pins[2].getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(pins[0]);
+    expect(values()[2]).toBe('—');
+    expect(instrument.querySelector('.tb-reference')).toBeNull();
+    fireEvent.click(times[1]);
+    fireEvent.click(pins[2]);
+    expect(values()[2]).toBe('+0 ms');
+    view.rerender(
+      React.createElement(TestbenchView, {
+        controller: { ...controller, testbenchBuildGeneration: 2 },
+      }),
+    );
+    expect(values()).toEqual(['0x321', '1100 ms', '—']);
+    view.rerender(
+      React.createElement(TestbenchView, {
+        controller: { ...controller, testbenchClearedBeforeId: 4 },
+      }),
+    );
+    expect(view.container.querySelector('.tb-instrument')).toBeNull();
+  });
+
+  describe('trace cursor lifetime', () => {
+    function mountCapture() {
+      const sample = runningSnapshot().traces[0];
+      const traces = [1010, 1100, 1110].map((epochMs, i) => ({
+        ...sample,
+        id: i + 1,
+        epochMs,
+        kind: i ? 'uds_request' : 'can',
+      }));
+      const controller = mockController({
+        workspace: mockWorkspace({ dirty: false }),
+        projection: mockProjection({ projectPath: '/a.autra' }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        testbenchSnapshot: runningSnapshot({ sessionId: 'A', traces }),
+        testbenchBuildGeneration: 1,
+      });
+      const view = render(React.createElement(TestbenchView, { controller }));
+      const click = (selector, index = 0) =>
+        fireEvent.click(view.container.querySelectorAll(selector)[index]);
+      const update = (snapshot, patch = {}) =>
+        view.rerender(
+          React.createElement(TestbenchView, {
+            controller: {
+              ...controller,
+              ...patch,
+              testbenchSnapshot: { ...controller.testbenchSnapshot, ...snapshot },
+            },
+          }),
+        );
+      const readings = () =>
+        Array.from(view.container.querySelectorAll('.tb-readings strong'), (el) => el.textContent);
+      click('.tb-time', 2);
+      click('.tb-pin', 1);
+      expect(readings().slice(1)).toEqual(['1010 ms', '-90 ms']);
+      return { view, click, update, readings, traces, controller };
+    }
+    test('filters suspend locked readings without moving either cursor and allow explicit resume', () => {
+      const { view, readings } = mountCapture();
+      const press = (key) =>
+        fireEvent.click(view.getByRole('button', { name: translate('editor.testbench.' + key) }));
+      expect(view.getByText(translate('editor.testbench.locked'))).toBeTruthy();
+      press('filterUds');
+      expect(view.getByText(translate('editor.testbench.lockedHidden'))).toBeTruthy();
+      expect(readings()).toEqual(['—', '—', '—']);
+      expect(view.container.querySelector('.tb-current')).toBeNull();
+      expect(view.container.querySelector('.tb-reference')).toBeTruthy();
+      press('filterAll');
+      expect(readings().slice(1)).toEqual(['1010 ms', '-90 ms']);
+      press('filterUds');
+      press('resume');
+      expect(view.getByText(translate('editor.testbench.following'))).toBeTruthy();
+      expect(readings().slice(1)).toEqual(['1110 ms', '+10 ms']);
+    });
+    test.each([{ sessionId: 'B' }, { sessionId: 'A' }])(
+      'stop retains measurements, new capture or project resets reused IDs %o',
+      ({ sessionId }) => {
+        const { update, readings, view } = mountCapture();
+        update({ state: 'stopped' });
+        expect(readings()[2]).toBe('-90 ms');
+        update(
+          { sessionId },
+          sessionId === 'A' ? { projection: mockProjection({ projectPath: '/b.autra' }) } : {},
+        );
+        expect(readings().slice(1)).toEqual(['1110 ms', '—']);
+        expect(view.container.querySelector('.tb-reference')).toBeNull();
+      },
+    );
+    test('ring eviction expires each cursor independently and reappearing IDs stay unselected', () => {
+      const { update, readings, traces } = mountCapture();
+      update({ traces: traces.slice(1) });
+      expect(readings().slice(1)).toEqual(['1110 ms', '+10 ms']);
+      update({ traces: traces.slice(2) });
+      update({ traces });
+      expect(readings().slice(1)).toEqual(['1110 ms', '—']);
+    });
+    test('a second timestamp click resumes latest, and clear resets both cursors before the next snapshot', () => {
+      const { click, view, readings, controller, update, traces } = mountCapture();
+      click('.tb-time', 2);
+      expect(readings()[2]).toBe('+10 ms');
+      click('.tb-time', 2);
+      fireEvent.click(
+        view.getByRole('button', { name: translate('editor.testbench.clearTraces') }),
+      );
+      expect(controller.clearTestbenchTraces).toHaveBeenCalledOnce();
+      expect(readings().slice(1)).toEqual(['1110 ms', '—']);
+      update({ traces: [] });
+      expect(view.container.querySelector('.tb-instrument')).toBeNull();
+      update({ traces });
+      expect(readings()[2]).toBe('—');
+    });
+    test('uppercase LIN directions map to the same event and row tokens as CAN', () => {
+      const { view, update, traces } = mountCapture();
+      update({
+        traces: ['RX', 'TX'].map((direction, i) => ({
+          ...traces[i],
+          kind: 'lin',
+          direction,
+          lin: { frameId: i },
+        })),
+      });
+      for (const [dir, label] of [
+        ['rx', 'Rx'],
+        ['tx', 'Tx'],
+      ]) {
+        expect(view.container.querySelector('.tb-col-dir.tb-dir-' + dir).textContent).toBe(
+          dir.toUpperCase(),
+        );
+        expect(view.container.querySelector(`line[data-event="${label}"]`)).toBeTruthy();
+      }
+    });
+  });
+
   test('P2-07: distinguishes stopped/running/filtered empty states, formats DLC with B unit, and preserves traces after stop', () => {
     // 1) Stopped with no traces -> stopped empty state
     const stoppedEmpty = mockController({
@@ -986,7 +1157,11 @@ describe('Virtual ECU Testbench', () => {
     expect(getByTestId('tb-trace-list').textContent).toContain('78 56 34 12');
 
     // Jump to bit grid still works after stopping
-    fireEvent.click(within(getByTestId('tb-trace-list')).getByRole('button'));
+    fireEvent.click(
+      within(getByTestId('tb-trace-list')).getByRole('button', {
+        name: translate('editor.testbench.jumpBitGrid'),
+      }),
+    );
     expect(stoppedRetained.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 

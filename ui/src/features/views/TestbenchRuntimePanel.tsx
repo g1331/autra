@@ -1,5 +1,7 @@
 import { useId, useMemo } from 'react';
 import { Activity, ChevronDown, RefreshCw } from 'lucide-react';
+import { Section } from '../../shared/ui/Surfaces';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type {
   AssemblyProjection,
@@ -97,7 +99,7 @@ export function TestbenchRuntimePanel({
   const canRefreshDtc = canInteract && Boolean(dtc?.available);
 
   return (
-    <section
+    <Section
       className="tb-pane"
       aria-label={t('editor.testbench.rt.paneTitle')}
       data-testid="tb-runtime-panel"
@@ -107,22 +109,25 @@ export function TestbenchRuntimePanel({
         <div className="tb-uds-inline">
           <Activity size={iconSize.inline} aria-hidden="true" />
           <span className="tb-pane-title">{t('editor.testbench.rt.paneTitle')}</span>
-          <button
-            type="button"
-            className="ghost-button tb-collapse-btn"
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={
+              <ChevronDown
+                size={iconSize.inline}
+                className="collapsible-chevron is-flip"
+                data-open={!collapsed ? 'true' : 'false'}
+                aria-hidden="true"
+              />
+            }
+            className="tb-collapse-btn"
             aria-expanded={!collapsed}
             aria-controls={panelId}
             onClick={toggle}
             data-testid="tb-runtime-toggle"
           >
-            <ChevronDown
-              size={iconSize.inline}
-              className="collapsible-chevron is-flip"
-              data-open={!collapsed ? 'true' : 'false'}
-              aria-hidden="true"
-            />
             {collapsed ? t('editor.testbench.rt.expand') : t('editor.testbench.rt.collapse')}
-          </button>
+          </Button>
         </div>
         <span className="tb-pane-meta mono" data-testid="tb-runtime-ticks">
           {t('editor.testbench.rt.ticksMeta', { epoch: epochMs, ticks: tickCount })}
@@ -201,16 +206,17 @@ export function TestbenchRuntimePanel({
               <div className="tb-rt-card-head">
                 <span className="tb-rt-card-title">{t('editor.testbench.rt.dtcCardTitle')}</span>
                 {dtc?.available ? (
-                  <button
-                    type="button"
-                    className="ghost-button tb-mini-action"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<RefreshCw size={11} aria-hidden="true" />}
+                    className="tb-mini-action"
                     disabled={!canRefreshDtc}
                     onClick={onRefreshDtcs}
                     data-testid="tb-rt-refresh-dtc-btn"
                   >
-                    <RefreshCw size={11} aria-hidden="true" />
                     {t('editor.testbench.rt.dtcRefreshBtn')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
               <div className="tb-rt-dtc-strip mono" data-testid="tb-rt-dtc-summary">
@@ -379,6 +385,6 @@ export function TestbenchRuntimePanel({
           </div>
         </div>
       </CollapsiblePanel>
-    </section>
+    </Section>
   );
 }

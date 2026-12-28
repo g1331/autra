@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { ChevronDown, Copy, RefreshCw, RotateCcw } from 'lucide-react';
+import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import type { TestbenchDiagnosticInfo, UdsResponseView } from '../../ipc/types';
 import {
@@ -158,19 +159,29 @@ export function TestbenchUdsMonitor({
               })}
             </span>
             <div className="tb-uds-inline">
-              <button
-                type="button"
-                className="ghost-button tb-jump-btn mono"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
+                className="tb-jump-btn mono"
                 disabled={!canInteract}
                 onClick={() => onSendUds('19 02 FF', 'Refresh DTC')}
                 data-testid="tb-dtc-snap-refresh"
               >
-                <RefreshCw size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.dtcSnapRefresh')}
-              </button>
-              <button
-                type="button"
-                className="ghost-button tb-jump-btn"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={
+                  <ChevronDown
+                    size={iconSize.inline}
+                    className="collapsible-chevron is-flip"
+                    data-open={!snapCollapsed ? 'true' : 'false'}
+                    aria-hidden="true"
+                  />
+                }
+                className="tb-jump-btn"
                 aria-expanded={!snapCollapsed}
                 aria-controls={snapPanelId}
                 aria-label={
@@ -185,14 +196,7 @@ export function TestbenchUdsMonitor({
                 }
                 onClick={() => setSnapCollapsed((prev) => !prev)}
                 data-testid="tb-dtc-snap-toggle"
-              >
-                <ChevronDown
-                  size={iconSize.inline}
-                  className="collapsible-chevron is-flip"
-                  data-open={!snapCollapsed ? 'true' : 'false'}
-                  aria-hidden="true"
-                />
-              </button>
+              />
             </div>
           </div>
 
@@ -259,9 +263,10 @@ export function TestbenchUdsMonitor({
                             </td>
                             {snapshotSupported ? (
                               <td className="col-dtc-action cell-nowrap">
-                                <button
-                                  type="button"
-                                  className="ghost-button tb-jump-btn"
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="tb-jump-btn"
                                   disabled={!canInteract}
                                   title={t('editor.testbench.dtcSnapActionFfTitle', {
                                     dtc: rec.dtcHex,
@@ -272,7 +277,7 @@ export function TestbenchUdsMonitor({
                                   data-testid={`tb-dtc-snap-ff-${rec.dtcHex}`}
                                 >
                                   {t('editor.testbench.dtcSnapActionFf')}
-                                </button>
+                                </Button>
                               </td>
                             ) : null}
                           </tr>
@@ -309,19 +314,29 @@ export function TestbenchUdsMonitor({
                     })}
             </span>
             <div className="tb-uds-inline">
-              <button
-                type="button"
-                className="ghost-button tb-jump-btn mono"
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
+                className="tb-jump-btn mono"
                 disabled={!canInteract}
                 onClick={() => onSendUds(freezeFrameSnapshot.item.requestHex, 'Refresh Snapshot')}
                 data-testid="tb-ff-snap-refresh"
               >
-                <RefreshCw size={iconSize.inline} aria-hidden="true" />
                 {t('editor.testbench.ffSnapRefresh')}
-              </button>
-              <button
-                type="button"
-                className="ghost-button tb-jump-btn"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={
+                  <ChevronDown
+                    size={iconSize.inline}
+                    className="collapsible-chevron is-flip"
+                    data-open={!ffCollapsed ? 'true' : 'false'}
+                    aria-hidden="true"
+                  />
+                }
+                className="tb-jump-btn"
                 aria-expanded={!ffCollapsed}
                 aria-controls={ffPanelId}
                 aria-label={
@@ -336,14 +351,7 @@ export function TestbenchUdsMonitor({
                 }
                 onClick={() => setFfCollapsed((prev) => !prev)}
                 data-testid="tb-ff-snap-toggle"
-              >
-                <ChevronDown
-                  size={iconSize.inline}
-                  className="collapsible-chevron is-flip"
-                  data-open={!ffCollapsed ? 'true' : 'false'}
-                  aria-hidden="true"
-                />
-              </button>
+              />
             </div>
           </div>
 
@@ -649,18 +657,19 @@ export function TestbenchUdsMonitor({
                           {t('editor.testbench.udsFramesBadge', { count: item.frameCount })}
                         </span>
                       ) : null}
-                      <button
-                        type="button"
-                        className="ghost-button tb-jump-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<RotateCcw size={12} aria-hidden="true" />}
+                        className="tb-jump-btn"
                         disabled={!canInteract}
                         title={
                           !canInteract ? t('editor.testbench.didReadDisabledNotRunning') : undefined
                         }
                         onClick={() => onSendUds(item.requestHex, 'Resend UDS')}
                       >
-                        <RotateCcw size={12} aria-hidden="true" />
                         {t('editor.testbench.udsResend')}
-                      </button>
+                      </Button>
                     </div>
                   </div>
 
@@ -674,14 +683,14 @@ export function TestbenchUdsMonitor({
                     <span className="tb-uds-k">{t('editor.testbench.udsRequestBytes')}</span>
                     <span className="tb-uds-v mono">
                       {item.requestHex}{' '}
-                      <button
-                        type="button"
-                        className="ghost-button tb-jump-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Copy size={11} aria-hidden="true" />}
+                        className="tb-jump-btn"
                         aria-label={t('editor.testbench.copyHex')}
                         onClick={() => copyText(item.requestHex)}
-                      >
-                        <Copy size={11} aria-hidden="true" />
-                      </button>
+                      />
                     </span>
                     <span className="tb-uds-k">{t('editor.testbench.udsResponseBytes')}</span>
                     <span className="tb-uds-v mono">
@@ -689,14 +698,14 @@ export function TestbenchUdsMonitor({
                       {item.responseHex ? (
                         <>
                           {' '}
-                          <button
-                            type="button"
-                            className="ghost-button tb-jump-btn"
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<Copy size={11} aria-hidden="true" />}
+                            className="tb-jump-btn"
                             aria-label={t('editor.testbench.copyHex')}
                             onClick={() => copyText(item.responseHex!)}
-                          >
-                            <Copy size={11} aria-hidden="true" />
-                          </button>
+                          />
                         </>
                       ) : null}
                     </span>
@@ -921,33 +930,30 @@ export function TestbenchUdsMonitor({
                       )}
                       <div className="tb-uds-inline">
                         {nrc === 0x7e || nrc === 0x7f ? (
-                          <button
-                            type="button"
+                          <Button
                             disabled={!canInteract}
                             onClick={() => onSendUds('10 03', 'Extended Session')}
                             data-testid="tb-nrc-action-ext-session"
                           >
                             {t('editor.testbench.udsActionSwitchExt')}
-                          </button>
+                          </Button>
                         ) : null}
                         {nrc === 0x33 ? (
-                          <button
-                            type="button"
+                          <Button
                             onClick={() => onSelectUdsTab('session')}
                             data-testid="tb-nrc-action-go-unlock"
                           >
                             {t('editor.testbench.udsActionGoUnlock')}
-                          </button>
+                          </Button>
                         ) : null}
                         {nrc === 0x36 || nrc === 0x37 ? (
-                          <button
-                            type="button"
+                          <Button
                             disabled={!canInteract}
                             onClick={() => onStepMs(5000)}
                             data-testid="tb-nrc-action-step-5000"
                           >
                             {t('editor.testbench.udsActionStep5s')}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     </div>

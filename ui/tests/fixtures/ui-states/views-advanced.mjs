@@ -3332,6 +3332,7 @@ export function buildAdvancedViewAndModalFixtures() {
       navigate: async (page) => {
         await page.locator('[data-testid="nav-rail-testbench"]').click();
         await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        await page.locator('.tb-pin').nth(2).press('Enter');
         // Open real Notification Center popover via statusbar trigger and assert popover renders items
         const bellBtn = page.locator('[data-testid="statusbar-notifications-trigger"]');
         await bellBtn.waitFor({ state: 'visible', timeout: 5000 });
