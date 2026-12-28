@@ -24,6 +24,9 @@ describe('ESLint flat config anti-drift guardrails', () => {
       (rel) => !existsSync(resolve(UI_ROOT, rel)),
     );
     expect(missing).toEqual([]);
+    expect(
+      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/delivery/')),
+    ).toEqual([]);
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/main.tsx');
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/Button.tsx');
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).not.toContain('src/shared/ui/SelectField.tsx');
@@ -47,6 +50,8 @@ describe('ESLint flat config anti-drift guardrails', () => {
     for (const target of [
       'src/features/demo/NewFeature.tsx',
       'src/shared/ui/NewPrimitive.tsx',
+      'src/shared/ui/Surfaces.tsx',
+      'src/features/delivery/IntegrationDelivery.tsx',
       'src/main.tsx',
     ]) {
       const msgs = await lintSnippet(sample, target);
@@ -64,7 +69,7 @@ describe('ESLint flat config anti-drift guardrails', () => {
   });
 
   test('legacy allowlist permits existing unmigrated feature files to keep legacy <button>, while still banning <select>', async () => {
-    const legacyFile = 'src/features/delivery/IntegrationDelivery.tsx';
+    const legacyFile = 'src/app/CommandPalette.tsx';
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toContain(legacyFile);
 
     const legacyButton = await lintSnippet(
@@ -194,7 +199,7 @@ describe('ESLint flat config anti-drift guardrails', () => {
         'export const Bypass = () => <select aria-label="x" />;',
         '',
       ].join('\n'),
-      'src/features/delivery/IntegrationDelivery.tsx',
+      'src/app/CommandPalette.tsx',
     );
     expect(legacyBypass.some((m) => m.ruleId === 'autra/no-guardrail-disable')).toBe(true);
     expect(legacyBypass.some((m) => m.ruleId === 'no-restricted-syntax' && m.severity === 2)).toBe(
