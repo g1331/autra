@@ -2,6 +2,7 @@ import { editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Button, Section } from '../../shared/ui';
 import {
   creationExistingTargets,
   indexProjection,
@@ -35,7 +36,8 @@ export function StructureEditor({
   const creations = c.changes.filter(
     (change): change is Creation => change.op === 'create-instance',
   );
-  const blocked = Boolean(c.actionReason('prepare-change'));
+  const blockedReason = text(c.actionReason('prepare-change'));
+  const blocked = Boolean(blockedReason);
   function rootOption(
     creation: Creation,
     seen = new Set<string>(),
@@ -142,7 +144,7 @@ export function StructureEditor({
         const root = rootOption(creation);
         const option = resolveCreationTemplate(c.projection, creation.definitionId, root);
         return (
-          <section key={creation.changeId} className="pending-creation">
+          <Section key={creation.changeId} className="pending-creation">
             <h3>
               {t('editor.structure.pendingCreation', {
                 name: creation.definitionId.split('/').pop() ?? creation.definitionId,
@@ -279,13 +281,15 @@ export function StructureEditor({
                       {selectedCandidate &&
                       selectedReference &&
                       selectedCandidate.value.rawPath !== selectedReference.rawPath ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="secondary"
+                          size="sm"
                           disabled={blocked}
+                          disabledReason={blockedReason || undefined}
                           onClick={() => stageField(creation, descriptor, selectedCandidate.value)}
                         >
                           {t('editor.structure.updatePath')}
-                        </button>
+                        </Button>
                       ) : null}
                       <p className="field-help" data-copy-role="help-detail">
                         {t('editor.structure.referenceHelp')}
@@ -323,6 +327,11 @@ export function StructureEditor({
                   ) : (
                     <input
                       id={`new-field-${creation.changeId}-${descriptor.definitionId}`}
+                      className={
+                        descriptor.kind === 'integer' || descriptor.kind === 'float'
+                          ? 'mono'
+                          : undefined
+                      }
                       value={lexeme}
                       disabled={blocked}
                       onChange={(event) =>
@@ -347,9 +356,11 @@ export function StructureEditor({
                       : t('editor.structure.noDefault')}
                   </p>
                   {descriptor.defaultValue && descriptor.writable ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={blocked}
+                      disabledReason={blockedReason || undefined}
                       onClick={() =>
                         stageField(creation, descriptor, {
                           state: 'explicit',
@@ -358,16 +369,18 @@ export function StructureEditor({
                       }
                     >
                       {t('editor.objects.useDefault')}
-                    </button>
+                    </Button>
                   ) : null}
                   {change ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       disabled={blocked}
+                      disabledReason={blockedReason || undefined}
                       onClick={() => stageField(creation, descriptor, { state: 'absent' })}
                     >
                       {t('editor.structure.cancelValue')}
-                    </button>
+                    </Button>
                   ) : null}
                 </div>
               );
@@ -402,7 +415,7 @@ export function StructureEditor({
               </label>
             ) : null}
             {!option ? <p className="error-text">{t('editor.structure.missingOption')}</p> : null}
-          </section>
+          </Section>
         );
       })}
     </section>

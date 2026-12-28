@@ -16,6 +16,14 @@ import type {
 import type { Workbench } from '../../app/useWorkbench';
 import { OwnedLog } from '../../shared/ui/Dialog';
 import { iconSize } from '../../shared/ui/icons';
+import { Badge, Banner, Button, type Tone } from '../../shared/ui';
+
+function statusBadgeTone(status: ToolchainToolStatus): Tone {
+  if (status === 'ok') return 'success';
+  if (status === 'custom_override') return 'info';
+  if (status === 'warning') return 'warning';
+  return 'error';
+}
 
 const TOOL_LABEL_KEY: Record<ExecutionToolKind, string> = {
   compiler: 'shell.settings.compiler',
@@ -120,26 +128,36 @@ export function ToolchainDoctorPanel({
           ) : null}
         </div>
         <div className="doctor-actions">
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<RefreshCw size={iconSize.inline} />}
             disabled={!c.native}
-            aria-busy={doctorChecking}
+            busy={doctorChecking}
+            disabledReason={!c.native ? t('shell.reason.desktop') : undefined}
             data-testid="doctor-recheck-btn"
             onClick={() => void c.runToolchainDoctor?.(draftOverrides)}
           >
-            <RefreshCw size={iconSize.inline} aria-hidden="true" />
             {t('action.runToolchainDoctor')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Play size={iconSize.inline} />}
             disabled={!c.native || smokeRunning}
-            aria-busy={smokeRunning}
+            busy={smokeRunning}
+            disabledReason={
+              !c.native
+                ? t('shell.reason.desktop')
+                : smokeRunning
+                  ? t('shell.doctor.smokeRunning')
+                  : undefined
+            }
             data-testid="doctor-run-smoke-btn"
             onClick={() => void c.runToolchainSmoke?.(draftOverrides)}
           >
-            <Play size={iconSize.inline} aria-hidden="true" />
             {t('action.runToolchainSmoke')}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -174,9 +192,9 @@ export function ToolchainDoctorPanel({
       ) : null}
 
       {doctorError ? (
-        <p className="error-text" role="alert" data-testid="doctor-error">
+        <Banner tone="error" data-testid="doctor-error">
           {text(doctorError)}
-        </p>
+        </Banner>
       ) : null}
 
       {report ? (
@@ -211,9 +229,9 @@ export function ToolchainDoctorPanel({
                       </span>
                     ) : null}
                   </div>
-                  <span className={`doctor-status-badge is-${tool.status}`}>
+                  <Badge tone={statusBadgeTone(tool.status)}>
                     {t(statusLabelKey(tool.status))}
-                  </span>
+                  </Badge>
                 </div>
                 <div className="doctor-tool-meta">
                   <span className="doctor-tool-path mono">{pathText}</span>
@@ -235,14 +253,15 @@ export function ToolchainDoctorPanel({
                       ) : null}
                     </div>
                     {!isEnvOverride ? (
-                      <button
-                        type="button"
+                      <Button
+                        variant="secondary"
+                        size="sm"
                         className="doctor-locate-btn"
                         data-testid={`doctor-locate-${tool.id}`}
                         onClick={() => onLocateField(tool.settingsField as keyof ExecutionTools)}
                       >
                         {t('action.locateToolSetting')}
-                      </button>
+                      </Button>
                     ) : null}
                   </div>
                 ) : null}
@@ -253,18 +272,18 @@ export function ToolchainDoctorPanel({
       ) : null}
 
       {smokeRunning ? (
-        <div
+        <Banner
+          tone="info"
           className="doctor-smoke-banner is-running"
-          role="status"
           data-testid="doctor-smoke-running"
         >
           <span className="doctor-dot is-checking" aria-hidden="true" />
           <span>{t('shell.doctor.smokeRunning')}</span>
-        </div>
+        </Banner>
       ) : smokeError ? (
-        <div
+        <Banner
+          tone="error"
           className="doctor-smoke-banner is-failed"
-          role="alert"
           data-testid="doctor-smoke-error"
         >
           <div className="doctor-smoke-head">
@@ -272,11 +291,11 @@ export function ToolchainDoctorPanel({
             <span className="doctor-smoke-title">{t('shell.doctor.smokeFailed')}</span>
           </div>
           <p className="doctor-smoke-summary">{text(smokeError)}</p>
-        </div>
+        </Banner>
       ) : smoke ? (
-        <div
+        <Banner
+          tone={smoke.passed ? 'success' : 'error'}
           className={`doctor-smoke-banner ${smoke.passed ? 'is-passed' : 'is-failed'}`}
-          role={smoke.passed ? 'status' : 'alert'}
           data-testid="doctor-smoke-result"
           data-passed={smoke.passed ? 'true' : 'false'}
         >
@@ -307,7 +326,7 @@ export function ToolchainDoctorPanel({
               label={t('shell.doctor.smokeStderr')}
             />
           ) : null}
-        </div>
+        </Banner>
       ) : null}
     </div>
   );
@@ -348,9 +367,19 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
-        <button
-          type="button"
+        <Button
+          variant="secondary"
+          size="md"
           className={`tb-doctor-chip is-${effectiveState}`}
+          icon={
+            effectiveState === 'blocked' ? (
+              <AlertTriangle size={iconSize.inline} />
+            ) : (
+              <span
+                className={`doctor-dot is-${effectiveState === 'ready' ? 'ok' : effectiveState}`}
+              />
+            )
+          }
           data-testid="tb-doctor-chip"
           data-doctor-state={effectiveState}
           onClick={() => {
@@ -359,16 +388,8 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
             }
           }}
         >
-          {effectiveState === 'blocked' ? (
-            <AlertTriangle size={iconSize.inline} aria-hidden="true" />
-          ) : (
-            <span
-              className={`doctor-dot is-${effectiveState === 'ready' ? 'ok' : effectiveState}`}
-              aria-hidden="true"
-            />
-          )}
-          <span>{chipLabel}</span>
-        </button>
+          {chipLabel}
+        </Button>
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
@@ -408,20 +429,30 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
                   ? displayPath(tool.resolvedPath)
                   : t('shell.doctor.pathMissing');
                 return (
-                  <div key={tool.id} className="tb-doctor-popover-row">
+                  <div
+                    key={tool.id}
+                    className={`tb-doctor-popover-row is-${tool.status}`}
+                    data-testid={`tb-doctor-popover-tool-${tool.id}`}
+                    data-status={tool.status}
+                  >
                     <div className="tb-doctor-popover-row-top">
                       <span className={`doctor-dot is-${tool.status}`} aria-hidden="true" />
                       <span className="tb-doctor-popover-name">{t(TOOL_LABEL_KEY[tool.id])}</span>
                       <span className="tb-doctor-popover-ver mono" title={tool.version ?? ''}>
                         {tool.version ?? '—'}
                       </span>
-                      <span className={`doctor-status-badge is-${tool.status}`}>
+                      <Badge tone={statusBadgeTone(tool.status)}>
                         {t(statusLabelKey(tool.status))}
-                      </span>
+                      </Badge>
                     </div>
                     <span className="tb-doctor-popover-path mono">{pathText}</span>
                     {tool.remedy ? (
-                      <span className="tb-doctor-popover-remedy">{text(tool.remedy)}</span>
+                      <span
+                        className={`tb-doctor-popover-remedy is-${tool.status}`}
+                        data-testid={`tb-doctor-popover-remedy-${tool.id}`}
+                      >
+                        {text(tool.remedy)}
+                      </span>
                     ) : null}
                   </div>
                 );
@@ -462,34 +493,45 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
           ) : null}
 
           <div className="tb-doctor-popover-actions">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={iconSize.inline} />}
               disabled={!c.native}
-              aria-busy={c.doctorChecking}
+              busy={c.doctorChecking}
+              disabledReason={!c.native ? t('shell.reason.desktop') : undefined}
               data-testid="tb-doctor-recheck-btn"
               onClick={() => void c.runToolchainDoctor?.(null)}
             >
-              <RefreshCw size={iconSize.inline} aria-hidden="true" />
               {t('action.runToolchainDoctor')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Play size={iconSize.inline} />}
               disabled={!c.native || c.smokeRunning}
-              aria-busy={c.smokeRunning}
+              busy={c.smokeRunning}
+              disabledReason={
+                !c.native
+                  ? t('shell.reason.desktop')
+                  : c.smokeRunning
+                    ? t('shell.doctor.smokeRunning')
+                    : undefined
+              }
               data-testid="tb-doctor-smoke-btn"
               onClick={() => void c.runToolchainSmoke?.(null)}
             >
-              <Play size={iconSize.inline} aria-hidden="true" />
               {t('action.runToolchainSmoke')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Wrench size={iconSize.inline} />}
               data-testid="tb-doctor-open-settings-btn"
               onClick={openToolsSettings}
             >
-              <Wrench size={iconSize.inline} aria-hidden="true" />
               {t('action.executionTools')}
-            </button>
+            </Button>
           </div>
         </Popover.Content>
       </Popover.Portal>

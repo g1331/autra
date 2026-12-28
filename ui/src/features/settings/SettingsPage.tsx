@@ -1,12 +1,14 @@
 import { isMessage, message, useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Download, ExternalLink, FolderOpen, Shield, Sun, Wrench } from 'lucide-react';
 import type { ExecutionTools, UpdateChannel, UpdateProgressEvent } from '../../ipc/types';
 import type { Workbench } from '../../app/useWorkbench';
 import { CopyText, Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Banner, Button, Section } from '../../shared/ui';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { projectNeedsSave } from '../project/state';
 import { CommandButton, CommandReasons } from '../../app/CommandActions';
@@ -140,7 +142,9 @@ function UpdateProgressPanel({ progress }: { progress: UpdateProgressEvent }) {
       >
         <div
           className={`update-progress-fill${determinate ? '' : ' is-indeterminate'}`}
-          style={determinate ? { width: `${percent}%` } : undefined}
+          style={
+            { '--update-progress-width': determinate ? `${percent}%` : '38%' } as CSSProperties
+          }
         />
       </div>
       {telemetry ? (
@@ -152,10 +156,56 @@ function UpdateProgressPanel({ progress }: { progress: UpdateProgressEvent }) {
   );
 }
 
+const SETTINGS_NARROW_BREAKPOINT_PX = 740;
+const SETTINGS_NARROW_MEDIA_QUERY = `(max-width: ${SETTINGS_NARROW_BREAKPOINT_PX}px)`;
+
+function readCompactSettingsLayout(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(SETTINGS_NARROW_MEDIA_QUERY).matches;
+  }
+  return window.innerWidth <= SETTINGS_NARROW_BREAKPOINT_PX;
+}
+
+function useSettingsTabOrientation(): 'horizontal' | 'vertical' {
+  const [compact, setCompact] = useState(readCompactSettingsLayout);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => setCompact(readCompactSettingsLayout());
+    sync();
+    const mq =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia(SETTINGS_NARROW_MEDIA_QUERY)
+        : null;
+    if (mq) {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', sync);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(sync);
+      }
+    }
+    window.addEventListener('resize', sync);
+    return () => {
+      if (mq) {
+        if (typeof mq.removeEventListener === 'function') {
+          mq.removeEventListener('change', sync);
+        } else if (typeof mq.removeListener === 'function') {
+          mq.removeListener(sync);
+        }
+      }
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  return compact ? 'horizontal' : 'vertical';
+}
+
 export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const { t, text, language } = useLocale();
   const category = c.settingsCategory;
   const setCategory = c.setSettingsCategory;
+  const tabOrientation = useSettingsTabOrientation();
   const reasonsId = useId();
   const [highlightedTool, setHighlightedTool] = useState<keyof ExecutionTools | null>(null);
   const acceptDefinitions = commandById(c, 'accept-definitions');
@@ -213,6 +263,17 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
     c.languageSaving || (isMessage(c.busy) && SETTINGS_BUSY_KEYS.has(c.busy.key));
   const externalBusy = Boolean(c.busy) && !isSettingsBusy;
   const languageChanged = c.languageDraft !== c.savedLanguage;
+  const persistentLockedReason = !c.native
+    ? t('shell.reason.desktop')
+    : externalBusy && c.busy
+      ? text(c.busy)
+      : undefined;
+  const updateLockedReason =
+    persistentLockedReason ?? (c.updateInstalling ? t('activity.installUpdate') : undefined);
+  const settingsBusyText = isSettingsBusy
+    ? text(c.busy ?? message('activity.saveLanguage'))
+    : undefined;
+  const settingsBusyReasonId = isSettingsBusy ? `${reasonsId}-settings-busy` : undefined;
 
   function close() {
     c.setLanguageDraft(c.savedLanguage);
@@ -280,40 +341,58 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               </span>
             ) : null}
           </div>
-          <button type="button" onClick={close} disabled={isSettingsBusy}>
+          {settingsBusyText ? (
+            <span id={settingsBusyReasonId} className="visually-hidden">
+              {settingsBusyText}
+            </span>
+          ) : null}
+          <Button
+            variant="secondary"
+            onClick={close}
+            disabled={isSettingsBusy}
+            aria-describedby={settingsBusyReasonId}
+          >
             {showCloseOnly ? t('action.close') : t('action.cancel')}
-          </button>
+          </Button>
           {/* One primary per editable category: appearance applies immediately; language still confirms. */}
           {category === 'appearance' ? (
             languageChanged ? (
-              <button
+              <Button
+                variant="primary"
                 className="primary-button"
-                type="button"
                 disabled={saveLanguageDisabled}
-                aria-busy={c.languageSaving}
+                busy={c.languageSaving}
+                aria-describedby={isSettingsBusy ? settingsBusyReasonId : undefined}
+                disabledReason={
+                  saveLanguageDisabled && !isSettingsBusy && c.busy ? text(c.busy) : undefined
+                }
                 onClick={() => void c.configureLanguage()}
               >
                 {t('action.saveLanguage')}
-              </button>
+              </Button>
             ) : null
           ) : category === 'tools' ? (
-            <button
+            <Button
+              variant="primary"
               className="primary-button"
-              type="button"
               disabled={locked}
+              aria-describedby={isSettingsBusy ? settingsBusyReasonId : undefined}
+              disabledReason={locked ? persistentLockedReason : undefined}
               onClick={() => void c.configureTools()}
             >
               {t('action.saveTools')}
-            </button>
+            </Button>
           ) : category === 'updates' ? (
-            <button
+            <Button
+              variant="primary"
               className="primary-button"
-              type="button"
               disabled={locked || c.updateInstalling}
+              aria-describedby={isSettingsBusy ? settingsBusyReasonId : undefined}
+              disabledReason={locked || c.updateInstalling ? updateLockedReason : undefined}
               onClick={() => void c.configureUpdateChannel()}
             >
               {t('action.saveUpdateChannel')}
-            </button>
+            </Button>
           ) : null}
         </>
       }
@@ -322,7 +401,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
         <div className="settings-sidebar">
           <Tabs
             id="settings"
-            orientation="vertical"
+            orientation={tabOrientation}
             label={t('shell.settings.categories')}
             selected={category}
             onSelect={setCategory}
@@ -371,9 +450,9 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
         </div>
         <div className="settings-content stage-reading" {...tabPanelProps('settings', category)}>
           {c.capabilities?.settingsError ? (
-            <p className="error-text" role="alert">
+            <Banner tone="error" className="settings-error-banner">
               {text(c.capabilities.settingsError)}
-            </p>
+            </Banner>
           ) : null}
           <section hidden={category !== 'appearance'}>
             <h3 className="settings-section-title">{t('shell.settings.appearance')}</h3>
@@ -414,37 +493,37 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 />
               </KeyValueRow>
             </KeyValueList>
-            <h3 className="settings-section-title settings-section-spaced">
-              {t('shell.settings.startup')}
-            </h3>
-            <KeyValueList>
-              <KeyValueRow
-                label={t('shell.settings.startupRestore')}
-                hint={t('shell.settings.autoReopenHelp')}
-                hintKey="shell.settings.autoReopenHelp"
-              >
-                <label className="checkbox-field">
-                  <input
-                    type="checkbox"
-                    checked={c.capabilities?.autoReopenLastProject ?? true}
-                    disabled={locked}
-                    onChange={(event) =>
-                      void c.configureAutoReopenLastProject(event.target.checked)
-                    }
-                  />
-                  {t('shell.settings.autoReopenLastProject')}
-                </label>
-              </KeyValueRow>
-            </KeyValueList>
+            <Section className="settings-subsection settings-startup-section">
+              <h3 className="settings-section-title">{t('shell.settings.startup')}</h3>
+              <KeyValueList>
+                <KeyValueRow
+                  label={t('shell.settings.startupRestore')}
+                  hint={t('shell.settings.autoReopenHelp')}
+                  hintKey="shell.settings.autoReopenHelp"
+                >
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={c.capabilities?.autoReopenLastProject ?? true}
+                      disabled={locked}
+                      onChange={(event) =>
+                        void c.configureAutoReopenLastProject(event.target.checked)
+                      }
+                    />
+                    {t('shell.settings.autoReopenLastProject')}
+                  </label>
+                </KeyValueRow>
+              </KeyValueList>
+            </Section>
           </section>
 
           <section hidden={category !== 'definitions'}>
             <h3 className="settings-section-title">{t('shell.settings.rules')}</h3>
             {c.capabilities?.ruleError ? (
-              <p className="notice error" role="alert">
+              <Banner tone="error" className="settings-rule-banner">
                 {text(c.capabilities.ruleError)}
                 {t('shell.settings.ruleRemedy')}
-              </p>
+              </Banner>
             ) : null}
             {identity ? (
               <KeyValueList>
@@ -501,87 +580,90 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               </div>
             </Disclosure>
 
-            <h3 className="settings-section-title settings-section-spaced">
-              {t('shell.settings.extensions')}
-            </h3>
-            <KeyValueList>
-              <KeyValueRow
-                label={t('shell.settings.extensions')}
-                hint={t('shell.settings.extensionHelp')}
-                hintKey="shell.settings.extensionHelp"
-              >
-                <CommandButton command={acceptDefinitions} reasonId={`${reasonsId}-0`} />
-              </KeyValueRow>
-            </KeyValueList>
-            <CommandReasons commands={[acceptDefinitions]} id={reasonsId} />
-            {(c.projection?.acceptedExtensionDefinitions ?? []).map((ext) => (
-              <section className="catalog-row" key={ext.catalogId}>
-                <div className="catalog-row-head">
-                  <strong>{ext.catalogId}</strong>
-                  <span className="mono secondary">
-                    {ext.release} · {ext.version}
-                  </span>
-                </div>
-                <div className="catalog-row-actions">
-                  <CopyInline
-                    value={JSON.stringify(ext, null, 2)}
-                    display={
-                      ext.sha256.length > 24
-                        ? `${ext.sha256.slice(0, 10)}…${ext.sha256.slice(-8)}`
-                        : ext.sha256
-                    }
-                    label={t('action.copy')}
-                    title={ext.sha256}
-                  />
-                  <button
-                    type="button"
-                    className="danger-button"
-                    disabled={locked || c.updateInstalling}
-                    onClick={() => void c.removeDefinitionCatalog(ext.catalogId)}
-                  >
-                    {t('action.removeDefinitions')}
-                  </button>
-                </div>
-              </section>
-            ))}
-            {c.projection?.extensionDefinitions.map((extension) => (
-              <Disclosure
-                key={extension.identity.catalogId}
-                label={extension.identity.catalogId}
-                meta={
-                  extension.available
-                    ? t('shell.settings.available')
-                    : t('shell.settings.unavailable')
-                }
-              >
-                <p className="mono path-text">
-                  {t('shell.settings.source', {
-                    source: extension.source ?? t('shell.settings.noSource'),
-                  })}
-                </p>
-                <p className="field-help" data-copy-role="diagnostic">
-                  {text(extension.reason)}
-                </p>
-                <h4 className="settings-sub-title">{t('shell.settings.consumers')}</h4>
-                {extension.consumers.length ? (
-                  <ul className="settings-list">
-                    {extension.consumers.map((consumer) => (
-                      <li key={consumer} className="mono path-text">
-                        {consumer}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="field-help" data-copy-role="detail">
-                    {t('shell.settings.noConsumers')}
+            <Section className="settings-subsection">
+              <h3 className="settings-section-title">{t('shell.settings.extensions')}</h3>
+              <KeyValueList>
+                <KeyValueRow
+                  label={t('shell.settings.extensions')}
+                  hint={t('shell.settings.extensionHelp')}
+                  hintKey="shell.settings.extensionHelp"
+                >
+                  <CommandButton command={acceptDefinitions} reasonId={`${reasonsId}-0`} />
+                </KeyValueRow>
+              </KeyValueList>
+              <CommandReasons commands={[acceptDefinitions]} id={reasonsId} />
+              {(c.projection?.acceptedExtensionDefinitions ?? []).map((ext) => (
+                <section className="catalog-row" key={ext.catalogId}>
+                  <div className="catalog-row-head">
+                    <strong>{ext.catalogId}</strong>
+                    <span className="mono secondary">
+                      {ext.release} · {ext.version}
+                    </span>
+                  </div>
+                  <div className="catalog-row-actions">
+                    <CopyInline
+                      value={JSON.stringify(ext, null, 2)}
+                      display={
+                        ext.sha256.length > 24
+                          ? `${ext.sha256.slice(0, 10)}…${ext.sha256.slice(-8)}`
+                          : ext.sha256
+                      }
+                      label={t('action.copy')}
+                      title={ext.sha256}
+                    />
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="settings-danger-btn"
+                      disabled={locked || c.updateInstalling}
+                      aria-describedby={isSettingsBusy ? settingsBusyReasonId : undefined}
+                      disabledReason={locked || c.updateInstalling ? updateLockedReason : undefined}
+                      onClick={() => void c.removeDefinitionCatalog(ext.catalogId)}
+                    >
+                      {t('action.removeDefinitions')}
+                    </Button>
+                  </div>
+                </section>
+              ))}
+              {c.projection?.extensionDefinitions.map((extension) => (
+                <Disclosure
+                  key={extension.identity.catalogId}
+                  label={extension.identity.catalogId}
+                  meta={
+                    extension.available
+                      ? t('shell.settings.available')
+                      : t('shell.settings.unavailable')
+                  }
+                >
+                  <p className="mono path-text">
+                    {t('shell.settings.source', {
+                      source: extension.source ?? t('shell.settings.noSource'),
+                    })}
                   </p>
-                )}
-                <CopyText text={JSON.stringify(extension, null, 2)} label={t('action.copy')} />
-              </Disclosure>
-            ))}
-            {c.projection?.dirty ? (
-              <p className="warning-text">{t('shell.settings.unsaved')}</p>
-            ) : null}
+                  <p className="field-help" data-copy-role="diagnostic">
+                    {text(extension.reason)}
+                  </p>
+                  <h4 className="settings-sub-title">{t('shell.settings.consumers')}</h4>
+                  {extension.consumers.length ? (
+                    <ul className="settings-list">
+                      {extension.consumers.map((consumer) => (
+                        <li key={consumer} className="mono path-text">
+                          {consumer}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="field-help" data-copy-role="detail">
+                      {t('shell.settings.noConsumers')}
+                    </p>
+                  )}
+                  <CopyText text={JSON.stringify(extension, null, 2)} label={t('action.copy')} />
+                </Disclosure>
+              ))}
+              {c.projection?.dirty ? (
+                <p className="warning-text">{t('shell.settings.unsaved')}</p>
+              ) : null}
+            </Section>
           </section>
 
           <section hidden={category !== 'tools'}>
@@ -592,77 +674,78 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
               onLocateField={locateToolField}
             />
 
-            <h3 className="settings-section-title settings-section-spaced">
-              {t('shell.settings.savedTools')}
-            </h3>
-            <p
-              className="field-help"
-              data-copy-role="standing"
-              data-copy-key="shell.settings.toolsHelp"
-            >
-              {t('shell.settings.toolsHelp')}
-            </p>
-            {c.capabilities?.toolError ? (
-              <p className="notice info">
-                {t('shell.settings.toolMissing', { detail: text(c.capabilities.toolError) })}
+            <Section className="settings-subsection">
+              <h3 className="settings-section-title">{t('shell.settings.savedTools')}</h3>
+              <p
+                className="field-help"
+                data-copy-role="standing"
+                data-copy-key="shell.settings.toolsHelp"
+              >
+                {t('shell.settings.toolsHelp')}
               </p>
-            ) : null}
-            <div className="settings-tools-form">
-              {toolLabels.map(({ key, label }) => (
-                <div
-                  key={key}
-                  className={`settings-tool-row${highlightedTool === key ? ' is-highlighted' : ''}`}
-                >
-                  <label className="settings-tool-label" htmlFor={`settings-tool-${key}`}>
-                    {t(label)}
-                  </label>
-                  <div className="settings-tool-field">
-                    <div className="path-picker">
-                      <input
-                        id={`settings-tool-${key}`}
-                        aria-label={t(label)}
-                        className="mono"
-                        value={displayPath(c.toolDraft[key] ?? '')}
-                        disabled={locked}
-                        aria-invalid={Boolean(c.toolErrors[key])}
-                        aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
-                        onFocus={() => {
-                          if (highlightedTool === key) setHighlightedTool(null);
-                        }}
-                        onChange={(event) => {
-                          c.setToolDraft({ ...c.toolDraft, [key]: event.target.value });
-                          if (c.toolErrors[key])
-                            c.setToolErrors({ ...c.toolErrors, [key]: undefined });
-                        }}
-                      />
-                      <button
-                        type="button"
-                        disabled={locked}
-                        onClick={() =>
-                          void c.chooseBinary((path) => {
-                            c.setToolDraft((previous) => ({ ...previous, [key]: path }));
-                            c.setToolErrors((previous) => ({ ...previous, [key]: undefined }));
-                          })
-                        }
-                      >
-                        <FolderOpen size={iconSize.inline} aria-hidden="true" />
-                        <span>{t('action.browse')}</span>
-                      </button>
+              {c.capabilities?.toolError ? (
+                <Banner tone="info" className="settings-tool-banner">
+                  {t('shell.settings.toolMissing', { detail: text(c.capabilities.toolError) })}
+                </Banner>
+              ) : null}
+              <div className="settings-tools-form">
+                {toolLabels.map(({ key, label }) => (
+                  <div
+                    key={key}
+                    className={`settings-tool-row${highlightedTool === key ? ' is-highlighted' : ''}`}
+                  >
+                    <label className="settings-tool-label" htmlFor={`settings-tool-${key}`}>
+                      {t(label)}
+                    </label>
+                    <div className="settings-tool-field">
+                      <div className="path-picker">
+                        <input
+                          id={`settings-tool-${key}`}
+                          aria-label={t(label)}
+                          className="mono"
+                          value={displayPath(c.toolDraft[key] ?? '')}
+                          disabled={locked}
+                          aria-invalid={Boolean(c.toolErrors[key])}
+                          aria-describedby={c.toolErrors[key] ? `tool-error-${key}` : undefined}
+                          onFocus={() => {
+                            if (highlightedTool === key) setHighlightedTool(null);
+                          }}
+                          onChange={(event) => {
+                            c.setToolDraft({ ...c.toolDraft, [key]: event.target.value });
+                            if (c.toolErrors[key])
+                              c.setToolErrors({ ...c.toolErrors, [key]: undefined });
+                          }}
+                        />
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={<FolderOpen size={iconSize.inline} />}
+                          disabled={locked}
+                          aria-describedby={isSettingsBusy ? settingsBusyReasonId : undefined}
+                          disabledReason={locked ? persistentLockedReason : undefined}
+                          onClick={() =>
+                            void c.chooseBinary((path) => {
+                              c.setToolDraft((previous) => ({ ...previous, [key]: path }));
+                              c.setToolErrors((previous) => ({ ...previous, [key]: undefined }));
+                            })
+                          }
+                        >
+                          {t('action.browse')}
+                        </Button>
+                      </div>
+                      {c.toolErrors[key] ? (
+                        <p id={`tool-error-${key}`} className="field-error">
+                          {text(c.toolErrors[key])}
+                        </p>
+                      ) : null}
                     </div>
-                    {c.toolErrors[key] ? (
-                      <p id={`tool-error-${key}`} className="field-error">
-                        {text(c.toolErrors[key])}
-                      </p>
-                    ) : null}
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </Section>
             {!c.doctorReport ? (
-              <>
-                <h3 className="settings-section-title settings-section-spaced">
-                  {t('shell.settings.effectiveTools')}
-                </h3>
+              <Section className="settings-subsection">
+                <h3 className="settings-section-title">{t('shell.settings.effectiveTools')}</h3>
                 <KeyValueList>
                   {toolLabels.map(({ key, label }) => (
                     <KeyValueRow key={key} label={t(label)}>
@@ -674,7 +757,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                     </KeyValueRow>
                   ))}
                 </KeyValueList>
-              </>
+              </Section>
             ) : null}
             <Disclosure
               label={t('shell.settings.environment')}
@@ -704,27 +787,43 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                   <span className="mono settings-value-strong">
                     {c.capabilities?.appVersion ?? FALLBACK_APP_VERSION}
                   </span>
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     disabled={checkUpdateDisabled}
-                    aria-busy={c.updateChecking}
+                    busy={c.updateChecking}
                     aria-describedby={checkUpdateBlockedReason ? `${reasonsId}-update` : undefined}
+                    disabledReason={
+                      !checkUpdateBlockedReason && (c.updateChecking || c.updateInstalling)
+                        ? c.updateChecking
+                          ? t('activity.checkUpdates')
+                          : t('activity.installUpdate')
+                        : undefined
+                    }
                     onClick={() => void c.checkForUpdate()}
                   >
                     {c.updateChecking ? t('activity.checkUpdates') : t('action.checkUpdates')}
-                  </button>
+                  </Button>
                   {c.updateCheck?.available ? (
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={installUpdateDisabled}
-                      aria-busy={c.updateInstalling}
+                      busy={c.updateInstalling}
                       aria-describedby={
                         installUpdateBlockedReason ? `${reasonsId}-update` : undefined
+                      }
+                      disabledReason={
+                        !installUpdateBlockedReason && (c.updateChecking || c.updateInstalling)
+                          ? c.updateInstalling
+                            ? t('activity.installUpdate')
+                            : t('activity.checkUpdates')
+                          : undefined
                       }
                       onClick={() => void c.installUpdate()}
                     >
                       {c.updateInstalling ? t('activity.installUpdate') : t('action.installUpdate')}
-                    </button>
+                    </Button>
                   ) : null}
                   {visibleUpdateBlockedReason ? (
                     <span
@@ -775,15 +874,16 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
                 hint={t('shell.settings.releaseHistoryHelp')}
                 hintKey="shell.settings.releaseHistoryHelp"
               >
-                <button
-                  type="button"
-                  className="ghost-button settings-releases-link"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="settings-releases-link"
+                  icon={<ExternalLink size={iconSize.inline} />}
                   data-testid="open-releases-page"
                   onClick={() => void c.openReleasesPage()}
                 >
-                  <span>{t('action.viewAllReleases')}</span>
-                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
-                </button>
+                  {t('action.viewAllReleases')}
+                </Button>
               </KeyValueRow>
             </KeyValueList>
             {activeUpdateProgress ? <UpdateProgressPanel progress={activeUpdateProgress} /> : null}

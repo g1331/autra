@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Check, Download, Monitor, Moon, RotateCcw, Sun, Undo2, Upload } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { Button, iconSize } from '../../shared/ui';
@@ -9,6 +9,7 @@ import {
   exportThemeJsonV1,
   isValidHexColor,
   readAndValidateThemeJsonFile,
+  resolveThemePalette,
   type ThemeJsonImportErrorCode,
   type ThemeJsonV1,
   type ThemeMode,
@@ -69,9 +70,27 @@ export function AppearancePanel() {
   const activePreset = appearance.prefs.activePreset;
   const resolvedMode = appearance.resolvedMode;
   const activeOverrides = appearance.prefs.presets[activePreset][resolvedMode];
+  const activeCanvasOverride = activeOverrides.canvas;
   const hasCustomAccent = Boolean(activeOverrides.accent);
   const appliedHex = appearance.palette.primary;
+  const appliedHexUpper = appliedHex.toUpperCase();
   const hexValue = hexDraft ?? appliedHex;
+  const resolvedSwatchHexes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const swatch of ACCENT_SWATCH_PRESETS) {
+      const overrides = activeCanvasOverride
+        ? { canvas: activeCanvasOverride, accent: swatch.hex }
+        : { accent: swatch.hex };
+      const resolved = resolveThemePalette(activePreset, resolvedMode, overrides, {
+        autoAdjustAccent: true,
+      });
+      map.set(
+        swatch.id,
+        resolved.ok ? resolved.palette.primary.toUpperCase() : swatch.hex.toUpperCase(),
+      );
+    }
+    return map;
+  }, [activePreset, resolvedMode, activeCanvasOverride]);
 
   function handleSelectMode(mode: ThemeMode) {
     setHexDraft(null);
@@ -283,24 +302,39 @@ export function AppearancePanel() {
         </span>
         <div className="appearance-accent-controls">
           <div className="appearance-swatches">
-            {ACCENT_SWATCH_PRESETS.map((swatch) => (
-              <Button
-                key={swatch.id}
-                variant="ghost"
-                size="sm"
-                className="appearance-swatch-btn"
-                aria-label={t(swatch.labelKey)}
-                title={swatch.hex}
-                data-testid={`appearance-swatch-${swatch.id}`}
-                onClick={() => applyAccentColor(swatch.hex)}
-              >
-                <span
-                  className="appearance-swatch-dot"
-                  data-accent-swatch={swatch.id}
-                  aria-hidden="true"
+            {ACCENT_SWATCH_PRESETS.map((swatch) => {
+              const isSelected =
+                appliedHexUpper === swatch.hex.toUpperCase() ||
+                resolvedSwatchHexes.get(swatch.id) === appliedHexUpper;
+              return (
+                <Button
+                  key={swatch.id}
+                  variant="ghost"
+                  size="sm"
+                  className="appearance-swatch-btn"
+                  aria-label={t(swatch.labelKey)}
+                  aria-pressed={isSelected}
+                  title={swatch.hex}
+                  data-testid={`appearance-swatch-${swatch.id}`}
+                  icon={
+                    <span
+                      className={`appearance-swatch-dot${isSelected ? ' is-selected' : ''}`}
+                      data-accent-swatch={swatch.id}
+                    >
+                      {isSelected ? (
+                        <Check
+                          size={iconSize.inline}
+                          strokeWidth={2.75}
+                          className="appearance-swatch-check"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                    </span>
+                  }
+                  onClick={() => applyAccentColor(swatch.hex)}
                 />
-              </Button>
-            ))}
+              );
+            })}
           </div>
           <input
             type="color"

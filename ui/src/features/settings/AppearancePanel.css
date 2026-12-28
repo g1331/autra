@@ -36,9 +36,22 @@
   flex-wrap: wrap;
 }
 
-.autra-btn.appearance-mode-btn[aria-pressed='true'],
-.autra-btn.appearance-mode-btn[aria-pressed='true']:hover,
-.autra-btn.appearance-mode-btn[aria-pressed='true']:active {
+.appearance-panel
+  .appearance-mode-group
+  button.autra-btn.autra-btn-secondary.appearance-mode-btn[aria-pressed='true'],
+.appearance-panel
+  .appearance-mode-group
+  button.autra-btn.autra-btn-secondary.appearance-mode-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.appearance-panel
+  .appearance-mode-group
+  button.autra-btn.autra-btn-secondary.appearance-mode-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):active,
+.appearance-panel
+  .appearance-mode-group
+  button.autra-btn.autra-btn-secondary.appearance-mode-btn[aria-pressed='true']:focus-visible {
   background-color: var(--selection);
   color: var(--selection-text);
   border-color: var(--primary);
@@ -52,7 +65,7 @@
   min-width: 0;
 }
 
-.autra-btn.appearance-preset-card {
+.appearance-panel .appearance-preset-grid button.autra-btn.autra-btn-ghost.appearance-preset-card {
   height: auto;
   min-height: 0;
   width: 100%;
@@ -70,14 +83,31 @@
   white-space: normal;
 }
 
-.autra-btn.appearance-preset-card:hover {
+.appearance-panel
+  .appearance-preset-grid
+  button.autra-btn.autra-btn-ghost.appearance-preset-card:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   background-color: var(--hover);
   border-color: var(--border-control);
 }
 
-.autra-btn.appearance-preset-card[aria-pressed='true'],
-.autra-btn.appearance-preset-card[aria-pressed='true']:hover,
-.autra-btn.appearance-preset-card[aria-pressed='true']:active {
+.appearance-panel
+  .appearance-preset-grid
+  button.autra-btn.autra-btn-ghost.appearance-preset-card[aria-pressed='true'],
+.appearance-panel
+  .appearance-preset-grid
+  button.autra-btn.autra-btn-ghost.appearance-preset-card[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.appearance-panel
+  .appearance-preset-grid
+  button.autra-btn.autra-btn-ghost.appearance-preset-card[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):active,
+.appearance-panel
+  .appearance-preset-grid
+  button.autra-btn.autra-btn-ghost.appearance-preset-card[aria-pressed='true']:focus-visible {
   background-color: var(--selection);
   color: var(--selection-text);
   border-color: var(--primary);
@@ -208,7 +238,7 @@
   flex-wrap: wrap;
 }
 
-.autra-btn.appearance-swatch-btn {
+.appearance-panel .appearance-swatches button.autra-btn.autra-btn-ghost.appearance-swatch-btn {
   width: var(--control-height-md);
   min-width: var(--control-height-md);
   height: var(--control-height-md);
@@ -217,13 +247,44 @@
   border-radius: var(--radius-control);
 }
 
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true'],
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):active,
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:focus-visible {
+  background-color: var(--selection);
+  border-color: var(--primary);
+  color: var(--selection-text);
+}
+
 .appearance-swatch-dot {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 18px;
   height: 18px;
   border-radius: var(--radius-round);
   background-color: var(--accent-swatch-color);
   border: var(--border-width) solid var(--border-control);
+  color: var(--accent-swatch-ink);
+}
+
+.appearance-swatch-check {
+  width: 12px;
+  height: 12px;
+  display: block;
+  flex: none;
 }
 
 .appearance-color-picker {
@@ -357,7 +418,14 @@
   flex-shrink: 0;
 }
 
-.autra-btn.appearance-apply-import-btn {
+.appearance-panel
+  .appearance-import-actions
+  button.autra-btn.autra-btn-secondary.appearance-apply-import-btn,
+.appearance-panel
+  .appearance-import-actions
+  button.autra-btn.autra-btn-secondary.appearance-apply-import-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   border-color: var(--primary);
   color: var(--text);
   font-weight: var(--font-weight-semibold);

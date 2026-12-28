@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { CSSProperties, KeyboardEvent } from 'react';
 import { CircleQuestionMark, CircleX, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
@@ -12,6 +12,7 @@ import type {
   ReferenceState,
   ValueState,
 } from '../../ipc/types';
+import { Badge, Banner, Button, FilterBar, PageHeader, Section } from '../../shared/ui';
 import { fieldName } from './batchEditing';
 import { areValueStatesEquivalent, parseIntegerLexeme } from './valueEquivalence';
 import { buildCanMatrix, buildStackNodes } from './canOverview';
@@ -132,17 +133,23 @@ export function ContainerView({ controller: c }: { controller: ConfigurationView
     object.definitionId && object.definitionId !== object.kind ? object.definitionId : null;
   return (
     <>
-      <header className="container-heading">
-        <h2 tabIndex={-1} data-object-title={object.objectId}>
-          {moduleLabel(object)}
-        </h2>
-        <span className={['role-tag', objectRoleClass(object)].filter(Boolean).join(' ')}>
-          {object.kind} ·{' '}
-          {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
-        </span>
-        {definition ? <p className="mono path-text">{definition}</p> : null}
-        <p className="mono path-text">{object.path}</p>
-      </header>
+      <PageHeader
+        as="h2"
+        className="container-heading"
+        title={
+          <span tabIndex={-1} data-object-title={object.objectId}>
+            {moduleLabel(object)}
+          </span>
+        }
+        meta={
+          <Badge tone={object.writable ? 'info' : 'neutral'} className={objectRoleClass(object)}>
+            {object.kind} ·{' '}
+            {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
+          </Badge>
+        }
+        subtitle={object.path}
+      />
+      {definition ? <p className="mono path-text container-definition">{definition}</p> : null}
       {selected.length === 1 ? (
         <ChildContainers controller={c} object={object} marks={marks} />
       ) : null}
@@ -160,7 +167,7 @@ function ModuleOverview({
   tree: TreeNode[];
   marks: Map<string, ObjectMarks>;
 }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const [frameFilter, setFrameFilter] = useState<'all' | 'issues'>('all');
   const modules = tree.find((node) => node.key === 'group:modules')?.children ?? [];
   const stack = useMemo(() => buildStackNodes(tree, marks), [tree, marks]);
@@ -195,11 +202,19 @@ function ModuleOverview({
             key: 'editor.arch.unconfiguredBannerBody',
             text: t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId }),
           };
+  const unconfiguredImportDisabled = Boolean(c.disabled || c.unapplied);
+  const unconfiguredImportReason = c.disabled
+    ? c.busy
+      ? text(c.busy)
+      : t('shell.reason.desktop')
+    : c.unapplied
+      ? t('editor.container.unapplied')
+      : undefined;
   const unconfiguredBanner =
     unconfiguredHint && unconfiguredCopy ? (
-      <section
+      <Banner
+        tone="info"
         className="page-guidance unconfigured-module-guidance"
-        role="status"
         data-testid="unconfigured-module-banner"
         data-unconfigured-module={unconfiguredHint.moduleId}
       >
@@ -219,25 +234,23 @@ function ModuleOverview({
         </div>
         <div className="unconfigured-module-actions">
           {isUnconfiguredLin && c.openLdfImport ? (
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="sm"
               className="primary-button"
               data-testid="unconfigured-lin-import-ldf"
-              disabled={Boolean(c.disabled || c.unapplied)}
+              disabled={unconfiguredImportDisabled}
+              disabledReason={unconfiguredImportDisabled ? unconfiguredImportReason : undefined}
               onClick={() => c.openLdfImport?.()}
             >
               {t('action.importLdf')}
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => c.setUnconfiguredModuleHint?.(null)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => c.setUnconfiguredModuleHint?.(null)}>
             {t('action.close')}
-          </button>
+          </Button>
         </div>
-      </section>
+      </Banner>
     ) : null;
   if (!modules.length) {
     return (
@@ -262,7 +275,7 @@ function ModuleOverview({
     <div className="overview-stack">
       {unconfiguredBanner}
       {stack.comm.length || stack.aux.length ? (
-        <section className="schematic-band" aria-label={t('editor.overview.signalPath')}>
+        <Section className="schematic-band" aria-label={t('editor.overview.signalPath')}>
           <div className="band-head">
             <span className="band-label">{t('editor.overview.signalPath')}</span>
           </div>
@@ -271,8 +284,9 @@ function ModuleOverview({
               {stack.comm.map((node, index) => (
                 <Fragment key={node.objectId}>
                   {index > 0 ? <span className="bus-wire" aria-hidden="true" /> : null}
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="md"
                     className={node.errors > 0 ? 'bus-node is-error' : 'bus-node'}
                     onClick={() => void c.selectObject(node.objectId)}
                   >
@@ -285,7 +299,7 @@ function ModuleOverview({
                     <span className="bus-node-role">
                       {t(`editor.overview.role.${node.module}`, { defaultValue: node.module })}
                     </span>
-                  </button>
+                  </Button>
                 </Fragment>
               ))}
             </div>
@@ -293,12 +307,11 @@ function ModuleOverview({
           {stack.aux.length ? (
             <div className="aux-strip">
               {stack.aux.map((node) => (
-                <button
+                <Button
                   key={node.objectId}
-                  type="button"
-                  className={
-                    node.errors > 0 ? 'ghost-button aux-node is-error' : 'ghost-button aux-node'
-                  }
+                  variant="ghost"
+                  size="sm"
+                  className={node.errors > 0 ? 'aux-node is-error' : 'aux-node'}
                   onClick={() => void c.selectObject(node.objectId)}
                 >
                   <strong>{node.module}</strong>
@@ -308,41 +321,45 @@ function ModuleOverview({
                   {node.errors > 0 ? (
                     <span className="mono status-error">{node.errors}</span>
                   ) : null}
-                </button>
+                </Button>
               ))}
             </div>
           ) : null}
-        </section>
+        </Section>
       ) : null}
 
       {frames.length ? (
-        <section className="container-section" aria-label={t('editor.overview.canMatrix')}>
+        <Section className="container-section" aria-label={t('editor.overview.canMatrix')}>
           <div className="section-bar">
             <h2>{t('editor.overview.canMatrix')}</h2>
-            <div
+            <FilterBar
               className="inline-filters"
               role="group"
               aria-label={t('editor.overview.canMatrix')}
             >
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className={frameFilter === 'all' ? 'inline-filter active' : 'inline-filter'}
+                aria-pressed={frameFilter === 'all'}
                 onClick={() => setFrameFilter('all')}
               >
                 {t('editor.overview.allFrames')} ({frames.length})
-              </button>
+              </Button>
               {issueFrameCount > 0 ? (
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   className={frameFilter === 'issues' ? 'inline-filter active' : 'inline-filter'}
+                  aria-pressed={frameFilter === 'issues'}
                   onClick={() => setFrameFilter('issues')}
                 >
                   {t('editor.overview.issueFrames')} ({issueFrameCount})
-                </button>
+                </Button>
               ) : null}
-            </div>
+            </FilterBar>
           </div>
-          <div className="table-wrap">
+          <div className="table-wrap" data-allow-hscroll="true">
             <table className="data-table can-matrix-table">
               <thead>
                 <tr>
@@ -362,13 +379,14 @@ function ModuleOverview({
                   >
                     <td className="mono">
                       {row.objectId ? (
-                        <button
-                          type="button"
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           className="table-link mono"
                           onClick={() => void c.selectObject(row.objectId!)}
                         >
                           {row.name}
-                        </button>
+                        </Button>
                       ) : (
                         row.name
                       )}
@@ -379,9 +397,9 @@ function ModuleOverview({
                     <td className="mono secondary">{row.period}</td>
                     <td className="secondary">
                       {row.errors > 0 ? (
-                        <span className="status-error">{t('editor.severity.error')}</span>
+                        <Badge tone="error">{t('editor.severity.error')}</Badge>
                       ) : row.modified ? (
-                        <span className="status-warning">{t('editor.container.modified')}</span>
+                        <Badge tone="warning">{t('editor.container.modified')}</Badge>
                       ) : (
                         '—'
                       )}
@@ -391,10 +409,10 @@ function ModuleOverview({
               </tbody>
             </table>
           </div>
-        </section>
+        </Section>
       ) : null}
 
-      <section className="container-section">
+      <Section className="container-section">
         <h2>{t('editor.tree.group.modules')}</h2>
         <p
           className="field-help"
@@ -403,7 +421,7 @@ function ModuleOverview({
         >
           {t('editor.container.overviewHint')}
         </p>
-        <div className="table-wrap">
+        <div className="table-wrap" data-allow-hscroll="true">
           <table className="data-table">
             <thead>
               <tr>
@@ -418,13 +436,14 @@ function ModuleOverview({
                 node.type === 'object' ? (
                   <tr key={node.key} data-object-row={node.key}>
                     <td>
-                      <button
-                        type="button"
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         className="table-link"
                         onClick={() => void c.selectObject(node.key)}
                       >
                         {moduleLabel(node.object)}
-                      </button>
+                      </Button>
                     </td>
                     <td>{node.object.shortName}</td>
                     <td className="numeric">{descendants(node)}</td>
@@ -437,7 +456,7 @@ function ModuleOverview({
             </tbody>
           </table>
         </div>
-      </section>
+      </Section>
     </div>
   );
 }
@@ -588,13 +607,14 @@ function ChildContainers({
               })}
         </small>
         {addable.has(definitionId) && !blocked ? (
-          <button
-            type="button"
-            className="ghost-button"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="row-group-add"
             onClick={() => addChild(c, object, definitionId)}
           >
             {t('editor.container.add', { name })}
-          </button>
+          </Button>
         ) : null}
       </th>
     </tr>
@@ -603,13 +623,14 @@ function ChildContainers({
   const renderChildRow = (child: ObjectProjection) => (
     <tr key={child.objectId} data-object-row={child.objectId} data-object-id={child.objectId}>
       <td title={child.path}>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           className="table-link"
           onClick={() => void c.selectObject(child.objectId)}
         >
           {child.shortName}
-        </button>
+        </Button>
       </td>
       <td className="mono secondary" title={child.definitionId ?? child.kind}>
         {child.definitionId ?? child.kind}
@@ -621,12 +642,13 @@ function ChildContainers({
   );
 
   return (
-    <section className="container-section">
+    <Section className="container-section">
       <h3>{t('editor.container.children')}</h3>
       <ObjectTreeContextMenu controller={() => actionsRef.current} objects={lookup.objectById}>
         <div
           ref={scrollerRef}
           className={virtualized ? 'table-wrap object-table-virtual' : 'table-wrap'}
+          data-allow-hscroll="true"
           onScroll={
             virtualized
               ? (event) =>
@@ -653,10 +675,14 @@ function ChildContainers({
             {virtualized ? (
               <tbody>
                 {start > 0 ? (
-                  <tr aria-hidden="true" className="virtual-spacer-row">
+                  <tr aria-hidden="true" className="editor-virtual-spacer-row">
                     <td
                       colSpan={3}
-                      style={{ height: start * CHILD_ROW_HEIGHT, padding: 0, border: 0 }}
+                      style={
+                        {
+                          '--editor-spacer-height': `${start * CHILD_ROW_HEIGHT}px`,
+                        } as CSSProperties
+                      }
                     />
                   </tr>
                 ) : null}
@@ -681,14 +707,14 @@ function ChildContainers({
                   );
                 })}
                 {end < flatRows.length ? (
-                  <tr aria-hidden="true" className="virtual-spacer-row">
+                  <tr aria-hidden="true" className="editor-virtual-spacer-row">
                     <td
                       colSpan={3}
-                      style={{
-                        height: (flatRows.length - end) * CHILD_ROW_HEIGHT,
-                        padding: 0,
-                        border: 0,
-                      }}
+                      style={
+                        {
+                          '--editor-spacer-height': `${(flatRows.length - end) * CHILD_ROW_HEIGHT}px`,
+                        } as CSSProperties
+                      }
                     />
                   </tr>
                 ) : null}
@@ -726,7 +752,7 @@ function ChildContainers({
           </table>
         </div>
       </ObjectTreeContextMenu>
-    </section>
+    </Section>
   );
 }
 
@@ -764,45 +790,51 @@ function ParameterGrid({
           : fields,
   }));
   return (
-    <section className="container-section">
+    <Section className="container-section">
       <div className="section-bar">
         <h3>{t('editor.container.parameters')}</h3>
         {allFields.length ? (
-          <div
+          <FilterBar
             className="inline-filters"
             role="group"
             aria-label={t('editor.container.parameters')}
           >
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               className={filter === 'all' ? 'inline-filter active' : 'inline-filter'}
+              aria-pressed={filter === 'all'}
               onClick={() => setFilter('all')}
             >
               {t('editor.container.filterAll')} ({allFields.length})
-            </button>
+            </Button>
             {changedCount > 0 ? (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className={filter === 'changed' ? 'inline-filter active' : 'inline-filter'}
+                aria-pressed={filter === 'changed'}
                 onClick={() => setFilter('changed')}
               >
                 {t('editor.container.filterChanged')} ({changedCount})
-              </button>
+              </Button>
             ) : null}
             {issueCount > 0 ? (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 className={filter === 'issues' ? 'inline-filter active' : 'inline-filter'}
+                aria-pressed={filter === 'issues'}
                 onClick={() => setFilter('issues')}
               >
                 {t('editor.container.filterIssues')} ({issueCount})
-              </button>
+              </Button>
             ) : null}
-          </div>
+          </FilterBar>
         ) : null}
       </div>
       {sections.some((section) => section.fields.length) ? (
-        <div className="table-wrap">
+        <div className="table-wrap parameter-table-wrap" data-allow-hscroll="true">
           <table className="data-table parameter-grid">
             <colgroup>
               <col className="col-name" />
@@ -863,7 +895,7 @@ function ParameterGrid({
           }
         />
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -1066,6 +1098,7 @@ function ParameterRow({
     cell = (
       <input
         {...control}
+        className={field.kind === 'integer' || field.kind === 'float' ? 'mono' : undefined}
         value={shownInputText}
         placeholder={
           explicit ? undefined : (field.defaultValue?.lexeme ?? t('editor.common.unset'))
@@ -1107,19 +1140,21 @@ function ParameterRow({
       }
     >
       <th scope="row" title={field.definitionId}>
-        <span>{name}</span>
-        {field.description ? (
-          <button
-            type="button"
-            className="icon-button help-toggle"
-            aria-label={t('editor.container.help', { name })}
-            aria-expanded={helpOpen}
-            aria-controls={helpId}
-            onClick={() => setHelpOpen(!helpOpen)}
-          >
-            <CircleQuestionMark size={iconSize.inline} aria-hidden="true" />
-          </button>
-        ) : null}
+        <div className="param-name-head">
+          <span>{name}</span>
+          {field.description ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="help-toggle"
+              icon={<CircleQuestionMark size={iconSize.inline} />}
+              aria-label={t('editor.container.help', { name })}
+              aria-expanded={helpOpen}
+              aria-controls={helpId}
+              onClick={() => setHelpOpen(!helpOpen)}
+            />
+          ) : null}
+        </div>
         <small>{field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind}</small>
         {field.linkedEdit ? (
           <p
@@ -1180,31 +1215,57 @@ function ParameterRow({
         {multiplicityText}
       </td>
       <td className="parameter-status">
-        {staged ? (
-          <>
-            <span className="status-unapplied">{t('editor.container.unapplied')}</span>
-            <button type="button" disabled={Boolean(c.busy)} onClick={apply}>
-              {t('action.applyParameter')}
-            </button>
-          </>
+        {staged || problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
+          <div className="parameter-status-stack">
+            {staged ? (
+              <div className="parameter-status-primary">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="param-apply-btn"
+                  disabled={Boolean(c.busy)}
+                  disabledReason={c.busy ? text(c.busy) : undefined}
+                  onClick={apply}
+                >
+                  {t('action.applyParameter')}
+                </Button>
+                <Badge tone="warning" className="status-unapplied">
+                  {t('editor.container.unapplied')}
+                </Badge>
+              </div>
+            ) : null}
+            {problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
+              <div className="parameter-status-badges">
+                {problemText.length ? (
+                  <Badge
+                    tone="error"
+                    className="status-error"
+                    icon={<CircleX size={iconSize.inline} />}
+                    title={problemText.join('\n')}
+                  >
+                    {t('editor.severity.error')}
+                  </Badge>
+                ) : null}
+                {warnings.length ? (
+                  <Badge
+                    tone="warning"
+                    className="status-warning"
+                    icon={<TriangleAlert size={iconSize.inline} />}
+                    title={warnings
+                      .map((issue) => `${issue.code} · ${text(issue.message)}`)
+                      .join('\n')}
+                  >
+                    {t('editor.severity.warning')}
+                  </Badge>
+                ) : null}
+                {modified ? <Badge tone="info">{t('editor.container.modified')}</Badge> : null}
+                {nonDefault ? (
+                  <Badge tone="neutral">{t('editor.container.nonDefault')}</Badge>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : null}
-        {problemText.length ? (
-          <span className="status-error" title={problemText.join('\n')}>
-            <CircleX size={iconSize.inline} aria-hidden="true" />
-            {t('editor.severity.error')}
-          </span>
-        ) : null}
-        {warnings.length ? (
-          <span
-            className="status-warning"
-            title={warnings.map((issue) => `${issue.code} · ${text(issue.message)}`).join('\n')}
-          >
-            <TriangleAlert size={iconSize.inline} aria-hidden="true" />
-            {t('editor.severity.warning')}
-          </span>
-        ) : null}
-        {modified ? <span>{t('editor.container.modified')}</span> : null}
-        {nonDefault ? <span>{t('editor.container.nonDefault')}</span> : null}
       </td>
     </tr>
   );

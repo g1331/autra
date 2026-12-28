@@ -4,6 +4,7 @@ import type { Workbench } from '../../app/useWorkbench';
 import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import { Dialog } from '../../shared/ui/Dialog';
 import { CopyInline, Disclosure, KeyValueList, KeyValueRow } from '../../shared/ui/Primitives';
+import { Badge, Button } from '../../shared/ui';
 import { editorScopeKeys } from '../../i18n/editors';
 import { fieldName } from './batchEditing';
 import { formatChangeImpactValue } from './changePreviewFormat';
@@ -103,21 +104,23 @@ export function renderChangePreview(
         footer={
           <>
             <span>{t('workflow.batch.count', { count: preview.impacts.length })}</span>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               disabled={Boolean(c.busy)}
+              disabledReason={c.busy ? text(c.busy) : undefined}
               onClick={() => c.cancelChangePreview()}
             >
               {t('action.cancel')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="primary"
               className="primary-button"
               disabled={Boolean(c.busy) || !c.preparedChangeSet}
+              disabledReason={c.busy ? text(c.busy) : undefined}
               onClick={() => void c.applyChanges()}
             >
               {t('action.apply')}
-            </button>
+            </Button>
           </>
         }
       >
@@ -173,13 +176,14 @@ export function renderChangePreview(
                       </span>
                     </td>
                     <td className="change-impact-kind-cell">
-                      <span
-                        className={`role-tag change-impact-badge${impact.incoming ? ' is-incoming' : ''}`}
+                      <Badge
+                        tone={impact.incoming ? 'warning' : 'neutral'}
+                        className={`change-impact-badge${impact.incoming ? ' is-incoming' : ''}`}
                       >
                         {impact.incoming
                           ? t('workflow.batch.incoming')
                           : t('workflow.batch.explicit')}
-                      </span>
+                      </Badge>
                     </td>
                   </tr>
                 );
