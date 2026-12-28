@@ -10,13 +10,13 @@ const {
   screenshot,
   resize,
   key,
-  pointer,
   media,
   scratch,
   until,
   capabilities,
   projection,
   click,
+  clickSelector,
   input,
   label,
   menu,
@@ -317,16 +317,10 @@ check('owned-process-failure-and-cancel-fence', async () => {
   assert.equal(lines[20000], 'Deliberate native acceptance failure');
   const tail = actual.text.slice(-12000);
   const owned = `([...document.querySelectorAll('.owned-log')].find(node => node.querySelector('pre')?.textContent === ${json(tail)}))`;
-  const trigger = await evaluate(`(() => {
-    const node = ${owned};
-    if (!node) throw new Error('Actual owned failure log is missing from native UI');
-    const trigger = node.closest('.disclosure')?.querySelector('.disclosure-trigger');
-    if (!trigger) throw new Error('Disclosure trigger for the owned failure log is missing');
-    trigger.scrollIntoView({ block: 'nearest' });
-    const box = trigger.getBoundingClientRect();
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  })()`);
-  await pointer(trigger.x, trigger.y);
+  await clickSelector({
+    expression: `${owned}?.closest('.disclosure')?.querySelector('.disclosure-trigger')`,
+    description: 'disclosure trigger for the owned failure log',
+  });
   await until(
     `(() => {
       const log = ${owned};

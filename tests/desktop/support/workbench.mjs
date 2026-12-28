@@ -57,6 +57,22 @@ const commandClickPoint = `((stable) => (command) => stable(() => {
   );
 }))(${stableClickPoint.toString()})`;
 
+// Resolve the target again on every frame, including scoped and data-dependent
+// targets that cannot be identified by a CSS selector alone.
+export function createSelectorClick(until, pointer) {
+  return async function clickSelector(target) {
+    const { expression, description } =
+      typeof target === 'string'
+        ? { expression: `document.querySelector(${json(target)})`, description: target }
+        : target;
+    const point = await until(
+      `(${stableClickPoint.toString()})(() => ${expression}, document, ${collapsiblesSettled.toString()})`,
+      `actual target ready and stable: ${description}`,
+    );
+    await pointer(point.x, point.y);
+  };
+}
+
 // A concurrent workspace commit can invalidate the fingerprint between the
 // capabilities and projection requests. Only transition polls use this sample.
 export async function sampleProjection(projection) {
@@ -265,6 +281,7 @@ export async function openWorkbench(name, options) {
     assert.equal(typeof view.definitionFingerprint, 'string');
     return view;
   }
+  const clickSelector = createSelectorClick(until, pointer);
   async function click(text, scope = 'document') {
     // Unavailable commands stay focusable with aria-disabled; moving or obscured
     // controls (for example during Disclosure height transitions) must settle before clicking.
@@ -293,23 +310,11 @@ export async function openWorkbench(name, options) {
       return (${isSelectTrigger.toString()})(node);
     })()`);
     if (isSelect) {
-      const triggerPoint = await evaluate(`(() => {
-        const node = ${targetExpr};
-        node.scrollIntoView({block:'nearest',inline:'nearest'});
-        const box = node.getBoundingClientRect();
-        return {x:box.x+box.width/2,y:box.y+box.height/2};
-      })()`);
-      await pointer(triggerPoint.x, triggerPoint.y);
-      const optionExpr = `(${findSelectOption.toString()})(document, ${json(value)})`;
-      await until(`Boolean(${optionExpr})`, `select option ready: ${value}`);
-      const optionPoint = await evaluate(`(() => {
-        const node = ${optionExpr};
-        if (!node) throw new Error('Actual select option missing: ' + ${json(value)});
-        node.scrollIntoView({block:'nearest',inline:'nearest'});
-        const box = node.getBoundingClientRect();
-        return {x:box.x+box.width/2,y:box.y+box.height/2};
-      })()`);
-      await pointer(optionPoint.x, optionPoint.y);
+      await clickSelector({ expression: targetExpr, description });
+      await clickSelector({
+        expression: `(${findSelectOption.toString()})(document, ${json(value)})`,
+        description: `select option: ${value}`,
+      });
       await until(
         `!(${selectPopoverOpen.toString()})(document) && (${targetExpr})?.getAttribute('aria-expanded') !== 'true'`,
         `select popover closed after choosing ${value}`,
@@ -590,14 +595,7 @@ export async function openWorkbench(name, options) {
       'New project form initializes user application scaffold by default',
     );
     if (!initAppScaffold) {
-      const togglePoint = await until(
-        `((stable) => () => stable(() => document.querySelector('[data-testid="new-project-init-scaffold"]')))(${stableClickPoint.toString()})`,
-        'init app scaffold checkbox ready',
-        60000,
-        evaluate,
-        [],
-      );
-      await pointer(togglePoint.x, togglePoint.y);
+      await clickSelector('[data-testid="new-project-init-scaffold"]');
       await until(
         `document.querySelector('[data-testid="new-project-init-scaffold"]')?.checked === false`,
         'init app scaffold checkbox unchecked',
@@ -710,18 +708,7 @@ export async function openWorkbench(name, options) {
       `document.querySelector('[data-testid="layout-toggle-left"]')?.getAttribute('aria-pressed') !== 'true'`,
     );
     if (isCollapsed) {
-      await pointer(
-        ...(await (async () => {
-          const pt = await until(
-            `((stable) => () => stable(() => document.querySelector('[data-testid="layout-toggle-left"]')))(${stableClickPoint.toString()})`,
-            'project tree toggle ready',
-            60000,
-            evaluate,
-            [],
-          );
-          return [pt.x, pt.y];
-        })()),
-      );
+      await clickSelector('[data-testid="layout-toggle-left"]');
     }
     await until(
       `Boolean(document.querySelector('aside[aria-label="工程树"]:not([hidden]):not([aria-hidden="true"])'))`,
@@ -762,14 +749,10 @@ export async function openWorkbench(name, options) {
         await until(`Boolean(${target})`, 'requested object appears in the searched tree');
       }
     }
-    const point = await evaluate(`(() => {
-      const node = ${target} ?? [...document.querySelectorAll('[data-object-row]')].find(row => row.dataset.objectRow === ${json(objectId)})?.querySelector('button.table-link');
-      if (!node) throw new Error('Real object row missing');
-      node.scrollIntoView({block:'nearest'});
-      const box = node.getBoundingClientRect();
-      return {x:box.x+box.width/2,y:box.y+box.height/2};
-    })()`);
-    await pointer(point.x, point.y);
+    await clickSelector({
+      expression: `${target} ?? [...document.querySelectorAll('[data-object-row]')].find(row => row.dataset.objectRow === ${json(objectId)})?.querySelector('button.table-link')`,
+      description: `object row: ${objectId}`,
+    });
     await until(
       `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)} || [...document.querySelectorAll('[data-object-row]')].some(row => row.dataset.objectRow === ${json(objectId)} && row.getAttribute('aria-current') === 'true') || Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`,
       'object focus',
@@ -978,7 +961,6 @@ export async function openWorkbench(name, options) {
     resize,
     key,
     sendWindowsKey: session.sendWindowsKey,
-    pointer,
     media,
     scratch,
     platform,
@@ -989,6 +971,7 @@ export async function openWorkbench(name, options) {
     metrics,
     projection,
     click,
+    clickSelector,
     input,
     label,
     field,
