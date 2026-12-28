@@ -614,6 +614,17 @@ describe('Testbench external C source change detection, diff preview & safe relo
 
       fireEvent.click(view.getByTestId('tb-external-reload-rebuild-btn'));
       expect(requestLoadExternalChangesAndRebuild).toHaveBeenCalledTimes(1);
+      view.rerender(
+        React.createElement(TestbenchView, { controller: { ...controller, busy: 'Build' } }),
+      );
+      const reload = view.getByTestId('tb-external-reload-rebuild-btn');
+      expect(reload.closest('.disabled-tooltip-wrap').tabIndex).toBe(0);
+      expect(
+        document.getElementById(reload.getAttribute('aria-describedby')).textContent,
+      ).toContain('Build');
+      expect(reload.hasAttribute('title')).toBe(false);
+      fireEvent.click(reload);
+      expect(requestLoadExternalChangesAndRebuild).toHaveBeenCalledTimes(1);
     },
   );
 

@@ -869,6 +869,27 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     }
     const source = 'features/project/SourceEntry.css',
       bench = 'features/views/TestbenchView.css';
+    for (const scope of ['start-actions', 'entry-card-cta']) {
+      for (const state of ['', ':hover', ':active']) {
+        const selector = `.start-page .${scope} button.autra-btn.autra-btn-secondary[aria-pressed="true"]:not(:disabled)${state}`;
+        expect(normal(source, selector, 'background'), selector).toBe('var(--selection)');
+        expect(normal(source, selector, 'color'), selector).toBe('var(--selection-text)');
+      }
+    }
+    expect(normal(source, '.recent-row-kind', 'white-space')).toBe('nowrap');
+    expect(normal(source, '.recent-row-kind', 'flex')).toBe('none');
+    expect(
+      normal(
+        bench,
+        '.testbench-stage button.autra-btn.autra-btn-secondary.tb-mini-chip',
+        'min-height',
+      ),
+    ).toBe('var(--control-height-sm)');
+    for (const dir of ['Rx', 'Tx']) {
+      const token = `var(--direction-${dir.toLowerCase()}-fg)`;
+      expect(normal(bench, `.tb-instrument [data-event="${dir}"]`, 'color')).toBe(token);
+      expect(normal(bench, '.tb-dir-' + dir.toLowerCase(), 'color')).toBe(token);
+    }
     expect(normal(source, '.recent-item .autra-btn.recent-row', 'height')).toBe('auto');
     expect(normal(source, '.recent-row-main strong', 'overflow-wrap')).toBe('anywhere');
     expect(normal(bench, '.tb-pane .autra-btn.tb-uds-btn', 'height')).toBe('auto');

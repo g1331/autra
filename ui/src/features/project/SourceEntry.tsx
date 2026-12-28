@@ -684,7 +684,7 @@ export function SourceEntry({
                   icon={<Play size={iconSize.inline} aria-hidden="true" />}
                   className="welcome-demo-btn"
                   data-testid="welcome-demo-btn"
-                  title={text(createReason) || undefined}
+                  disabledReason={text(createReason)}
                   disabled={Boolean(createReason)}
                   onClick={() => void c.openDemoEcuProject?.()}
                 >

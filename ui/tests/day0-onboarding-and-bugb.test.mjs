@@ -99,6 +99,22 @@ describe('Issue #1045: Day-0 Demo ECU, 2-step New Project, and .ldf drag-drop', 
 
     const view = render(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
 
+    view.rerender(
+      React.createElement(SourceEntry, {
+        controller: { ...c, capabilities: null, actionReason: () => 'Reading capabilities' },
+        logo: '/logo.png',
+      }),
+    );
+    const pending = view.getByTestId('welcome-demo-btn');
+    expect(pending.closest('.disabled-tooltip-wrap').tabIndex).toBe(0);
+    expect(document.getElementById(pending.getAttribute('aria-describedby')).textContent).toBe(
+      'Reading capabilities',
+    );
+    expect(pending.hasAttribute('title')).toBe(false);
+    fireEvent.click(pending);
+    expect(c.openDemoEcuProject).not.toHaveBeenCalled();
+    view.rerender(React.createElement(SourceEntry, { controller: c, logo: '/logo.png' }));
+
     // 1. Prominent Demo ECU banner & CTA
     expect(view.getByTestId('welcome-demo-banner')).toBeTruthy();
     const demoBtn = view.getByTestId('welcome-demo-btn');

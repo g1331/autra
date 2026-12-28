@@ -19,7 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Badge, Banner, FilterBar, PageHeader, Section } from '../../shared/ui/Surfaces';
-import { TraceInstrument, traceIdentifier } from './TestbenchTraceInstrument';
+import { TraceInstrument, traceIdentifier, traceDirection } from './TestbenchTraceInstrument';
 import { Button } from '../../shared/ui/Button';
 import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
@@ -533,12 +533,6 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   );
   const [currentId, setCurrentId] = useState<number | null>(null);
   const [referenceId, setReferenceId] = useState<number | null>(null);
-  const [traceGeneration, setTraceGeneration] = useState(c.testbenchBuildGeneration);
-  if (traceGeneration !== c.testbenchBuildGeneration) {
-    setTraceGeneration(c.testbenchBuildGeneration);
-    setCurrentId(null);
-    setReferenceId(null);
-  }
   const [traceFilter, setTraceFilter] = useState<string>('ALL');
   const [selectedStimulusBus, setSelectedStimulusBus] = useState<string>('');
   const [linPrefill, setLinPrefill] = useState<LinPrefillRequest | null>(null);
@@ -761,7 +755,23 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       return tr.kind !== 'lin' && tr.channelName === traceFilter;
     });
   }, [unfilteredTraces, traceFilter]);
-  const current = visibleTraces.find((tr) => tr.id === currentId) ?? visibleTraces[0];
+  // Filtering is reversible. Only a new capture or removal from the underlying buffer expires a cursor.
+  const project = c.projection?.projectPath ?? c.projection?.workspaceEpoch ?? '';
+  const capture = `${project}|${c.testbenchBuildGeneration}|${snapshot?.sessionId ?? ''}`;
+  const [cursorCapture, setCursorCapture] = useState(capture);
+  if (cursorCapture !== capture) setCursorCapture(capture);
+  if (
+    currentId !== null &&
+    (cursorCapture !== capture || !unfilteredTraces.some((tr) => tr.id === currentId))
+  )
+    setCurrentId(null);
+  if (
+    referenceId !== null &&
+    (cursorCapture !== capture || !unfilteredTraces.some((tr) => tr.id === referenceId))
+  )
+    setReferenceId(null);
+  const current =
+    currentId === null ? visibleTraces[0] : visibleTraces.find((tr) => tr.id === currentId);
   const reference = visibleTraces.find((tr) => tr.id === referenceId);
 
   const signalRows: DecodedSignalValue[] = useMemo(() => snapshot?.signals ?? [], [snapshot]);
@@ -1555,7 +1565,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               <Button
                 icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canBuild}
-                title={buildDisabledReason}
+                disabledReason={buildDisabledReason}
                 onClick={() => c.requestLoadExternalChangesAndRebuild()}
                 data-testid="tb-external-reload-rebuild-btn"
               >
@@ -2501,8 +2511,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </Button>
                     </div>
                   </FilterBar>
-                  {current && (
+                  {(current || currentId !== null) && (
                     <TraceInstrument
+                      locked={currentId !== null}
+                      onResume={() => setCurrentId(null)}
                       traces={visibleTraces}
                       current={current}
                       reference={reference}
@@ -2538,10 +2550,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                         : tr.kind === 'system'
                                           ? 'tb-row-sys'
                                           : undefined;
+                            const direction = traceDirection(tr);
                             const dirClass =
-                              tr.direction === 'Tx'
+                              direction === 'Tx'
                                 ? 'tb-dir-tx'
-                                : tr.direction === 'Rx'
+                                : direction === 'Rx'
                                   ? 'tb-dir-rx'
                                   : 'tb-dir-sys';
                             const isLinTrace = tr.kind === 'lin' && Boolean(tr.lin);

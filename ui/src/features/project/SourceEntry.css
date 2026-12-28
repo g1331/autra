@@ -380,6 +380,10 @@
   color: var(--secondary);
   font-size: 11px;
 }
+.recent-row-kind {
+  flex: none;
+  white-space: nowrap;
+}
 .recent-item-actions {
   display: inline-flex;
   align-items: center;
@@ -465,6 +469,25 @@
   align-items: center;
   gap: 6px;
   margin-bottom: 18px;
+}
+.start-page .start-actions button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled),
+.start-page
+  .start-actions
+  button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled):hover,
+.start-page
+  .start-actions
+  button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled):active,
+.start-page
+  .entry-card-cta
+  button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled),
+.start-page
+  .entry-card-cta
+  button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled):hover,
+.start-page
+  .entry-card-cta
+  button.autra-btn.autra-btn-secondary[aria-pressed='true']:not(:disabled):active {
+  background: var(--selection);
+  color: var(--selection-text);
 }
 .start-form-section {
   max-width: 560px;
