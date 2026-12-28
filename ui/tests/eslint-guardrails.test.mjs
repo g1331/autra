@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
 import { describe, expect, test } from 'vitest';
@@ -61,6 +61,10 @@ describe('ESLint flat config anti-drift guardrails', () => {
     ].join('\n');
 
     for (const target of [
+      'src/features/project/SourceEntry.tsx',
+      ...readdirSync(resolve(UI_ROOT, 'src/features/views'))
+        .filter((name) => /^Testbench.*\.tsx$/.test(name))
+        .map((name) => 'src/features/views/' + name),
       'src/features/demo/NewFeature.tsx',
       'src/shared/ui/NewPrimitive.tsx',
       'src/shared/ui/Surfaces.tsx',
