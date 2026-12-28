@@ -370,7 +370,7 @@ class CommitMessageTests(unittest.TestCase):
             "feat(rte)!: change contract\n\nBREAKING CHANGE: regenerate clients\n",
             "docs: describe usage\n\nRefs #12\n",
             "chore: update tools",
-            "fix: close #12 cleanly\n\nCloses #12\n",
+            "fix: handle timeout\n\n关联问题 Refs #12\n",
         ):
             with self.subTest(message=message):
                 self.assertEqual(quality.commit_message_errors(message, "abc12345"), [])
@@ -388,6 +388,80 @@ class CommitMessageTests(unittest.TestCase):
                 self.assertTrue(errors)
                 self.assertIn("abc12345", errors[0])
                 self.assertIn(repr(message), errors[0])
+
+    def test_shared_commit_and_pr_title_rules(self):
+        for title in ("ci: check titles", "fix(ui): handle timeout (#123)", "docs: Refs #123"):
+            with self.subTest(title=title):
+                self.assertEqual(quality.commit_message_errors(title, "abc"), [])
+                self.assertEqual(quality.pr_title_errors(title), [])
+        self.assertEqual(quality.pr_title_errors("feat(api)!: change contract"), [])
+        for title, reason in (
+            ("fix: 修复超时", "ASCII"),
+            ("fix: handle 超时", "ASCII"),
+            ("fix: handle timeout！", "ASCII"),
+            ("docs: update café", "ASCII"),
+            ("style: tidy", "Conventional Commits"),
+            ("Merge branch 'topic'", "Conventional Commits"),
+            ("fix: clean /home/" + "ubuntu/workspace", "host home path"),
+            ("ci: remove orca_" + "session_id:abcd", "internal orchestration session ID"),
+        ):
+            with self.subTest(title=title):
+                self.assertIn(reason, quality.commit_message_errors(title, "abc")[0])
+                self.assertIn(reason, quality.pr_title_errors(title)[0])
+
+    def test_issue_closing_references_belong_in_pr_body(self):
+        for reference in (
+            "Close #123",
+            "Closes #123",
+            "closed: g1331/autra#123",
+            "FIX #123",
+            "Fixes #123",
+            "Fixed: #123",
+            "Resolve #123",
+            "Resolves #123",
+            "ResOLved:org-name/repo.name#123",
+        ):
+            with self.subTest(reference=reference):
+                title = f"fix: handle timeout ({reference})"
+                body = f"fix: handle timeout\n\n{reference}\n"
+                for errors in (
+                    quality.commit_message_errors(title, "abc"),
+                    quality.commit_message_errors(body, "abc"),
+                    quality.pr_title_errors(title),
+                ):
+                    self.assertIn("PR body", errors[0])
+
+    def test_pr_title_cli(self):
+        for title, status, reason in (
+            ("ci: check titles", 0, ""),
+            ("ci: 校验标题", 1, "ASCII"),
+            ("style: tidy", 1, "Conventional Commits"),
+            ("fix: handle timeout Closes #123", 1, "PR body"),
+            ("", 1, "Conventional Commits"),
+        ):
+            with self.subTest(title=title):
+                result = subprocess.run(
+                    [
+                        sys.executable,
+                        "-X",
+                        "utf8",
+                        "-m",
+                        "autosar_tooling",
+                        "quality",
+                        "--pr-title",
+                        title,
+                    ],
+                    check=False,
+                    capture_output=True,
+                    encoding="utf-8",
+                )
+                self.assertEqual(result.returncode, status, result.stderr)
+                self.assertEqual(result.stdout, "")
+                if status:
+                    self.assertIn("PR title", result.stderr)
+                    self.assertIn(reason, result.stderr)
+                else:
+                    self.assertEqual(result.stderr, "")
 
     def test_merge_and_generated_revert_exemptions(self):
         self.assertEqual(

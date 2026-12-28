@@ -1,0 +1,24 @@
+name: Pull request title
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  title:
+    name: Check PR title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/python/src/autosar_tooling
+      - name: Validate English Conventional Commits title
+        env:
+          PYTHONPATH: tools/python/src
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 -X utf8 -m autosar_tooling quality --pr-title="$PR_TITLE"
