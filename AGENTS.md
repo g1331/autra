@@ -8,6 +8,8 @@
 
 ```sh
 just --list
+just preflight
+uv run --locked python -X utf8 -m autosar_tooling preflight
 cargo test --locked -p autosar-config-core
 npm --prefix ui run test && npm --prefix ui run build
 uv run --locked python -m autosar_tooling quality --scope all --merge-base origin/master
@@ -32,7 +34,7 @@ uv run --locked python -m autosar_tooling requirements
 
 1. 确认 Issue 范围与验收标准，按改动区域查阅上表中的二级规范。
 2. 从最新目标分支创建主题分支，使用语义前缀（`feat/`、`fix/`、`refactor/`、`perf/`、`docs/`、`ci/`、`chore/`）。
-3. 实现改动并补齐测试，运行对应检查，复核差异。
+3. 实现改动并补齐测试，运行 `just preflight` 统一验收，核对跳过项并复核差异。
 4. 按职责提交，规则文件独立提交。Git 提交与 PR 标题必须使用英文 Conventional Commits（仅 ASCII，禁中文）。提交标题和正文禁写 `Closes #N`、`Fixes #N`、`Resolves #N`，可写 `Refs #N`。
 5. 推送分支并创建 PR，正文写明改动、验证结果与 `Closes #N`。
 

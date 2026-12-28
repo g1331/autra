@@ -31,6 +31,9 @@ test-py:
 test-fuzz:
     cargo test --locked --manifest-path fuzz/Cargo.toml
 
+preflight *args:
+    @uv run --locked python -X utf8 -m autosar_tooling preflight {{args}}
+
 quality base="origin/master":
     uv run --locked python -X utf8 -m autosar_tooling quality --scope all --merge-base "{{base}}"
 

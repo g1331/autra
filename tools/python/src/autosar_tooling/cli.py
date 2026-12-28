@@ -43,6 +43,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("test-native", help="Run the native Rust tests with the project's Python")
+    preflight = commands.add_parser("preflight", help="Run checks selected by the local diff")
+    base = preflight.add_mutually_exclusive_group()
+    base.add_argument("revision", nargs="?", help="Base revision (also accepted by just)")
+    base.add_argument(
+        "--base", help="Compare from the fork with this revision (default: origin/master)"
+    )
+    preflight.add_argument("--dry-run", action="store_true")
+    preflight.add_argument("--with-ui-review", action="store_true")
     quality = commands.add_parser("quality", help="Check source hygiene and incremental formatting")
     baseline = quality.add_mutually_exclusive_group()
     baseline.add_argument("--base")
@@ -120,6 +128,12 @@ def main() -> int:
     )
     baremetal.add_argument("baremetal_args", nargs=argparse.REMAINDER)
     args = parser.parse_args()
+    if args.command == "preflight":
+        from autosar_tooling.preflight import main as run_preflight
+
+        return run_preflight(
+            args.base or args.revision or "origin/master", args.dry_run, args.with_ui_review
+        )
     if args.command == "test-native":
         return test_native()
     if args.command == "baremetal":
