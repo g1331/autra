@@ -573,17 +573,12 @@ pub(crate) fn labeled_initializer(
         format!("{declaration} {attribute}")
     };
     let table = items.iter().any(|item| matches!(item, Item::Row(_)));
-    let inline = format!(
-        "{{{}}}",
-        items
-            .iter()
-            .map(Item::inline)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    let one = format!("{head} = {inline};");
-    if fits(&one) && !table {
-        return one;
+    let inline = items.iter().map(Item::inline).collect::<Vec<_>>();
+    if !table {
+        let one = format!("{head} = {{{}}};", inline.join(", "));
+        if fits(&one) {
+            return one;
+        }
     }
     let open_one = format!("{head} = {{");
     let (open, row_indent) = if fits(&open_one) {
@@ -600,11 +595,18 @@ pub(crate) fn labeled_initializer(
     } else {
         (open_one, "    ")
     };
+    let lines = inline
+        .iter()
+        .map(|row| format!("{row_indent}{row},"))
+        .collect::<Vec<_>>();
+    let single_line = |line: &str| !line.contains('\n') && fits(line);
+    // A wrapped row disables column alignment for the whole table.
     let mut widths = Vec::new();
     if let Some(Item::Row(first)) = items.first()
         && items
             .iter()
             .all(|item| matches!(item, Item::Row(fields) if fields.len() == first.len()))
+        && lines.iter().all(|line| single_line(line))
     {
         widths.resize(first.len(), 0);
         for item in items {
@@ -616,10 +618,9 @@ pub(crate) fn labeled_initializer(
         }
     }
     let mut body = String::new();
-    for item in items {
-        let line = format!("{row_indent}{},", item.inline());
+    for (item, line) in items.iter().zip(lines) {
         match item {
-            Item::Row(fields) if !fits(&line) || line.contains('\n') => {
+            Item::Row(fields) if !single_line(&line) => {
                 body.push_str(&format!("{row_indent}{{\n"));
                 if !labels.is_empty() && fields.len() == labels.len() {
                     // Anchor each field under the opening brace in a wrapped route.
@@ -1727,6 +1728,60 @@ mod tests {
         assert_eq!(
             initializer("const T x[]", "", &rows),
             "const T x[] = {\n    {1u,  TRUE },\n    {22u, FALSE},\n};"
+        );
+    }
+
+    #[test]
+    fn mixed_route_table_keeps_short_rows_unpadded() {
+        let rows = [
+            Item::Row(strings(&[
+                "PDUR_UP_COM",
+                "1u",
+                "PDUR_LO_CANNM",
+                "37u",
+                "&CanNm_Transmit",
+                "NULL_PTR",
+                "NULL_PTR",
+            ])),
+            Item::Row(strings(&[
+                "PDUR_UP_DCM",
+                "PduRConf_PduRSrcPdu_DiagResponseSource",
+                "PDUR_LO_CANTP",
+                "CanTpConf_CanTpTxNSdu_DiagResponse",
+                "&CanTp_Transmit",
+                "NULL_PTR",
+                "NULL_PTR",
+            ])),
+        ];
+        let table = labeled_initializer(
+            "static const PduR_TxRouteType pd_tx[]",
+            "",
+            &rows,
+            &[
+                "module",
+                "upper",
+                "lower_module",
+                "lower",
+                "transmit",
+                "confirmation",
+                "trigger",
+            ],
+        );
+        assert!(fits(&table));
+        assert_eq!(
+            table,
+            r#"static const PduR_TxRouteType pd_tx[] = {
+    {PDUR_UP_COM, 1u, PDUR_LO_CANNM, 37u, &CanNm_Transmit, NULL_PTR, NULL_PTR},
+    {
+     /* module */ PDUR_UP_DCM,
+     /* upper */ PduRConf_PduRSrcPdu_DiagResponseSource,
+     /* lower_module */ PDUR_LO_CANTP,
+     /* lower */ CanTpConf_CanTpTxNSdu_DiagResponse,
+     /* transmit */ &CanTp_Transmit,
+     /* confirmation */ NULL_PTR,
+     /* trigger */ NULL_PTR,
+     },
+};"#
         );
     }
 

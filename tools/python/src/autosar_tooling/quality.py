@@ -959,11 +959,26 @@ def _inline_attributes(root: Path) -> set[str]:
     sections = set()
     values = set()
     runtime = root / "runtime"
-    emit = root / "core/src/integration/emit"
-    for path in [*runtime.rglob("*.[ch]"), *emit.rglob("*.rs")]:
+    integration = root / "core/src/integration"
+    emit = integration / "emit"
+    for path in [
+        *runtime.rglob("*.[ch]"),
+        *runtime.rglob("*.h.in"),
+        *emit.rglob("*.rs"),
+        *(integration / "inspect").glob("*.rs"),
+    ]:
         source = path.read_text(encoding="utf-8")
         if path.suffix == ".rs":
             source = re.split(r"#\[cfg\(test\)\]\s*mod \w+", source, maxsplit=1)[0]
+            # Standalone test helpers may precede production emitters. Match their
+            # closing brace at the rustfmt indentation of the cfg attribute.
+            source = re.sub(
+                r"^([ \t]*)#\[cfg\(test\)\]\s*(?:#\[[^\n]+\]\s*)*"
+                r"(?:pub(?:\([^)]*\))?\s+)?fn\s+\w+[^{]*\{(?:[^\n]*\}$|.*?^\1\}$)",
+                "",
+                source,
+                flags=re.MULTILINE | re.DOTALL,
+            )
             source = source.replace(r"\n", "\n")
         source = re.sub(r"/\*.*?\*/|//[^\n]*", "", source, flags=re.DOTALL)
         for enum in re.findall(r"\benum\s*\w*\s*\{([^{}]*)\}", source):
@@ -985,7 +1000,7 @@ def _inline_attributes(root: Path) -> set[str]:
             r"\b(?:__attribute__|__declspec|__thread|_Thread_local|__forceinline)\b", body
         ):
             attributes.add(name)
-        elif re.match(r"\s*(?:\(\w+\)\s*)?\(*\s*\d", body):
+        elif re.match(r"[\s(]*(?:\(\s*\w+\s*\)[\s(]*)?\d", body):
             values.add(name)
     while True:
         aliases = {
@@ -1010,9 +1025,12 @@ def clang_format_attribute_macro_errors(root: Path = ROOT) -> list[str]:
     block = re.search(r"^AttributeMacros:[ \t]*\n((?:[ \t]+- [^\n]+\n?)*)", config, re.MULTILINE)
     names = re.findall(r"^[ \t]+- (\w+)", block[1], re.MULTILINE) if block else []
     prefix = ".clang-format: AttributeMacros"
-    errors = [f"{prefix} missing {name}" for name in sorted(_inline_attributes(root) - set(names))]
+    expected = _inline_attributes(root)
+    registered = set(names)
+    errors = [f"{prefix} missing {name}" for name in sorted(expected - registered)]
+    errors.extend(f"{prefix} unexpected {name}" for name in sorted(registered - expected))
     errors.extend(
-        f"{prefix} duplicate {name}" for name in sorted(set(names)) if names.count(name) > 1
+        f"{prefix} duplicate {name}" for name in sorted(registered) if names.count(name) > 1
     )
     if names != sorted(names):
         errors.append(f"{prefix} must be sorted")

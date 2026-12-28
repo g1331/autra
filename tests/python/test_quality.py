@@ -614,6 +614,47 @@ class AttributeMacroTests(unittest.TestCase):
                     )
                     self.assertEqual(quality.clang_format_attribute_macro_errors(root), expected)
 
+    def test_templates_and_inspect_exclude_test_only_attributes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            template = root / "runtime/include/Memory.h.in"
+            template.parent.mkdir(parents=True)
+            template.write_text("extern int flag FOO_SEC_DATA;\n", encoding="utf-8")
+            inspect = root / "core/src/integration/inspect/example.rs"
+            inspect.parent.mkdir(parents=True)
+            inspect.write_text(
+                '#[cfg(test)]\n#[test]\nfn fixture() {\n    check("FAKE_SEC_DATA");\n}\n'
+                'fn declaration() { emit("BAR_SEC_CODE void run(void);"); }\n',
+                encoding="utf-8",
+            )
+            (root / ".clang-format").write_text("AttributeMacros:\n", encoding="utf-8")
+            self.assertEqual(
+                quality.clang_format_attribute_macro_errors(root),
+                [
+                    ".clang-format: AttributeMacros missing BAR_SEC_CODE",
+                    ".clang-format: AttributeMacros missing FOO_SEC_DATA",
+                ],
+            )
+
+    def test_switch_cast_constant_and_stale_attribute_are_unexpected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            runtime = root / "runtime"
+            runtime.mkdir()
+            (runtime / "Demo.h").write_text(
+                "#define FOO_START_SEC_CODE\n#define FOO_SEC_LEVEL ((uint8)2u)\n"
+                "#define FOO_STOP_SEC_CODE\n",
+                encoding="utf-8",
+            )
+            names = ["FOO_SEC_LEVEL", "FOO_START_SEC_CODE", "FOO_STOP_SEC_CODE", "STALE_ATTRIBUTE"]
+            (root / ".clang-format").write_text(
+                "AttributeMacros:\n" + "".join(f"  - {name}\n" for name in names), encoding="utf-8"
+            )
+            self.assertEqual(
+                quality.clang_format_attribute_macro_errors(root),
+                [f".clang-format: AttributeMacros unexpected {name}" for name in names],
+            )
+
     def test_duplicate_and_unsorted_attributes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -623,6 +664,8 @@ class AttributeMacroTests(unittest.TestCase):
             self.assertEqual(
                 quality.clang_format_attribute_macro_errors(root),
                 [
+                    ".clang-format: AttributeMacros unexpected A",
+                    ".clang-format: AttributeMacros unexpected B",
                     ".clang-format: AttributeMacros duplicate B",
                     ".clang-format: AttributeMacros must be sorted",
                 ],
