@@ -1,6 +1,5 @@
 import { useLocale } from '../../i18n';
-import { Disclosure } from '../../shared/ui/Collapsible';
-import { SelectField } from '../../shared/ui/SelectField';
+import { Badge, Button, Disclosure, SelectField } from '../../shared/ui';
 import { formatDecIdentifier, formatHexIdentifier } from './bitLayout';
 import type { DiagnosticsModel } from './model';
 import {
@@ -113,26 +112,32 @@ export function DidCreateFields({
         <div className="diag-field">
           <span className="diag-field-label">{t('editor.diag.access')}</span>
           <div className="diag-seg-inline" role="group" aria-label={t('editor.diag.access')}>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               className={`diag-toggle-chip${!draft.writable ? ' is-active' : ''}`}
               aria-pressed={!draft.writable}
               disabled={disabled}
+              disabledReason={disabled ? t('editor.diag.crud.editUnavailable') : undefined}
               data-testid="diag-create-did-ro"
               onClick={() => onChange({ ...draft, writable: false })}
             >
               {t('editor.diag.accessReadOnly')}
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               className={`diag-toggle-chip${draft.writable ? ' is-active' : ''}`}
               aria-pressed={draft.writable}
               disabled={disabled || Boolean(reusedData)}
+              disabledReason={
+                disabled || Boolean(reusedData) ? t('editor.diag.crud.dataRefLabel') : undefined
+              }
               data-testid="diag-create-did-rw"
               onClick={() => onChange({ ...draft, writable: true })}
             >
               {t('editor.diag.accessReadWrite')}
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -154,12 +159,14 @@ export function DidCreateFields({
               {diag.sessions.map((sess) => {
                 const active = draft.writeSessions.includes(sess.path);
                 return (
-                  <button
+                  <Button
                     key={sess.path}
-                    type="button"
+                    variant="secondary"
+                    size="sm"
                     className={`diag-toggle-chip${active ? ' is-active' : ''}`}
                     aria-pressed={active}
                     disabled={disabled}
+                    disabledReason={disabled ? t('editor.diag.crud.editUnavailable') : undefined}
                     onClick={() =>
                       onChange({
                         ...draft,
@@ -168,7 +175,7 @@ export function DidCreateFields({
                     }
                   >
                     {sess.shortLabel}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -357,34 +364,33 @@ export function RoutineCreateFields({
       <div className="diag-field">
         <span className="diag-field-label">{t('editor.diag.routineColSubfn')}</span>
         <div className="diag-chip-group" role="group" aria-label={t('editor.diag.routineColSubfn')}>
-          <button
-            type="button"
-            className="diag-toggle-chip is-active is-locked"
-            aria-pressed="true"
-            disabled
-          >
+          <Badge tone="info" className="diag-locked-chip mono">
             Start (0x01)
-          </button>
-          <button
-            type="button"
+          </Badge>
+          <Button
+            variant="secondary"
+            size="sm"
             className={`diag-toggle-chip${draft.includeStop ? ' is-active' : ''}`}
             aria-pressed={draft.includeStop}
             disabled={disabled}
+            disabledReason={disabled ? t('editor.diag.crud.editUnavailable') : undefined}
             data-testid="diag-create-routine-stop"
             onClick={() => onChange({ ...draft, includeStop: !draft.includeStop })}
           >
             Stop (0x02)
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             className={`diag-toggle-chip${draft.includeResult ? ' is-active' : ''}`}
             aria-pressed={draft.includeResult}
             disabled={disabled}
+            disabledReason={disabled ? t('editor.diag.crud.editUnavailable') : undefined}
             data-testid="diag-create-routine-result"
             onClick={() => onChange({ ...draft, includeResult: !draft.includeResult })}
           >
             Result (0x03)
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -399,12 +405,14 @@ export function RoutineCreateFields({
             {diag.sessions.map((sess) => {
               const active = draft.sessions.includes(sess.path);
               return (
-                <button
+                <Button
                   key={sess.path}
-                  type="button"
+                  variant="secondary"
+                  size="sm"
                   className={`diag-toggle-chip${active ? ' is-active' : ''}`}
                   aria-pressed={active}
                   disabled={disabled}
+                  disabledReason={disabled ? t('editor.diag.crud.editUnavailable') : undefined}
                   onClick={() =>
                     onChange({
                       ...draft,
@@ -413,7 +421,7 @@ export function RoutineCreateFields({
                   }
                 >
                   {sess.shortLabel}
-                </button>
+                </Button>
               );
             })}
           </div>

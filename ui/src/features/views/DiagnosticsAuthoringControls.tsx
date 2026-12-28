@@ -1,32 +1,35 @@
 import { Plus } from 'lucide-react';
 import { useLocale } from '../../i18n';
-import { iconSize } from '../../shared/ui/icons';
+import { Button, iconSize } from '../../shared/ui';
 
 export function DiagAddButton({
   label,
   testId,
   disabled,
-  title,
+  disabledReason,
+  variant = 'primary',
   onClick,
 }: {
   label: string;
   testId: string;
   disabled: boolean;
-  title?: string;
+  disabledReason?: string;
+  variant?: 'primary' | 'secondary';
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
-      className="primary-button diag-add-btn"
+    <Button
+      variant={variant}
+      size="sm"
+      className="diag-add-btn"
+      icon={<Plus size={iconSize.inline} aria-hidden="true" />}
       data-testid={testId}
       disabled={disabled}
-      title={title}
+      disabledReason={disabled ? disabledReason : undefined}
       onClick={onClick}
     >
-      <Plus size={iconSize.inline} aria-hidden="true" />
-      <span>{label}</span>
-    </button>
+      {label}
+    </Button>
   );
 }
 
@@ -35,34 +38,35 @@ export function DiagRowActions({
   onDelete,
   deleteDisabled,
   deleteTestId,
-  deleteTitle,
+  deleteDisabledReason,
 }: {
   onLocate?: () => void;
   onDelete?: () => void;
   deleteDisabled?: boolean;
   deleteTestId?: string;
-  deleteTitle?: string;
+  deleteDisabledReason?: string;
 }) {
   const { t } = useLocale();
   if (!onLocate && !onDelete) return <span className="secondary">—</span>;
   return (
     <div className="diag-row-actions">
       {onLocate ? (
-        <button type="button" className="ghost-button comm-locate-btn" onClick={onLocate}>
+        <Button variant="ghost" size="sm" className="comm-locate-btn" onClick={onLocate}>
           {t('action.locate')}
-        </button>
+        </Button>
       ) : null}
       {onDelete ? (
-        <button
-          type="button"
-          className="ghost-button diag-delete-btn"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="diag-delete-btn"
           data-testid={deleteTestId}
           disabled={deleteDisabled}
-          title={deleteTitle}
+          disabledReason={deleteDisabled ? deleteDisabledReason : undefined}
           onClick={onDelete}
         >
           {t('editor.diag.crud.deleteBtn')}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -75,6 +79,7 @@ export function DiagEmptyCta({
   actionTestId,
   canCreate,
   disabledReason,
+  actionVariant = 'secondary',
   onCreate,
 }: {
   colSpan: number;
@@ -83,6 +88,7 @@ export function DiagEmptyCta({
   actionTestId?: string;
   canCreate: boolean;
   disabledReason?: string;
+  actionVariant?: 'primary' | 'secondary';
   onCreate?: () => void;
 }) {
   return (
@@ -94,8 +100,9 @@ export function DiagEmptyCta({
             <DiagAddButton
               label={actionLabel}
               testId={actionTestId}
+              variant={actionVariant}
               disabled={!canCreate}
-              title={disabledReason}
+              disabledReason={disabledReason}
               onClick={onCreate}
             />
           ) : null}

@@ -3,9 +3,8 @@ import { AlertTriangle, FileDiff, Trash2 } from 'lucide-react';
 import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DiagnosticPreview } from '../../ipc/types';
-import { Dialog } from '../../shared/ui/Dialog';
+import { Badge, Banner, Button, Card, Dialog, Section, iconSize } from '../../shared/ui';
 import { errorText, type Notice } from '../../shared/ui/forms';
-import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import type { DiagnosticDeleteTarget } from './DiagnosticsAuthoringHelpers';
 
@@ -18,7 +17,7 @@ export function DiagnosticsDeleteDialog({
   controller: Workbench;
   onClose: () => void;
 }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const [preview, setPreview] = useState<DiagnosticPreview | null>(null);
   const [scanning, setScanning] = useState(true);
   const [deleting, setDeleting] = useState(false);
@@ -59,10 +58,24 @@ export function DiagnosticsDeleteDialog({
   const blockers = preview?.references ?? [];
   const removedPaths = preview?.removed ?? [];
   const isBlocked = blockers.length > 0;
+  const busyReason = deleting
+    ? t('activity.deleteDiagnosticItem')
+    : scanning
+      ? t('activity.previewDiagnosticChange')
+      : c.busy
+        ? t('shell.busy', { operation: text(c.busy) })
+        : undefined;
+  const confirmDisabledReason =
+    busyReason ??
+    (hasDraftChanges
+      ? t('shell.reason.draft')
+      : isBlocked
+        ? t('editor.diag.crud.deleteBlockedDesc')
+        : undefined);
+
   const canConfirm = Boolean(
     !scanning && !deleting && !c.busy && !hasDraftChanges && preview && !isBlocked,
   );
-
   const handleConfirmDelete = async () => {
     if (!preview || isBlocked) return;
     if (hasDraftChanges) {
@@ -113,54 +126,58 @@ export function DiagnosticsDeleteDialog({
       footer={
         <>
           {preview && !isBlocked && preview.files.length > 0 ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               className="diag-delete-diff-toggle"
+              icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
               disabled={deleting || scanning}
+              disabledReason={deleting || scanning ? busyReason : undefined}
               data-testid="diag-delete-diff-btn"
               onClick={() => setShowDiff((prev) => !prev)}
             >
-              <FileDiff size={iconSize.inline} aria-hidden="true" />
               {showDiff ? t('editor.diag.crud.hideDiff') : t('editor.diag.crud.previewDiff')}
-            </button>
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={deleting}
+            disabledReason={deleting ? busyReason : undefined}
             data-testid="diag-delete-cancel-btn"
             onClick={onClose}
           >
             {isBlocked || !preview ? t('action.close') : t('action.cancel')}
-          </button>
+          </Button>
           {!isBlocked && preview ? (
-            <button
-              type="button"
-              className="danger-button"
+            <Button
+              variant="danger"
+              icon={<Trash2 size={iconSize.inline} aria-hidden="true" />}
               disabled={!canConfirm}
+              disabledReason={!canConfirm ? confirmDisabledReason : undefined}
               data-testid="diag-delete-confirm-btn"
               onClick={() => void handleConfirmDelete()}
             >
-              <Trash2 size={iconSize.inline} aria-hidden="true" />
               {t('editor.diag.crud.confirmDelete')}
-            </button>
+            </Button>
           ) : null}
         </>
       }
     >
       <div className="diag-delete-body" data-testid="diag-delete-dialog-body">
-        <div className="diag-delete-target">
-          <span className="role-tag mono">{target.badge}</span>
+        <Card className="diag-delete-target">
+          <Badge tone="neutral" className="mono">
+            {target.badge}
+          </Badge>
           <span className="diag-delete-target-name mono" title={target.path}>
             {target.name}
           </span>
-        </div>
+        </Card>
 
         {scanning ? (
           <p className="diag-delete-scanning" role="status">
             {t('editor.diag.crud.scanningRefs')}
           </p>
         ) : isBlocked ? (
-          <div className="diag-delete-blocked" role="alert" data-testid="diag-delete-blocked">
+          <Banner tone="error" className="diag-delete-blocked" data-testid="diag-delete-blocked">
             <div className="diag-delete-blocked-head">
               <AlertTriangle size={iconSize.control} aria-hidden="true" />
               <strong>
@@ -175,7 +192,7 @@ export function DiagnosticsDeleteDialog({
                 </li>
               ))}
             </ul>
-          </div>
+          </Banner>
         ) : preview ? (
           <div className="diag-delete-ready" data-testid="diag-delete-ready">
             <p className="diag-delete-desc">
@@ -191,13 +208,13 @@ export function DiagnosticsDeleteDialog({
               </ul>
             ) : null}
             {showDiff && preview.files.length > 0 ? (
-              <section className="diag-diff-section" data-testid="diag-delete-diff-preview">
+              <Section className="diag-diff-section" data-testid="diag-delete-diff-preview">
                 <GitDiffViewer
                   files={preview.files}
                   selectedPath={selectedDiffPath}
                   onSelectPath={setDiffPath}
                 />
-              </section>
+              </Section>
             ) : null}
           </div>
         ) : null}
