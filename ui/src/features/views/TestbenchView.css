@@ -1838,34 +1838,47 @@
 }
 
 /* Testbench Topbar Toolchain Doctor Chip & Popover */
-.tb-doctor-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
+.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip {
+  height: var(--control-height-md);
+  min-height: var(--control-height-md);
   padding: 0 9px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--border-control);
-  background: var(--control);
   color: var(--secondary);
-  font-size: 12px;
   white-space: nowrap;
   flex-shrink: 0;
 }
-.tb-doctor-chip:hover:not(:disabled) {
-  background: var(--hover);
+.testbench-stage
+  button.autra-btn.autra-btn-secondary.tb-doctor-chip:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--hover);
   color: var(--text);
 }
-.tb-doctor-chip.is-warning {
+.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning,
+.testbench-stage
+  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.testbench-stage
+  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning:not(:disabled):not(
+    [aria-disabled='true']
+  ):active {
   border-color: var(--warning);
-  background: var(--warning-bg);
+  background-color: var(--warning-bg);
   color: var(--warning);
 }
-.tb-doctor-chip.is-blocked {
+.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked,
+.testbench-stage
+  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.testbench-stage
+  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked:not(:disabled):not(
+    [aria-disabled='true']
+  ):active {
   border-color: var(--error);
-  background: var(--error-bg);
+  background-color: var(--error-bg);
   color: var(--error);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .tb-doctor-popover {
   z-index: 60;

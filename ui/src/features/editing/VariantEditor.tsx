@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useLocale } from '../../i18n';
 import type { VariantEditor as VariantView } from '../../ipc/bindings';
 import { Disclosure } from '../../shared/ui/Primitives';
+import { Button, Section } from '../../shared/ui';
 
 export function VariantEditor({
   layers,
@@ -9,12 +10,14 @@ export function VariantEditor({
   draft,
   update,
   disabled,
+  disabledReason,
 }: {
   layers: VariantView;
   preview: (show: (rows: VariantView['differences']) => void) => Promise<void>;
   draft: Record<string, string[]> | null;
   update: (next: Record<string, string[]> | null) => void;
   disabled: boolean;
+  disabledReason?: string;
 }) {
   const [comparison, setComparison] = useState<{
     selection: typeof draft;
@@ -35,7 +38,7 @@ export function VariantEditor({
     );
   }
   return (
-    <section className="inspector-block">
+    <Section className="inspector-block">
       <h3>{t('shell.integration.variants')}</h3>
       <p>
         {layers.base} · {layers.revision}
@@ -79,12 +82,15 @@ export function VariantEditor({
         </fieldset>
       ))}
       {draft && (
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           disabled={disabled}
+          disabledReason={disabledReason}
           onClick={() => void preview((rows) => setComparison({ selection: draft, rows }))}
         >
           {t('shell.integration.compareVariants')}
-        </button>
+        </Button>
       )}
       {compared?.length === 0 && <p role="status">{t('shell.integration.noDifferences')}</p>}
       {(compared ?? (draft ? [] : layers.differences)).map((row) => (
@@ -96,6 +102,6 @@ export function VariantEditor({
           · {row.before.join(', ')} → {row.after.join(', ')}
         </p>
       ))}
-    </section>
+    </Section>
   );
 }

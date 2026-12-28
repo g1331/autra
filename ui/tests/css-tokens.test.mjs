@@ -18,8 +18,10 @@ const runtime = new Set([
   '--comm-master-width',
   '--comm-signals-ratio',
   '--comm-spacer-height',
+  '--editor-spacer-height',
   '--lin-slot-weight',
   '--sched-tick-left',
+  '--update-progress-width',
   // Radix sets these on the corresponding popup or its wrapper.
   '--radix-context-menu-content-available-height',
   '--radix-context-menu-content-transform-origin',
@@ -50,14 +52,11 @@ export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
   'app/Statusbar.css',
   'app/ToolWindows.css',
   'app/Workspace.css',
-  'features/editing/ContainerView.css',
-  'features/editing/ObjectEditor.css',
   'features/project/CanChannelRemovalDialog.css',
   'features/project/DbcDeltaDialog.css',
   'features/project/LdfImportDialog.css',
   'features/project/ProjectTree.css',
   'features/project/SourceDocument.css',
-  'features/settings/SettingsPage.css',
 ]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
@@ -842,10 +841,19 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(findProtectedRedefinitions(sheets, base)).toEqual([]);
   });
 
-  test('Wave 3C stylesheets stay under strict token checks', () => {
+  test('Wave 3C and Wave 3D-1 stylesheets stay under strict token checks', () => {
+    expect(
+      [...LEGACY_CSS_STRICT_ALLOWLIST].filter(
+        (file) => file.startsWith('features/editing/') || file.startsWith('features/settings/'),
+      ),
+    ).toEqual([]);
     for (const file of [
       'features/views/ArchitectureCanvas.css',
       'features/views/SystemIoOverviewView.css',
+      'features/editing/ContainerView.css',
+      'features/editing/ObjectEditor.css',
+      'features/settings/SettingsPage.css',
+      'features/settings/AppearancePanel.css',
     ]) {
       expect(sheets.has(file)).toBe(true);
       expect(isStrictCssFile(file)).toBe(true);

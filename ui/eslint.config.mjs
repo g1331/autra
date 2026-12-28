@@ -65,8 +65,10 @@ export const ALLOWED_INLINE_LAYOUT_VARS = [
   '--comm-master-width',
   '--comm-signals-ratio',
   '--comm-spacer-height',
+  '--editor-spacer-height',
   '--lin-slot-weight',
   '--sched-tick-left',
+  '--update-progress-width',
 ];
 
 const ALLOWED_LAYOUT_VAR_PATTERN = `/^(?:${ALLOWED_INLINE_LAYOUT_VARS.join('|')})$/`;
@@ -248,12 +250,6 @@ export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
   'src/app/Problems.tsx',
   'src/app/ToolWindows.tsx',
   'src/app/WindowControls.tsx',
-  'src/features/editing/ChangePreviewDialog.tsx',
-  'src/features/editing/ContainerView.tsx',
-  'src/features/editing/IntegrationPanel.tsx',
-  'src/features/editing/ObjectEditor.tsx',
-  'src/features/editing/StructureEditor.tsx',
-  'src/features/editing/VariantEditor.tsx',
   'src/features/project/CanChannelRemovalDialog.tsx',
   'src/features/project/DbcChannelAddPane.tsx',
   'src/features/project/DbcDeltaDialog.tsx',
@@ -262,8 +258,6 @@ export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
   'src/features/project/ProjectDialogs.tsx',
   'src/features/project/ProjectTree.tsx',
   'src/features/project/Tabs.tsx',
-  'src/features/settings/SettingsPage.tsx',
-  'src/features/settings/ToolchainDoctorPanel.tsx',
   'src/shared/ui/Collapsible.tsx',
   'src/shared/ui/CopyText.tsx',
   'src/shared/ui/Dialog.tsx',

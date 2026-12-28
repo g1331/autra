@@ -27,6 +27,12 @@ describe('ESLint flat config anti-drift guardrails', () => {
     expect(
       LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/delivery/')),
     ).toEqual([]);
+    expect(
+      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/editing/')),
+    ).toEqual([]);
+    expect(
+      LEGACY_UI_PRIMITIVE_ALLOWLIST.filter((file) => file.startsWith('src/features/settings/')),
+    ).toEqual([]);
     for (const enrolledFile of [
       'src/features/views/CommFrameDetailPane.tsx',
       'src/features/views/CommFrameListPane.tsx',

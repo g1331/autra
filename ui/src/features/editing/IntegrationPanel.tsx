@@ -5,6 +5,7 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure, HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
+import { Badge, Banner, Button, Card, PageHeader, Section } from '../../shared/ui';
 import { labelFromPath } from '../../shared/ui/forms';
 import { formatHexIdentifier } from '../views/bitLayout';
 import { applicationPeriodMs } from './applicationPeriod';
@@ -75,6 +76,24 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
   if (!workspace) return null;
   const busy = Boolean(controller.busy);
   const locked = busy || controller.updateInstalling;
+  const lockedReason = busy
+    ? t('shell.busy', { operation: text(controller.busy) })
+    : controller.updateInstalling
+      ? t('activity.installUpdate')
+      : undefined;
+  const validateDisabledReason =
+    lockedReason ??
+    (!native ? t('shell.reason.desktop') : changed ? t('editor.container.unapplied') : undefined);
+  const reopenDisabledReason = lockedReason ?? (!native ? t('shell.reason.desktop') : undefined);
+  const draftActionReason =
+    lockedReason ?? (!changed ? t('shell.app.noPendingChanges') : undefined);
+  const saveActionReason =
+    lockedReason ??
+    (changed
+      ? t('editor.container.unapplied')
+      : !workspace.dirty && !controller.integrationSavePending
+        ? t('shell.app.noPendingChanges')
+        : undefined);
   const plan = inspection?.description;
   const planned = applicationPeriodMs(plan);
   function updateDirty({
@@ -113,32 +132,45 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
       className="workflow-page stage-wide integration-view"
       aria-label={t('shell.integration.workspace')}
     >
-      <div className="section-header">
-        <div>
-          <p className="eyebrow">{t('shell.integration.eyebrow')}</p>
-          <div className="kv-label-row">
-            <h2>{t('shell.document.integration')}</h2>
-            <HelpHint
-              label={t('shell.integration.requiredHelpLabel')}
-              content={t('shell.integration.required')}
-              testId="integration-required-help"
-            />
+      <PageHeader
+        as="h2"
+        className="section-header"
+        title={t('shell.document.integration')}
+        meta={
+          <HelpHint
+            label={t('shell.integration.requiredHelpLabel')}
+            content={t('shell.integration.required')}
+            testId="integration-required-help"
+          />
+        }
+        actions={
+          <div className="section-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={inspect}
+              disabled={busy || locked || !native || changed}
+              disabledReason={validateDisabledReason}
+            >
+              {t('action.validate')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={reopen}
+              disabled={busy || locked || !native}
+              disabledReason={reopenDisabledReason}
+            >
+              {t('shell.integration.reopen')}
+            </Button>
           </div>
-          <p role="status">
-            {busy ? t('shell.busy', { operation: text(controller.busy) }) : text(notice)}
-          </p>
-        </div>
-        <div className="section-actions">
-          <button onClick={inspect} disabled={busy || locked || !native || changed}>
-            {t('action.validate')}
-          </button>
-          <button onClick={reopen} disabled={busy || locked || !native}>
-            {t('shell.integration.reopen')}
-          </button>
-        </div>
-      </div>
+        }
+      />
+      <p role="status">
+        {busy ? t('shell.busy', { operation: text(controller.busy) }) : text(notice)}
+      </p>
       {issues.length > 0 && (
-        <div className="inspector-block" role="alert">
+        <Banner tone="error" className="inspector-block">
           <h3>{t('shell.integration.blockers')}</h3>
           {issues.map((issue, index) => (
             <div key={`${issue.code}-${index}`}>
@@ -152,7 +184,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
               <p>{text(issue.remedy)}</p>
             </div>
           ))}
-        </div>
+        </Banner>
       )}
       {inspection?.layers && (
         <>
@@ -162,6 +194,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
             layers={inspection.layers}
             draft={controller.variantSelection}
             disabled={locked}
+            disabledReason={lockedReason}
             update={(next) => {
               controller.setVariantSelection(next);
               onDraftChange(next !== null);
@@ -169,42 +202,54 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
             }}
           />
           <div className="section-actions">
-            <button onClick={apply} disabled={locked || !changed}>
+            <Button
+              variant="primary"
+              className="primary-button"
+              onClick={apply}
+              disabled={locked || !changed}
+              disabledReason={draftActionReason}
+            >
               {t('action.apply')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
               onClick={() => {
                 setNumericSettingDrafts({});
                 restoreIntegrationDraft();
               }}
               disabled={locked || !changed}
+              disabledReason={draftActionReason}
             >
               {t('action.revert')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
               onClick={() => void controller.saveDirect?.()}
               disabled={
                 locked || changed || (!workspace.dirty && !controller.integrationSavePending)
               }
+              disabledReason={saveActionReason}
             >
               {t('action.save')}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="secondary"
               onClick={showPreview}
               disabled={
                 locked || changed || (!workspace.dirty && !controller.integrationSavePending)
               }
+              disabledReason={saveActionReason}
             >
               {t('action.previewSave')}
-            </button>
+            </Button>
           </div>
         </>
       )}
       {plan && (
         <>
-          <div className="inspector-block">
+          <Section className="inspector-block">
             <h3>{t('shell.integration.roles')}</h3>
-            <div className="table-wrap">
+            <div className="table-wrap" data-allow-hscroll="true">
               <table>
                 <thead>
                   <tr>
@@ -226,19 +271,19 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                 </tbody>
               </table>
             </div>
-          </div>
+          </Section>
           {plan.composition && (
-            <div className="inspector-block">
+            <Section className="inspector-block">
               <p>{t('shell.integration.compositionReadOnly')}</p>
               {plan.composition.components.map((item) => (
                 <p className="mono path-text" key={item.instance}>
                   {item.component} · {item.instance}
                 </p>
               ))}
-            </div>
+            </Section>
           )}
           {planned !== null && !inspection?.layers && (
-            <div className="inspector-block integration-params">
+            <Section className="inspector-block integration-params">
               <h3>{t('shell.integration.parameters')}</h3>
               <div className="integration-signal-list">
                 {plan.signals.map((signal) => {
@@ -257,15 +302,20 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     pduLength: signal.pduLength,
                   };
                   return (
-                    <section
+                    <Card
                       className="integration-signal-card"
                       key={signal.port}
+                      role="region"
                       aria-label={signal.port}
                     >
                       <header className="integration-signal-head">
-                        <span className={`dir-badge ${signal.receive ? 'rx' : 'tx'}`}>
+                        <Badge
+                          tone={signal.receive ? 'rx' : 'tx'}
+                          className={`dir-badge ${signal.receive ? 'rx' : 'tx'}`}
+                          data-direction={signal.receive ? 'rx' : 'tx'}
+                        >
                           {signal.receive ? 'RX' : 'TX'}
-                        </span>
+                        </Badge>
                         <strong className="integration-signal-name" title={shortName}>
                           {shortName}
                         </strong>
@@ -379,7 +429,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                           );
                         })}
                       </div>
-                    </section>
+                    </Card>
                   );
                 })}
               </div>
@@ -470,23 +520,28 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                 </p>
               )}
               <div className="section-actions">
-                <button
+                <Button
+                  variant="primary"
                   className="primary-button"
                   onClick={apply}
                   disabled={busy || locked || !changed}
+                  disabledReason={draftActionReason}
                 >
                   {t('action.apply')}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => {
                     setNumericSettingDrafts({});
                     restoreIntegrationDraft();
                   }}
                   disabled={busy || locked || !changed}
+                  disabledReason={draftActionReason}
                 >
                   {t('action.revert')}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={() => void controller.saveDirect?.()}
                   disabled={
                     busy ||
@@ -494,10 +549,12 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     changed ||
                     (!workspace.dirty && !controller.integrationSavePending)
                   }
+                  disabledReason={saveActionReason}
                 >
                   {t('action.save')}
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="secondary"
                   onClick={showPreview}
                   disabled={
                     busy ||
@@ -505,11 +562,12 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                     changed ||
                     (!workspace.dirty && !controller.integrationSavePending)
                   }
+                  disabledReason={saveActionReason}
                 >
                   {t('action.previewSave')}
-                </button>
+                </Button>
               </div>
-            </div>
+            </Section>
           )}
         </>
       )}

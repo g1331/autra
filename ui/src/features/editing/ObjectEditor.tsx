@@ -2,11 +2,11 @@ import { editorChangeKeys, editorSeverityKeys, editorValueKindKeys } from '../..
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
 import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
-import { Badge } from '../../shared/ui';
+import { Badge, Banner, Button, FilterBar, Section } from '../../shared/ui';
 import { fieldName } from './batchEditing';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
@@ -102,23 +102,27 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
   const batch = c.objectSelection.length > 1;
   return (
     <>
-      <p className="field-help" data-copy-role="data">
-        {t('editor.objects.selectedCount', { count: c.objectSelection.length })}
-      </p>
-      <label className="search-field">
-        <Search size={iconSize.inline} aria-hidden="true" />
-        <input
-          aria-label={t('editor.objects.searchLabel')}
-          value={c.objectFilter}
-          onChange={(event) => c.setObjectFilter(event.target.value)}
-          placeholder={t('editor.objects.searchPlaceholder')}
-        />
-      </label>
-      {c.activeObjectId && !rowIds.has(c.activeObjectId) ? (
-        <p className="filter-retained">
-          {t('editor.objects.filterRetained')}
-          <button onClick={() => c.setObjectFilter('')}>{t('editor.objects.clearFilter')}</button>
+      <FilterBar className="object-filter-bar">
+        <label className="search-field">
+          <Search size={iconSize.inline} aria-hidden="true" />
+          <input
+            aria-label={t('editor.objects.searchLabel')}
+            value={c.objectFilter}
+            onChange={(event) => c.setObjectFilter(event.target.value)}
+            placeholder={t('editor.objects.searchPlaceholder')}
+          />
+        </label>
+        <p className="field-help object-selected-count" data-copy-role="data">
+          {t('editor.objects.selectedCount', { count: c.objectSelection.length })}
         </p>
+      </FilterBar>
+      {c.activeObjectId && !rowIds.has(c.activeObjectId) ? (
+        <Banner tone="info" className="filter-retained">
+          <span>{t('editor.objects.filterRetained')}</span>
+          <Button variant="secondary" size="sm" onClick={() => c.setObjectFilter('')}>
+            {t('editor.objects.clearFilter')}
+          </Button>
+        </Banner>
       ) : null}
       <div
         ref={scrollerRef}
@@ -155,7 +159,10 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
           <tbody>
             {topSpacerHeight > 0 ? (
               <tr aria-hidden="true" className="virtual-spacer-row">
-                <td colSpan={5} style={{ height: topSpacerHeight, padding: 0, border: 0 }} />
+                <td
+                  colSpan={5}
+                  style={{ '--editor-spacer-height': `${topSpacerHeight}px` } as CSSProperties}
+                />
               </tr>
             ) : null}
             {visibleRows.map((object) => {
@@ -182,13 +189,14 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
                     />
                   </td>
                   <td title={object.path}>
-                    <button
-                      type="button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       className="table-link"
                       onClick={() => void c.selectObject(object.objectId)}
                     >
                       {object.shortName}
-                    </button>
+                    </Button>
                   </td>
                   <td title={object.kind}>{object.kind}</td>
                   <td
@@ -205,7 +213,10 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
             })}
             {bottomSpacerHeight > 0 ? (
               <tr aria-hidden="true" className="virtual-spacer-row">
-                <td colSpan={5} style={{ height: bottomSpacerHeight, padding: 0, border: 0 }} />
+                <td
+                  colSpan={5}
+                  style={{ '--editor-spacer-height': `${bottomSpacerHeight}px` } as CSSProperties}
+                />
               </tr>
             ) : null}
           </tbody>
@@ -264,9 +275,9 @@ export function BatchBar({ controller: c }: { controller: ObjectEditorView }) {
                 <span className="pending-change-op">{t(editorChangeKeys[change.op])}</span>
                 <span className="mono path-text">{summarizePendingChange(change, c)}</span>
               </div>
-              <button type="button" onClick={() => c.discardChanges(change.changeId)}>
+              <Button variant="ghost" size="sm" onClick={() => c.discardChanges(change.changeId)}>
                 {t('editor.objects.removeOperation')}
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -329,16 +340,17 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                     >
                       {summarizePendingChange(change, c)}
                     </span>
-                    <span className="role-tag">{t(editorChangeKeys[change.op])}</span>
+                    <Badge tone="neutral">{t(editorChangeKeys[change.op])}</Badge>
                   </div>
                   <div className="drawer-diff-actions">
-                    <button
-                      type="button"
-                      className="ghost-button"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="drawer-diff-remove"
                       onClick={() => c.discardChanges(change.changeId)}
                     >
                       {t('editor.objects.removeOperation')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -388,13 +400,9 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
         </div>
         <p className="field-description">{c.plannedModuleHelp.description}</p>
         <div className="inspector-actions">
-          <button
-            type="button"
-            className="ghost-button"
-            onClick={() => c.setPlannedModuleHelp(null)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => c.setPlannedModuleHelp(null)}>
             {t('action.close')}
-          </button>
+          </Button>
         </div>
       </div>
     );
@@ -413,9 +421,9 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                 {object.kind}
               </span>
             </div>
-            <span className={['role-tag', objectRoleClass(object)].filter(Boolean).join(' ')}>
+            <Badge tone={object.writable ? 'info' : 'neutral'} className={objectRoleClass(object)}>
               {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
-            </span>
+            </Badge>
           </div>
           {object.reason ? (
             <p className="field-help" data-copy-role="diagnostic">
@@ -475,9 +483,10 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                   </label>
                   <StructureEditor controller={c} object={object} />
                   <div className="inspector-actions">
-                    <button
-                      type="button"
-                      className="danger-button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="editor-danger-btn"
                       onClick={() =>
                         c.stageChange({
                           op: 'remove-instance',
@@ -488,7 +497,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                       }
                     >
                       {t('editor.objects.removeInstance')}
-                    </button>
+                    </Button>
                   </div>
                 </Disclosure>
               ) : (
@@ -507,17 +516,21 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                       <strong className="ref-chain-title" title={edge.dest}>
                         {edge.dest}
                       </strong>
-                      <span className="role-tag">
+                      <Badge tone={incoming ? 'warning' : 'info'}>
                         {incoming ? t('editor.objects.incoming') : t('editor.objects.outgoing')}
-                      </span>
+                      </Badge>
                     </div>
                     <p className="mono ref-chain-sub" title={edge.rawPath}>
                       {edge.rawPath}
                     </p>
                     {target ? (
-                      <button type="button" onClick={() => void c.selectObject(target.objectId)}>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void c.selectObject(target.objectId)}
+                      >
                         {t('editor.objects.locateTarget', { name: target.shortName })}
-                      </button>
+                      </Button>
                     ) : (
                       <p className="field-help" data-copy-role="diagnostic">
                         {edge.reason ? text(edge.reason) : t('editor.objects.unresolved')}
@@ -647,7 +660,7 @@ function FieldDetails({
       field.reason ? text(field.reason) : t('editor.objects.noCapability'),
     ]);
   return (
-    <section className="field-details" aria-label={fieldName(field)}>
+    <Section className="field-details" aria-label={fieldName(field)}>
       <h3>{fieldName(field)}</h3>
       {field.description ? <p className="field-description">{text(field.description)}</p> : null}
       <KeyValueList>
@@ -685,6 +698,6 @@ function FieldDetails({
           ))}
         </div>
       ) : null}
-    </section>
+    </Section>
   );
 }
