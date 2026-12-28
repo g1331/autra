@@ -1,8 +1,8 @@
 # 覆盖率报告
 
-`Coverage reports`（`test-coverage.yml`）每日在 Linux 上生成四套覆盖率报告与架构图并发布至 GitHub Pages（输出位于 `build/coverage/`，不入库）。
+`Coverage reports`（`test-coverage.yml`）每日在 Linux 上生成四套覆盖率报告、S32K144 静态资源占用看板与架构图并发布至 GitHub Pages（输出位于 `build/coverage/`，不入库）。
 
-master 推送变更覆盖率绘图脚本 `coverage.py`、标准文档或条款目录时，沿用 Pages 并发组立即重绘两张图。只复用本工作流最近一次成功 master 运行的 `coverage-snapshot`。它包含根首页、完整 coverage 目录和校验和，保留原测量提交与时间。首次发布、快照过期或恢复校验失败时重新执行四套测量和阈值检查。上传 Pages 前再次检查首页、四份报告及架构图，任何缺失均停止发布。
+master 推送变更发布工作流、门户脚本、绘图脚本 `coverage.py`、标准文档或条款目录时，沿用 Pages 并发组立即重绘两张图。只复用本工作流最近一次成功 master 运行的 `coverage-snapshot`。它包含根首页、完整的 `coverage/` 与 `footprint/` 目录和校验和，保留原测量提交与时间。首次发布、快照过期或恢复校验失败时重新执行覆盖率与裸机测量和阈值检查。上传 Pages 前再次检查首页、四份报告、资源占用页、JSON、徽章及架构图，任何缺失均停止发布。
 
 ## VS Code 本地 C 覆盖率
 

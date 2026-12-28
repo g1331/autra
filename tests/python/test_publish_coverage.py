@@ -160,11 +160,29 @@ def _populate_python_report(reports: Path) -> None:
     )
 
 
+FOOTPRINT = "coverage-baremetal-linux/s32k144.json"
+
+
 def _populate_all_reports(reports: Path) -> None:
     _populate_c_report(reports)
     _populate_rust_report(reports)
     _populate_ui_report(reports)
     _populate_python_report(reports)
+    limits = {"flashLimitBytes": 4096, "ramLimitBytes": 1024, "passed": True}
+    _write_json(reports / FOOTPRINT, {
+        "schema": "autra-baremetal-budget-report-v1", "profile": "s32k144", "scenario": "StandardEcu",
+        "machine": "s32k144", "cpu": "cortex-m4", "floatAbi": "hard", "fpu": "fpv4-sp-d16", "passed": True,
+        "budget": {
+            "passed": True, "missingModules": [],
+            "stackTotals": {**limits, "flashBytes": 1234, "ramBytes": 300},
+            "firmwareTotals": {**limits, "flashBytes": 876, "ramBytes": 200, "stackBytes": 2048,
+                               "flashCapacityBytes": 524288, "ramCapacityBytes": 61440},
+            "modules": [
+                {**limits, "name": "autra_gendata", "flashBytes": 210, "ramBytes": 256},
+                {**limits, "name": 'Can<&"', "flashBytes": 1024, "ramBytes": 44},
+            ],
+        },
+    })
 
 
 class PublishCoverageTests(unittest.TestCase):
@@ -305,6 +323,67 @@ class PublishCoverageTests(unittest.TestCase):
         self.assertFalse((site / "coverage/c/gcov-warnings.txt").exists())
         self.assertFalse((site / "coverage/ui/lcov.info").exists())
 
+    def test_footprint_reports_badge_and_sort_orders(self) -> None:
+        _populate_all_reports(self.reports)
+        site = self.scratch / "site"
+        index = publish_coverage.assemble(self.reports, site / "coverage", commit="123456789abcd")
+        self.assertIn("footprint/", self._inspect_and_verify_html(index).anchors)
+        page = site / "footprint/index.html"
+        self.assertIn("summary.json", self._inspect_and_verify_html(page).anchors)
+        content = page.read_text(encoding="utf-8")
+        for text in ("arm-none-eabi-gcc", "cortex-m4 / fpv4-sp-d16 / hard / -Os",
+                     "512 KiB PFlash / 60 KiB contiguous SRAM", "123456789abcd",
+                     "2,048 B reserved stack", "Linked probe", "1,234", "25.0%"):
+            self.assertIn(text, content)
+        flash, ram = content.split('<div class="ram">')
+        escaped = "Can&lt;&amp;&quot;"
+        self.assertLess(flash.index(escaped), flash.index("autra_gendata"))
+        self.assertLess(ram.index("autra_gendata"), ram.index(escaped))
+        summary = json.loads(page.with_name("summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(summary["commit"], "123456789abcd")
+        self.assertEqual(summary["budget"], publish_coverage.read_json(self.reports / FOOTPRINT)["budget"])
+        badge = page.with_name("badge-s32k144.svg")
+        self.assertIn("Flash 1,234 B · SRAM 300 B", badge.read_text(encoding="utf-8"))
+        publish_coverage._write_svg_badge(site, "escaped", 'A<&"', 'B<&"', "#444")
+        self.assertIn('aria-label="A&lt;&amp;&quot;: B&lt;&amp;&quot;"',
+                      (site / "escaped.svg").read_text(encoding="utf-8"))
+
+    def test_missing_footprint_strict_and_partial_rebuild(self) -> None:
+        _populate_all_reports(self.reports)
+        self.assertEqual(self._run_ratchet().returncode, 0)
+        site = self.scratch / "site"
+        (self.reports / FOOTPRINT).unlink()
+        strict = self._run_ratchet()
+        self.assertEqual(strict.returncode, 2)
+        self.assertIn("s32k144.json", strict.stderr)
+        self.assertTrue((site / "footprint/index.html").exists())
+        self.assertEqual(self._run_ratchet("--allow-partial").returncode, 0)
+        self.assertNotIn("footprint/", self._inspect_and_verify_html(site / "index.html").anchors)
+        self.assertFalse(any((site / "footprint").iterdir()))
+
+    def test_invalid_footprint_is_never_published(self) -> None:
+        _populate_all_reports(self.reports)
+        report = publish_coverage.read_json(self.reports / FOOTPRINT)
+        for fields in ({"profile": "other"}, {"passed": False},
+                       {"budget": {**report["budget"], "modules": []}}):
+            with self.subTest(fields=fields):
+                _write_json(self.reports / FOOTPRINT, {**report, **fields})
+                with self.assertRaisesRegex(ValueError, "s32k144.json"):
+                    publish_coverage.assemble(self.reports, self.scratch / "site/coverage", allow_partial=True)
+                self.assertFalse((self.scratch / "site").exists())
+
+    def test_snapshot_requires_all_footprint_assets_before_reuse_and_publication(self) -> None:
+        workflow = (ROOT / ".github/workflows/test-coverage.yml").read_text(encoding="utf-8")
+        restore, jobs = workflow.split("  rust:\n", 1)
+        self.assertIn("reused: ${{ steps.save.outcome == 'success' }}", restore)
+        self.assertIn("if: steps.restore.outputs.complete == 'true'", restore)
+        self.assertIn("continue-on-error: true", restore.split("id: save")[0])
+        self.assertIn("baremetal:\n    needs: restore\n    if: needs.restore.outputs.reused != 'true'", jobs)
+        self.assertIn("needs.baremetal.result == 'success'", jobs)
+        self.assertIn("tar -cf ../snapshot.tar index.html coverage footprint", jobs)
+        for step in (restore, jobs):
+            self.assertIn("footprint/{index.html,summary.json,badge-s32k144.svg}", step)
+
     def test_missing_architecture_diagrams_degrade_without_broken_links(self) -> None:
         _populate_all_reports(self.reports)
         site = self.scratch / "site-no-diagrams"
@@ -316,7 +395,7 @@ class PublishCoverageTests(unittest.TestCase):
         )
 
         inspector = self._inspect_and_verify_html(index_path)
-        self.assertEqual(inspector.images, [])
+        self.assertEqual(inspector.images, ["footprint/badge-s32k144.svg"])
         self.assertNotIn("architecture.svg", inspector.anchors)
         self.assertNotIn("architecture-full.svg", inspector.anchors)
         self.assertIn("were not included in this build", index_path.read_text(encoding="utf-8"))
