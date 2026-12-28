@@ -201,6 +201,12 @@ CanSM_Report(uint8 service, uint8 error)
     }
 }
 
+static CANSM_SEC_CODE uint32
+CanSM_Prv_ControllerEnd(const CanSM_NetworkType *net)
+{
+    return (uint32)net->first + net->count;
+}
+
 /* Caller holds CANSM_STATE. Resolve the controller and its owner in one lookup. */
 static CANSM_SEC_CODE uint16
 CanSM_Network(uint8 handle, uint16 *controller, uint8 *error)
@@ -224,11 +230,11 @@ CanSM_Network(uint8 handle, uint16 *controller, uint8 *error)
             }
             else
             {
-                for (uint16 j = net->first; (j < CANSM_CONTROLLER_CAPACITY) && (j < (net->first + net->count)); ++j)
+                for (uint32 j = net->first; (j < CANSM_CONTROLLER_CAPACITY) && (j < CanSM_Prv_ControllerEnd(net)); ++j)
                 {
                     if (sm_config->controllers[j] == handle)
                     {
-                        *controller = j;
+                        *controller = (uint16)j;
                         slot        = i;
                         break;
                     }
@@ -252,10 +258,8 @@ CanSM_Event(const CanSM_NetworkType *net, Dem_EventIdType event, Dem_EventStatus
 {
     if ((net->report != NULL_PTR) && (event != 0u))
     {
-        if (net->report(event, status) != E_OK)
-        {
-            /* Dem may reject a disabled event. Recovery must still proceed. */
-        }
+        /* Dem may reject a disabled event. Recovery must still proceed. */
+        (void)net->report(event, status);
     }
 }
 
@@ -264,7 +268,7 @@ static CANSM_SEC_CODE boolean
 CanSM_RequestController(
     const CanSM_ConfigType  *cfg,
     const CanSM_NetworkType *net,
-    uint16                   index,
+    uint32                   index,
     Can_ControllerStateType  mode)
 {
     boolean issue   = FALSE;
@@ -333,7 +337,7 @@ static CANSM_SEC_CODE boolean
 CanSM_Controllers(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, Can_ControllerStateType mode)
 {
     boolean done = TRUE;
-    for (uint16 i = net->first; (i < CANSM_CONTROLLER_CAPACITY) && (i < (net->first + net->count)); ++i)
+    for (uint32 i = net->first; (i < CANSM_CONTROLLER_CAPACITY) && (i < CanSM_Prv_ControllerEnd(net)); ++i)
     {
         if (!CanSM_RequestController(cfg, net, i, mode))
         {
@@ -347,7 +351,7 @@ static CANSM_SEC_CODE boolean
 CanSM_Pdu(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanIf_PduModeType mode)
 {
     boolean done = TRUE;
-    for (uint16 i = net->first; i < (net->first + net->count); ++i)
+    for (uint32 i = net->first; i < CanSM_Prv_ControllerEnd(net); ++i)
     {
         if (CanIf_SetPduMode(cfg->controllers[i], mode) != E_OK)
         {
@@ -361,7 +365,7 @@ static CANSM_SEC_CODE boolean
 CanSM_Baud(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, uint16 baud)
 {
     boolean done = TRUE;
-    for (uint16 i = net->first; i < (net->first + net->count); ++i)
+    for (uint32 i = net->first; i < CanSM_Prv_ControllerEnd(net); ++i)
     {
         if (CanIf_SetBaudrate(cfg->controllers[i], baud) != E_OK)
         {
@@ -473,7 +477,7 @@ CanSM_Check(const CanSM_ConfigType *cfg, const CanSM_NetworkType *net, CanSM_Sta
     if (net->polling)
     {
         passed = TRUE;
-        for (uint16 i = net->first; i < (net->first + net->count); ++i)
+        for (uint32 i = net->first; i < CanSM_Prv_ControllerEnd(net); ++i)
         {
             if (CanIf_GetTxConfirmationState(cfg->controllers[i]) != CANIF_TX_RX_NOTIFICATION)
             {
@@ -658,11 +662,9 @@ CanSM_Restart(
                 if (CanSM_Controllers(cfg, net, CAN_CS_STOPPED))
                 {
                     ComM_BusSM_ModeIndication(net->network, COMM_NO_COMMUNICATION);
-                    if (!CanSM_Baud(cfg, net, s->baud))
-                    {
-                        /* Figure 7.10 requires restart even on rejection. The driver
-                         * keeps its last valid bit rate when the ID is unknown. */
-                    }
+                    /* Figure 7.10 requires restart even on rejection. The driver
+                     * keeps its last valid bit rate when the ID is unknown. */
+                    (void)CanSM_Baud(cfg, net, s->baud);
                     CanSM_Phase(state, CANSM_BR_START);
                 }
                 break;

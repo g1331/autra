@@ -14,6 +14,10 @@
  * ============================================================================
  */
 
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 /* ============================================================================
  *  [01] INCLUDES
  * ============================================================================ */
@@ -23,6 +27,13 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
 #include "SchM_Fls.h"
 
 /* ============================================================================
@@ -56,6 +67,34 @@ static uint32  image_size;        /**< Size of the last successful open, includi
 /* ============================================================================
  *  [05] PRIVATE FUNCTIONS
  * ============================================================================ */
+
+static FILE *
+Fls_Prv_CreateImage(const char *path)
+{
+#ifdef _WIN32
+    const int fd = _open(path, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+    const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+#endif
+    if (fd < 0)
+    {
+        return NULL;
+    }
+#ifdef _WIN32
+    FILE *file = _fdopen(fd, "wb");
+#else
+    FILE *file = fdopen(fd, "wb");
+#endif
+    if (file == NULL)
+    {
+#ifdef _WIN32
+        (void)_close(fd);
+#else
+        (void)close(fd);
+#endif
+    }
+    return file;
+}
 
 static boolean
 can_program(const uint8 *current, const uint8 *source, uint32 length)
@@ -191,7 +230,7 @@ Fls_HostSectorOpen(const Fls_StorageType *storage, uint32 size)
         }
         else if (errno == ENOENT)
         {
-            file = fopen(path, "wb");
+            file = Fls_Prv_CreateImage(path);
             if (file != NULL)
             {
                 (void)memset(image, FLS_HOST_ERASED, size);
