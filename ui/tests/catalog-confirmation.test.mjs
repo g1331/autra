@@ -163,7 +163,8 @@ test('removing a catalog uses the danger style, names the catalog, and acts only
     ),
   ).toBeTruthy();
   const danger = dialog.getByRole('button', { name: translate('action.removeDefinitions') });
-  expect(danger.className).toContain('danger-button');
+  expect(danger.classList.contains('autra-btn-danger')).toBe(true);
+  expect(danger.dataset.variant).toBe('danger');
   fireEvent.click(dialog.getByRole('button', { name: translate('action.cancel') }));
   await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
   expect(catalogCalls()).toEqual([]);

@@ -30,7 +30,9 @@
   display: flex;
   flex-direction: column;
 }
-.project-tree-inner > header {
+.project-tree-inner > .project-tree-header {
+  margin: 0;
+  flex-wrap: nowrap;
   min-height: 34px;
   padding: 4px 10px;
   display: flex;
@@ -38,7 +40,11 @@
   gap: 5px;
   border-bottom: 1px solid var(--line);
 }
-.project-tree-inner > header > strong {
+.project-tree-header > div:first-child {
+  flex: 1;
+}
+.project-tree-header .autra-page-title h2 {
+  font-size: 13px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -88,7 +94,8 @@
 .panel-tabs [role='tab']:hover:not([aria-selected='true']) {
   color: var(--text);
 }
-.panel-tabs [role='tab'][aria-selected='true'] {
+:is(.panel-tabs, .view-tabs, .settings-layout)
+  button.project-tab.autra-btn.autra-btn-ghost[aria-selected='true'] {
   background: var(--selection);
   color: var(--selection-text);
   font-weight: 600;
@@ -99,7 +106,7 @@
   align-items: center;
   gap: 6px;
   border: 1px solid var(--border-control);
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--input);
   margin: 8px;
   padding: 0 7px;
@@ -145,10 +152,7 @@
   z-index: 4;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  box-shadow: 0 2px 6px color-mix(in srgb, var(--text) 7%, transparent);
-}
-:root[data-theme='dark'] .tree-sticky-headers {
-  box-shadow: 0 3px 10px rgb(0 0 0 / 0.34);
+  box-shadow: var(--shadow-overlay);
 }
 .tree-sticky-row {
   display: flex;
@@ -156,8 +160,8 @@
   gap: 3px;
   padding-right: 6px;
   background: var(--surface);
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
-  font-size: 11.5px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -171,7 +175,9 @@
   font-weight: 600;
   color: var(--secondary);
 }
-.tree-sticky-chevron-btn {
+.tree-sticky-row .autra-btn.tree-sticky-chevron-btn {
+  border: 0;
+  min-width: 0;
   width: 14px;
   min-height: 20px;
   height: 20px;
@@ -179,13 +185,12 @@
   flex: none;
   color: var(--secondary);
 }
-.tree-sticky-chevron-btn:hover {
+.tree-sticky-row .autra-btn.tree-sticky-chevron-btn:hover {
   color: var(--text);
 }
-.tree-sticky-jump-btn {
+.tree-sticky-row .autra-btn.tree-sticky-jump-btn {
   flex: 1 1 auto;
   min-width: 0;
-  height: 100%;
   min-height: 0;
   padding: 0 2px;
   justify-content: flex-start;
@@ -197,10 +202,10 @@
   text-align: left;
   overflow: hidden;
 }
-.tree-sticky-jump-btn:hover {
+.tree-sticky-row .autra-btn.autra-btn-ghost.tree-sticky-jump-btn:not(:disabled):hover {
   background: transparent;
 }
-.tree-sticky-jump-btn > small {
+.tree-sticky-jump-btn small {
   margin-left: auto;
   flex: none;
 }
@@ -231,12 +236,16 @@
 .tree-row:not([aria-selected='true']):hover {
   background: var(--hover);
 }
-.tree-row.is-revealed {
-  background: color-mix(in srgb, var(--primary) 12%, var(--canvas));
+.tree-file-entry .tree-row.autra-btn.autra-btn-ghost.is-revealed,
+.tree-file-entry .tree-row.autra-btn.autra-btn-ghost[aria-selected='true'] {
+  background: var(--selection);
   color: var(--selection-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary) 32%, transparent);
+  box-shadow: inset 0 0 0 1px var(--primary);
 }
-.tree-row > button.tree-toggle-btn {
+.tree-row > button.autra-btn.tree-toggle-btn {
+  border: 0;
+  min-width: 0;
+  height: 22px;
   padding: 0;
   width: 14px;
   flex: none;
@@ -268,7 +277,8 @@
     pointer-events: auto;
   }
 }
-.tree-subtree-btn {
+.tree-subtree-actions .autra-btn.tree-subtree-btn {
+  min-width: 0;
   width: 20px;
   height: 20px;
   min-height: 20px;
@@ -277,7 +287,7 @@
   color: var(--muted);
   flex: none;
 }
-.tree-subtree-btn:hover {
+.tree-row .tree-subtree-actions .autra-btn.autra-btn-ghost.tree-subtree-btn:hover {
   color: var(--text);
   background: var(--active);
 }
@@ -314,7 +324,7 @@
   min-width: 0;
   width: auto;
 }
-.tree-file-reveal {
+.tree-file-entry .autra-btn.tree-file-reveal {
   width: 24px;
   height: 24px;
   min-height: 24px;
@@ -356,4 +366,53 @@
   color: var(--secondary);
   padding: 8px;
   background: var(--warning-bg);
+}
+
+.tree-content > .project-tree-spacer {
+  position: relative;
+  height: var(--tree-spacer-height);
+}
+.project-tree-spacer > .tree-row {
+  position: absolute;
+  top: var(--tree-row-top);
+}
+.project-tree-spacer > .tree-row,
+.tree-sticky-row {
+  padding-left: var(--tree-indent);
+  height: var(--tree-row-height);
+}
+.tree-sticky-headers {
+  right: var(--tree-scrollbar-width);
+}
+.tree-file-entry > button.autra-btn.tree-row,
+.tree-sticky-row .autra-btn.tree-sticky-jump-btn,
+button.autra-btn.project-tab[role='tab'] {
+  height: auto;
+  min-width: 0;
+}
+.tree-file-entry .tree-row .autra-btn-content,
+.tree-sticky-jump-btn .autra-btn-content,
+.tree-file-entry .tree-row .autra-btn-label,
+.tree-sticky-jump-btn .autra-btn-label {
+  min-width: 0;
+  flex: 1;
+  gap: 5px;
+  justify-content: flex-start;
+}
+[role='tablist'].is-tab-dragging > .is-reorderable {
+  transform: translate3d(var(--tab-drag-x), 0, 0);
+}
+.document-tabs .active > button.autra-btn.autra-btn-ghost[role='tab'][aria-selected='true'] {
+  color: var(--text);
+  background: var(--canvas);
+}
+.document-tabs button.autra-btn.tab-close {
+  min-width: 0;
+  width: 22px;
+}
+
+.settings-layout .project-tab .autra-btn-label {
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
 }

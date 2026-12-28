@@ -230,8 +230,8 @@ test('Tabs pointer-captured horizontal drag reorders tabs, enforces 6px threshol
   // Move center from 270 -> 30 (< arch center 50)
   fireEvent(window, makePointerEvent('pointermove', { pointerId: 3, clientX: 30 }));
   // Neighbor chips shift right by dragged width (100px)
-  expect(chips[0].style.transform).toBe('translate3d(100px, 0, 0)');
-  expect(chips[1].style.transform).toBe('translate3d(100px, 0, 0)');
+  expect(chips[0].style.getPropertyValue('--tab-drag-x')).toBe('100px');
+  expect(chips[1].style.getPropertyValue('--tab-drag-x')).toBe('100px');
 
   fireEvent(window, makePointerEvent('pointerup', { pointerId: 3, clientX: 30 }));
   expect(onReorder).toHaveBeenCalledWith(2, 0);

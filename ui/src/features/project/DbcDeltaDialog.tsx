@@ -1,8 +1,8 @@
+import { Button, FilterBar } from '../../shared/ui';
 import { useState } from 'react';
 import type { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { Dialog } from '../../shared/ui/Dialog';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { DbcChannelAddPane, type DbcChannelAddPaneController } from './DbcChannelAddPane';
 import {
   DbcDeltaUpdatePane,
@@ -174,73 +174,78 @@ export function DbcDeltaDialog({
           >
             {footerText}
           </span>
-          <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason} side="top">
-            <button type="button" disabled={Boolean(c.busy)} onClick={c.closeDbcDeltaUpdate}>
-              {t('action.cancel')}
-            </button>
-          </DisabledTooltip>
+          <Button
+            disabledReason={busyReason}
+            type="button"
+            disabled={Boolean(c.busy)}
+            onClick={c.closeDbcDeltaUpdate}
+          >
+            {t('action.cancel')}
+          </Button>
+
           {mode === 'delta' ? (
-            <DisabledTooltip disabled={!canConfirm} reason={confirmDisabledReason} side="top">
-              <button
-                type="button"
-                className="primary-button"
-                data-testid="dbc-delta-confirm-btn"
-                disabled={!canConfirm}
-                onClick={() => void c.confirmDbcDeltaUpdate()}
-              >
-                {t('action.confirmMerge')}
-              </button>
-            </DisabledTooltip>
+            <Button
+              disabledReason={confirmDisabledReason}
+              type="button"
+              variant="primary"
+              data-testid="dbc-delta-confirm-btn"
+              disabled={!canConfirm}
+              onClick={() => void c.confirmDbcDeltaUpdate()}
+            >
+              {t('action.confirmMerge')}
+            </Button>
           ) : (
-            <DisabledTooltip disabled={!canConfirm} reason={confirmDisabledReason} side="top">
-              <button
-                type="button"
-                className="primary-button"
-                data-testid="dbc-add-confirm-btn"
-                disabled={!canConfirm}
-                onClick={() => void c.confirmDbcChannelAddition()}
-              >
-                {t('action.confirmAddChannel')}
-              </button>
-            </DisabledTooltip>
+            <Button
+              disabledReason={confirmDisabledReason}
+              type="button"
+              variant="primary"
+              data-testid="dbc-add-confirm-btn"
+              disabled={!canConfirm}
+              onClick={() => void c.confirmDbcChannelAddition()}
+            >
+              {t('action.confirmAddChannel')}
+            </Button>
           )}
         </>
       }
     >
-      <div className="dbc-mode-bar">
+      <FilterBar className="dbc-mode-bar">
         <div
           className="seg-group"
           role="tablist"
           aria-label={t('workflow.dbc.modeSwitchAria')}
           data-testid="dbc-mode-switcher"
         >
-          <DisabledTooltip disabled={deltaModeDisabled} reason={deltaModeDisabledReason}>
-            <button
-              type="button"
-              role="tab"
-              className={`seg-btn${mode === 'delta' ? ' active' : ''}`}
-              aria-selected={mode === 'delta'}
-              data-testid="dbc-mode-delta"
-              disabled={deltaModeDisabled}
-              title={deltaModeDisabledReason ?? undefined}
-              onClick={() => c.setDbcDialogMode('delta')}
-            >
-              {t('workflow.dbc.modeDelta')}
-            </button>
-          </DisabledTooltip>
-          <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
-            <button
-              type="button"
-              role="tab"
-              className={`seg-btn${mode === 'add' ? ' active' : ''}`}
-              aria-selected={mode === 'add'}
-              data-testid="dbc-mode-add"
-              disabled={Boolean(c.busy)}
-              onClick={() => c.setDbcDialogMode('add')}
-            >
-              {t('workflow.dbc.modeAddChannel')}
-            </button>
-          </DisabledTooltip>
+          <Button
+            disabledReason={deltaModeDisabledReason}
+            type="button"
+            role="tab"
+            variant="ghost"
+            size="sm"
+            className={`seg-btn${mode === 'delta' ? ' active' : ''}`}
+            aria-selected={mode === 'delta'}
+            data-testid="dbc-mode-delta"
+            disabled={deltaModeDisabled}
+
+            onClick={() => c.setDbcDialogMode('delta')}
+          >
+            {t('workflow.dbc.modeDelta')}
+          </Button>
+
+          <Button
+            disabledReason={busyReason}
+            type="button"
+            role="tab"
+            variant="ghost"
+            size="sm"
+            className={`seg-btn${mode === 'add' ? ' active' : ''}`}
+            aria-selected={mode === 'add'}
+            data-testid="dbc-mode-add"
+            disabled={Boolean(c.busy)}
+            onClick={() => c.setDbcDialogMode('add')}
+          >
+            {t('workflow.dbc.modeAddChannel')}
+          </Button>
         </div>
 
         {(() => {
@@ -260,7 +265,7 @@ export function DbcDeltaDialog({
             </p>
           );
         })()}
-      </div>
+      </FilterBar>
 
       {mode === 'delta' ? (
         <DbcDeltaUpdatePane

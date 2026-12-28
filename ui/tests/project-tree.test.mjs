@@ -361,7 +361,7 @@ test('large trees bound mounted rows while keyboard and reveal reach the complet
   const view = render(createElement(ProjectTree, { controller }));
   const tree = view.getByRole('tree');
   expect(view.getAllByRole('treeitem').length).toBeLessThan(60);
-  expect(tree.firstElementChild.style.height).toBe('15030px');
+  expect(tree.firstElementChild.style.getPropertyValue('--tree-spacer-height')).toBe('15030px');
   const first = view.getByRole('treeitem', { name: 'Types' });
   act(() => first.focus());
   fireEvent.keyDown(first, { key: 'End' });

@@ -1,3 +1,4 @@
+import { Button, Badge, Banner, Section } from '../../shared/ui';
 import { useState } from 'react';
 import { AlertTriangle, FileDiff, Info, ListTree, ShieldCheck, Trash2 } from 'lucide-react';
 import type { useLocale } from '../../i18n';
@@ -69,6 +70,7 @@ export function CanChannelRemovalDialog({
     preview?.files[0]?.path ??
     '';
 
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
   const canConfirm = Boolean(
     !c.busy && preview && preview.canApply && blockingCount === 0 && !hasDraftChanges && !isLayered,
   );
@@ -116,24 +118,34 @@ export function CanChannelRemovalDialog({
           >
             {footerText}
           </span>
-          <button
+          <Button
             type="button"
+            disabledReason={busyReason}
             disabled={Boolean(c.busy)}
             data-testid="can-remove-cancel-btn"
             onClick={c.closeCanChannelRemoval}
           >
             {preview && preview.canApply ? t('action.cancel') : t('action.close')}
-          </button>
-          <button
+          </Button>
+          <Button
+            icon={<Trash2 size={iconSize.inline} aria-hidden="true" />}
             type="button"
-            className="danger-button can-remove-confirm-btn"
+            variant="danger"
+            className="can-remove-confirm-btn"
             data-testid="can-remove-confirm-btn"
             disabled={!canConfirm}
+            disabledReason={
+              busyReason ??
+              (hasDraftChanges
+                ? t('controller.error.batchDraft')
+                : isLayered
+                  ? t('shell.reason.layeredDbc')
+                  : footerText || t('workflow.dbc.removeFailedEmpty'))
+            }
             onClick={() => void c.confirmCanChannelRemoval()}
           >
-            <Trash2 size={iconSize.inline} aria-hidden="true" />
             <span>{t('action.confirmRemoveCanChannel')}</span>
-          </button>
+          </Button>
         </>
       }
     >
@@ -161,27 +173,29 @@ export function CanChannelRemovalDialog({
                 {preview.clusterPath}
               </span>
             </div>
-            <span
+            <Badge
+              tone={preview.remainingChannels === 0 ? 'warning' : 'neutral'}
               className={`can-remove-remaining-pill mono${preview.remainingChannels === 0 ? ' is-zero' : ''}`}
               data-testid="can-remove-remaining-badge"
             >
               {preview.remainingChannels === 0
                 ? t('workflow.dbc.removeRemainingZeroBadge')
                 : t('workflow.dbc.removeRemainingBadge', { count: preview.remainingChannels })}
-            </span>
+            </Badge>
           </div>
 
           {!preview.canApply || blockingCount > 0 ? (
-            <div
+            <Banner
+              tone="error"
               className="dbc-delta-blocking-banner"
               role="alert"
               data-testid="can-remove-blocking-banner"
             >
               <AlertTriangle size={iconSize.control} aria-hidden="true" />
               <span>{blockingBannerText}</span>
-            </div>
+            </Banner>
           ) : preview.remainingChannels === 0 ? (
-            <div
+            <Banner
               className="can-remove-zero-banner"
               role="status"
               data-testid="can-remove-zero-channel-hint"
@@ -190,7 +204,7 @@ export function CanChannelRemovalDialog({
               <span data-copy-role="standing" data-copy-key="workflow.dbc.removeZeroChannelHint">
                 {t('workflow.dbc.removeZeroChannelHint')}
               </span>
-            </div>
+            </Banner>
           ) : null}
 
           <div className="dbc-delta-bar">
@@ -199,32 +213,36 @@ export function CanChannelRemovalDialog({
               role="tablist"
               aria-label={t('workflow.dbc.removeTitle', { channel: preview.channelName })}
             >
-              <button
+              <Button
+                icon={<ListTree size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'summary' ? ' active' : ''}`}
                 aria-selected={activeTab === 'summary'}
                 aria-pressed={activeTab === 'summary'}
                 data-testid="can-remove-tab-summary"
                 onClick={() => setActiveTab('summary')}
               >
-                <ListTree size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.dbc.removeTabSummary')}</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'diff' ? ' active' : ''}`}
                 aria-selected={activeTab === 'diff'}
                 aria-pressed={activeTab === 'diff'}
                 data-testid="can-remove-tab-diff"
                 onClick={() => setActiveTab('diff')}
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 <span>
                   {t('workflow.dbc.removeTabDiff')} ({changedFileCount})
                 </span>
-              </button>
+              </Button>
             </div>
 
             <div className="dbc-delta-stats mono" data-testid="can-remove-stats">
@@ -351,7 +369,7 @@ export function CanChannelRemovalDialog({
               ) : null}
 
               {errorFindings.length > 0 ? (
-                <section
+                <Section
                   className="dbc-delta-section dbc-delta-section-error"
                   data-testid="can-remove-blocking-findings"
                 >
@@ -381,11 +399,11 @@ export function CanChannelRemovalDialog({
                       );
                     })}
                   </ul>
-                </section>
+                </Section>
               ) : null}
 
               {nonErrorFindings.length > 0 ? (
-                <section className="dbc-delta-section" data-testid="can-remove-findings">
+                <Section className="dbc-delta-section" data-testid="can-remove-findings">
                   <h3>
                     {t('workflow.dbc.removeFindingsHeading', {
                       count: nonErrorFindings.length,
@@ -412,7 +430,7 @@ export function CanChannelRemovalDialog({
                       );
                     })}
                   </ul>
-                </section>
+                </Section>
               ) : null}
 
               <section className="dbc-delta-preserved" data-testid="can-remove-preserved">

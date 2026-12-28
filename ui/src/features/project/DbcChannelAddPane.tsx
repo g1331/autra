@@ -1,3 +1,4 @@
+import { Button, Banner, Section } from '../../shared/ui';
 import { useState } from 'react';
 import {
   AlertTriangle,
@@ -15,7 +16,6 @@ import type { DbcMessageSummary, DbcNameRemap, NetworkTextEncoding } from '../..
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
@@ -325,17 +325,16 @@ export function DbcChannelAddPane({
                   }
                 }}
               />
-              <DisabledTooltip disabled={browseDisabled} reason={browseReason}>
-                <button
-                  type="button"
-                  data-testid="dbc-add-browse-btn"
-                  disabled={browseDisabled}
-                  onClick={() => void c.chooseDbcAddFile()}
-                >
-                  <FolderOpen size={iconSize.control} aria-hidden="true" />
-                  {t('action.browse')}
-                </button>
-              </DisabledTooltip>
+              <Button
+                icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
+                disabledReason={browseReason}
+                type="button"
+                data-testid="dbc-add-browse-btn"
+                disabled={browseDisabled}
+                onClick={() => void c.chooseDbcAddFile()}
+              >
+                {t('action.browse')}
+              </Button>
             </div>
           </div>
 
@@ -394,18 +393,17 @@ export function DbcChannelAddPane({
                   }
                 }}
               />
-              <DisabledTooltip disabled={previewBtnDisabled} reason={previewBtnReason}>
-                <button
-                  type="button"
-                  className={!preview ? 'primary-button' : undefined}
-                  data-testid="dbc-add-preview-btn"
-                  disabled={previewBtnDisabled}
-                  onClick={triggerPreview}
-                >
-                  <RefreshCw size={iconSize.control} aria-hidden="true" />
-                  {t('action.previewAddChannel')}
-                </button>
-              </DisabledTooltip>
+              <Button
+                icon={<RefreshCw size={iconSize.control} aria-hidden="true" />}
+                disabledReason={previewBtnReason}
+                type="button"
+
+                data-testid="dbc-add-preview-btn"
+                disabled={previewBtnDisabled}
+                onClick={triggerPreview}
+              >
+                {t('action.previewAddChannel')}
+              </Button>
             </div>
           </div>
         </div>
@@ -462,40 +460,43 @@ export function DbcChannelAddPane({
                 aria-label={t('workflow.dbc.addBusFormat')}
                 data-testid="dbc-add-fd-toggle"
               >
-                <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
-                  <button
-                    type="button"
-                    className={`seg-btn${!effectiveFd ? ' active' : ''}`}
-                    aria-pressed={!effectiveFd}
-                    data-testid="dbc-add-bus-classic"
-                    disabled={Boolean(c.busy)}
-                    onClick={() => {
-                      c.setDbcAddFdMode('classic');
-                      if (c.dbcAddPath.trim()) {
-                        void c.previewDbcChannelAddition({ fdMode: 'classic', dataBitrate: '' });
-                      }
-                    }}
-                  >
-                    {t('workflow.dbc.addBusClassic')}
-                  </button>
-                </DisabledTooltip>
-                <DisabledTooltip disabled={Boolean(c.busy)} reason={busyReason}>
-                  <button
-                    type="button"
-                    className={`seg-btn${effectiveFd ? ' active' : ''}`}
-                    aria-pressed={effectiveFd}
-                    data-testid="dbc-add-bus-fd"
-                    disabled={Boolean(c.busy)}
-                    onClick={() => {
-                      c.setDbcAddFdMode('fd');
-                      if (c.dbcAddPath.trim()) {
-                        void c.previewDbcChannelAddition({ fdMode: 'fd' });
-                      }
-                    }}
-                  >
-                    {t('workflow.dbc.addBusFd')}
-                  </button>
-                </DisabledTooltip>
+                <Button
+                  disabledReason={busyReason}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={`seg-btn${!effectiveFd ? ' active' : ''}`}
+                  aria-pressed={!effectiveFd}
+                  data-testid="dbc-add-bus-classic"
+                  disabled={Boolean(c.busy)}
+                  onClick={() => {
+                    c.setDbcAddFdMode('classic');
+                    if (c.dbcAddPath.trim()) {
+                      void c.previewDbcChannelAddition({ fdMode: 'classic', dataBitrate: '' });
+                    }
+                  }}
+                >
+                  {t('workflow.dbc.addBusClassic')}
+                </Button>
+
+                <Button
+                  disabledReason={busyReason}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className={`seg-btn${effectiveFd ? ' active' : ''}`}
+                  aria-pressed={effectiveFd}
+                  data-testid="dbc-add-bus-fd"
+                  disabled={Boolean(c.busy)}
+                  onClick={() => {
+                    c.setDbcAddFdMode('fd');
+                    if (c.dbcAddPath.trim()) {
+                      void c.previewDbcChannelAddition({ fdMode: 'fd' });
+                    }
+                  }}
+                >
+                  {t('workflow.dbc.addBusFd')}
+                </Button>
               </div>
             </div>
 
@@ -562,7 +563,8 @@ export function DbcChannelAddPane({
       {!preview ? null : (
         <div className="dbc-delta-preview-body" data-testid="dbc-add-preview">
           {blockingCount > 0 ? (
-            <div
+            <Banner
+              tone="error"
               className="dbc-delta-blocking-banner"
               role="alert"
               data-testid="dbc-add-blocking-banner"
@@ -570,37 +572,41 @@ export function DbcChannelAddPane({
             >
               <AlertTriangle size={iconSize.control} aria-hidden="true" />
               <span>{blockingBannerText}</span>
-            </div>
+            </Banner>
           ) : null}
 
           <div className="dbc-delta-bar">
             <div className="seg-group" role="tablist" aria-label={t('workflow.dbc.modeAddChannel')}>
-              <button
+              <Button
+                icon={<ListTree size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'summary' ? ' active' : ''}`}
                 aria-selected={activeTab === 'summary'}
                 aria-pressed={activeTab === 'summary'}
                 data-testid="dbc-add-tab-summary"
                 onClick={() => onTabChange('summary')}
               >
-                <ListTree size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.dbc.addTabSummary')}</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'diff' ? ' active' : ''}`}
                 aria-selected={activeTab === 'diff'}
                 aria-pressed={activeTab === 'diff'}
                 data-testid="dbc-add-tab-diff"
                 onClick={() => onTabChange('diff')}
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 <span>
                   {t('workflow.dbc.deltaTabDiff')} ({changedFileCount})
                 </span>
-              </button>
+              </Button>
             </div>
 
             <div className="dbc-delta-stats mono" data-testid="dbc-add-stats">
@@ -630,7 +636,7 @@ export function DbcChannelAddPane({
           ) : (
             <div className="dbc-delta-summary-scroll">
               {errorFindings.length > 0 ? (
-                <section
+                <Section
                   className="dbc-delta-section dbc-delta-section-error"
                   data-testid="dbc-add-blocking-findings"
                 >
@@ -642,11 +648,11 @@ export function DbcChannelAddPane({
                       </li>
                     ))}
                   </ul>
-                </section>
+                </Section>
               ) : null}
 
               {preview.remappedNames.length > 0 ? (
-                <section
+                <Section
                   className="dbc-delta-section dbc-add-remap-section"
                   data-testid="dbc-add-remapped-names"
                 >
@@ -672,10 +678,10 @@ export function DbcChannelAddPane({
                       </table>
                     </div>
                   </Disclosure>
-                </section>
+                </Section>
               ) : null}
 
-              <section className="dbc-delta-section" data-testid="dbc-add-messages">
+              <Section className="dbc-delta-section" data-testid="dbc-add-messages">
                 <h3>{t('workflow.dbc.addMessagesHeading', { count: preview.messages.length })}</h3>
                 {preview.messages.length === 0 ? (
                   <p className="dbc-delta-noop">{t('workflow.dbc.addNoMessages')}</p>
@@ -684,7 +690,7 @@ export function DbcChannelAddPane({
                     {preview.messages.map((msg) => renderAddedMessageRow(msg, t))}
                   </div>
                 )}
-              </section>
+              </Section>
 
               <section className="dbc-delta-preserved" data-testid="dbc-add-preserved">
                 <div className="dbc-delta-preserved-head">

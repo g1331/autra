@@ -1,3 +1,5 @@
+import { Button, PageHeader } from '../../shared/ui';
+import type { CSSProperties } from 'react';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -647,12 +649,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           ]
             .filter(Boolean)
             .join(' ')}
-          style={{
-            paddingLeft: `${depth * 12}px`,
-            position: 'absolute',
-            top: position * rowHeight,
-            height: rowHeight,
-          }}
+          style={
+            {
+              '--tree-indent': `${depth * 12}px`,
+              '--tree-row-top': `${position * rowHeight}px`,
+              '--tree-row-height': `${rowHeight}px`,
+            } as CSSProperties
+          }
           onClick={(event) => select(event.ctrlKey || event.metaKey)}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
@@ -662,9 +665,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           }}
         >
           {node.children.length ? (
-            <button
+            <Button
+              icon={
+                <ChevronRight size={iconSize.inline} className="tree-chevron" aria-hidden="true" />
+              }
               type="button"
-              className="ghost-button tree-toggle-btn"
+              variant="ghost"
+              className="tree-toggle-btn"
               tabIndex={-1}
               aria-label={t(expanded ? 'editor.tree.collapseObject' : 'editor.tree.expandObject', {
                 name,
@@ -679,9 +686,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                   toggleSingle(node.key, expanded);
                 }
               }}
-            >
-              <ChevronRight size={iconSize.inline} className="tree-chevron" aria-hidden="true" />
-            </button>
+            />
           ) : (
             <span className="tree-spacer" />
           )}
@@ -693,9 +698,11 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
             <span className="tree-subtree-actions">
               {canExpandSubtree ? (
                 <Tooltip label={t('editor.tree.expandSubtree', { lng: language })}>
-                  <button
+                  <Button
+                    icon={<ChevronsUpDown size={iconSize.inline - 1} aria-hidden="true" />}
                     type="button"
-                    className="ghost-button tree-subtree-btn"
+                    variant="ghost"
+                    className="tree-subtree-btn"
                     tabIndex={-1}
                     data-testid={`tree-expand-subtree-${node.key}`}
                     aria-label={t('editor.tree.expandSubtree', { lng: language })}
@@ -703,16 +710,16 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                       event.stopPropagation();
                       expandSubtree(node.key);
                     }}
-                  >
-                    <ChevronsUpDown size={iconSize.inline - 1} aria-hidden="true" />
-                  </button>
+                  />
                 </Tooltip>
               ) : null}
               {canCollapseSubtree ? (
                 <Tooltip label={t('editor.tree.collapseSubtree', { lng: language })}>
-                  <button
+                  <Button
+                    icon={<ChevronsDownUp size={iconSize.inline - 1} aria-hidden="true" />}
                     type="button"
-                    className="ghost-button tree-subtree-btn"
+                    variant="ghost"
+                    className="tree-subtree-btn"
                     tabIndex={-1}
                     data-testid={`tree-collapse-subtree-${node.key}`}
                     aria-label={t('editor.tree.collapseSubtree', { lng: language })}
@@ -720,9 +727,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                       event.stopPropagation();
                       collapseSubtree(node.key);
                     }}
-                  >
-                    <ChevronsDownUp size={iconSize.inline - 1} aria-hidden="true" />
-                  </button>
+                  />
                 </Tooltip>
               ) : null}
             </span>
@@ -855,52 +860,58 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       inert={!c.treeVisible || undefined}
     >
       <div className="project-tree-inner">
-        <header>
-          <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
-            {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
-          </strong>
-          <div className="tree-header-actions">
-            {c.native && c.capabilities?.projectPaths?.projectRoot ? (
-              <Tooltip label={t('editor.tree.openProjectFolder')}>
-                <button
+        <PageHeader
+          className="project-tree-header"
+          title={
+            <strong className="workspace-name" title={c.workspace ? workspaceTitle(c) : undefined}>
+              {c.workspace ? workspaceTitle(c) : t('editor.tree.project')}
+            </strong>
+          }
+          actions={
+            <div className="tree-header-actions">
+              {c.native && c.capabilities?.projectPaths?.projectRoot ? (
+                <Tooltip label={t('editor.tree.openProjectFolder')}>
+                  <Button
+                    icon={<ExternalLink size={iconSize.inline} aria-hidden="true" />}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid="tree-open-project-folder"
+                    aria-label={t('editor.tree.openProjectFolder')}
+                    onClick={() =>
+                      void c.openInFileManager(c.capabilities!.projectPaths!.projectRoot)
+                    }
+                  />
+                </Tooltip>
+              ) : null}
+              {c.treeMode === 'objects' ? (
+                <Tooltip label={t('shell.tree.collapseAll')}>
+                  <Button
+                    icon={<ChevronsDownUp size={iconSize.inline} aria-hidden="true" />}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-testid="tree-collapse-all"
+                    aria-label={t('shell.tree.collapseAll')}
+                    disabled={!canCollapseAll}
+                    disabledReason={t('shell.tree.alreadyCollapsed')}
+                    onClick={collapseAll}
+                  />
+                </Tooltip>
+              ) : null}
+              <Tooltip label={t('editor.tree.collapse')}>
+                <Button
+                  icon={<ChevronLeft size={iconSize.control} aria-hidden="true" />}
                   type="button"
-                  className="icon-button"
-                  data-testid="tree-open-project-folder"
-                  aria-label={t('editor.tree.openProjectFolder')}
-                  onClick={() =>
-                    void c.openInFileManager(c.capabilities!.projectPaths!.projectRoot)
-                  }
-                >
-                  <ExternalLink size={iconSize.inline} aria-hidden="true" />
-                </button>
+                  variant="ghost"
+                  size="sm"
+                  aria-label={t('editor.tree.collapse')}
+                  onClick={() => c.setTreeVisible(false)}
+                />
               </Tooltip>
-            ) : null}
-            {c.treeMode === 'objects' ? (
-              <Tooltip label={t('shell.tree.collapseAll')}>
-                <button
-                  type="button"
-                  className="icon-button"
-                  data-testid="tree-collapse-all"
-                  aria-label={t('shell.tree.collapseAll')}
-                  disabled={!canCollapseAll}
-                  onClick={collapseAll}
-                >
-                  <ChevronsDownUp size={iconSize.inline} aria-hidden="true" />
-                </button>
-              </Tooltip>
-            ) : null}
-            <Tooltip label={t('editor.tree.collapse')}>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={t('editor.tree.collapse')}
-                onClick={() => c.setTreeVisible(false)}
-              >
-                <ChevronLeft size={iconSize.control} aria-hidden="true" />
-              </button>
-            </Tooltip>
-          </div>
-        </header>
+            </div>
+          }
+        />
         <div className="panel-tabs">
           <Tabs
             id="tree"
@@ -936,7 +947,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                   role="region"
                   aria-label={t('editor.tree.stickyHeaders')}
                   style={
-                    viewport.scrollbarWidth > 0 ? { right: viewport.scrollbarWidth } : undefined
+                    { '--tree-scrollbar-width': `${viewport.scrollbarWidth}px` } as CSSProperties
                   }
                 >
                   {stickyRows.map(({ rowIndex, row }, stickyIdx) => {
@@ -961,11 +972,24 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                         data-testid={`tree-sticky-row-${node.key}`}
                         data-tree-key={node.key}
                         data-object-id={object?.objectId}
-                        style={{ paddingLeft: `${depth * 12}px`, height: stickyRowHeight }}
+                        style={
+                          {
+                            '--tree-indent': `${depth * 12}px`,
+                            '--tree-row-height': `${stickyRowHeight}px`,
+                          } as CSSProperties
+                        }
                       >
-                        <button
+                        <Button
+                          icon={
+                            <ChevronRight
+                              size={iconSize.inline}
+                              className="tree-chevron is-expanded"
+                              aria-hidden="true"
+                            />
+                          }
                           type="button"
-                          className="ghost-button tree-sticky-chevron-btn"
+                          variant="ghost"
+                          className="tree-sticky-chevron-btn"
                           tabIndex={-1}
                           aria-label={t('editor.tree.collapseObject', { name, lng: language })}
                           onClick={(event) => {
@@ -974,30 +998,27 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                             if (event.altKey) collapseSubtree(node.key);
                             else toggleSingle(node.key, true);
                           }}
-                        >
-                          <ChevronRight
-                            size={iconSize.inline}
-                            className="tree-chevron is-expanded"
-                            aria-hidden="true"
-                          />
-                        </button>
-                        <button
+                        />
+                        <Button
+                          icon={
+                            Icon && object ? (
+                              <Icon
+                                size={iconSize.inline}
+                                aria-hidden="true"
+                                className={objectRoleClass(object)}
+                              />
+                            ) : null
+                          }
                           type="button"
-                          className="ghost-button tree-sticky-jump-btn"
+                          variant="ghost"
+                          className="tree-sticky-jump-btn"
                           title={t('editor.tree.jumpToParent', { name, lng: language })}
                           onClick={() => scrollToStickyAncestor(rowIndex, stickyIdx)}
                         >
-                          {Icon && object ? (
-                            <Icon
-                              size={iconSize.inline}
-                              aria-hidden="true"
-                              className={objectRoleClass(object)}
-                            />
-                          ) : null}
                           <span className="tree-name">{name}</span>
                           {node.type === 'group' ? <small>{node.children.length}</small> : null}
                           <MarkIcons mark={mark} />
-                        </button>
+                        </Button>
                       </div>
                     );
                   })}
@@ -1034,7 +1055,12 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                 {c.treeMode === 'objects' ? (
                   <div
                     role="presentation"
-                    style={{ position: 'relative', height: model.rows.length * rowHeight }}
+                    className="project-tree-spacer"
+                    style={
+                      {
+                        '--tree-spacer-height': `${model.rows.length * rowHeight}px`,
+                      } as CSSProperties
+                    }
                   >
                     {objectRows}
                   </div>
@@ -1044,8 +1070,10 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                     const isRevealed = revealedSourceId === source.sourceId;
                     return (
                       <div key={source.sourceId} className="tree-file-entry">
-                        <button
+                        <Button
+                          icon={<FileCode2 size={iconSize.inline} aria-hidden="true" />}
                           type="button"
+                          variant="ghost"
                           role="treeitem"
                           data-source-id={source.sourceId}
                           data-revealed={isRevealed ? 'true' : undefined}
@@ -1057,18 +1085,13 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                           }
                           aria-level={1}
                           aria-selected={c.activeSourceId === source.sourceId}
-                          className={
-                            isRevealed
-                              ? 'tree-row ghost-button is-revealed'
-                              : 'tree-row ghost-button'
-                          }
+                          className={isRevealed ? 'tree-row is-revealed' : 'tree-row'}
                           onClick={() => {
                             setHighlightedSource(null);
                             c.setTreeRevealId(null);
                             void c.readSource(source.sourceId);
                           }}
                         >
-                          <FileCode2 size={iconSize.inline} aria-hidden="true" />
                           <span className="tree-name" title={displayPath(source.path)}>
                             {fileName}
                           </span>
@@ -1077,18 +1100,19 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
                               ? t('editor.common.readonly')
                               : t('editor.tree.source')}
                           </small>
-                        </button>
+                        </Button>
                         {c.native ? (
                           <Tooltip label={t('editor.tree.revealFile', { name: fileName })}>
-                            <button
+                            <Button
+                              icon={<ExternalLink size={iconSize.inline - 1} aria-hidden="true" />}
                               type="button"
-                              className="ghost-button icon-button tree-file-reveal"
+                              variant="ghost"
+                              size="sm"
+                              className="tree-file-reveal"
                               tabIndex={-1}
                               aria-label={t('editor.tree.revealFile', { name: fileName })}
                               onClick={() => void c.openInFileManager(source.path)}
-                            >
-                              <ExternalLink size={iconSize.inline - 1} aria-hidden="true" />
-                            </button>
+                            />
                           </Tooltip>
                         ) : null}
                       </div>
@@ -1103,7 +1127,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         {c.activeObjectId && c.treeMode === 'objects' && !activeInRows ? (
           <p className="filter-retained">
             {t('editor.tree.retained')}
-            <button
+            <Button
               type="button"
               onClick={() => {
                 lastScrolledObjectReveal.current = null;
@@ -1112,7 +1136,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
               }}
             >
               {t('editor.tree.reveal')}
-            </button>
+            </Button>
           </p>
         ) : null}
       </div>

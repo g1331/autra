@@ -1,3 +1,4 @@
+import { Button, FilterBar, Card } from '../../shared/ui';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -90,6 +91,7 @@ export function LdfImportDialog({
   );
   const changedFiles = preview?.files.filter((file) => file.changed) ?? [];
   const commitBusy = Boolean(c.busy) && !isLdfPreviewBusy(c.busy);
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
   const canConfirm = Boolean(
     !c.busy &&
     !c.ldfImportReloadNeeded &&
@@ -135,7 +137,7 @@ export function LdfImportDialog({
         <div>
           <strong>{text(diag.message)}</strong>
           {diag.line > 0 ? (
-            <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+            <span className="lin-meta-chip mono">
               {t('workflow.ldf.diagLineBadge', { line: diag.line })}
             </span>
           ) : null}
@@ -144,14 +146,14 @@ export function LdfImportDialog({
       </div>
       <div className="ldf-diag-actions">
         {diag.line > 0 ? (
-          <button
+          <Button
             type="button"
-            className="ghost-button"
+            variant="ghost"
             data-testid={`ldf-diag-jump-${diag.line}`}
             onClick={() => jumpToSourceLine(diag.line)}
           >
             {t('workflow.ldf.diagJumpSource', { line: diag.line })}
-          </button>
+          </Button>
         ) : null}
         <CopyText
           text={`${diag.code}${diag.line > 0 ? ` (L${diag.line})` : ''}: ${diag.rawMessage}`}
@@ -182,37 +184,44 @@ export function LdfImportDialog({
           >
             {footerText}
           </span>
-          <button type="button" disabled={Boolean(c.busy)} onClick={c.closeLdfImport}>
+          <Button
+            type="button"
+            disabledReason={busyReason}
+            disabled={Boolean(c.busy)}
+            onClick={c.closeLdfImport}
+          >
             {t('action.cancel')}
-          </button>
+          </Button>
           {c.ldfImportReloadNeeded ? (
-            <button
+            <Button
+              icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
               type="button"
-              className="primary-button"
+              variant="primary"
               data-testid="ldf-reload-view-btn"
+              disabledReason={busyReason}
               disabled={Boolean(c.busy)}
               onClick={() => void c.reloadAfterLdfImport()}
             >
-              <RefreshCw size={iconSize.inline} aria-hidden="true" />
               {t('workflow.ldf.reloadView')}
-            </button>
+            </Button>
           ) : (
-            <button
+            <Button
               type="button"
-              className="primary-button"
+              variant="primary"
               data-testid="ldf-confirm-import-btn"
               disabled={!canConfirm}
+              disabledReason={busyReason ?? (footerText || t('workflow.ldf.sourceEmptyHint'))}
               onClick={() => void c.applyLdfImport()}
             >
               {t('action.confirmLdfImport')}
-            </button>
+            </Button>
           )}
         </>
       }
     >
       <p
         className="secondary"
-        style={{ margin: 0 }}
+
         data-copy-role="standing"
         data-copy-key="workflow.ldf.subtitle"
       >
@@ -220,7 +229,7 @@ export function LdfImportDialog({
       </p>
 
       {/* File picker bar */}
-      <div className="ldf-source-bar" data-testid="ldf-source-bar">
+      <FilterBar className="ldf-source-bar" data-testid="ldf-source-bar">
         <div className="ldf-source-meta">
           <span className="ldf-field-label">{t('workflow.ldf.sourceSection')}</span>
           {request.ldfPath.trim() ? (
@@ -228,14 +237,14 @@ export function LdfImportDialog({
               <span className="ldf-source-name mono" title={fileName} data-testid="ldf-file-name">
                 {fileName}
               </span>
-              <button
+              <Button
                 type="button"
-                className="ghost-button"
+                variant="ghost"
                 onClick={() => setShowFullPath((prev) => !prev)}
                 data-testid="ldf-toggle-fullpath"
               >
                 {showFullPath ? t('workflow.ldf.hideFullPath') : t('workflow.ldf.showFullPath')}
-              </button>
+              </Button>
               {showFullPath ? (
                 <span className="ldf-source-fullpath mono" data-testid="ldf-full-path">
                   {displayPath(request.ldfPath)}
@@ -247,26 +256,28 @@ export function LdfImportDialog({
           )}
         </div>
         <div className="ldf-source-actions">
-          <button
+          <Button
+            icon={<FolderOpen size={iconSize.inline} aria-hidden="true" />}
             type="button"
+            disabledReason={busyReason}
             disabled={Boolean(c.busy)}
             onClick={() => void c.chooseLdfFile()}
             data-testid="ldf-choose-file-btn"
           >
-            <FolderOpen size={iconSize.inline} aria-hidden="true" />
             {request.ldfPath.trim() ? t('action.replaceLdf') : t('action.chooseLdf')}
-          </button>
-          <button
+          </Button>
+          <Button
+            icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
             type="button"
+            disabledReason={busyReason ?? t('workflow.ldf.sourceEmpty')}
             disabled={Boolean(c.busy) || !request.ldfPath.trim()}
             onClick={() => void c.previewLdfImport()}
             data-testid="ldf-preview-btn"
           >
-            <RefreshCw size={iconSize.inline} aria-hidden="true" />
             {t('action.previewLdfImport')}
-          </button>
+          </Button>
         </div>
-      </div>
+      </FilterBar>
 
       {/* Collapsible Advanced Options (strictly backend-honored fields) */}
       <Disclosure label={t('workflow.ldf.advancedTitle')} defaultOpen={false}>
@@ -379,7 +390,7 @@ export function LdfImportDialog({
             />
           </div>
           <div className="ldf-advanced-field">
-            <label className="ldf-checkbox-row" style={{ marginTop: 18 }}>
+            <label className="ldf-checkbox-row">
               <input
                 type="checkbox"
                 disabled={commitBusy}
@@ -420,39 +431,45 @@ export function LdfImportDialog({
         <>
           <div className="ldf-tabs-bar">
             <div className="seg-group" role="tablist">
-              <button
+              <Button
+                icon={<ListTree size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'summary'}
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'summary' ? ' active' : ''}`}
                 onClick={() => setActiveTab('summary')}
                 data-testid="ldf-tab-summary"
               >
-                <ListTree size={iconSize.inline} aria-hidden="true" />
                 {t('workflow.ldf.tabSummary')}
-              </button>
-              <button
+              </Button>
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'diff'}
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'diff' ? ' active' : ''}`}
                 onClick={() => setActiveTab('diff')}
                 data-testid="ldf-tab-diff"
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 {t('workflow.ldf.tabDiff', { count: changedFiles.length })}
-              </button>
-              <button
+              </Button>
+              <Button
+                icon={<FileCode2 size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'source'}
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'source' ? ' active' : ''}`}
                 onClick={() => setActiveTab('source')}
                 data-testid="ldf-tab-source"
               >
-                <FileCode2 size={iconSize.inline} aria-hidden="true" />
                 {t('workflow.ldf.tabSource')}
-              </button>
+              </Button>
             </div>
           </div>
 
@@ -460,7 +477,7 @@ export function LdfImportDialog({
             <div className="ldf-summary-stack">
               {/* In-file vs Will-write Summary */}
               <div className="ldf-summary-grid" data-testid="ldf-summary-grid">
-                <div className="ldf-summary-card">
+                <Card className="ldf-summary-card">
                   <h4>{t('workflow.ldf.summaryFileHeading')}</h4>
                   <div className="ldf-metrics-kv">
                     <div className="ldf-metric-item">
@@ -513,9 +530,9 @@ export function LdfImportDialog({
                       </span>
                     </div>
                   </div>
-                </div>
+                </Card>
 
-                <div className="ldf-summary-card">
+                <Card className="ldf-summary-card">
                   <h4>{t('workflow.ldf.summaryWriteHeading')}</h4>
                   <div className="ldf-metrics-kv">
                     <div className="ldf-metric-item">
@@ -578,7 +595,7 @@ export function LdfImportDialog({
                       <span>
                         <CheckCircle2
                           size={iconSize.inline}
-                          style={{ verticalAlign: 'middle', marginRight: 5 }}
+                          className="ldf-inline-icon"
                           aria-hidden="true"
                         />
                         {t('workflow.ldf.commAutoCreateBadge', {
@@ -589,7 +606,7 @@ export function LdfImportDialog({
                       <span>
                         <CheckCircle2
                           size={iconSize.inline}
-                          style={{ verticalAlign: 'middle', marginRight: 5 }}
+                          className="ldf-inline-icon"
                           aria-hidden="true"
                         />
                         {t('workflow.ldf.commExistingBadge', {
@@ -600,7 +617,7 @@ export function LdfImportDialog({
                       <span>
                         <AlertTriangle
                           size={iconSize.inline}
-                          style={{ verticalAlign: 'middle', marginRight: 5 }}
+                          className="ldf-inline-icon"
                           aria-hidden="true"
                         />
                         {t('workflow.ldf.commAmbiguousBadge')}
@@ -609,14 +626,14 @@ export function LdfImportDialog({
                       <span>
                         <AlertTriangle
                           size={iconSize.inline}
-                          style={{ verticalAlign: 'middle', marginRight: 5 }}
+                          className="ldf-inline-icon"
                           aria-hidden="true"
                         />
                         {t('workflow.ldf.commBlockBadge')}
                       </span>
                     )}
                   </div>
-                </div>
+                </Card>
               </div>
 
               {/* Explicit blockers */}
@@ -632,7 +649,7 @@ export function LdfImportDialog({
                           <div>
                             <strong>{text(blocker.message)}</strong>
                             {blocker.line ? (
-                              <span className="lin-meta-chip mono" style={{ marginLeft: 6 }}>
+                              <span className="lin-meta-chip mono">
                                 {t('workflow.ldf.diagLineBadge', { line: blocker.line })}
                               </span>
                             ) : null}
@@ -640,13 +657,13 @@ export function LdfImportDialog({
                           <div className="secondary">{text(blocker.remedy)}</div>
                         </div>
                         {blocker.line ? (
-                          <button
+                          <Button
                             type="button"
-                            className="ghost-button"
+                            variant="ghost"
                             onClick={() => jumpToSourceLine(blocker.line)}
                           >
                             {t('workflow.ldf.diagJumpSource', { line: blocker.line })}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     ))}
@@ -660,14 +677,15 @@ export function LdfImportDialog({
                   <strong>{t('workflow.ldf.unconsumedHeading')}</strong>
                   <div className="lin-slot-ref-chips">
                     {preview.unconsumedSections.map((sec, idx) => (
-                      <button
+                      <Button
                         key={`${sec.sectionName}:${idx}`}
                         type="button"
-                        className="ghost-button mono"
+                        variant="ghost"
+                        className="mono"
                         onClick={() => jumpToSourceLine(sec.line)}
                       >
                         {sec.sectionName} (L{sec.line})
-                      </button>
+                      </Button>
                     ))}
                   </div>
                   {preview.requiresPartialImportConfirmation ? (
@@ -716,13 +734,13 @@ export function LdfImportDialog({
                           })}
                         </span>
                         {note.line > 0 ? (
-                          <button
+                          <Button
                             type="button"
-                            className="ghost-button"
+                            variant="ghost"
                             onClick={() => jumpToSourceLine(note.line)}
                           >
                             {t('workflow.ldf.diagJumpSource', { line: note.line })}
-                          </button>
+                          </Button>
                         ) : null}
                       </div>
                     ))}
@@ -735,14 +753,12 @@ export function LdfImportDialog({
                 {diagnosticsBySeverity.errors.length === 0 &&
                 diagnosticsBySeverity.warnings.length === 0 &&
                 diagnosticsBySeverity.infos.length === 0 ? (
-                  <p className="secondary" style={{ margin: 0 }}>
-                    {t('workflow.ldf.noDiagnostics')}
-                  </p>
+                  <p className="secondary">{t('workflow.ldf.noDiagnostics')}</p>
                 ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="ldf-diag-list">
                     {diagnosticsBySeverity.errors.length > 0 ? (
                       <div className="ldf-diag-list" data-testid="ldf-error-diagnostics">
-                        <strong style={{ color: 'var(--error)' }}>
+                        <strong className="ldf-error-text">
                           {t('workflow.ldf.diagErrors', {
                             count: diagnosticsBySeverity.errors.length,
                           })}
@@ -769,7 +785,7 @@ export function LdfImportDialog({
                           <span>
                             <Info
                               size={iconSize.inline}
-                              style={{ verticalAlign: 'middle', marginRight: 4 }}
+                              className="ldf-inline-icon"
                               aria-hidden="true"
                             />
                             {t('workflow.ldf.diagInfo', {
@@ -830,17 +846,13 @@ export function LdfImportDialog({
                   );
                 })
               ) : (
-                <p className="secondary" style={{ padding: 12 }}>
-                  {t('workflow.ldf.sourceEmptyHint')}
-                </p>
+                <p className="secondary">{t('workflow.ldf.sourceEmptyHint')}</p>
               )}
             </div>
           ) : null}
         </>
       ) : (
-        <p className="secondary" style={{ margin: '8px 0' }}>
-          {t('workflow.ldf.sourceEmptyHint')}
-        </p>
+        <p className="secondary">{t('workflow.ldf.sourceEmptyHint')}</p>
       )}
     </Dialog>
   );

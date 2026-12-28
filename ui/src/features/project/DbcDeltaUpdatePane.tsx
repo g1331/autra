@@ -1,3 +1,4 @@
+import { Badge, Button, Banner, Section } from '../../shared/ui';
 import {
   AlertTriangle,
   FileDiff,
@@ -12,7 +13,6 @@ import type { DbcFieldDiff, DbcMessageDelta, NetworkTextEncoding } from '../../i
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
@@ -84,9 +84,12 @@ function renderMessageRow(msg: DbcMessageDelta, t: ReturnType<typeof useLocale>[
       data-testid={`dbc-delta-msg-${msg.name}`}
     >
       <div className="dbc-delta-msg-head">
-        <span className={`dbc-delta-badge ${deltaKindClass(msg.kind)}`}>
+        <Badge
+          tone={msg.kind === 'added' ? 'success' : msg.kind === 'removed' ? 'error' : 'warning'}
+          className={`dbc-delta-badge ${deltaKindClass(msg.kind)}`}
+        >
           {deltaKindSigil(msg.kind)} {t(`workflow.dbc.deltaKind.${msg.kind}`)}
-        </span>
+        </Badge>
         <span className="dbc-delta-msg-name mono" title={msg.name}>
           {msg.previousName ? `${msg.previousName} → ${msg.name}` : msg.name}
         </span>
@@ -214,16 +217,15 @@ export function DbcDeltaUpdatePane({
               disabled={Boolean(c.busy)}
               onChange={(event) => c.setDbcDeltaPath(event.target.value)}
             />
-            <DisabledTooltip disabled={browseDisabled} reason={browseReason}>
-              <button
-                type="button"
-                disabled={browseDisabled}
-                onClick={() => void c.chooseDbcDeltaFile()}
-              >
-                <FolderOpen size={iconSize.control} aria-hidden="true" />
-                {t('action.browse')}
-              </button>
-            </DisabledTooltip>
+            <Button
+              icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
+              disabledReason={browseReason}
+              type="button"
+              disabled={browseDisabled}
+              onClick={() => void c.chooseDbcDeltaFile()}
+            >
+              {t('action.browse')}
+            </Button>
           </div>
         </div>
 
@@ -272,18 +274,17 @@ export function DbcDeltaUpdatePane({
                 }
               }}
             />
-            <DisabledTooltip disabled={compareDisabled} reason={compareReason}>
-              <button
-                type="button"
-                className={!preview ? 'primary-button' : undefined}
-                data-testid="dbc-delta-compare-btn"
-                disabled={compareDisabled}
-                onClick={() => void c.previewDbcDeltaUpdate()}
-              >
-                <GitCompareArrows size={iconSize.control} aria-hidden="true" />
-                {t('action.compareDbcDelta')}
-              </button>
-            </DisabledTooltip>
+            <Button
+              icon={<GitCompareArrows size={iconSize.control} aria-hidden="true" />}
+              disabledReason={compareReason}
+              type="button"
+
+              data-testid="dbc-delta-compare-btn"
+              disabled={compareDisabled}
+              onClick={() => void c.previewDbcDeltaUpdate()}
+            >
+              {t('action.compareDbcDelta')}
+            </Button>
           </div>
         </div>
       </div>
@@ -291,44 +292,49 @@ export function DbcDeltaUpdatePane({
       {!preview ? null : (
         <div className="dbc-delta-preview-body" data-testid="dbc-delta-preview">
           {blockingCount > 0 ? (
-            <div
+            <Banner
+              tone="error"
               className="dbc-delta-blocking-banner"
               role="alert"
               data-testid="dbc-delta-blocking-banner"
             >
               <AlertTriangle size={iconSize.control} aria-hidden="true" />
               <span>{t('workflow.dbc.deltaBlockingBanner', { count: blockingCount })}</span>
-            </div>
+            </Banner>
           ) : null}
 
           <div className="dbc-delta-bar">
             <div className="seg-group" role="tablist" aria-label={t('workflow.dbc.deltaTitle')}>
-              <button
+              <Button
+                icon={<ListTree size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'summary' ? ' active' : ''}`}
                 aria-selected={activeTab === 'summary'}
                 aria-pressed={activeTab === 'summary'}
                 data-testid="dbc-delta-tab-summary"
                 onClick={() => onTabChange('summary')}
               >
-                <ListTree size={iconSize.inline} aria-hidden="true" />
                 <span>{t('workflow.dbc.deltaTabSummary')}</span>
-              </button>
-              <button
+              </Button>
+              <Button
+                icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
                 type="button"
                 role="tab"
+                variant="ghost"
+                size="sm"
                 className={`seg-btn${activeTab === 'diff' ? ' active' : ''}`}
                 aria-selected={activeTab === 'diff'}
                 aria-pressed={activeTab === 'diff'}
                 data-testid="dbc-delta-tab-diff"
                 onClick={() => onTabChange('diff')}
               >
-                <FileDiff size={iconSize.inline} aria-hidden="true" />
                 <span>
                   {t('workflow.dbc.deltaTabDiff')} ({changedFileCount})
                 </span>
-              </button>
+              </Button>
             </div>
 
             <div className="dbc-delta-stats mono">
@@ -380,7 +386,7 @@ export function DbcDeltaUpdatePane({
           ) : (
             <div className="dbc-delta-summary-scroll">
               {preview.referenceImpacts.length > 0 ? (
-                <section
+                <Section
                   className="dbc-delta-section dbc-delta-section-error"
                   data-testid="dbc-delta-ref-impacts"
                 >
@@ -424,11 +430,11 @@ export function DbcDeltaUpdatePane({
                       </tbody>
                     </table>
                   </div>
-                </section>
+                </Section>
               ) : null}
 
               {preview.conflicts.length > 0 ? (
-                <section
+                <Section
                   className="dbc-delta-section dbc-delta-section-error"
                   data-testid="dbc-delta-conflicts"
                 >
@@ -440,10 +446,10 @@ export function DbcDeltaUpdatePane({
                       <li key={`${item.code}:${idx}`}>{text(item.message)}</li>
                     ))}
                   </ul>
-                </section>
+                </Section>
               ) : null}
 
-              <section className="dbc-delta-section">
+              <Section className="dbc-delta-section">
                 <h3>{t('workflow.dbc.deltaMessagesHeading')}</h3>
                 {!preview.hasChanges ? (
                   <p className="dbc-delta-noop" data-testid="dbc-delta-noop">
@@ -454,7 +460,7 @@ export function DbcDeltaUpdatePane({
                     {preview.messages.map((msg) => renderMessageRow(msg, t))}
                   </div>
                 )}
-              </section>
+              </Section>
 
               <section className="dbc-delta-preserved" data-testid="dbc-delta-preserved">
                 <div className="dbc-delta-preserved-head">

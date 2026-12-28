@@ -1,3 +1,5 @@
+import { translate } from '../../i18n';
+import { Button } from '../../shared/ui';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { ContextMenu } from 'radix-ui';
 import type {
@@ -24,6 +26,7 @@ export type TabContextMenuItem = {
 export type TabItem<K extends string> = {
   key: K;
   label: ReactNode;
+  icon?: ReactNode;
   /** Pointer close button beside the tab, out of the tab order; Delete closes from the keyboard. */
   onClose?: () => void;
   /** Disables close button, middle-click close, and Delete close when true. */
@@ -461,11 +464,6 @@ export function Tabs<K extends string>({
             shiftX = activeDragVisual.originWidth;
           }
         }
-        const chipStyle: CSSProperties | undefined = activeDragVisual
-          ? {
-              transform: `translate3d(${isDragged ? activeDragVisual.deltaX : shiftX}px, 0, 0)`,
-            }
-          : undefined;
         const chipClass = [
           active ? 'active' : '',
           draggable ? 'is-reorderable' : '',
@@ -482,7 +480,13 @@ export function Tabs<K extends string>({
             }}
             role="presentation"
             className={chipClass || undefined}
-            style={chipStyle}
+            style={
+              {
+                '--tab-drag-x': activeDragVisual
+                  ? `${isDragged ? activeDragVisual.deltaX : shiftX}px`
+                  : undefined,
+              } as CSSProperties
+            }
             onPointerDown={(event) => handleChipPointerDown(index, event)}
             onMouseDown={(event) => {
               // Prevent middle-click autoscroll indicator before auxclick closes the tab.
@@ -495,10 +499,12 @@ export function Tabs<K extends string>({
               }
             }}
           >
-            <button
+            <Button
               type="button"
               role="tab"
-              className="ghost-button"
+              icon={item.icon}
+              className="project-tab"
+              variant="ghost"
               id={tabId(id, item.key)}
               aria-selected={active}
               aria-controls={tabPanelId(id)}
@@ -507,19 +513,21 @@ export function Tabs<K extends string>({
               onClick={() => onSelect(item.key)}
             >
               {item.label}
-            </button>
+            </Button>
             {item.onClose ? (
               <Tooltip label={item.closeLabel ?? ''}>
-                <button
+                <Button
+                  icon={item.closeIcon}
                   type="button"
-                  className="icon-button tab-close"
+                  variant="ghost"
+                  size="sm"
+                  className="tab-close"
                   tabIndex={-1}
                   disabled={item.closeDisabled}
+                  disabledReason={item.closeDisabled ? translate('shell.reason.soleHomeTab') : null}
                   aria-label={item.closeLabel}
                   onClick={closable ? item.onClose : undefined}
-                >
-                  {item.closeIcon}
-                </button>
+                />
               </Tooltip>
             ) : null}
           </span>
