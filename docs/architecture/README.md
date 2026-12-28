@@ -29,7 +29,8 @@ flowchart LR
 
 - 单树 Cppcheck `--addon=misra --inline-suppr` 零未豁免告警不等同于 221 项完整人工符合性评估（[ADR 0008](../adr/0008-misra-baseline-and-no-deviation.md)）。
 - 各模块 R24-11 SWS 全文审计未全部完结，详见 [标准基线](../standards/README.md)。
-- 同类型多实例、嵌套组合、异步 C/S、CAN FD 诊断及真实 MCU/硬实时/功能安全尚未支持，未支持输入在生成前拒绝。
+- 已支持 Application SWC 同类型多实例、嵌套组合与唯一同向委派链，仍受单核、单分区及任务上下文约束；异步 C/S、跨核和范围外输入在生成前拒绝（见[多组件剖面](../standards/multi-component-profile.md)）。
+- CanTp / Dcm 已支持按配置使用 Classical CAN 或 CAN FD N-PDU；主机传输证据不代表物理 MCU、硬实时、功能安全或完整 ISO 符合性。
 
 ## ADR 索引
 
@@ -59,6 +60,9 @@ flowchart LR
 | [0030](../adr/0030-host-simulation-layer-outside-misra-scope.md) | 主机仿真层移出 MISRA 合规范围 |
 | [0034](../adr/0034-engineering-simplification-and-fast-ci.md) | 工程提效、高速 CI、CMake 交付与单树 MISRA 基线 |
 | [0035](../adr/0035-format-compatibility-and-migration-contract.md) | 稳定版前工程格式、交付契约、版本兼容与迁移策略 |
+| [0036](../adr/0036-rte-task-dispatch-and-local-queues.md) | 单核应用任务映射、本地队列与受约束同步服务分派 |
+| [0037](../adr/0037-rte-multiple-instantiation.md) | Application SWC 多实例与只读实例句柄 ABI |
+| [0038](../adr/0038-rte-delegation.md) | 嵌套组合、委派展平与原子实例边界 |
 
 ### 已归档（`docs/adr/archive/`）
 

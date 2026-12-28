@@ -2,20 +2,22 @@
 
 本篇属于[标准与规范基线](README.md)。
 
-当前主线（多组件剖面，按 [ADR 0010](../adr/0010-single-generation-mainline.md) 将同时承接单 SWC 工程）的首批支持配置如下。范围外的配置在生成前明确拒绝，不静默降级；无关有效内容原样保留。
+当前主线 `singlecore-ecu-v1` 统一承接单 SWC 与多组件工程。支持范围以当前验证计划与模块契约为准；范围外输入在生成前明确拒绝，无关有效内容原样保留。
 
-| 维度 | 支持范围与依据 | 拒绝 |
+| 维度 | 当前支持范围 | 生成前拒绝与边界 |
 | --- | --- | --- |
-| 组合与实例 | 一个 `ECU_EXTRACT`、一个 ECU、一个平坦 CompositionSwComponentType；多个不同 ApplicationSwComponentType，每种一个实例，`supportsMultipleInstantiation=false`（RTE §4.1.4.2–4.1.4.4、`SWS_Rte_02008／02009`） | 同类型重复实例、嵌套与 delegation |
-| 类型 | 显式非排队 uint32 S/R；同步 C/S 的 uint32 IN／OUT／INOUT 与固定 uint8[4] OUT；应用 primitive→implementation→base type 映射逐项核对（`constr_1068／1069`） | 等宽但不同接口／类型、缺映射；结构体、动态数组或转换 |
-| 本地 S/R | 已连接 R 端点恰有一个本地 P 或一个网络映射，P 可扇出；未连接 Read 返回初值与 UNCONNECTED，Write 丢弃并成功；每个端点要求明确 ComSpec 初值，首次发布前各 R 用自己的初值，冲突时 R 优先（`SWS_Rte_04501／04502`）；`handleNeverReceived` 选择首次发布前是否报告 NEVER_RECEIVED、`aliveTimeout=0`、`handleTimeoutType=NONE`、无 invalidValue | 缺初值；启用 strictUnconnectedRPortCheck 时未连接且没有 mayBeUnconnected 的 R 端口 |
-| 网络 S/R | `IMMEDIATE` 信号处理（COM `00300`）；最小真实 Rx I-PDU group＋标准 reception DM＋COM→RTE 通知（`SWS_Com_00772`、`SWS_Rte_08061／08062／08103／08104`）；未分组 Tx PDU 按 `SWS_Com_00840` 隐式启动；`COM_STOPPED` 只由实际 COM 状态映射（`SWS_Rte_06830／07822`），CAN 停止不等于 COM 不可用；`ComSignalInitValue` 为 0，RTE 接收初值独立取自 R ComSpec | `DEFERRED`（COM `00301`）；显式 `ComIPduHandleId`；未选 group 变体、COM TP、动态信号 |
-| 同步 C/S | 本地同步调用，非重入服务器；服务器在调用者 owner 上下文执行；无 possibleErrors 时 server entry 返回 void（`SWS_Rte_08913`），客户端 `Rte_Call` 返回 `Std_ReturnType`，未连接时立即返回 UNCONNECTED 并保留 OUT/INOUT；参数 policy 仅缺省或 USE-ARGUMENT-TYPE（`SWS_Rte_07027`、`CONSTR1286`） | USE-VOID；调用环、并发、异步、跨任务；空 OUT／INOUT 指针（不修改输出） |
-| 调度 | 每个周期 runnable 恰有一个 TimingEvent，全部共用正整数毫秒周期、offset=0，映射到唯一 Extended `Task_Ecu` 的合法 OsEvent 与 Alarm／ExpiryPoint；周期 mapping 显式 `isMappedToTask=true` 并带 task ref；OperationInvokedEvent 的 mapping 为 false 且无 task 引用（`CONSTR08936`／`08938`） | 同 runnable 多 TimingEvent、不同周期或非零 offset、重复位置、task 不属 owner、周期与 alarm 不符 |
-| 分区 | 显式唯一 EcucPartition ID0，关联唯一 CoreId0，包含全部 APPLICATION／SERVICE root-context 实例；不启用 OsApplication | 多分区 |
-| 诊断路由 | 完整 physical Dcm→PduR→CanTp 路由，可无应用 DID（仍提供内部 F186、0x10／0x3E，未知 DID 返回 NRC 0x31，Dcm `00085`）；两条诊断路由均不选为 network-only | 半条路由或单个端点 |
-| CAN | 11 位标准与 29 位扩展 Classical CAN／FD 混用、单驱动按配置支持多个 controller 和通道、static normal addressing、单 physical DoCAN 连接、`CanIfPublicTxBuffering=false`；controller 与 HOH 编号从 0 连续（`ECUC_Can_00316`、`SWS_CANIF_00653`、`ECUC_Can_00326`）；CanIf Rx／Tx 句柄按方向从 0 连续、（`SWS_Comtype_00007`）；BusOff／模式通知 dispatch 为 `CDD` 的 `Ecu_HostBusSM` | 多驱动、一网络多 controller、metadata、动态 ID；非连续 controller／HOH 编号或 CanIf 句柄；dispatch 选 `CAN_SM` 或其他名称 |
-| 名字 | 组件类型与 EcucPartition 短名不得占用已交付 runtime 的内存 scope（Rte、Ecu、Os、Det、Can、CanIf、CanTp、Com、Dcm、PduR、LSduR、ComM、BswM、Ecu_HostBusSM）；C 标识符、文件名、include guard 碰撞拒绝 | `CONTRACT_NAME_COLLISION` 等生成前诊断 |
+| 组合与实例 | 一个 ECU Extract、一个 ECU；Application SWC 可声明多实例，以只读 `Rte_Instance` 句柄区分接收状态；一个类型保留一个应用源槽和一组 Runnable 符号；嵌套组合按唯一同向委派链展平至原子实例（[ADR 0037](../adr/0037-rte-multiple-instantiation.md)、[0038](../adr/0038-rte-delegation.md)） | 递归组合、同一子组合类型重复实例化、PR 端口、接口转换、委派网络映射与服务组件委派；多实例网络映射、BSW 服务、PIM、标定和 Mock_Rte 等不在当前范围 |
+| 类型与本地 S/R | 显式非排队 S/R 与 `QueuedReceiverComSpec` 接收端独立 FIFO；复制和丢失记录在 RTE 区内完成，区外通知成功接收的任务；应用类型映射逐项核对；初值、首次发布、未连接和超时语义见 [RTE 通信](rte/communication.md) | 缺类型映射、接口不一致、本地与网络双 producer；严格未连接检查下没有 mayBeUnconnected 的未连接 R 端口 |
+| 网络 S/R 与 COM | `IMMEDIATE`，8/16/32 位有符号/无符号、BOOLEAN/FLOAT32/UINT8_N、Intel/Motorola；`ComSignalGroup` 原子组访问、DIRECT/MIXED、MDT、Rx deadline 联动 Dem；COM→RTE 接收通知，COM_STOPPED 按真实 COM 状态返回 | DEFERRED、COM TP、动态信号及不支持的 group 变体；网络信号能力不自动扩大本地应用类型范围 |
+| 同步 C/S | 同任务直接调用；显式任务映射服务采用单客户端、深度一请求/响应，只允许同核可立即抢占调用者的独立高优先级任务（[ADR 0036](../adr/0036-rte-task-dispatch-and-local-queues.md)、[C/S 合同](rte/client-server.md)） | 异步、调用环、并发 Runnable、无法证明抢占前提的跨任务调用；无效 OUT/INOUT 指针不修改输出 |
+| 调度 | 通用单核抢占 SC1 OS：Basic/Extended Task、Cat1/Cat2 ISR、多 Counter/Alarm/ScheduleTable；`Task_Ecu` 保留 BSW 周期与输入邮箱唯一 owner；应用 TimingEvent/DataReceivedEvent 可映射独立任务，按任务内 position 执行；周期与相位须匹配 OS 时间源 | 非并发 Runnable 的多个触发源跨任务、同任务位置重复、不可区分来源的 Basic 激活；依赖 owner 的普通读写和直接服务不能移出 owner（[执行与配置](rte/execution.md)） |
+| 分区 | 唯一 EcucPartition ID0、CoreId0，覆盖根下所有叶实例 | 多核、多分区、OsApplication 与 IOC |
+| 诊断 | 完整 Dcm→PduR→CanTp 路由，Classical/FD N-PDU、物理连接与 `0x7DF` 功能接收、BS > 0 多帧流控；可选 UDS `0x11`、`0x28`、`0x19 04` 等服务，准确服务与会话约束见 [Dcm](dcm/README.md) | 半条路由、诊断路由选为 network-only；实际复位、引导及完整 ISO 符合性不由主机报文证明 |
+| CAN 与路由 | 11/29 位 Classical/FD、多 controller/通道；CanIfTxBuffer、Range/Mask、标准 CDD 直通与 PduR/LSduR 一对一 IF/TP、PDUR_DIRECT 网关；controller/HOH 与方向内 CanIf 句柄从 0 连续 | 多驱动、一网络多 controller、动态 ID 及未接纳的 metadata 组合 |
+| 网络管理 | 标准 CanSM 分派与 L1/L2 Bus-Off 恢复；ComM/BswM/Nm；CanNm 与 OSEK 2.5.3 OsekNm 按通道独立共存；未配置 CanSM 的旧工程保留 CDD Ecu_HostBusSM 路径 | 不把 CAN_SM 分派当成拒绝项；OsekNm 为伴随规范模块，不计入 R24-11 模块覆盖 |
+| LIN、系统与 I/O | LinIf/LinSM/LinTrcv/Lin 与 LDF 调度；EcuM 启停、WdgM/WdgIf/Wdg、CanTrcv、Gpt 硬件 Counter 接缝、IoHwAb/Dio/Adc/Pwm；NvM→MemIf→Fee→MemAcc→Fls + Crc | 虚拟驱动及软件探针不证明收发器、看门狗复位、Flash RWW 或电流特性 |
+| E2E / FiM / Xcp | E2E P01/P02/P05 与 E2E_SM、Com 保护；FiM 联动 Dem/RTE；Xcp on CAN RAM 读写与 A2L 导出 | E2E 不构成 ASIL 声明；FiM 未交付后构建标定/测量；Xcp 不支持 DAQ/STIM、Flash 编程和安全解锁，详见各[模块标准篇](README.md) |
+| 名字 | 所有已交付 runtime 模块的内存 scope、C 标识符、文件名和 include guard 统一检查 | 与生成符号或模块名冲突时报告 CONTRACT_NAME_COLLISION 等诊断 |
 
 ECUC metadata 的数值范围通过不等于配置语义合法；非等值 ID（如 controller 7／9）的模块向量只检验命名空间机制，不是合法 source profile 的验收证据。
 

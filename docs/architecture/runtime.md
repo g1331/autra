@@ -18,21 +18,30 @@ flowchart LR
 ## 调度、时间与执行所有者
 
 - **唯一调度 backend**（[ADR 0004](../adr/0004-freertos-kernel-with-own-os-semantics.md)）：单核 SC1（参考配置 Extended Status）。FreeRTOS 内核独占 ready 队列、抢占与上下文切换；自有 OS 层管理激活 FIFO、事件、资源 ceiling、Counter/Alarm/ScheduleTable、Hook 与 ARTI。
-- **受控时间与单一所有者**（[ADR 0005](../adr/0005-controlled-host-targets.md)）：时间模式 `controlled_logical_ms`（uint64 逻辑 epoch，待内核/Counter/输出静止后再推进下一 1 ms tick，墙钟不推进汽车时间）。通信开放后唯一 Extended `Task_Ecu` 串行拥有应用与 BSW 状态；阻塞 I/O 留在宿主桥。
+- **受控时间与单一所有者**（[ADR 0005](../adr/0005-controlled-host-targets.md)）：时间模式 `controlled_logical_ms`（uint64 逻辑 epoch，待内核/Counter/输出静止后再推进下一 1 ms tick，墙钟不推进汽车时间）。通信开放后 Extended `Task_Ecu` 保留 BSW 周期与输入邮箱唯一 owner；应用 Runnable 按实例、事件、任务和位置映射，可在独立 Basic/Extended Task 上执行（[ADR 0036](../adr/0036-rte-task-dispatch-and-local-queues.md)）。阻塞 I/O 留在宿主桥。
+- **应用任务分派**：周期由 Alarm/ScheduleTable 提供；Extended Task 读取并清除事件快照后按位置评估，Basic Task 每次激活执行同一可区分来源的有序序列。非并发 Runnable 的多个触发源须留在同一任务。本地队列归接收实例，RTE 区内复制、区外通知；同步任务服务限单客户端、深度一、独立高优先级任务可立即抢占调用者。依赖 owner 的普通读写与直接服务仍在 owner 上执行。
 - **HostBatch 边界**（`Ecu_HostBatch` 解码 → `Ecu_HostBridge` 准入/推进/收据 → `Ecu_Target` owner）：每批上限 256 消息 / 1000 ms / 256 输出槽 / 5000 ms watchdog；同刻先注入输入再推进 tick，仅实际 `write/flush` 成功后提交 TxConfirmation；`COMMIT_OK` 要求 `Task_Ecu` 回到 Waiting 且队列排空。
-- **8 阶段 bootstrap 与逆序退役**：`SchM` → `Det` → `Can` → `CanIf+BusSM` → `LSduR+PduR` → `Com+ComM+BswM` →（可选）`CanTp+Dcm` → `RTE` 与通信启动；失败即 `ShutdownOS(E_OS_STATE)` 并按已启动阶段逆序退役。
+- **8 阶段 bootstrap 与逆序退役**：`SchM` → `Det/EcuM` → MCAL 与 I/O → `CanIf/CanSM/LinIf/LinSM` → `LSduR/PduR/Xcp/CanNm/OsekNm/Nm` → `Com/ComM/BswM/WdgM` →（可选）`CanTp/Dcm` → `RTE` 与通信启动。具体调用按配置裁剪；有持久层时先完成 prepare，由 EcuM 编排存储启动，再在 owner 上继续 bootstrap。失败即 `ShutdownOS(E_OS_STATE)`，按已开始阶段逆序退役。
 - **真实执行栈**：Windows 检测原生线程栈边界与保护页，Linux 使用独立 `mmap` 栈 + `PROT_NONE` guard；栈故障触发 `E_OS_STACKFAULT` 停机，不用 FreeRTOS 数组代替真实执行栈。
 
 ## 模块状态所有权
 
 | 所有者 | 拥有状态（两模块不共享同一可变状态） |
 | --- | --- |
-| `Can` / `Fls`（MCAL） | 控制器模式、pending TX/RX、快照与确认 token；`Fls` 页/扇区作业状态（`FLS_STATE`） |
-| `CanIf` / `LSduR` / `PduR` | controller/PDU mode 与路由过滤；`LSduR`/`PduR` 仅持 const 路由配置（无 Tx buffering） |
-| `CanTp` / `Com` / `Dcm` | 连接状态与 Tx N-PDU 代次；信号/计时；诊断会话、请求/响应缓冲与 admission |
-| `ComM` / `BswM` / `Det` / `CanSM` / `CanNm` / `Nm` | 通道请求与模式聚合；规则仲裁；runtime 报告；L1/L2 Bus-Off 恢复与 5 态网络管理（无 `CanSM` 旧工程兼容 `Ecu_HostBusSM`） |
-| `Crc` / `Fee` / `NvM` / `Dem` / `EcuM` | 无状态 CRC；Fee 双 Bank 索引与作业；NvM 异步块台账与永久 RAM 映像；Dem 监测去抖与 DTC；启停编排 |
-| `RTE` / `OS` / `ECU` / `App` | 接收端快照发布；任务与 OS 对象；批次 admission/ticket/输出队列；用户 live 算法 |
+| `Can` / `Fls`（MCAL） | 控制器模式、pending TX/RX、快照与确认 token；Flash 页/扇区异步作业 |
+| `Adc` / `Dio` / `Pwm` / `Gpt` / `Lin` / `Wdg`（MCAL） | ADC 组与结果、数字通道值、PWM 占空比/周期、定时器通道与通知、LIN 帧/通道状态、看门狗模式与触发条件 |
+| `CanIf` / `LSduR` / `PduR` | CanIf controller/PDU mode、过滤与 Tx 软件缓冲；LSduR/PduR 持 const 路由配置，不拥有 CanIf 的缓冲 |
+| `CanTp` / `Com` / `Dcm` | TP 连接与 Tx N-PDU 代次；信号/组影子缓冲与计时；诊断会话、缓冲、admission、通信控制与重启交接 |
+| `ComM` / `BswM` / `Det` | 通道请求与模式聚合；规则仲裁；开发/运行时报告 |
+| `CanSM` / `CanNm` / `Nm` / `OsekNm` | Bus-Off 恢复；CanNm 5 态状态机；Nm 协调与 BusNm 分派；OsekNm 逻辑环、令牌、休眠与 LimpHome 状态 |
+| `CanTrcv` / `LinTrcv` / `LinIf` / `LinSM` | 收发器模式/唤醒；LIN 调度表、帧请求与通道状态；LIN 模式转换 |
+| `Crc` / `MemIf` / `MemAcc` / `Fee` / `NvM` | Crc 无状态计算，MemIf 配置分派；MemAcc 作业准入/完成；Fee 双 Bank 索引/作业；NvM 异步块台账与永久 RAM 映像 |
+| `Dem` / `FiM` | Dem 去抖、DTC、冻结帧与老化；FiM 持功能权限/可用性及抑制计数，区外读取 Dem |
+| `EcuM` / `WdgIf` / `WdgM` / `IoHwAb` | EcuM 启停、唤醒与持久层编排；WdgIf 配置分派；WdgM 监督实体/检查点；IoHwAb 只读信号映射配置，I/O 状态归下层驱动 |
+| `E2E` / `Xcp` | E2E 无可变全局状态，Profile/SM 状态由调用方逐通道持有，Com 管理自身保护快照；Xcp 持会话、响应台账与逻辑 RAM 白名单对象 |
+| `RTE` / `Os` / `ECU` / `App` | RTE 逐实例接收快照/FIFO、只读 CDS 与任务服务请求/响应；Os 任务、事件、资源、时间对象与 ARTI 追踪；ECU 批次 admission/ticket/输出队列；App 用户算法 |
+
+以上覆盖 `runtime/bsw/` 的 30 个模块（含 `OsekNm`）、`runtime/mcal/` 的 8 个模块及 `runtime/os/`；ARTI 是 OS 追踪支撑，生成 RTE 与集成胶水分别列出。模块状态归属不等于全部应用只在同一任务执行。
 
 ## 独占区协议
 
@@ -56,4 +65,4 @@ flowchart LR
 
 ## 当前支持剖面与边界
 
-唯一主线为 `singlecore-ecu-v1`（见 [ADR 0028](../adr/archive/0028-r11-communication-contract.md) 与 [多组件剖面](../standards/multi-component-profile.md)）：支持多通道 Classical/FD CAN、11/29 位混合 ID、Intel/Motorola 信号布局、跨通道直通网关、`CanTp`/`Dcm` 诊断、`ComM`/`BswM`/`CanSM`/`CanNm`/`Nm` 与 `Crc`/`Fls`/`Fee`/`NvM`/`Dem`/`EcuM` 持久层；未配置标准 `CanSM` 的旧工程走 `Ecu_HostBusSM` 兼容路径；未支持的输入在生成前拒绝。
+唯一主线为 `singlecore-ecu-v1`：支持多通道 Classical/FD CAN 及诊断、LIN、标准网络管理与 OsekNm 伴随栈、五层存储、EcuM、看门狗、I/O、E2E、FiM 与 Xcp。多实例/委派与单核应用任务映射遵守 [ADR 0036–0038](../adr/0036-rte-task-dispatch-and-local-queues.md) 及[多组件剖面](../standards/multi-component-profile.md)；未配置标准 CanSM 的旧工程保留 Ecu_HostBusSM 路径。未支持输入在生成前拒绝，主机与裸机软件探针不替代物理板卡证据。

@@ -11,8 +11,8 @@
 | 目标架构 | 默认 `cortex-m4`（`-mcpu=cortex-m4 -mthumb -mfloat-abi=soft -std=c99 -Wall -Wextra -Werror -Os`），支持通过 `-DAUTRA_ARM_CPU=cortex-m7` 切换至 Cortex-M7，以及通过 `--profile s32k144`（或 `--fpu fpv4-sp-d16 --float-abi hard`）验证 Cortex-M4F 硬浮点预算（`512 KiB PFlash` / `60 KiB` 连续 SRAM，不含独立 `4 KiB FlexRAM`，`.data` 双计 Flash 加载与 SRAM 运行时） |
 | QEMU 仿真机型 | `mps2-an386`（Cortex-M4，CMSDK APB UART0 @ `0x40004000`）；`cortex-m7` 交叉编译与预算对等校验对应 `mps2-an500` |
 | 链接脚本窗口（`mps2_an386.ld`） | `FLASH 512 KiB @ 0x00000000`、`RAM 128 KiB @ 0x20000000`（含 4 KiB 8 字节对齐 MSP 栈 `.stack`），映射 `.isr_vector`、`.text`/`.rte_code`/`.os_code`、`.rodata`/`.data.rel.ro`、`.data`、`.bss`/`.os_vec` |
-| 全量协议栈预算闭包（`autra_bsw_mcal_stack`） | 交叉编译全部 16 个 `runtime/bsw/*/*/src/*.c` 与 2 个 `runtime/mcal/*/src/*.c`，由 CMake 暂存 `runtime/common/include/`（排除 x64 `Platform_Types.h`）并强制解析至 32 位裸机 `Platform_Types.h`（`CPU_TYPE_32`） |
-| Config-Only 联编闭包（`autra_gendata_archive` + `autra_target_cortex_m` + `autra_baremetal_probe.elf`） | 由 `core` 实时导出 `standard-ecu` Config-Only 产物，复用 `autra_gendata.cmake` 接缝、通用 Apache-2.0 目标端口 `runtime/ports/cortex-m/`（统一 `PRIMASK` 嵌套 33/33 `SchM` 独占区与 `SWS_Os_00425` `ShutdownOS` 停机）与裸机探针桩（freestanding `memcpy`/`memset`/`memcmp`、`Det_Platform*`、`Fls_HostSector*` RAM 桩）编链为可运行的 `.elf` 与 `.map` |
+| 全量协议栈预算闭包（`autra_bsw_mcal_stack`） | 交叉编译全部 30 个 BSW 模块（含 `OsekNm`，源码 `runtime/bsw/*/*/src/*.c`）与 8 个 MCAL 模块（源码 `runtime/mcal/*/src/*.c`），由 CMake 暂存 `runtime/common/include/`（排除 x64 `Platform_Types.h`）并强制解析至 32 位裸机 `Platform_Types.h`（`CPU_TYPE_32`） |
+| Config-Only 联编闭包（`autra_gendata_archive` + `autra_target_cortex_m` + `autra_baremetal_probe.elf`） | 由 `core` 实时导出 `standard-ecu` Config-Only 产物，复用 `autra_gendata.cmake` 接缝、通用 Apache-2.0 目标端口 `runtime/ports/cortex-m/`（统一 `PRIMASK` 嵌套 34 个模块 `SchM` 独占区与 `SWS_Os_00425` `ShutdownOS` 停机）与裸机探针桩（freestanding `memcpy`/`memset`/`memcmp`、`Det_Platform*`、`Fls_HostSector*` RAM 桩）编链为可运行的 `.elf` 与 `.map` |
 | OS 边界说明 | `runtime/os/src/*.c` 当前绑定宿主机 `Os_HostTypes.h` 与仅含 Posix / MinGW 端口的 `third_party/freertos/`；通用 Cortex-M 中断屏蔽与 `ShutdownOS` 停机实现由 `runtime/ports/cortex-m/` 提供，裸机探针在 `tests/baremetal/cortex-m/src/cortex_m_port.c` 补充最小 NVIC / `SysTick` / `PendSV` 调度核心 |
 
 ## 2. 零宿主机头泄漏与静态 Flash / RAM 预算门禁
@@ -20,13 +20,24 @@
 预算策略由 `tests/baremetal/cortex-m/budget.json`（`autra-baremetal-budget-policy-v1`）声明，由 `tools/python/src/autosar_tooling/baremetal.py` 执行三类机械核验并输出 JSON 报告与 GitHub Actions Step Summary 表格：
 
 1. **零宿主机头文件依赖核验**：对 Ninja 编译依赖图（`ninja -t deps` 实际打开的传递头）及目标源码/头文件执行静态扫描，拒绝任何 POSIX（如 `pthread.h`、`unistd.h`、`sys/mman.h`、`sys/socket.h` 等）、Win32（如 `windows.h`、`synchapi.h`）以及 Autra 主机仿真/FreeRTOS 宿主头（如 `Os_Host.h`、`Os_HostLinux.h`、`FreeRTOS.h`、`Ecu_HostBatch.h`）。
-2. **模块级与总计静态内存预算**：解析 `arm-none-eabi-size -A`（覆盖全部 16 个 BSW、2 个 MCAL 与 `autra_gendata` 共 19 个必选模块）与 GNU LD `.map`（校验 `.elf` 与 `.map` 字节一致），按行业嵌入式口径统计：
+2. **模块级与总计静态内存预算**：解析 `arm-none-eabi-size -A`（覆盖全部 30 个 BSW、8 个 MCAL 与 `autra_gendata` 共 39 个必选预算项）与 GNU LD `.map`（校验 `.elf` 与 `.map` 字节一致），按行业嵌入式口径统计：
    - **Flash** = `.isr_vector` + `.text*`/`.rte_code*`/`.os_code*` + `.rodata*`/`.data.rel.ro*` + `.data`
    - **RAM** = `.data` + `.bss*`/`.os_vec*`（链接镜像另单独报告 4 KiB 预留 MSP `.stack`）
 3. **默认预算上限**（留有常规演进余量，防误引入重型 libc / stdio 或静态缓冲膨胀）：
    - 全量核心栈总计：Flash ≤ 192 KiB（`196608 B`）、RAM ≤ 48 KiB（`49152 B`）
    - 裸机探针镜像（`autra_baremetal_probe.elf`）：Flash ≤ 128 KiB（`131072 B`）、RAM ≤ 32 KiB（`32768 B`），且 `RAM + .stack` ≤ 目标 128 KiB 容量
    - 单模块默认上限：Flash ≤ 24 KiB、RAM ≤ 8 KiB（`Com`/`Dcm`/`Dem`/`autra_gendata` 按复杂度配置专项上限）
+
+`budget.json` 与 `budget_s32k144.json` 的 `requiredModules` 精确列表相同，均为：
+
+```text
+Adc, BswM, Can, CanIf, CanNm, CanSM, CanTp, CanTrcv, Com, ComM,
+Crc, Dcm, Dem, Det, Dio, E2E, EcuM, Fee, FiM, Fls, Gpt, IoHwAb,
+LSduR, Lin, LinIf, LinSM, LinTrcv, MemAcc, MemIf, Nm, NvM, OsekNm,
+PduR, Pwm, Wdg, WdgIf, WdgM, Xcp, autra_gendata
+```
+
+此 39 项不含宿主 `Os`，也不把 `autra_gendata` 当作标准模块；R24-11 的 38 模块统计含 Os、不含 OsekNm，口径见[运行时目录](../../runtime/README.md)。`s32k144` 预算面向 `FRDM-A-S32K144` 迎板参考，使用 512 KiB PFlash / 60 KiB 连续 SRAM 容量；它与默认 QEMU 128 KiB RAM 窗口分别核算，均不代表物理板卡已验证。
 
 ## 3. QEMU Cortex-M 硬件中断抢占与栈边界门禁
 
