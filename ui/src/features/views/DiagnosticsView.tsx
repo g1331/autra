@@ -5,10 +5,18 @@ import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DiagFocusTab } from '../../app/shellState';
 import { BatchBar } from '../editing/ObjectEditor';
-import { SelectField } from '../../shared/ui/SelectField';
-import { HelpHint } from '../../shared/ui/Primitives';
-import { DisabledTooltip } from '../../shared/ui/Tooltip';
-import { iconSize } from '../../shared/ui/icons';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  FilterBar,
+  HelpHint,
+  PageHeader,
+  Section,
+  SelectField,
+  iconSize,
+} from '../../shared/ui';
 import { formatDecIdentifier, parseNonNegativeInt } from './bitLayout';
 import {
   buildDiagnosticsModel,
@@ -44,7 +52,7 @@ function parseDidNumeric(did: DiagnosticDidView): number | null {
 }
 
 export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const viewRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<DiagFocusTab>(() => c.diagFocus?.tab ?? 'did');
   const [highlightBlockId, setHighlightBlockId] = useState<number | null>(
@@ -199,14 +207,17 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
   ]);
 
   const editBlocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
+  const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : undefined;
   const canAuthor = Boolean(c.workspace && !c.busy && !editBlocked);
   const canExportOdx = Boolean(c.workspace && !c.busy && (diag.available || diag.dem.available));
-  const exportOdxDisabledTitle =
-    !diag.available && !diag.dem.available ? t('editor.diag.exportOdxDisabled') : undefined;
-  const authorDisabledTitle = !canAuthor
-    ? editBlocked
-      ? t('editor.diag.crud.editUnavailable')
-      : undefined
+  const exportOdxDisabledReason = !canExportOdx
+    ? (busyReason ??
+      (!diag.available && !diag.dem.available
+        ? t('editor.diag.exportOdxDisabled')
+        : t('editor.diag.crud.editUnavailable')))
+    : undefined;
+  const authorDisabledReason = !canAuthor
+    ? (busyReason ?? t('editor.diag.crud.editUnavailable'))
     : undefined;
   const effectiveBufferBytes = diag.bufferBytes ?? 64;
   const selectedDid = useMemo(() => {
@@ -363,54 +374,62 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
       className="document-page stage-fluid diag-stage"
       data-testid="diagnostics-view"
     >
-      <header className="stage-header">
-        <div className="stage-title-group">
-          <h1>
-            <span className="stage-title-text">{t('editor.diag.title')}</span>
-            <span className="role-tag role-gold">Dcm · CanTp</span>
-            {diag.dem.available ? <span className="role-tag role-gold">Dem</span> : null}
-            {diag.nvm.available ? <span className="role-tag role-teal">NvM · Fee</span> : null}
-          </h1>
-          <p className="stage-subtitle" data-copy-role="data" data-copy-key="editor.diag.subtitle">
-            {t('editor.diag.subtitle', { addressing: diag.addressingSummary })}
-          </p>
-        </div>
-        <div className="stage-actions">
-          <button
-            type="button"
-            disabled={!canExportOdx}
-            title={exportOdxDisabledTitle}
-            onClick={() => void c.exportOdxD?.()}
-            data-testid="diag-export-odx"
-          >
-            <Download size={iconSize.inline} aria-hidden="true" />
-            <span>{t('action.exportOdx')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => c.openDocument({ kind: 'testbench' })}
-            data-testid="diag-open-testbench"
-          >
-            <Cpu size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.diag.openTestbench')}</span>
-          </button>
-          <button type="button" onClick={jumpToModuleTree} data-testid="diag-open-ecuc">
-            <FolderTree size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.views.openInEcuc')}</span>
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        as="h1"
+        title={t('editor.diag.title')}
+        meta={
+          <>
+            <Badge tone="warning">Dcm · CanTp</Badge>
+            {diag.dem.available ? <Badge tone="warning">Dem</Badge> : null}
+            {diag.nvm.available ? <Badge tone="teal">NvM · Fee</Badge> : null}
+          </>
+        }
+        subtitle={t('editor.diag.subtitle', { addressing: diag.addressingSummary })}
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Download size={iconSize.inline} aria-hidden="true" />}
+              disabled={!canExportOdx}
+              disabledReason={exportOdxDisabledReason}
+              onClick={() => void c.exportOdxD?.()}
+              data-testid="diag-export-odx"
+            >
+              {t('action.exportOdx')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Cpu size={iconSize.inline} aria-hidden="true" />}
+              onClick={() => c.openDocument({ kind: 'testbench' })}
+              data-testid="diag-open-testbench"
+            >
+              {t('editor.diag.openTestbench')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<FolderTree size={iconSize.inline} aria-hidden="true" />}
+              onClick={jumpToModuleTree}
+              data-testid="diag-open-ecuc"
+            >
+              {t('editor.views.openInEcuc')}
+            </Button>
+          </>
+        }
+      />
 
       {!diag.available && !diag.dem.available && !diag.nvm.available ? (
-        <div className="scope-notice">
-          <span className="role-tag role-gold">Dcm / CanTp</span>
+        <Banner tone="warning" className="diag-unconfigured-banner">
+          <Badge tone="warning">Dcm / CanTp</Badge>
           <span>{t('editor.diag.notConfigured')}</span>
-        </div>
+        </Banner>
       ) : (
         <>
           {/* DoCAN Connection & Timing Summary Strip */}
           {diag.available ? (
-            <section className="kv-strip" aria-label={t('editor.diag.connectionSummary')}>
+            <Section className="kv-strip" aria-label={t('editor.diag.connectionSummary')}>
               {diag.params.map((param) => {
                 const editable = Boolean(param.field?.writable && !editBlocked);
                 const decHint = param.isHex ? formatDecIdentifier(param.rawValue) : '';
@@ -477,11 +496,11 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                   </div>
                 </div>
               ) : null}
-            </section>
+            </Section>
           ) : null}
 
           {/* Honest 9-Service UDS Bar (from real DcmDsdServiceTable) */}
-          <div
+          <FilterBar
             className="service-bar"
             aria-label={t('editor.diag.servicesLabel')}
             data-testid="diag-service-bar"
@@ -491,90 +510,98 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
             </span>
             {diag.services.map((svc) =>
               svc.enabled ? (
-                <button
+                <Button
                   key={svc.sid}
-                  type="button"
+                  variant="secondary"
+                  size="sm"
                   className="svc-chip-btn mono"
+                  icon={<CircleCheck size={12} className="status-icon-ok" aria-hidden="true" />}
                   data-testid={`diag-svc-${svc.sid.toString(16)}`}
                   data-enabled="true"
                   onClick={() => setActiveTab(svc.targetTab)}
                 >
-                  <CircleCheck size={12} className="status-icon-ok" aria-hidden="true" />
                   {svc.hex} {t(svc.labelKey)}
-                </button>
+                </Button>
               ) : (
-                <span
+                <Badge
                   key={svc.sid}
+                  tone="neutral"
                   className="svc-chip planned mono"
                   data-testid={`diag-svc-${svc.sid.toString(16)}`}
                   data-enabled="false"
                   title={t('editor.diag.serviceDisabledTitle')}
                 >
                   {svc.hex} {t(svc.labelKey)}
-                </span>
+                </Badge>
               ),
             )}
-          </div>
+          </FilterBar>
 
           {/* 4-Domain Sub-Tabs */}
-          <div className="diag-subtab-row">
+          <FilterBar className="diag-subtab-row">
             <div className="seg-group" role="tablist" aria-label={t('editor.diag.title')}>
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={activeTab === 'did'}
                 className={`seg-btn${activeTab === 'did' ? ' active' : ''}`}
                 data-testid="diag-tab-did"
                 onClick={() => setActiveTab('did')}
               >
-                {t('editor.diag.tabDid')}
+                <span>{t('editor.diag.tabDid')}</span>
                 <span className="diag-subtab-count mono">{diag.dids.length}</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={activeTab === 'security'}
                 className={`seg-btn${activeTab === 'security' ? ' active' : ''}`}
                 data-testid="diag-tab-security"
                 onClick={() => setActiveTab('security')}
               >
-                {t('editor.diag.tabSecurity')}
+                <span>{t('editor.diag.tabSecurity')}</span>
                 <span className="diag-subtab-count mono">
                   {diag.securityRows.length} · {diag.routines.length}
                 </span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={activeTab === 'dem'}
                 className={`seg-btn${activeTab === 'dem' ? ' active' : ''}`}
                 data-testid="diag-tab-dem"
                 onClick={() => setActiveTab('dem')}
               >
-                {t('editor.diag.tabDem')}
+                <span>{t('editor.diag.tabDem')}</span>
                 <span className="diag-subtab-count mono">{diag.dem.events.length}</span>
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
                 role="tab"
                 aria-selected={activeTab === 'nvm'}
                 className={`seg-btn${activeTab === 'nvm' ? ' active' : ''}`}
                 data-testid="diag-tab-nvm"
                 onClick={() => setActiveTab('nvm')}
               >
-                {t('editor.diag.tabNvm')}
+                <span>{t('editor.diag.tabNvm')}</span>
                 <span className="diag-subtab-count mono">{diag.nvm.blocks.length}</span>
-              </button>
+              </Button>
             </div>
-          </div>
+          </FilterBar>
 
           {/* SUB-TAB 1: DIDs (0x22 / 0x2E) */}
           {activeTab === 'did' ? (
-            <div className="view-fade-pane" data-testid="diag-panel-did">
+            <Section className="view-fade-pane diag-panel-section" data-testid="diag-panel-did">
               <div className="diag-section-head">
                 <h2 className="diag-section-title">
                   {t('editor.diag.tabDid')}
-                  <span className="role-tag mono">DcmDspDid</span>
+                  <Badge tone="neutral" className="mono">
+                    DcmDspDid
+                  </Badge>
                 </h2>
                 <div className="diag-section-actions">
                   {diag.available ? (
@@ -582,7 +609,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                       label={t('editor.diag.crud.addDid')}
                       testId="diag-add-did-btn"
                       disabled={!canAuthor}
-                      title={authorDisabledTitle}
+                      disabledReason={authorDisabledReason}
                       onClick={() => setCreateKind('did')}
                     />
                   ) : null}
@@ -630,12 +657,12 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                           className="mono cell-strong col-did-name"
                           title="ActiveDiagnosticSession"
                         >
-                          <span className="cell-ellipsis">ActiveDiagnosticSession</span>
+                          <span className="diag-wrap-name">ActiveDiagnosticSession</span>
                         </td>
-                        <td className="cell-nowrap">
-                          <span className="role-tag">{t('editor.diag.accessBuiltIn')}</span>
+                        <td className="col-did-access cell-nowrap">
+                          <Badge tone="neutral">{t('editor.diag.accessBuiltIn')}</Badge>
                         </td>
-                        <td className="mono secondary cell-nowrap">
+                        <td className="mono secondary">
                           {t('editor.diag.readGate', { sessions: 'Default / Ext' })}
                         </td>
                         <td className="mono secondary">{t('editor.diag.builtinSessionBinding')}</td>
@@ -722,14 +749,14 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                               )}
                             </td>
                             <td className="mono cell-strong col-did-name" title={did.name}>
-                              <span className="cell-ellipsis">{did.name}</span>
+                              <span className="diag-wrap-name">{did.name}</span>
                             </td>
-                            <td className="cell-nowrap">
-                              <span className={`role-tag${did.writable ? ' role-gold' : ''}`}>
+                            <td className="col-did-access cell-nowrap">
+                              <Badge tone={did.writable ? 'warning' : 'neutral'}>
                                 {accessLabel}
-                              </span>
+                              </Badge>
                             </td>
-                            <td className="mono cell-nowrap">
+                            <td className="mono">
                               <div className="cell-stack">
                                 {did.readable ? (
                                   <span className="secondary">
@@ -746,7 +773,10 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 ) : null}
                               </div>
                             </td>
-                            <td onClick={(event) => event.stopPropagation()}>
+                            <td
+                              className="col-did-signals"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <div className="did-bindings-wrap">
                                 {did.bindings.length ? (
                                   did.bindings.map((binding) => {
@@ -768,9 +798,6 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                     if (canEditRef && binding.dataRefField) {
                                       return (
                                         <div key={binding.id} className="did-binding-editor">
-                                          <span className="mono kv-hint">
-                                            +{binding.byteOffset}B
-                                          </span>
                                           <SelectField
                                             variant="cell"
                                             className="did-ref-select"
@@ -801,25 +828,29 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                               label: cand.shortName,
                                             }))}
                                           />
-                                          {binding.byteLength !== null ? (
-                                            <span className="mono kv-hint">
-                                              ({binding.byteLength}B)
-                                            </span>
-                                          ) : null}
+                                          <span className="did-binding-meta mono">
+                                            <span className="kv-hint">+{binding.byteOffset}B</span>
+                                            {binding.byteLength !== null ? (
+                                              <span className="kv-hint">
+                                                ({binding.byteLength}B)
+                                              </span>
+                                            ) : null}
+                                          </span>
                                         </div>
                                       );
                                     }
                                     return (
-                                      <span
+                                      <Badge
                                         key={binding.id}
-                                        className="svc-chip mono did-binding-chip"
+                                        tone="neutral"
+                                        className="mono did-binding-chip"
                                         title={`${binding.name} · +${binding.byteOffset}B → ${binding.targetName}`}
                                       >
                                         {binding.targetName}
                                         {binding.byteLength !== null
                                           ? ` (${binding.byteLength}B)`
                                           : ''}
-                                      </span>
+                                      </Badge>
                                     );
                                   })
                                 ) : (
@@ -878,7 +909,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 }
                                 deleteDisabled={!canAuthor}
                                 deleteTestId={`diag-delete-did-${did.id}`}
-                                deleteTitle={authorDisabledTitle}
+                                deleteDisabledReason={authorDisabledReason}
                               />
                             </td>
                           </tr>
@@ -891,7 +922,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         actionLabel={diag.available ? t('editor.diag.crud.addFirstDid') : undefined}
                         actionTestId="diag-empty-add-did-btn"
                         canCreate={canAuthor}
-                        disabledReason={authorDisabledTitle}
+                        disabledReason={authorDisabledReason}
                         onCreate={() => setCreateKind('did')}
                       />
                     )}
@@ -900,8 +931,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
               </div>
 
               {selectedDid ? (
-                <section
+                <Card
                   className="diag-did-detail-card"
+                  role="region"
                   aria-label={t('editor.diag.didDetailTitle')}
                   data-testid="diag-did-detail-panel"
                   data-did-hex={selectedDid.hexDisplay}
@@ -919,17 +951,17 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         {selectedDid.name}
                       </strong>
                       {selectedDid.totalBytes !== null ? (
-                        <span className="role-tag mono" data-testid="diag-did-detail-len">
+                        <Badge tone="neutral" className="mono" data-testid="diag-did-detail-len">
                           {selectedDid.totalBytes} B
-                        </span>
+                        </Badge>
                       ) : null}
-                      <span className={`role-tag${selectedDid.writable ? ' role-gold' : ''}`}>
+                      <Badge tone={selectedDid.writable ? 'warning' : 'neutral'}>
                         {selectedDid.readable && selectedDid.writable
                           ? t('editor.diag.accessReadWrite')
                           : selectedDid.writable
                             ? t('editor.diag.accessWriteOnly')
                             : t('editor.diag.accessReadOnly')}
-                      </span>
+                      </Badge>
                     </div>
                     <div className="diag-did-detail-sub">
                       <span className="diag-did-detail-label">
@@ -978,58 +1010,56 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                     </div>
                   </div>
                   <div className="diag-did-detail-actions">
-                    <DisabledTooltip
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Code2 size={iconSize.inline} aria-hidden="true" />}
                       disabled={!canImplementCallback}
-                      reason={implementCallbackTitle}
+                      disabledReason={!canImplementCallback ? implementCallbackTitle : undefined}
+                      title={canImplementCallback ? implementCallbackTitle : undefined}
+                      onClick={() => handleImplementCallback(selectedDid)}
+                      data-testid="diag-did-implement-callback"
                     >
-                      <button
-                        type="button"
-                        disabled={!canImplementCallback}
-                        title={implementCallbackTitle}
-                        onClick={() => handleImplementCallback(selectedDid)}
-                        data-testid="diag-did-implement-callback"
-                      >
-                        <Code2 size={iconSize.inline} aria-hidden="true" />
-                        <span>{t('editor.diag.implementCallback')}</span>
-                      </button>
-                    </DisabledTooltip>
-                    <DisabledTooltip
+                      {t('editor.diag.implementCallback')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<Cpu size={iconSize.inline} aria-hidden="true" />}
                       disabled={!selectedDid.readable}
-                      reason={
+                      disabledReason={
                         selectedDid.readable ? undefined : t('editor.diag.readInTestbenchWriteOnly')
                       }
+                      title={
+                        selectedDid.readable
+                          ? t('editor.diag.readInTestbenchTitle', {
+                              did: selectedDid.hexDisplay,
+                            })
+                          : undefined
+                      }
+                      onClick={() => handleReadDidInTestbench(selectedDid)}
+                      data-testid="diag-did-read-testbench"
                     >
-                      <button
-                        type="button"
-                        className="primary-button"
-                        disabled={!selectedDid.readable}
-                        title={
-                          selectedDid.readable
-                            ? t('editor.diag.readInTestbenchTitle', {
-                                did: selectedDid.hexDisplay,
-                              })
-                            : t('editor.diag.readInTestbenchWriteOnly')
-                        }
-                        onClick={() => handleReadDidInTestbench(selectedDid)}
-                        data-testid="diag-did-read-testbench"
-                      >
-                        <Cpu size={iconSize.inline} aria-hidden="true" />
-                        <span>{t('editor.diag.readInTestbench')}</span>
-                      </button>
-                    </DisabledTooltip>
+                      {t('editor.diag.readInTestbench')}
+                    </Button>
                   </div>
-                </section>
+                </Card>
               ) : null}
-            </div>
+            </Section>
           ) : null}
 
           {/* SUB-TAB 2: Security (0x27) & Routines (0x31) */}
           {activeTab === 'security' ? (
-            <div className="view-fade-pane" data-testid="diag-panel-security">
+            <Section
+              className="view-fade-pane diag-panel-section"
+              data-testid="diag-panel-security"
+            >
               <div className="diag-section-head">
                 <h2 className="diag-section-title">
                   {t('editor.diag.secSectionTitle')}
-                  <span className="role-tag mono">DcmDspSecurityRow</span>
+                  <Badge tone="neutral" className="mono">
+                    DcmDspSecurityRow
+                  </Badge>
                 </h2>
                 <div className="diag-section-meta">
                   {diag.securityResetOnTimeoutField ? (
@@ -1063,7 +1093,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                       label={t('editor.diag.crud.addSecurity')}
                       testId="diag-add-security-btn"
                       disabled={!canAuthor}
-                      title={authorDisabledTitle}
+                      disabledReason={authorDisabledReason}
                       onClick={() => setCreateKind('security')}
                     />
                   ) : null}
@@ -1224,7 +1254,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 }
                                 deleteDisabled={!canAuthor}
                                 deleteTestId={`diag-delete-security-${row.id}`}
-                                deleteTitle={authorDisabledTitle}
+                                deleteDisabledReason={authorDisabledReason}
                               />
                             </td>
                           </tr>
@@ -1239,7 +1269,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         }
                         actionTestId="diag-empty-add-security-btn"
                         canCreate={canAuthor}
-                        disabledReason={authorDisabledTitle}
+                        disabledReason={authorDisabledReason}
                         onCreate={() => setCreateKind('security')}
                       />
                     )}
@@ -1250,7 +1280,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
               <div className="diag-section-head">
                 <h2 className="diag-section-title">
                   {t('editor.diag.routineSectionTitle')}
-                  <span className="role-tag mono">DcmDspRoutine</span>
+                  <Badge tone="neutral" className="mono">
+                    DcmDspRoutine
+                  </Badge>
                 </h2>
                 <div className="diag-section-meta mono">
                   <span>
@@ -1263,8 +1295,9 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                     <DiagAddButton
                       label={t('editor.diag.crud.addRoutine')}
                       testId="diag-add-routine-btn"
+                      variant="secondary"
                       disabled={!canAuthor}
-                      title={authorDisabledTitle}
+                      disabledReason={authorDisabledReason}
                       onClick={() => setCreateKind('routine')}
                     />
                   ) : null}
@@ -1388,7 +1421,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                                 }
                                 deleteDisabled={!canAuthor}
                                 deleteTestId={`diag-delete-routine-${rtn.id}`}
-                                deleteTitle={authorDisabledTitle}
+                                deleteDisabledReason={authorDisabledReason}
                               />
                             </td>
                           </tr>
@@ -1403,14 +1436,14 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
                         }
                         actionTestId="diag-empty-add-routine-btn"
                         canCreate={canAuthor}
-                        disabledReason={authorDisabledTitle}
+                        disabledReason={authorDisabledReason}
                         onCreate={() => setCreateKind('routine')}
                       />
                     )}
                   </tbody>
                 </table>
               </div>
-            </div>
+            </Section>
           ) : null}
 
           {/* SUB-TAB 3: Fault Events & DTC (Dem) */}
@@ -1420,7 +1453,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
               diag={diag}
               editBlocked={editBlocked}
               canAuthor={canAuthor}
-              authorDisabledTitle={authorDisabledTitle}
+              authorDisabledReason={authorDisabledReason}
               equivDrafts={equivDrafts}
               handleFieldKeyDown={handleFieldKeyDown}
               highlightDemEventId={highlightDemEventId}
@@ -1437,7 +1470,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
               diag={diag}
               editBlocked={editBlocked}
               canAuthor={canAuthor}
-              authorDisabledTitle={authorDisabledTitle}
+              authorDisabledReason={authorDisabledReason}
               equivDrafts={equivDrafts}
               handleFieldKeyDown={handleFieldKeyDown}
               highlightBlockId={highlightBlockId}

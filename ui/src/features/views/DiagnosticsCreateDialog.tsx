@@ -3,9 +3,8 @@ import { FileDiff } from 'lucide-react';
 import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DiagnosticChange, DiagnosticDefaults, DiagnosticPreview } from '../../ipc/types';
-import { Dialog } from '../../shared/ui/Dialog';
+import { Button, Dialog, Section, iconSize } from '../../shared/ui';
 import { errorText, type Notice } from '../../shared/ui/forms';
-import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import type { DiagnosticsModel } from './model';
 import {
@@ -56,7 +55,7 @@ export function DiagnosticsCreateDialog({
   onClose: () => void;
   onCreated: (created: { kind: DiagnosticAuthoringKind; path: string }) => void;
 }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const [defaults, setDefaults] = useState<DiagnosticDefaults | null>(null);
   const [continueAdding, setContinueAdding] = useState(false);
   const [didDraft, setDidDraft] = useState<DidFormDraft>(() => initialDidDraft(diag, null));
@@ -230,6 +229,15 @@ export function DiagnosticsCreateDialog({
   };
 
   const disabled = submitting || previewing || Boolean(c.busy);
+  const busyReason = submitting
+    ? t('activity.applyDiagnosticChange')
+    : previewing
+      ? t('activity.previewDiagnosticChange')
+      : c.busy
+        ? t('shell.busy', { operation: text(c.busy) })
+        : undefined;
+  const actionDisabledReason =
+    busyReason ?? (hasDraftChanges ? t('shell.reason.draft') : undefined);
   const isDiffOpen = Boolean(preview);
   const selectedDiffPath =
     preview?.files.find((f) => f.path === diffPath)?.path ??
@@ -268,17 +276,20 @@ export function DiagnosticsCreateDialog({
             />
             <span>{t('editor.diag.crud.continueAdding')}</span>
           </label>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             disabled={disabled}
+            disabledReason={disabled ? busyReason : undefined}
             data-testid="diag-create-cancel-btn"
             onClick={onClose}
           >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={disabled || hasDraftChanges}
+            disabledReason={disabled || hasDraftChanges ? actionDisabledReason : undefined}
             data-testid="diag-create-preview-btn"
             onClick={() => {
               if (isDiffOpen) {
@@ -289,18 +300,17 @@ export function DiagnosticsCreateDialog({
               }
             }}
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
             {isDiffOpen ? t('editor.diag.crud.hideDiff') : t('editor.diag.crud.previewDiff')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={disabled || hasDraftChanges}
+            disabledReason={disabled || hasDraftChanges ? actionDisabledReason : undefined}
             data-testid="diag-create-submit-btn"
             onClick={() => void handleSubmit()}
           >
             {isDiffOpen ? t('action.confirmCreate') : t('editor.diag.crud.createNow')}
-          </button>
+          </Button>
         </>
       }
     >
@@ -365,7 +375,7 @@ export function DiagnosticsCreateDialog({
         )}
 
         {preview ? (
-          <section className="diag-diff-section" data-testid="diag-create-diff-preview">
+          <Section className="diag-diff-section" data-testid="diag-create-diff-preview">
             <div className="diag-diff-head">
               <strong>{t('editor.diag.crud.diffPreviewHeading')}</strong>
               <span className="mono secondary" title={preview.path}>
@@ -377,7 +387,7 @@ export function DiagnosticsCreateDialog({
               selectedPath={selectedDiffPath}
               onSelectPath={setDiffPath}
             />
-          </section>
+          </Section>
         ) : null}
       </div>
     </Dialog>

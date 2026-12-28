@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { SelectField } from '../../shared/ui/SelectField';
+import { Badge, Banner, Button, Section, SelectField } from '../../shared/ui';
 import { stageFieldLexeme, type DiagnosticsModel } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import { DiagAddButton, DiagEmptyCta, DiagRowActions } from './DiagnosticsAuthoringControls';
@@ -29,7 +29,7 @@ export function DemFaultPanel({
   diag,
   editBlocked,
   canAuthor,
-  authorDisabledTitle,
+  authorDisabledReason,
   equivDrafts,
   handleFieldKeyDown,
   highlightDemEventId,
@@ -41,7 +41,7 @@ export function DemFaultPanel({
   diag: DiagnosticsModel;
   editBlocked: boolean;
   canAuthor: boolean;
-  authorDisabledTitle?: string;
+  authorDisabledReason?: string;
   equivDrafts: EquivDrafts;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   highlightDemEventId: string | null;
@@ -51,15 +51,19 @@ export function DemFaultPanel({
 }) {
   const { t } = useLocale();
   return (
-    <div className="view-fade-pane" data-testid="diag-panel-dem">
+    <Section className="view-fade-pane diag-panel-section" data-testid="diag-panel-dem">
       {!diag.dem.available ? (
-        <div className="scope-notice" data-testid="diag-dem-unconfigured">
-          <span className="role-tag role-gold">Dem</span>
+        <Banner
+          tone="warning"
+          className="diag-unconfigured-banner"
+          data-testid="diag-dem-unconfigured"
+        >
+          <Badge tone="warning">Dem</Badge>
           <span>{t('editor.diag.demNotConfigured')}</span>
-        </div>
+        </Banner>
       ) : (
         <>
-          <section className="kv-strip cols-5" aria-label={t('editor.diag.tabDem')}>
+          <Section className="kv-strip cols-5" aria-label={t('editor.diag.tabDem')}>
             <div className="kv-cell">
               <span className="kv-label">{t('editor.diag.demMaskLabel')}</span>
               <div className="kv-val">
@@ -94,34 +98,38 @@ export function DemFaultPanel({
               <span className="kv-label">{t('editor.diag.demNvmLinkLabel')}</span>
               <div className="kv-val">
                 {diag.dem.nvmBlockId !== null ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     className="kv-link mono"
                     data-testid="dem-jump-nvm-block"
                     onClick={() => onJumpToNvmBlock(diag.dem.nvmBlockId)}
                   >
                     Block #{diag.dem.nvmBlockId}
                     {diag.dem.nvmBlockLength !== null ? ` (${diag.dem.nvmBlockLength} B)` : ''} →
-                  </button>
+                  </Button>
                 ) : (
                   <span className="mono kv-readonly-val">—</span>
                 )}
               </div>
             </div>
-          </section>
+          </Section>
 
           <div className="diag-section-head">
             <h2 className="diag-section-title">
               {t('editor.diag.tabDem')}
-              <span className="role-tag mono">DemEventParameter</span>
+              <Badge tone="neutral" className="mono">
+                DemEventParameter
+              </Badge>
               {diag.dem.snapshotServiceEnabled ? (
-                <span
-                  className="role-tag role-teal mono"
+                <Badge
+                  tone="teal"
+                  className="mono"
                   data-testid="dem-snapshot-enabled-tag"
                   title={t('editor.diag.demSnapshotEnabledTitle')}
                 >
                   UDS 0x19 04
-                </span>
+                </Badge>
               ) : null}
             </h2>
             <div className="diag-section-actions">
@@ -129,7 +137,7 @@ export function DemFaultPanel({
                 label={t('editor.diag.crud.addDem')}
                 testId="diag-add-dem-btn"
                 disabled={!canAuthor}
-                title={authorDisabledTitle}
+                disabledReason={authorDisabledReason}
                 onClick={() => onOpenCreate('dem')}
               />
             </div>
@@ -194,7 +202,7 @@ export function DemFaultPanel({
                           {ev.eventId !== null ? `#${ev.eventId}` : '—'}
                         </td>
                         <td className="mono cell-strong" title={ev.name}>
-                          <span className="cell-ellipsis">{ev.name}</span>
+                          <span className="diag-wrap-name">{ev.name}</span>
                         </td>
                         <td>
                           {ev.dtcField?.writable && !editBlocked ? (
@@ -291,15 +299,16 @@ export function DemFaultPanel({
                               {ev.freezeFrameRecords.length > 0 ? (
                                 <div className="dem-ff-recs">
                                   {ev.freezeFrameRecords.map((rec) => (
-                                    <span
+                                    <Badge
                                       key={rec}
-                                      className="role-tag mono dem-ff-rec-tag"
+                                      tone="neutral"
+                                      className="mono dem-ff-rec-tag"
                                       title={t('editor.diag.demFreezeFrameRecordTitle', {
                                         record: `0x${rec.toString(16).toUpperCase().padStart(2, '0')}`,
                                       })}
                                     >
                                       #{rec}
-                                    </span>
+                                    </Badge>
                                   ))}
                                 </div>
                               ) : null}
@@ -310,14 +319,15 @@ export function DemFaultPanel({
                                       did.byteLength !== null ? ` (${did.byteLength} B)` : '';
                                     const fullLabel = `${did.hex} ${did.name}${sizeLabel}`;
                                     return (
-                                      <span
+                                      <Badge
                                         key={did.did}
-                                        className="svc-chip mono did-binding-chip dem-ff-did-chip"
+                                        tone="neutral"
+                                        className="mono did-binding-chip dem-ff-did-chip"
                                         title={fullLabel}
                                       >
                                         {did.hex} {did.name}
                                         {did.byteLength !== null ? ` · ${did.byteLength}B` : ''}
-                                      </span>
+                                      </Badge>
                                     );
                                   })}
                                 </div>
@@ -377,7 +387,7 @@ export function DemFaultPanel({
                             }
                             deleteDisabled={!canAuthor}
                             deleteTestId={`diag-delete-dem-${ev.id}`}
-                            deleteTitle={authorDisabledTitle}
+                            deleteDisabledReason={authorDisabledReason}
                           />
                         </td>
                       </tr>
@@ -390,7 +400,7 @@ export function DemFaultPanel({
                     actionLabel={t('editor.diag.crud.addFirstDem')}
                     actionTestId="diag-empty-add-dem-btn"
                     canCreate={canAuthor}
-                    disabledReason={authorDisabledTitle}
+                    disabledReason={authorDisabledReason}
                     onCreate={() => onOpenCreate('dem')}
                   />
                 )}
@@ -399,7 +409,7 @@ export function DemFaultPanel({
           </div>
         </>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -408,7 +418,7 @@ export function NvmStoragePanel({
   diag,
   editBlocked,
   canAuthor,
-  authorDisabledTitle,
+  authorDisabledReason,
   equivDrafts,
   handleFieldKeyDown,
   highlightBlockId,
@@ -420,7 +430,7 @@ export function NvmStoragePanel({
   diag: DiagnosticsModel;
   editBlocked: boolean;
   canAuthor: boolean;
-  authorDisabledTitle?: string;
+  authorDisabledReason?: string;
   equivDrafts: EquivDrafts;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   highlightBlockId: number | null;
@@ -430,11 +440,15 @@ export function NvmStoragePanel({
 }) {
   const { t } = useLocale();
   return (
-    <div className="view-fade-pane" data-testid="diag-panel-nvm">
+    <Section className="view-fade-pane diag-panel-section" data-testid="diag-panel-nvm">
       {!diag.nvm.available ? (
-        <div className="scope-notice diag-unconfigured-row" data-testid="diag-nvm-unconfigured">
+        <Banner
+          tone="neutral"
+          className="diag-unconfigured-banner diag-unconfigured-row"
+          data-testid="diag-nvm-unconfigured"
+        >
           <span className="diag-unconfigured-main">
-            <span className="role-tag role-teal">NvM · Fee</span>
+            <Badge tone="teal">NvM · Fee</Badge>
             <span>{t('editor.diag.nvmNotConfigured')}</span>
           </span>
           {diag.available ? (
@@ -442,14 +456,14 @@ export function NvmStoragePanel({
               label={t('editor.diag.crud.addFirstNvm')}
               testId="diag-empty-add-nvm-btn"
               disabled={!canAuthor}
-              title={authorDisabledTitle}
+              disabledReason={authorDisabledReason}
               onClick={() => onOpenCreate('nvm')}
             />
           ) : null}
-        </div>
+        </Banner>
       ) : (
         <>
-          <section className="kv-strip" aria-label={t('editor.diag.tabNvm')}>
+          <Section className="kv-strip" aria-label={t('editor.diag.tabNvm')}>
             <div className="kv-cell">
               <span className="kv-label">{t('editor.diag.nvmConfigId')}</span>
               <div className="kv-val">
@@ -512,19 +526,21 @@ export function NvmStoragePanel({
                 </span>
               </div>
             </div>
-          </section>
+          </Section>
 
           <div className="diag-section-head">
             <h2 className="diag-section-title">
               {t('editor.diag.tabNvm')}
-              <span className="role-tag mono">NvMBlockDescriptor</span>
+              <Badge tone="neutral" className="mono">
+                NvMBlockDescriptor
+              </Badge>
             </h2>
             <div className="diag-section-actions">
               <DiagAddButton
                 label={t('editor.diag.crud.addNvm')}
                 testId="diag-add-nvm-btn"
                 disabled={!canAuthor}
-                title={authorDisabledTitle}
+                disabledReason={authorDisabledReason}
                 onClick={() => onOpenCreate('nvm')}
               />
             </div>
@@ -739,7 +755,7 @@ export function NvmStoragePanel({
                             }
                             deleteDisabled={!canAuthor}
                             deleteTestId={`diag-delete-nvm-${blk.id}`}
-                            deleteTitle={authorDisabledTitle}
+                            deleteDisabledReason={authorDisabledReason}
                           />
                         </td>
                       </tr>
@@ -752,7 +768,7 @@ export function NvmStoragePanel({
                     actionLabel={t('editor.diag.crud.addFirstNvm')}
                     actionTestId="diag-empty-add-nvm-btn"
                     canCreate={canAuthor}
-                    disabledReason={authorDisabledTitle}
+                    disabledReason={authorDisabledReason}
                     onCreate={() => onOpenCreate('nvm')}
                   />
                 )}
@@ -761,6 +777,6 @@ export function NvmStoragePanel({
           </div>
         </>
       )}
-    </div>
+    </Section>
   );
 }

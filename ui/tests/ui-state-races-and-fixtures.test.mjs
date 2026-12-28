@@ -997,47 +997,47 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
     );
 
     const nameInput = view.baseElement.querySelector('#asm-add-inst-name');
-    const previewBtn = view.getByTestId('add-instance-preview-btn');
-    const applyBtn = view.getByTestId('add-instance-apply-btn');
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    const getPreviewBtn = () => view.getByTestId('add-instance-preview-btn');
+    const getApplyBtn = () => view.getByTestId('add-instance-apply-btn');
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     // 1. Edit while pending -> immediate recovery + late resolve ignored
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
-    expect(applyBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
+    expect(getApplyBtn().disabled).toBe(true);
 
     fireEvent.change(nameInput, { target: { value: 'SpeedSensorInst_Next' } });
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p1.resolve(fakePreview);
       await Promise.resolve();
     });
     expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
-    expect(previewBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // 2. Edit while pending -> late reject ignored (no error notice)
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.change(nameInput, { target: { value: 'SpeedSensorInst_Third' } });
-    expect(previewBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     await act(async () => {
       p2.reject(new Error('stale preview boom'));
       await Promise.resolve();
     });
     expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
-    expect(previewBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     // 3. Cancel while pending -> recovers immediately and calls onClose
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.click(view.getByRole('button', { name: '取消' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p3.resolve(fakePreview);
@@ -1068,19 +1068,19 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
 
     const nameInput = view.baseElement.querySelector('#asm-add-port-name');
     fireEvent.change(nameInput, { target: { value: 'P_SpeedOut' } });
-    const previewBtn = view.getByTestId('add-port-preview-btn');
-    const applyBtn = view.getByTestId('add-port-apply-btn');
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    const getPreviewBtn = () => view.getByTestId('add-port-preview-btn');
+    const getApplyBtn = () => view.getByTestId('add-port-apply-btn');
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     // 1. Edit while pending -> immediate recovery + late resolve ignored
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
-    expect(applyBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
+    expect(getApplyBtn().disabled).toBe(true);
 
     fireEvent.change(nameInput, { target: { value: 'P_SpeedOut2' } });
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p1.resolve(fakePreview);
@@ -1089,10 +1089,10 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
     expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
 
     // 2. Edit while pending -> late reject ignored
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.change(nameInput, { target: { value: 'P_SpeedOut3' } });
-    expect(previewBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     await act(async () => {
       p2.reject(new Error('stale port preview error'));
@@ -1101,12 +1101,12 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
     expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
 
     // 3. Cancel while pending -> recovers immediately and calls onClose
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.click(view.getByRole('button', { name: '取消' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p3.resolve(fakePreview);
@@ -1141,19 +1141,19 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
 
     const nameInput = view.baseElement.querySelector('#asm-rename-inst-input');
     fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain' } });
-    const previewBtn = view.getByTestId('rename-instance-preview-btn');
-    const applyBtn = view.getByTestId('rename-instance-apply-btn');
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    const getPreviewBtn = () => view.getByTestId('rename-instance-preview-btn');
+    const getApplyBtn = () => view.getByTestId('rename-instance-apply-btn');
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     // 1. Edit while pending -> immediate recovery + late resolve ignored
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
-    expect(applyBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
+    expect(getApplyBtn().disabled).toBe(true);
 
     fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain2' } });
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p1.resolve(fakePreview);
@@ -1162,10 +1162,10 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
     expect(view.baseElement.querySelector('.diag-diff-section')).toBeNull();
 
     // 2. Edit while pending -> late reject ignored
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.change(nameInput, { target: { value: 'SpeedSensorMain3' } });
-    expect(previewBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
 
     await act(async () => {
       p2.reject(new Error('stale rename preview error'));
@@ -1174,12 +1174,12 @@ describe('Bug 4: AssemblyAuthoringDialogs clears previewing on edit/cancel acros
     expect(view.baseElement.querySelector('[role="alert"]')).toBeNull();
 
     // 3. Cancel while pending -> recovers immediately and calls onClose
-    fireEvent.click(previewBtn);
-    expect(previewBtn.disabled).toBe(true);
+    fireEvent.click(getPreviewBtn());
+    expect(getPreviewBtn().disabled).toBe(true);
     fireEvent.click(view.getByRole('button', { name: '取消' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(previewBtn.disabled).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    expect(getApplyBtn().disabled).toBe(false);
 
     await act(async () => {
       p3.resolve(fakePreview);

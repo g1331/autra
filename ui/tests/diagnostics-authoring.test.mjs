@@ -1132,7 +1132,11 @@ describe('Issue #920 — DiagnosticsView Guided Create, Diff Preview & Safe Dele
     const emptyView = render(React.createElement(DiagnosticsView, { controller: empty }));
     const disabledBtn = emptyView.getByTestId('diag-export-odx');
     expect(disabledBtn.disabled).toBe(true);
-    expect(disabledBtn.getAttribute('title')).toContain('ODX-D');
+    expect(disabledBtn.closest('.disabled-tooltip-wrap')?.tabIndex).toBe(0);
+    expect(
+      document.getElementById(disabledBtn.getAttribute('aria-describedby'))?.textContent,
+    ).toContain('ODX-D');
+    expect(disabledBtn.hasAttribute('title')).toBe(false);
   });
 });
 

@@ -1345,8 +1345,14 @@ describe('Multi-instance authoring and task mapping', () => {
     const position = document.getElementById('sched-bind-position-input');
     for (const value of ['0', '-1', '65536']) {
       change(position, value);
-      expect(byId('event-bind-apply-btn').disabled).toBe(true);
-      expect(body.getByText(/未被 BSW 占用/)).toBeTruthy();
+      const applyBtn = byId('event-bind-apply-btn');
+      expect(applyBtn.disabled).toBe(true);
+      expect(within(byId('event-bind-dialog-body')).getByText(/未被 BSW 占用/)).toBeTruthy();
+      expect(applyBtn.closest('.disabled-tooltip-wrap')?.tabIndex).toBe(0);
+      expect(
+        document.getElementById(applyBtn.getAttribute('aria-describedby'))?.textContent,
+      ).toMatch(/未被 BSW 占用/);
+      expect(applyBtn.hasAttribute('title')).toBe(false);
     }
     change(position, '1');
     click('event-bind-preview-diff-btn');

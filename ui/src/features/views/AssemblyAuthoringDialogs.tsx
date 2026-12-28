@@ -3,11 +3,18 @@ import { AlertTriangle, FileDiff, MapPin, ShieldAlert } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { AssemblyChange, AssemblyPreview, PortEndpoint, SwcInstance } from '../../ipc/types';
-import { Disclosure } from '../../shared/ui/Collapsible';
-import { Dialog } from '../../shared/ui/Dialog';
-import { SelectField } from '../../shared/ui/SelectField';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Dialog,
+  Disclosure,
+  Section,
+  SelectField,
+  iconSize,
+} from '../../shared/ui';
 import { errorText, type Notice } from '../../shared/ui/forms';
-import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
   shortPathName,
@@ -155,6 +162,19 @@ export function AddInstanceDialog({
   };
 
   const canSubmit = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
+  const addInstanceDisabledReason = submitting
+    ? t('activity.applyAssemblyChange')
+    : previewing
+      ? t('editor.sched.assembly.previewing')
+      : hasDraftChanges
+        ? t('shell.reason.draft')
+        : model.readOnlyReason
+          ? text(model.readOnlyReason)
+          : multiBlocked
+            ? t('editor.sched.assembly.multipleNotSupported', { type: shortPathName(typePath) })
+            : !nameValid
+              ? t('editor.sched.assembly.shortNameInvalid')
+              : undefined;
 
   const handleClose = () => {
     invalidate();
@@ -194,27 +214,37 @@ export function AddInstanceDialog({
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={!canSubmit || previewing || submitting}
+            disabledReason={
+              !canSubmit || previewing || submitting ? addInstanceDisabledReason : undefined
+            }
             onClick={() => void handlePreview()}
             data-testid="add-instance-preview-btn"
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.previewDiff')}</span>
-          </button>
-          <button type="button" disabled={submitting} onClick={handleClose}>
+            {t('editor.sched.assembly.previewDiff')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            disabledReason={submitting ? t('activity.applyAssemblyChange') : undefined}
+            onClick={handleClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={!canSubmit || previewing || submitting}
+            disabledReason={
+              !canSubmit || previewing || submitting ? addInstanceDisabledReason : undefined
+            }
             onClick={() => void handleApply()}
             data-testid="add-instance-apply-btn"
           >
             {t('editor.sched.assembly.confirmAddInstance')}
-          </button>
+          </Button>
         </>
       }
     >
@@ -249,14 +279,18 @@ export function AddInstanceDialog({
           </div>
 
           {multiBlocked ? (
-            <div className="asm-inline-banner is-error" data-testid="add-instance-multi-blocked">
+            <Banner
+              tone="error"
+              className="asm-inline-banner is-error"
+              data-testid="add-instance-multi-blocked"
+            >
               <ShieldAlert size={14} aria-hidden="true" />
               <span>
                 {t('editor.sched.assembly.multipleNotSupported', {
                   type: shortPathName(typePath),
                 })}
               </span>
-            </div>
+            </Banner>
           ) : null}
 
           <div className="diag-field">
@@ -280,27 +314,27 @@ export function AddInstanceDialog({
           </div>
 
           {generatedPath ? (
-            <div className="asm-summary-card">
+            <Card className="asm-summary-card">
               <span className="diag-field-hint">
                 {t('editor.sched.assembly.generatedPathLabel')}
               </span>
               <span className="mono asm-summary-title">{generatedPath}</span>
-            </div>
+            </Card>
           ) : null}
 
           {preview && preview.generationDiagnostics.length > 0 ? (
-            <div className="asm-inline-banner is-warning">
+            <Banner tone="warning" className="asm-inline-banner is-warning">
               <AlertTriangle size={14} aria-hidden="true" />
               <span>
                 {preview.generationDiagnostics
                   .map((d) => `${d.code}: ${text(d.message)}`)
                   .join(' · ')}
               </span>
-            </div>
+            </Banner>
           ) : null}
 
           {diffOpen && preview && preview.files.length > 0 ? (
-            <div className="diag-diff-section">
+            <Section className="diag-diff-section">
               <div className="diag-diff-head">
                 <strong>{t('editor.sched.assembly.diffTitle')}</strong>
                 <span className="mono">{preview.path}</span>
@@ -310,7 +344,7 @@ export function AddInstanceDialog({
                 selectedPath={diffPath || preview.files[0].path}
                 onSelectPath={setDiffPath}
               />
-            </div>
+            </Section>
           ) : null}
         </div>
       </div>
@@ -399,6 +433,19 @@ export function AddPortDialog({
 
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const canSubmit = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
+  const addPortDisabledReason = submitting
+    ? t('activity.applyAssemblyChange')
+    : previewing
+      ? t('editor.sched.assembly.previewing')
+      : hasDraftChanges
+        ? t('shell.reason.draft')
+        : model.readOnlyReason
+          ? text(model.readOnlyReason)
+          : !nameValid
+            ? t('editor.sched.assembly.shortNameInvalid')
+            : !interfacePath
+              ? t('editor.sched.assembly.noInterfacesHint')
+              : undefined;
 
   const handleClose = () => {
     invalidate();
@@ -440,46 +487,57 @@ export function AddPortDialog({
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={!canSubmit || previewing || submitting}
+            disabledReason={
+              !canSubmit || previewing || submitting ? addPortDisabledReason : undefined
+            }
             onClick={() => void handlePreview()}
             data-testid="add-port-preview-btn"
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.previewDiff')}</span>
-          </button>
-          <button type="button" disabled={submitting} onClick={handleClose}>
+            {t('editor.sched.assembly.previewDiff')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            disabledReason={submitting ? t('activity.applyAssemblyChange') : undefined}
+            onClick={handleClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={!canSubmit || previewing || submitting}
+            disabledReason={
+              !canSubmit || previewing || submitting ? addPortDisabledReason : undefined
+            }
             onClick={() => void handleApply()}
             data-testid="add-port-apply-btn"
           >
             {t('editor.sched.assembly.confirmAddPort')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-create-body" data-testid="add-port-dialog">
         {model.interfaces.length === 0 ? (
-          <div className="asm-inline-banner is-warning">
+          <Banner tone="warning" className="asm-inline-banner is-warning">
             <AlertTriangle size={14} aria-hidden="true" />
             <span>{t('editor.sched.assembly.noInterfacesHint')}</span>
-            <button
-              type="button"
-              className="ghost-button gw-mini-btn"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gw-mini-btn"
               onClick={() => {
                 onClose();
                 c.openDocument({ kind: 'configuration' });
               }}
             >
               {t('editor.sched.assembly.locateTypeDefs')}
-            </button>
-          </div>
+            </Button>
+          </Banner>
         ) : null}
 
         <div className="diag-form-stack">
@@ -509,7 +567,11 @@ export function AddPortDialog({
           </div>
 
           {affectedInstances.length > 0 ? (
-            <div className="asm-shared-impact-box" data-testid="add-port-shared-impact">
+            <Banner
+              tone="warning"
+              className="asm-shared-impact-box"
+              data-testid="add-port-shared-impact"
+            >
               <div className="asm-shared-impact-head">
                 <AlertTriangle size={13} aria-hidden="true" />
                 <span>
@@ -531,7 +593,7 @@ export function AddPortDialog({
                   ))}
                 </ul>
               </Disclosure>
-            </div>
+            </Banner>
           ) : null}
 
           <div className="diag-form-grid">
@@ -544,8 +606,9 @@ export function AddPortDialog({
                 role="radiogroup"
                 aria-label={t('editor.sched.assembly.portDirectionLabel')}
               >
-                <button
-                  type="button"
+                <Button
+                  variant="secondary"
+                  size="sm"
                   role="radio"
                   aria-checked={provided}
                   className={`diag-toggle-chip${provided ? ' is-active' : ''}`}
@@ -559,9 +622,10 @@ export function AddPortDialog({
                     ? t('editor.sched.assembly.roleServer')
                     : t('editor.sched.assembly.roleSender')}
                   )
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
                   role="radio"
                   aria-checked={!provided}
                   className={`diag-toggle-chip${!provided ? ' is-active' : ''}`}
@@ -575,7 +639,7 @@ export function AddPortDialog({
                     ? t('editor.sched.assembly.roleClient')
                     : t('editor.sched.assembly.roleReceiver')}
                   )
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -624,7 +688,7 @@ export function AddPortDialog({
           </div>
 
           {selectedInterface ? (
-            <div className="asm-interface-members" data-testid="add-port-interface-members">
+            <Card className="asm-interface-members" data-testid="add-port-interface-members">
               <div className="asm-summary-head">
                 <span className="diag-field-hint">
                   {isCs
@@ -644,11 +708,11 @@ export function AddPortDialog({
                         <span className="mono secondary">
                           {shortPathName(member.dataType) || '—'}
                         </span>
-                        <span className={`gw-pill ${member.queued ? 'blue' : 'neutral'}`}>
+                        <Badge tone={member.queued ? 'info' : 'neutral'}>
                           {member.queued
                             ? t('editor.sched.assembly.queuedBadge')
                             : t('editor.sched.assembly.nonQueuedBadge')}
-                        </span>
+                        </Badge>
                       </>
                     ) : (
                       <span className="mono secondary">
@@ -683,22 +747,22 @@ export function AddPortDialog({
                   ) : null}
                 </div>
               ))}
-            </div>
+            </Card>
           ) : null}
 
           {preview && preview.generationDiagnostics.length > 0 ? (
-            <div className="asm-inline-banner is-warning">
+            <Banner tone="warning" className="asm-inline-banner is-warning">
               <AlertTriangle size={14} aria-hidden="true" />
               <span>
                 {preview.generationDiagnostics
                   .map((d) => `${d.code}: ${text(d.message)}`)
                   .join(' · ')}
               </span>
-            </div>
+            </Banner>
           ) : null}
 
           {diffOpen && preview && preview.files.length > 0 ? (
-            <div className="diag-diff-section">
+            <Section className="diag-diff-section">
               <div className="diag-diff-head">
                 <strong>{t('editor.sched.assembly.diffTitle')}</strong>
                 <span className="mono">{preview.path}</span>
@@ -708,7 +772,7 @@ export function AddPortDialog({
                 selectedPath={diffPath || preview.files[0].path}
                 onSelectPath={setDiffPath}
               />
-            </div>
+            </Section>
           ) : null}
         </div>
       </div>
@@ -783,6 +847,14 @@ export function RenameInstanceDialog({
     }
   };
 
+  const renameDisabledReason = submitting
+    ? t('activity.applyAssemblyChange')
+    : previewing
+      ? t('editor.sched.assembly.previewing')
+      : !valid
+        ? t('editor.sched.assembly.shortNameInvalid')
+        : undefined;
+
   return (
     <Dialog
       title={t('editor.sched.assembly.renameInstanceTitle')}
@@ -792,35 +864,41 @@ export function RenameInstanceDialog({
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={!valid || previewing || submitting}
+            disabledReason={!valid || previewing || submitting ? renameDisabledReason : undefined}
             onClick={() => void handlePreview()}
             data-testid="rename-instance-preview-btn"
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.previewDiff')}</span>
-          </button>
-          <button type="button" disabled={submitting} onClick={handleClose}>
+            {t('editor.sched.assembly.previewDiff')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            disabledReason={submitting ? t('activity.applyAssemblyChange') : undefined}
+            onClick={handleClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant="primary"
             disabled={!valid || previewing || submitting}
+            disabledReason={!valid || previewing || submitting ? renameDisabledReason : undefined}
             onClick={() => void handleApply()}
             data-testid="rename-instance-apply-btn"
           >
             {t('editor.sched.assembly.confirmRename')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-create-body">
-        <div className="asm-summary-card">
+        <Card className="asm-summary-card">
           <span className="diag-field-hint">{t('editor.sched.assembly.currentPathLabel')}</span>
           <span className="mono asm-summary-title">{instance.path}</span>
-        </div>
+        </Card>
         <div className="diag-field">
           <label className="diag-field-label" htmlFor="asm-rename-inst-input">
             <span>{t('editor.sched.assembly.newShortNameLabel')}</span>
@@ -850,13 +928,13 @@ export function RenameInstanceDialog({
           </div>
         ) : null}
         {diffOpen && preview && preview.files.length > 0 ? (
-          <div className="diag-diff-section">
+          <Section className="diag-diff-section">
             <GitDiffViewer
               files={preview.files}
               selectedPath={diffPath || preview.files[0].path}
               onSelectPath={setDiffPath}
             />
-          </div>
+          </Section>
         ) : null}
       </div>
     </Dialog>
@@ -957,6 +1035,14 @@ export function AssemblyRemoveDialog({
       ? t('editor.sched.assembly.deleteInstanceTitle')
       : t('editor.sched.assembly.disconnectTitle');
 
+  const removeConfirmDisabledReason = submitting
+    ? t('activity.deleteAssemblyItem')
+    : loading
+      ? t('editor.sched.assembly.checkingReferences')
+      : blocked
+        ? t('editor.sched.assembly.deleteBlockedHeading', { count: blockers.length })
+        : undefined;
+
   return (
     <Dialog
       title={title}
@@ -967,49 +1053,54 @@ export function AssemblyRemoveDialog({
       footer={
         <>
           {preview && !blocked && preview.files.length > 0 ? (
-            <button
-              type="button"
+            <Button
+              variant="secondary"
               className="diag-delete-diff-toggle"
+              icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
               onClick={() => setDiffOpen((v) => !v)}
             >
-              <FileDiff size={iconSize.inline} aria-hidden="true" />
-              <span>
-                {diffOpen
-                  ? t('editor.sched.assembly.hideDiff')
-                  : t('editor.sched.assembly.previewDiff')}
-              </span>
-            </button>
+              {diffOpen
+                ? t('editor.sched.assembly.hideDiff')
+                : t('editor.sched.assembly.previewDiff')}
+            </Button>
           ) : null}
-          <button type="button" disabled={submitting} onClick={onClose}>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            disabledReason={submitting ? t('activity.deleteAssemblyItem') : undefined}
+            onClick={onClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="danger-button"
+          </Button>
+          <Button
+            variant="danger"
             disabled={loading || blocked || submitting || !preview}
+            disabledReason={
+              loading || blocked || submitting || !preview ? removeConfirmDisabledReason : undefined
+            }
             onClick={() => void handleConfirm()}
             data-testid="assembly-remove-confirm-btn"
           >
             {target.kind === 'instance'
               ? t('editor.sched.assembly.confirmDeleteInstance')
               : t('editor.sched.assembly.confirmDisconnect')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-delete-body" data-testid="assembly-remove-dialog">
-        <div className="diag-delete-target">
-          <span className="role-tag role-purple">
+        <Card className="diag-delete-target">
+          <Badge tone="neutral">
             {target.kind === 'instance'
               ? t('editor.sched.assembly.instanceTag')
               : target.connector.connector.delegation
                 ? t('editor.sched.assembly.delegationTag')
                 : t('editor.sched.assembly.assemblyTag')}
-          </span>
+          </Badge>
           <span className="mono diag-delete-target-name">
             {target.kind === 'instance' ? target.instance.path : target.connector.connector.path}
           </span>
-        </div>
+        </Card>
 
         <p className="diag-delete-desc">
           {target.kind === 'instance'
@@ -1020,7 +1111,11 @@ export function AssemblyRemoveDialog({
         {loading ? (
           <p className="diag-delete-scanning">{t('editor.sched.assembly.checkingReferences')}</p>
         ) : blocked ? (
-          <div className="diag-delete-blocked" data-testid="assembly-remove-blocked">
+          <Banner
+            tone="error"
+            className="diag-delete-blocked"
+            data-testid="assembly-remove-blocked"
+          >
             <div className="diag-delete-blocked-head">
               <ShieldAlert size={15} aria-hidden="true" />
               <strong>
@@ -1034,23 +1129,24 @@ export function AssemblyRemoveDialog({
                   <li key={refPath} className="asm-blocker-row">
                     <span>{refPath}</span>
                     {objId ? (
-                      <button
-                        type="button"
-                        className="ghost-button gw-mini-btn"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="gw-mini-btn"
+                        icon={<MapPin size={11} aria-hidden="true" />}
                         onClick={() => {
                           onClose();
                           void c.selectObject(objId);
                         }}
                       >
-                        <MapPin size={11} aria-hidden="true" />
-                        <span>{t('action.locate')}</span>
-                      </button>
+                        {t('action.locate')}
+                      </Button>
                     ) : null}
                   </li>
                 );
               })}
             </ul>
-          </div>
+          </Banner>
         ) : preview ? (
           <div className="diag-delete-ready">
             <p className="diag-delete-desc">
@@ -1062,13 +1158,13 @@ export function AssemblyRemoveDialog({
               ))}
             </ul>
             {diffOpen && preview.files.length > 0 ? (
-              <div className="diag-diff-section">
+              <Section className="diag-diff-section">
                 <GitDiffViewer
                   files={preview.files}
                   selectedPath={diffPath || preview.files[0].path}
                   onSelectPath={setDiffPath}
                 />
-              </div>
+              </Section>
             ) : null}
           </div>
         ) : null}
@@ -1130,25 +1226,30 @@ export function ConnectionPreviewDialog({
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
-          <button type="button" disabled={submitting} onClick={onClose}>
-            {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          <Button
+            variant="secondary"
             disabled={submitting}
+            disabledReason={submitting ? t('activity.applyAssemblyChange') : undefined}
+            onClick={onClose}
+          >
+            {t('action.cancel')}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={submitting}
+            disabledReason={submitting ? t('activity.applyAssemblyChange') : undefined}
             onClick={() => void handleConfirm()}
             data-testid="connection-preview-apply-btn"
           >
             {replaceConnector
               ? t('editor.sched.assembly.confirmReplace')
               : t('editor.sched.assembly.confirmConnect')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-create-body" data-testid="connection-preview-dialog">
-        <div className="asm-summary-card">
+        <Card className="asm-summary-card">
           <div className="asm-summary-meta mono">
             <span>
               {shortPathName(from.context)}.{shortPathName(from.port)} → {shortPathName(to.context)}
@@ -1164,25 +1265,25 @@ export function ConnectionPreviewDialog({
               })}
             </div>
           ) : null}
-        </div>
+        </Card>
         {preview.generationDiagnostics.length > 0 ? (
-          <div className="asm-inline-banner is-warning">
+          <Banner tone="warning" className="asm-inline-banner is-warning">
             <AlertTriangle size={14} aria-hidden="true" />
             <span>
               {preview.generationDiagnostics
                 .map((d) => `${d.code}: ${text(d.message)}`)
                 .join(' · ')}
             </span>
-          </div>
+          </Banner>
         ) : null}
         {preview.files.length > 0 ? (
-          <div className="diag-diff-section">
+          <Section className="diag-diff-section">
             <GitDiffViewer
               files={preview.files}
               selectedPath={diffPath || preview.files[0].path}
               onSelectPath={setDiffPath}
             />
-          </div>
+          </Section>
         ) : null}
       </div>
     </Dialog>

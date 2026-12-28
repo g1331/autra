@@ -3,144 +3,6 @@ import reactHooks from 'eslint-plugin-react-hooks';
 
 const GUARDRAIL_DISABLE_RE =
   /^\s*eslint-disable(?:-next-line|-line)?(?:\s+([\s\S]*?))?(?:\s+--[\s\S]*)?$/;
-const ANY_ESLINT_DIRECTIVE_RE = /^\s*(?:eslint(?:-disable(?:-next-line|-line)?|-enable)?|global)\b/;
-const ALLOWED_SCHEDULING_DISABLE_RE =
-  /^\s*eslint-disable-next-line\s+react-hooks\/exhaustive-deps(?:\s+--[\s\S]*)?$/;
-
-const blockedSchedulingDirectives = new Map();
-
-/**
- * Tokenizes JS/TS source comments while skipping string and template literals,
- * replacing disallowed inline ESLint directives with same-line-count placeholders
- * so file-level `eslint-disable` or `eslint rule: "off"` cannot bypass guardrails.
- */
-function sanitizeSchedulingInlineDirectives(text) {
-  const violations = [];
-  let out = '';
-  let i = 0;
-  let line = 1;
-  let col = 1;
-  const n = text.length;
-
-  const advance = (ch) => {
-    if (ch === '\n') {
-      line += 1;
-      col = 1;
-    } else {
-      col += 1;
-    }
-  };
-
-  while (i < n) {
-    const ch = text[i];
-    const next = i + 1 < n ? text[i + 1] : '';
-
-    // Skip single- and double-quoted string literals.
-    if (ch === "'" || ch === '"') {
-      const quote = ch;
-      out += ch;
-      advance(ch);
-      i += 1;
-      while (i < n) {
-        const c = text[i];
-        out += c;
-        advance(c);
-        i += 1;
-        if (c === '\\' && i < n) {
-          out += text[i];
-          advance(text[i]);
-          i += 1;
-          continue;
-        }
-        if (c === quote) break;
-      }
-      continue;
-    }
-
-    // Skip template literals (preserving simple text; expressions rarely host directives).
-    if (ch === '`') {
-      out += ch;
-      advance(ch);
-      i += 1;
-      while (i < n) {
-        const c = text[i];
-        out += c;
-        advance(c);
-        i += 1;
-        if (c === '\\' && i < n) {
-          out += text[i];
-          advance(text[i]);
-          i += 1;
-          continue;
-        }
-        if (c === '`') break;
-      }
-      continue;
-    }
-
-    // Line comment
-    if (ch === '/' && next === '/') {
-      const startLine = line;
-      const startCol = col;
-      let j = i + 2;
-      while (j < n && text[j] !== '\n') j += 1;
-      const body = text.slice(i + 2, j);
-      if (ANY_ESLINT_DIRECTIVE_RE.test(body) && !ALLOWED_SCHEDULING_DISABLE_RE.test(body)) {
-        violations.push({
-          ruleId: 'autra/no-guardrail-disable',
-          severity: 2,
-          message:
-            'Only `// eslint-disable-next-line react-hooks/exhaustive-deps` is permitted in SchedulingTasksPanel.tsx; inline ESLint config or other disable directives are forbidden.',
-          line: startLine,
-          column: startCol,
-        });
-        out += '// [blocked-eslint-directive]';
-      } else {
-        out += text.slice(i, j);
-      }
-      while (i < j) {
-        advance(text[i]);
-        i += 1;
-      }
-      continue;
-    }
-
-    // Block comment
-    if (ch === '/' && next === '*') {
-      const startLine = line;
-      const startCol = col;
-      let j = i + 2;
-      while (j + 1 < n && !(text[j] === '*' && text[j + 1] === '/')) j += 1;
-      const end = j + 1 < n ? j + 2 : n;
-      const body = text.slice(i + 2, j);
-      if (ANY_ESLINT_DIRECTIVE_RE.test(body)) {
-        violations.push({
-          ruleId: 'autra/no-guardrail-disable',
-          severity: 2,
-          message:
-            'Block inline ESLint directives (`/* eslint ... */` or `/* eslint-disable ... */`) are forbidden in SchedulingTasksPanel.tsx.',
-          line: startLine,
-          column: startCol,
-        });
-        const newlines = body.split('\n').length - 1;
-        out += `/* [blocked-eslint-directive]${'\n'.repeat(newlines)} */`;
-      } else {
-        out += text.slice(i, end);
-      }
-      while (i < end) {
-        advance(text[i]);
-        i += 1;
-      }
-      continue;
-    }
-
-    out += ch;
-    advance(ch);
-    i += 1;
-  }
-
-  return { text: out, violations };
-}
 
 /**
  * Inline ESLint plugin forbidding suppression of anti-drift guardrails via
@@ -185,21 +47,6 @@ const autraGuardrailsPlugin = {
       },
     },
   },
-  processors: {
-    'scheduling-inline-guard': {
-      preprocess(text, filename) {
-        const { text: sanitized, violations } = sanitizeSchedulingInlineDirectives(text);
-        blockedSchedulingDirectives.set(filename, violations);
-        return [sanitized];
-      },
-      postprocess(messages, filename) {
-        const extra = blockedSchedulingDirectives.get(filename) ?? [];
-        blockedSchedulingDirectives.delete(filename);
-        return [...(messages[0] ?? []), ...extra];
-      },
-      supportsAutofix: false,
-    },
-  },
 };
 
 // Explicitly registered layout CSS custom properties allowed in inline `style={{ ... }}`.
@@ -219,6 +66,7 @@ export const ALLOWED_INLINE_LAYOUT_VARS = [
   '--comm-signals-ratio',
   '--comm-spacer-height',
   '--lin-slot-weight',
+  '--sched-tick-left',
 ];
 
 const ALLOWED_LAYOUT_VAR_PATTERN = `/^(?:${ALLOWED_INLINE_LAYOUT_VARS.join('|')})$/`;
@@ -417,18 +265,7 @@ export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
   'src/features/settings/SettingsPage.tsx',
   'src/features/settings/ToolchainDoctorPanel.tsx',
   'src/features/views/ArchitectureCanvas.tsx',
-  'src/features/views/AssemblyAuthoringDialogs.tsx',
-  'src/features/views/DiagnosticsAuthoringControls.tsx',
-  'src/features/views/DiagnosticsCreateDialog.tsx',
-  'src/features/views/DiagnosticsCreateFields.tsx',
-  'src/features/views/DiagnosticsDeleteDialog.tsx',
-  'src/features/views/DiagnosticsStoragePanels.tsx',
-  'src/features/views/DiagnosticsView.tsx',
-  'src/features/views/PortAssemblyPanel.tsx',
-  'src/features/views/SchedulingTasksPanel.tsx',
-  'src/features/views/SchedulingView.tsx',
   'src/features/views/SystemIoOverviewView.tsx',
-  'src/features/views/TaskEventDialogs.tsx',
   'src/shared/ui/Collapsible.tsx',
   'src/shared/ui/CopyText.tsx',
   'src/shared/ui/Dialog.tsx',
@@ -507,21 +344,6 @@ export default tseslint.config(
         ...GLOBAL_RESTRICTED_SYNTAX,
         ...STRICT_STYLE_AND_ROLE_SYNTAX,
       ],
-    },
-  },
-  {
-    // Narrow inline-config exception solely for SchedulingTasksPanel's 5 legacy
-    // `// eslint-disable-next-line react-hooks/exhaustive-deps` annotations.
-    // All other inline directives (`/* eslint rule: "off" */`, `/* eslint-disable */`, etc.)
-    // are neutralized and reported as severity-2 errors by the processor.
-    files: ['src/features/views/SchedulingTasksPanel.tsx'],
-    plugins: {
-      autra: autraGuardrailsPlugin,
-    },
-    processor: 'autra/scheduling-inline-guard',
-    linterOptions: {
-      noInlineConfig: false,
-      reportUnusedDisableDirectives: 'error',
     },
   },
 );

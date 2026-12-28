@@ -1,44 +1,47 @@
-/* Diagnostics Guided Authoring Dialogs, Empty CTAs, Row Actions & Architecture Quick Strip */
+/* Diagnostics Guided Authoring Dialogs, Empty CTAs, Row Actions & Shared Form Grid */
+/* Strictly bound to Direction A semantic tokens (shared with Gateway & Scheduling dialogs). */
 
 /* Architecture Canvas Lightweight Quick-Entry Strip */
 .arch-quick-strip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
-  margin-bottom: 10px;
+  margin-bottom: var(--space-3);
 }
 
 /* Diagnostics Table Header Controls, Row Actions & Empty-State CTAs */
 .diag-section-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   flex-shrink: 0;
   white-space: nowrap;
 }
 .diag-add-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
   white-space: nowrap;
   flex-shrink: 0;
 }
 .diag-row-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   white-space: nowrap;
   flex-shrink: 0;
 }
-.diag-delete-btn {
+.diag-stage button.autra-btn.autra-btn-ghost.diag-delete-btn {
   color: var(--secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
-.diag-delete-btn:hover:not(:disabled) {
+.diag-stage
+  button.autra-btn.autra-btn-ghost.diag-delete-btn:not(:disabled):not([aria-disabled='true']):hover,
+.diag-stage
+  button.autra-btn.autra-btn-ghost.diag-delete-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):active {
   color: var(--error);
-  background: var(--error-bg);
+  background-color: var(--error-bg);
   border-color: transparent;
 }
 .diag-empty-cta {
@@ -46,13 +49,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 18px 12px;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-3);
   color: var(--secondary);
 }
 .diag-empty-cta > p {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
 }
 .diag-unconfigured-row {
   justify-content: space-between;
@@ -61,7 +65,7 @@
 .diag-unconfigured-main {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -74,24 +78,24 @@
   height: min(740px, 88dvh, calc(100dvh - 24px));
 }
 .workbench-dialog.diag-create-dialog > .dialog-body {
-  padding: 16px 20px;
+  padding: var(--space-4) var(--space-5);
 }
 .diag-create-body {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   min-width: 0;
 }
 .diag-form-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 .diag-form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
 .diag-form-grid-4 {
@@ -100,7 +104,7 @@
 .diag-field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: var(--space-1);
   min-width: 0;
 }
 .diag-field .select-trigger {
@@ -114,8 +118,9 @@
   align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px 8px;
-  font-size: 12px;
+  gap: 2px var(--space-2);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
   color: var(--secondary);
   min-width: 0;
 }
@@ -124,17 +129,17 @@
   overflow-wrap: break-word;
 }
 .diag-field-hint {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
   color: var(--muted);
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  line-height: 1.4;
 }
 .diag-field-subhint {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
   color: var(--muted);
-  line-height: 1.45;
   min-width: 0;
   max-width: 100%;
   white-space: normal;
@@ -143,75 +148,85 @@
 .diag-field input[type='text'] {
   width: 100%;
   min-width: 0;
-  height: 30px;
-  padding: 4px 9px;
-  font-size: 12.5px;
+  height: var(--control-height-md);
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--font-size-sm);
 }
 .diag-inline-note {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
   color: var(--secondary);
-  line-height: 1.5;
 }
 .diag-seg-inline,
 .diag-chip-group {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--space-1);
 }
-.diag-toggle-chip {
-  height: 28px;
-  padding: 0 10px;
-  border-radius: 5px;
-  border: 1px solid var(--border-control);
-  background: var(--control);
+.autra-badge.diag-locked-chip {
+  height: var(--control-height-md);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--border-control);
+  font-size: var(--font-size-sm);
+}
+.workbench-dialog button.autra-btn.autra-btn-secondary.diag-toggle-chip {
+  height: var(--control-height-md);
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-2);
   color: var(--secondary);
-  font-size: 12px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  cursor: pointer;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-regular);
 }
-.diag-toggle-chip:hover:not(:disabled) {
-  background: var(--hover);
+.workbench-dialog
+  button.autra-btn.autra-btn-secondary.diag-toggle-chip:not(:disabled):not(
+    [aria-disabled='true']
+  ):not(.is-active):hover {
+  background-color: var(--hover);
   color: var(--text);
 }
-.diag-toggle-chip.is-active {
-  background: var(--primary-soft);
+.workbench-dialog button.autra-btn.autra-btn-secondary.diag-toggle-chip.is-active,
+.workbench-dialog
+  button.autra-btn.autra-btn-secondary.diag-toggle-chip.is-active:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.workbench-dialog
+  button.autra-btn.autra-btn-secondary.diag-toggle-chip.is-active:not(:disabled):not(
+    [aria-disabled='true']
+  ):active {
+  background-color: var(--selection);
   border-color: var(--primary);
-  color: var(--text);
-  font-weight: 600;
-}
-.diag-toggle-chip.is-locked {
-  opacity: 0.82;
-  cursor: default;
+  color: var(--selection-text);
+  font-weight: var(--font-weight-semibold);
 }
 .diag-adv-disclosure {
-  border-top: 1px solid var(--line);
-  padding-top: 6px;
+  border-top: var(--border-width) solid var(--line);
+  padding-top: var(--space-2);
 }
 .diag-adv-disclosure .disclosure-panel {
-  padding-top: 10px;
+  padding-top: var(--space-2);
 }
 .diag-routine-action-row {
   display: grid;
   grid-template-columns: 92px 84px 84px minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
   align-items: end;
 }
 .diag-routine-action-title {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
-  padding-bottom: 7px;
+  padding-bottom: var(--space-2);
   white-space: nowrap;
 }
 .diag-continue-check {
   margin-right: auto;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12px;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
   color: var(--secondary);
   cursor: pointer;
   white-space: nowrap;
@@ -221,20 +236,22 @@
 }
 
 /* Inline Diff Preview inside Create & Delete Dialogs */
-.diag-diff-section {
+.diag-diff-section,
+.autra-section.diag-diff-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  padding-bottom: 0;
+  border-top: var(--border-width) solid var(--line);
   min-height: 280px;
 }
 .diag-diff-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
   min-width: 0;
 }
 .diag-diff-head > span {
@@ -252,22 +269,24 @@
 .diag-delete-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--space-3);
   min-width: 0;
 }
-.diag-delete-target {
+.diag-delete-target,
+.autra-card.diag-delete-target {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 5px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
   background: var(--surface);
-  border: 1px solid var(--line);
+  border: var(--border-width) solid var(--line);
   min-width: 0;
 }
 .diag-delete-target-name {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
   min-width: 0;
   overflow: hidden;
@@ -277,47 +296,50 @@
 .diag-delete-scanning,
 .diag-delete-desc {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
   color: var(--secondary);
-  line-height: 1.5;
 }
-.diag-delete-blocked {
+.diag-delete-blocked,
+.autra-banner.diag-delete-blocked {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 6px;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
   background: var(--error-bg);
-  border: 1px solid var(--error);
+  border: var(--border-width) solid var(--error);
+  color: var(--text);
   min-width: 0;
 }
 .diag-delete-blocked-head {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--error);
-  font-size: 12.5px;
+  font-size: var(--font-size-md);
   min-width: 0;
 }
 .diag-delete-ready {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .diag-path-list {
   margin: 0;
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-3);
   list-style: none;
-  border-radius: 5px;
-  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--line);
   background: var(--surface);
   max-height: 180px;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 11.5px;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
   color: var(--text);
 }
 .diag-path-list.is-blocked {
@@ -326,7 +348,6 @@
 }
 .diag-path-list li {
   margin: 0;
-  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 .diag-delete-diff-toggle {

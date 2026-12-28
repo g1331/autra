@@ -3,10 +3,17 @@ import { AlertTriangle, ArrowRight, ExternalLink, FileDiff, Plus } from 'lucide-
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { AssemblyChange, AssemblyPreview, EventBinding, InstanceEvent } from '../../ipc/types';
-import { Dialog } from '../../shared/ui/Dialog';
-import { SelectField } from '../../shared/ui/SelectField';
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  Dialog,
+  Section,
+  SelectField,
+  iconSize,
+} from '../../shared/ui';
 import { errorText, type Notice } from '../../shared/ui/forms';
-import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
   eventCanConfigureInOs,
@@ -671,6 +678,45 @@ export function EventBindingDialog({
     : selectedMode === 'directlyInvoked' && !canCreateTask && !canConfigureInOs
       ? t('editor.sched.events.directlyInvokedBlockedHint')
       : t('editor.sched.events.noCompatibleTasksHint');
+  const bindBusyReason =
+    submitting || creatingTask
+      ? t('activity.applyAssemblyChange')
+      : previewing
+        ? t('editor.sched.assembly.previewing')
+        : !model.available || waitingForCreatedTask
+          ? t('editor.sched.events.refreshingProjection')
+          : undefined;
+  const bindFormDisabledReason =
+    bindBusyReason ??
+    (hasDraftChanges
+      ? t('shell.reason.draft')
+      : model.readOnlyReason
+        ? text(model.readOnlyReason)
+        : compatibleTasks.length === 0
+          ? noCompatibleTaskMessage
+          : !positionValid
+            ? t('editor.sched.events.positionInvalid')
+            : undefined);
+  const createTaskDisabledReason =
+    bindBusyReason ??
+    (hasDraftChanges
+      ? t('shell.reason.draft')
+      : model.readOnlyReason
+        ? text(model.readOnlyReason)
+        : !newTaskNameValid
+          ? t('editor.sched.events.createTaskNameInvalid')
+          : !newTaskPriorityValid
+            ? t('editor.sched.events.createTaskPriorityInvalid', {
+                min: minNewTaskPriorityLabel,
+              })
+            : undefined);
+  const hasInlineCreatePrimary = Boolean(
+    model.available &&
+    !waitingForCreatedTask &&
+    selectedEvent &&
+    compatibleTasks.length === 0 &&
+    canCreateTask,
+  );
 
   return (
     <Dialog
@@ -689,31 +735,43 @@ export function EventBindingDialog({
       }
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={!formReady || previewing || submitting || creatingTask}
+            disabledReason={
+              !formReady || previewing || submitting || creatingTask
+                ? bindFormDisabledReason
+                : undefined
+            }
             onClick={() => void runPreview(true)}
             data-testid="event-bind-preview-diff-btn"
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>
-              {previewing
-                ? t('editor.sched.assembly.previewing')
-                : t('editor.sched.assembly.previewDiff')}
-            </span>
-          </button>
-          <button type="button" disabled={submitting || creatingTask} onClick={onClose}>
+            {previewing
+              ? t('editor.sched.assembly.previewing')
+              : t('editor.sched.assembly.previewDiff')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting || creatingTask}
+            disabledReason={submitting || creatingTask ? bindBusyReason : undefined}
+            onClick={onClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="primary-button"
+          </Button>
+          <Button
+            variant={hasInlineCreatePrimary ? 'secondary' : 'primary'}
             disabled={!formReady || submitting || previewing || creatingTask}
+            disabledReason={
+              !formReady || submitting || previewing || creatingTask
+                ? bindFormDisabledReason
+                : undefined
+            }
             onClick={() => void handleApply()}
             data-testid="event-bind-apply-btn"
           >
             {isMove ? t('editor.sched.events.confirmMove') : t('editor.sched.events.confirmBind')}
-          </button>
+          </Button>
         </>
       }
     >
@@ -746,29 +804,28 @@ export function EventBindingDialog({
           ) : null}
 
           {selectedEvent ? (
-            <div className="asm-summary-card" data-testid="event-bind-source-summary">
+            <Card className="asm-summary-card" data-testid="event-bind-source-summary">
               <div className="asm-summary-head">
                 <span className="mono asm-summary-title">
                   {shortPathName(selectedEvent.instance)}.{shortPathName(selectedEvent.runnable)}
                 </span>
-                <span className="role-tag role-purple">
-                  {t(eventKindLabelKey(selectedEvent.kind))}
-                </span>
+                <Badge tone="neutral">{t(eventKindLabelKey(selectedEvent.kind))}</Badge>
               </div>
               <div className="asm-summary-meta mono">
                 <span>{formatEventTriggerSummary(selectedEvent, t)}</span>
                 <span title={selectedEvent.event}>{shortPathName(selectedEvent.event)}</span>
               </div>
-            </div>
+            </Card>
           ) : null}
 
           {!model.available || waitingForCreatedTask ? (
-            <div className="asm-inline-banner" data-testid="event-bind-refreshing">
+            <Banner tone="info" className="asm-inline-banner" data-testid="event-bind-refreshing">
               <span>{t('editor.sched.events.refreshingProjection')}</span>
-            </div>
+            </Banner>
           ) : selectedEvent && compatibleTasks.length === 0 ? (
             <>
-              <div
+              <Banner
+                tone={canCreateTask || canConfigureInOs ? 'warning' : 'neutral'}
                 className={`asm-inline-banner${canCreateTask || canConfigureInOs ? ' is-warning' : ''}`}
                 data-testid="event-bind-no-compatible-task"
               >
@@ -777,32 +834,44 @@ export function EventBindingDialog({
                 {canCreateTask || canConfigureInOs ? (
                   <div className="asm-inline-banner-actions">
                     {canCreateTask ? (
-                      <button
-                        type="button"
-                        className="primary-button gw-mini-btn"
+                      <Button
+                        variant={createTaskOpen ? 'secondary' : 'primary'}
+                        size="sm"
+                        className="gw-mini-btn"
+                        icon={<Plus size={12} aria-hidden="true" />}
                         disabled={hasDraftChanges || Boolean(model.readOnlyReason) || creatingTask}
+                        disabledReason={
+                          hasDraftChanges || Boolean(model.readOnlyReason) || creatingTask
+                            ? (bindBusyReason ??
+                              (hasDraftChanges
+                                ? t('shell.reason.draft')
+                                : model.readOnlyReason
+                                  ? text(model.readOnlyReason)
+                                  : undefined))
+                            : undefined
+                        }
                         onClick={openCreateTaskPanel}
                         data-testid="event-bind-create-task-toggle"
                       >
-                        <Plus size={12} aria-hidden="true" />
-                        <span>{t('editor.sched.events.createCompatibleTaskCta')}</span>
-                      </button>
+                        {t('editor.sched.events.createCompatibleTaskCta')}
+                      </Button>
                     ) : null}
-                    <button
-                      type="button"
-                      className="ghost-button gw-mini-btn"
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="gw-mini-btn"
+                      icon={<ExternalLink size={12} aria-hidden="true" />}
                       onClick={handleOpenOsTree}
                       data-testid="event-bind-open-os-tree"
                     >
-                      <ExternalLink size={12} aria-hidden="true" />
-                      <span>{t('editor.sched.events.openOsTreeLink')}</span>
-                    </button>
+                      {t('editor.sched.events.openOsTreeLink')}
+                    </Button>
                   </div>
                 ) : null}
-              </div>
+              </Banner>
 
               {createTaskOpen && canCreateTask ? (
-                <div className="asm-create-task-panel" data-testid="event-bind-create-task-panel">
+                <Card className="asm-create-task-panel" data-testid="event-bind-create-task-panel">
                   <div className="asm-create-task-head">
                     <strong>{t('editor.sched.events.createTaskHeading')}</strong>
                   </div>
@@ -866,18 +935,26 @@ export function EventBindingDialog({
                     </div>
                   </div>
                   <div className="asm-create-task-actions">
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={<FileDiff size={12} aria-hidden="true" />}
                       disabled={!createTaskReady || previewing || creatingTask}
+                      disabledReason={
+                        !createTaskReady || previewing || creatingTask
+                          ? createTaskDisabledReason
+                          : undefined
+                      }
                       onClick={() => void handlePreviewCreateTask()}
                       data-testid="event-bind-create-task-preview"
                     >
-                      <FileDiff size={12} aria-hidden="true" />
-                      <span>{t('editor.sched.assembly.previewDiff')}</span>
-                    </button>
-                    <button
-                      type="button"
+                      {t('editor.sched.assembly.previewDiff')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       disabled={creatingTask}
+                      disabledReason={creatingTask ? bindBusyReason : undefined}
                       onClick={() => {
                         setCreateTaskOpen(false);
                         invalidatePreview();
@@ -885,18 +962,23 @@ export function EventBindingDialog({
                       data-testid="event-bind-create-task-cancel"
                     >
                       {t('action.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      className="primary-button"
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
                       disabled={!createTaskReady || creatingTask || previewing}
+                      disabledReason={
+                        !createTaskReady || creatingTask || previewing
+                          ? createTaskDisabledReason
+                          : undefined
+                      }
                       onClick={() => void handleConfirmCreateTask()}
                       data-testid="event-bind-create-task-confirm"
                     >
                       {t('editor.sched.events.createTaskConfirm')}
-                    </button>
+                    </Button>
                   </div>
-                </div>
+                </Card>
               ) : null}
             </>
           ) : (
@@ -1060,22 +1142,24 @@ export function EventBindingDialog({
               </div>
 
               {isCrossTask && !preview ? (
-                <div className="asm-inline-banner is-info">
+                <Banner tone="info" className="asm-inline-banner is-info">
                   <span>{t('editor.sched.events.crossTaskHint')}</span>
-                  <button
-                    type="button"
-                    className="ghost-button gw-mini-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gw-mini-btn"
                     disabled={!formReady || previewing}
+                    disabledReason={!formReady || previewing ? bindFormDisabledReason : undefined}
                     onClick={() => void runPreview(false)}
                     data-testid="event-bind-preview-seq-btn"
                   >
                     {t('editor.sched.events.previewSequences')}
-                  </button>
-                </div>
+                  </Button>
+                </Banner>
               ) : null}
 
               {affectedTaskSequences.length > 0 ? (
-                <div className="asm-seq-compare" data-testid="event-bind-sequence-compare">
+                <Card className="asm-seq-compare" data-testid="event-bind-sequence-compare">
                   <div className="asm-seq-compare-title">
                     {t('editor.sched.events.sequenceCompareHeading')}
                   </div>
@@ -1084,7 +1168,7 @@ export function EventBindingDialog({
                       <div className="asm-seq-task-name mono">{item.taskName}</div>
                       <div className="asm-seq-sides">
                         <div className="asm-seq-list">
-                          <span className="asm-seq-tag">{t('editor.sched.events.seqBefore')}</span>
+                          <Badge tone="neutral">{t('editor.sched.events.seqBefore')}</Badge>
                           <span className="mono">
                             {item.before.length
                               ? item.before
@@ -1098,7 +1182,7 @@ export function EventBindingDialog({
                         </div>
                         <ArrowRight size={13} aria-hidden="true" className="asm-seq-arrow" />
                         <div className="asm-seq-list is-after">
-                          <span className="asm-seq-tag">{t('editor.sched.events.seqAfter')}</span>
+                          <Badge tone="info">{t('editor.sched.events.seqAfter')}</Badge>
                           <span className="mono">
                             {item.after.length
                               ? item.after
@@ -1113,24 +1197,24 @@ export function EventBindingDialog({
                       </div>
                     </div>
                   ))}
-                </div>
+                </Card>
               ) : null}
             </>
           )}
 
           {preview && preview.generationDiagnostics.length > 0 ? (
-            <div className="asm-inline-banner is-warning">
+            <Banner tone="warning" className="asm-inline-banner is-warning">
               <AlertTriangle size={14} aria-hidden="true" />
               <span>
                 {preview.generationDiagnostics
                   .map((d) => `${d.code}: ${text(d.message)}`)
                   .join(' · ')}
               </span>
-            </div>
+            </Banner>
           ) : null}
 
           {diffOpen && preview && preview.files.length > 0 ? (
-            <div className="diag-diff-section" data-testid="event-bind-diff-viewer">
+            <Section className="diag-diff-section" data-testid="event-bind-diff-viewer">
               <div className="diag-diff-head">
                 <strong>{t('editor.sched.assembly.diffTitle')}</strong>
                 <span className="mono">{preview.path}</span>
@@ -1140,7 +1224,7 @@ export function EventBindingDialog({
                 selectedPath={diffPath || preview.files[0].path}
                 onSelectPath={setDiffPath}
               />
-            </div>
+            </Section>
           ) : null}
         </div>
       </div>
@@ -1207,6 +1291,12 @@ export function EventUnbindDialog({
     }
   };
 
+  const unbindBusyReason = submitting
+    ? t('activity.deleteAssemblyItem')
+    : previewing
+      ? t('editor.sched.assembly.previewing')
+      : undefined;
+
   return (
     <Dialog
       title={t('editor.sched.events.unbindDialogTitle')}
@@ -1216,49 +1306,53 @@ export function EventUnbindDialog({
       busy={submitting ? t('activity.deleteAssemblyItem') : null}
       footer={
         <>
-          <button
-            type="button"
+          <Button
+            variant="secondary"
             className="diag-delete-diff-toggle"
+            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             disabled={previewing || submitting}
+            disabledReason={previewing || submitting ? unbindBusyReason : undefined}
             onClick={() => void handlePreview()}
           >
-            <FileDiff size={iconSize.inline} aria-hidden="true" />
-            <span>{t('editor.sched.assembly.previewDiff')}</span>
-          </button>
-          <button type="button" disabled={submitting} onClick={onClose}>
+            {t('editor.sched.assembly.previewDiff')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={submitting}
+            disabledReason={submitting ? unbindBusyReason : undefined}
+            onClick={onClose}
+          >
             {t('action.cancel')}
-          </button>
-          <button
-            type="button"
-            className="danger-button"
+          </Button>
+          <Button
+            variant="danger"
             disabled={submitting || previewing}
+            disabledReason={submitting || previewing ? unbindBusyReason : undefined}
             onClick={() => void handleConfirm()}
             data-testid="event-unbind-confirm-btn"
           >
             {t('editor.sched.events.confirmUnbind')}
-          </button>
+          </Button>
         </>
       }
     >
       <div className="diag-delete-body">
-        <div className="diag-delete-target">
-          <span className="role-tag role-purple">{t(eventKindLabelKey(event.kind))}</span>
+        <Card className="diag-delete-target">
+          <Badge tone="neutral">{t(eventKindLabelKey(event.kind))}</Badge>
           <span className="mono diag-delete-target-name">
             {shortPathName(event.instance)}.{shortPathName(event.runnable)}
           </span>
-          {event.task ? (
-            <span className="role-tag role-teal">{shortPathName(event.task)}</span>
-          ) : null}
-        </div>
+          {event.task ? <Badge tone="teal">{shortPathName(event.task)}</Badge> : null}
+        </Card>
         <p className="diag-delete-desc">{t('editor.sched.events.unbindPreservesHint')}</p>
         {diffOpen && preview && preview.files.length > 0 ? (
-          <div className="diag-diff-section">
+          <Section className="diag-diff-section">
             <GitDiffViewer
               files={preview.files}
               selectedPath={diffPath || preview.files[0].path}
               onSelectPath={setDiffPath}
             />
-          </div>
+          </Section>
         ) : null}
       </div>
     </Dialog>

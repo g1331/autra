@@ -2299,17 +2299,17 @@ describe('Defect 13: TaskEventDialogs.tsx EventBindingDialog strictly validates 
     );
 
     const posInput = document.getElementById('sched-bind-position-input');
-    const applyBtn = view.getByTestId('event-bind-apply-btn');
-    const previewBtn = view.getByTestId('event-bind-preview-diff-btn');
+    const getApplyBtn = () => view.getByTestId('event-bind-apply-btn');
+    const getPreviewBtn = () => view.getByTestId('event-bind-preview-diff-btn');
     expect(posInput).toBeInstanceOf(HTMLInputElement);
 
     for (const invalid of ['12abc', '1.5', '1e2', '+2', '-1', '', '   ', '65536']) {
       fireEvent.change(posInput, { target: { value: invalid } });
       expect(posInput.classList.contains('is-invalid')).toBe(true);
-      expect(applyBtn.disabled).toBe(true);
-      expect(previewBtn.disabled).toBe(true);
-      fireEvent.click(previewBtn);
-      fireEvent.click(applyBtn);
+      expect(getApplyBtn().disabled).toBe(true);
+      expect(getPreviewBtn().disabled).toBe(true);
+      fireEvent.click(getPreviewBtn());
+      fireEvent.click(getApplyBtn());
     }
 
     expect(previewAssemblyChange).not.toHaveBeenCalled();
@@ -2318,9 +2318,9 @@ describe('Defect 13: TaskEventDialogs.tsx EventBindingDialog strictly validates 
     // Strict decimal integer '12' is accepted and sends integer 12
     fireEvent.change(posInput, { target: { value: '12' } });
     expect(posInput.classList.contains('is-invalid')).toBe(false);
-    expect(applyBtn.disabled).toBe(false);
-    expect(previewBtn.disabled).toBe(false);
-    fireEvent.click(previewBtn);
+    expect(getApplyBtn().disabled).toBe(false);
+    expect(getPreviewBtn().disabled).toBe(false);
+    fireEvent.click(getPreviewBtn());
     await waitFor(() =>
       expect(previewAssemblyChange).toHaveBeenCalledWith({
         bind: expect.objectContaining({ position: 12 }),
