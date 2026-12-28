@@ -429,7 +429,12 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
                   ? displayPath(tool.resolvedPath)
                   : t('shell.doctor.pathMissing');
                 return (
-                  <div key={tool.id} className="tb-doctor-popover-row">
+                  <div
+                    key={tool.id}
+                    className={`tb-doctor-popover-row is-${tool.status}`}
+                    data-testid={`tb-doctor-popover-tool-${tool.id}`}
+                    data-status={tool.status}
+                  >
                     <div className="tb-doctor-popover-row-top">
                       <span className={`doctor-dot is-${tool.status}`} aria-hidden="true" />
                       <span className="tb-doctor-popover-name">{t(TOOL_LABEL_KEY[tool.id])}</span>
@@ -442,7 +447,12 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
                     </div>
                     <span className="tb-doctor-popover-path mono">{pathText}</span>
                     {tool.remedy ? (
-                      <span className="tb-doctor-popover-remedy">{text(tool.remedy)}</span>
+                      <span
+                        className={`tb-doctor-popover-remedy is-${tool.status}`}
+                        data-testid={`tb-doctor-popover-remedy-${tool.id}`}
+                      >
+                        {text(tool.remedy)}
+                      </span>
                     ) : null}
                   </div>
                 );

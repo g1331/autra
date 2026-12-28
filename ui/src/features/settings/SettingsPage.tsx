@@ -156,10 +156,56 @@ function UpdateProgressPanel({ progress }: { progress: UpdateProgressEvent }) {
   );
 }
 
+const SETTINGS_NARROW_BREAKPOINT_PX = 740;
+const SETTINGS_NARROW_MEDIA_QUERY = `(max-width: ${SETTINGS_NARROW_BREAKPOINT_PX}px)`;
+
+function readCompactSettingsLayout(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia(SETTINGS_NARROW_MEDIA_QUERY).matches;
+  }
+  return window.innerWidth <= SETTINGS_NARROW_BREAKPOINT_PX;
+}
+
+function useSettingsTabOrientation(): 'horizontal' | 'vertical' {
+  const [compact, setCompact] = useState(readCompactSettingsLayout);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sync = () => setCompact(readCompactSettingsLayout());
+    sync();
+    const mq =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia(SETTINGS_NARROW_MEDIA_QUERY)
+        : null;
+    if (mq) {
+      if (typeof mq.addEventListener === 'function') {
+        mq.addEventListener('change', sync);
+      } else if (typeof mq.addListener === 'function') {
+        mq.addListener(sync);
+      }
+    }
+    window.addEventListener('resize', sync);
+    return () => {
+      if (mq) {
+        if (typeof mq.removeEventListener === 'function') {
+          mq.removeEventListener('change', sync);
+        } else if (typeof mq.removeListener === 'function') {
+          mq.removeListener(sync);
+        }
+      }
+      window.removeEventListener('resize', sync);
+    };
+  }, []);
+
+  return compact ? 'horizontal' : 'vertical';
+}
+
 export function SettingsPage({ controller: c }: { controller: SettingsView }) {
   const { t, text, language } = useLocale();
   const category = c.settingsCategory;
   const setCategory = c.setSettingsCategory;
+  const tabOrientation = useSettingsTabOrientation();
   const reasonsId = useId();
   const [highlightedTool, setHighlightedTool] = useState<keyof ExecutionTools | null>(null);
   const acceptDefinitions = commandById(c, 'accept-definitions');
@@ -355,7 +401,7 @@ export function SettingsPage({ controller: c }: { controller: SettingsView }) {
         <div className="settings-sidebar">
           <Tabs
             id="settings"
-            orientation="vertical"
+            orientation={tabOrientation}
             label={t('shell.settings.categories')}
             selected={category}
             onSelect={setCategory}

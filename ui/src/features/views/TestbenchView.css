@@ -1989,9 +1989,16 @@
 }
 .tb-doctor-popover-remedy {
   font-size: 11px;
-  color: var(--error);
+  color: var(--secondary);
   padding-left: 13px;
   line-height: 1.4;
+}
+.tb-doctor-popover-remedy.is-warning {
+  color: var(--warning);
+}
+.tb-doctor-popover-remedy.is-missing,
+.tb-doctor-popover-remedy.is-blocked {
+  color: var(--error);
 }
 .tb-doctor-popover-smoke {
   display: flex;

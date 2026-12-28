@@ -675,7 +675,7 @@ function ChildContainers({
             {virtualized ? (
               <tbody>
                 {start > 0 ? (
-                  <tr aria-hidden="true" className="virtual-spacer-row">
+                  <tr aria-hidden="true" className="editor-virtual-spacer-row">
                     <td
                       colSpan={3}
                       style={
@@ -707,7 +707,7 @@ function ChildContainers({
                   );
                 })}
                 {end < flatRows.length ? (
-                  <tr aria-hidden="true" className="virtual-spacer-row">
+                  <tr aria-hidden="true" className="editor-virtual-spacer-row">
                     <td
                       colSpan={3}
                       style={
@@ -1159,7 +1159,7 @@ function ParameterRow({
         {field.linkedEdit ? (
           <p
             className="field-help"
-            data-copy-role="detail"
+            data-copy-role="standing"
             data-copy-key={`editor.container.linked.${field.linkedEdit.kind}`}
           >
             {t(`editor.container.linked.${field.linkedEdit.kind}`)}
@@ -1215,45 +1215,57 @@ function ParameterRow({
         {multiplicityText}
       </td>
       <td className="parameter-status">
-        {staged ? (
-          <>
-            <Badge tone="warning" className="status-unapplied">
-              {t('editor.container.unapplied')}
-            </Badge>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="param-apply-btn"
-              disabled={Boolean(c.busy)}
-              disabledReason={c.busy ? text(c.busy) : undefined}
-              onClick={apply}
-            >
-              {t('action.applyParameter')}
-            </Button>
-          </>
+        {staged || problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
+          <div className="parameter-status-stack">
+            {staged ? (
+              <div className="parameter-status-primary">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="param-apply-btn"
+                  disabled={Boolean(c.busy)}
+                  disabledReason={c.busy ? text(c.busy) : undefined}
+                  onClick={apply}
+                >
+                  {t('action.applyParameter')}
+                </Button>
+                <Badge tone="warning" className="status-unapplied">
+                  {t('editor.container.unapplied')}
+                </Badge>
+              </div>
+            ) : null}
+            {problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
+              <div className="parameter-status-badges">
+                {problemText.length ? (
+                  <Badge
+                    tone="error"
+                    className="status-error"
+                    icon={<CircleX size={iconSize.inline} />}
+                    title={problemText.join('\n')}
+                  >
+                    {t('editor.severity.error')}
+                  </Badge>
+                ) : null}
+                {warnings.length ? (
+                  <Badge
+                    tone="warning"
+                    className="status-warning"
+                    icon={<TriangleAlert size={iconSize.inline} />}
+                    title={warnings
+                      .map((issue) => `${issue.code} · ${text(issue.message)}`)
+                      .join('\n')}
+                  >
+                    {t('editor.severity.warning')}
+                  </Badge>
+                ) : null}
+                {modified ? <Badge tone="info">{t('editor.container.modified')}</Badge> : null}
+                {nonDefault ? (
+                  <Badge tone="neutral">{t('editor.container.nonDefault')}</Badge>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         ) : null}
-        {problemText.length ? (
-          <Badge
-            tone="error"
-            className="status-error"
-            icon={<CircleX size={iconSize.inline} />}
-            title={problemText.join('\n')}
-          >
-            {t('editor.severity.error')}
-          </Badge>
-        ) : null}
-        {warnings.length ? (
-          <Badge
-            tone="warning"
-            className="status-warning"
-            icon={<TriangleAlert size={iconSize.inline} />}
-            title={warnings.map((issue) => `${issue.code} · ${text(issue.message)}`).join('\n')}
-          >
-            {t('editor.severity.warning')}
-          </Badge>
-        ) : null}
-        {modified ? <Badge tone="info">{t('editor.container.modified')}</Badge> : null}
-        {nonDefault ? <Badge tone="neutral">{t('editor.container.nonDefault')}</Badge> : null}
       </td>
     </tr>
   );

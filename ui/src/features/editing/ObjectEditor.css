@@ -19,7 +19,7 @@
   gap: var(--space-2);
   margin-bottom: var(--space-3);
 }
-.virtual-spacer-row > td {
+.object-table .editor-virtual-spacer-row > td {
   height: var(--editor-spacer-height, 0px);
   padding: 0;
   border: 0;

@@ -160,6 +160,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.child-table .editor-virtual-spacer-row > td {
+  height: var(--editor-spacer-height, 0px);
+  padding: 0;
+  border: 0;
+}
 /* Content-adaptive parameter grid: short metadata columns shrink-to-fit without breaking words
    or clipping 64-bit ranges / status labels, while name and value absorb remaining width. */
 .parameter-grid {
@@ -470,20 +475,54 @@
   color: var(--secondary);
   font-family: inherit;
 }
-.parameter-status > * {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin: 1px 0;
-  white-space: nowrap;
+.parameter-status-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
 }
-.parameter-status > * + * {
-  margin-left: var(--space-2);
+.parameter-status-primary {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.parameter-status-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
 }
 .parameter-grid .parameter-status button.autra-btn.autra-btn-secondary.param-apply-btn {
   min-height: var(--control-height-sm);
   height: var(--control-height-sm);
   padding: 0 var(--space-2);
+}
+@container configuration-document (max-width: 860px) {
+  .parameter-grid .col-name {
+    width: 21%;
+  }
+  .parameter-grid tbody th,
+  .parameter-grid td {
+    padding: 6px;
+  }
+  .parameter-grid tbody th {
+    min-width: 156px;
+  }
+  .parameter-grid .param-value-cell {
+    min-width: 112px;
+    max-width: 144px;
+  }
+  .parameter-grid .value-cell > .select-trigger {
+    min-width: 96px;
+    max-width: 132px;
+  }
+  .parameter-grid .param-default-cell {
+    max-width: 72px;
+  }
 }
 .status-unapplied,
 .status-warning {

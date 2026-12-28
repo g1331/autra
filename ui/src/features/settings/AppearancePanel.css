@@ -238,7 +238,7 @@
   flex-wrap: wrap;
 }
 
-.autra-btn.appearance-swatch-btn {
+.appearance-panel .appearance-swatches button.autra-btn.autra-btn-ghost.appearance-swatch-btn {
   width: var(--control-height-md);
   min-width: var(--control-height-md);
   height: var(--control-height-md);
@@ -247,13 +247,44 @@
   border-radius: var(--radius-control);
 }
 
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true'],
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):active,
+.appearance-panel
+  .appearance-swatches
+  button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:focus-visible {
+  background-color: var(--selection);
+  border-color: var(--primary);
+  color: var(--selection-text);
+}
+
 .appearance-swatch-dot {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 18px;
   height: 18px;
   border-radius: var(--radius-round);
   background-color: var(--accent-swatch-color);
   border: var(--border-width) solid var(--border-control);
+  color: var(--accent-swatch-ink);
+}
+
+.appearance-swatch-check {
+  width: 12px;
+  height: 12px;
+  display: block;
+  flex: none;
 }
 
 .appearance-color-picker {

@@ -165,6 +165,7 @@
   --preview-border: var(--border-control);
   --preview-primary: var(--primary);
   --accent-swatch-color: var(--primary);
+  --accent-swatch-ink: var(--primary-text);
 
   --conflict-hatch: repeating-linear-gradient(
     -45deg,
@@ -814,6 +815,9 @@
 }
 
 /* Authorized 7 quick accent swatch dots for Settings -> Appearance. */
+[data-accent-swatch] {
+  --accent-swatch-ink: #10141c;
+}
 [data-accent-swatch='gold'] {
   --accent-swatch-color: #f6c879;
 }

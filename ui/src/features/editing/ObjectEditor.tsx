@@ -158,7 +158,7 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
           </thead>
           <tbody>
             {topSpacerHeight > 0 ? (
-              <tr aria-hidden="true" className="virtual-spacer-row">
+              <tr aria-hidden="true" className="editor-virtual-spacer-row">
                 <td
                   colSpan={5}
                   style={{ '--editor-spacer-height': `${topSpacerHeight}px` } as CSSProperties}
@@ -212,7 +212,7 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
               );
             })}
             {bottomSpacerHeight > 0 ? (
-              <tr aria-hidden="true" className="virtual-spacer-row">
+              <tr aria-hidden="true" className="editor-virtual-spacer-row">
                 <td
                   colSpan={5}
                   style={{ '--editor-spacer-height': `${bottomSpacerHeight}px` } as CSSProperties}
