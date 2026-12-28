@@ -546,7 +546,7 @@ class CoverageTests(unittest.TestCase):
                 self.assertNotIn("v0.3.0", svg)
                 self.assertIn("E2E: SWS_E2ELibrary", svg)
                 self.assertNotIn("v0.4.0", svg)
-                self.assertIn("38 delivered · 7 core planned · 41 v1.x+ extensions · 37 out of scope (123 total)", svg)
+                self.assertIn("38 delivered · 7 core planned · 51 v1.x+ extensions · 27 out of scope (123 total)", svg)
                 for legend_label in ("delivered", "planned (v1.0.0)", "planned (v1.x+)", "out of scope", "cross-cutting"):
                     self.assertIn(f">{legend_label}</text>", svg)
             self.assertIn("v1.0.0", svg)
@@ -565,14 +565,45 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(len(coverage.BSW), 123)
         self.assertEqual(counts[coverage.DELIVERED], 38)
         self.assertEqual(counts[coverage.PLANNED_CORE], 7)
-        self.assertEqual(counts[coverage.PLANNED_EXTENSION], 41)
-        self.assertEqual(counts[coverage.OUT_OF_SCOPE], 37)
+        self.assertEqual(counts[coverage.PLANNED_EXTENSION], 51)
+        self.assertEqual(counts[coverage.OUT_OF_SCOPE], 27)
         for label in ("J1939Dcm", "J1939Tp", "J1939Nm", "J1939Rm", "J1939FSP"):
             with self.subTest(j1939_module=label):
                 module = coverage.BY_LABEL[label]
                 self.assertEqual(module.status, coverage.ABSENT)
                 self.assertEqual(module.tier, coverage.PLANNED_EXTENSION)
                 self.assertIn("OsekNm", module.note)
+        for label, required_tokens in (
+            ("Bfx", ("bitfield",)),
+            ("Msfl", ("Memory Standard Function Library",)),
+            ("CanXL", ("CAN XL",)),
+            ("CanXLTrcv", ("CAN XL",)),
+            ("ISO15118", ("Ethernet", "crypto")),
+            ("Efx", ("Simulink", "TargetLink")),
+            ("Ifl", ("Simulink", "TargetLink")),
+            ("Ifx", ("Simulink", "TargetLink")),
+            ("Mfl", ("Simulink", "TargetLink")),
+            ("Mfx", ("Simulink", "TargetLink")),
+        ):
+            with self.subTest(reclassified_module=label):
+                module = coverage.BY_LABEL[label]
+                self.assertEqual(module.status, coverage.ABSENT)
+                self.assertEqual(module.tier, coverage.PLANNED_EXTENSION)
+                for token in required_tokens:
+                    self.assertIn(token, module.note)
+        self.assertNotIn("math", coverage.BY_LABEL["Msfl"].note.casefold())
+        expected_oos = {
+            "HwTm", "CorTst", "FlsTst", "RamTst",
+            "FrIf", "FrSM", "FrNm", "FrTp", "FrArTp", "FrTrcv", "FrTSyn", "Fr",
+            "V2xM", "V2xBtp", "V2xGn", "V2xFac", "V2xDm",
+            "CnV2xM", "CnV2xMsg", "CnV2xNet", "CnV2xSec", "CV2x",
+            "TtcanIf", "Ttcan", "WEthTrcv", "WEth",
+            "SwCluC",
+        }
+        actual_oos = {module.label for module in absent_bsw if module.tier == coverage.OUT_OF_SCOPE}
+        self.assertEqual(actual_oos, expected_oos)
+        self.assertNotIn("charging", coverage.NOTE_OOS_V2X.casefold())
+        self.assertNotIn("can xl", coverage.NOTE_OOS_SPECIAL_BUS.casefold())
         self.assertEqual(
             counts[coverage.PLANNED_CORE] + counts[coverage.PLANNED_EXTENSION] + counts[coverage.OUT_OF_SCOPE],
             len(absent_bsw),
