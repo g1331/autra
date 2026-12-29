@@ -22,6 +22,7 @@ mod integration_editor;
 mod persistence;
 mod project;
 mod projection;
+mod remediations;
 pub(crate) use projection::is_product_sd_reference;
 mod variants;
 
@@ -1008,6 +1009,67 @@ mod regression_tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn two_diagnostics_for_one_field_share_a_write_but_not_a_confirmation() {
+        use crate::project_model::DiagnosticFixSelection;
+        let mut ws = pipeline();
+        let file = ws
+            .files
+            .iter_mut()
+            .find(|file| file.text.contains("/ComTransferProperty</"))
+            .unwrap();
+        let start = file.text.find("/ComTransferProperty</").unwrap();
+        let offset = start + file.text[start..].find("PENDING").unwrap();
+        file.text
+            .replace_range(offset..offset + "PENDING".len(), "INVALID");
+        ws.refresh().unwrap();
+
+        // Simulate a second rule reporting the very same invalid occurrence.
+        let scope = std::sync::Arc::make_mut(&mut ws.snapshot)
+            .validation
+            .iter_mut()
+            .find(|scope| scope.scope == ValidationScope::Definition)
+            .unwrap();
+        let mut second = scope
+            .diagnostics
+            .iter()
+            .find(|issue| issue.code == "VALUE_RANGE")
+            .unwrap()
+            .clone();
+        second.rule_id.push_str(".additional");
+        scope.diagnostics.push(second);
+
+        let view = ws
+            .project_projection(&ws.input_fingerprint().unwrap())
+            .unwrap();
+        let selections: Vec<_> = view
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "VALUE_RANGE")
+            .map(|d| DiagnosticFixSelection {
+                diagnostic_id: d.diagnostic_id.clone().unwrap(),
+                action_id: Some(d.remediations[0].action_id.clone()),
+            })
+            .collect();
+        assert_eq!(selections.len(), 2);
+        assert_ne!(selections[0].diagnostic_id, selections[1].diagnostic_id);
+        let both = ws.plan_diagnostic_fixes(&selections).unwrap();
+        assert_eq!(both.change_set.changes.len(), 1);
+        assert!(both.skipped.is_empty());
+        let first = ws.plan_diagnostic_fixes(&selections[..1]).unwrap();
+        let second = ws.plan_diagnostic_fixes(&selections[1..]).unwrap();
+        ws.apply_change(&first.change_set, &first.change_preview.change_revision)
+            .unwrap();
+        let err = ws
+            .apply_change(&second.change_set, &second.change_preview.change_revision)
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(err).unwrap()["key"],
+            "backend.arxml.changes.stale_change_preview"
+        );
+        assert_eq!(ws.history_state().undo_depth, 1);
     }
 
     #[test]

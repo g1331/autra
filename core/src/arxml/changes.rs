@@ -446,6 +446,18 @@ impl Workspace {
         changes: &ChangeSet,
         revision: &str,
     ) -> Result<ChangeOutcome, crate::message::LocalizedText> {
+        // Core-issued fingerprints identify a specific revision. Desktop session
+        // tokens use their own prefix and are checked by the session gate.
+        if changes
+            .input_fingerprint
+            .split_once(':')
+            .is_some_and(|(epoch, _)| epoch == self.epoch)
+            && changes.input_fingerprint != self.input_fingerprint()?
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.changes.stale_change_preview"
+            ));
+        }
         let mut candidate = self.change_candidate(changes)?;
         if self.change_revision(changes, &candidate)? != revision {
             return Err(crate::product_message!(

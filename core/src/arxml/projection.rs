@@ -389,15 +389,19 @@ impl Workspace {
             crate::verification::before(crate::verification::Phase::SourceScan);
             let document = Document::parse(&file.text).map_err(|error| error.to_string())?;
             for node in document.descendants().filter(|node| node.is_element()) {
-                if node.tag_name().namespace() != Some(NS)
-                    && !node.children().any(|child| child.is_element())
-                    && let Some(value) = node.text().filter(|value| value.contains('/'))
+                let opaque = node.ancestors().any(|ancestor| {
+                    ancestor.is_element()
+                        && (ancestor.tag_name().namespace() != Some(NS)
+                            || ancestor.has_tag_name((NS, "SDG")))
+                });
+                if opaque
+                    && let Some(value) = xml::literal_text(node).filter(|value| value.contains('/'))
                 {
-                    snapshot.opaque_values.push(value.into());
+                    snapshot.opaque_values.push(value);
                 }
                 for attribute in node.attributes().filter(|attribute| {
                     attribute.value().contains('/')
-                        && (node.tag_name().namespace() != Some(NS)
+                        && (opaque
                             || attribute.namespace().is_some_and(|namespace| {
                                 namespace != "http://www.w3.org/2001/XMLSchema-instance"
                                     && namespace != "http://www.w3.org/XML/1998/namespace"
@@ -922,6 +926,8 @@ impl Workspace {
             Err(message) => {
                 snapshot.rule_fault = Some(message.clone());
                 let diagnostic = ConfigurationDiagnostic {
+                    diagnostic_id: None,
+                    remediations: Vec::new(),
                     scope: ValidationScope::Schema,
                     rule_id: "builtin.inventory".into(),
                     severity: Severity::Error,
@@ -1260,6 +1266,7 @@ impl Workspace {
                 parent_instance_definitions.insert(parent.view.object_id.clone(), allowed);
             }
         }
+        let validation = self.validation_with_fixes(&groups)?;
         Ok(ProjectProjection {
             workspace_epoch: self.epoch.clone(),
             input_fingerprint: input_fingerprint.into(),
@@ -1326,13 +1333,11 @@ impl Workspace {
             definition_templates,
             parent_instance_definitions,
             extension_definitions: self.snapshot.extension_definitions.clone(),
-            diagnostics: self
-                .snapshot
-                .validation
+            diagnostics: validation
                 .iter()
                 .flat_map(|scope| scope.diagnostics.clone())
                 .collect(),
-            validation: self.snapshot.validation.clone(),
+            validation,
             capabilities: vec![
                 ActionCapability {
                     action: "prepare-change".into(),

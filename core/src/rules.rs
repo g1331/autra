@@ -263,6 +263,8 @@ fn diagnostic(
 ) -> ConfigurationDiagnostic {
     let path = names.path(node);
     ConfigurationDiagnostic {
+        diagnostic_id: None,
+        remediations: Vec::new(),
         scope: ValidationScope::Schema,
         rule_id: rule_id.clone(),
         severity: if unsupported {

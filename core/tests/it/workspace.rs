@@ -810,7 +810,13 @@ fn builtin_schema_failure_blocks_save_but_unknown_generation_does_not() {
     assert_eq!(fs::read(&source).unwrap(), invalid_bytes);
 }
 
+mod remediations;
+
 fn author_extension(directory: &Path) -> std::path::PathBuf {
+    write_extension(directory, str::to_owned)
+}
+
+fn write_extension(directory: &Path, customize: impl FnOnce(&str) -> String) -> std::path::PathBuf {
     use sha2::{Digest, Sha256};
     fs::create_dir(directory).unwrap();
     let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
@@ -827,7 +833,8 @@ fn author_extension(directory: &Path) -> std::path::PathBuf {
 </PARAMETERS></ECUC-PARAM-CONF-CONTAINER-DEF></CONTAINERS></ECUC-MODULE-DEF>
 </ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>
 "#;
-    fs::write(directory.join("custom.arxml"), xml).unwrap();
+    let xml = customize(xml);
+    fs::write(directory.join("custom.arxml"), &xml).unwrap();
     let inventory = serde_json::json!({
         "formatVersion": 1, "catalogId": "vendor-custom", "release": "R24-11", "version": "1.0.0",
         "files": [{ "path": "custom.arxml", "sha256": hex::encode(Sha256::digest(xml.as_bytes())) }]
