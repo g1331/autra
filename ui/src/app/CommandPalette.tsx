@@ -21,6 +21,7 @@ import type { Command } from './commands';
 import { filterCommands, filterQuickOpenItems } from './quickOpen';
 import type { QuickOpenItem } from './quickOpen';
 import { useAnimatedDismiss, useFocusReturn } from '../shared/ui/Dialog';
+import { Button } from '../shared/ui/Button';
 import { iconSize } from '../shared/ui/icons';
 
 export type PaletteMode = 'commands' | 'quick-open';
@@ -119,24 +120,26 @@ export function CommandPalette({
             <Palette label={inputLabel} loop vimBindings={false} shouldFilter={false}>
               {showModeBar ? (
                 <div className="palette-mode-bar">
-                  <button
-                    type="button"
-                    className="ghost-button palette-mode-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="palette-mode-btn"
                     aria-pressed={effectiveMode === 'quick-open'}
                     onClick={() => switchMode('quick-open')}
                   >
                     <span>{t('shell.palette.modeQuickOpen')}</span>
                     <kbd aria-hidden="true">Ctrl+P</kbd>
-                  </button>
-                  <button
-                    type="button"
-                    className="ghost-button palette-mode-btn"
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="palette-mode-btn"
                     aria-pressed={effectiveMode === 'commands'}
                     onClick={() => switchMode('commands')}
                   >
                     <span>{t('shell.palette.modeCommands')}</span>
                     <kbd aria-hidden="true">Ctrl+K</kbd>
-                  </button>
+                  </Button>
                 </div>
               ) : null}
               <label className="search-field">

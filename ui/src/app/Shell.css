@@ -209,7 +209,7 @@
   height: 100%;
   white-space: nowrap;
 }
-.toolbar-action {
+.toolbar-dirty-actions button.autra-btn.toolbar-action {
   color: var(--secondary);
   min-height: 26px;
   height: 26px;
@@ -217,10 +217,11 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
-.toolbar-action:hover:not(:disabled):not([aria-disabled='true']) {
+.toolbar-dirty-actions
+  button.autra-btn.autra-btn-ghost.toolbar-action:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--text);
 }
-.toolbar-action-primary {
+.toolbar-dirty-actions button.autra-btn.toolbar-action-primary {
   min-height: 26px;
   height: 26px;
   padding: 0 9px;
@@ -242,7 +243,7 @@
     opacity: 1;
   }
 }
-.toolbar-action-save {
+.toolbar-dirty-actions button.autra-btn.toolbar-action-save {
   position: relative;
   height: 26px;
   min-height: 26px;
@@ -251,7 +252,7 @@
   flex-shrink: 0;
 }
 .toolbar-save-label {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1;
 }
 .save-dirty-dot {
@@ -260,30 +261,31 @@
   right: 3px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--warning);
   box-shadow: 0 0 0 1.5px var(--primary);
   pointer-events: none;
 }
-.toolbar-action-preview-save {
+.toolbar-dirty-actions button.autra-btn.toolbar-action-preview-save {
   width: 26px;
+  min-width: 26px;
   height: 26px;
   min-height: 26px;
   padding: 0;
 }
 .toolbar-busy-text {
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
   max-width: 148px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.toolbar-cancel-btn {
+.context-toolbar button.autra-btn.toolbar-cancel-btn {
   height: 24px;
   min-height: 24px;
   padding: 0 7px;
-  font-size: 11.5px;
+  font-size: var(--font-size-sm);
   flex-shrink: 0;
 }
 .topbar-drawer-group {
@@ -294,7 +296,7 @@
   border-left: 1px solid var(--line);
   flex: none;
 }
-.topbar-layout-group .autra-btn.drawer-toggle-btn {
+.topbar-layout-group button.autra-btn.autra-btn-ghost.drawer-toggle-btn {
   position: relative;
   width: 26px;
   min-width: 26px;
@@ -304,7 +306,10 @@
   color: var(--secondary);
   flex-shrink: 0;
 }
-.topbar-layout-group .autra-btn.drawer-toggle-btn:hover:not(:disabled) {
+.topbar-layout-group
+  button.autra-btn.autra-btn-ghost.drawer-toggle-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
 .drawer-dot {
@@ -329,12 +334,28 @@
   box-shadow: 0 0 0 1.5px var(--shell);
   pointer-events: none;
 }
-.topbar-layout-group .autra-btn.drawer-toggle-btn[aria-pressed='true'] {
-  background: var(--selection);
+.topbar-layout-group button.autra-btn.autra-btn-ghost.drawer-toggle-btn[aria-pressed='true'],
+.topbar-layout-group
+  button.autra-btn.autra-btn-ghost.drawer-toggle-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
   color: var(--selection-text);
 }
-.toolbar-settings-btn {
+.context-toolbar button.autra-btn.autra-btn-ghost.toolbar-settings-btn {
   position: relative;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: var(--secondary);
+}
+.context-toolbar
+  button.autra-btn.autra-btn-ghost.toolbar-settings-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  color: var(--text);
 }
 .settings-update-dot {
   position: absolute;
@@ -342,7 +363,7 @@
   right: 4px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: var(--primary);
   box-shadow: 0 0 0 1.5px var(--shell);
   pointer-events: none;
@@ -361,25 +382,45 @@
   display: flex;
   align-self: stretch;
   flex: none;
+  -webkit-app-region: no-drag;
 }
-.window-control {
+.window-controls button.autra-btn.autra-btn-ghost.window-control {
   width: 44px;
+  min-width: 34px;
   height: 100%;
   min-height: 0;
   padding: 0;
-  border-radius: 0;
+  border-radius: var(--radius-none);
   color: var(--secondary);
+  -webkit-app-region: no-drag;
 }
-.window-control:hover {
+.window-controls
+  button.autra-btn.autra-btn-ghost.window-control:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--text);
 }
-.window-control:focus-visible {
+.window-controls button.autra-btn.autra-btn-ghost.window-control:focus-visible {
   outline-offset: -3px;
 }
-.window-close:not(:disabled):not([aria-disabled='true']):hover,
-.window-close:not(:disabled):not([aria-disabled='true']):active {
-  color: var(--primary-text);
-  background: var(--error);
+.window-controls
+  button.autra-btn.autra-btn-ghost.window-close:not(:disabled):not([aria-disabled='true']):hover {
+  color: var(--danger-text);
+  background-color: var(--danger);
+}
+.window-controls
+  button.autra-btn.autra-btn-ghost.window-close:not(:disabled):not([aria-disabled='true']):active {
+  color: var(--danger-text);
+  background-color: var(--danger-active);
+}
+/* Unavailable CommandButton preserves keyboard focusability (aria-disabled) with dimmed feedback. */
+button.autra-btn.is-command-unavailable[aria-disabled='true'] {
+  color: var(--muted);
+  opacity: 0.65;
+}
+button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] {
+  background-color: var(--hover);
+  border-color: var(--line);
+  color: var(--muted);
+  opacity: 0.65;
 }
 .menu-popup {
   width: max-content;
@@ -395,8 +436,8 @@
   color: var(--text);
   padding: 4px;
   border: 1px solid var(--border-control);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
   transform-origin: var(
     --radix-popper-transform-origin,
     var(
@@ -428,9 +469,6 @@
   animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
   pointer-events: none;
 }
-:root[data-theme='dark'] .menu-popup {
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.36);
-}
 .menu-item {
   display: flex;
   align-items: center;
@@ -439,7 +477,7 @@
   min-height: 26px;
   padding: 4px 8px;
   border-radius: 4px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.35;
   color: var(--text);
   white-space: nowrap;
@@ -452,7 +490,7 @@
 }
 .menu-item > kbd {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--muted);
   white-space: nowrap;
   flex-shrink: 0;
@@ -468,7 +506,7 @@
   color: var(--text);
 }
 .menu-item:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus);
 }
 .menu-item[aria-disabled='true'],
 .menu-item[data-disabled] {
@@ -477,7 +515,7 @@
   cursor: not-allowed;
 }
 .menu-item[aria-disabled='true'][data-highlighted] {
-  background: color-mix(in srgb, var(--hover) 40%, transparent);
+  background: var(--surface);
 }
 .menu-popup small {
   display: block;
@@ -494,12 +532,12 @@
   z-index: 40;
   max-width: 320px;
   padding: 4px 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   color: var(--text);
   background: var(--overlay);
   border: 1px solid var(--border-control);
-  border-radius: 5px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.22);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
   pointer-events: none;
 }
 .tooltip[data-side='top'] {
@@ -539,7 +577,8 @@
 .command-reasons svg {
   flex: none;
 }
-.command-reasons button {
+.command-reasons button.autra-btn.autra-btn-ghost.command-reason-remedy {
+  height: auto;
   min-height: 22px;
   padding: 1px 6px;
   color: var(--blue);
@@ -571,34 +610,47 @@
 .toolbar-spacer {
   flex: 1;
 }
-.toolbar-search {
+.context-toolbar button.autra-btn.toolbar-search {
   min-width: 164px;
   height: 26px;
   min-height: 26px;
   justify-content: flex-start;
   color: var(--muted);
-  background: var(--input);
+  background-color: var(--input);
   border: 1px solid var(--border-control);
-  border-radius: 5px;
+  border-radius: var(--radius-control);
   padding: 0 7px;
-  gap: 6px;
   flex-shrink: 0;
 }
-.toolbar-search:hover:not(:disabled) {
+.context-toolbar button.autra-btn.toolbar-search > .autra-btn-content {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.context-toolbar button.autra-btn.toolbar-search .autra-btn-label {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 6px;
+}
+.context-toolbar
+  button.autra-btn.autra-btn-secondary.toolbar-search:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   border-color: var(--border-strong);
   color: var(--secondary);
-  background: var(--input);
+  background-color: var(--input);
 }
 .toolbar-search-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.toolbar-search > kbd {
+.toolbar-search kbd {
   margin-left: auto;
   padding: 0 4px;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: var(--radius-control);
 }
 .workspace-frame {
   flex: 1;
@@ -652,28 +704,8 @@
 .tool-rail.is-expanded {
   width: 186px;
 }
-.nav-rail-item {
+.tool-rail button.autra-btn.autra-btn-ghost.nav-rail-item {
   position: relative;
-  width: 100%;
-  height: 32px;
-  min-height: 32px;
-  padding: 0 8px 0 6.5px;
-  border-radius: 5px;
-  color: var(--secondary);
-  justify-content: flex-start;
-  gap: 9px;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.nav-rail-item:hover {
-  color: var(--text);
-}
-.nav-rail-item[aria-pressed='true'] {
-  background: var(--selection);
-  color: var(--selection-text);
-  font-weight: 600;
-}
-.tool-rail .autra-btn.nav-rail-testbench {
   width: 100%;
   min-width: 0;
   height: 32px;
@@ -684,24 +716,33 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-regular);
   justify-content: flex-start;
+  white-space: nowrap;
+  overflow: hidden;
 }
-.tool-rail .autra-btn.nav-rail-testbench:hover:not(:disabled) {
+.tool-rail
+  button.autra-btn.autra-btn-ghost.nav-rail-item:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--text);
 }
-.tool-rail .autra-btn.nav-rail-testbench[aria-pressed='true'] {
-  background: var(--selection);
+.tool-rail button.autra-btn.autra-btn-ghost.nav-rail-item[aria-pressed='true'],
+.tool-rail
+  button.autra-btn.autra-btn-ghost.nav-rail-item[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
   color: var(--selection-text);
   font-weight: var(--font-weight-semibold);
 }
-.tool-rail .autra-btn.nav-rail-testbench > .autra-btn-content {
+.tool-rail button.autra-btn.nav-rail-item > .autra-btn-content {
   width: 100%;
   justify-content: flex-start;
-  gap: 0;
-}
-.tool-rail .autra-btn.nav-rail-testbench .autra-btn-label {
-  width: 100%;
   gap: 9px;
   min-width: 0;
+}
+.tool-rail button.autra-btn.nav-rail-item .autra-btn-label {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 0;
 }
 .nav-rail-icon {
   flex: none;
@@ -776,25 +817,37 @@
   position: absolute;
   top: 5px;
   right: 6px;
+  width: 7px;
   min-width: 7px;
   height: 7px;
-  border-radius: 99px;
+  border-radius: var(--radius-round);
   background: var(--error);
   flex: none;
   white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 0 0 1.5px var(--well);
+}
+.tool-rail .nav-rail-item:hover:not([aria-pressed='true']) .nav-rail-badge {
+  box-shadow: 0 0 0 1.5px var(--hover);
+}
+.tool-rail .nav-rail-item[aria-pressed='true'] .nav-rail-badge {
+  box-shadow: 0 0 0 1.5px var(--selection);
 }
 .tool-rail.is-expanded .nav-rail-badge {
   position: static;
   margin-left: auto;
+  width: auto;
   height: 16px;
   min-width: 16px;
   padding: 0 5px;
-  font-size: 10.5px;
-  font-weight: 600;
+  border-radius: var(--radius-overlay);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   color: var(--primary-text);
+  box-shadow: none;
 }
 .nav-rail-divider {
   height: 1px;
@@ -817,22 +870,17 @@
   gap: 8px;
   padding: 12px 14px;
   --toast-accent: var(--primary);
-  --toast-border: color-mix(in srgb, var(--toast-accent) 44%, var(--border-control));
-  --toast-bg: color-mix(in srgb, var(--toast-accent) 6%, var(--overlay));
-  background: var(--toast-bg);
+  --toast-border: var(--border-control);
+  background: var(--overlay);
   color: var(--text);
   border: 1px solid var(--toast-border);
-  border-radius: 7px;
-  box-shadow: 0 14px 36px rgb(0 0 0 / 0.28);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
   overflow: hidden;
   animation: autra-float-in var(--motion-reorder) var(--motion-ease-out);
 }
-:root[data-theme='dark'] .notice-toast {
-  --toast-border: color-mix(in srgb, var(--toast-accent) 48%, var(--border-control));
-  --toast-bg: color-mix(in srgb, var(--toast-accent) 9%, var(--overlay));
-}
 .notice-toast button:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .notice-toast[data-state='closed'] {
@@ -841,15 +889,19 @@
 }
 .notice-toast.toast-error {
   --toast-accent: var(--error);
+  --toast-border: var(--error);
 }
 .notice-toast.toast-warning {
   --toast-accent: var(--warning);
+  --toast-border: var(--warning);
 }
 .notice-toast.toast-success {
   --toast-accent: var(--success);
+  --toast-border: var(--success);
 }
 .notice-toast.toast-info {
   --toast-accent: var(--primary);
+  --toast-border: var(--border-control);
 }
 .notice-toast-head {
   display: flex;
@@ -861,8 +913,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
   min-width: 0;
 }
@@ -878,11 +930,11 @@
   justify-content: center;
   height: 16px;
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-control);
   background: var(--hover);
   color: var(--secondary);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
   line-height: 1;
   flex: none;
   white-space: nowrap;
@@ -902,15 +954,23 @@
 .notice-toast.toast-info .notice-toast-icon {
   color: var(--primary);
 }
-.notice-toast-collapse,
-.notice-toast-close {
+.notice-toast-head-actions button.autra-btn.autra-btn-ghost.notice-toast-collapse,
+.notice-toast-head-actions button.autra-btn.autra-btn-ghost.notice-toast-close {
   width: 24px;
+  min-width: 24px;
   height: 24px;
   min-height: 24px;
+  padding: 0;
   color: var(--secondary);
 }
-.notice-toast-collapse:hover,
-.notice-toast-close:hover {
+.notice-toast-head-actions
+  button.autra-btn.autra-btn-ghost.notice-toast-collapse:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.notice-toast-head-actions
+  button.autra-btn.autra-btn-ghost.notice-toast-close:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
 .notice-toast-body {
@@ -921,7 +981,7 @@
 }
 .notice-toast-message {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.55;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -934,7 +994,7 @@
 .notice-toast-details .disclosure-trigger,
 .notification-item-details .disclosure-trigger {
   padding: 2px 0;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   color: var(--secondary);
 }
 .notice-toast-details .disclosure-panel,
@@ -945,7 +1005,7 @@
   margin: 0;
   padding: 8px 10px;
   max-height: 160px;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -957,11 +1017,11 @@
   gap: 6px;
   padding-top: 2px;
 }
-.notice-toast-actions button {
+.notice-toast-actions button.autra-btn {
   min-height: 24px;
   height: 24px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
 }
 .notice-toast-progress {
   position: absolute;
@@ -970,7 +1030,8 @@
   bottom: 0;
   height: 2px;
   transform-origin: left center;
-  background: color-mix(in srgb, var(--toast-accent) 45%, transparent);
+  background: var(--toast-accent);
+  opacity: 0.45;
   animation: autra-toast-progress var(--toast-duration, 4500ms) linear forwards;
   pointer-events: none;
 }
@@ -988,8 +1049,8 @@
   background: var(--overlay);
   color: var(--text);
   border: 1px solid var(--border-control);
-  border-radius: 8px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
   overflow: hidden;
   outline: none;
   transform-origin: var(--radix-popover-content-transform-origin, bottom right);
@@ -1017,9 +1078,6 @@
   animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
   pointer-events: none;
 }
-:root[data-theme='dark'] .notification-center-popover {
-  box-shadow: 0 16px 40px rgb(0 0 0 / 0.42);
-}
 .notification-center-head {
   height: 36px;
   flex: none;
@@ -1039,14 +1097,14 @@
   overflow: hidden;
 }
 .notification-center-title {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
   white-space: nowrap;
   flex: none;
 }
 .notification-center-meta {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1058,14 +1116,28 @@
   gap: 2px;
   flex: none;
 }
-.notification-center-action {
+.notification-center-controls button.autra-btn.autra-btn-ghost.notification-center-action {
   width: 24px;
+  min-width: 24px;
   height: 24px;
   min-height: 24px;
+  padding: 0;
   color: var(--secondary);
 }
-.notification-center-action:hover:not(:disabled) {
+.notification-center-controls
+  button.autra-btn.autra-btn-ghost.notification-center-action:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
+}
+.notification-center-controls
+  button.autra-btn.autra-btn-ghost.notification-center-action[aria-pressed='true'],
+.notification-center-controls
+  button.autra-btn.autra-btn-ghost.notification-center-action[aria-pressed='true']:not(
+    :disabled
+  ):not([aria-disabled='true']):hover {
+  background-color: var(--selection);
+  color: var(--selection-text);
 }
 .notification-center-filters {
   height: 28px;
@@ -1077,21 +1149,29 @@
   border-bottom: 1px solid var(--line);
   background: var(--overlay);
 }
-.notification-filter-btn {
+.notification-center-filters button.autra-btn.autra-btn-ghost.notification-filter-btn {
   height: 20px;
   min-height: 20px;
   padding: 0 8px;
-  border-radius: 4px;
-  font-size: 11px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-xs);
   color: var(--secondary);
 }
-.notification-filter-btn:hover:not(:disabled) {
+.notification-center-filters
+  button.autra-btn.autra-btn-ghost.notification-filter-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
-.notification-filter-btn[aria-pressed='true'] {
-  background: var(--selection);
+.notification-center-filters
+  button.autra-btn.autra-btn-ghost.notification-filter-btn[aria-pressed='true'],
+.notification-center-filters
+  button.autra-btn.autra-btn-ghost.notification-filter-btn[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
   color: var(--selection-text);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
 }
 .notification-center-empty {
   display: flex;
@@ -1211,25 +1291,30 @@
   color: var(--muted);
   white-space: nowrap;
 }
-.notification-item-remove {
+.notification-item-meta button.autra-btn.autra-btn-ghost.notification-item-remove {
   width: 20px;
+  min-width: 20px;
   height: 20px;
   min-height: 20px;
+  padding: 0;
   color: var(--muted);
   opacity: 0;
   transition:
     opacity var(--motion-instant) var(--motion-ease-out),
     color var(--motion-instant) var(--motion-ease-out);
 }
-.notification-item:hover .notification-item-remove,
-.notification-item:focus-within .notification-item-remove {
+.notification-item:hover button.autra-btn.autra-btn-ghost.notification-item-remove,
+.notification-item:focus-within button.autra-btn.autra-btn-ghost.notification-item-remove {
   opacity: 1;
 }
-.notification-item-remove:hover {
+.notification-item-meta
+  button.autra-btn.autra-btn-ghost.notification-item-remove:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
 @media (hover: none) {
-  .notification-item-remove {
+  .notification-item-meta button.autra-btn.autra-btn-ghost.notification-item-remove {
     opacity: 1;
   }
 }
@@ -1240,7 +1325,7 @@
   margin: 0;
   padding: 7px 9px;
   max-height: 140px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -1252,11 +1337,11 @@
   gap: 6px;
   padding-left: 24px;
 }
-.notification-item-actions button {
+.notification-item-actions button.autra-btn {
   min-height: 22px;
   height: 22px;
   padding: 0 7px;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
 }
 .drop-overlay {
   position: fixed;
@@ -1265,7 +1350,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--shell) 78%, transparent);
+  background: var(--scrim);
   backdrop-filter: blur(4px);
   pointer-events: none;
 }
@@ -1276,17 +1361,17 @@
   gap: 8px;
   padding: 28px 36px;
   border: 2px dashed var(--primary);
-  border-radius: 10px;
+  border-radius: var(--radius-overlay);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  box-shadow: var(--shadow-dialog);
   text-align: center;
 }
 .drop-overlay-card strong {
-  font-size: 15px;
+  font-size: var(--font-size-lg);
 }
 .drop-overlay-card p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--secondary);
 }

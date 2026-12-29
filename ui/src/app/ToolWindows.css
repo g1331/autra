@@ -1,6 +1,7 @@
 .bottom-tools {
   position: relative;
   flex: none;
+  min-width: 0;
   margin-top: auto;
   display: flex;
   flex-direction: column;
@@ -39,29 +40,34 @@
 .tool-tabs-list::-webkit-scrollbar {
   display: none;
 }
-.tool-tabs-list > button {
+.tool-tabs-list > button.autra-btn.autra-btn-ghost {
   border-radius: 0;
   padding: 0 var(--space-2);
   align-self: center;
   white-space: nowrap;
-}
-.tool-tabs-list > button.autra-btn {
   color: var(--secondary);
 }
-.tool-tabs-list > button:hover:not(:disabled):not([aria-disabled='true']) {
+.tool-tabs-list > button.autra-btn.autra-btn-ghost > .autra-btn-content {
+  gap: 0;
+}
+.tool-tabs-list
+  > button.autra-btn.autra-btn-ghost:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--text);
 }
-.tool-tabs-list > button[aria-pressed='true'],
-.tool-tabs-list > button[aria-pressed='true']:not(:disabled):not([aria-disabled='true']):hover {
+.tool-tabs-list > button.autra-btn.autra-btn-ghost[aria-pressed='true'],
+.tool-tabs-list
+  > button.autra-btn.autra-btn-ghost[aria-pressed='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
-  background: var(--surface);
-  font-weight: 600;
+  background-color: var(--surface);
+  font-weight: var(--font-weight-semibold);
   box-shadow: none;
 }
 .tool-tabs small {
   padding: 0 5px;
   background: var(--hover);
-  border-radius: 3px;
+  border-radius: var(--radius-control);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -72,21 +78,30 @@
   padding: 0 4px;
   flex: none;
 }
-.autra-btn.tool-tabs-maximize,
-.autra-btn.tool-tabs-toggle {
+.tool-tabs-actions button.autra-btn.autra-btn-ghost.tool-tabs-maximize,
+.tool-tabs-actions button.autra-btn.autra-btn-ghost.tool-tabs-toggle {
   width: 24px;
+  min-width: 24px;
   height: 24px;
   min-height: 24px;
+  padding: 0;
   align-self: center;
   flex: none;
   color: var(--secondary);
 }
-.tool-tabs-maximize:hover:not(:disabled):not([aria-disabled='true']),
-.tool-tabs-toggle:hover:not(:disabled):not([aria-disabled='true']) {
+.tool-tabs-actions
+  button.autra-btn.autra-btn-ghost.tool-tabs-maximize:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.tool-tabs-actions
+  button.autra-btn.autra-btn-ghost.tool-tabs-toggle:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
 .tool-content {
   height: var(--panel-tools-height, 230px);
+  min-width: 0;
   min-height: 100px;
   max-height: 60vh;
   overflow: auto;
@@ -138,7 +153,7 @@
 .panel-resize-handle::after {
   content: '';
   position: absolute;
-  border-radius: 99px;
+  border-radius: var(--radius-control);
   background: transparent;
   transition: background-color var(--motion-instant) var(--motion-ease-out);
 }
@@ -207,16 +222,22 @@
   border-right: 1px solid var(--line);
   flex: none;
 }
-.tool-header-validate {
+.tool-header-actions button.autra-btn.autra-btn-ghost.tool-header-validate {
   height: 22px;
   min-height: 22px;
   padding: 0 7px;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--font-size-xs);
   color: var(--secondary);
   white-space: nowrap;
 }
-.tool-header-validate:hover:not(:disabled):not([aria-disabled='true']) {
+.tool-header-actions button.autra-btn.autra-btn-ghost.tool-header-validate .autra-btn-label {
+  gap: var(--space-1);
+}
+.tool-header-actions
+  button.autra-btn.autra-btn-ghost.tool-header-validate:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
   color: var(--text);
 }
 .tool-content .workflow-page {
@@ -265,11 +286,12 @@
   font-size: 12px;
 }
 .validation-scopes > p,
-.validation-scopes .validation-scope-item > .disclosure-trigger {
+.validation-scopes .validation-scope-item > button.autra-btn.disclosure-trigger {
   margin: 0;
   padding: 4px 0;
+  height: auto;
   min-height: 0;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.6;
 }
 .validation-scopes .validation-scope-item {
@@ -356,14 +378,14 @@
   container-type: inline-size;
 }
 @container (max-width: 900px) {
-  .tool-tabs-list > .autra-btn {
+  .tool-tabs-list > button.autra-btn.autra-btn-ghost {
     padding: 0 var(--space-1);
     font-size: var(--font-size-xs);
   }
 }
 
 @container (max-width: 880px) {
-  .tool-header-actions .tool-header-validate > span {
+  .tool-header-actions .tool-header-validate .tool-header-validate-label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -384,5 +406,8 @@
   }
   .tool-tabs-list .tool-tab-icon {
     display: inline-flex;
+  }
+  .tool-tabs-list > button.autra-btn.autra-btn-ghost > .autra-btn-content {
+    gap: var(--space-1);
   }
 }

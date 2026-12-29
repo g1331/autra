@@ -2,6 +2,7 @@ import { useLocale } from '../i18n';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { Button } from '../shared/ui/Button';
 import { Tooltip } from '../shared/ui/Tooltip';
 
 type Props = {
@@ -46,38 +47,40 @@ export function WindowControls({ onClose, onError }: Props) {
   return (
     <div className="window-controls" role="group" aria-label={t('editor.window.actions')}>
       <Tooltip label={t('editor.window.minimize')}>
-        <button
-          type="button"
-          className="ghost-button window-control"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="window-control"
           aria-label={t('editor.window.minimize')}
+          icon={<Minus size={14} aria-hidden="true" />}
           onClick={() => void getCurrentWindow().minimize().catch(onError)}
-        >
-          <Minus size={14} aria-hidden="true" />
-        </button>
+        />
       </Tooltip>
       <Tooltip label={maximizeLabel}>
-        <button
-          type="button"
-          className="ghost-button window-control"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="window-control"
           aria-label={maximizeLabel}
+          icon={
+            maximized ? (
+              <Copy size={13} aria-hidden="true" />
+            ) : (
+              <Square size={12} aria-hidden="true" />
+            )
+          }
           onClick={() => void getCurrentWindow().toggleMaximize().catch(onError)}
-        >
-          {maximized ? (
-            <Copy size={13} aria-hidden="true" />
-          ) : (
-            <Square size={12} aria-hidden="true" />
-          )}
-        </button>
+        />
       </Tooltip>
       <Tooltip label={t('editor.window.close')}>
-        <button
-          type="button"
-          className="ghost-button window-control window-close"
+        <Button
+          variant="ghost"
+          size="sm"
+          className="window-control window-close"
           aria-label={t('editor.window.close')}
+          icon={<X size={16} aria-hidden="true" />}
           onClick={() => void onClose().catch(onError)}
-        >
-          <X size={16} aria-hidden="true" />
-        </button>
+        />
       </Tooltip>
     </div>
   );

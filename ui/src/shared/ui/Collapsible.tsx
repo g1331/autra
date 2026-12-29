@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
+import { Button } from './Button';
 import { iconSize } from './icons';
 
 /**
@@ -77,24 +78,25 @@ export function Disclosure({
       data-open={open ? 'true' : 'false'}
       data-testid={testId}
     >
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         className={['disclosure-trigger', triggerClassName].filter(Boolean).join(' ')}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={toggle}
-      >
-        <span className="disclosure-label">
+        icon={
           <ChevronRight
             size={iconSize.inline}
             className="collapsible-chevron"
             data-open={open ? 'true' : 'false'}
             aria-hidden="true"
           />
-          <span>{label}</span>
-        </span>
+        }
+      >
+        <span className="disclosure-label">{label}</span>
         {meta ? <span className="disclosure-meta">{meta}</span> : null}
-      </button>
+      </Button>
       <CollapsiblePanel open={open} id={panelId}>
         <div className={['disclosure-panel', panelClassName].filter(Boolean).join(' ')}>
           {children}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { HelpCircle, X } from 'lucide-react';
+import { Button } from './Button';
 import { CopyText } from './Dialog';
 import { Tooltip } from './Tooltip';
 import { iconSize } from './icons';
@@ -26,14 +27,14 @@ export function HelpHint({
 }) {
   return (
     <Tooltip label={content} side={side}>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="sm"
         className={['help-hint-btn', className].filter(Boolean).join(' ')}
         aria-label={label}
         data-testid={testId}
-      >
-        <HelpCircle size={iconSize.inline - 1} aria-hidden="true" />
-      </button>
+        icon={<HelpCircle size={iconSize.inline - 1} aria-hidden="true" />}
+      />
     </Tooltip>
   );
 }
@@ -124,12 +125,6 @@ export function EmptyState({
   className?: string;
   testId?: string;
 }) {
-  const buttonClass =
-    action?.variant === 'primary'
-      ? 'primary-button empty-state-cta'
-      : action?.variant === 'ghost'
-        ? 'ghost-button empty-state-cta'
-        : 'empty-state-cta';
   return (
     <div
       className={['empty-state', 'empty-state-guide', compact ? 'is-compact' : '', className]
@@ -147,15 +142,16 @@ export function EmptyState({
         {description ? <p className="empty-state-desc">{description}</p> : null}
       </div>
       {action ? (
-        <button
-          type="button"
-          className={buttonClass}
+        <Button
+          variant={action.variant ?? 'secondary'}
+          size="sm"
+          className="empty-state-cta"
           disabled={action.disabled}
           data-testid={action.testId}
           onClick={action.onClick}
         >
           {action.label}
-        </button>
+        </Button>
       ) : null}
     </div>
   );
@@ -189,14 +185,14 @@ export function FileQueue({
             <span className="file-queue-path mono" title={shown}>
               {shown}
             </span>
-            <button
-              type="button"
-              className="icon-button"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="file-queue-remove"
               aria-label={removeLabel(name)}
               onClick={() => onRemove(index)}
-            >
-              <X size={iconSize.inline} aria-hidden="true" />
-            </button>
+              icon={<X size={iconSize.inline} aria-hidden="true" />}
+            />
           </li>
         );
       })}

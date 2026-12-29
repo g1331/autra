@@ -15,6 +15,8 @@ const runtime = new Set([
   '--ui-zoom-scale',
   '--toast-duration',
   '--vcv-gutter-ch',
+  '--vcv-spacer-height',
+  '--vcv-window-offset-y',
   '--comm-master-width',
   '--comm-signals-ratio',
   '--comm-spacer-height',
@@ -50,15 +52,9 @@ const deliveryFallbacks = {};
 // and this explicit, test-verified pre-Wave-2/3 legacy file list.
 const STRICT_CSS_EXEMPT = new Set(['shared/ui/base.css', 'styles.css']);
 
-export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([
-  'app/CommandPalette.css',
-  'app/Problems.css',
-  'app/Responsive.css',
-  'app/Shell.css',
-  'app/Statusbar.css',
-  'app/ToolWindows.css',
-  'app/Workspace.css',
-]);
+// Permanent Zero-Drift Lock (Wave 3D-3, #1251): 100% of ui/src/**/*.css is strictly checked
+// (exempting only base.css token definitions and styles.css @import manifest).
+export const LEGACY_CSS_STRICT_ALLOWLIST = new Set([]);
 
 const RAW_COLOR_FUNCTIONS = new Set([
   'rgb',
@@ -917,13 +913,9 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(normal(bench, '.tb-instrument .tb-reference', 'stroke-dasharray')).toBe('4 3');
   });
 
-  test('legacy CSS allowlist contains only real existing stylesheets and new paths default to strict checking', () => {
-    const missing = [...LEGACY_CSS_STRICT_ALLOWLIST].filter((file) => !sheets.has(file));
-    expect(missing).toEqual([]);
-    const alreadyClean = [...LEGACY_CSS_STRICT_ALLOWLIST].filter(
-      (file) => strictTokenViolations(file, sheets.get(file)).length === 0,
-    );
-    expect(alreadyClean).toEqual([]);
+  test('legacy CSS allowlist is permanently locked at 0 entries and 100% of app/shared/feature stylesheets pass strict checks', () => {
+    expect(LEGACY_CSS_STRICT_ALLOWLIST.size).toBe(0);
+    expect([...LEGACY_CSS_STRICT_ALLOWLIST]).toEqual([]);
     // Brand-new feature/app/shared stylesheets automatically fall under strict checking.
     expect(isStrictCssFile('features/demo/NewFeature.css')).toBe(true);
     expect(isStrictCssFile('shared/ui/NewPrimitive.css')).toBe(true);
@@ -933,9 +925,23 @@ describe('CSS AST token & Direction A anti-drift guardrails', () => {
     expect(isStrictCssFile('shared/ui/Surfaces.css')).toBe(true);
 
     const strictFiles = [...sheets.keys()].filter((file) => isStrictCssFile(file)).sort();
+    for (const appSheet of [
+      'app/CommandPalette.css',
+      'app/Problems.css',
+      'app/Responsive.css',
+      'app/Shell.css',
+      'app/Statusbar.css',
+      'app/ToolWindows.css',
+      'app/Workspace.css',
+    ]) {
+      expect(sheets.has(appSheet), appSheet).toBe(true);
+      expect(strictFiles).toContain(appSheet);
+    }
     expect(strictFiles).toContain('shared/ui/Button.css');
     expect(strictFiles).toContain('shared/ui/Dialog.css');
     expect(strictFiles).toContain('shared/ui/SelectField.css');
+    expect(strictFiles).toContain('shared/ui/Primitives.css');
+    expect(strictFiles).toContain('shared/ui/VirtualCodeViewer.css');
     expect(strictFiles).toContain('features/settings/AppearancePanel.css');
     expect(strictFiles).toContain('features/views/CommunicationView.css');
     expect(strictFiles).toContain('features/views/CommunicationGateway.css');

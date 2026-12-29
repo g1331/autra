@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Notice } from '../shared/ui/forms';
+import { Button } from '../shared/ui/Button';
 import { CopyText } from '../shared/ui/Dialog';
 import { Disclosure } from '../shared/ui/Primitives';
 import { Tooltip } from '../shared/ui/Tooltip';
@@ -279,26 +280,26 @@ export function WorkspaceNoticeToast({
         <span className="notice-toast-head-actions">
           {onCollapse ? (
             <Tooltip side="top" label={t('shell.notifications.collapse')}>
-              <button
-                type="button"
-                className="icon-button notice-toast-collapse"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="notice-toast-collapse"
                 data-testid="notice-toast-collapse"
                 aria-label={t('shell.notifications.collapse')}
+                icon={<ChevronDown size={iconSize.inline} aria-hidden="true" />}
                 onClick={() => requestExit('collapse')}
-              >
-                <ChevronDown size={iconSize.inline} aria-hidden="true" />
-              </button>
+              />
             </Tooltip>
           ) : null}
           <Tooltip side="top" label={t('editor.dialog.dismiss')}>
-            <button
-              type="button"
-              className="icon-button notice-toast-close"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="notice-toast-close"
               aria-label={t('editor.dialog.dismiss')}
+              icon={<X size={iconSize.inline} aria-hidden="true" />}
               onClick={() => requestExit('dismiss')}
-            >
-              <X size={iconSize.inline} aria-hidden="true" />
-            </button>
+            />
           </Tooltip>
         </span>
       </div>
@@ -321,27 +322,32 @@ export function WorkspaceNoticeToast({
       <div className="notice-toast-actions">
         <CopyText text={copyPayload} label={t('action.copy')} />
         {notice.rejected && onDetails ? (
-          <button type="button" onClick={onDetails}>
+          <Button variant="secondary" size="sm" onClick={onDetails}>
             {t('action.viewDetails')}
-          </button>
+          </Button>
         ) : notice.focusAction === 'external-sdk-input' && onFocusExternalSdkInput ? (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
             data-testid="notice-toast-focus-sdk"
             onClick={onFocusExternalSdkInput}
           >
             {t('action.focusExternalSdkInput')}
-          </button>
+          </Button>
         ) : isErrorOrWarning && hasProblems && onOpenProblems ? (
-          <button type="button" onClick={onOpenProblems}>
+          <Button variant="secondary" size="sm" onClick={onOpenProblems}>
             {t('shell.toast.openProblems')}
-          </button>
+          </Button>
         ) : null}
         {isErrorOrWarning && onOpenLog ? (
-          <button type="button" onClick={onOpenLog}>
-            <ScrollText size={iconSize.inline - 1} aria-hidden="true" />
-            <span>{t('shell.toast.openLog')}</span>
-          </button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ScrollText size={iconSize.inline - 1} aria-hidden="true" />}
+            onClick={onOpenLog}
+          >
+            {t('shell.toast.openLog')}
+          </Button>
         ) : null}
       </div>
       {effectiveAutoHideMs > 0 ? (

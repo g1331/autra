@@ -1259,13 +1259,14 @@ export default function App() {
                     >
                       {busyStatus}
                     </span>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
+                      size="sm"
                       className="toolbar-cancel-btn"
                       onClick={() => dispatchCommand('cancel')}
                     >
                       {t('action.cancelOperation')}
-                    </button>
+                    </Button>
                   </>
                 ) : null}
                 {c.workspace && hasUnsavedOrDrafts ? (
@@ -1279,8 +1280,10 @@ export default function App() {
                     >
                       <CommandButton
                         command={command('save')}
+                        variant="primary"
+                        size="sm"
                         run={() => dispatchCommand('save')}
-                        className="primary-button toolbar-action-primary toolbar-action-save has-unsaved"
+                        className="toolbar-action-primary toolbar-action-save has-unsaved"
                         data-testid="toolbar-save"
                         aria-label={text(command('save').label)}
                         reasonId={
@@ -1288,8 +1291,8 @@ export default function App() {
                             ? 'operation-status'
                             : toolbarReason(command('save'))
                         }
+                        icon={<Save size={iconSize.inline} aria-hidden="true" />}
                       >
-                        <Save size={iconSize.inline} aria-hidden="true" />
                         <span className="toolbar-save-label">{text(command('save').label)}</span>
                         <span
                           className="save-dirty-dot"
@@ -1301,8 +1304,10 @@ export default function App() {
                     <Tooltip label={`${text(command('preview-save').label)} (Ctrl+Shift+S)`}>
                       <CommandButton
                         command={command('preview-save')}
+                        variant="ghost"
+                        size="sm"
                         run={() => dispatchCommand('preview-save')}
-                        className="ghost-button icon-button toolbar-action toolbar-action-preview-save"
+                        className="toolbar-action toolbar-action-preview-save"
                         data-testid="toolbar-preview-save"
                         aria-label={text(command('preview-save').label)}
                         reasonId={
@@ -1310,8 +1315,9 @@ export default function App() {
                             ? 'operation-status'
                             : toolbarReason(command('preview-save'))
                         }
+                        icon={<GitCompareArrows size={iconSize.inline} aria-hidden="true" />}
                       >
-                        <GitCompareArrows size={iconSize.inline} aria-hidden="true" />
+                        {null}
                       </CommandButton>
                     </Tooltip>
                     <CommandReasons
@@ -1324,18 +1330,19 @@ export default function App() {
                 <Tooltip
                   label={`${t('shell.app.searchPlaceholder')} (Ctrl+K) · ${t('shell.palette.modeQuickOpen')} (Ctrl+P)`}
                 >
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
                     className="toolbar-search"
+                    icon={<Search size={iconSize.inline} aria-hidden="true" />}
                     onClick={() => {
                       rememberDialogOpener();
                       setPaletteMode('commands');
                     }}
                   >
-                    <Search size={iconSize.inline} aria-hidden="true" />
                     <span className="toolbar-search-label">{t('shell.app.searchPlaceholder')}</span>
                     <kbd>Ctrl+K</kbd>
-                  </button>
+                  </Button>
                 </Tooltip>
                 {c.workspace ? (
                   <div
@@ -1365,8 +1372,8 @@ export default function App() {
                         aria-label={t('shell.app.toggleBottomPanel')}
                         aria-pressed={c.toolWindow !== null}
                         onClick={() => c.toggleBottomPanel()}
+                        icon={<PanelBottom size={iconSize.inline} aria-hidden="true" />}
                       >
-                        <PanelBottom size={iconSize.inline} aria-hidden="true" />
                         {c.toolWindow === null && c.errorCount > 0 ? (
                           <span
                             className="layout-error-dot"
@@ -1385,8 +1392,8 @@ export default function App() {
                         aria-label={t('shell.app.toggleRightDrawer')}
                         aria-pressed={c.inspectorVisible}
                         onClick={() => c.setInspectorVisible(!c.inspectorVisible)}
+                        icon={<PanelRight size={iconSize.inline} aria-hidden="true" />}
                       >
-                        <PanelRight size={iconSize.inline} aria-hidden="true" />
                         {c.changes.length > 0 || hasUnsavedOrDrafts ? (
                           <span className="drawer-dot" aria-hidden="true" />
                         ) : null}
@@ -1395,13 +1402,14 @@ export default function App() {
                   </div>
                 ) : null}
                 <Tooltip label={settingsTooltip}>
-                  <button
-                    type="button"
-                    className="icon-button toolbar-settings-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="toolbar-settings-btn"
                     aria-label={t('shell.settings.title')}
+                    icon={<Settings size={iconSize.control} aria-hidden="true" />}
                     onClick={() => dispatchCommand('settings')}
                   >
-                    <Settings size={iconSize.control} aria-hidden="true" />
                     {availableUpdateVersion ? (
                       <span
                         className="settings-update-dot"
@@ -1409,7 +1417,7 @@ export default function App() {
                         aria-hidden="true"
                       />
                     ) : null}
-                  </button>
+                  </Button>
                 </Tooltip>
               </div>
             </div>
@@ -1440,60 +1448,84 @@ export default function App() {
                   aria-label={t('shell.app.rail')}
                 >
                   <Tooltip side="right" label={t('shell.app.architectureShortcut')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
                       aria-pressed={activeDocument.kind === 'architecture'}
+                      icon={
+                        <LayoutGrid
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => c.openDocument({ kind: 'architecture' })}
                     >
-                      <LayoutGrid size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.architecture')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('shell.document.communication')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
                       aria-pressed={activeDocument.kind === 'communication'}
+                      icon={
+                        <Network
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => c.openDocument({ kind: 'communication' })}
                     >
-                      <Network size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.communication')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('shell.document.diagnostics')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
                       aria-pressed={activeDocument.kind === 'diagnostics'}
+                      icon={
+                        <Activity
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => c.openDocument({ kind: 'diagnostics' })}
                     >
-                      <Activity size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.diagnostics')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('shell.document.scheduling')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
                       aria-pressed={activeDocument.kind === 'scheduling'}
+                      icon={
+                        <Clock size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
+                      }
                       onClick={() => c.openDocument({ kind: 'scheduling' })}
                     >
-                      <Clock size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.scheduling')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={testbenchRailTooltip}>
                     <Button
@@ -1502,12 +1534,14 @@ export default function App() {
                       className="nav-rail-item nav-rail-testbench"
                       aria-label={c.navExpanded ? undefined : testbenchRailAriaLabel}
                       aria-pressed={activeDocument.kind === 'testbench'}
+                      icon={
+                        <Cpu size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
+                      }
                       onClick={() => c.openDocument({ kind: 'testbench' })}
                       data-testid="nav-rail-testbench"
                       data-ecu-state={testbenchRailStatus.state}
                       data-ecu-running={testbenchRailStatus.ecuRunning ? 'true' : undefined}
                     >
-                      <Cpu size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.testbench')}
                       </span>
@@ -1527,131 +1561,186 @@ export default function App() {
                   </Tooltip>
                   <span className="nav-rail-divider" aria-hidden="true" />
                   <Tooltip side="right" label={t('shell.document.configuration')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
                       aria-pressed={activeDocument.kind === 'configuration'}
+                      icon={
+                        <Layers size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
+                      }
                       onClick={() => c.openDocument({ kind: 'configuration' })}
                     >
-                      <Layers size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.configuration')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   {c.workspace.integrationCandidate ? (
                     <Tooltip side="right" label={t('shell.document.integration')}>
-                      <button
-                        type="button"
-                        className="ghost-button nav-rail-item"
+                      <Button
+                        variant="ghost"
+                        size="lg"
+                        className="nav-rail-item"
                         aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
                         aria-pressed={activeDocument.kind === 'integration'}
+                        icon={
+                          <SlidersHorizontal
+                            size={iconSize.rail}
+                            className="nav-rail-icon"
+                            aria-hidden="true"
+                          />
+                        }
                         onClick={() => c.openDocument({ kind: 'integration' })}
                       >
-                        <SlidersHorizontal size={iconSize.rail} aria-hidden="true" />
                         <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                           {t('shell.document.integration')}
                         </span>
-                      </button>
+                      </Button>
                     </Tooltip>
                   ) : null}
                   <Tooltip side="right" label={t('shell.document.delivery')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
                       aria-pressed={activeDocument.kind === 'delivery'}
+                      icon={
+                        <Code2 size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
+                      }
                       onClick={() => c.openDocument({ kind: 'delivery' })}
                     >
-                      <Code2 size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.document.delivery')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <span className="nav-rail-divider" aria-hidden="true" />
                   <Tooltip side="right" label={t('shell.app.problems')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
+                      data-testid="nav-rail-problems"
                       aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
                       aria-pressed={c.toolWindow === 'problems'}
+                      icon={
+                        <CircleAlert
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => dispatchCommand('problems')}
                     >
-                      <CircleAlert size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('shell.app.problems')}
                       </span>
                       {c.errorCount > 0 ? (
-                        <span className="nav-rail-badge mono" aria-hidden="true">
-                          {c.navExpanded ? c.errorCount : ''}
+                        <span
+                          className="nav-rail-badge mono"
+                          data-testid="nav-rail-problems-badge"
+                          aria-hidden="true"
+                        >
+                          {c.navExpanded ? (
+                            <span className="nav-rail-badge-count">{c.errorCount}</span>
+                          ) : null}
                         </span>
                       ) : null}
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('shell.app.buildShortcut')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
                       aria-pressed={c.toolWindow === 'build'}
+                      icon={
+                        <Hammer size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
+                      }
                       onClick={() => dispatchCommand('build')}
                     >
-                      <Hammer size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('editor.tools.tab.build')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('shell.app.hostShortcut')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
                       aria-pressed={c.toolWindow === 'host'}
+                      icon={
+                        <MonitorPlay
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => dispatchCommand('host')}
                     >
-                      <MonitorPlay size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('editor.tools.tab.host')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <Tooltip side="right" label={t('editor.tools.tab.log')}>
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
                       aria-pressed={c.toolWindow === 'log'}
+                      icon={
+                        <ScrollText
+                          size={iconSize.rail}
+                          className="nav-rail-icon"
+                          aria-hidden="true"
+                        />
+                      }
                       onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
                     >
-                      <ScrollText size={iconSize.rail} aria-hidden="true" />
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t('editor.tools.tab.log')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                   <span className="nav-rail-spacer" />
                   <Tooltip
                     side="right"
                     label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
                   >
-                    <button
-                      type="button"
-                      className="ghost-button nav-rail-item"
+                    <Button
+                      variant="ghost"
+                      size="lg"
+                      className="nav-rail-item"
                       aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
+                      icon={
+                        c.navExpanded ? (
+                          <PanelLeftClose
+                            size={iconSize.rail}
+                            className="nav-rail-icon"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <PanelLeftOpen
+                            size={iconSize.rail}
+                            className="nav-rail-icon"
+                            aria-hidden="true"
+                          />
+                        )
+                      }
                       onClick={() => c.setNavExpanded((previous) => !previous)}
                     >
-                      {c.navExpanded ? (
-                        <PanelLeftClose size={iconSize.rail} aria-hidden="true" />
-                      ) : (
-                        <PanelLeftOpen size={iconSize.rail} aria-hidden="true" />
-                      )}
                       <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
                         {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
                       </span>
-                    </button>
+                    </Button>
                   </Tooltip>
                 </nav>
                 <ProjectTree controller={c} />
@@ -1680,7 +1769,7 @@ export default function App() {
                       .filter(Boolean)
                       .join(' ')}
                   >
-                    <div className="document-tabs" ref={documentTabsRef}>
+                    <div className="document-tabs" ref={documentTabsRef} data-allow-hscroll="true">
                       {/* Activation reads sources and runs draft guards, so arrows only move focus. */}
                       <Tabs
                         id="documents"
@@ -1793,14 +1882,14 @@ export default function App() {
                         })}
                       />
                       <Tooltip label={t('shell.app.openConfiguration')}>
-                        <button
-                          type="button"
-                          className="icon-button"
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="document-tabs-add"
                           aria-label={t('shell.app.openConfiguration')}
+                          icon={<Plus size={iconSize.control} aria-hidden="true" />}
                           onClick={() => c.openDocument({ kind: 'configuration' })}
-                        >
-                          <Plus size={iconSize.control} aria-hidden="true" />
-                        </button>
+                        />
                       </Tooltip>
                       <div
                         className="document-tabs-drag-track"
@@ -1940,14 +2029,14 @@ export default function App() {
                       ]}
                     />
                     <Tooltip label={t('shell.app.collapseInspector')}>
-                      <button
-                        type="button"
-                        className="icon-button"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="inspector-collapse-btn"
                         aria-label={t('shell.app.collapseInspector')}
+                        icon={<ChevronRight size={iconSize.control} aria-hidden="true" />}
                         onClick={() => c.setInspectorVisible(false)}
-                      >
-                        <ChevronRight size={iconSize.control} aria-hidden="true" />
-                      </button>
+                      />
                     </Tooltip>
                   </div>
                   <div
@@ -1979,19 +2068,22 @@ export default function App() {
                 </>
               ) : projectNeedsSave(c) ? (
                 <Tooltip label={t('shell.app.statusbarUnsavedHint')}>
-                  <button
-                    type="button"
-                    className="ghost-button statusbar-status-btn statusbar-unsaved-btn"
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="statusbar-status-btn statusbar-unsaved-btn"
                     data-testid="statusbar-unsaved-btn"
+                    icon={
+                      <TriangleAlert
+                        size={12}
+                        className="statusbar-icon is-warning"
+                        aria-hidden="true"
+                      />
+                    }
                     onClick={() => dispatchCommand('preview-save')}
                   >
-                    <TriangleAlert
-                      size={12}
-                      className="statusbar-icon is-warning"
-                      aria-hidden="true"
-                    />
-                    <span>{t('shell.app.unsaved')}</span>
-                  </button>
+                    {t('shell.app.unsaved')}
+                  </Button>
                 </Tooltip>
               ) : c.workspace ? (
                 <>
@@ -2011,21 +2103,23 @@ export default function App() {
                   type="button"
                   className="statusbar-status-btn statusbar-validation"
                   aria-label={validationSummary}
+                  icon={
+                    c.busy ? (
+                      <span className="busy-indicator" aria-hidden="true" />
+                    ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
+                      <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
+                    ) : c.stages.validate.state === 'done' ? (
+                      <CircleCheck
+                        size={12}
+                        className="statusbar-icon is-success"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <CircleDashed size={12} aria-hidden="true" />
+                    )
+                  }
                   onClick={() => c.setToolWindow(c.busy ? 'log' : 'problems')}
                 >
-                  {c.busy ? (
-                    <span className="busy-indicator" aria-hidden="true" />
-                  ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
-                    <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
-                  ) : c.stages.validate.state === 'done' ? (
-                    <CircleCheck
-                      size={12}
-                      className="statusbar-icon is-success"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <CircleDashed size={12} aria-hidden="true" />
-                  )}
                   <span className="statusbar-validation-label">{validationSummary}</span>
                 </Button>
               </Tooltip>
@@ -2045,20 +2139,23 @@ export default function App() {
                   version: c.updateProgress?.version ?? availableUpdateVersion ?? '',
                 })}
               >
-                <button
-                  type="button"
-                  className="ghost-button statusbar-status-btn statusbar-update-btn"
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="statusbar-status-btn statusbar-update-btn"
                   aria-label={statusbarUpdateLabel}
                   data-testid="statusbar-update-entry"
+                  icon={
+                    <Download size={12} className="statusbar-icon is-update" aria-hidden="true" />
+                  }
                   onClick={() => {
                     rememberDialogOpener();
                     c.setSettingsCategory('updates');
                     c.setSettingsOpen(true);
                   }}
                 >
-                  <Download size={12} className="statusbar-icon is-update" aria-hidden="true" />
-                  <span>{statusbarUpdateLabel}</span>
-                </button>
+                  <span className="statusbar-update-label">{statusbarUpdateLabel}</span>
+                </Button>
               </Tooltip>
             ) : null}
             {(() => {

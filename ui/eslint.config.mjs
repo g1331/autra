@@ -62,6 +62,8 @@ export const ALLOWED_INLINE_LAYOUT_VARS = [
   '--ui-zoom-scale',
   '--toast-duration',
   '--vcv-gutter-ch',
+  '--vcv-spacer-height',
+  '--vcv-window-offset-y',
   '--comm-master-width',
   '--comm-signals-ratio',
   '--comm-spacer-height',
@@ -244,24 +246,9 @@ export const STRICT_RAW_BUTTON_SYNTAX = [
   },
 ];
 
-// Controlled pre-Wave-2/3 legacy exemption list.
-// Every brand-new file anywhere under ui/src/** falls under strict guardrails automatically.
-// Wave 2/3 shrink this list to [] as each view migrates; tests assert every entry exists on disk.
-export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [
-  'src/app/App.tsx',
-  'src/app/CommandActions.tsx',
-  'src/app/CommandPalette.tsx',
-  'src/app/NoticeToast.tsx',
-  'src/app/NotificationCenter.tsx',
-  'src/app/Problems.tsx',
-  'src/app/ToolWindows.tsx',
-  'src/app/WindowControls.tsx',
-  'src/shared/ui/Collapsible.tsx',
-  'src/shared/ui/CopyText.tsx',
-  'src/shared/ui/Dialog.tsx',
-  'src/shared/ui/Primitives.tsx',
-  'src/shared/ui/VirtualCodeViewer.tsx',
-];
+// Permanent Zero-Drift Lock (Wave 3D-3, #1251): 100% of ui/src/** falls under strict
+// anti-drift guardrails automatically. Zero legacy exemptions are allowed going forward.
+export const LEGACY_UI_PRIMITIVE_ALLOWLIST = [];
 
 // The Button primitive implementation itself is exempt only from raw <button>.
 export const STRICT_BUTTON_IMPL_FILES = ['src/shared/ui/Button.tsx'];

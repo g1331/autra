@@ -122,7 +122,7 @@
   .toolbar-search-label {
     display: none;
   }
-  .toolbar-search {
+  .context-toolbar button.autra-btn.toolbar-search {
     min-width: 88px;
     width: auto;
     padding: 0 7px;
@@ -130,8 +130,9 @@
   .toolbar-save-label {
     display: none;
   }
-  .toolbar-action-save {
+  .toolbar-dirty-actions button.autra-btn.toolbar-action-save {
     width: 26px;
+    min-width: 26px;
     padding: 0;
   }
 }
@@ -145,14 +146,19 @@
     flex: 1 2 8px;
     min-width: 6px;
   }
-  .toolbar-search > kbd {
+  .toolbar-search kbd {
     display: none;
   }
-  .toolbar-search {
+  .context-toolbar button.autra-btn.toolbar-search {
     min-width: 26px;
     width: 26px;
     padding: 0;
     justify-content: center;
+  }
+  .context-toolbar button.autra-btn.toolbar-search > .autra-btn-content {
+    width: auto;
+    justify-content: center;
+    gap: 0;
   }
   .project-chip {
     max-width: 156px;
@@ -170,7 +176,7 @@
     margin-right: 0;
     background: var(--overlay);
     border-color: var(--border-control);
-    box-shadow: -8px 0 28px rgb(0 0 0 / 0.24);
+    box-shadow: var(--shadow-overlay);
     transform: translateX(0);
     opacity: 1;
     transition:
@@ -252,6 +258,28 @@
   .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-ecu-dot {
     box-shadow: 0 0 0 1.5px var(--selection);
   }
+  .tool-rail.is-expanded .nav-rail-badge {
+    position: absolute;
+    top: 5px;
+    right: 6px;
+    margin-left: 0;
+    width: 7px;
+    min-width: 7px;
+    height: 7px;
+    padding: 0;
+    border-radius: var(--radius-round);
+    overflow: hidden;
+    box-shadow: 0 0 0 1.5px var(--well);
+  }
+  .tool-rail.is-expanded .nav-rail-badge-count {
+    display: none;
+  }
+  .tool-rail.is-expanded .nav-rail-item:hover:not([aria-pressed='true']) .nav-rail-badge {
+    box-shadow: 0 0 0 1.5px var(--hover);
+  }
+  .tool-rail.is-expanded .nav-rail-item[aria-pressed='true'] .nav-rail-badge {
+    box-shadow: 0 0 0 1.5px var(--selection);
+  }
   .document-page,
   .source-document,
   .workflow-page {
@@ -291,8 +319,9 @@
   .menubar-menus > button {
     padding: 0 4px;
   }
-  .window-control {
+  .window-controls button.autra-btn.autra-btn-ghost.window-control {
     width: 34px;
+    min-width: 34px;
   }
   .topbar-left .nav-history-group,
   .topbar-left .breadcrumb-bar {

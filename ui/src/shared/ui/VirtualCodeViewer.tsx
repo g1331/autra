@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Info, Search, X } from 'lucide-react';
 import { message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
+import { Button } from './Button';
 import { CollapsiblePanel } from './Collapsible';
 import { CopyText } from './CopyText';
 import { Tooltip } from './Tooltip';
@@ -365,6 +366,34 @@ export function VirtualCodeViewer({
   const matchCount = searchResult.matches.length;
   const activeMatchLine =
     hasQuery && matchCount > 0 ? searchResult.matches[safeActiveMatch]?.lineIndex : -1;
+  const prevMatchLabel = `${t('editor.codeViewer.prevMatch')} (Shift+Enter)`;
+  const nextMatchLabel = `${t('editor.codeViewer.nextMatch')} (Enter)`;
+  const prevMatchButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="vcv-icon-btn"
+      aria-label={t('editor.codeViewer.prevMatch')}
+      disabled={matchCount === 0}
+      disabledReason={matchCount === 0 ? prevMatchLabel : undefined}
+      data-testid="vcv-search-prev"
+      icon={<ChevronUp size={iconSize.inline} aria-hidden="true" />}
+      onClick={() => jumpToMatch(safeActiveMatch - 1)}
+    />
+  );
+  const nextMatchButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="vcv-icon-btn"
+      aria-label={t('editor.codeViewer.nextMatch')}
+      disabled={matchCount === 0}
+      disabledReason={matchCount === 0 ? nextMatchLabel : undefined}
+      data-testid="vcv-search-next"
+      icon={<ChevronDown size={iconSize.inline} aria-hidden="true" />}
+      onClick={() => jumpToMatch(safeActiveMatch + 1)}
+    />
+  );
 
   return (
     <section
@@ -387,28 +416,29 @@ export function VirtualCodeViewer({
         <div className="vcv-actions snapshot-actions">
           {headerExtra}
           <Tooltip label={`${t('editor.codeViewer.searchToggle')} (Ctrl+F)`}>
-            <button
-              type="button"
-              className="ghost-button vcv-search-toggle"
+            <Button
+              variant="ghost"
+              size="sm"
+              className="vcv-search-toggle"
               aria-pressed={searchOpen}
               aria-label={t('editor.codeViewer.searchToggle')}
               data-testid="vcv-search-toggle"
+              icon={<Search size={iconSize.inline} aria-hidden="true" />}
               onClick={() => (searchOpen ? closeSearch() : openSearch())}
             >
-              <Search size={iconSize.inline} aria-hidden="true" />
-              <span>{t('editor.codeViewer.searchToggle')}</span>
-            </button>
+              {t('editor.codeViewer.searchToggle')}
+            </Button>
           </Tooltip>
           {onOpenExternal ? (
             <Tooltip label={t('action.openInFileManager')}>
-              <button
-                type="button"
-                className="ghost-button icon-button vcv-icon-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="vcv-icon-btn"
                 aria-label={t('action.openInFileManager')}
+                icon={<ExternalLink size={iconSize.inline} aria-hidden="true" />}
                 onClick={onOpenExternal}
-              >
-                <ExternalLink size={iconSize.inline} aria-hidden="true" />
-              </button>
+              />
             </Tooltip>
           ) : null}
           <CopyText text={text} label={copyLabel} />
@@ -462,40 +492,26 @@ export function VirtualCodeViewer({
                     })}
           </span>
           <div className="vcv-search-nav">
-            <Tooltip label={`${t('editor.codeViewer.prevMatch')} (Shift+Enter)`}>
-              <button
-                type="button"
-                className="ghost-button icon-button vcv-icon-btn"
-                aria-label={t('editor.codeViewer.prevMatch')}
-                disabled={matchCount === 0}
-                data-testid="vcv-search-prev"
-                onClick={() => jumpToMatch(safeActiveMatch - 1)}
-              >
-                <ChevronUp size={iconSize.inline} aria-hidden="true" />
-              </button>
-            </Tooltip>
-            <Tooltip label={`${t('editor.codeViewer.nextMatch')} (Enter)`}>
-              <button
-                type="button"
-                className="ghost-button icon-button vcv-icon-btn"
-                aria-label={t('editor.codeViewer.nextMatch')}
-                disabled={matchCount === 0}
-                data-testid="vcv-search-next"
-                onClick={() => jumpToMatch(safeActiveMatch + 1)}
-              >
-                <ChevronDown size={iconSize.inline} aria-hidden="true" />
-              </button>
-            </Tooltip>
+            {matchCount === 0 ? (
+              prevMatchButton
+            ) : (
+              <Tooltip label={prevMatchLabel}>{prevMatchButton}</Tooltip>
+            )}
+            {matchCount === 0 ? (
+              nextMatchButton
+            ) : (
+              <Tooltip label={nextMatchLabel}>{nextMatchButton}</Tooltip>
+            )}
             <Tooltip label={`${t('editor.codeViewer.closeSearch')} (Esc)`}>
-              <button
-                type="button"
-                className="ghost-button icon-button vcv-icon-btn"
+              <Button
+                variant="ghost"
+                size="sm"
+                className="vcv-icon-btn"
                 aria-label={t('editor.codeViewer.closeSearch')}
                 data-testid="vcv-search-close"
+                icon={<X size={iconSize.inline} aria-hidden="true" />}
                 onClick={closeSearch}
-              >
-                <X size={iconSize.inline} aria-hidden="true" />
-              </button>
+              />
             </Tooltip>
           </div>
         </div>
@@ -512,14 +528,23 @@ export function VirtualCodeViewer({
           </span>
           <div className="vcv-large-banner-actions">
             {onOpenExternal ? (
-              <button type="button" onClick={onOpenExternal}>
-                <ExternalLink size={iconSize.inline} aria-hidden="true" />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ExternalLink size={iconSize.inline} aria-hidden="true" />}
+                onClick={onOpenExternal}
+              >
                 {t('action.openInFileManager')}
-              </button>
+              </Button>
             ) : null}
-            <button type="button" data-testid="vcv-load-all" onClick={() => setLoadAllLarge(true)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="vcv-load-all"
+              onClick={() => setLoadAllLarge(true)}
+            >
               {t('editor.codeViewer.loadAllLines', { total: totalEstimatedLines })}
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
@@ -531,15 +556,23 @@ export function VirtualCodeViewer({
         aria-label={renderText(label)}
         tabIndex={0}
         data-testid="vcv-viewport"
+        data-allow-hscroll="true"
         style={{ '--vcv-gutter-ch': `${gutterDigits}ch` } as React.CSSProperties}
         onScroll={(event) => {
           setScrollTop(event.currentTarget.scrollTop);
         }}
       >
-        <div className="vcv-spacer" style={{ height: `${totalHeight}px` }}>
+        <div
+          className="vcv-spacer"
+          style={{ '--vcv-spacer-height': `${totalHeight}px` } as React.CSSProperties}
+        >
           <div
             className="vcv-window"
-            style={{ transform: `translateY(${startIndex * CODE_LINE_HEIGHT}px)` }}
+            style={
+              {
+                '--vcv-window-offset-y': `${startIndex * CODE_LINE_HEIGHT}px`,
+              } as React.CSSProperties
+            }
           >
             {lines.slice(startIndex, endIndex).map((line, offset) => {
               const lineIndex = startIndex + offset;
