@@ -54,13 +54,13 @@
   button.autra-btn.autra-btn-secondary.appearance-mode-btn[aria-pressed='true']:focus-visible {
   background-color: var(--selection);
   color: var(--selection-text);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   font-weight: var(--font-weight-semibold);
 }
 
 .appearance-preset-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   min-width: 0;
 }
@@ -110,8 +110,8 @@
   button.autra-btn.autra-btn-ghost.appearance-preset-card[aria-pressed='true']:focus-visible {
   background-color: var(--selection);
   color: var(--selection-text);
-  border-color: var(--primary);
-  box-shadow: 0 0 0 var(--border-width) var(--primary);
+  border-color: var(--accent-fg);
+  box-shadow: 0 0 0 var(--border-width) var(--accent-fg);
 }
 
 .appearance-preset-card > .autra-btn-content,
@@ -214,7 +214,7 @@
 }
 
 .appearance-preset-check {
-  color: var(--primary);
+  color: var(--accent-fg);
   flex: none;
 }
 
@@ -264,7 +264,7 @@
   .appearance-swatches
   button.autra-btn.autra-btn-ghost.appearance-swatch-btn[aria-pressed='true']:focus-visible {
   background-color: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
 }
 
@@ -388,7 +388,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--primary);
+  border: var(--border-width) solid var(--accent-fg);
   border-radius: var(--radius-control);
   background-color: var(--selection);
   color: var(--selection-text);
@@ -426,7 +426,7 @@
   button.autra-btn.autra-btn-secondary.appearance-apply-import-btn:not(:disabled):not(
     [aria-disabled='true']
   ):hover {
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--text);
   font-weight: var(--font-weight-semibold);
 }

@@ -28,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="雾港主题下的 Autra 工作台，项目树收起，Classic AUTOSAR 五层架构完整可见">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="现代主题下的 Autra 工作台，项目树收起，Classic AUTOSAR 五层架构完整可见">
 </picture>
 
 <br>
@@ -52,7 +52,7 @@
 
 ## 界面与功能画廊
 
-工作台内置 4 套主题预设，默认使用雾港（Harbor）并跟随系统明暗模式。以下截图使用示例工程数据，在 Chromium 中以 1440 × 900 实拍，随 GitHub 外观切换雾港浅色与深色。
+工作台内置 5 套主题预设，默认使用现代（Modern）并跟随系统明暗模式。以下截图使用示例工程数据，在 Chromium 中以 1440 × 900 实拍，随 GitHub 外观切换现代浅色与深色。
 
 ### 38 模块交互式分层架构全景
 

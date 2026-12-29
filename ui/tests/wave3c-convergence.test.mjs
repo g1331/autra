@@ -80,7 +80,7 @@ function check(views) {
   ];
   const guide = ['arch-stage', 'arch-guide-panel', 'arch-guide-steps'];
   const card = ['sysio-stage', 'sysio-group', 'sysio-card'];
-  const selected = { background: 'var(--selection)', 'border-color': 'var(--primary)' };
+  const selected = { background: 'var(--selection)', 'border-color': 'var(--accent-fg)' };
   const toggle = { ...selected, color: 'var(--selection-text)' };
   const pressed = { 'aria-pressed': 'true' };
   const multiline = { height: 'auto' };
@@ -89,7 +89,7 @@ function check(views) {
     canvas,
     ['mod-card'],
     {},
-    { background: 'var(--hover)', 'border-color': 'var(--primary)' },
+    { background: 'var(--hover)', 'border-color': 'var(--accent-fg)' },
     'hover',
   );
   verify(
@@ -122,7 +122,7 @@ function check(views) {
       guide,
       ['arch-guide-step', 'is-recommended'],
       {},
-      { ...multiline, background: 'var(--primary-soft)', 'border-color': 'var(--primary)' },
+      { ...multiline, background: 'var(--primary-soft)', 'border-color': 'var(--accent-fg)' },
       pseudo,
     );
     verify(

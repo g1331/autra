@@ -49,7 +49,7 @@
 .can-remove-remaining-pill.is-zero {
   border-color: var(--primary);
   background: var(--primary-soft);
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .autra-banner.can-remove-zero-banner {
   display: flex;
@@ -66,7 +66,7 @@
   min-width: 0;
 }
 .can-remove-zero-banner > svg {
-  color: var(--primary);
+  color: var(--accent-fg);
   flex-shrink: 0;
   margin-top: 2px;
 }

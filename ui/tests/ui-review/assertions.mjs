@@ -1614,6 +1614,67 @@ export function auditDomHardAssertions(options = {}) {
         });
       }
     }
+
+    // ------------------------------------------------------------------
+    // 10. Theme computed-style hygiene (#1296):
+    //     - Visible input/textarea ::placeholder must stay opaque (opacity === 1)
+    //       so narrowest WCAG AA pairs (#989898/#313131, #767676/#FFFFFF) never fade.
+    //     - Modern dark `:root` must keep --accent-fg distinct from --primary and
+    //       expose non-empty --border-control.
+    //     - Settings -> Appearance preset card labels must never truncate.
+    // ------------------------------------------------------------------
+    const themeRootStyle = win.getComputedStyle(doc.documentElement);
+    const rootAccentFg = (themeRootStyle.getPropertyValue('--accent-fg') || '')
+      .trim()
+      .toLowerCase();
+    const rootPrimary = (themeRootStyle.getPropertyValue('--primary') || '').trim().toLowerCase();
+    const rootBorderControl = (themeRootStyle.getPropertyValue('--border-control') || '').trim();
+    if (rootAccentFg && rootPrimary) {
+      const activePreset = doc.documentElement.dataset.themePreset || 'modern';
+      const activeTheme = doc.documentElement.dataset.theme || 'light';
+      if (activePreset === 'modern' && activeTheme === 'dark' && rootAccentFg === rootPrimary) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: ':root',
+          message: `Modern dark --accent-fg (${rootAccentFg}) must not equal button --primary (${rootPrimary})`,
+        });
+      }
+      if (!rootBorderControl) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: ':root',
+          message: 'Missing computed --border-control token on :root',
+        });
+      }
+    }
+
+    for (const inputEl of doc.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+      if (!isVisible(inputEl)) continue;
+      if (activeDialog && !activeDialog.contains(inputEl)) continue;
+      if (inputEl.disabled) continue;
+      const phStyle = win.getComputedStyle(inputEl, '::placeholder');
+      const phOpacity = Number.parseFloat(phStyle?.opacity || '');
+      if (Number.isFinite(phOpacity) && phOpacity < 0.99) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: `${describeEl(inputEl)}::placeholder`,
+          message: `Placeholder opacity (${phOpacity}) must be 1 to preserve WCAG AA contrast`,
+          detail: { opacity: phOpacity },
+        });
+      }
+    }
+
+    for (const nameEl of doc.querySelectorAll('.appearance-preset-grid .appearance-preset-name')) {
+      if (!isVisible(nameEl)) continue;
+      if (activeDialog && !activeDialog.contains(nameEl)) continue;
+      if (nameEl.clientWidth > 0 && nameEl.scrollWidth > nameEl.clientWidth + 1) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: describeEl(nameEl),
+          message: `Appearance preset name truncated: "${(nameEl.textContent || '').trim()}" (scrollWidth=${nameEl.scrollWidth} > clientWidth=${nameEl.clientWidth})`,
+        });
+      }
+    }
   }
 
   // ------------------------------------------------------------------

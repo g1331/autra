@@ -104,7 +104,7 @@
   min-height: 34px;
   padding: 5px 12px;
   white-space: nowrap;
-  color: var(--secondary);
+  color: var(--tab-inactive-fg);
   font-size: 12px;
 }
 .document-tabs [role='presentation'].active {
@@ -118,7 +118,7 @@
   box-shadow: -1px 0 0 var(--line);
 }
 .document-tabs [role='presentation'].active [role='tab'] {
-  color: var(--text);
+  color: var(--tab-active-fg);
   font-weight: 600;
 }
 .document-tabs .tab-close {

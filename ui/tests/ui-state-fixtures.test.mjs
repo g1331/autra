@@ -1880,3 +1880,82 @@ test('double-dot prefixes are ordinary child names in review directories', () =>
     validateReviewDirectories({ tmpRoot, repoRoot, outDir: path.join(repoRoot, '..evil') }),
   ).toThrow(/git working tree/i);
 });
+
+test('Category 10 (#1296): rejects faded ::placeholder opacity, Modern dark --accent-fg === --primary, and truncated preset card names', () => {
+  const prevPreset = document.documentElement.dataset.themePreset;
+  const prevTheme = document.documentElement.dataset.theme;
+  const origGetComputedStyle = window.getComputedStyle.bind(window);
+  try {
+    document.documentElement.dataset.themePreset = 'modern';
+    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.style.setProperty('--primary', '#0078d4');
+    document.documentElement.style.setProperty('--accent-fg', '#0078d4');
+    document.documentElement.style.setProperty('--border-control', '#868686');
+
+    document.body.innerHTML = `
+      <main>
+        <input type="text" placeholder="Search..." data-testid="faded-ph" />
+        <div class="appearance-preset-grid">
+          <span class="appearance-preset-name" data-testid="clipped-preset">Graphite-Coral</span>
+        </div>
+      </main>
+    `;
+    const input = document.querySelector('[data-testid="faded-ph"]');
+    const presetName = document.querySelector('[data-testid="clipped-preset"]');
+    for (const el of [input, presetName]) {
+      el.getBoundingClientRect = () => ({
+        left: 10,
+        top: 10,
+        right: 110,
+        bottom: 34,
+        width: 100,
+        height: 24,
+        x: 10,
+        y: 10,
+        toJSON: () => ({}),
+      });
+    }
+    Object.defineProperty(presetName, 'clientWidth', { configurable: true, value: 80 });
+    Object.defineProperty(presetName, 'scrollWidth', { configurable: true, value: 110 });
+
+    window.getComputedStyle = (el, pseudo) => {
+      if (el === input && pseudo === '::placeholder') {
+        return { opacity: '0.54' };
+      }
+      return origGetComputedStyle(el, pseudo);
+    };
+
+    const badAudit = auditDomHardAssertions({ doc: document, win: window });
+    const themeViolations = badAudit.violations.filter(
+      (v) => v.category === 'theme-computed-style',
+    );
+    expect(themeViolations).toHaveLength(3);
+    expect(themeViolations.map((v) => v.selector)).toEqual([
+      ':root',
+      'input[data-testid="faded-ph"]::placeholder',
+      'span[data-testid="clipped-preset"]',
+    ]);
+
+    // Fix all 3 -> 0 theme-computed-style violations
+    document.documentElement.style.setProperty('--accent-fg', '#4daafc');
+    Object.defineProperty(presetName, 'scrollWidth', { configurable: true, value: 80 });
+    window.getComputedStyle = (el, pseudo) => {
+      if (el === input && pseudo === '::placeholder') {
+        return { opacity: '1' };
+      }
+      return origGetComputedStyle(el, pseudo);
+    };
+    const okAudit = auditDomHardAssertions({ doc: document, win: window });
+    expect(okAudit.violations.filter((v) => v.category === 'theme-computed-style')).toEqual([]);
+  } finally {
+    window.getComputedStyle = origGetComputedStyle;
+    document.documentElement.style.removeProperty('--primary');
+    document.documentElement.style.removeProperty('--accent-fg');
+    document.documentElement.style.removeProperty('--border-control');
+    if (prevPreset === undefined) delete document.documentElement.dataset.themePreset;
+    else document.documentElement.dataset.themePreset = prevPreset;
+    if (prevTheme === undefined) delete document.documentElement.dataset.theme;
+    else document.documentElement.dataset.theme = prevTheme;
+    document.body.innerHTML = '';
+  }
+});

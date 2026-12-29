@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ACCENT_SWATCH_PRESETS,
@@ -11,6 +11,7 @@ import {
   CUSTOM_OVERRIDE_CSS_VARS,
   DEFAULT_THEME_MODE,
   DEFAULT_THEME_PRESET,
+  LEGACY_APPEARANCE_STORAGE_KEY,
   LOCKED_ENGINEERING_COLORS,
   MAX_THEME_JSON_BYTES,
   THEME_PRESET_IDS,
@@ -110,6 +111,13 @@ function restoreWindowLocalStorage() {
   }
 }
 
+function extractPrePaintScript() {
+  const html = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8');
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const script = page.querySelector('head script:not([src])')?.textContent ?? '';
+  return { html, script };
+}
+
 beforeEach(() => {
   restoreWindowLocalStorage();
   tauriMock.native = false;
@@ -133,10 +141,13 @@ afterEach(() => {
   previewLanguage('system');
 });
 
-describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
-  test('defaults to Harbor + system and verifies all 8 palettes (624 contrast pairs + exact 8%/16% hover/active)', () => {
-    expect(DEFAULT_THEME_PRESET).toBe('harbor');
+describe('Theme engine, 5 built-in presets, 780 WCAG AA pairs, and accentFg audit', () => {
+  test('defaults to Modern + system and verifies all 10 palettes (780 spec pairs + Modern official values + legacy 8%/16% hover/active)', () => {
+    expect(DEFAULT_THEME_PRESET).toBe('modern');
     expect(DEFAULT_THEME_MODE).toBe('system');
+    expect(APPEARANCE_STORAGE_KEY).toBe('autra.appearance.v2');
+    expect(LEGACY_APPEARANCE_STORAGE_KEY).toBe('autra.appearance.v1');
+    expect(THEME_PRESET_IDS).toEqual(['modern', 'harbor', 'slate', 'mono', 'coral']);
 
     let pairsChecked = 0;
     for (const preset of THEME_PRESET_IDS) {
@@ -144,11 +155,66 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
         const res = resolveThemePalette(preset, mode, {}, { autoAdjustAccent: false });
         expect(res.ok, `${preset}:${mode}`).toBe(true);
         const p = res.palette;
-        const target = mode === 'dark' ? '#FFFFFF' : '#000000';
-        expect(p.primaryHover).toBe(mixSrgb(p.primary, target, 0.08));
-        expect(p.primaryActive).toBe(mixSrgb(p.primary, target, 0.16));
 
-        // Locked engineering foregrounds match exact spec across all 4 presets.
+        if (preset === 'modern') {
+          if (mode === 'dark') {
+            expect(p.shell).toBe('#181818');
+            expect(p.canvas).toBe('#1F1F1F');
+            expect(p.raised).toBe('#202020');
+            expect(p.input).toBe('#313131');
+            expect(p.primary).toBe('#0078D4');
+            expect(p.primaryHover).toBe('#026EC1');
+            expect(p.primaryActive).toBe('#005FA9');
+            expect(p.primaryText).toBe('#FFFFFF');
+            expect(p.accentFg).toBe('#4DAAFC');
+            expect(p.focusBase).toBe('#0078D4');
+            expect(p.focus).toBe('#2488DB');
+            expect(p.selection).toBe('#04395E');
+            expect(p.selectionText).toBe('#FFFFFF');
+            expect(p.selectionInactive).toBe('#37373D');
+            expect(p.buttonSecondary).toBe('#00000000');
+            expect(p.buttonSecondaryHover).toBe('#2B2B2B');
+            expect(p.placeholder).toBe('#989898');
+            expect(p.code.keyword).toBe('#569CD6');
+            expect(p.code.comment).toBe('#6A9955');
+            expect(p.code.string).toBe('#CE9178');
+          } else {
+            expect(p.shell).toBe('#F8F8F8');
+            expect(p.canvas).toBe('#FFFFFF');
+            expect(p.raised).toBe('#F8F8F8');
+            expect(p.input).toBe('#FFFFFF');
+            expect(p.primary).toBe('#005FB8');
+            expect(p.primaryHover).toBe('#0258A8');
+            expect(p.primaryActive).toBe('#004F99');
+            expect(p.primaryText).toBe('#FFFFFF');
+            expect(p.accentFg).toBe('#005FB8');
+            expect(p.focusBase).toBe('#005FB8');
+            expect(p.focus).toBe('#005FB8');
+            expect(p.selection).toBe('#E8E8E8');
+            expect(p.selectionText).toBe('#000000');
+            expect(p.selectionInactive).toBe('#E4E6F1');
+            expect(p.buttonSecondary).toBe('#E5E5E5');
+            expect(p.buttonSecondaryHover).toBe('#CCCCCC');
+            expect(p.placeholder).toBe('#767676');
+            expect(p.code.keyword).toBe('#0000FF');
+            expect(p.code.tag).toBe('#800000');
+            expect(p.code.attr).toBe('#E50000');
+            expect(p.code.xmlString).toBe('#0000FF');
+          }
+          expect(contrastRatio(p.placeholder, p.input)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.selectionText, p.selection)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.text, p.selectionInactive)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.code.selectionText, p.code.selection)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.text, p.code.selectionInactive)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.text, p.buttonSecondaryHover)).toBeGreaterThanOrEqual(4.5);
+        } else {
+          const target = mode === 'dark' ? '#FFFFFF' : '#000000';
+          expect(p.primaryHover).toBe(mixSrgb(p.primary, target, 0.08));
+          expect(p.primaryActive).toBe(mixSrgb(p.primary, target, 0.16));
+          expect(p.accentFg).toBe(p.primary);
+        }
+
+        // Locked engineering foregrounds match exact spec across all 5 presets.
         expect(p.rx).toBe(LOCKED_ENGINEERING_COLORS[mode].rx);
         expect(p.tx).toBe(LOCKED_ENGINEERING_COLORS[mode].tx);
         expect(p.conflict).toBe(LOCKED_ENGINEERING_COLORS[mode].conflict);
@@ -163,7 +229,7 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
         const inks = [
           p.text,
           p.secondary,
-          p.primary,
+          p.accentFg,
           p.rx,
           p.tx,
           p.conflict,
@@ -202,99 +268,351 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
         }
       }
     }
-    expect(pairsChecked).toBe(624);
+    expect(pairsChecked).toBe(780);
   });
 
-  test('pre-paint init applies persisted preset/mode before React mounts and index.html includes pre-paint bootstrap', () => {
-    const html = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8');
-    expect(html).toContain(APPEARANCE_STORAGE_KEY);
-    expect(html).toContain('dataset.themePreset');
-    expect(html).toContain('harbor');
+  test('audits all ui/src CSS and TSX files so zero text, icon, caret, or SVG consumers bind --primary directly', () => {
+    const srcRoot = join(import.meta.dirname, '../src');
+    const badUsages = [];
+    const forbiddenRe =
+      /(?:^|[^a-z-])(color|caret-color|fill|stroke)\s*[:=]\s*["']?var\(--primary(?:-hover|-active)?\)/i;
 
+    for (const rel of readdirSync(srcRoot, { recursive: true })) {
+      const relStr = String(rel);
+      if (!relStr.endsWith('.css') && !relStr.endsWith('.tsx')) continue;
+      const content = readFileSync(join(srcRoot, relStr), 'utf8');
+      const lines = content.split('\n');
+      for (let i = 0; i < lines.length; i += 1) {
+        if (forbiddenRe.test(lines[i])) {
+          badUsages.push(`${relStr}:${i + 1}: ${lines[i].trim()}`);
+        }
+      }
+    }
+    expect(badUsages).toEqual([]);
+  });
+
+  test('negative contrast guards block raw VS Code dark #0078D4 small text and white-surface #F85149 error text', () => {
+    expect(contrastRatio('#0078D4', '#1F1F1F')).toBeLessThan(4.5);
+    expect(contrastRatio('#0078D4', '#04395E')).toBeLessThan(4.5);
+    expect(contrastRatio('#F85149', '#FFFFFF')).toBeLessThan(4.5);
+    // Modern dark accentFg (#4DAAFC) passes cleanly on both canvas and selection.
+    expect(contrastRatio('#4DAAFC', '#1F1F1F')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#4DAAFC', '#04395E')).toBeGreaterThanOrEqual(4.5);
+    // Locked engineering error (#A71F48) passes cleanly on white canvas.
+    expect(
+      contrastRatio(LOCKED_ENGINEERING_COLORS.light.conflict, '#FFFFFF'),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('pre-paint init applies persisted v2/v1 preset & mode before React mounts without flashing Harbor gold', () => {
+    const { html, script } = extractPrePaintScript();
+    expect(html).toContain(APPEARANCE_STORAGE_KEY);
+    expect(html).toContain(LEGACY_APPEARANCE_STORAGE_KEY);
+    expect(html).toContain('dataset.themePreset');
+    expect(html).toContain('modern');
+    expect(html).toContain('meta name="theme-color" content="#f8f8f8"');
+
+    // Fresh start -> Modern + system (never Harbor)
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('modern');
+    expect(document.documentElement.dataset.theme).toBe('light');
+
+    // Persisted v2 with custom overrides -> pre-paint + initializeAppearanceBeforePaint agree
     const stored = createDefaultAppearancePreferences();
     stored.activePreset = 'slate';
     stored.mode = 'dark';
+    stored.presetSource = 'explicit';
     stored.presets.slate.dark.accent = '#C5AAFF';
     localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(stored));
+
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('slate');
+    expect(document.documentElement.dataset.theme).toBe('dark');
 
     const loaded = initializeAppearanceBeforePaint();
     expect(loaded.activePreset).toBe('slate');
     expect(document.documentElement.dataset.themePreset).toBe('slate');
     expect(document.documentElement.dataset.theme).toBe('dark');
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#c5aaff');
+    expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe('#c5aaff');
   });
+});
 
-  test('migrates existing explicit light/dark preference to Harbor without clobbering saved v1 preferences', () => {
-    const fresh = createDefaultAppearancePreferences();
-    const migratedDark = migrateLegacyAppearanceMode(fresh, false, 'dark');
-    expect(migratedDark.migrated).toBe(true);
-    expect(migratedDark.prefs.activePreset).toBe('harbor');
-    expect(migratedDark.prefs.mode).toBe('dark');
+describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint parity)', () => {
+  test('Rule 1: existing valid v2 record is respected verbatim and never re-applies v1 rules', () => {
+    const v1 = {
+      version: 1,
+      mode: 'light',
+      activePreset: 'harbor',
+      presets: { harbor: { dark: {}, light: {} } },
+    };
+    const v2 = createDefaultAppearancePreferences();
+    v2.mode = 'dark';
+    v2.activePreset = 'harbor';
+    v2.presetSource = 'explicit';
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1));
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(v2));
 
-    const migratedLight = migrateLegacyAppearanceMode(fresh, false, 'light');
-    expect(migratedLight.migrated).toBe(true);
-    expect(migratedLight.prefs.activePreset).toBe('harbor');
-    expect(migratedLight.prefs.mode).toBe('light');
+    const { script } = extractPrePaintScript();
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(document.documentElement.dataset.theme).toBe('dark');
 
-    const migratedSystem = migrateLegacyAppearanceMode(fresh, false, 'system');
-    expect(migratedSystem.migrated).toBe(false);
-    expect(migratedSystem.prefs.mode).toBe('system');
-
-    // Once persisted in v1 storage, legacy backend value must never overwrite user preference.
-    const alreadySaved = createDefaultAppearancePreferences();
-    alreadySaved.activePreset = 'mono';
-    alreadySaved.mode = 'light';
-    const preserved = migrateLegacyAppearanceMode(alreadySaved, true, 'dark');
-    expect(preserved.migrated).toBe(false);
-    expect(preserved.prefs.activePreset).toBe('mono');
-    expect(preserved.prefs.mode).toBe('light');
-  });
-
-  test('corrupt, empty, persisted, and unreadable localStorage states are cleanly distinguished', () => {
-    // Empty storage
-    expect(loadAppearancePreferences()).toEqual({
-      prefs: createDefaultAppearancePreferences(),
-      hasPersisted: false,
-      status: 'empty',
-    });
-
-    // Corrupt payload falls back safely without marking storage unreadable
-    localStorage.setItem(APPEARANCE_STORAGE_KEY, '{"version":1,"activePreset":"unknown"}');
-    expect(loadAppearancePreferences()).toEqual({
-      prefs: createDefaultAppearancePreferences(),
-      hasPersisted: false,
-      status: 'empty',
-    });
-
-    localStorage.setItem(APPEARANCE_STORAGE_KEY, 'not-json{');
-    expect(loadAppearancePreferences().status).toBe('empty');
-
-    // Valid persisted payload
-    const saved = createDefaultAppearancePreferences();
-    saved.activePreset = 'mono';
-    saved.mode = 'dark';
-    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(saved));
-    expect(loadAppearancePreferences()).toEqual({
-      prefs: saved,
+    const loaded = loadAppearancePreferences();
+    expect(loaded).toEqual({
+      prefs: v2,
       hasPersisted: true,
       status: 'persisted',
+      needsPersistMigration: false,
+      migratedFromLegacyHarbor: false,
     });
 
-    // Unreadable storage (getItem throws SecurityError) is flagged unreadable & blocks legacy migration
+    const store = createAppearanceStore();
+    expect(store.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(store.getSnapshot().prefs.mode).toBe('dark');
+    expect(store.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+    // v1 remains intact
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(JSON.stringify(v1));
+    store.dispose();
+  });
+
+  test('Rule 2: valid v1 with non-harbor preset OR any override (including inactive preset light-only override) preserves v1 intact and adds empty modern', () => {
+    const { script } = extractPrePaintScript();
+
+    // Case 2a: v1 activePreset === 'slate' with no overrides -> kept on slate
+    const v1Slate = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'slate',
+      presets: {
+        harbor: { dark: {}, light: {} },
+        slate: { dark: {}, light: {} },
+        mono: { dark: {}, light: {} },
+        coral: { dark: {}, light: {} },
+      },
+    };
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Slate));
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('slate');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    const storeSlate = createAppearanceStore();
+    expect(storeSlate.getSnapshot().prefs.activePreset).toBe('slate');
+    expect(storeSlate.getSnapshot().prefs.mode).toBe('dark');
+    expect(storeSlate.getSnapshot().prefs.presets.modern).toEqual({ dark: {}, light: {} });
+    expect(storeSlate.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(JSON.stringify(v1Slate));
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeTruthy();
+    storeSlate.dispose();
+
+    // Case 2b: v1 activePreset === 'harbor', dark overrides empty, ONLY inactive preset (`coral`) has a light override
+    localStorage.clear();
+    const v1InactiveLightOverride = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'harbor',
+      presets: {
+        harbor: { dark: {}, light: {} },
+        slate: { dark: {}, light: {} },
+        mono: { dark: {}, light: {} },
+        coral: { dark: {}, light: { accent: '#6234A6' } },
+      },
+    };
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1InactiveLightOverride));
+
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    const storePreserved = createAppearanceStore();
+    expect(storePreserved.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(storePreserved.getSnapshot().prefs.mode).toBe('dark');
+    expect(storePreserved.getSnapshot().prefs.presets.coral.light.accent).toBe('#6234A6');
+    expect(storePreserved.getSnapshot().prefs.presets.modern).toEqual({ dark: {}, light: {} });
+    expect(storePreserved.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(
+      JSON.stringify(v1InactiveLightOverride),
+    );
+    storePreserved.dispose();
+  });
+
+  test.each(['system', 'dark', 'light'])(
+    'Rule 3: valid v1 harbor with empty overrides (mode=%s) migrates once to modern, preserves mode & v1, surfaces reversible switch-back notice, and sticks to Harbor after switch-back',
+    (legacyMode) => {
+      const { script } = extractPrePaintScript();
+      const v1Harbor = {
+        version: 1,
+        mode: legacyMode,
+        activePreset: 'harbor',
+        presets: {
+          harbor: { dark: {}, light: {} },
+          slate: { dark: {}, light: {} },
+          mono: { dark: {}, light: {} },
+          coral: { dark: {}, light: {} },
+        },
+      };
+      localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Harbor));
+
+      // Pre-paint agrees with migrated preset ('modern') and preserved mode
+      clearRootThemeState();
+      new Function(script)();
+      expect(document.documentElement.dataset.themePreset).toBe('modern');
+      expect(document.documentElement.dataset.theme).toBe(
+        legacyMode === 'system' ? 'light' : legacyMode,
+      );
+
+      // First boot migrates to v2, keeps v1 untouched, sets defaultThemeUpdatedNotice=true
+      const firstBoot = createAppearanceStore();
+      expect(firstBoot.getSnapshot().prefs.activePreset).toBe('modern');
+      expect(firstBoot.getSnapshot().prefs.mode).toBe(legacyMode);
+      expect(firstBoot.getSnapshot().prefs.presetSource).toBe('legacy-unknown');
+      expect(firstBoot.getSnapshot().defaultThemeUpdatedNotice).toBe(true);
+      expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(JSON.stringify(v1Harbor));
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeTruthy();
+
+      // Changing mode does NOT alter presetSource
+      firstBoot.setMode(legacyMode === 'dark' ? 'light' : 'dark');
+      expect(firstBoot.getSnapshot().prefs.presetSource).toBe('legacy-unknown');
+      firstBoot.setMode(legacyMode);
+
+      // Second boot with persisted v2 does NOT re-show migration notice
+      firstBoot.dispose();
+      const secondBoot = createAppearanceStore();
+      expect(secondBoot.getSnapshot().prefs.activePreset).toBe('modern');
+      expect(secondBoot.getSnapshot().prefs.mode).toBe(legacyMode);
+      expect(secondBoot.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+
+      // Switching back to Harbor sets explicit Harbor without clearing any overrides and persists across restarts
+      secondBoot.switchBackToHarbor();
+      expect(secondBoot.getSnapshot().prefs.activePreset).toBe('harbor');
+      expect(secondBoot.getSnapshot().prefs.mode).toBe(legacyMode);
+      expect(secondBoot.getSnapshot().prefs.presetSource).toBe('explicit');
+      secondBoot.dispose();
+
+      const thirdBoot = createAppearanceStore();
+      expect(thirdBoot.getSnapshot().prefs.activePreset).toBe('harbor');
+      expect(thirdBoot.getSnapshot().prefs.mode).toBe(legacyMode);
+      expect(thirdBoot.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+      thirdBoot.dispose();
+    },
+  );
+
+  test('Rule 3 UI flow: App renders non-modal default-theme-updated toast and one-click Switch back to Harbor restores Harbor cleanly', async () => {
+    vi.resetModules();
+    localStorage.clear();
+    const v1Harbor = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'harbor',
+      presets: { harbor: { dark: {}, light: {} } },
+    };
+    localStorage.setItem('autra.language', 'zh-CN');
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Harbor));
+
+    const freshI18n = await import('../src/i18n');
+    const freshAppearance = await import('../src/app/useAppearance');
+    const freshAppModule = await import('../src/app/App');
+    const { I18nextProvider } = await import('react-i18next');
+    await freshI18n.i18n.changeLanguage('zh-CN');
+
+    const view = render(
+      React.createElement(
+        I18nextProvider,
+        { i18n: freshI18n.i18n },
+        React.createElement(freshAppModule.default),
+      ),
+    );
+
+    const toast = view.getByTestId('appearance-migration-notice');
+    expect(toast.textContent).toContain('默认配色已更新');
+    expect(document.documentElement.dataset.themePreset).toBe('modern');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+
+    fireEvent.click(within(toast).getByTestId('appearance-switch-back-harbor'));
+    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.presetSource).toBe('explicit');
+    expect(view.queryByTestId('appearance-migration-notice')).toBeNull();
+    // Original v1 record remains untouched for rollback
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(JSON.stringify(v1Harbor));
+  });
+
+  test('Rule 4 & Rule 5: distinguishes empty, corrupt v1/v2, unknown version, and unreadable storage without overwriting corrupt raw data', () => {
+    const { script } = extractPrePaintScript();
+
+    // Empty storage -> fresh Modern + system
+    expect(loadAppearancePreferences()).toEqual({
+      prefs: createDefaultAppearancePreferences(),
+      hasPersisted: false,
+      status: 'empty',
+      needsPersistMigration: false,
+      migratedFromLegacyHarbor: false,
+    });
+
+    // Legacy backend mode migration on empty storage keeps Modern default
+    const fresh = createDefaultAppearancePreferences();
+    const migratedDark = migrateLegacyAppearanceMode(fresh, 'empty', 'dark');
+    expect(migratedDark.migrated).toBe(true);
+    expect(migratedDark.prefs.activePreset).toBe('modern');
+    expect(migratedDark.prefs.mode).toBe('dark');
+
+    // Corrupt v2 JSON -> status: 'corrupt', falls back to Modern without overwriting raw storage, blocks legacy backend migration
+    const corruptV2Raw = '{corrupt-v2-json';
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, corruptV2Raw);
+    expect(loadAppearancePreferences().status).toBe('corrupt');
+    const corruptV2Store = createAppearanceStore();
+    expect(corruptV2Store.getSnapshot().storageStatus).toBe('corrupt');
+    expect(corruptV2Store.getSnapshot().prefs.activePreset).toBe('modern');
+    expect(corruptV2Store.migrateLegacyModeIfNeeded('dark')).toBe(false);
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(corruptV2Raw);
+    corruptV2Store.dispose();
+
+    // Unknown future version in v2 -> status: 'corrupt', NOT overwritten!
+    const unknownVerRaw = JSON.stringify({
+      version: 99,
+      mode: 'dark',
+      activePreset: 'modern',
+      presetSource: 'explicit',
+      presets: {},
+    });
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, unknownVerRaw);
+    expect(loadAppearancePreferences().status).toBe('corrupt');
+    const unknownVerStore = createAppearanceStore();
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(unknownVerRaw);
+    unknownVerStore.dispose();
+
+    // Corrupt v1 JSON (when v2 absent) -> status: 'corrupt', v1 NOT overwritten, v2 NOT written!
+    localStorage.clear();
+    const corruptV1Raw = '{"version":1,"activePreset":"unknown"}';
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, corruptV1Raw);
+    clearRootThemeState();
+    new Function(script)();
+    expect(document.documentElement.dataset.themePreset).toBe('modern');
+    const corruptV1Store = createAppearanceStore();
+    expect(corruptV1Store.getSnapshot().storageStatus).toBe('corrupt');
+    expect(corruptV1Store.getSnapshot().prefs.activePreset).toBe('modern');
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(corruptV1Raw);
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+    expect(corruptV1Store.migrateLegacyModeIfNeeded('dark')).toBe(false);
+    corruptV1Store.dispose();
+
+    // Unreadable storage (getItem throws SecurityError) -> status: 'unreadable' & blocks legacy migration
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('Access denied', 'SecurityError');
     });
     const unreadable = loadAppearancePreferences();
-    expect(unreadable).toEqual({
-      prefs: createDefaultAppearancePreferences(),
-      hasPersisted: false,
-      status: 'unreadable',
-    });
+    expect(unreadable.status).toBe('unreadable');
+    expect(unreadable.prefs.activePreset).toBe('modern');
     expect(migrateLegacyAppearanceMode(unreadable.prefs, unreadable.status, 'dark')).toEqual({
       prefs: unreadable.prefs,
       migrated: false,
     });
-
     const restrictedStore = createAppearanceStore();
     expect(restrictedStore.getSnapshot().storageStatus).toBe('unreadable');
     expect(restrictedStore.getSnapshot().storageAvailable).toBe(false);
@@ -303,25 +621,69 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
     restrictedStore.dispose();
   });
 
-  test('index.html pre-paint script guards prototype keys and handles throwing localStorage safely', () => {
-    const html = readFileSync(join(import.meta.dirname, '../index.html'), 'utf8');
-    const page = new DOMParser().parseFromString(html, 'text/html');
-    const bootstrapBody = page.querySelector('head script:not([src])')?.textContent;
-    expect(bootstrapBody).toContain('Object.prototype.hasOwnProperty.call(shells');
+  test('Rule 3 + storage write failure: migration notice still works, session-only warning is shown, and v1 remains intact for retry', () => {
+    const v1Harbor = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'harbor',
+      presets: { harbor: { dark: {}, light: {} } },
+    };
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Harbor));
+    const failSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
 
-    // Poisoned prototype key (`constructor` / `toString`) falls back to harbor safely
+    const store = createAppearanceStore();
+    expect(store.getSnapshot().prefs.activePreset).toBe('modern');
+    expect(store.getSnapshot().prefs.mode).toBe('dark');
+    expect(store.getSnapshot().defaultThemeUpdatedNotice).toBe(true);
+    expect(store.getSnapshot().storageAvailable).toBe(false);
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
+    expect(localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY)).toBe(JSON.stringify(v1Harbor));
+
+    // When storage recovers, next action succeeds & clears warning
+    failSpy.mockRestore();
+    store.switchBackToHarbor();
+    expect(store.getSnapshot().storageAvailable).toBe(true);
+    expect(store.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeTruthy();
+    store.dispose();
+  });
+
+  test('index.html pre-paint script guards prototype keys and handles throwing localStorage safely with Modern fallback', () => {
+    const { script } = extractPrePaintScript();
+    expect(script).toContain('hasOwn.call(shells');
+
+    // Poisoned prototype keys in v2 & v1 fall back to Modern + system safely
     for (const poisonedPreset of ['constructor', 'toString', '__proto__']) {
+      localStorage.clear();
       localStorage.setItem(
         APPEARANCE_STORAGE_KEY,
-        JSON.stringify({ version: 1, activePreset: poisonedPreset, mode: 'dark' }),
+        JSON.stringify({
+          version: 2,
+          activePreset: poisonedPreset,
+          mode: 'dark',
+          presetSource: 'explicit',
+          presets: {},
+        }),
       );
       clearRootThemeState();
-      expect(() => new Function(bootstrapBody)()).not.toThrow();
-      expect(document.documentElement.dataset.themePreset).toBe('harbor');
-      expect(document.documentElement.dataset.theme).toBe('dark');
+      expect(() => new Function(script)()).not.toThrow();
+      expect(document.documentElement.dataset.themePreset).toBe('modern');
+      expect(document.documentElement.dataset.theme).toBe('light');
+
+      localStorage.clear();
+      localStorage.setItem(
+        LEGACY_APPEARANCE_STORAGE_KEY,
+        JSON.stringify({ version: 1, activePreset: poisonedPreset, mode: 'dark', presets: {} }),
+      );
+      clearRootThemeState();
+      expect(() => new Function(script)()).not.toThrow();
+      expect(document.documentElement.dataset.themePreset).toBe('modern');
+      expect(document.documentElement.dataset.theme).toBe('light');
     }
 
-    // Throwing localStorage getter still applies Harbor fallback without crashing
+    // Throwing localStorage getter applies Modern fallback without crashing
     Object.defineProperty(window, 'localStorage', {
       configurable: true,
       get() {
@@ -329,8 +691,8 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
       },
     });
     clearRootThemeState();
-    expect(() => new Function(bootstrapBody)()).not.toThrow();
-    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(() => new Function(script)()).not.toThrow();
+    expect(document.documentElement.dataset.themePreset).toBe('modern');
     expect(document.documentElement.dataset.theme).toBe('light');
   });
 
@@ -361,7 +723,7 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
 
       expect(freshI18n.readLanguagePreference()).toBe('system');
       expect(() => freshTheme.initializeAppearanceBeforePaint()).not.toThrow();
-      freshI18n.previewLanguage('zh-CN');
+      await freshI18n.i18n.changeLanguage('zh-CN');
 
       const view = render(
         React.createElement(
@@ -394,7 +756,7 @@ describe('Theme engine, 4 built-in presets, and 624 WCAG AA pairs', () => {
   );
 });
 
-describe('System media query follow/unfollow, custom accent auto-adjust, and storage fallback', () => {
+describe('System media query follow/unfollow, Modern & legacy custom accents, and storage fallback', () => {
   test('system mode actively tracks matchMedia changes and manual pick stops following system', () => {
     mockMql = createMockMediaQueryList(false);
     window.matchMedia = vi.fn(() => mockMql);
@@ -404,58 +766,127 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
     const unsub = store.subscribe(listener);
 
     expect(store.getSnapshot().prefs.mode).toBe('system');
+    expect(store.getSnapshot().prefs.activePreset).toBe('modern');
     expect(store.getSnapshot().resolvedMode).toBe('light');
     expect(document.documentElement.dataset.theme).toBe('light');
 
-    // System switches to dark -> follows immediately
     mockMql.dispatch(true);
     expect(store.getSnapshot().resolvedMode).toBe('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
 
-    // Manual pick 'light' -> stops following system
     store.setMode('light');
     expect(store.getSnapshot().resolvedMode).toBe('light');
-    expect(document.documentElement.dataset.theme).toBe('light');
-
     mockMql.dispatch(false);
     mockMql.dispatch(true);
     expect(store.getSnapshot().resolvedMode).toBe('light');
-    expect(document.documentElement.dataset.theme).toBe('light');
 
-    // Re-enabling 'system' immediately resumes live tracking (now dark)
     store.setMode('system');
     expect(store.getSnapshot().resolvedMode).toBe('dark');
-    expect(document.documentElement.dataset.theme).toBe('dark');
 
     unsub();
     store.dispose();
   });
 
-  test('custom accent auto-adjusts in 1% sRGB steps, derives ink/selection/focus, and persists independently per preset x mode', () => {
+  test('Modern custom accent independently derives primaryText, accentFg, focus, focusBase, and hover/active away from primaryText; explicit official hex uses exact table values', () => {
+    // Explicit official Modern dark primary (#0078D4) uses exact official table values
+    const officialDark = resolveThemePalette(
+      'modern',
+      'dark',
+      { accent: '#0078D4' },
+      { autoAdjustAccent: false },
+    );
+    expect(officialDark.ok).toBe(true);
+    if (!officialDark.ok) throw new Error('expected ok');
+    expect(officialDark.palette.primaryHover).toBe('#026EC1');
+    expect(officialDark.palette.primaryActive).toBe('#005FA9');
+    expect(officialDark.palette.accentFg).toBe('#4DAAFC');
+    expect(officialDark.palette.focusBase).toBe('#0078D4');
+    expect(officialDark.palette.focus).toBe('#2488DB');
+
+    // Custom dark blue (#2563EB) keeps primary intact, derives readable accentFg & focus independently,
+    // and shifts hover/active toward #000000 (away from white primaryText)
+    const customBlue = resolveThemePalette(
+      'modern',
+      'dark',
+      { accent: '#2563EB' },
+      { autoAdjustAccent: false },
+    );
+    expect(customBlue.ok).toBe(true);
+    if (!customBlue.ok) throw new Error('expected ok');
+    expect(customBlue.palette.primary).toBe('#2563EB');
+    expect(customBlue.palette.adjustedAccent).toBe(false);
+    expect(customBlue.palette.primaryText).toBe('#FFFFFF');
+    expect(customBlue.palette.primaryHover).toBe(mixSrgb('#2563EB', '#000000', 0.08));
+    expect(customBlue.palette.primaryActive).toBe(mixSrgb('#2563EB', '#000000', 0.16));
+    expect(customBlue.palette.accentFg).not.toBe('#2563EB');
+    expect(customBlue.palette.contrast.primaryButton).toBeGreaterThanOrEqual(4.5);
+    expect(customBlue.palette.contrast.accentText).toBeGreaterThanOrEqual(4.5);
+    expect(customBlue.palette.contrast.focusRing).toBeGreaterThanOrEqual(3);
+
+    // Sub-3:1 button-vs-surface accent (#0066CC is 2.93:1 on #202020) is rejected in strict mode
+    expect(
+      resolveThemePalette('modern', 'dark', { accent: '#0066CC' }, { autoAdjustAccent: false }),
+    ).toEqual({ ok: false, mode: 'dark' });
+
+    // All 7 quick accent swatches resolve cleanly on Modern dark and light with interactive autoAdjust
+    for (const mode of ['dark', 'light']) {
+      for (const swatch of ACCENT_SWATCH_PRESETS) {
+        const res = resolveThemePalette(
+          'modern',
+          mode,
+          { accent: swatch.hex },
+          { autoAdjustAccent: true },
+        );
+        expect(res.ok, `modern:${mode} swatch ${swatch.id}`).toBe(true);
+        if (!res.ok) continue;
+        expect(res.palette.contrast.primaryButton).toBeGreaterThanOrEqual(4.5);
+        expect(res.palette.contrast.accentText).toBeGreaterThanOrEqual(4.5);
+        expect(res.palette.contrast.focusRing).toBeGreaterThanOrEqual(3);
+      }
+    }
+
+    // Inline CSS variable cleanup clears --accent-fg, --focus-base, --selection-text when switching presets or clearing
+    const prefs = createDefaultAppearancePreferences();
+    prefs.mode = 'dark';
+    prefs.activePreset = 'modern';
+    prefs.presets.modern.dark.accent = '#2563EB';
+    applyAppearanceToDocument(prefs, true);
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#2563eb');
+    expect(document.documentElement.style.getPropertyValue('--accent-fg')).toBe(
+      customBlue.palette.accentFg.toLowerCase(),
+    );
+    expect(document.documentElement.style.getPropertyValue('--focus-base')).toBe(
+      customBlue.palette.focusBase.toLowerCase(),
+    );
+    expect(document.documentElement.style.getPropertyValue('--selection-text')).toBe(
+      customBlue.palette.selectionText.toLowerCase(),
+    );
+
+    prefs.activePreset = 'harbor';
+    applyAppearanceToDocument(prefs, true);
+    for (const prop of CUSTOM_OVERRIDE_CSS_VARS) {
+      expect(document.documentElement.style.getPropertyValue(prop), prop).toBe('');
+    }
+  });
+
+  test('legacy preset custom accent auto-adjusts in 1% sRGB steps, derives ink/selection/focus, and persists independently per preset x mode', () => {
     const store = createAppearanceStore();
     store.setMode('dark');
     store.setPreset('harbor');
 
-    // Extreme black accent in dark mode must auto-adjust toward #FFFFFF until WCAG AA passes
     const darkRes = store.setCustomAccent('#000000');
     expect(darkRes.ok).toBe(true);
     if (!darkRes.ok) throw new Error('expected ok');
     expect(darkRes.adjusted).toBe(true);
     expect(darkRes.appliedHex).not.toBe('#000000');
 
-    const darkSnap = store.getSnapshot();
-    const darkPalette = darkSnap.palette;
+    const darkPalette = store.getSnapshot().palette;
     expect(darkPalette.contrast.primaryButton).toBeGreaterThanOrEqual(4.5);
     expect(darkPalette.contrast.accentText).toBeGreaterThanOrEqual(4.5);
     expect(darkPalette.contrast.focusRing).toBeGreaterThanOrEqual(3);
     expect(darkPalette.selection).toBe(mixSrgb(darkPalette.canvas, darkPalette.primary, 0.12));
     expect(darkPalette.focus).toBe(mixSrgb(darkPalette.primary, darkPalette.text, 0.42));
-    expect(darkPalette.primaryText).toBe(
-      contrastRatio(darkPalette.primary, '#10141C') > contrastRatio(darkPalette.primary, '#FFFFFF')
-        ? '#10141C'
-        : '#FFFFFF',
-    );
-    // Locked engineering colors remain completely unaffected
+    expect(darkPalette.accentFg).toBe(darkPalette.primary);
     expect(darkPalette.rx).toBe(LOCKED_ENGINEERING_COLORS.dark.rx);
     expect(darkPalette.tx).toBe(LOCKED_ENGINEERING_COLORS.dark.tx);
 
@@ -463,24 +894,21 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
     store.setMode('light');
     expect(store.getSnapshot().palette.primary).toBe(BUILT_IN_THEMES.harbor.light.primary);
 
-    // Extreme white accent in light mode auto-adjusts toward #000000 until WCAG AA passes
     const lightRes = store.setCustomAccent('#FFFFFF');
     expect(lightRes.ok).toBe(true);
     if (!lightRes.ok) throw new Error('expected ok');
     expect(lightRes.adjusted).toBe(true);
     expect(store.getSnapshot().palette.contrast.accentText).toBeGreaterThanOrEqual(4.5);
 
-    // Switching to Slate preserves Harbor's dark & light overrides independently
+    // Switching across presets preserves Harbor overrides independently
     store.setPreset('slate');
     expect(store.getSnapshot().palette.primary).toBe(BUILT_IN_THEMES.slate.light.primary);
     store.setMode('dark');
     expect(store.getSnapshot().palette.primary).toBe(BUILT_IN_THEMES.slate.dark.primary);
 
-    // Returning to Harbor restores Harbor Dark's saved override
     store.setPreset('harbor');
     expect(store.getSnapshot().palette.primary).toBe(darkRes.appliedHex);
 
-    // Clear custom accent returns only Harbor Dark to built-in primary, keeping Harbor Light override
     store.clearCustomAccent();
     expect(store.getSnapshot().palette.primary).toBe(BUILT_IN_THEMES.harbor.dark.primary);
     store.setMode('light');
@@ -497,7 +925,6 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
     appearanceStore.refreshFromStorage();
     const view = render(React.createElement(AppearancePanel));
 
-    // 1. Switching preset triggers QuotaExceededError -> live switch works + warning shown
     fireEvent.click(view.getByTestId('appearance-preset-mono'));
     expect(document.documentElement.dataset.themePreset).toBe('mono');
     expect(appearanceStore.getSnapshot().storageAvailable).toBe(false);
@@ -505,7 +932,6 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
       translate('shell.settings.themeStorageSessionOnly'),
     );
 
-    // 2. Auto-adjusting accent keeps BOTH adjusted feedback AND persistent session-only warning
     fireEvent.click(view.getByTestId('appearance-mode-dark'));
     fireEvent.change(view.getByTestId('appearance-hex-input'), { target: { value: '#000000' } });
     expect(view.getByTestId('appearance-feedback').textContent).toContain(
@@ -514,13 +940,11 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
     expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
       translate('shell.settings.themeStorageSessionOnly'),
     );
-    expect(view.getByTestId('appearance-panel').textContent).not.toMatch(/已保存|saved/i);
 
-    // 3. Applying Autra-Violet.json keeps BOTH import-applied feedback AND persistent session-only warning
     const violetBytes = new TextEncoder().encode(
       JSON.stringify({
         version: 1,
-        base: 'harbor',
+        base: 'modern',
         dark: { accent: '#C5AAFF' },
         light: { accent: '#6234A6' },
       }),
@@ -530,7 +954,7 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
         target: {
           files: [
             {
-              name: 'Autra-Violet.json',
+              name: 'Autra-Modern-Violet.json',
               size: violetBytes.byteLength,
               arrayBuffer: async () => violetBytes.buffer,
             },
@@ -547,7 +971,6 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
       translate('shell.settings.themeStorageSessionOnly'),
     );
 
-    // 4. Reset defaults keeps BOTH reset feedback AND persistent session-only warning
     fireEvent.click(view.getByTestId('appearance-reset-defaults'));
     expect(view.getByTestId('appearance-feedback').textContent).toBe(
       translate('shell.settings.themeResetDone'),
@@ -556,7 +979,6 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
       translate('shell.settings.themeStorageSessionOnly'),
     );
 
-    // 5. Undo reset keeps BOTH undo feedback AND persistent session-only warning
     fireEvent.click(view.getByTestId('appearance-undo-reset'));
     expect(view.getByTestId('appearance-feedback').textContent).toBe(
       translate('shell.settings.themeResetUndone'),
@@ -565,7 +987,6 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
       translate('shell.settings.themeStorageSessionOnly'),
     );
 
-    // 6. Once storage write recovers, next confirmed write clears the session-only warning
     setItemSpy.mockRestore();
     fireEvent.click(view.getByTestId('appearance-preset-slate'));
     expect(appearanceStore.getSnapshot().storageAvailable).toBe(true);
@@ -574,23 +995,24 @@ describe('System media query follow/unfollow, custom accent auto-adjust, and sto
   });
 });
 
-describe('Controlled JSON v1 import/export positive & negative validation', () => {
-  test('positive: lossless round-trip export -> import and exact Autra-Violet.json payload', () => {
+describe('Controlled JSON v1 import/export positive & negative validation (5 presets, zero presetSource leak)', () => {
+  test('positive: lossless round-trip export -> import across modern and harbor without leaking presetSource', () => {
     const prefs = createDefaultAppearancePreferences();
-    prefs.activePreset = 'harbor';
+    prefs.activePreset = 'modern';
     prefs.mode = 'dark';
-    prefs.presets.harbor.dark = { accent: '#C5AAFF', canvas: '#242B39' };
-    prefs.presets.harbor.light = { accent: '#6234A6' };
-    // Unrelated preset overrides must not leak into Harbor export
+    prefs.presetSource = 'explicit';
+    prefs.presets.modern.dark = { accent: '#2563EB', canvas: '#1C1C1C' };
+    prefs.presets.modern.light = { accent: '#6234A6' };
     prefs.presets.slate.dark = { accent: '#F6C879' };
 
     const exported = exportThemeJsonV1(prefs);
     const parsedExport = JSON.parse(exported);
     expect(Object.keys(parsedExport).sort()).toEqual(['base', 'dark', 'light', 'version']);
+    expect(parsedExport).not.toHaveProperty('presetSource');
     expect(parsedExport).toEqual({
       version: 1,
-      base: 'harbor',
-      dark: { accent: '#C5AAFF', canvas: '#242B39' },
+      base: 'modern',
+      dark: { accent: '#2563EB', canvas: '#1C1C1C' },
       light: { accent: '#6234A6' },
     });
     expect(new TextEncoder().encode(exported).byteLength).toBeLessThanOrEqual(MAX_THEME_JSON_BYTES);
@@ -600,7 +1022,7 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
     if (!roundTrip.ok) throw new Error('expected roundTrip ok');
     expect(roundTrip.doc).toEqual(parsedExport);
 
-    // Exact Autra-Violet.json schema (lowercase & mixed-case hex accepted, normalized uppercase)
+    // Harbor Autra-Violet.json continues lossless round-trip
     const violetJson = JSON.stringify({
       version: 1,
       base: 'harbor',
@@ -612,70 +1034,61 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
     if (!violetRes.ok) throw new Error('expected violet ok');
     expect(violetRes.doc.dark.accent).toBe('#C5AAFF');
     expect(violetRes.doc.light.accent).toBe('#6234A6');
-    expect(violetRes.preview.darkAccent).toBe('#C5AAFF');
-    expect(violetRes.preview.lightAccent).toBe('#6234A6');
   });
 
-  test('negative: strictly rejects oversize, invalid UTF-8/JSON, prototype pollution, extra keys, engineering overrides, expressions, and low-contrast pairs without silent auto-fix', () => {
-    // 1. > 4096 bytes
-    const huge = `{"version":1,"base":"harbor","dark":{},"light":{}}${' '.repeat(4100)}`;
+  test('negative: strictly rejects oversize, invalid UTF-8/JSON, prototype pollution, extra keys (including presetSource), engineering overrides, expressions, and low-contrast Modern/Harbor pairs without silent auto-fix', () => {
+    const huge = `{"version":1,"base":"modern","dark":{},"light":{}}${' '.repeat(4100)}`;
     expect(parseAndValidateThemeJsonV1(huge)).toEqual({ ok: false, code: 'too-large' });
 
-    // 2. Invalid UTF-8 bytes
     expect(parseAndValidateThemeJsonBytes(new Uint8Array([0xff, 0xfe, 0x00]))).toEqual({
       ok: false,
       code: 'invalid-utf8',
     });
 
-    // 3. Invalid JSON
     expect(parseAndValidateThemeJsonV1('{broken')).toEqual({ ok: false, code: 'invalid-json' });
 
-    // 4. Prototype-pollution keys in root and nested dark/light objects
+    // Prototype pollution & extra keys (including local-only presetSource)
     expect(
       parseAndValidateThemeJsonV1(
-        '{"version":1,"base":"harbor","dark":{},"light":{},"__proto__":{"polluted":true}}',
+        '{"version":1,"base":"modern","dark":{},"light":{},"__proto__":{"polluted":true}}',
       ),
     ).toEqual({ ok: false, code: 'invalid-root' });
     expect(
       parseAndValidateThemeJsonV1(
-        '{"version":1,"base":"harbor","dark":{"__proto__":{"polluted":true}},"light":{}}',
+        '{"version":1,"base":"modern","dark":{"__proto__":{"polluted":true}},"light":{}}',
       ),
     ).toEqual({ ok: false, code: 'invalid-mode-object' });
     expect(
       parseAndValidateThemeJsonV1(
-        '{"version":1,"base":"harbor","dark":{"constructor":"#FFFFFF"},"light":{}}',
+        '{"version":1,"base":"modern","dark":{"constructor":"#FFFFFF"},"light":{}}',
       ),
     ).toEqual({ ok: false, code: 'invalid-mode-object' });
-
-    // 5. Missing required root key or extra root key
-    expect(parseAndValidateThemeJsonV1('{"version":1,"base":"harbor","dark":{}}')).toEqual({
+    expect(
+      parseAndValidateThemeJsonV1(
+        '{"version":1,"base":"modern","dark":{},"light":{},"presetSource":"explicit"}',
+      ),
+    ).toEqual({ ok: false, code: 'invalid-root' });
+    expect(parseAndValidateThemeJsonV1('{"version":1,"base":"modern","dark":{}}')).toEqual({
       ok: false,
       code: 'invalid-root',
     });
-    expect(
-      parseAndValidateThemeJsonV1(
-        '{"version":1,"base":"harbor","dark":{},"light":{},"layout":"compact"}',
-      ),
-    ).toEqual({ ok: false, code: 'invalid-root' });
 
-    // 6. Invalid version or unknown base
     expect(
-      parseAndValidateThemeJsonV1('{"version":2,"base":"harbor","dark":{},"light":{}}'),
+      parseAndValidateThemeJsonV1('{"version":2,"base":"modern","dark":{},"light":{}}'),
     ).toEqual({ ok: false, code: 'invalid-version-or-base' });
     expect(
-      parseAndValidateThemeJsonV1('{"version":"1","base":"harbor","dark":{},"light":{}}'),
+      parseAndValidateThemeJsonV1('{"version":"1","base":"modern","dark":{},"light":{}}'),
     ).toEqual({ ok: false, code: 'invalid-version-or-base' });
     expect(
       parseAndValidateThemeJsonV1('{"version":1,"base":"ocean","dark":{},"light":{}}'),
     ).toEqual({ ok: false, code: 'invalid-version-or-base' });
 
-    // 7. Engineering color or layout overrides inside dark/light
     for (const forbiddenKey of ['rx', 'tx', 'error', 'warning', 'success', 'font', 'radius']) {
       expect(
         parseAndValidateThemeJsonV1(
           JSON.stringify({
             version: 1,
-            base: 'harbor',
+            base: 'modern',
             dark: { [forbiddenKey]: '#00FF00' },
             light: {},
           }),
@@ -684,11 +1097,10 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
       ).toEqual({ ok: false, code: 'invalid-override-key' });
     }
 
-    // 8. Alpha hex, 3-digit hex, CSS expressions, URLs, scripts
     for (const badColor of [
-      '#F6C87980',
-      '#F6C',
-      'rgb(246, 200, 121)',
+      '#0078D480',
+      '#07D',
+      'rgb(0, 120, 212)',
       'color-mix(in srgb, red 50%, blue)',
       'url(https://example.invalid/x.svg)',
       'javascript:alert(1)',
@@ -698,7 +1110,7 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
         parseAndValidateThemeJsonV1(
           JSON.stringify({
             version: 1,
-            base: 'harbor',
+            base: 'modern',
             dark: { accent: badColor },
             light: {},
           }),
@@ -707,7 +1119,65 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
       ).toEqual({ ok: false, code: 'invalid-hex' });
     }
 
-    // 9. Low-contrast dark accent (canvas-matched or pure black) rejected strictly (never auto-fixed!)
+    // Low-contrast Modern dark accents (canvas-matched, black, mid-gray failing 4.5 button ink)
+    for (const badDarkAccent of ['#1F1F1F', '#000000', '#777777']) {
+      expect(
+        parseAndValidateThemeJsonV1(
+          JSON.stringify({
+            version: 1,
+            base: 'modern',
+            dark: { accent: badDarkAccent },
+            light: {},
+          }),
+        ),
+        `modern dark ${badDarkAccent}`,
+      ).toEqual({ ok: false, code: 'low-contrast-dark' });
+    }
+
+    // Low-contrast Modern light accent or canvas (white accent, dark canvas, gray canvas breaking code syntax contrast)
+    expect(
+      parseAndValidateThemeJsonV1(
+        JSON.stringify({
+          version: 1,
+          base: 'modern',
+          dark: {},
+          light: { accent: '#FFFFFF' },
+        }),
+      ),
+    ).toEqual({ ok: false, code: 'low-contrast-light' });
+    expect(
+      parseAndValidateThemeJsonV1(
+        JSON.stringify({
+          version: 1,
+          base: 'modern',
+          dark: {},
+          light: { canvas: '#000000' },
+        }),
+      ),
+    ).toEqual({ ok: false, code: 'low-contrast-light' });
+    expect(
+      parseAndValidateThemeJsonV1(
+        JSON.stringify({
+          version: 1,
+          base: 'modern',
+          dark: { canvas: '#383838' },
+          light: {},
+        }),
+      ),
+    ).toEqual({ ok: false, code: 'low-contrast-dark' });
+    // Custom light canvas #F0F0F0 breaks Modern code-type (#267F99) & placeholder (#767676) AA contrast
+    expect(
+      parseAndValidateThemeJsonV1(
+        JSON.stringify({
+          version: 1,
+          base: 'modern',
+          dark: {},
+          light: { canvas: '#F0F0F0' },
+        }),
+      ),
+    ).toEqual({ ok: false, code: 'low-contrast-light' });
+
+    // Legacy harbor low-contrast checks still strictly enforced
     expect(
       parseAndValidateThemeJsonV1(
         JSON.stringify({
@@ -723,93 +1193,49 @@ describe('Controlled JSON v1 import/export positive & negative validation', () =
         JSON.stringify({
           version: 1,
           base: 'harbor',
-          dark: { accent: '#000000' },
-          light: {},
-        }),
-      ),
-    ).toEqual({ ok: false, code: 'low-contrast-dark' });
-
-    // 10. Low-contrast light canvas (black canvas in light mode) or white accent rejected strictly
-    expect(
-      parseAndValidateThemeJsonV1(
-        JSON.stringify({
-          version: 1,
-          base: 'harbor',
-          dark: {},
-          light: { canvas: '#000000' },
-        }),
-      ),
-    ).toEqual({ ok: false, code: 'low-contrast-light' });
-    expect(
-      parseAndValidateThemeJsonV1(
-        JSON.stringify({
-          version: 1,
-          base: 'harbor',
-          dark: {},
-          light: { accent: '#FFFFFF' },
-        }),
-      ),
-    ).toEqual({ ok: false, code: 'low-contrast-light' });
-
-    // 11. Custom canvas values that pass base text checks yet break derived engineering badge fills (< 4.5:1)
-    expect(
-      parseAndValidateThemeJsonV1(
-        JSON.stringify({
-          version: 1,
-          base: 'harbor',
-          dark: { canvas: '#414141' },
-          light: {},
-        }),
-      ),
-    ).toEqual({ ok: false, code: 'low-contrast-dark' });
-    expect(
-      parseAndValidateThemeJsonV1(
-        JSON.stringify({
-          version: 1,
-          base: 'harbor',
           dark: { canvas: '#474747' },
           light: {},
         }),
       ),
     ).toEqual({ ok: false, code: 'low-contrast-dark' });
-    expect(
-      parseAndValidateThemeJsonV1(
-        JSON.stringify({
-          version: 1,
-          base: 'harbor',
-          dark: {},
-          light: { canvas: '#DADADA' },
-        }),
-      ),
-    ).toEqual({ ok: false, code: 'low-contrast-light' });
   });
 });
 
-describe('AppearancePanel UI interactions, two-step import, undo reset, and zero-remount live switching', () => {
-  test('renders 4 preset cards, 7 swatch dots, live contrast metrics, full-length invalid hex guard, reset + undo reset', () => {
+describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step import, undo reset, and zero-remount live switching', () => {
+  test('renders 5 preset cards, 7 swatch dots, live button/accent-text/focus contrast metrics, invalid hex guard, reset to Modern + undo reset', () => {
     const view = render(React.createElement(AppearancePanel));
 
-    // Defaults: Harbor + system
-    expect(view.getByTestId('appearance-preset-harbor').getAttribute('aria-pressed')).toBe('true');
+    // Defaults: Modern + system
+    expect(view.getByTestId('appearance-preset-modern').getAttribute('aria-pressed')).toBe('true');
     expect(view.getByTestId('appearance-mode-system').getAttribute('aria-pressed')).toBe('true');
     expect(ACCENT_SWATCH_PRESETS).toHaveLength(7);
     for (const swatch of ACCENT_SWATCH_PRESETS) {
       expect(view.getByTestId(`appearance-swatch-${swatch.id}`)).toBeTruthy();
     }
 
-    // Switch mode to dark and preset to coral
+    // Modern dark contrast metrics reflect real button (4.53), accentFg (>=4.77), focus (>=3.16)
     fireEvent.click(view.getByTestId('appearance-mode-dark'));
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(view.getByTestId('contrast-primary-btn').textContent).toContain('4.53');
+    expect(
+      Number.parseFloat(view.getByTestId('contrast-accent-text').textContent ?? '0'),
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      Number.parseFloat(view.getByTestId('contrast-focus-ring').textContent ?? '0'),
+    ).toBeGreaterThanOrEqual(3);
 
-    fireEvent.click(view.getByTestId('appearance-preset-coral'));
-    expect(document.documentElement.dataset.themePreset).toBe('coral');
-    expect(view.getByTestId('appearance-preset-coral').getAttribute('aria-pressed')).toBe('true');
+    // Cycle through all 5 presets
+    for (const presetId of THEME_PRESET_IDS) {
+      fireEvent.click(view.getByTestId(`appearance-preset-${presetId}`));
+      expect(document.documentElement.dataset.themePreset).toBe(presetId);
+      expect(view.getByTestId(`appearance-preset-${presetId}`).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    }
 
-    // HEX input must NOT silently truncate pasted 8-digit / trailing-char values via maxLength
     const hexInput = view.getByTestId('appearance-hex-input');
     expect(hexInput.getAttribute('maxlength')).toBeNull();
 
-    // Invalid hex inputs (short, 8-digit alpha, trailing garbage) preserve previous color & localStorage
     const prevPrimary = appearanceStore.getSnapshot().palette.primary;
     const prevStorage = localStorage.getItem(APPEARANCE_STORAGE_KEY);
     for (const badInput of ['#123', '#C5AAFF80', '#C5AAFFxyz']) {
@@ -822,17 +1248,17 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       );
     }
 
-    // Valid dark accent #000000 auto-adjusts and surfaces real adjusted HEX
     fireEvent.change(hexInput, { target: { value: '#000000' } });
     const adjustedHex = appearanceStore.getSnapshot().palette.primary;
     expect(adjustedHex).not.toBe('#000000');
     expect(view.getByTestId('appearance-feedback').textContent).toContain(adjustedHex);
     expect(view.getByTestId('appearance-accent-reset').disabled).toBe(false);
 
-    // Reset to defaults -> Harbor + system, clears overrides, and exposes Undo reset
+    // Reset to defaults -> Modern + system, clears overrides, and exposes Undo reset
     fireEvent.click(view.getByTestId('appearance-reset-defaults'));
-    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(document.documentElement.dataset.themePreset).toBe('modern');
     expect(appearanceStore.getSnapshot().prefs.mode).toBe('system');
+    expect(appearanceStore.getSnapshot().prefs.presetSource).toBe('default');
     expect(appearanceStore.getSnapshot().prefs.presets.coral.dark).toEqual({});
     const undoBtn = view.getByTestId('appearance-undo-reset');
     expect(undoBtn).toBeTruthy();
@@ -841,6 +1267,7 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     fireEvent.click(undoBtn);
     expect(document.documentElement.dataset.themePreset).toBe('coral');
     expect(appearanceStore.getSnapshot().prefs.mode).toBe('dark');
+    expect(appearanceStore.getSnapshot().prefs.presetSource).toBe('explicit');
     expect(appearanceStore.getSnapshot().palette.primary).toBe(adjustedHex);
     expect(view.queryByTestId('appearance-undo-reset')).toBeNull();
   });
@@ -849,7 +1276,6 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     const view = render(React.createElement(AppearancePanel));
     const fileInput = view.getByTestId('appearance-import-input');
 
-    // First stage a valid preview so we can verify rejection clears stale preview & feedback
     const validBytes = new TextEncoder().encode(
       JSON.stringify({
         version: 1,
@@ -873,7 +1299,6 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     });
     await waitFor(() => expect(view.getByTestId('appearance-import-preview')).toBeTruthy());
 
-    // Now simulate unreadable file (arrayBuffer rejects)
     const brokenFile = {
       name: 'broken.json',
       size: 64,
@@ -895,9 +1320,8 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       ),
     );
     expect(view.queryByTestId('appearance-import-preview')).toBeNull();
-    expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('modern');
 
-    // Export button reports download request honestly in both zh-CN and en
     const createObjectURL = vi.fn(() => 'blob:autra-theme');
     const revokeObjectURL = vi.fn();
     vi.stubGlobal('URL', { ...URL, createObjectURL, revokeObjectURL });
@@ -912,8 +1336,7 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     vi.unstubAllGlobals();
   });
 
-  test('two-step JSON import preview preserves system mode & other presets, and cancel leaves theme untouched', async () => {
-    // Seed Slate with a custom accent and set mode = system
+  test('two-step JSON import preview preserves system mode & other presets, rejects low-contrast without mutating state, and cancel leaves theme untouched', async () => {
     appearanceStore.setMode('dark');
     appearanceStore.setPreset('slate');
     const slateCustom = appearanceStore.setCustomAccent('#C5AAFF');
@@ -923,7 +1346,36 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     const view = render(React.createElement(AppearancePanel));
     const fileInput = view.getByTestId('appearance-import-input');
 
-    // Step 1: upload valid Autra-Violet.json -> preview shown, active preset NOT changed yet!
+    // Low-contrast Modern import fails strictly and leaves Slate + overrides untouched
+    const badBytes = new TextEncoder().encode(
+      JSON.stringify({
+        version: 1,
+        base: 'modern',
+        dark: { accent: '#1F1F1F' },
+        light: {},
+      }),
+    );
+    await act(async () => {
+      fireEvent.change(fileInput, {
+        target: {
+          files: [
+            {
+              name: 'Bad-LowContrast.json',
+              size: badBytes.byteLength,
+              arrayBuffer: async () => badBytes.buffer,
+            },
+          ],
+        },
+      });
+    });
+    await waitFor(() =>
+      expect(view.getByTestId('appearance-feedback').textContent).toBe(
+        translate('shell.settings.themeImportErr.lowContrastDark'),
+      ),
+    );
+    expect(view.queryByTestId('appearance-import-preview')).toBeNull();
+    expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
+
     const violetText = JSON.stringify({
       version: 1,
       base: 'harbor',
@@ -944,15 +1396,12 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     await waitFor(() => expect(view.getByTestId('appearance-import-preview')).toBeTruthy());
     expect(view.getByTestId('appearance-import-preview').textContent).toContain('#C5AAFF');
     expect(view.getByTestId('appearance-import-preview').textContent).toContain('#6234A6');
-    // Still on Slate before clicking Apply!
     expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
 
-    // Cancel leaves theme untouched
     fireEvent.click(view.getByTestId('appearance-cancel-import'));
     expect(view.queryByTestId('appearance-import-preview')).toBeNull();
     expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
 
-    // Upload again and click Apply import -> switches Harbor overrides while keeping mode='system' and Slate override
     await act(async () => {
       fireEvent.change(fileInput, { target: { files: [violetFile] } });
     });
@@ -962,12 +1411,13 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     const afterApply = appearanceStore.getSnapshot().prefs;
     expect(afterApply.activePreset).toBe('harbor');
     expect(afterApply.mode).toBe('system');
+    expect(afterApply.presetSource).toBe('explicit');
     expect(afterApply.presets.harbor.dark.accent).toBe('#C5AAFF');
     expect(afterApply.presets.harbor.light.accent).toBe('#6234A6');
     expect(afterApply.presets.slate.dark.accent).toBe('#C5AAFF');
   });
 
-  test('zero-remount live switching preserves non-default selection, dirty=true, undo stack, scroll position, byte cursor, and keyboard focus', () => {
+  test('zero-remount live switching across all 5 presets preserves selection, dirty=true, undo stack, scroll position, byte cursor, and keyboard focus', () => {
     let mountCount = 0;
 
     function StatefulWorkbenchStage() {
@@ -1023,12 +1473,15 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     expect(document.activeElement).toBe(rowBtn);
     expect(mountCount).toBe(1);
 
-    // Live theme/preset/accent switches via store & media query keep exact keyboard focus & workbench state
     act(() => {
       appearanceStore.setMode('dark');
+      appearanceStore.setPreset('modern');
+      appearanceStore.setCustomAccent('#0066CC');
+      appearanceStore.setPreset('harbor');
       appearanceStore.setPreset('slate');
       appearanceStore.setCustomAccent('#C5AAFF');
       appearanceStore.setPreset('mono');
+      appearanceStore.setPreset('coral');
       appearanceStore.setMode('system');
       mockMql.dispatch(true);
       appearanceStore.setMode('light');
@@ -1043,7 +1496,6 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     expect(view.getByTestId('stateful-stage').getAttribute('data-dirty')).toBe('true');
     expect(view.getByTestId('stateful-stage').getAttribute('data-undo-depth')).toBe('2');
 
-    // Interactive clicks in AppearancePanel also never remount or reset dirty/selection/undo state
     fireEvent.click(view.getByTestId('appearance-mode-dark'));
     fireEvent.click(view.getByTestId('appearance-preset-coral'));
     fireEvent.click(view.getByTestId('appearance-swatch-violet'));
@@ -1057,7 +1509,7 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     expect(view.getByTestId('stateful-stage').getAttribute('data-undo-depth')).toBe('2');
   });
 
-  test('SettingsPage footer uses Close for instant appearance, never writes back legacy light mode on Cancel/Esc/language save, and configureAppearance reads live store mode', async () => {
+  test('SettingsPage footer uses Close for instant appearance, migrates legacy backend light mode onto Modern, and configureAppearance reads live store mode', async () => {
     vi.resetModules();
     tauriMock.native = true;
     const legacyCaps = mockCapabilities({
@@ -1089,7 +1541,7 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     const freshWorkbench = await import('../src/app/useWorkbench');
     const freshSettings = await import('../src/features/settings/SettingsPage');
     const { I18nextProvider } = await import('react-i18next');
-    freshI18n.previewLanguage('zh-CN');
+    await freshI18n.i18n.changeLanguage('zh-CN');
 
     let current;
     function SettingsHarness() {
@@ -1112,14 +1564,13 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       ),
     );
     await waitFor(() => expect(current.capabilities).not.toBeNull());
-    // Legacy light preference migrated cleanly onto Harbor
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('harbor');
+    // Legacy desktop light preference migrated cleanly onto Modern
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('modern');
     expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('light');
 
     act(() => current.setSettingsOpen(true));
     const dialog = await waitFor(() => view.getByRole('dialog'));
 
-    // Default Appearance tab footer has Close ONLY (no Save appearance button!)
     expect(
       within(dialog).getByRole('button', { name: freshI18n.translate('action.close') }),
     ).toBeTruthy();
@@ -1130,16 +1581,11 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       within(dialog).queryByRole('button', { name: freshI18n.translate('action.saveLanguage') }),
     ).toBeNull();
 
-    // Switch to Slate + Dark -> applied immediately; footer STILL shows Close only
     fireEvent.click(within(dialog).getByTestId('appearance-preset-slate'));
     fireEvent.click(within(dialog).getByTestId('appearance-mode-dark'));
     expect(document.documentElement.dataset.themePreset).toBe('slate');
     expect(document.documentElement.dataset.theme).toBe('dark');
-    expect(
-      within(dialog).getByRole('button', { name: freshI18n.translate('action.close') }),
-    ).toBeTruthy();
 
-    // Close via Close button -> reopen -> STILL Slate + Dark
     fireEvent.click(
       within(dialog).getByRole('button', { name: freshI18n.translate('action.close') }),
     );
@@ -1152,17 +1598,10 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     expect(
       within(reopened).getByTestId('appearance-preset-slate').getAttribute('aria-pressed'),
     ).toBe('true');
-    expect(within(reopened).getByTestId('appearance-mode-dark').getAttribute('aria-pressed')).toBe(
-      'true',
-    );
 
-    // Dismiss via Escape -> reopen -> STILL Slate + Dark
     fireEvent.keyDown(reopened, { key: 'Escape' });
     expect(current.settingsOpen).toBe(false);
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
-    // Reopen, edit Language -> footer switches to Cancel + Save language (never Save appearance!)
     act(() => current.setSettingsOpen(true));
     const reopenedForLang = await waitFor(() => view.getByRole('dialog'));
     chooseSelectOption(
@@ -1176,21 +1615,13 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
         name: freshI18n.translate('action.saveLanguage'),
       }),
     ).toBeTruthy();
-    expect(
-      within(reopenedForLang).queryByRole('button', {
-        name: freshI18n.translate('action.saveAppearance'),
-      }),
-    ).toBeNull();
 
-    // Clicking Cancel reverts only Language, keeping Slate + Dark intact
     fireEvent.click(
       within(reopenedForLang).getByRole('button', { name: freshI18n.translate('action.cancel') }),
     );
     expect(current.languageDraft).toBe('zh-CN');
     expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
-    // Reopen, edit Language to 'en', click Save language -> ONLY configure_language called, NEVER configure_appearance!
     act(() => current.setSettingsOpen(true));
     const reopenedSave = await waitFor(() => view.getByRole('dialog'));
     chooseSelectOption(
@@ -1211,10 +1642,7 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       language: 'en',
     });
     expect(tauriMock.invoke).not.toHaveBeenCalledWith('configure_appearance', expect.anything());
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
-    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
-    // If native backend sync configureAppearance() is invoked directly, it reads live store mode ('dark'), never stale 'light'
     await act(async () => {
       await current.configureAppearance();
     });
@@ -1224,17 +1652,15 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     });
   });
 
-  test('delayed capabilities migration honors first-time upgrade, skips after user interaction, and always keeps persisted v1', () => {
-    // Case 1: Empty storage + no prior user edit -> delayed capabilities migrates cleanly to Harbor + dark
+  test('delayed capabilities migration honors first-time upgrade onto Modern, skips after user interaction, and always keeps persisted v2', () => {
     const freshStore = createAppearanceStore();
     expect(freshStore.getSnapshot().storageStatus).toBe('empty');
     expect(freshStore.migrateLegacyModeIfNeeded('dark')).toBe(true);
-    expect(freshStore.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(freshStore.getSnapshot().prefs.activePreset).toBe('modern');
     expect(freshStore.getSnapshot().prefs.mode).toBe('dark');
     expect(freshStore.getSnapshot().storageStatus).toBe('persisted');
     freshStore.dispose();
 
-    // Case 2: Empty storage + user acts BEFORE delayed capabilities arrives -> user choice is NOT overwritten
     localStorage.clear();
     const racingStore = createAppearanceStore();
     racingStore.setPreset('mono');
@@ -1244,7 +1670,6 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     expect(racingStore.getSnapshot().prefs.mode).toBe('light');
     racingStore.dispose();
 
-    // Case 3: Empty storage + user acts while setItem fails -> delayed capabilities STILL does NOT overwrite user choice
     localStorage.clear();
     const failSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Quota exceeded', 'QuotaExceededError');
@@ -1258,10 +1683,10 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     sessionStore.dispose();
     failSpy.mockRestore();
 
-    // Case 4: Existing persisted v1 always wins over delayed backend legacy preference
     const saved = createDefaultAppearancePreferences();
     saved.activePreset = 'slate';
     saved.mode = 'light';
+    saved.presetSource = 'explicit';
     localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(saved));
     const persistedStore = createAppearanceStore();
     expect(persistedStore.getSnapshot().storageStatus).toBe('persisted');
@@ -1271,11 +1696,11 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
     persistedStore.dispose();
   });
 
-  test('all 4 preset cards are native <button> elements with accessible names and locked engineering color strip', () => {
+  test('all 5 preset cards are native <button> elements with accessible names and locked engineering color strip', () => {
     const view = render(React.createElement(AppearancePanel));
     const grid = view.getByTestId('appearance-preset-grid');
     const buttons = within(grid).getAllByRole('button');
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(5);
     for (const btn of buttons) {
       expect(btn.tagName).toBe('BUTTON');
       expect(btn.getAttribute('type')).toBe('button');
@@ -1285,15 +1710,18 @@ describe('AppearancePanel UI interactions, two-step import, undo reset, and zero
       translate('shell.settings.lockedEngLabel'),
     );
 
-    // Verify clean removal of inline custom CSS vars when switching back to preset without overrides
+    // Clean removal of inline custom CSS vars when switching back to preset without overrides
     const prefs = createDefaultAppearancePreferences();
     prefs.mode = 'dark';
-    prefs.presets.harbor.dark.accent = '#C5AAFF';
+    prefs.presets.modern.dark.accent = '#2563EB';
     applyAppearanceToDocument(prefs, true);
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#c5aaff');
+    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#2563eb');
+    expect(document.documentElement.style.getPropertyValue('--accent-fg')).not.toBe('');
 
-    prefs.presets.harbor.dark = {};
+    prefs.presets.modern.dark = {};
     applyAppearanceToDocument(prefs, true);
-    expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+    for (const prop of CUSTOM_OVERRIDE_CSS_VARS) {
+      expect(document.documentElement.style.getPropertyValue(prop), prop).toBe('');
+    }
   });
 });

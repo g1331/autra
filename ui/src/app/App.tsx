@@ -34,6 +34,7 @@ import {
   FolderTree,
   GitCompareArrows,
   Hammer,
+  Info,
   Layers,
   LayoutGrid,
   MonitorPlay,
@@ -68,7 +69,11 @@ import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
 import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
 import { matchUiZoomShortcut } from './uiZoom';
-import { appearanceStore, useResolvedThemeMode } from './useAppearance';
+import {
+  appearanceStore,
+  useDefaultThemeUpdatedNotice,
+  useResolvedThemeMode,
+} from './useAppearance';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -307,6 +312,7 @@ export default function App() {
   const [help, setHelp] = useState(false);
   const [dragHovering, setDragHovering] = useState(false);
   const effectiveTheme = useResolvedThemeMode();
+  const defaultThemeUpdatedNotice = useDefaultThemeUpdatedNotice();
   const shellRef = useRef<HTMLDivElement>(null);
   const documentTabsRef = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -2274,6 +2280,49 @@ export default function App() {
               onFocusExternalSdkInput={c.focusExternalSdkInput}
               onDetails={floatingNotice.rejected && c.rejection ? openRejectionDetails : undefined}
             />
+          ) : defaultThemeUpdatedNotice ? (
+            <aside
+              className="notice-toast toast-info"
+              data-testid="appearance-migration-notice"
+              data-tone="info"
+              role="status"
+              aria-live="polite"
+            >
+              <div className="notice-toast-head">
+                <span className="notice-toast-title">
+                  <Info size={iconSize.control} className="notice-toast-icon" aria-hidden="true" />
+                  <strong>{t('shell.settings.defaultThemeUpdated')}</strong>
+                </span>
+                <span className="notice-toast-head-actions">
+                  <Tooltip side="top" label={t('editor.dialog.dismiss')}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="notice-toast-close"
+                      data-testid="appearance-migration-dismiss"
+                      aria-label={t('editor.dialog.dismiss')}
+                      icon={<X size={iconSize.inline} aria-hidden="true" />}
+                      onClick={() => appearanceStore.dismissDefaultThemeNotice()}
+                    />
+                  </Tooltip>
+                </span>
+              </div>
+              <div className="notice-toast-body">
+                <p className="notice-toast-message">
+                  {t('shell.settings.defaultThemeUpdatedMessage')}
+                </p>
+              </div>
+              <div className="notice-toast-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="appearance-switch-back-harbor"
+                  onClick={() => appearanceStore.switchBackToHarbor()}
+                >
+                  {t('shell.settings.switchBackToHarbor')}
+                </Button>
+              </div>
+            </aside>
           ) : null}
           {c.settingsOpen ? (
             <Suspense fallback={modalLoadingShield}>

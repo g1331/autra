@@ -334,7 +334,7 @@
   color: var(--warning);
 }
 .tool-status-icon.is-running {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .tool-status-icon.is-muted {
   color: var(--muted);

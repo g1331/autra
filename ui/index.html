@@ -3,56 +3,126 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#e7ecf3" />
+    <meta name="theme-color" content="#f8f8f8" />
     <link rel="icon" type="image/png" href="/logo-app.png" />
     <title>Autra</title>
     <script>
       (function () {
-        try {
-          var key = 'autra.appearance.v1';
-          var shells = {
-            harbor: { dark: '#191f2b', light: '#e7ecf3' },
-            slate: { dark: '#191b20', light: '#e2e8f0' },
-            mono: { dark: '#101010', light: '#ebebeb' },
-            coral: { dark: '#151616', light: '#e6e3db' },
-          };
-          var raw = window.localStorage ? window.localStorage.getItem(key) : null;
-          var parsed = raw ? JSON.parse(raw) : null;
-          var preset =
-            parsed &&
-            typeof parsed.activePreset === 'string' &&
-            Object.prototype.hasOwnProperty.call(shells, parsed.activePreset)
-              ? parsed.activePreset
-              : 'harbor';
-          var mode =
-            parsed &&
-            (parsed.mode === 'dark' || parsed.mode === 'light' || parsed.mode === 'system')
-              ? parsed.mode
-              : 'system';
-          var systemDark =
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
-          var root = document.documentElement;
-          root.dataset.theme = resolved;
-          root.dataset.themePreset = preset;
-          root.style.colorScheme = resolved;
-          var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute('content', shells[preset][resolved]);
-        } catch (_e) {
-          var fallbackDark =
-            typeof window.matchMedia === 'function' &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches;
-          var fallbackMode = fallbackDark ? 'dark' : 'light';
-          var fallbackRoot = document.documentElement;
-          fallbackRoot.dataset.theme = fallbackMode;
-          fallbackRoot.dataset.themePreset = 'harbor';
-          fallbackRoot.style.colorScheme = fallbackMode;
-          var fallbackMeta = document.querySelector('meta[name="theme-color"]');
-          if (fallbackMeta) {
-            fallbackMeta.setAttribute('content', fallbackDark ? '#191f2b' : '#e7ecf3');
+        var v2Key = 'autra.appearance.v2';
+        var v1Key = 'autra.appearance.v1';
+        var shells = {
+          modern: { dark: '#181818', light: '#f8f8f8' },
+          harbor: { dark: '#191f2b', light: '#e7ecf3' },
+          slate: { dark: '#191b20', light: '#e2e8f0' },
+          mono: { dark: '#101010', light: '#ebebeb' },
+          coral: { dark: '#151616', light: '#e6e3db' },
+        };
+        var legacyPresets = { harbor: 1, slate: 1, mono: 1, coral: 1 };
+        var validModes = { system: 1, dark: 1, light: 1 };
+        var validSources = { default: 1, explicit: 1, 'legacy-unknown': 1 };
+        var forbiddenKeys = { __proto__: 1, constructor: 1, prototype: 1 };
+        var hasOwn = Object.prototype.hasOwnProperty;
+        var hexRe = /^#[0-9A-F]{6}$/i;
+
+        function isSafeRecord(val) {
+          if (typeof val !== 'object' || val === null || Array.isArray(val)) return false;
+          var keys = Object.getOwnPropertyNames(val);
+          for (var i = 0; i < keys.length; i++) {
+            if (hasOwn.call(forbiddenKeys, keys[i])) return false;
           }
+          return true;
         }
+
+        function validatePresetsMap(presets, allowedPresets) {
+          if (!isSafeRecord(presets)) return { ok: false, hasOverride: false };
+          var hasOverride = false;
+          var keys = Object.getOwnPropertyNames(presets);
+          for (var i = 0; i < keys.length; i++) {
+            var presetId = keys[i];
+            if (!hasOwn.call(allowedPresets, presetId)) continue;
+            var entry = presets[presetId];
+            if (entry === undefined) continue;
+            if (!isSafeRecord(entry)) return { ok: false, hasOverride: false };
+            for (var m = 0; m < 2; m++) {
+              var modeKey = m === 0 ? 'dark' : 'light';
+              if (!hasOwn.call(entry, modeKey)) continue;
+              var section = entry[modeKey];
+              if (section === undefined) continue;
+              if (!isSafeRecord(section)) return { ok: false, hasOverride: false };
+              var sKeys = Object.getOwnPropertyNames(section);
+              for (var k = 0; k < sKeys.length; k++) {
+                var sk = sKeys[k];
+                if (sk !== 'accent' && sk !== 'canvas') return { ok: false, hasOverride: false };
+                var color = section[sk];
+                if (typeof color !== 'string' || !hexRe.test(color)) {
+                  return { ok: false, hasOverride: false };
+                }
+                hasOverride = true;
+              }
+            }
+          }
+          return { ok: true, hasOverride: hasOverride };
+        }
+
+        var preset = 'modern';
+        var mode = 'system';
+        try {
+          var storage = window.localStorage;
+          var rawV2 = storage ? storage.getItem(v2Key) : null;
+          if (rawV2 !== null) {
+            var parsedV2 = JSON.parse(rawV2);
+            if (
+              isSafeRecord(parsedV2) &&
+              parsedV2.version === 2 &&
+              typeof parsedV2.activePreset === 'string' &&
+              hasOwn.call(shells, parsedV2.activePreset) &&
+              typeof parsedV2.mode === 'string' &&
+              hasOwn.call(validModes, parsedV2.mode) &&
+              typeof parsedV2.presetSource === 'string' &&
+              hasOwn.call(validSources, parsedV2.presetSource) &&
+              validatePresetsMap(parsedV2.presets, shells).ok
+            ) {
+              preset = parsedV2.activePreset;
+              mode = parsedV2.mode;
+            }
+          } else {
+            var rawV1 = storage ? storage.getItem(v1Key) : null;
+            if (rawV1 !== null) {
+              var parsedV1 = JSON.parse(rawV1);
+              if (
+                isSafeRecord(parsedV1) &&
+                parsedV1.version === 1 &&
+                typeof parsedV1.activePreset === 'string' &&
+                hasOwn.call(legacyPresets, parsedV1.activePreset) &&
+                typeof parsedV1.mode === 'string' &&
+                hasOwn.call(validModes, parsedV1.mode)
+              ) {
+                var v1Check = validatePresetsMap(parsedV1.presets, legacyPresets);
+                if (v1Check.ok) {
+                  mode = parsedV1.mode;
+                  preset =
+                    parsedV1.activePreset === 'harbor' && !v1Check.hasOverride
+                      ? 'modern'
+                      : parsedV1.activePreset;
+                }
+              }
+            }
+          }
+        } catch (_e) {
+          preset = 'modern';
+          mode = 'system';
+        }
+
+        var systemDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
+        var root = document.documentElement;
+        root.dataset.theme = resolved;
+        root.dataset.themePreset = preset;
+        root.style.colorScheme = resolved;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', shells[preset][resolved]);
       })();
     </script>
   </head>

@@ -112,13 +112,18 @@ function cssTokens(selector) {
   if (!match) throw new Error(`Missing CSS token block for selector: ${selector}`);
   const block = match[1];
   return Object.fromEntries(
-    [...block.matchAll(/--([a-z0-9-]+): (#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2].toLowerCase()]),
+    [...block.matchAll(/--([a-z0-9-]+): (#[0-9a-f]{6}(?:[0-9a-f]{2})?);/gi)].map((m) => [
+      m[1],
+      m[2].toLowerCase(),
+    ]),
   );
 }
 
 const PRESET_SELECTORS = {
-  'harbor:light': ':root',
-  'harbor:dark': ":root[data-theme='dark']",
+  'modern:light': ':root',
+  'modern:dark': ":root[data-theme='dark']",
+  'harbor:light': ":root[data-theme-preset='harbor']",
+  'harbor:dark': ":root[data-theme-preset='harbor'][data-theme='dark']",
   'slate:light': ":root[data-theme-preset='slate']",
   'slate:dark': ":root[data-theme-preset='slate'][data-theme='dark']",
   'mono:light': ":root[data-theme-preset='mono']",
@@ -132,6 +137,130 @@ const themes = Object.fromEntries(
 );
 
 const EXPECTED_CORE_PALETTES = {
+  'modern:dark': {
+    shell: '#181818',
+    well: '#181818',
+    surface: '#181818',
+    canvas: '#1f1f1f',
+    raised: '#202020',
+    card: '#202020',
+    overlay: '#202020',
+    'quick-input': '#222222',
+    'welcome-tile': '#2b2b2b',
+    control: '#313131',
+    input: '#313131',
+    hover: '#2a2d2e',
+    active: '#04395e',
+    line: '#2b2b2b',
+    grid: '#242424',
+    'widget-line': '#313131',
+    'input-line': '#3c3c3c',
+    'border-control': '#868686',
+    'border-strong': '#868686',
+    text: '#cccccc',
+    secondary: '#a6a6a6',
+    muted: '#a6a6a6',
+    description: '#9d9d9d',
+    placeholder: '#989898',
+    'title-fg': '#cccccc',
+    'rail-fg': '#d7d7d7',
+    'rail-muted': '#868686',
+    'tab-active-fg': '#ffffff',
+    'tab-inactive-fg': '#9d9d9d',
+    primary: '#0078d4',
+    'primary-hover': '#026ec1',
+    'primary-active': '#005fa9',
+    'primary-text': '#ffffff',
+    'primary-soft': '#1c2831',
+    'accent-fg': '#4daafc',
+    'button-secondary': '#00000000',
+    'button-secondary-hover': '#2b2b2b',
+    selection: '#04395e',
+    'selection-text': '#ffffff',
+    'selection-inactive': '#37373d',
+    'focus-base': '#0078d4',
+    focus: '#2488db',
+    'code-comment': '#6a9955',
+    'code-keyword': '#569cd6',
+    'code-control': '#c586c0',
+    'code-preprocessor': '#569cd6',
+    'code-type': '#4ec9b0',
+    'code-function': '#dcdcaa',
+    'code-variable': '#9cdcfe',
+    'code-number': '#b5cea8',
+    'code-string': '#ce9178',
+    'code-tag': '#569cd6',
+    'code-attr': '#9cdcfe',
+    'code-xml-string': '#ce9178',
+    'code-punctuation': '#cccccc',
+    'code-line-number': '#868686',
+    'code-line-active': '#cccccc',
+    'code-selection': '#264f78',
+    'code-selection-text': '#ffffff',
+    'code-selection-inactive': '#3a3d41',
+  },
+  'modern:light': {
+    shell: '#f8f8f8',
+    well: '#f8f8f8',
+    surface: '#f8f8f8',
+    canvas: '#ffffff',
+    raised: '#f8f8f8',
+    card: '#f8f8f8',
+    overlay: '#f8f8f8',
+    'quick-input': '#f8f8f8',
+    'welcome-tile': '#f3f3f3',
+    control: '#ffffff',
+    input: '#ffffff',
+    hover: '#f2f2f2',
+    active: '#e8e8e8',
+    line: '#e5e5e5',
+    grid: '#f3f3f3',
+    'widget-line': '#e5e5e5',
+    'input-line': '#cecece',
+    'border-control': '#707070',
+    'border-strong': '#707070',
+    text: '#3b3b3b',
+    secondary: '#616161',
+    muted: '#616161',
+    description: '#3b3b3b',
+    placeholder: '#767676',
+    'title-fg': '#1e1e1e',
+    'rail-fg': '#1f1f1f',
+    'rail-muted': '#616161',
+    'tab-active-fg': '#3b3b3b',
+    'tab-inactive-fg': '#616161',
+    primary: '#005fb8',
+    'primary-hover': '#0258a8',
+    'primary-active': '#004f99',
+    'primary-text': '#ffffff',
+    'primary-soft': '#e6eff8',
+    'accent-fg': '#005fb8',
+    'button-secondary': '#e5e5e5',
+    'button-secondary-hover': '#cccccc',
+    selection: '#e8e8e8',
+    'selection-text': '#000000',
+    'selection-inactive': '#e4e6f1',
+    'focus-base': '#005fb8',
+    focus: '#005fb8',
+    'code-comment': '#008000',
+    'code-keyword': '#0000ff',
+    'code-control': '#af00db',
+    'code-preprocessor': '#0000ff',
+    'code-type': '#267f99',
+    'code-function': '#795e26',
+    'code-variable': '#001080',
+    'code-number': '#098658',
+    'code-string': '#a31515',
+    'code-tag': '#800000',
+    'code-attr': '#e50000',
+    'code-xml-string': '#0000ff',
+    'code-punctuation': '#3b3b3b',
+    'code-line-number': '#6e7681',
+    'code-line-active': '#171184',
+    'code-selection': '#add6ff',
+    'code-selection-text': '#000000',
+    'code-selection-inactive': '#e5ebf1',
+  },
   'harbor:dark': {
     shell: '#191f2b',
     well: '#1e2532',
@@ -143,6 +272,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#8999b1',
     'border-strong': '#8999b1',
     primary: '#f6c879',
+    'accent-fg': '#f6c879',
     'primary-text': '#262014',
     selection: '#313f54',
     focus: '#9cd8ff',
@@ -158,6 +288,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#65758b',
     'border-strong': '#65758b',
     primary: '#895407',
+    'accent-fg': '#895407',
     'primary-text': '#ffffff',
     selection: '#deebfb',
     focus: '#195bb5',
@@ -173,6 +304,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#949faf',
     'border-strong': '#949faf',
     primary: '#82bdff',
+    'accent-fg': '#82bdff',
     'primary-text': '#112235',
     selection: '#2d4157',
     focus: '#c1adff',
@@ -188,6 +320,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#607188',
     'border-strong': '#607188',
     primary: '#1559bb',
+    'accent-fg': '#1559bb',
     'primary-text': '#ffffff',
     selection: '#dfeafe',
     focus: '#6b35b1',
@@ -203,6 +336,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#929292',
     'border-strong': '#929292',
     primary: '#eaeaea',
+    'accent-fg': '#eaeaea',
     'primary-text': '#191919',
     selection: '#373737',
     focus: '#abd3ff',
@@ -218,6 +352,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#707070',
     'border-strong': '#707070',
     primary: '#252525',
+    'accent-fg': '#252525',
     'primary-text': '#ffffff',
     selection: '#e5e5e5',
     focus: '#245fac',
@@ -233,6 +368,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#969b98',
     'border-strong': '#969b98',
     primary: '#ff896e',
+    'accent-fg': '#ff896e',
     'primary-text': '#29160e',
     selection: '#45332e',
     focus: '#ffd684',
@@ -248,6 +384,7 @@ const EXPECTED_CORE_PALETTES = {
     'border-control': '#6e726b',
     'border-strong': '#6e726b',
     primary: '#ae3821',
+    'accent-fg': '#ae3821',
     'primary-text': '#ffffff',
     selection: '#f8e3d8',
     focus: '#5f3ab5',
@@ -307,9 +444,9 @@ function mixHexSrgb(baseHex, targetHex, weight) {
   );
 }
 
-test('single semantic token schema locks Harbor default + all 4 built-in presets symmetrically with fixed engineering colors', () => {
-  const canonicalKeys = Object.keys(themes['harbor:light']).sort();
-  expect(canonicalKeys.length).toBeGreaterThan(40);
+test('single semantic token schema locks Modern default + all 5 built-in presets symmetrically with fixed engineering colors', () => {
+  const canonicalKeys = Object.keys(themes['modern:light']).sort();
+  expect(canonicalKeys.length).toBeGreaterThan(75);
 
   for (const [key, tokens] of Object.entries(themes)) {
     const [preset, mode] = key.split(':');
@@ -319,13 +456,19 @@ test('single semantic token schema locks Harbor default + all 4 built-in presets
       LOCKED_ENGINEERING_TOKENS[mode],
     );
 
-    const target = mode === 'dark' ? '#ffffff' : '#000000';
-    expect(tokens['primary-hover'], `${key} primary-hover (8% sRGB)`).toBe(
-      mixHexSrgb(tokens.primary, target, 0.08),
-    );
-    expect(tokens['primary-active'], `${key} primary-active (16% sRGB)`).toBe(
-      mixHexSrgb(tokens.primary, target, 0.16),
-    );
+    if (preset === 'modern') {
+      expect(tokens['primary-hover']).toBe(mode === 'dark' ? '#026ec1' : '#0258a8');
+      expect(tokens['primary-active']).toBe(mode === 'dark' ? '#005fa9' : '#004f99');
+    } else {
+      const target = mode === 'dark' ? '#ffffff' : '#000000';
+      expect(tokens['primary-hover'], `${key} primary-hover (8% sRGB)`).toBe(
+        mixHexSrgb(tokens.primary, target, 0.08),
+      );
+      expect(tokens['primary-active'], `${key} primary-active (16% sRGB)`).toBe(
+        mixHexSrgb(tokens.primary, target, 0.16),
+      );
+      expect(tokens['accent-fg'], `${key} legacy accent-fg === primary`).toBe(tokens.primary);
+    }
 
     // Scoped miniature preview tokens in base.css must stay strictly identical to the authoritative palette.
     const previewTokens = cssTokens(`[data-theme-scope='${preset}'][data-theme='${mode}']`);
@@ -354,12 +497,12 @@ const contrast = (a, b) => {
   return (high + 0.05) / (low + 0.05);
 };
 
-test('all 8 built-in palettes (624 spec pairs + derived semantic tokens) meet WCAG AA unrounded contrast thresholds', () => {
+test('all 10 built-in palettes (780 spec pairs + Modern 394-pair full surface/code/input matrix + negative guards) meet WCAG AA unrounded thresholds', () => {
   const surfaces = ['shell', 'well', 'canvas', 'raised', 'selection'];
   const specInks = [
     'text',
     'secondary',
-    'primary',
+    'accent-fg',
     'direction-rx-fg',
     'direction-tx-fg',
     'conflict-fg',
@@ -375,7 +518,7 @@ test('all 8 built-in palettes (624 spec pairs + derived semantic tokens) meet WC
   let specPairsVerified = 0;
 
   for (const [theme, tokens] of Object.entries(themes)) {
-    // 1. 60 text + accent + 9 engineering ink pairs across 5 surfaces (>= 4.5:1)
+    // 1. 60 text + accent-fg + 9 engineering ink pairs across 5 surfaces (>= 4.5:1)
     for (const fg of specInks) {
       for (const bg of surfaces) {
         const ratio = contrast(tokens[fg], tokens[bg]);
@@ -450,10 +593,82 @@ test('all 8 built-in palettes (624 spec pairs + derived semantic tokens) meet WC
     }
   }
 
-  expect(specPairsVerified).toBe(624);
+  expect(specPairsVerified).toBe(780);
+
+  // Full Modern extended matrix: 9 surfaces (selection-inactive, hover, input, primary-soft),
+  // placeholder, description, focus-base, shell chrome, quick-input, welcome-tile, button-secondary-hover,
+  // and all 18 VS Code Modern syntax tokens.
+  const modernSurfaces9 = [
+    'shell',
+    'well',
+    'canvas',
+    'raised',
+    'selection',
+    'selection-inactive',
+    'hover',
+    'input',
+    'primary-soft',
+  ];
+  const modernCodeTokens = [
+    'code-comment',
+    'code-keyword',
+    'code-control',
+    'code-preprocessor',
+    'code-type',
+    'code-function',
+    'code-variable',
+    'code-number',
+    'code-string',
+    'code-tag',
+    'code-attr',
+    'code-xml-string',
+    'code-punctuation',
+    'code-line-number',
+    'code-line-active',
+  ];
+  for (const mode of ['dark', 'light']) {
+    const t = themes[`modern:${mode}`];
+    for (const fg of [...specInks, 'muted']) {
+      for (const bg of modernSurfaces9) {
+        expect(contrast(t[fg], t[bg]), `modern:${mode} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const ind of ['border-control', 'focus']) {
+      for (const bg of modernSurfaces9) {
+        expect(contrast(t[ind], t[bg]), `modern:${mode} ${ind} on ${bg}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    for (const bg of ['canvas', 'well', 'raised']) {
+      expect(contrast(t['focus-base'], t[bg])).toBeGreaterThanOrEqual(3);
+      expect(contrast(t.description, t[bg])).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrast(t.placeholder, t.input)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['selection-text'], t.selection)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-selection-text'], t['code-selection'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.text, t['code-selection-inactive'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['title-fg'], t.shell)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['rail-fg'], t.shell)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['rail-muted'], t.shell)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['tab-active-fg'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['tab-inactive-fg'], t.shell)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.text, t['quick-input'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.text, t['welcome-tile'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t.text, t['button-secondary-hover'])).toBeGreaterThanOrEqual(4.5);
+    for (const tok of modernCodeTokens) {
+      expect(contrast(t[tok], t.canvas), `modern:${mode} ${tok} on canvas`).toBeGreaterThanOrEqual(
+        4.5,
+      );
+    }
+  }
+
+  // Negative counterexamples: VS Code raw dark button blue #0078D4 fails small-text AA on dark canvas/selection,
+  // and VS Code official errorForeground #F85149 fails small-text AA on white canvas.
+  expect(contrast('#0078d4', '#1f1f1f')).toBeLessThan(4.5);
+  expect(contrast('#0078d4', '#04395e')).toBeLessThan(4.5);
+  expect(contrast('#f85149', '#ffffff')).toBeLessThan(4.5);
 });
 
-test('control boundaries and focus indicators reach 3:1 against every background in all 8 palettes (WCAG 1.4.11)', () => {
+test('control boundaries and focus indicators reach 3:1 against every background in all 10 palettes (WCAG 1.4.11)', () => {
   for (const [theme, tokens] of Object.entries(themes)) {
     for (const background of ['shell', 'well', 'surface', 'canvas', 'raised', 'overlay']) {
       for (const indicator of ['border-control', 'border-strong', 'focus']) {

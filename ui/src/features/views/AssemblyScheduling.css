@@ -175,7 +175,7 @@
     :disabled
   ):not([aria-disabled='true']):active {
   background-color: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
   font-weight: var(--font-weight-semibold);
 }
@@ -357,7 +357,7 @@
   button.autra-btn.autra-btn-ghost.sched-rail-item.is-active
   > .autra-btn-content
   > .autra-btn-icon {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .sched-stage
   button.autra-btn.autra-btn-ghost.sched-rail-item.is-active.is-icon-event
@@ -680,8 +680,8 @@
   font-weight: var(--font-weight-semibold);
 }
 .sched-seq-row.is-active .sched-seq-stem b {
-  border-color: var(--primary);
-  color: var(--primary);
+  border-color: var(--accent-fg);
+  color: var(--accent-fg);
 }
 
 .sched-seq-runnable {
@@ -1040,7 +1040,7 @@
     [aria-disabled='true']
   ):active {
   background-color: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
   font-weight: var(--font-weight-semibold);
 }
@@ -1265,7 +1265,7 @@
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
-  border: var(--border-width) solid var(--primary);
+  border: var(--border-width) solid var(--accent-fg);
   background: var(--selection);
   min-width: 0;
 }
@@ -1365,7 +1365,7 @@
 .asm-route-card.is-highlighted {
   background: var(--selection);
   color: var(--selection-text);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  box-shadow: inset 0 0 0 1px var(--accent-fg);
 }
 .asm-route-main {
   display: grid;
@@ -1730,7 +1730,7 @@
   color: var(--text);
 }
 .asm-seq-arrow {
-  color: var(--primary);
+  color: var(--accent-fg);
   flex-shrink: 0;
 }
 

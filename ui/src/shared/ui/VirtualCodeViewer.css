@@ -198,7 +198,7 @@
 }
 
 .vcv-viewport:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus);
+  box-shadow: inset 0 0 0 2px var(--focus-base);
 }
 
 .vcv-spacer {
@@ -243,7 +243,7 @@
   padding: 0 10px 0 8px;
   text-align: right;
   font-size: var(--font-size-xs);
-  color: var(--muted);
+  color: var(--code-line-number);
   background: var(--surface);
   border-right: 1px solid var(--line);
   user-select: none;
@@ -255,7 +255,7 @@
 }
 
 .vcv-row.is-active-match > .vcv-ln {
-  color: var(--text);
+  color: var(--code-line-active);
   font-weight: 600;
 }
 
@@ -267,38 +267,54 @@
   white-space: pre;
 }
 
-/* Syntax token colors strictly bound to Autra dual-theme semantic tokens. */
+.vcv-code::selection,
+.vcv-code *::selection {
+  background: var(--code-selection);
+  color: var(--code-selection-text);
+}
+
+/* Syntax token colors bound to official VS Code Modern tokens (legacy presets preserve original mapping). */
 .vcv-tok-comment {
-  color: var(--muted);
+  color: var(--code-comment);
 }
 
-.vcv-tok-keyword,
+.vcv-tok-keyword {
+  color: var(--code-keyword);
+}
+
 .vcv-tok-tag {
-  color: var(--blue);
+  color: var(--code-tag);
 }
 
-.vcv-tok-attr,
+.vcv-tok-attr {
+  color: var(--code-attr);
+}
+
 .vcv-tok-type {
-  color: var(--teal);
+  color: var(--code-type);
 }
 
 .vcv-tok-string {
-  color: var(--success);
+  color: var(--code-string);
+}
+
+[data-language='xml'] .vcv-tok-string {
+  color: var(--code-xml-string);
 }
 
 .vcv-tok-number {
-  color: var(--gold);
+  color: var(--code-number);
 }
 
 .vcv-tok-preprocessor {
-  color: var(--purple);
+  color: var(--code-preprocessor);
 }
 
 .vcv-tok-punctuation {
-  color: var(--secondary);
+  color: var(--code-punctuation);
 }
 
-/* Search match highlights */
+/* Search match highlights override nested syntax spans so contrast always holds. */
 .vcv-match {
   background: var(--warning-bg);
   color: var(--text);
@@ -306,8 +322,16 @@
   border-radius: var(--radius-none);
 }
 
+.vcv-match * {
+  color: inherit;
+}
+
 .vcv-match.is-active {
   background: var(--primary);
   color: var(--primary-text);
   box-shadow: none;
+}
+
+.vcv-match.is-active * {
+  color: inherit;
 }

@@ -97,6 +97,9 @@
   background: var(--hover);
   color: var(--text);
 }
+.menubar-menus > button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-base);
+}
 /* Strict single-line breadcrumb with graceful middle/leaf ellipsis */
 .breadcrumb-bar {
   display: flex;
@@ -118,7 +121,7 @@
   max-width: 184px;
   min-width: 0;
   flex: 0 3 auto;
-  color: var(--text);
+  color: var(--title-fg);
   white-space: nowrap;
 }
 .project-chip .autra-btn-content,
@@ -133,7 +136,7 @@
   white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--title-fg);
 }
 .dirty-dot {
   width: 6px;
@@ -187,7 +190,7 @@
   padding: 0 4px;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--text);
+  color: var(--title-fg);
   min-width: 0;
   flex: 0 0.5 auto;
   max-width: 240px;
@@ -526,7 +529,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 .menu-popup [role='separator'] {
   height: 0;
   margin: 4px 4px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--widget-line);
 }
 .tooltip {
   z-index: 40;
@@ -712,7 +715,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   min-height: 32px;
   padding: 0 8px 0 6.5px;
   border-radius: var(--radius-control);
-  color: var(--secondary);
+  color: var(--rail-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-regular);
   justify-content: flex-start;
@@ -721,7 +724,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 }
 .tool-rail
   button.autra-btn.autra-btn-ghost.nav-rail-item:not(:disabled):not([aria-disabled='true']):hover {
-  color: var(--text);
+  color: var(--rail-fg);
 }
 .tool-rail button.autra-btn.autra-btn-ghost.nav-rail-item[aria-pressed='true'],
 .tool-rail
@@ -846,7 +849,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--primary-text);
+  color: var(--danger-text);
   box-shadow: none;
 }
 .nav-rail-divider {
@@ -952,7 +955,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   color: var(--success);
 }
 .notice-toast.toast-info .notice-toast-icon {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .notice-toast-head-actions button.autra-btn.autra-btn-ghost.notice-toast-collapse,
 .notice-toast-head-actions button.autra-btn.autra-btn-ghost.notice-toast-close {
@@ -1086,7 +1089,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   justify-content: space-between;
   gap: 8px;
   padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--widget-line);
   background: var(--surface);
 }
 .notification-center-heading {
@@ -1146,7 +1149,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   align-items: center;
   gap: 4px;
   padding: 0 10px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--widget-line);
   background: var(--overlay);
 }
 .notification-center-filters button.autra-btn.autra-btn-ghost.notification-filter-btn {
@@ -1205,7 +1208,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--widget-line);
   transition: background-color var(--motion-instant) var(--motion-ease-out);
 }
 .notification-item:last-child {
@@ -1243,7 +1246,7 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   color: var(--success);
 }
 .notification-item.tone-info .notification-item-icon {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .notification-unread-dot {
   position: absolute;

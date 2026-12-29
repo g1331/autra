@@ -48,7 +48,7 @@
   color: var(--secondary);
 }
 .dbc-mode-hint.is-guided {
-  color: var(--primary);
+  color: var(--accent-fg);
   font-weight: 500;
 }
 .dbc-delta-controls {
@@ -630,7 +630,7 @@
   flex-wrap: wrap;
 }
 .dbc-add-ctrl-inline svg {
-  color: var(--primary);
+  color: var(--accent-fg);
   flex-shrink: 0;
 }
 .dbc-add-ctrl-label {
@@ -704,7 +704,7 @@
   overflow-wrap: anywhere;
 }
 .dbc-add-remap-gen {
-  color: var(--primary);
+  color: var(--accent-fg);
   font-weight: 600;
 }
 .dbc-delta-msg-row.is-muted {

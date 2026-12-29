@@ -54,6 +54,7 @@ const MODE_LABEL_KEYS: Record<ThemeMode, I18nKey> = {
 };
 
 const PRESET_LABEL_KEYS: Record<ThemePresetId, I18nKey> = {
+  modern: 'shell.settings.preset.modern',
   harbor: 'shell.settings.preset.harbor',
   slate: 'shell.settings.preset.slate',
   mono: 'shell.settings.preset.mono',
@@ -61,6 +62,7 @@ const PRESET_LABEL_KEYS: Record<ThemePresetId, I18nKey> = {
 };
 
 const PRESET_SUMMARY_KEYS: Record<ThemePresetId, I18nKey> = {
+  modern: 'shell.settings.presetSummary.modern',
   harbor: 'shell.settings.presetSummary.harbor',
   slate: 'shell.settings.presetSummary.slate',
   mono: 'shell.settings.presetSummary.mono',

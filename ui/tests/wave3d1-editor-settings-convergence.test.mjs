@@ -369,7 +369,7 @@ function verifyFullStylesCascade(overrides = {}) {
       size: 'sm',
       ancestors: ['settings-content', 'kv-val'],
       classes: ['settings-releases-link'],
-      expected: { color: 'var(--primary-hover)' },
+      expected: { color: 'var(--accent-fg)' },
       pseudo: 'hover',
     });
     for (const pseudo of ['', 'hover', 'active']) {
@@ -395,7 +395,7 @@ function verifyFullStylesCascade(overrides = {}) {
         ancestors: ['appearance-panel', 'appearance-mode-group'],
         classes: ['appearance-mode-btn'],
         attrs: pressed,
-        expected: { ...selected, 'border-color': 'var(--primary)' },
+        expected: { ...selected, 'border-color': 'var(--accent-fg)' },
         pseudo,
       });
       verifyButton(ruleSet, {
@@ -404,7 +404,7 @@ function verifyFullStylesCascade(overrides = {}) {
         ancestors: ['appearance-panel', 'appearance-preset-grid'],
         classes: ['appearance-preset-card'],
         attrs: pressed,
-        expected: { ...selected, 'border-color': 'var(--primary)', height: 'auto' },
+        expected: { ...selected, 'border-color': 'var(--accent-fg)', height: 'auto' },
         pseudo,
       });
       verifyButton(ruleSet, {
@@ -415,7 +415,7 @@ function verifyFullStylesCascade(overrides = {}) {
         attrs: pressed,
         expected: {
           ...selected,
-          'border-color': 'var(--primary)',
+          'border-color': 'var(--accent-fg)',
           width: 'var(--control-height-md)',
           height: 'var(--control-height-md)',
         },
@@ -544,8 +544,8 @@ describe('Wave 3D-1 full styles.css single-pass merged cascade & mutation proofs
         'features/settings/AppearancePanel.css': BASE_STYLESHEETS.get(
           'features/settings/AppearancePanel.css',
         ).replace(
-          'background-color: var(--selection);\n  color: var(--selection-text);\n  border-color: var(--primary);\n  box-shadow: 0 0 0 var(--border-width) var(--primary);',
-          'background-color: var(--selection);\n  color: var(--text);\n  border-color: var(--primary);\n  box-shadow: 0 0 0 var(--border-width) var(--primary);',
+          'background-color: var(--selection);\n  color: var(--selection-text);\n  border-color: var(--accent-fg);\n  box-shadow: 0 0 0 var(--border-width) var(--accent-fg);',
+          'background-color: var(--selection);\n  color: var(--text);\n  border-color: var(--accent-fg);\n  box-shadow: 0 0 0 var(--border-width) var(--accent-fg);',
         ),
       },
       /appearance-preset-card\s+.*color/,
@@ -845,6 +845,7 @@ describe('Wave 3D-1 DOM convergence, responsive tabs, swatch selection, and seve
     const view = render(React.createElement(AppearancePanel));
 
     // Harbor dark default primary is #F6C879 -> gold swatch is checked inside .autra-btn-icon.
+    fireEvent.click(view.getByTestId('appearance-preset-harbor'));
     fireEvent.click(view.getByTestId('appearance-mode-dark'));
     const goldSwatch = view.getByTestId('appearance-swatch-gold');
     expect(goldSwatch.getAttribute('aria-pressed')).toBe('true');

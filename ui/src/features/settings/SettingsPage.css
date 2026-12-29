@@ -506,7 +506,7 @@
     [aria-disabled='true']
   ):active {
   background-color: var(--hover);
-  color: var(--primary-hover);
+  color: var(--accent-fg);
 }
 .settings-update-progress {
   margin-top: var(--space-3);
@@ -537,7 +537,7 @@
 .update-progress-percent {
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
-  color: var(--primary);
+  color: var(--accent-fg);
   flex: none;
   white-space: nowrap;
 }

@@ -49,32 +49,48 @@
   -moz-osx-font-smoothing: grayscale;
   color-scheme: light;
 
-  /* Built-in default preset: Harbor (雾港) — Light Theme */
-  --shell: #e7ecf3;
-  --well: #f1f5fa;
-  --surface: #f1f5fa;
-  --canvas: #fdfeff;
-  --raised: #e9eff7;
-  --card: #e9eff7;
-  --overlay: #e9eff7;
-  --control: #fdfeff;
-  --input: #fdfeff;
-  --hover: #e2e8f0;
-  --active: #d9dee6;
-  --line: #cfd8e5;
-  --grid: #e8edf3;
-  --border-control: #65758b;
-  --border-strong: #65758b;
-  --text: #182538;
-  --secondary: #48596e;
-  --muted: #4e5f74;
-  --primary: #895407;
-  --primary-hover: #7e4d06;
-  --primary-active: #734706;
+  /* Built-in default preset: Modern (现代) — VS Code Light Modern aligned */
+  --shell: #f8f8f8;
+  --well: #f8f8f8;
+  --surface: #f8f8f8;
+  --canvas: #ffffff;
+  --raised: #f8f8f8;
+  --card: #f8f8f8;
+  --overlay: #f8f8f8;
+  --quick-input: #f8f8f8;
+  --welcome-tile: #f3f3f3;
+  --control: #ffffff;
+  --input: #ffffff;
+  --hover: #f2f2f2;
+  --active: #e8e8e8;
+  --line: #e5e5e5;
+  --grid: #f3f3f3;
+  --widget-line: #e5e5e5;
+  --input-line: #cecece;
+  --border-control: #707070;
+  --border-strong: #707070;
+  --text: #3b3b3b;
+  --secondary: #616161;
+  --muted: #616161;
+  --description: #3b3b3b;
+  --placeholder: #767676;
+  --title-fg: #1e1e1e;
+  --rail-fg: #1f1f1f;
+  --rail-muted: #616161;
+  --tab-active-fg: #3b3b3b;
+  --tab-inactive-fg: #616161;
+  --primary: #005fb8;
+  --primary-hover: #0258a8;
+  --primary-active: #004f99;
   --primary-text: #ffffff;
-  --selection: #deebfb;
-  --selection-text: #182538;
-  --focus: #195bb5;
+  --accent-fg: #005fb8;
+  --button-secondary: #e5e5e5;
+  --button-secondary-hover: #cccccc;
+  --selection: #e8e8e8;
+  --selection-text: #000000;
+  --selection-inactive: #e4e6f1;
+  --focus-base: #005fb8;
+  --focus: #005fb8;
   --danger: #a71f48;
   --danger-hover: #9a1d42;
   --danger-active: #8c1a3c;
@@ -82,13 +98,13 @@
 
   /* Locked engineering semantics (12% sRGB premixed on canvas; never overridden by theme). */
   --info-fg: #164ca9;
-  --info-bg: #e1e9f5;
+  --info-bg: #e3eaf5;
   --data-teal-fg: #005d59;
-  --data-teal-bg: #dfebeb;
+  --data-teal-bg: #e0eceb;
   --direction-rx-fg: #164ca9;
-  --direction-rx-bg: #e1e9f5;
+  --direction-rx-bg: #e3eaf5;
   --direction-tx-fg: #005d59;
-  --direction-tx-bg: #dfebeb;
+  --direction-tx-bg: #e0eceb;
 
   /* Compatibility semantic aliases bound to locked engineering colors. */
   --blue: #164ca9;
@@ -96,35 +112,55 @@
   --purple: #634397;
   --gold: #815300;
   --success: #12633f;
-  --success-bg: #e1ebe8;
+  --success-bg: #e3ece8;
   --warning: #855000;
-  --warning-bg: #efe9e0;
+  --warning-bg: #f0eae0;
   --error: #a71f48;
-  --error-bg: #f3e3e9;
+  --error-bg: #f4e4e9;
 
   /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
   --conflict-fg: #a71f48;
-  --conflict-fill: #e7d7e1;
-  --conflict-fill-canvas: #f1dfe5;
+  --conflict-fill: #eddadf;
+  --conflict-fill-canvas: #f3e0e5;
 
   /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well).
      Data boundaries only — never borrow for interactive button accents. */
   --signal-wheat: #815300;
-  --signal-wheat-fill: #e6e5e1;
-  --signal-wheat-swatch: #cfc4af;
+  --signal-wheat-fill: #ece8df;
+  --signal-wheat-swatch: #d4c7ae;
   --signal-lavender: #634397;
-  --signal-lavender-fill: #e3e3f0;
-  --signal-lavender-swatch: #c6c0dc;
+  --signal-lavender-fill: #e9e6ee;
+  --signal-lavender-swatch: #cbc2db;
   --signal-terracotta: #80442b;
-  --signal-terracotta-fill: #e6e3e5;
-  --signal-terracotta-swatch: #cfc0bc;
+  --signal-terracotta-fill: #ece6e4;
+  --signal-terracotta-swatch: #d4c2bb;
   --signal-slate: #48596a;
-  --signal-slate-fill: #e0e5ec;
-  --signal-slate-swatch: #bec6cf;
+  --signal-slate-fill: #e6e8ea;
+  --signal-slate-swatch: #c3c8cd;
+
+  /* Source & ARXML syntax tokens (official VS Code Light Modern). */
+  --code-comment: #008000;
+  --code-keyword: #0000ff;
+  --code-control: #af00db;
+  --code-preprocessor: #0000ff;
+  --code-type: #267f99;
+  --code-function: #795e26;
+  --code-variable: #001080;
+  --code-number: #098658;
+  --code-string: #a31515;
+  --code-tag: #800000;
+  --code-attr: #e50000;
+  --code-xml-string: #0000ff;
+  --code-punctuation: #3b3b3b;
+  --code-line-number: #6e7681;
+  --code-line-active: #171184;
+  --code-selection: #add6ff;
+  --code-selection-text: #000000;
+  --code-selection-inactive: #e5ebf1;
 
   /* Compatibility soft primary & overlay shadow tokens. */
-  --primary-soft: #f1ede6;
-  --primary-ring: rgb(137 84 7 / 0.24);
+  --primary-soft: #e6eff8;
+  --primary-ring: rgb(0 95 184 / 0.24);
   --scrim: rgb(0 0 0 / 0.44);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
@@ -176,7 +212,7 @@
   );
   --hatch-err: var(--conflict-hatch);
 
-  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2348596e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23616161' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 
   --tree-width: 244px;
@@ -198,7 +234,238 @@
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  /* Built-in default preset: Harbor (雾港) — Dark Theme */
+  /* Built-in default preset: Modern (现代) — VS Code Dark Modern aligned */
+  --shell: #181818;
+  --well: #181818;
+  --surface: #181818;
+  --canvas: #1f1f1f;
+  --raised: #202020;
+  --card: #202020;
+  --overlay: #202020;
+  --quick-input: #222222;
+  --welcome-tile: #2b2b2b;
+  --control: #313131;
+  --input: #313131;
+  --hover: #2a2d2e;
+  --active: #04395e;
+  --line: #2b2b2b;
+  --grid: #242424;
+  --widget-line: #313131;
+  --input-line: #3c3c3c;
+  --border-control: #868686;
+  --border-strong: #868686;
+  --text: #cccccc;
+  --secondary: #a6a6a6;
+  --muted: #a6a6a6;
+  --description: #9d9d9d;
+  --placeholder: #989898;
+  --title-fg: #cccccc;
+  --rail-fg: #d7d7d7;
+  --rail-muted: #868686;
+  --tab-active-fg: #ffffff;
+  --tab-inactive-fg: #9d9d9d;
+  --primary: #0078d4;
+  --primary-hover: #026ec1;
+  --primary-active: #005fa9;
+  --primary-text: #ffffff;
+  --accent-fg: #4daafc;
+  --button-secondary: #00000000;
+  --button-secondary-hover: #2b2b2b;
+  --selection: #04395e;
+  --selection-text: #ffffff;
+  --selection-inactive: #37373d;
+  --focus-base: #0078d4;
+  --focus: #2488db;
+  --danger: #ffadbc;
+  --danger-hover: #ffb4c1;
+  --danger-active: #ffbac7;
+  --danger-text: #2e0b16;
+
+  /* Locked engineering semantics (12% sRGB premixed on canvas). */
+  --info-fg: #8cb6ff;
+  --info-bg: #2c313a;
+  --data-teal-fg: #70ddda;
+  --data-teal-bg: #293635;
+  --direction-rx-fg: #8cb6ff;
+  --direction-rx-bg: #2c313a;
+  --direction-tx-fg: #70ddda;
+  --direction-tx-bg: #293635;
+
+  /* Compatibility semantic aliases bound to locked engineering colors. */
+  --blue: #8cb6ff;
+  --teal: #70ddda;
+  --purple: #ceb7ff;
+  --gold: #f1ca7e;
+  --success: #96dfaf;
+  --success-bg: #2d3630;
+  --warning: #ffd080;
+  --warning-bg: #3a342b;
+  --error: #ffadbc;
+  --error-bg: #3a3032;
+
+  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
+  --conflict-fg: #ffadbc;
+  --conflict-fill: #382d2f;
+  --conflict-fill-canvas: #3e3335;
+
+  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well). */
+  --signal-wheat: #f1ca7e;
+  --signal-wheat-fill: #2e2a22;
+  --signal-wheat-swatch: #594d37;
+  --signal-lavender: #ceb7ff;
+  --signal-lavender-fill: #2a282f;
+  --signal-lavender-swatch: #4f485d;
+  --signal-terracotta: #edb996;
+  --signal-terracotta-fill: #2d2825;
+  --signal-terracotta-swatch: #58483e;
+  --signal-slate: #b8c7d5;
+  --signal-slate-fill: #282a2b;
+  --signal-slate-swatch: #484d51;
+
+  /* Source & ARXML syntax tokens (official VS Code Dark Modern). */
+  --code-comment: #6a9955;
+  --code-keyword: #569cd6;
+  --code-control: #c586c0;
+  --code-preprocessor: #569cd6;
+  --code-type: #4ec9b0;
+  --code-function: #dcdcaa;
+  --code-variable: #9cdcfe;
+  --code-number: #b5cea8;
+  --code-string: #ce9178;
+  --code-tag: #569cd6;
+  --code-attr: #9cdcfe;
+  --code-xml-string: #ce9178;
+  --code-punctuation: #cccccc;
+  --code-line-number: #868686;
+  --code-line-active: #cccccc;
+  --code-selection: #264f78;
+  --code-selection-text: #ffffff;
+  --code-selection-inactive: #3a3d41;
+
+  /* Compatibility soft primary & overlay shadow tokens. */
+  --primary-soft: #1c2831;
+  --primary-ring: rgb(0 120 212 / 0.34);
+  --scrim: rgb(0 0 0 / 0.56);
+  --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a6a6a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='harbor'] {
+  color-scheme: light;
+
+  /* Built-in preset: Harbor (雾港) — Light Theme (zero drift) */
+  --shell: #e7ecf3;
+  --well: #f1f5fa;
+  --surface: #f1f5fa;
+  --canvas: #fdfeff;
+  --raised: #e9eff7;
+  --card: #e9eff7;
+  --overlay: #e9eff7;
+  --quick-input: #e9eff7;
+  --welcome-tile: #f1f5fa;
+  --control: #fdfeff;
+  --input: #fdfeff;
+  --hover: #e2e8f0;
+  --active: #d9dee6;
+  --line: #cfd8e5;
+  --grid: #e8edf3;
+  --widget-line: #cfd8e5;
+  --input-line: #cfd8e5;
+  --border-control: #65758b;
+  --border-strong: #65758b;
+  --text: #182538;
+  --secondary: #48596e;
+  --muted: #4e5f74;
+  --description: #48596e;
+  --placeholder: #4e5f74;
+  --title-fg: #182538;
+  --rail-fg: #182538;
+  --rail-muted: #48596e;
+  --tab-active-fg: #182538;
+  --tab-inactive-fg: #48596e;
+  --primary: #895407;
+  --primary-hover: #7e4d06;
+  --primary-active: #734706;
+  --primary-text: #ffffff;
+  --accent-fg: #895407;
+  --button-secondary: #fdfeff;
+  --button-secondary-hover: #e2e8f0;
+  --selection: #deebfb;
+  --selection-text: #182538;
+  --selection-inactive: #deebfb;
+  --focus-base: #195bb5;
+  --focus: #195bb5;
+  --danger: #a71f48;
+  --danger-hover: #9a1d42;
+  --danger-active: #8c1a3c;
+  --danger-text: #ffffff;
+  --info-fg: #164ca9;
+  --info-bg: #e1e9f5;
+  --data-teal-fg: #005d59;
+  --data-teal-bg: #dfebeb;
+  --direction-rx-fg: #164ca9;
+  --direction-rx-bg: #e1e9f5;
+  --direction-tx-fg: #005d59;
+  --direction-tx-bg: #dfebeb;
+  --blue: #164ca9;
+  --teal: #005d59;
+  --purple: #634397;
+  --gold: #815300;
+  --success: #12633f;
+  --success-bg: #e1ebe8;
+  --warning: #855000;
+  --warning-bg: #efe9e0;
+  --error: #a71f48;
+  --error-bg: #f3e3e9;
+  --conflict-fg: #a71f48;
+  --conflict-fill: #e7d7e1;
+  --conflict-fill-canvas: #f1dfe5;
+  --signal-wheat: #815300;
+  --signal-wheat-fill: #e6e5e1;
+  --signal-wheat-swatch: #cfc4af;
+  --signal-lavender: #634397;
+  --signal-lavender-fill: #e3e3f0;
+  --signal-lavender-swatch: #c6c0dc;
+  --signal-terracotta: #80442b;
+  --signal-terracotta-fill: #e6e3e5;
+  --signal-terracotta-swatch: #cfc0bc;
+  --signal-slate: #48596a;
+  --signal-slate-fill: #e0e5ec;
+  --signal-slate-swatch: #bec6cf;
+  --code-comment: #4e5f74;
+  --code-keyword: #164ca9;
+  --code-control: #164ca9;
+  --code-preprocessor: #634397;
+  --code-type: #005d59;
+  --code-function: #182538;
+  --code-variable: #182538;
+  --code-number: #815300;
+  --code-string: #12633f;
+  --code-tag: #164ca9;
+  --code-attr: #005d59;
+  --code-xml-string: #12633f;
+  --code-punctuation: #48596e;
+  --code-line-number: #4e5f74;
+  --code-line-active: #182538;
+  --code-selection: #deebfb;
+  --code-selection-text: #182538;
+  --code-selection-inactive: #deebfb;
+  --primary-soft: #f1ede6;
+  --primary-ring: rgb(137 84 7 / 0.24);
+  --scrim: rgb(0 0 0 / 0.44);
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.16);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.28);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2348596e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+
+:root[data-theme-preset='harbor'][data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Built-in preset: Harbor (雾港) — Dark Theme (zero drift) */
   --shell: #191f2b;
   --well: #1e2532;
   --surface: #1e2532;
@@ -206,30 +473,44 @@
   --raised: #2c3545;
   --card: #2c3545;
   --overlay: #2c3545;
+  --quick-input: #2c3545;
+  --welcome-tile: #1e2532;
   --control: #2c3545;
   --input: #1e2532;
   --hover: #394150;
   --active: #434b59;
   --line: #3b475b;
   --grid: #2e3848;
+  --widget-line: #3b475b;
+  --input-line: #3b475b;
   --border-control: #8999b1;
   --border-strong: #8999b1;
   --text: #e5ebf5;
   --secondary: #b2bfd3;
   --muted: #a9b7cc;
+  --description: #b2bfd3;
+  --placeholder: #a9b7cc;
+  --title-fg: #e5ebf5;
+  --rail-fg: #e5ebf5;
+  --rail-muted: #b2bfd3;
+  --tab-active-fg: #e5ebf5;
+  --tab-inactive-fg: #b2bfd3;
   --primary: #f6c879;
   --primary-hover: #f7cc84;
   --primary-active: #f7d18e;
   --primary-text: #262014;
+  --accent-fg: #f6c879;
+  --button-secondary: #2c3545;
+  --button-secondary-hover: #394150;
   --selection: #313f54;
   --selection-text: #e5ebf5;
+  --selection-inactive: #313f54;
+  --focus-base: #9cd8ff;
   --focus: #9cd8ff;
   --danger: #ffadbc;
   --danger-hover: #ffb4c1;
   --danger-active: #ffbac7;
   --danger-text: #2e0b16;
-
-  /* Locked engineering semantics (12% sRGB premixed on canvas). */
   --info-fg: #8cb6ff;
   --info-bg: #303c51;
   --data-teal-fg: #70ddda;
@@ -238,8 +519,6 @@
   --direction-rx-bg: #303c51;
   --direction-tx-fg: #70ddda;
   --direction-tx-bg: #2d404c;
-
-  /* Compatibility semantic aliases bound to locked engineering colors. */
   --blue: #8cb6ff;
   --teal: #70ddda;
   --purple: #ceb7ff;
@@ -250,13 +529,9 @@
   --warning-bg: #3e3f42;
   --error: #ffadbc;
   --error-bg: #3e3b49;
-
-  /* Overlap / conflict rose + 14% sRGB premixed fault fill tokens. */
   --conflict-fg: #ffadbc;
   --conflict-fill: #3e3845;
   --conflict-fill-canvas: #433d4b;
-
-  /* Restricted 4-color signal data palette (10% fill & 30% swatch sRGB premixed on well). */
   --signal-wheat: #f1ca7e;
   --signal-wheat-fill: #33363a;
   --signal-wheat-swatch: #5d5749;
@@ -269,14 +544,29 @@
   --signal-slate: #b8c7d5;
   --signal-slate-fill: #2d3542;
   --signal-slate-swatch: #4c5663;
-
-  /* Compatibility soft primary & overlay shadow tokens. */
+  --code-comment: #a9b7cc;
+  --code-keyword: #8cb6ff;
+  --code-control: #8cb6ff;
+  --code-preprocessor: #ceb7ff;
+  --code-type: #70ddda;
+  --code-function: #e5ebf5;
+  --code-variable: #e5ebf5;
+  --code-number: #f1ca7e;
+  --code-string: #96dfaf;
+  --code-tag: #8cb6ff;
+  --code-attr: #70ddda;
+  --code-xml-string: #96dfaf;
+  --code-punctuation: #b2bfd3;
+  --code-line-number: #a9b7cc;
+  --code-line-active: #e5ebf5;
+  --code-selection: #313f54;
+  --code-selection-text: #e5ebf5;
+  --code-selection-inactive: #313f54;
   --primary-soft: #393b3f;
   --primary-ring: rgb(246 200 121 / 0.34);
   --scrim: rgb(0 0 0 / 0.56);
   --shadow-overlay: 0 12px 32px rgb(0 0 0 / 0.36);
   --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.48);
-
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b2bfd3' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23262014' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
 }
@@ -284,7 +574,7 @@
 :root[data-theme-preset='slate'] {
   color-scheme: light;
 
-  /* Built-in preset: Slate (岩蓝) — Light Theme */
+  /* Built-in preset: Slate (岩蓝) — Light Theme (zero drift) */
   --shell: #e2e8f0;
   --well: #ebf0f6;
   --surface: #ebf0f6;
@@ -292,23 +582,39 @@
   --raised: #e6edf6;
   --card: #e6edf6;
   --overlay: #e6edf6;
+  --quick-input: #e6edf6;
+  --welcome-tile: #ebf0f6;
   --control: #f7f9fd;
   --input: #f7f9fd;
   --hover: #dfe6ef;
   --active: #d6dce5;
   --line: #cbd4e1;
   --grid: #e3e8f0;
+  --widget-line: #cbd4e1;
+  --input-line: #cbd4e1;
   --border-control: #607188;
   --border-strong: #607188;
   --text: #182235;
   --secondary: #46566c;
   --muted: #4c5c72;
+  --description: #46566c;
+  --placeholder: #4c5c72;
+  --title-fg: #182235;
+  --rail-fg: #182235;
+  --rail-muted: #46566c;
+  --tab-active-fg: #182235;
+  --tab-inactive-fg: #46566c;
   --primary: #1559bb;
   --primary-hover: #1352ac;
   --primary-active: #124b9d;
   --primary-text: #ffffff;
+  --accent-fg: #1559bb;
+  --button-secondary: #f7f9fd;
+  --button-secondary-hover: #dfe6ef;
   --selection: #dfeafe;
   --selection-text: #182235;
+  --selection-inactive: #dfeafe;
+  --focus-base: #6b35b1;
   --focus: #6b35b1;
   --danger: #a71f48;
   --danger-hover: #9a1d42;
@@ -347,6 +653,24 @@
   --signal-slate: #48596a;
   --signal-slate-fill: #dbe1e8;
   --signal-slate-swatch: #bac3cc;
+  --code-comment: #4c5c72;
+  --code-keyword: #164ca9;
+  --code-control: #164ca9;
+  --code-preprocessor: #634397;
+  --code-type: #005d59;
+  --code-function: #182235;
+  --code-variable: #182235;
+  --code-number: #815300;
+  --code-string: #12633f;
+  --code-tag: #164ca9;
+  --code-attr: #005d59;
+  --code-xml-string: #12633f;
+  --code-punctuation: #46566c;
+  --code-line-number: #4c5c72;
+  --code-line-active: #182235;
+  --code-selection: #dfeafe;
+  --code-selection-text: #182235;
+  --code-selection-inactive: #dfeafe;
   --primary-soft: #e0e9f6;
   --primary-ring: rgb(21 89 187 / 0.24);
   --scrim: rgb(0 0 0 / 0.44);
@@ -359,7 +683,7 @@
 :root[data-theme-preset='slate'][data-theme='dark'] {
   color-scheme: dark;
 
-  /* Built-in preset: Slate (岩蓝) — Dark Theme */
+  /* Built-in preset: Slate (岩蓝) — Dark Theme (zero drift) */
   --shell: #191b20;
   --well: #20232a;
   --surface: #20232a;
@@ -367,23 +691,39 @@
   --raised: #303640;
   --card: #303640;
   --overlay: #303640;
+  --quick-input: #303640;
+  --welcome-tile: #20232a;
   --control: #303640;
   --input: #20232a;
   --hover: #3c424b;
   --active: #474c55;
   --line: #414956;
   --grid: #333943;
+  --widget-line: #414956;
+  --input-line: #414956;
   --border-control: #949faf;
   --border-strong: #949faf;
   --text: #e6eaf0;
   --secondary: #b7c0ce;
   --muted: #afb9c7;
+  --description: #b7c0ce;
+  --placeholder: #afb9c7;
+  --title-fg: #e6eaf0;
+  --rail-fg: #e6eaf0;
+  --rail-muted: #b7c0ce;
+  --tab-active-fg: #e6eaf0;
+  --tab-inactive-fg: #b7c0ce;
   --primary: #82bdff;
   --primary-hover: #8cc2ff;
   --primary-active: #96c8ff;
   --primary-text: #112235;
+  --accent-fg: #82bdff;
+  --button-secondary: #303640;
+  --button-secondary-hover: #3c424b;
   --selection: #2d4157;
   --selection-text: #e6eaf0;
+  --selection-inactive: #2d4157;
+  --focus-base: #c1adff;
   --focus: #c1adff;
   --danger: #ffadbc;
   --danger-hover: #ffb4c1;
@@ -422,6 +762,24 @@
   --signal-slate: #b8c7d5;
   --signal-slate-fill: #2f333b;
   --signal-slate-swatch: #4e545d;
+  --code-comment: #afb9c7;
+  --code-keyword: #8cb6ff;
+  --code-control: #8cb6ff;
+  --code-preprocessor: #ceb7ff;
+  --code-type: #70ddda;
+  --code-function: #e6eaf0;
+  --code-variable: #e6eaf0;
+  --code-number: #f1ca7e;
+  --code-string: #96dfaf;
+  --code-tag: #8cb6ff;
+  --code-attr: #70ddda;
+  --code-xml-string: #96dfaf;
+  --code-punctuation: #b7c0ce;
+  --code-line-number: #afb9c7;
+  --code-line-active: #e6eaf0;
+  --code-selection: #2d4157;
+  --code-selection-text: #e6eaf0;
+  --code-selection-inactive: #2d4157;
   --primary-soft: #313b48;
   --primary-ring: rgb(130 189 255 / 0.34);
   --scrim: rgb(0 0 0 / 0.56);
@@ -434,7 +792,7 @@
 :root[data-theme-preset='mono'] {
   color-scheme: light;
 
-  /* Built-in preset: Mono (素银) — Light Theme */
+  /* Built-in preset: Mono (素银) — Light Theme (zero drift) */
   --shell: #ebebeb;
   --well: #f6f6f6;
   --surface: #f6f6f6;
@@ -442,23 +800,39 @@
   --raised: #eeeeee;
   --card: #eeeeee;
   --overlay: #eeeeee;
+  --quick-input: #eeeeee;
+  --welcome-tile: #f6f6f6;
   --control: #ffffff;
   --input: #ffffff;
   --hover: #e7e7e7;
   --active: #dddddd;
   --line: #dadada;
   --grid: #eeeeee;
+  --widget-line: #dadada;
+  --input-line: #dadada;
   --border-control: #707070;
   --border-strong: #707070;
   --text: #181818;
   --secondary: #525252;
   --muted: #595959;
+  --description: #525252;
+  --placeholder: #595959;
+  --title-fg: #181818;
+  --rail-fg: #181818;
+  --rail-muted: #525252;
+  --tab-active-fg: #181818;
+  --tab-inactive-fg: #525252;
   --primary: #252525;
   --primary-hover: #222222;
   --primary-active: #1f1f1f;
   --primary-text: #ffffff;
+  --accent-fg: #252525;
+  --button-secondary: #ffffff;
+  --button-secondary-hover: #e7e7e7;
   --selection: #e5e5e5;
   --selection-text: #181818;
+  --selection-inactive: #e5e5e5;
+  --focus-base: #245fac;
   --focus: #245fac;
   --danger: #a71f48;
   --danger-hover: #9a1d42;
@@ -497,6 +871,24 @@
   --signal-slate: #48596a;
   --signal-slate-fill: #e5e6e8;
   --signal-slate-swatch: #c2c7cc;
+  --code-comment: #595959;
+  --code-keyword: #164ca9;
+  --code-control: #164ca9;
+  --code-preprocessor: #634397;
+  --code-type: #005d59;
+  --code-function: #181818;
+  --code-variable: #181818;
+  --code-number: #815300;
+  --code-string: #12633f;
+  --code-tag: #164ca9;
+  --code-attr: #005d59;
+  --code-xml-string: #12633f;
+  --code-punctuation: #525252;
+  --code-line-number: #595959;
+  --code-line-active: #181818;
+  --code-selection: #e5e5e5;
+  --code-selection-text: #181818;
+  --code-selection-inactive: #e5e5e5;
   --primary-soft: #e9e9e9;
   --primary-ring: rgb(37 37 37 / 0.24);
   --scrim: rgb(0 0 0 / 0.44);
@@ -509,7 +901,7 @@
 :root[data-theme-preset='mono'][data-theme='dark'] {
   color-scheme: dark;
 
-  /* Built-in preset: Mono (素银) — Dark Theme */
+  /* Built-in preset: Mono (素银) — Dark Theme (zero drift) */
   --shell: #101010;
   --well: #181818;
   --surface: #181818;
@@ -517,23 +909,39 @@
   --raised: #2a2a2a;
   --card: #2a2a2a;
   --overlay: #2a2a2a;
+  --quick-input: #2a2a2a;
+  --welcome-tile: #181818;
   --control: #2a2a2a;
   --input: #181818;
   --hover: #373737;
   --active: #414141;
   --line: #3d3d3d;
   --grid: #2d2d2d;
+  --widget-line: #3d3d3d;
+  --input-line: #3d3d3d;
   --border-control: #929292;
   --border-strong: #929292;
   --text: #f4f4f4;
   --secondary: #bcbdbe;
   --muted: #b3b4b4;
+  --description: #bcbdbe;
+  --placeholder: #b3b4b4;
+  --title-fg: #f4f4f4;
+  --rail-fg: #f4f4f4;
+  --rail-muted: #bcbdbe;
+  --tab-active-fg: #f4f4f4;
+  --tab-inactive-fg: #bcbdbe;
   --primary: #eaeaea;
   --primary-hover: #ececec;
   --primary-active: #ededed;
   --primary-text: #191919;
+  --accent-fg: #eaeaea;
+  --button-secondary: #2a2a2a;
+  --button-secondary-hover: #373737;
   --selection: #373737;
   --selection-text: #f4f4f4;
+  --selection-inactive: #373737;
+  --focus-base: #abd3ff;
   --focus: #abd3ff;
   --danger: #ffadbc;
   --danger-hover: #ffb4c1;
@@ -572,6 +980,24 @@
   --signal-slate: #b8c7d5;
   --signal-slate-fill: #282a2b;
   --signal-slate-swatch: #484d51;
+  --code-comment: #b3b4b4;
+  --code-keyword: #8cb6ff;
+  --code-control: #8cb6ff;
+  --code-preprocessor: #ceb7ff;
+  --code-type: #70ddda;
+  --code-function: #f4f4f4;
+  --code-variable: #f4f4f4;
+  --code-number: #f1ca7e;
+  --code-string: #96dfaf;
+  --code-tag: #8cb6ff;
+  --code-attr: #70ddda;
+  --code-xml-string: #96dfaf;
+  --code-punctuation: #bcbdbe;
+  --code-line-number: #b3b4b4;
+  --code-line-active: #f4f4f4;
+  --code-selection: #373737;
+  --code-selection-text: #f4f4f4;
+  --code-selection-inactive: #373737;
   --primary-soft: #343434;
   --primary-ring: rgb(234 234 234 / 0.34);
   --scrim: rgb(0 0 0 / 0.56);
@@ -584,7 +1010,7 @@
 :root[data-theme-preset='coral'] {
   color-scheme: light;
 
-  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Light Theme */
+  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Light Theme (zero drift) */
   --shell: #e6e3db;
   --well: #f1eee7;
   --surface: #f1eee7;
@@ -592,23 +1018,39 @@
   --raised: #eae7de;
   --card: #eae7de;
   --overlay: #eae7de;
+  --quick-input: #eae7de;
+  --welcome-tile: #f1eee7;
   --control: #fcfbf6;
   --input: #fcfbf6;
   --hover: #e3e0d7;
   --active: #dad7ce;
   --line: #d3d0c6;
   --grid: #eae8e0;
+  --widget-line: #d3d0c6;
+  --input-line: #d3d0c6;
   --border-control: #6e726b;
   --border-strong: #6e726b;
   --text: #222321;
   --secondary: #535750;
   --muted: #595d56;
+  --description: #535750;
+  --placeholder: #595d56;
+  --title-fg: #222321;
+  --rail-fg: #222321;
+  --rail-muted: #535750;
+  --tab-active-fg: #222321;
+  --tab-inactive-fg: #535750;
   --primary: #ae3821;
   --primary-hover: #a0341e;
   --primary-active: #922f1c;
   --primary-text: #ffffff;
+  --accent-fg: #ae3821;
+  --button-secondary: #fcfbf6;
+  --button-secondary-hover: #e3e0d7;
   --selection: #f8e3d8;
   --selection-text: #222321;
+  --selection-inactive: #f8e3d8;
+  --focus-base: #5f3ab5;
   --focus: #5f3ab5;
   --danger: #a71f48;
   --danger-hover: #9a1d42;
@@ -647,6 +1089,24 @@
   --signal-slate: #48596a;
   --signal-slate-fill: #e0dfdb;
   --signal-slate-swatch: #bec1c2;
+  --code-comment: #595d56;
+  --code-keyword: #164ca9;
+  --code-control: #164ca9;
+  --code-preprocessor: #634397;
+  --code-type: #005d59;
+  --code-function: #222321;
+  --code-variable: #222321;
+  --code-number: #815300;
+  --code-string: #12633f;
+  --code-tag: #164ca9;
+  --code-attr: #005d59;
+  --code-xml-string: #12633f;
+  --code-punctuation: #535750;
+  --code-line-number: #595d56;
+  --code-line-active: #222321;
+  --code-selection: #f8e3d8;
+  --code-selection-text: #222321;
+  --code-selection-inactive: #f8e3d8;
   --primary-soft: #f4e8e1;
   --primary-ring: rgb(174 56 33 / 0.24);
   --scrim: rgb(0 0 0 / 0.44);
@@ -659,7 +1119,7 @@
 :root[data-theme-preset='coral'][data-theme='dark'] {
   color-scheme: dark;
 
-  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Dark Theme */
+  /* Built-in preset: Graphite-Coral (石墨珊瑚) — Dark Theme (zero drift) */
   --shell: #151616;
   --well: #1b1c1c;
   --surface: #1b1c1c;
@@ -667,23 +1127,39 @@
   --raised: #2c2d2d;
   --card: #2c2d2d;
   --overlay: #2c2d2d;
+  --quick-input: #2c2d2d;
+  --welcome-tile: #1b1c1c;
   --control: #2c2d2d;
   --input: #1b1c1c;
   --hover: #393a3a;
   --active: #434444;
   --line: #414443;
   --grid: #303231;
+  --widget-line: #414443;
+  --input-line: #414443;
   --border-control: #969b98;
   --border-strong: #969b98;
   --text: #f5f2ea;
   --secondary: #b9b9b4;
   --muted: #b1b2ae;
+  --description: #b9b9b4;
+  --placeholder: #b1b2ae;
+  --title-fg: #f5f2ea;
+  --rail-fg: #f5f2ea;
+  --rail-muted: #b9b9b4;
+  --tab-active-fg: #f5f2ea;
+  --tab-inactive-fg: #b9b9b4;
   --primary: #ff896e;
   --primary-hover: #ff927a;
   --primary-active: #ff9c85;
   --primary-text: #29160e;
+  --accent-fg: #ff896e;
+  --button-secondary: #2c2d2d;
+  --button-secondary-hover: #393a3a;
   --selection: #45332e;
   --selection-text: #f5f2ea;
+  --selection-inactive: #45332e;
+  --focus-base: #ffd684;
   --focus: #ffd684;
   --danger: #ffadbc;
   --danger-hover: #ffb4c1;
@@ -722,6 +1198,24 @@
   --signal-slate: #b8c7d5;
   --signal-slate-fill: #2b2d2f;
   --signal-slate-swatch: #4a4f54;
+  --code-comment: #b1b2ae;
+  --code-keyword: #8cb6ff;
+  --code-control: #8cb6ff;
+  --code-preprocessor: #ceb7ff;
+  --code-type: #70ddda;
+  --code-function: #f5f2ea;
+  --code-variable: #f5f2ea;
+  --code-number: #f1ca7e;
+  --code-string: #96dfaf;
+  --code-tag: #8cb6ff;
+  --code-attr: #70ddda;
+  --code-xml-string: #96dfaf;
+  --code-punctuation: #b9b9b4;
+  --code-line-number: #b1b2ae;
+  --code-line-active: #f5f2ea;
+  --code-selection: #45332e;
+  --code-selection-text: #f5f2ea;
+  --code-selection-inactive: #45332e;
   --primary-soft: #382d2b;
   --primary-ring: rgb(255 137 110 / 0.34);
   --scrim: rgb(0 0 0 / 0.56);
@@ -732,7 +1226,27 @@
 }
 
 /* Isolated theme-preview token scopes for Settings -> Appearance miniature preset cards.
-   Locked to the 8 built-in palettes above (verified by visual-foundation.test.mjs). */
+   Locked to the 10 built-in palettes above (verified by visual-foundation.test.mjs). */
+[data-theme-scope='modern'][data-theme='light'] {
+  --preview-shell: #f8f8f8;
+  --preview-well: #f8f8f8;
+  --preview-canvas: #ffffff;
+  --preview-text: #3b3b3b;
+  --preview-secondary: #616161;
+  --preview-line: #e5e5e5;
+  --preview-border: #707070;
+  --preview-primary: #005fb8;
+}
+[data-theme-scope='modern'][data-theme='dark'] {
+  --preview-shell: #181818;
+  --preview-well: #181818;
+  --preview-canvas: #1f1f1f;
+  --preview-text: #cccccc;
+  --preview-secondary: #a6a6a6;
+  --preview-line: #2b2b2b;
+  --preview-border: #868686;
+  --preview-primary: #0078d4;
+}
 [data-theme-scope='harbor'][data-theme='light'] {
   --preview-shell: #e7ecf3;
   --preview-well: #f1f5fa;
@@ -1056,7 +1570,7 @@ textarea {
 button {
   min-height: 26px;
   padding: 4px 10px;
-  background: var(--control);
+  background: var(--button-secondary);
   border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-control);
   font-size: var(--font-size-sm);
@@ -1069,7 +1583,7 @@ button {
   gap: 5px;
 }
 button:not(:disabled):not([aria-disabled='true']):hover {
-  background: var(--hover);
+  background: var(--button-secondary-hover);
 }
 button:not(:disabled):not([aria-disabled='true']):active {
   background: var(--active);
@@ -1136,7 +1650,7 @@ textarea {
   background: var(--input);
   border: var(--border-width) solid var(--border-control);
   border-radius: var(--radius-control);
-  caret-color: var(--primary);
+  caret-color: var(--accent-fg);
 }
 input:not([type='checkbox']):not([type='radio']):not([type='range']),
 textarea {
@@ -1148,7 +1662,7 @@ textarea {
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--primary);
+  border-color: var(--focus);
 }
 select {
   appearance: none;
@@ -1197,7 +1711,8 @@ label > input[type='checkbox'] {
 }
 input::placeholder,
 textarea::placeholder {
-  color: var(--muted);
+  color: var(--placeholder);
+  opacity: 1;
 }
 label {
   display: block;
@@ -1291,7 +1806,7 @@ svg {
   padding: 0;
   text-align: left;
   min-height: 20px;
-  color: var(--info-fg);
+  color: var(--accent-fg);
 }
 /* Calm selection surface; rounded navigation tabs stay clean without curved inset bars. */
 .tree-row[aria-selected='true'],

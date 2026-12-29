@@ -307,7 +307,7 @@
 
 .autra-card.gw-item-card.is-selected {
   background: var(--selection);
-  box-shadow: inset 0 0 0 var(--border-width) var(--primary);
+  box-shadow: inset 0 0 0 var(--border-width) var(--accent-fg);
 }
 
 .autra-card.gw-item-card.is-selected-target {
@@ -338,7 +338,7 @@
 }
 
 .gw-item-selected-icon.is-source {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 
 .gw-item-selected-icon.is-target {
@@ -640,7 +640,7 @@
 
 .gw-candidate-row.is-selected {
   background: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
 }
 
 .gw-candidate-row.is-blocked {
