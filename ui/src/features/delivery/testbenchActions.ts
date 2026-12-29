@@ -4,6 +4,7 @@ import type {
   ExternalReloadMode,
   TestbenchChannelMode,
   TestbenchSessionSnapshot,
+  TestbenchTurnResult,
   UdsResponseView,
   VirtualEcuBridgeStartRequest,
   VirtualEcuBusOffRequest,
@@ -342,13 +343,13 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
-  function sendVirtualEcuCan(request: VirtualEcuCanRequest) {
+  function runTurnCommand(labelKey: string, invoke: () => Promise<TestbenchTurnResult>) {
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
-      { kind: 'action', label: message('activity.sendCanFrame') },
+      { kind: 'action', label: message(labelKey) },
       async () => {
         try {
-          return await call('virtual_ecu_send_can', { request });
+          return await invoke();
         } catch (error) {
           patchState({ testbenchError: errorText(error) });
           throw error;
@@ -362,6 +363,10 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         });
       },
     );
+  }
+
+  function sendVirtualEcuCan(request: VirtualEcuCanRequest) {
+    runTurnCommand('activity.sendCanFrame', () => call('virtual_ecu_send_can', { request }));
   }
 
   function sendVirtualEcuUds(request: VirtualEcuUdsRequest) {
@@ -405,135 +410,33 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function stepVirtualEcu(advanceMs: number) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.stepVirtualEcu') },
-      async () => {
-        try {
-          return await call('virtual_ecu_step', { advanceMs });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
-    );
+    runTurnCommand('activity.stepVirtualEcu', () => call('virtual_ecu_step', { advanceMs }));
   }
 
   function setVirtualEcuChannelMode(channelId: number, mode: TestbenchChannelMode) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.setChannelMode') },
-      async () => {
-        try {
-          return await call('virtual_ecu_set_mode', { channelId, mode });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.setChannelMode', () =>
+      call('virtual_ecu_set_mode', { channelId, mode }),
     );
   }
 
   function setVirtualEcuComMRequest(request: VirtualEcuComMRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.setComMRequest') },
-      async () => {
-        try {
-          return await call('virtual_ecu_set_comm_request', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.setComMRequest', () =>
+      call('virtual_ecu_set_comm_request', { request }),
     );
   }
 
   function injectVirtualEcuNmFrame(request: VirtualEcuNmFrameRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.injectNmFrame') },
-      async () => {
-        try {
-          return await call('virtual_ecu_inject_nm_frame', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.injectNmFrame', () =>
+      call('virtual_ecu_inject_nm_frame', { request }),
     );
   }
 
   function injectVirtualEcuBusOff(request: VirtualEcuBusOffRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.injectBusOff') },
-      async () => {
-        try {
-          return await call('virtual_ecu_inject_bus_off', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
-    );
+    runTurnCommand('activity.injectBusOff', () => call('virtual_ecu_inject_bus_off', { request }));
   }
 
   function setVirtualEcuRxMute(request: VirtualEcuRxMuteRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.setRxMute') },
-      async () => {
-        try {
-          return await call('virtual_ecu_set_rx_mute', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
-    );
+    runTurnCommand('activity.setRxMute', () => call('virtual_ecu_set_rx_mute', { request }));
   }
 
   function refreshVirtualEcuDtcs() {
@@ -577,25 +480,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function replayVirtualEcuTrace(request: VirtualEcuTraceReplayRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.replayTrace') },
-      async () => {
-        try {
-          return await call('virtual_ecu_replay_trace', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
-    );
+    runTurnCommand('activity.replayTrace', () => call('virtual_ecu_replay_trace', { request }));
   }
 
   function startVirtualEcuBridge(request: VirtualEcuBridgeStartRequest) {
@@ -643,90 +528,26 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function setVirtualEcuLinSlaveResponse(request: VirtualEcuLinSetSlaveResponseRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.setLinSlaveResponse') },
-      async () => {
-        try {
-          return await call('virtual_ecu_lin_set_slave_response', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.setLinSlaveResponse', () =>
+      call('virtual_ecu_lin_set_slave_response', { request }),
     );
   }
 
   function clearVirtualEcuLinSlaveResponse(request: VirtualEcuLinClearSlaveResponseRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.clearLinSlaveResponse') },
-      async () => {
-        try {
-          return await call('virtual_ecu_lin_clear_slave_response', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.clearLinSlaveResponse', () =>
+      call('virtual_ecu_lin_clear_slave_response', { request }),
     );
   }
 
   function triggerVirtualEcuLinWakeup(request: VirtualEcuLinWakeupRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.triggerLinWakeup') },
-      async () => {
-        try {
-          return await call('virtual_ecu_lin_trigger_wakeup', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.triggerLinWakeup', () =>
+      call('virtual_ecu_lin_trigger_wakeup', { request }),
     );
   }
 
   function requestVirtualEcuLinSchedule(request: VirtualEcuLinScheduleRequest) {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.requestLinSchedule') },
-      async () => {
-        try {
-          return await call('virtual_ecu_lin_request_schedule', { request });
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-        });
-      },
+    runTurnCommand('activity.requestLinSchedule', () =>
+      call('virtual_ecu_lin_request_schedule', { request }),
     );
   }
 

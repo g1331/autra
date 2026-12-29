@@ -26,86 +26,19 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
+import { makeField, makeObj, makeRef as makeBaseRef } from './support/projection-fixtures.mjs';
+
+function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId) {
+  return {
+    ...makeBaseRef(fieldId, objectId, definitionId, targetPath, targetObjectId),
+    current: { state: 'absent' },
+  };
+}
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
 });
-
-function makeObj(objectId, parentId, path, shortName, definitionId, isModule = false) {
-  return {
-    objectId,
-    parentId,
-    sourceId: 's1',
-    path,
-    shortName,
-    kind: isModule ? 'ECUC-MODULE-CONFIGURATION-VALUES' : 'ECUC-CONTAINER-VALUE',
-    definitionId,
-    writable: true,
-    reason: null,
-  };
-}
-
-function makeField(fieldId, objectId, definitionId, kind, value) {
-  return {
-    fieldId,
-    objectId,
-    definitionId,
-    elementKind:
-      kind === 'enumeration' || kind === 'string'
-        ? 'ECUC-TEXTUAL-PARAM-VALUE'
-        : 'ECUC-NUMERICAL-PARAM-VALUE',
-    kind,
-    lowerMultiplicity: 1,
-    upperMultiplicity: 1,
-    unit: null,
-    minimum: null,
-    maximum: null,
-    enumeration: [],
-    defaultValue: null,
-    defaultOrigin: null,
-    referenceDestinations: [],
-    description: null,
-    writable: true,
-    reason: null,
-    current:
-      value === undefined
-        ? { state: 'absent' }
-        : { state: 'explicit', value: { kind, lexeme: String(value) } },
-    reference: null,
-    linkedEdit: null,
-  };
-}
-
-function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId) {
-  return {
-    fieldId,
-    objectId,
-    definitionId,
-    elementKind: 'ECUC-REFERENCE-VALUE',
-    kind: 'reference',
-    lowerMultiplicity: 0,
-    upperMultiplicity: 1,
-    unit: null,
-    minimum: null,
-    maximum: null,
-    enumeration: [],
-    defaultValue: null,
-    defaultOrigin: null,
-    referenceDestinations: [],
-    description: null,
-    writable: true,
-    reason: null,
-    current: { state: 'absent' },
-    reference: {
-      state: 'explicit',
-      dest: 'ECUC-CONTAINER-VALUE',
-      rawPath: targetPath,
-      target: { kind: 'existing', objectId: targetObjectId },
-    },
-    linkedEdit: null,
-  };
-}
 
 function makeSnapshotTestbenchCatalog({ snapshotSupported = true } = {}) {
   return {
@@ -772,6 +705,9 @@ describe('DiagnosticsView Dem freeze-frame and aging display', () => {
       ),
     ];
 
+    expect(fields.find((field) => field.fieldId === 'r-ev-1-dtc')?.current).toEqual({
+      state: 'absent',
+    });
     const projection = mockProjection({ objects, fields });
     const model = buildDiagnosticsModel(projection, null, []);
     expect(model.dem.snapshotServiceEnabled).toBe(true);

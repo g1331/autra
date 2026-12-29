@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { DiagnosticsView } from '../src/features/views/DiagnosticsView';
+import { indexProjection } from '../src/features/views/model';
 import { TestbenchView } from '../src/features/views/TestbenchView';
 import {
   decodeIso14229DtcStatusBits,
@@ -15,6 +16,7 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
+import { makeField, makeObj, makeRef as makeBaseRef } from './support/projection-fixtures.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
 
@@ -27,74 +29,10 @@ afterEach(() => {
   cleanup();
 });
 
-function makeObj(objectId, parentId, path, shortName, definitionId, isModule = false) {
-  return {
-    objectId,
-    parentId,
-    sourceId: 's1',
-    path,
-    shortName,
-    kind: isModule ? 'ECUC-MODULE-CONFIGURATION-VALUES' : 'ECUC-CONTAINER-VALUE',
-    definitionId,
-    writable: true,
-    reason: null,
-  };
-}
-
-function makeField(fieldId, objectId, definitionId, kind, value, extra = {}) {
-  return {
-    fieldId,
-    objectId,
-    definitionId,
-    elementKind:
-      kind === 'enumeration' || kind === 'string'
-        ? 'ECUC-TEXTUAL-PARAM-VALUE'
-        : 'ECUC-NUMERICAL-PARAM-VALUE',
-    kind,
-    lowerMultiplicity: 1,
-    upperMultiplicity: 1,
-    unit: null,
-    minimum: null,
-    maximum: null,
-    enumeration: [],
-    defaultValue: null,
-    defaultOrigin: null,
-    referenceDestinations: [],
-    description: null,
-    writable: true,
-    reason: null,
-    current:
-      value === undefined
-        ? { state: 'absent' }
-        : { state: 'explicit', value: { kind, lexeme: String(value) } },
-    reference: null,
-    linkedEdit: null,
-    ...extra,
-  };
-}
-
 function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId = null) {
+  const base = makeBaseRef(fieldId, objectId, definitionId, targetPath, targetObjectId);
   return {
-    fieldId,
-    objectId,
-    definitionId,
-    elementKind: 'ECUC-REFERENCE-VALUE',
-    kind: 'reference',
-    lowerMultiplicity: 0,
-    upperMultiplicity: 1,
-    unit: null,
-    minimum: null,
-    maximum: null,
-    enumeration: [],
-    defaultValue: null,
-    defaultOrigin: null,
-    referenceDestinations: [],
-    description: null,
-    writable: true,
-    reason: null,
-    current: targetPath
-      ? { state: 'explicit', value: { kind: 'reference', lexeme: targetPath } }
-      : { state: 'absent' },
+    ...base,
     reference: targetPath
       ? {
           targetPath,
@@ -103,7 +41,6 @@ function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId = n
           resolved: Boolean(targetObjectId),
         }
       : null,
-    linkedEdit: null,
   };
 }
 
@@ -1516,5 +1453,24 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     expect(dialog.className).toContain('workbench-dialog');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  test('edge-only reference fixture resolves r-did-info strictly via projection.references', () => {
+    const projection = makeFullDiagnosticProjection();
+    const didInfoField = projection.fields.find((field) => field.fieldId === 'r-did-info');
+    expect(didInfoField?.reference?.state).toBeUndefined();
+    expect(didInfoField?.reference?.target).toBeUndefined();
+
+    const resolved = indexProjection(projection);
+    expect(resolved.referencesByObject.get('o-did-vin')?.get('DcmDspDidInfoRef')).toEqual([
+      'o-did-vin-info',
+    ]);
+
+    const withoutEdge = mockProjection({
+      ...projection,
+      references: projection.references.filter((edge) => edge.fieldId !== 'r-did-info'),
+    });
+    const unresolved = indexProjection(withoutEdge);
+    expect(unresolved.referencesByObject.get('o-did-vin')?.get('DcmDspDidInfoRef')).toBeUndefined();
   });
 });
