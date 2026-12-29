@@ -504,8 +504,6 @@ def _extract_ui_arch_modules(source: str) -> dict[str, bool] | None:
     result: dict[str, bool] = {}
     for raw in entries:
         chunk = re.sub(r"^(?:\s*//[^\n]*\n)*", "", raw).strip()
-        if not chunk:
-            continue
         entry_match = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:(.*)$", chunk, re.DOTALL)
         if entry_match is None:
             continue

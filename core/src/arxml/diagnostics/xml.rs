@@ -141,24 +141,7 @@ impl<'a> Edit<'a> {
         Ok(())
     }
     pub fn blockers(&self) -> Vec<String> {
-        if self.removed.is_empty() {
-            return vec![];
-        }
-        self.docs
-            .iter()
-            .flat_map(|d| d.descendants())
-            .filter(|n| {
-                (n.tag_name().name().ends_with("REF") || crate::arxml::is_product_sd_reference(*n))
-                    && n.text().is_some_and(|s| self.removed.contains(s.trim()))
-            })
-            .filter_map(|n| {
-                let p = path_of(n);
-                (!self.removed.contains(&p))
-                    .then(|| format!("{} → {}", p, n.text().unwrap_or_default()))
-            })
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect()
+        crate::arxml::xml::removal_blockers(self.docs, &self.removed, |target| target)
     }
 }
 pub(super) fn part(tag: &str, s: &str) -> String {

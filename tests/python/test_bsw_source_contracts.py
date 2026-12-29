@@ -150,38 +150,52 @@ class BswSourceContracts(unittest.TestCase):
                 )
                 self.assertIn(f"#ifndef {module.upper()}_H\n#define {module.upper()}_H", header)
 
+    def _assert_source_hygiene(self, root, module):
+        source = (root / f"src/{module}.c").read_text(encoding="utf-8")
+        header = (root / f"include/{module}.h").read_text(encoding="utf-8")
+        version = (root / f"include/{module}_Version.h").read_text(encoding="utf-8")
+        names = [path.name for path in root.rglob("*") if path.is_file()]
+        self.assertEqual(len(names), len({name.casefold() for name in names}))
+        for path in (root / "include").glob("*.h"):
+            self.assertTrue(path.name.startswith(module))
+            if path.name != f"{module}_MemMap.h":
+                guard = path.name.upper().replace(".", "_")
+                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
+        for part in ("MAJOR", "MINOR", "PATCH"):
+            self.assertIn(f"{module.upper()}_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
+        if module == "OsekNm":
+            self.assertIn("#define OSEKNM_MODULE_ID 2048U", version)
+        self.assertNotIn(f"{module.upper()}_VENDOR_ID", version)
+        return source, header
+
+    def _assert_c_hygiene(self, text):
+        self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
+        code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+        self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
+        return code
+
+    def _assert_comm_contracts(self, module, source_imports, header_imports):
+        source, header = self._assert_source_hygiene(self.bsw / "comm" / module, module)
+        for text, imports in ((source, source_imports), (header, header_imports)):
+            for dependency in imports:
+                self.assertIn(f'#include "{dependency}.h"', text)
+                for problem in ("missing", "incompatible"):
+                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
+            code = self._assert_c_hygiene(text)
+            for name in re.findall(r"}\s*(\w+Type);", code):
+                self.assertRegex(name, rf"^{module}_[A-Z]\w+Type$")
+        return source, header
+
     def test_cansm_public_and_private_interfaces(self):
         # Verifies: SWS_CanSM_00008, 00243, 00597, 00598, 91002, 91003
         # Verifies[CanSM]: SWS_BSW_00010, 00024, 00036, 00048, 00060, 00101–00105, 00110
         # Verifies[CanSM]: SWS_BSW_00119–00121, 00123–00125, 00129–00131, 00133, 00138, 00146
         # Verifies[CanSM]: SWS_BSW_00153, 00154, 00162, 00170–00173, 00186, 00210, 00234, 00249, 00257
-        root = self.bsw / "comm/CanSM"
-        source = (root / "src/CanSM.c").read_text(encoding="utf-8")
-        header = (root / "include/CanSM.h").read_text(encoding="utf-8")
-        version = (root / "include/CanSM_Version.h").read_text(encoding="utf-8")
-        names = [path.name for path in root.rglob("*") if path.is_file()]
-        self.assertEqual(len(names), len({name.casefold() for name in names}))
-        for path in (root / "include").glob("*.h"):
-            self.assertTrue(path.name.startswith("CanSM"))
-            if path.name != "CanSM_MemMap.h":
-                guard = path.name.upper().replace(".", "_")
-                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
-        for part in ("MAJOR", "MINOR", "PATCH"):
-            self.assertIn(f"CANSM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
-        self.assertNotIn("CANSM_VENDOR_ID", version)
-        for text, imports in [
-            (source, ["BswM_CanSM", "ComM", "SchM_CanSM", "Det", "CanSM", "CanSM_Cfg"]),
-            (header, ["Std_Types", "CanIf", "Dem_Types", "Rte_ComM_Type"]),
-        ]:
-            for dependency in imports:
-                self.assertIn(f'#include "{dependency}.h"', text)
-                for problem in ("missing", "incompatible"):
-                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
-            self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
-            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-            self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
-            for name in re.findall(r"}\s*(\w+Type);", code):
-                self.assertRegex(name, r"^CanSM_[A-Z]\w+Type$")
+        source, header = self._assert_comm_contracts(
+            "CanSM",
+            ["BswM_CanSM", "ComM", "SchM_CanSM", "Det", "CanSM", "CanSM_Cfg"],
+            ["Std_Types", "CanIf", "Dem_Types", "Rte_ComM_Type"],
+        )
         self.assertIn("CanSM_Init(const CanSM_ConfigType *ConfigPtr)", header)
         self.assertIn("CanSM_BswMCurrentStateType", header)
         self.assertNotIn("CanSM_MainFunction", header)
@@ -210,44 +224,11 @@ class BswSourceContracts(unittest.TestCase):
         # Verifies[CanNm]: SWS_BSW_00010, 00024, 00036, 00048, 00060, 00101–00105, 00110
         # Verifies[CanNm]: SWS_BSW_00119–00121, 00123–00125, 00129–00131, 00133, 00138, 00146
         # Verifies[CanNm]: SWS_BSW_00153, 00154, 00162, 00170–00173, 00186, 00210, 00234, 00249, 00257
-        root = self.bsw / "comm/CanNm"
-        source = (root / "src/CanNm.c").read_text(encoding="utf-8")
-        header = (root / "include/CanNm.h").read_text(encoding="utf-8")
-        version = (root / "include/CanNm_Version.h").read_text(encoding="utf-8")
-        names = [path.name for path in root.rglob("*") if path.is_file()]
-        self.assertEqual(len(names), len({name.casefold() for name in names}))
-        for path in (root / "include").glob("*.h"):
-            self.assertTrue(path.name.startswith("CanNm"))
-            if path.name != "CanNm_MemMap.h":
-                guard = path.name.upper().replace(".", "_")
-                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
-        for part in ("MAJOR", "MINOR", "PATCH"):
-            self.assertIn(f"CANNM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
-        self.assertNotIn("CANNM_VENDOR_ID", version)
-        for text, imports in [
-            (
-                source,
-                [
-                    "SchM_CanNm",
-                    "Det",
-                    "CanNm",
-                    "CanNm_Cfg",
-                    "LSduR_CanNm",
-                    "PduR_CanNm",
-                    "CanSM_CanIf",
-                ],
-            ),
-            (header, ["Nm"]),
-        ]:
-            for dependency in imports:
-                self.assertIn(f'#include "{dependency}.h"', text)
-                for problem in ("missing", "incompatible"):
-                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
-            self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
-            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-            self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
-            for name in re.findall(r"}\s*(\w+Type);", code):
-                self.assertRegex(name, r"^CanNm_[A-Z]\w+Type$")
+        source, header = self._assert_comm_contracts(
+            "CanNm",
+            ["SchM_CanNm", "Det", "CanNm", "CanNm_Cfg", "LSduR_CanNm", "PduR_CanNm", "CanSM_CanIf"],
+            ["Nm"],
+        )
         # Verifies: SWS_CanNm_00245, 00305, 00309
         nm_header = (self.bsw / "comm/Nm/include/Nm.h").read_text(encoding="utf-8")
         for dependency in ("NmStack_types.h", "ComStack_Types.h", "Std_Types.h"):
@@ -285,37 +266,11 @@ class BswSourceContracts(unittest.TestCase):
         self.assertRegex(source, r'(?m)^#include "Det\.h"$')
 
     def test_oseknm_source_contracts(self):
-        root = self.bsw / "comm/OsekNm"
-        source = (root / "src/OsekNm.c").read_text(encoding="utf-8")
-        header = (root / "include/OsekNm.h").read_text(encoding="utf-8")
-        version = (root / "include/OsekNm_Version.h").read_text(encoding="utf-8")
-        names = [path.name for path in root.rglob("*") if path.is_file()]
-        self.assertEqual(len(names), len({name.casefold() for name in names}))
-        for path in (root / "include").glob("*.h"):
-            self.assertTrue(path.name.startswith("OsekNm"))
-            if path.name != "OsekNm_MemMap.h":
-                guard = path.name.upper().replace(".", "_")
-                self.assertIn(f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8"))
-        for part in ("MAJOR", "MINOR", "PATCH"):
-            self.assertIn(f"OSEKNM_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
-        self.assertIn("#define OSEKNM_MODULE_ID 2048U", version)
-        self.assertNotIn("OSEKNM_VENDOR_ID", version)
-        for text, imports in [
-            (
-                source,
-                ["SchM_OsekNm", "Det", "OsekNm", "OsekNm_Cfg", "LSduR_OsekNm", "Can_GeneralTypes"],
-            ),
-            (header, ["Nm"]),
-        ]:
-            for dependency in imports:
-                self.assertIn(f'#include "{dependency}.h"', text)
-                for problem in ("missing", "incompatible"):
-                    self.assertIn(f"-> {dependency}.h: {problem} AUTOSAR release", text)
-            self.assertNotRegex(text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)')
-            code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-            self.assertNotRegex(code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b")
-            for name in re.findall(r"}\s*(\w+Type);", code):
-                self.assertRegex(name, r"^OsekNm_[A-Z]\w+Type$")
+        source, header = self._assert_comm_contracts(
+            "OsekNm",
+            ["SchM_OsekNm", "Det", "OsekNm", "OsekNm_Cfg", "LSduR_OsekNm", "Can_GeneralTypes"],
+            ["Nm"],
+        )
         self.assertNotIn("OsekNm_MainFunction", header)
         self.assertRegex(source, r"(?m)^OSEKNM_SEC_CODE void\s+OsekNm_MainFunction\(void\)")
         public = set(re.findall(r"(?m)^OSEKNM_SEC_CODE\s+\w+\s+(OsekNm_\w+)\(", source))
@@ -381,32 +336,12 @@ class BswSourceContracts(unittest.TestCase):
         ):
             with self.subTest(module=module):
                 root = ROOT / "runtime" / layer / module
-                source = (root / f"src/{module}.c").read_text(encoding="utf-8")
-                header = (root / f"include/{module}.h").read_text(encoding="utf-8")
-                version = (root / f"include/{module}_Version.h").read_text(encoding="utf-8")
+                source, header = self._assert_source_hygiene(root, module)
                 upper = module.upper()
-                names = [path.name for path in root.rglob("*") if path.is_file()]
-                self.assertEqual(len(names), len({name.casefold() for name in names}))
-                for path in (root / "include").glob("*.h"):
-                    self.assertTrue(path.name.startswith(module))
-                    if path.name != f"{module}_MemMap.h":
-                        guard = path.name.upper().replace(".", "_")
-                        self.assertIn(
-                            f"#ifndef {guard}\n#define {guard}", path.read_text(encoding="utf-8")
-                        )
-                for part in ("MAJOR", "MINOR", "PATCH"):
-                    self.assertIn(f"{upper}_SW_{part}_VERSION AUTRA_SW_{part}_VERSION", version)
-                self.assertNotIn(f"{upper}_VENDOR_ID", version)
                 for dep in deps:
                     self.assertIn(f'#include "{dep}.h"', source)
                 for text in (source, header):
-                    self.assertNotRegex(
-                        text, r'#include [<"](?:Os\.h|FreeRTOS|pthread|stdlib|stdio)'
-                    )
-                    code = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-                    self.assertNotRegex(
-                        code, r"\b(?:int|long|short|float|double|char|asm|__attribute__)\b"
-                    )
+                    self._assert_c_hygiene(text)
                 if module == "MemIf":
                     self.assertIn("dev_error_detect", source)
                 else:

@@ -87,6 +87,14 @@ fn open_project(path: &Path) -> Result<Workspace, String> {
     Workspace::open_project_manifest(path, &cache_root).map_err(|err| err.to_string())
 }
 
+fn load_project_or_report(path: &Path) -> Option<Workspace> {
+    open_project(path)
+        .inspect_err(|err| {
+            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
+        })
+        .ok()
+}
+
 fn write_text_report_file(path: &Path, content: &str) -> Result<(), String> {
     if path.as_os_str().is_empty() {
         return Err("report output path must not be empty".to_owned());
@@ -125,51 +133,54 @@ fn render_validate_output(
     }
 }
 
+fn validation_exit_code(passed: bool) -> ExitCode {
+    ExitCode::from(if passed {
+        EXIT_OK
+    } else {
+        EXIT_VALIDATION_ERRORS
+    })
+}
+
 fn run_validate(
     project: &Path,
     format: ValidateOutputFormat,
     report_path: Option<&Path>,
 ) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
+    };
+
+    if let Some(path) = report_path
+        && let Some(report_fmt) = format.as_report_format()
+    {
+        match workspace.export_validation_report(report_fmt, path) {
+            Ok(outcome) => {
+                let _ = writeln!(
+                    io::stdout(),
+                    "Validation {}: errors={}, warnings={}, info={} — wrote {}",
+                    if outcome.passed { "PASSED" } else { "FAILED" },
+                    outcome.error_count,
+                    outcome.warning_count,
+                    outcome.info_count,
+                    outcome.output_path
+                );
+                return validation_exit_code(outcome.passed);
+            }
+            Err(err) => {
+                let _ = writeln!(io::stderr(), "error: {err}");
+                return ExitCode::from(EXIT_RUNTIME_ERROR);
+            }
+        }
+    }
+    let report = match workspace.validation_report() {
+        Ok(report) => report,
         Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
+            let _ = writeln!(io::stderr(), "error: validation failed: {err}");
             return ExitCode::from(EXIT_RUNTIME_ERROR);
         }
     };
 
     if let Some(path) = report_path {
-        if let Some(report_fmt) = format.as_report_format() {
-            match workspace.export_validation_report(report_fmt, path) {
-                Ok(outcome) => {
-                    let _ = writeln!(
-                        io::stdout(),
-                        "Validation {}: errors={}, warnings={}, info={} — wrote {}",
-                        if outcome.passed { "PASSED" } else { "FAILED" },
-                        outcome.error_count,
-                        outcome.warning_count,
-                        outcome.info_count,
-                        outcome.output_path
-                    );
-                    return if outcome.passed {
-                        ExitCode::from(EXIT_OK)
-                    } else {
-                        ExitCode::from(EXIT_VALIDATION_ERRORS)
-                    };
-                }
-                Err(err) => {
-                    let _ = writeln!(io::stderr(), "error: {err}");
-                    return ExitCode::from(EXIT_RUNTIME_ERROR);
-                }
-            }
-        }
-        let report = match workspace.validation_report() {
-            Ok(report) => report,
-            Err(err) => {
-                let _ = writeln!(io::stderr(), "error: validation failed: {err}");
-                return ExitCode::from(EXIT_RUNTIME_ERROR);
-            }
-        };
         let rendered = report.to_text_summary();
         if let Err(err) = write_text_report_file(path, &rendered) {
             let _ = writeln!(io::stderr(), "error: {err}");
@@ -184,20 +195,8 @@ fn run_validate(
             report.summary.info_count,
             path.display()
         );
-        return if report.passed {
-            ExitCode::from(EXIT_OK)
-        } else {
-            ExitCode::from(EXIT_VALIDATION_ERRORS)
-        };
+        return validation_exit_code(report.passed);
     }
-
-    let report = match workspace.validation_report() {
-        Ok(report) => report,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: validation failed: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
-    };
 
     let rendered = match render_validate_output(&report, format) {
         Ok(text) => text,
@@ -212,11 +211,7 @@ fn run_validate(
         return ExitCode::from(EXIT_RUNTIME_ERROR);
     }
 
-    if report.passed {
-        ExitCode::from(EXIT_OK)
-    } else {
-        ExitCode::from(EXIT_VALIDATION_ERRORS)
-    }
+    validation_exit_code(report.passed)
 }
 
 fn run_generate(
@@ -227,12 +222,8 @@ fn run_generate(
     handoff: bool,
     with_app_tests: bool,
 ) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
     };
 
     let effective_mode = mode.unwrap_or_else(|| workspace.default_delivery_mode());
@@ -316,12 +307,8 @@ fn run_generate(
 }
 
 fn run_export_dbc(project: &Path, out: &Path) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
     };
 
     match workspace.export_dbc_to_directory(out) {
@@ -352,12 +339,8 @@ fn run_export_dbc(project: &Path, out: &Path) -> ExitCode {
 }
 
 fn run_export_odx(project: &Path, out: &Path) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
     };
 
     match workspace.export_odx_d_to_file(out) {
@@ -448,12 +431,8 @@ fn format_inspect_text(summary: &ProjectInspectSummary) -> String {
 }
 
 fn run_inspect(project: &Path, json: bool) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
     };
 
     let summary = match workspace.inspect_summary() {
@@ -825,12 +804,8 @@ fn run_sdk_check(
     json: bool,
     verify_build: bool,
 ) -> ExitCode {
-    let workspace = match open_project(project) {
-        Ok(ws) => ws,
-        Err(err) => {
-            let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-            return ExitCode::from(EXIT_RUNTIME_ERROR);
-        }
+    let Some(workspace) = load_project_or_report(project) else {
+        return ExitCode::from(EXIT_RUNTIME_ERROR);
     };
 
     let resolved_sdk_dir = match sdk_dir {
@@ -1098,12 +1073,8 @@ fn run_import_ldf(
     let options = LdfImportOptions::default();
 
     let preview = if let Some(proj_path) = project {
-        let workspace = match open_project(proj_path) {
-            Ok(ws) => ws,
-            Err(err) => {
-                let _ = writeln!(io::stderr(), "error: failed to load project: {err}");
-                return ExitCode::from(EXIT_RUNTIME_ERROR);
-            }
+        let Some(workspace) = load_project_or_report(proj_path) else {
+            return ExitCode::from(EXIT_RUNTIME_ERROR);
         };
         if should_write {
             apply_ldf_import_to_workspace(&workspace, &source, options)

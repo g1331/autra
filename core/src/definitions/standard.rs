@@ -344,10 +344,6 @@ pub(crate) fn populate(
     Ok(())
 }
 
-pub(crate) fn rank(kind: &str, tag: &str) -> usize {
-    crate::rules::child_rank(kind, tag)
-}
-
 pub(crate) fn direct_field(owner: &str, tag: &str) -> bool {
     if tag.contains('/') {
         return true;

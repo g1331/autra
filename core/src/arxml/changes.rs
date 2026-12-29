@@ -212,8 +212,8 @@ pub(super) fn standard_insert(
         .children()
         .filter(|child| child.is_element())
         .find(|child| {
-            crate::definitions::standard::rank(node.tag_name().name(), child.tag_name().name())
-                > crate::definitions::standard::rank(node.tag_name().name(), element)
+            crate::rules::child_rank(node.tag_name().name(), child.tag_name().name())
+                > crate::rules::child_rank(node.tag_name().name(), element)
         })
         .map(|child| child.range().start)
         .unwrap_or(
@@ -2181,17 +2181,10 @@ impl Candidate {
         // Do not silently discard unknown source content inside a known instance.
         // Rule coverage includes same-namespace extensions and unsupported
         // attributes, not only opaque references or unavailable definitions.
-        if self.workspace.snapshot.validation.iter().any(|scope| {
-            scope.diagnostics.iter().any(|diagnostic| {
-                diagnostic.code == "NATIVE_UNSUPPORTED"
-                    && diagnostic.source_id.as_deref() == Some(owner.view.source_id.as_str())
-                    && diagnostic.path.as_deref().is_some_and(inside)
-            })
-        }) {
-            return Err(crate::product_message!(
-                "backend.arxml.changes.unsupported_content_prevents_removal"
-            ));
-        }
+        self.workspace.ensure_supported_removal(|issue| {
+            issue.source_id.as_deref() == Some(owner.view.source_id.as_str())
+                && issue.path.as_deref().is_some_and(inside)
+        })?;
         let document = Document::parse(&self.workspace.files[owner.source].text)
             .map_err(|error| error.to_string())?;
         let node = document
@@ -2243,6 +2236,42 @@ impl Candidate {
 }
 
 impl Workspace {
+    pub(super) fn ensure_removable_paths(
+        &self,
+        removed: &BTreeSet<String>,
+    ) -> Result<(), crate::message::LocalizedText> {
+        if removed.is_empty() {
+            return Ok(());
+        }
+        for path in removed {
+            self.ensure_known_reference_impact(path)?;
+        }
+        self.ensure_supported_removal(|issue| {
+            issue
+                .path
+                .as_ref()
+                .is_some_and(|path| removed.contains(path))
+        })
+    }
+
+    fn ensure_supported_removal(
+        &self,
+        matches: impl Fn(&ConfigurationDiagnostic) -> bool,
+    ) -> Result<(), crate::message::LocalizedText> {
+        if self
+            .snapshot
+            .validation
+            .iter()
+            .flat_map(|scope| &scope.diagnostics)
+            .any(|issue| issue.code == "NATIVE_UNSUPPORTED" && matches(issue))
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.changes.unsupported_content_prevents_removal"
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn ensure_known_reference_impact(
         &self,
         path: &str,

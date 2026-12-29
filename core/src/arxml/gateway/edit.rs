@@ -29,52 +29,21 @@ fn push_removal(
     crate::arxml::persistence::remove_container(node, patches.entry(file_idx).or_default());
 }
 
-fn collect_blockers(docs: &[Document<'_>], removed: &BTreeSet<String>) -> Vec<String> {
-    if removed.is_empty() {
-        return Vec::new();
-    }
-    let mut blockers = BTreeSet::new();
-    for doc in docs {
-        for node in doc.descendants().filter(|n| n.is_element()) {
-            let tag = node.tag_name().name();
-            if (tag.ends_with("REF") || crate::arxml::is_product_sd_reference(node))
-                && let Some(target) = node.text().map(str::trim)
-                && removed.contains(target)
-            {
-                let owner = path_of(node);
-                if !removed.contains(&owner) {
-                    blockers.insert(format!("{owner} → {target}"));
-                }
-            }
-        }
-    }
-    blockers.into_iter().collect()
-}
-
 fn count_external_references(
     docs: &[Document<'_>],
     target_path: &str,
     ignored_owner: &str,
 ) -> usize {
-    let mut count = 0usize;
-    for doc in docs {
-        for node in doc.descendants().filter(|n| n.is_element()) {
-            let tag = node.tag_name().name();
-            if (tag.ends_with("REF") || crate::arxml::is_product_sd_reference(node))
-                && node.text().map(str::trim) == Some(target_path)
-            {
-                let owner = path_of(node);
-                if owner != ignored_owner
-                    && !owner.starts_with(&format!("{ignored_owner}/"))
-                    && owner != target_path
-                    && !owner.starts_with(&format!("{target_path}/"))
-                {
-                    count += 1;
-                }
-            }
-        }
-    }
-    count
+    crate::arxml::xml::reference_targets(docs)
+        .filter(|(_, target)| target.trim() == target_path)
+        .filter(|(node, _)| {
+            let owner = path_of(*node);
+            owner != ignored_owner
+                && !owner.starts_with(&format!("{ignored_owner}/"))
+                && owner != target_path
+                && !owner.starts_with(&format!("{target_path}/"))
+        })
+        .count()
 }
 
 fn pdu_id_max(index: &XmlIndex<'_>) -> u16 {
@@ -359,7 +328,7 @@ pub(super) fn plan_change(
                 }
             }
 
-            let references = collect_blockers(docs, &removed);
+            let references = crate::arxml::xml::removal_blockers(docs, &removed, str::trim);
             Ok(PlannedEdit {
                 path: path.clone(),
                 patches,
@@ -689,7 +658,7 @@ pub(super) fn plan_change(
                 deleted_path = req.mapping_path.clone();
             }
 
-            let references = collect_blockers(docs, &removed);
+            let references = crate::arxml::xml::removal_blockers(docs, &removed, str::trim);
             Ok(PlannedEdit {
                 path: deleted_path,
                 patches,

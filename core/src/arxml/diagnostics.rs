@@ -215,25 +215,7 @@ impl Workspace {
                 path.clone()
             }
         };
-        if !x.removed.is_empty() {
-            for path in &x.removed {
-                self.ensure_known_reference_impact(path)?;
-            }
-            if self
-                .snapshot
-                .validation
-                .iter()
-                .flat_map(|scope| &scope.diagnostics)
-                .any(|issue| {
-                    issue.code == "NATIVE_UNSUPPORTED"
-                        && issue.path.as_ref().is_some_and(|p| x.removed.contains(p))
-                })
-            {
-                return Err(crate::product_message!(
-                    "backend.arxml.changes.unsupported_content_prevents_removal"
-                ));
-            }
-        }
+        self.ensure_removable_paths(&x.removed)?;
         let references = x.blockers();
         let mut files = vec![];
         let mut replacements = BTreeMap::new();
