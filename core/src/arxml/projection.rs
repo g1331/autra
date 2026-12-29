@@ -1,3 +1,4 @@
+mod metadata;
 use super::*;
 use crate::project_model::*;
 use std::collections::{HashMap, HashSet};
@@ -302,7 +303,16 @@ fn definition_template_normalized(
     let fields: Vec<_> = children
         .iter()
         .filter(|child| child.kind.is_some())
-        .map(|child| (*child).clone())
+        .map(|child| {
+            let mut field = (*child).clone();
+            if catalog.is_published_information(&field.definition_id) {
+                field.writable = false;
+                field.reason = Some(crate::product_message!(
+                    "backend.arxml.projection.published_information"
+                ));
+            }
+            field
+        })
         .collect();
     let reference_options = fields
         .iter()
@@ -319,7 +329,9 @@ fn definition_template_normalized(
         fields,
         children: children
             .into_iter()
-            .filter(|child| child.kind.is_none())
+            .filter(|child| {
+                child.kind.is_none() && !catalog.is_published_information(&child.definition_id)
+            })
             .cloned()
             .collect(),
         reference_options,
@@ -374,7 +386,14 @@ impl Workspace {
             .collect();
         let mut catalog_children_cache: HashMap<&str, Vec<&DefinitionDescriptor>> = HashMap::new();
         let mut permitted_child_defs_cache: HashMap<String, HashSet<&str>> = HashMap::new();
+        let semantics = self.projection_semantics();
         for (source, file) in self.files.iter().enumerate() {
+            let input = self.source_input(source);
+            let source_lock = self.source_lock(source);
+            let layer_only = self.is_layered_project() && source_lock.is_none();
+            if file.text != file.saved && !file.created_in_memory {
+                self.ensure_source_writable(source)?;
+            }
             let path = file.path.display().to_string();
             let source_id = previous
                 .sources
@@ -385,7 +404,8 @@ impl Workspace {
             snapshot.sources.push(SourceProjection {
                 source_id: source_id.clone(),
                 path,
-                readonly: false,
+                readonly: source_lock.is_some(),
+                role_hint: input.and_then(|i| i.role_hint.clone()),
                 sha256: hex::encode(Sha256::digest(file.text.as_bytes())),
             });
             #[cfg(feature = "verification-metrics")]
@@ -460,6 +480,7 @@ impl Workspace {
                 }
             }
             let mut node_objects = HashMap::new();
+            let mut origins = HashMap::new();
             let mut object_ordinals: HashMap<(String, String), usize> = HashMap::new();
             for node in document.descendants().filter(|node| {
                 node.is_element()
@@ -485,9 +506,9 @@ impl Workspace {
                     || unsafe_ancestors.contains(&node.id())
                     || unsafe_descendants.contains(&node.id())
                     || simple_text_range(short_name_node).is_err();
-                let writable = !unsafe_semantics
+                let mut writable = !unsafe_semantics
                     && (kind == "AR-PACKAGE" || descriptor.is_some_and(|item| item.writable));
-                let reason = if unsupported_edition {
+                let mut reason = if unsupported_edition {
                     Some(crate::product_message!(
                         "backend.arxml.projection.unsupported_definition_edition"
                     ))
@@ -521,8 +542,46 @@ impl Workspace {
                 let index = snapshot.objects.len();
                 snapshot.paths.entry(path.clone()).or_default().push(index);
                 snapshot.object_by_id.insert(object_id.clone(), index);
+                let lock = if let Some((lock, message)) = &source_lock {
+                    writable = false;
+                    reason = Some(message.clone());
+                    Some(lock.clone())
+                } else if layer_only {
+                    writable = false;
+                    reason = Some(
+                        crate::product_message!("backend.arxml.projection.layer_operation_required","path" => file.path.display().to_string()),
+                    );
+                    Some(EditLock {
+                        reason: LockReason::LayerOperationRequired,
+                        editable_hint: Some("project.operations".into()),
+                    })
+                } else if definition_id
+                    .as_deref()
+                    .is_some_and(|id| self.catalog.is_published_information(id))
+                {
+                    writable = false;
+                    reason = Some(crate::product_message!(
+                        "backend.arxml.projection.published_information"
+                    ));
+                    Some(EditLock::new(LockReason::PublishedInformation))
+                } else if writable {
+                    None
+                } else {
+                    Some(EditLock::new(if unsupported_edition {
+                        LockReason::UnsupportedDefinitionEdition
+                    } else if unsafe_semantics {
+                        LockReason::UnsupportedVariationPoint
+                    } else {
+                        self.catalog
+                            .definition_lock_reason(definition_id.as_deref().unwrap_or_default())
+                    }))
+                };
+                if let Some(origin) = metadata::derived_origin(node, &path) {
+                    origins.insert(object_id.clone(), origin);
+                }
                 snapshot.objects.push(IndexedObject {
                     view: ObjectProjection {
+                        lock,
                         object_id,
                         parent_id,
                         source_id: source_id.clone(),
@@ -655,11 +714,11 @@ impl Workspace {
                     .any(|ancestor| {
                         ancestor.is_element() && ancestor.tag_name().namespace() != Some(NS)
                     });
-                if !object.view.writable
-                    || !permitted_owner
+                let unsafe_context = !permitted_owner
                     || foreign_context
-                    || value_node.is_none_or(|value| value.children().any(|child| !child.is_text()))
-                {
+                    || value_node
+                        .is_none_or(|value| value.children().any(|child| !child.is_text()));
+                if !object.view.writable || unsafe_context {
                     descriptor.writable = false;
                     descriptor.reason = Some(crate::product_message!(
                         "backend.arxml.projection.unsafe_field_context"
@@ -706,6 +765,21 @@ impl Workspace {
                     .insert(field_id.clone(), snapshot.fields.len());
                 snapshot.fields.push(IndexedField {
                     view: FieldDescriptor {
+                        lock: (unsafe_context && self.catalog.get(&definition_id).is_some())
+                            .then(|| EditLock::new(LockReason::UnsafeXmlContext)),
+                        provenance: if self.catalog.get(&definition_id).is_none()
+                            || element == "SD"
+                                && node.ancestors().any(|n| {
+                                    n.has_tag_name((NS, "ADMIN-DATA"))
+                                        || n.has_tag_name((NS, "SDG"))
+                                }) {
+                            ValueProvenance::Unconfirmed
+                        } else {
+                            origins
+                                .get(object_id)
+                                .cloned()
+                                .unwrap_or(ValueProvenance::UserExplicit)
+                        },
                         linked_edit: None,
                         field_id,
                         object_id: object_id.clone(),
@@ -741,6 +815,10 @@ impl Workspace {
             for index in indices {
                 let object = &mut snapshot.objects[*index];
                 object.unsafe_semantics = true;
+                if snapshot.sources[object.source].readonly {
+                    continue;
+                }
+                object.view.lock = Some(EditLock::new(LockReason::DuplicateObjectPath));
                 object.view.writable = false;
                 object.view.reason = Some(crate::product_message!(
                     "backend.arxml.changes.ambiguous_instance_path_cannot_rename"
@@ -835,6 +913,8 @@ impl Workspace {
                     .insert(field_id.clone(), snapshot.fields.len());
                 snapshot.fields.push(IndexedField {
                     view: FieldDescriptor {
+                        lock: None,
+                        provenance: ValueProvenance::Unconfirmed,
                         linked_edit: None,
                         field_id,
                         object_id: object.view.object_id.clone(),
@@ -965,6 +1045,7 @@ impl Workspace {
                     },
                 ];
                 for object in &mut snapshot.objects {
+                    object.view.lock = Some(EditLock::new(LockReason::RuleInventoryFault));
                     object.view.writable = false;
                     object.view.reason = Some(crate::product_message!(
                         "backend.arxml.projection.product_inventory_unavailable"
@@ -1043,6 +1124,7 @@ impl Workspace {
             coverage: Vec::new(),
             diagnostics: target_diagnostics,
         });
+        self.annotate_fields(&mut snapshot, semantics.as_ref());
         let bind_index = DiagnosticBindIndex::build(
             &snapshot.sources,
             &snapshot.objects,
@@ -1212,7 +1294,13 @@ impl Workspace {
         let writable_container_defs: Vec<(&str, &str)> = self
             .catalog
             .definitions()
-            .filter(|definition| definition.writable && definition.kind.is_none())
+            .filter(|definition| {
+                definition.writable
+                    && definition.kind.is_none()
+                    && !self
+                        .catalog
+                        .is_published_information(&definition.definition_id)
+            })
             .map(|definition| {
                 let dest = if !definition.definition_id.starts_with('/') {
                     definition.element_kind.as_str()
@@ -1227,7 +1315,13 @@ impl Workspace {
         let definition_templates: BTreeMap<String, InstanceDefinitionTemplate> = self
             .catalog
             .definitions()
-            .filter(|definition| definition.kind.is_none() && definition.writable)
+            .filter(|definition| {
+                definition.kind.is_none()
+                    && definition.writable
+                    && !self
+                        .catalog
+                        .is_published_information(&definition.definition_id)
+            })
             .map(|definition| {
                 (
                     definition.definition_id.clone(),
@@ -1309,10 +1403,25 @@ impl Workspace {
                 .iter()
                 .map(|field| {
                     let mut view = field.view.clone();
+                    if view.provenance == ValueProvenance::UserExplicit
+                        && let Some(group) = group_by_field.get(view.field_id.as_str())
+                    {
+                        view.provenance = ValueProvenance::Derived {
+                            source_kind: DerivedSourceKind::LinkedGroup,
+                            source_ref: group.id.clone(),
+                        };
+                    }
                     if view.definition.writable
                         && view.definition.kind.is_some()
                         && let Some(group) = group_by_field.get(view.field_id.as_str())
                     {
+                        if group.fields.iter().any(|(id, _)| {
+                            self.snapshot.sources
+                                [self.snapshot.fields[self.snapshot.field_by_id[id]].source]
+                                .readonly
+                        }) {
+                            return view;
+                        }
                         view.linked_edit = Some(LinkedEdit {
                             kind: group.kind.clone(),
                             group_id: group.id.clone(),

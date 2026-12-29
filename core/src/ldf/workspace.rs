@@ -1421,7 +1421,8 @@ fn compute_workspace_import(
     {
         manifest.inputs.push(crate::arxml::ProjectInput {
             path: file_base.clone(),
-            role_hint: "source".into(),
+            readonly: false,
+            role_hint: Some("source".into()),
         });
         if let Ok(manifest_after) = serde_json::to_string_pretty(&manifest) {
             let manifest_after = format!("{manifest_after}\n");

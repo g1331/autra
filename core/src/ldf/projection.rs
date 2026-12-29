@@ -697,7 +697,13 @@ pub fn project_lin_communication_from_projection(
                 });
             }
 
-            let table_readonly_reason = if is_null_schedule {
+            let table_readonly_reason = if let Some(source) = projection
+                .sources
+                .iter()
+                .find(|s| s.source_id == sched_obj.source_id && s.readonly)
+            {
+                Some(sched_obj.reason.clone().unwrap_or_else(||crate::product_message!("backend.arxml.projection.readonly_source","path" => source.path)))
+            } else if is_null_schedule {
                 Some(crate::product_message!(
                     "backend.lin.projection.readonly_null_schedule"
                 ))

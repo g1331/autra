@@ -605,6 +605,9 @@ impl Workspace {
                     .map(|group| group.fields.iter().map(|(id, _)| id).collect())
                     .unwrap_or_else(|| vec![field_id]);
                 for id in fields {
+                    if let Some(index) = self.snapshot.field_by_id.get(id) {
+                        self.ensure_source_writable(self.snapshot.fields[*index].source)?;
+                    }
                     if !linked_targets.insert(id) {
                         return Err(crate::product_message!(
                             "backend.arxml.changes.conflicting_target_operations"
@@ -1291,7 +1294,7 @@ fn mandatory_entries(
         .collect();
     let mut names = BTreeSet::new();
     for child in children {
-        if !child.writable {
+        if !child.writable || catalog.is_published_information(&child.definition_id) {
             continue;
         }
         for ordinal in 0..child.lower_multiplicity {
@@ -1370,6 +1373,7 @@ impl Candidate {
             ));
         }
         let parent = object(&self.workspace, parent_id)?.clone();
+        self.workspace.ensure_source_writable(parent.source)?;
         if !parent.view.writable || parent.view.source_id != source_id {
             return Err(crate::product_message!(
                 "backend.arxml.changes.parent_read_only_or_source_mismatch",
@@ -1379,6 +1383,15 @@ impl Candidate {
         let descriptor = self.workspace.catalog.get(definition_id).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.unknown_instance_definition")
         })?;
+        if self
+            .workspace
+            .catalog
+            .is_published_information(definition_id)
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.projection.published_information"
+            ));
+        }
         if !descriptor.writable || descriptor.kind.is_some() {
             return Err(crate::product_message!(
                 "backend.arxml.changes.instance_creation_not_permitted"
@@ -1513,6 +1526,31 @@ impl Candidate {
         Ok(())
     }
 
+    fn ensure_mutable_subtree(&self, owner: &IndexedObject) -> Result<(), crate::LocalizedText> {
+        self.workspace.ensure_source_writable(owner.source)?;
+        let snapshot = &self.workspace.snapshot;
+        let catalog = &self.workspace.catalog;
+        if snapshot.objects.iter().any(|o| {
+            o.source == owner.source
+                && owner.range.contains(&o.range.start)
+                && o.view
+                    .definition_id
+                    .as_deref()
+                    .is_some_and(|id| catalog.is_published_information(id))
+        }) || snapshot.fields.iter().any(|f| {
+            f.source == owner.source
+                && f.entry_range
+                    .as_ref()
+                    .is_some_and(|range| owner.range.contains(&range.start))
+                && catalog.is_published_information(&f.view.definition.definition_id)
+        }) {
+            return Err(crate::product_message!(
+                "backend.arxml.projection.published_information"
+            ));
+        }
+        Ok(())
+    }
+
     fn rename_instance(
         &mut self,
         change: &str,
@@ -1521,6 +1559,7 @@ impl Candidate {
         short_name: &str,
     ) -> Result<(), crate::message::LocalizedText> {
         let owner = object(&self.workspace, id)?.clone();
+        self.ensure_mutable_subtree(&owner)?;
         if self
             .workspace
             .snapshot
@@ -1585,6 +1624,16 @@ impl Candidate {
                 .get(&edge.field_id)
                 .ok_or_else(|| crate::product_message!("backend.arxml.changes.stale_field_id"))?;
             let field = &self.workspace.snapshot.fields[field_index];
+            self.workspace.ensure_source_writable(field.source)?;
+            if self
+                .workspace
+                .catalog
+                .is_published_information(&field.view.definition.definition_id)
+            {
+                return Err(crate::product_message!(
+                    "backend.arxml.projection.published_information"
+                ));
+            }
             let ref_owner = object(&self.workspace, &edge.object_id)?;
             if ref_owner.unsafe_semantics {
                 return Err(crate::product_message!(
@@ -1666,6 +1715,16 @@ impl Candidate {
             } => {
                 let id = object_id(reference, created)?;
                 let owner = object(&self.workspace, &id)?;
+                self.workspace.ensure_source_writable(owner.source)?;
+                if self
+                    .workspace
+                    .catalog
+                    .is_published_information(definition_id)
+                {
+                    return Err(crate::product_message!(
+                        "backend.arxml.projection.published_information"
+                    ));
+                }
                 if !owner.view.writable && !matches!(reference, ObjectRef::Created { .. }) {
                     return Err(crate::product_message!(
                         "backend.arxml.changes.new_field_owner_read_only"
@@ -1726,6 +1785,8 @@ impl Candidate {
                 Ok(IndexedField {
                     view: FieldDescriptor {
                         linked_edit: None,
+                        lock: None,
+                        provenance: ValueProvenance::Unconfirmed,
                         field_id: String::new(),
                         object_id: id,
                         definition: descriptor.clone(),
@@ -1755,6 +1816,7 @@ impl Candidate {
         created: &BTreeMap<String, String>,
     ) -> Result<(), crate::message::LocalizedText> {
         let field = self.field(reference, created)?;
+        self.workspace.ensure_source_writable(field.source)?;
         if !field.view.definition.writable || field.view.reference.is_some() {
             return Err(crate::product_message!(
                 "backend.arxml.changes.field_value_editing_unsupported",
@@ -1854,6 +1916,7 @@ impl Candidate {
         created: &BTreeMap<String, String>,
     ) -> Result<(), crate::message::LocalizedText> {
         let field = self.field(reference, created)?;
+        self.workspace.ensure_source_writable(field.source)?;
         if !field.view.definition.writable
             || field.view.definition.kind != Some(ValueKind::Reference)
         {
@@ -2068,6 +2131,7 @@ impl Candidate {
         removed: &BTreeSet<String>,
     ) -> Result<(), crate::message::LocalizedText> {
         let owner = object(&self.workspace, id)?.clone();
+        self.ensure_mutable_subtree(&owner)?;
         if self
             .workspace
             .snapshot
@@ -2144,10 +2208,12 @@ impl Candidate {
                         "ECUC-INSTANCE-REFERENCE-VALUE" | "VARIATION-POINT"
                     )
                     || definition(node).is_some_and(|id| {
-                        self.workspace
-                            .catalog
-                            .get(&id)
-                            .is_none_or(|definition| !definition.writable)
+                        self.workspace.catalog.is_published_information(&id)
+                            || self
+                                .workspace
+                                .catalog
+                                .get(&id)
+                                .is_none_or(|definition| !definition.writable)
                     }))
         }) {
             return Err(crate::product_message!(

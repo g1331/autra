@@ -261,6 +261,7 @@ fn load(path: &Path) -> Result<Loaded, crate::message::LocalizedText> {
         entries: Arc::new(BTreeMap::new()),
         targets: Arc::new(BTreeMap::new()),
         published_information: BTreeSet::new(),
+        conditional_definitions: BTreeSet::new(),
         owners: BTreeMap::new(),
         api_service_prefixes: BTreeMap::new(),
         extensions: BTreeMap::new(),
@@ -292,6 +293,7 @@ fn load(path: &Path) -> Result<Loaded, crate::message::LocalizedText> {
             "backend.definitions.extension.native_module_missing"
         ));
     }
+    metadata.register_published_containers(true);
     metadata.check_metadata()?;
     // Every native reference destination must belong to this catalog or the
     // trusted builtin catalog; it must never acquire meaning from another project.
@@ -379,6 +381,9 @@ fn install(
     catalog
         .published_information
         .extend(loaded.metadata.published_information.iter().cloned());
+    catalog
+        .conditional_definitions
+        .extend(loaded.metadata.conditional_definitions.iter().cloned());
     catalog
         .api_service_prefixes
         .extend(loaded.metadata.api_service_prefixes.clone());
@@ -722,6 +727,11 @@ fn parse(
                 )
             })
         });
+        if opaque {
+            catalog
+                .conditional_definitions
+                .insert(entry.definition_id.clone());
+        }
         if opaque || tag == "ECUC-INSTANCE-REFERENCE-DEF" {
             entry.writable = false;
             entry.reason = Some(if tag == "ECUC-INSTANCE-REFERENCE-DEF" {
@@ -744,15 +754,17 @@ fn parse(
                 "backend.definitions.extension.additional_expression_or_text_constraints_unsupported"
             ));
         }
-        if kind.is_some()
-            && node
-                .children()
-                .filter(|child| child.has_tag_name((NS, "VALUE-CONFIG-CLASSES")))
-                .flat_map(|classes| classes.descendants())
-                .any(|class| {
-                    class.has_tag_name((NS, "CONFIG-CLASS"))
-                        && super::xml_text_trimmed(class) == "PUBLISHED-INFORMATION"
-                })
+        if node
+            .children()
+            .filter(|child| {
+                child.has_tag_name((NS, "VALUE-CONFIG-CLASSES"))
+                    || child.has_tag_name((NS, "MULTIPLICITY-CONFIG-CLASSES"))
+            })
+            .flat_map(|classes| classes.descendants())
+            .any(|class| {
+                class.has_tag_name((NS, "CONFIG-CLASS"))
+                    && super::xml_text_trimmed(class) == "PUBLISHED-INFORMATION"
+            })
         {
             catalog
                 .published_information

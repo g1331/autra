@@ -849,7 +849,9 @@ fn builtin_workspace_types_defaults_and_exact_catalog_acceptance_roundtrip() {
     let scratch = Scratch::new();
     let directory = scratch.0.join("Typed");
     let mut workspace = signals(&directory, "Typed");
-    let path = author_extension(&scratch.0.join("extension"));
+    let path = write_extension(&scratch.0.join("extension"), |xml| {
+        xml.replace("</PARAMETERS>", "<ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Limit</SHORT-NAME><MIN>0</MIN><MAX>100</MAX><DEFAULT-VALUE>10</DEFAULT-VALUE></ECUC-INTEGER-PARAM-DEF></PARAMETERS>")
+    });
     let cache = scratch.0.join("cache");
     let identity = workspace.accept_definition_catalog(&path, &cache).unwrap();
     assert!(projection(&workspace).dirty);
@@ -953,6 +955,16 @@ fn builtin_workspace_types_defaults_and_exact_catalog_acceptance_roundtrip() {
         .iter()
         .find(|field| field.definition.definition_id.ends_with("/Enabled"))
         .unwrap();
+    let limit = fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/Limit"))
+        .unwrap();
+    assert_eq!(limit.current, ValueState::Absent);
+    assert_eq!(
+        limit.definition.default_value.as_ref().unwrap().lexeme,
+        "10"
+    );
+    assert_eq!(limit.provenance, ValueProvenance::DefinitionDefault);
     assert_eq!(label.current, ValueState::Absent);
     assert_eq!(
         label.definition.default_value,
@@ -1317,12 +1329,49 @@ fn builtin_duplicate_source_paths_keep_distinct_owned_identities_across_refresh(
         assert_eq!(actual.path, object.path);
         assert_eq!(actual.source_id, object.source_id);
         assert!(!actual.writable);
+        assert_eq!(
+            actual.lock.as_ref().unwrap().reason,
+            LockReason::DuplicateObjectPath
+        );
     }
     assert_eq!(
         workspace.source_text(&first.sources[0].source_id).unwrap(),
         xml
     );
     assert_eq!(fs::read_to_string(&source).unwrap(), xml);
+    let dir = scratch.0.join("DuplicateReadonly");
+    let baseline = signals(&dir, "DuplicateReadonly");
+    let mut manifest = baseline.project_manifest().unwrap().clone();
+    manifest
+        .inputs
+        .push(autosar_config_core::arxml::ProjectInput {
+            path: "duplicates.arxml".into(),
+            readonly: true,
+            role_hint: None,
+        });
+    fs::write(dir.join("duplicates.arxml"), xml).unwrap();
+    let path = baseline.project_manifest_path().unwrap();
+    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    let view =
+        projection(&Workspace::open_project_manifest(path, &scratch.0.join("cache")).unwrap());
+    let duplicates = view
+        .objects
+        .iter()
+        .filter(|o| o.path == "/Duplicates/Retained")
+        .collect::<Vec<_>>();
+    assert_eq!(duplicates.len(), 2);
+    for object in duplicates {
+        let lock = object.lock.as_ref().unwrap();
+        assert_eq!(lock.reason, LockReason::ReadOnlySourceFile);
+        assert_eq!(lock.editable_hint.as_deref(), Some("duplicates.arxml"));
+        assert!(
+            view.fields
+                .iter()
+                .filter(|f| f.object_id == object.object_id)
+                .all(|f| f.provenance == ValueProvenance::Unconfirmed
+                    && f.lock.as_ref() == Some(lock))
+        );
+    }
 }
 
 #[test]
@@ -1600,6 +1649,10 @@ fn builtin_unsupported_ecuc_edition_keeps_owned_bytes_and_only_that_module_reado
         })
         .unwrap();
     assert!(!module.writable);
+    assert_eq!(
+        module.lock.as_ref().unwrap().reason,
+        LockReason::UnsupportedDefinitionEdition
+    );
     let descendant = format!("{}/", module.path);
     let blocked: std::collections::BTreeSet<_> = view
         .objects
@@ -1953,6 +2006,10 @@ fn projection_indexes_wide_siblings_without_changing_paths_or_safety_boundaries(
     assert!(object("/Conditional").writable);
     assert!(!object("/Conditional/Nested").writable);
     assert!(!object("/Variant").writable);
+    assert_eq!(
+        object("/Variant").lock.as_ref().unwrap().reason,
+        LockReason::UnsupportedVariationPoint
+    );
     assert!(!object("/Variant/Nested").writable);
     // Path names on foreign ancestors were retained even though those nodes
     // themselves are outside the native object projection.
@@ -2016,11 +2073,6 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 }
             })
             .unwrap();
-        assert!(
-            parent.writable,
-            "{}: {:?}, {:?}",
-            definition.definition_id, parent, view.diagnostics
-        );
         let path = format!("{}/New", parent.path);
         let changes = batch(
             &workspace,
@@ -2033,6 +2085,28 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 definition_id: definition.definition_id.clone(),
                 short_name: "New".into(),
             }],
+        );
+        if definition
+            .definition_id
+            .split('/')
+            .any(|part| part.ends_with("PublishedInformation"))
+        {
+            assert!(
+                !view
+                    .definition_templates
+                    .contains_key(&definition.definition_id)
+            );
+            assert!(
+                workspace.prepare_change(&changes).is_err(),
+                "{}",
+                definition.definition_id
+            );
+            continue;
+        }
+        assert!(
+            parent.writable,
+            "{}: {:?}, {:?}",
+            definition.definition_id, parent, view.diagnostics
         );
         let preview = workspace
             .prepare_change(&changes)
@@ -2054,6 +2128,10 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 .into_iter()
                 .filter(|d| d.writable && d.kind.is_none())
             {
+                if child.definition_id.ends_with("PublishedInformation") {
+                    assert!(!view.definition_templates.contains_key(&child.definition_id));
+                    continue;
+                }
                 let count = view
                     .objects
                     .iter()
@@ -2710,5 +2788,451 @@ fn integration_plan_refuses_missing_and_duplicate_patch_inputs_before_editing() 
             "{case}"
         );
         assert_eq!(fs::read_to_string(&source.path).unwrap(), text, "{case}");
+    }
+}
+
+#[test]
+fn provenance_tracks_explicit_derived_default_and_unconfirmed_fields() {
+    let scratch = Scratch::new();
+    let dir = scratch.0.join("Origins");
+    let w = signals(&dir, "Origins");
+    let file = dir.join("ecuc.arxml");
+    let xml = fs::read_to_string(&file).unwrap();
+    let start = xml.find("OsTaskPriority</DEFINITION-REF>").unwrap();
+    let start = start + xml[start..].find("<VALUE>").unwrap() + 7;
+    let end = start + xml[start..].find("</VALUE>").unwrap();
+    let xml = format!("{}10{}", &xml[..start], &xml[end..]);
+    for (gid, expected) in [
+        ("", ValueProvenance::UserExplicit),
+        (
+            "DbcSource",
+            ValueProvenance::Derived {
+                source_kind: DerivedSourceKind::Dbc,
+                source_ref: "bus-1".into(),
+            },
+        ),
+        (
+            "LdfSource",
+            ValueProvenance::Derived {
+                source_kind: DerivedSourceKind::Ldf,
+                source_ref: "bus-1".into(),
+            },
+        ),
+    ] {
+        let marker = if gid.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"<ADMIN-DATA><SDGS><SDG GID="{gid}"><SD GID="sourceId">bus-1</SD></SDG></SDGS></ADMIN-DATA>"#
+            )
+        };
+        let name = "<SHORT-NAME>Task_Ecu</SHORT-NAME>";
+        fs::write(&file, xml.replace(name, &format!("{name}{marker}"))).unwrap();
+        let view = projection(&Workspace::open(vec![file.clone()]).unwrap());
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id.ends_with("/OsTaskPriority"))
+            .unwrap();
+        assert_eq!(field.provenance, expected);
+        assert!(matches!(&field.current,ValueState::Explicit{value} if value.lexeme=="10"));
+    }
+    let view = projection(&w);
+    assert!(view.fields.iter().any(|f| f.current == ValueState::Absent
+        && f.definition.default_value.is_some()
+        && f.provenance == ValueProvenance::DefinitionDefault));
+    assert!(view.fields.iter().any(|f| f.current == ValueState::Absent
+        && f.definition.default_value.is_none()
+        && f.provenance == ValueProvenance::Unconfirmed));
+}
+
+#[test]
+fn readonly_source_keeps_diagnostics_and_rejects_changes_and_fixes() {
+    let scratch = Scratch::new();
+    let dir = scratch.0.join("External");
+    signals(&dir, "External");
+    let manifest = dir.join("External.autra");
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    for input in json["inputs"].as_array_mut().unwrap() {
+        match input["path"].as_str().unwrap() {
+            "ecuc.arxml" => {
+                input["readonly"] = true.into();
+                input["roleHint"] = "external-mcal".into();
+            }
+            "bsw.arxml" => input["roleHint"] = "vendor-future".into(),
+            _ => {
+                input.as_object_mut().unwrap().remove("roleHint");
+            }
+        }
+    }
+    json["futureSettings"] = serde_json::json!({"policy":[10,"vendor"]});
+    let bytes = serde_json::to_vec(&json).unwrap();
+    fs::write(&manifest, &bytes).unwrap();
+    let original = Workspace::open_project_manifest(&manifest, &scratch.0.join("cache")).unwrap();
+    let v = projection(&original);
+    let target = v
+        .objects
+        .iter()
+        .find(|o| o.path == "/Application/EchoApplication/Behavior/Periodic10ms")
+        .unwrap();
+    assert!(target.writable);
+    let period = v
+        .fields
+        .iter()
+        .find(|f| {
+            f.definition.definition_id == "TIMING-EVENT#PERIOD" && f.object_id == target.object_id
+        })
+        .unwrap();
+    assert!(period.definition.writable && period.linked_edit.is_none());
+    assert!(matches!(
+        period.provenance,
+        ValueProvenance::Derived {
+            source_kind: DerivedSourceKind::LinkedGroup,
+            ..
+        }
+    ));
+    for change in [
+        ConfigurationChange::RenameInstance {
+            change_id: "rename".into(),
+            object: ObjectRef::Existing {
+                object_id: target.object_id.clone(),
+            },
+            expected_short_name: target.short_name.clone(),
+            short_name: "ChangedEvent".into(),
+        },
+        value_change(period, "linked", "0.02"),
+    ] {
+        let error = original
+            .prepare_change(&batch(&original, vec![change]))
+            .unwrap_err();
+        let message = serde_json::to_string(&error).unwrap();
+        assert!(
+            message.contains("backend.arxml.projection.readonly_source")
+                && message.contains("ecuc.arxml"),
+            "{message}"
+        );
+        for source in &v.sources {
+            assert_eq!(
+                fs::read_to_string(&source.path).unwrap(),
+                original.source_text(&source.source_id).unwrap()
+            );
+        }
+    }
+    let preview = original
+        .preview_save_as_project(&scratch.0.join("Copy"))
+        .unwrap();
+    let copy = original.save_as_project_previewed(&preview).unwrap();
+    assert_eq!(
+        copy.project_manifest().unwrap().extra["futureSettings"],
+        json["futureSettings"]
+    );
+    for input in &original.project_manifest().unwrap().inputs {
+        assert!(copy.project_manifest().unwrap().inputs.contains(input));
+    }
+    let file = dir.join("ecuc.arxml");
+    let xml = fs::read_to_string(&file).unwrap();
+    let start = xml.find("OsTaskPriority</DEFINITION-REF>").unwrap();
+    let start = start + xml[start..].find("<VALUE>").unwrap() + 7;
+    let end = start + xml[start..].find("</VALUE>").unwrap();
+    let xml = format!("{}4294967296{}", &xml[..start], &xml[end..]);
+    fs::write(&file, &xml).unwrap();
+    let mut w = Workspace::open_project_manifest(&manifest, &scratch.0.join("cache")).unwrap();
+    let view = projection(&w);
+    let source = view
+        .sources
+        .iter()
+        .find(|s| s.path.ends_with("ecuc.arxml"))
+        .unwrap();
+    assert!(source.readonly);
+    assert_eq!(source.role_hint.as_deref(), Some("external-mcal"));
+    assert!(
+        view.sources
+            .iter()
+            .any(|s| !s.readonly && s.role_hint.as_deref() == Some("vendor-future"))
+    );
+    let field = view
+        .fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/OsTaskPriority"))
+        .unwrap();
+    let owner = view
+        .objects
+        .iter()
+        .find(|o| o.object_id == field.object_id)
+        .unwrap();
+    assert!(!owner.writable && !field.definition.writable);
+    for lock in [&owner.lock, &field.lock] {
+        let lock = lock.as_ref().unwrap();
+        assert_eq!(lock.reason, LockReason::ReadOnlySourceFile);
+        assert_eq!(lock.editable_hint.as_deref(), Some("ecuc.arxml"));
+    }
+    let object = ObjectRef::Existing {
+        object_id: owner.object_id.clone(),
+    };
+    let reference = view
+        .fields
+        .iter()
+        .find(|f| {
+            matches!(f.reference, Some(ReferenceState::Explicit { .. }))
+                && f.lock
+                    .as_ref()
+                    .is_some_and(|l| l.reason == LockReason::ReadOnlySourceFile)
+        })
+        .unwrap();
+    for change in [
+        value_change(field, "set", "10"),
+        ConfigurationChange::SetValue {
+            change_id: "clear".into(),
+            field: FieldRef::Existing {
+                field_id: field.field_id.clone(),
+            },
+            expected: field.current.clone(),
+            value: ValueState::Absent,
+        },
+        ConfigurationChange::SetReference {
+            change_id: "ref".into(),
+            field: FieldRef::Existing {
+                field_id: reference.field_id.clone(),
+            },
+            expected: reference.reference.clone().unwrap(),
+            value: ReferenceState::Absent,
+        },
+        ConfigurationChange::RenameInstance {
+            change_id: "rename".into(),
+            object: object.clone(),
+            expected_short_name: owner.short_name.clone(),
+            short_name: "Renamed".into(),
+        },
+        ConfigurationChange::RemoveInstance {
+            change_id: "remove".into(),
+            object: object.clone(),
+            expected_short_name: owner.short_name.clone(),
+        },
+        ConfigurationChange::CreateInstance {
+            change_id: "create".into(),
+            parent: object,
+            source_id: source.source_id.clone(),
+            definition_id: "/AUTOSAR/EcucDefs/Os/OsTask/OsTaskTimingProtection".into(),
+            short_name: "New".into(),
+        },
+    ] {
+        let changes = batch(&w, vec![change]);
+        for error in [
+            w.prepare_change(&changes).unwrap_err(),
+            w.apply_change(&changes, "forged").unwrap_err(),
+        ] {
+            let value = serde_json::to_value(error).unwrap();
+            let messages = value
+                .as_array()
+                .map_or(std::slice::from_ref(&value), Vec::as_slice);
+            assert!(
+                messages
+                    .iter()
+                    .any(|m| m["key"] == "backend.arxml.projection.readonly_source"
+                        && m["params"]["path"] == "ecuc.arxml"),
+                "{value}"
+            );
+        }
+    }
+    let issue = view
+        .diagnostics
+        .iter()
+        .find(|d| d.code == "VALUE_RANGE" && d.field_id.as_ref() == Some(&field.field_id))
+        .unwrap();
+    assert!(issue.remediations.is_empty());
+    let error = w
+        .plan_diagnostic_fixes(&[DiagnosticFixSelection {
+            diagnostic_id: issue.diagnostic_id.clone().unwrap(),
+            action_id: None,
+        }])
+        .unwrap_err();
+    assert_eq!(
+        serde_json::to_value(error).unwrap()["key"],
+        "backend.arxml.projection.readonly_source"
+    );
+    assert_eq!(w.source_text(&source.source_id).unwrap(), xml);
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    assert_eq!(fs::read(manifest).unwrap(), bytes);
+    assert!(!projection(&w).dirty);
+}
+
+#[test]
+fn published_information_is_locked_and_invalid_values_are_diagnosed() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("published.arxml");
+    let id = "/AUTOSAR/EcucDefs/Mcu/McuPublishedInformation/McuResetReasonConf";
+    fs::write(&path,format!(r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Cfg</SHORT-NAME><ELEMENTS>
+    <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Mcu</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Mcu</DEFINITION-REF><CONTAINERS>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>Info</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Mcu/McuPublishedInformation</DEFINITION-REF><SUB-CONTAINERS>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>Reset</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{id}</DEFINITION-REF><PARAMETER-VALUES>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{id}/McuResetReason</DEFINITION-REF><VALUE>256</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">{id}/Unknown</DEFINITION-REF><VALUE>10</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    </PARAMETER-VALUES></ECUC-CONTAINER-VALUE></SUB-CONTAINERS></ECUC-CONTAINER-VALUE></CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#)).unwrap();
+    let w = Workspace::open(vec![path]).unwrap();
+    let view = projection(&w);
+    let field = |suffix: &str| {
+        view.fields
+            .iter()
+            .find(|f| f.definition.definition_id.ends_with(suffix))
+            .unwrap()
+    };
+    let published = field("/McuResetReason");
+    assert_eq!(
+        published.lock.as_ref().unwrap().reason,
+        LockReason::PublishedInformation
+    );
+    assert!(!published.definition.writable);
+    for name in ["Mcu", "Info", "Reset"] {
+        let o = view.objects.iter().find(|o| o.short_name == name).unwrap();
+        if name != "Mcu" {
+            assert_eq!(
+                o.lock.as_ref().unwrap().reason,
+                LockReason::PublishedInformation
+            );
+            assert!(!o.writable);
+        }
+        let object = ObjectRef::Existing {
+            object_id: o.object_id.clone(),
+        };
+        for change in [
+            ConfigurationChange::RenameInstance {
+                change_id: "rename".into(),
+                object: object.clone(),
+                expected_short_name: name.into(),
+                short_name: "Other".into(),
+            },
+            ConfigurationChange::RemoveInstance {
+                change_id: "remove".into(),
+                object,
+                expected_short_name: name.into(),
+            },
+        ] {
+            let err = w.prepare_change(&batch(&w, vec![change])).unwrap_err();
+            assert!(
+                serde_json::to_string(&err)
+                    .unwrap()
+                    .contains("backend.arxml.projection.published_information"),
+                "{name}: {err}"
+            );
+        }
+    }
+    assert!(view.diagnostics.iter().any(|d| d.code == "VALUE_RANGE"
+        && d.field_id.as_ref() == Some(&published.field_id)
+        && d.remediations.is_empty()));
+    assert_eq!(
+        field("/Unknown").lock.as_ref().unwrap().reason,
+        LockReason::UnknownDefinition
+    );
+    assert_eq!(field("/Unknown").provenance, ValueProvenance::Unconfirmed);
+}
+
+#[test]
+fn legacy_projection_json_defaults_to_unconfirmed_and_unlocked() {
+    fn legacy<T: serde::Serialize + serde::de::DeserializeOwned>(item: &T) -> T {
+        let mut json = serde_json::to_value(item).unwrap();
+        for key in ["lock", "provenance", "roleHint"] {
+            json.as_object_mut().unwrap().remove(key);
+        }
+        serde_json::from_value(json).unwrap()
+    }
+    let scratch = Scratch::new();
+    let view = projection(&signals(&scratch.0.join("Legacy"), "Legacy"));
+    let field = legacy(&view.fields[0]);
+    assert_eq!(field.provenance, ValueProvenance::Unconfirmed);
+    assert!(field.lock.is_none() && legacy(&view.objects[0]).lock.is_none());
+    assert!(legacy(&view.sources[0]).role_hint.is_none());
+}
+
+#[test]
+fn published_adc_and_watchdog_fields_are_locked_even_when_absent() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("supplier.arxml");
+    for (module, names) in [
+        (
+            "Adc",
+            &[
+                "AdcChannelValueSigned",
+                "AdcGroupFirstChannelFixed",
+                "AdcMaxChannelResolution",
+            ][..],
+        ),
+        ("Wdg", &["WdgTriggerMode"][..]),
+    ] {
+        let id = format!("/AUTOSAR/EcucDefs/{module}/{module}PublishedInformation");
+        fs::write(&path,format!(r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Cfg</SHORT-NAME><ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>{module}</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/{module}</DEFINITION-REF><CONTAINERS>
+        <ECUC-CONTAINER-VALUE><SHORT-NAME>Info</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{id}</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+        </CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#)).unwrap();
+        let view = projection(&Workspace::open(vec![path.clone()]).unwrap());
+        let owner = view
+            .objects
+            .iter()
+            .find(|o| o.short_name == "Info")
+            .unwrap();
+        assert!(!owner.writable);
+        assert_eq!(
+            owner.lock.as_ref().unwrap().reason,
+            LockReason::PublishedInformation
+        );
+        for name in names {
+            let field = view
+                .fields
+                .iter()
+                .find(|f| f.definition.definition_id == format!("{id}/{name}"))
+                .unwrap();
+            assert!(!field.definition.writable);
+            assert_eq!(
+                field.lock.as_ref().unwrap().reason,
+                LockReason::PublishedInformation
+            );
+        }
+    }
+}
+
+#[test]
+fn extension_classifies_published_conditional_and_unsafe_fields() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("vendor.arxml");
+    let catalog = write_extension(&scratch.0.join("extension"), |xml| {
+        let class = "<CONFIG-CLASS>PUBLISHED-INFORMATION</CONFIG-CLASS>";
+        xml.replace("<SHORT-NAME>Ratio</SHORT-NAME>","<SHORT-NAME>Ratio</SHORT-NAME><LOWER-MULTIPLICITY-CONDITION/>")
+           .replace("</CONTAINERS>",&format!(r#"
+            <ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>PublishedByClass</SHORT-NAME><MULTIPLICITY-CONFIG-CLASSES>{class}</MULTIPLICITY-CONFIG-CLASSES></ECUC-PARAM-CONF-CONTAINER-DEF>
+            <ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>PublishedByChildren</SHORT-NAME><PARAMETERS><ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Number</SHORT-NAME><VALUE-CONFIG-CLASSES>{class}</VALUE-CONFIG-CLASSES></ECUC-INTEGER-PARAM-DEF></PARAMETERS></ECUC-PARAM-CONF-CONTAINER-DEF>
+            </CONTAINERS>"#))
+    });
+    fs::write(&path,r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Cfg</SHORT-NAME><ELEMENTS>
+    <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Custom</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/Vendor/Custom</DEFINITION-REF><CONTAINERS>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>Config</SHORT-NAME><ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">can</SD></SDG></SDGS></ADMIN-DATA><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/Config</DEFINITION-REF><PARAMETER-VALUES>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/Vendor/Custom/Config/Counter</DEFINITION-REF><VALUE>1<UNKNOWN/>0</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/Vendor/Custom/Config/Unknown</DEFINITION-REF><VALUE>10</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    </PARAMETER-VALUES></ECUC-CONTAINER-VALUE>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>ByClass</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/PublishedByClass</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>ByChildren</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/PublishedByChildren</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+    </CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#).unwrap();
+    let mut w = Workspace::open(vec![path]).unwrap();
+    w.accept_definition_catalog(&catalog, &scratch.0.join("cache"))
+        .unwrap();
+    let view = projection(&w);
+    for name in ["ByClass", "ByChildren"] {
+        let object = view.objects.iter().find(|o| o.short_name == name).unwrap();
+        assert_eq!(
+            object.lock.as_ref().unwrap().reason,
+            LockReason::PublishedInformation
+        );
+    }
+    for (name, reason) in [
+        ("/Counter", LockReason::UnsafeXmlContext),
+        ("/Ratio", LockReason::UnsupportedVariationPoint),
+        ("/Unknown", LockReason::UnknownDefinition),
+    ] {
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id.ends_with(name))
+            .unwrap();
+        assert_eq!(field.lock.as_ref().unwrap().reason, reason);
+        assert_eq!(field.provenance, ValueProvenance::Unconfirmed);
     }
 }

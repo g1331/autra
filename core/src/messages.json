@@ -1,5 +1,9 @@
 {
   "zh-CN": {
+    "backend.arxml.projection.readonly_source": "源文件 {{path}} 为只读，请在源文件所属工程中编辑。",
+    "backend.arxml.projection.layer_operation_required": "分层工程中的文件 {{path}} 只能通过层操作编辑。",
+    "backend.arxml.projection.immutable_base": "基座文件 {{path}} 为只读，请在工程层或变体层覆写。",
+    "backend.arxml.projection.published_information": "发布信息由模块提供方维护，不能编辑。",
     "backend.arxml.fixes.default": "使用定义中的默认值 {{value}}。",
     "backend.arxml.fixes.choice": "选择定义允许的枚举值 {{value}}。",
     "backend.arxml.fixes.stale": "诊断已失效，请重新校验。",
@@ -2281,6 +2285,10 @@
     "backend.definitions.description.NvMWriteRamBlockToNvCallback": "指定显式同步模式下从应用 RAM 拷贝数据到 NvM 镜像的回调函数名。"
   },
   "en": {
+    "backend.arxml.projection.readonly_source": "Source file {{path}} is read-only. Edit it in its owning workspace.",
+    "backend.arxml.projection.layer_operation_required": "Use layer operations to edit {{path}} in a layered workspace.",
+    "backend.arxml.projection.immutable_base": "Base file {{path}} is immutable. Override it in the project or variant layer.",
+    "backend.arxml.projection.published_information": "Published information is maintained by the module provider and cannot be edited.",
     "backend.arxml.fixes.default": "Use the defined default value {{value}}.",
     "backend.arxml.fixes.choice": "Choose the allowed enumeration value {{value}}.",
     "backend.arxml.fixes.stale": "This diagnostic is out of date. Validate again.",

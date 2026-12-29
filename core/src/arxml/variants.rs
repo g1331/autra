@@ -483,6 +483,20 @@ impl Workspace {
         Ok((project, layers))
     }
 
+    pub(super) fn projection_semantics(&self) -> Option<BTreeMap<LayerTarget, SemanticEntry>> {
+        let (_, layers) = self.project_parts().ok()?;
+        self.verify_project_base().ok()?;
+        if !layers.conflicts.is_empty() {
+            return None;
+        }
+        let sources = self.original_layer_sources().ok()?;
+        Some(
+            resolve::resolve(layers, &sources, &self.catalog)
+                .ok()?
+                .semantics,
+        )
+    }
+
     fn original_layer_sources(&self) -> Result<Vec<InputSource>, LocalizedText> {
         let (project, _) = self.project_parts()?;
         let root = project.path.parent().ok_or("Project root missing.")?;

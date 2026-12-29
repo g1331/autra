@@ -376,7 +376,8 @@ impl super::DbcImportSession {
             .iter()
             .map(|file| ProjectInput {
                 path: file.path.clone(),
-                role_hint: "source".into(),
+                readonly: false,
+                role_hint: Some("source".into()),
             })
             .collect();
 

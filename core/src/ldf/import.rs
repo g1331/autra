@@ -162,10 +162,14 @@ fn render_lin_ecuc_arxml(
 
     for frame in &parsed.frames {
         let fname = sanitize_short_name(&frame.name, "LinFrame");
+        let source = format!(
+            r#"<ADMIN-DATA><SDGS><SDG GID="LdfSource"><SD GID="sourceId">{}</SD></SDG></SDGS></ADMIN-DATA>"#,
+            xml_escape(&frame.name)
+        );
         let pdu_name = format!("Pdu_{ch_name}_{fname}");
         let pdu_path = format!("{pdu_collection_base}/{pdu_name}");
         pdu_xml.push_str(&format!(
-            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{pdu_name}</SHORT-NAME>\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}              </PARAMETER-VALUES>\n            </ECUC-CONTAINER-VALUE>\n",
+            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{pdu_name}</SHORT-NAME>{source}\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}              </PARAMETER-VALUES>\n            </ECUC-CONTAINER-VALUE>\n",
             num_param("/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/PduLength", "ECUC-INTEGER-PARAM-DEF", &frame.length.to_string()),
         ));
 
@@ -203,7 +207,7 @@ fn render_lin_ecuc_arxml(
         let fpath = format!("/{pkg}/LinIf/LinIfGlobalConfig/{ch_name}/{fname}");
         frame_path_by_name.insert(frame.name.clone(), fpath);
         frames_xml.push_str(&format!(
-            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{fname}</SHORT-NAME>\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}{}{}              </PARAMETER-VALUES>\n              <SUB-CONTAINERS>\n                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>LinIfPduDirection</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection</DEFINITION-REF>\n                  <SUB-CONTAINERS>\n{dir_sub}                  </SUB-CONTAINERS>\n                </ECUC-CONTAINER-VALUE>\n              </SUB-CONTAINERS>\n            </ECUC-CONTAINER-VALUE>\n",
+            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{fname}</SHORT-NAME>{source}\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}{}{}              </PARAMETER-VALUES>\n              <SUB-CONTAINERS>\n                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>LinIfPduDirection</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection</DEFINITION-REF>\n                  <SUB-CONTAINERS>\n{dir_sub}                  </SUB-CONTAINERS>\n                </ECUC-CONTAINER-VALUE>\n              </SUB-CONTAINERS>\n            </ECUC-CONTAINER-VALUE>\n",
             text_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfChecksumType", "ECUC-ENUMERATION-PARAM-DEF", checksum),
             num_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameId", "ECUC-INTEGER-PARAM-DEF", &frame.id.to_string()),
             text_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameType", "ECUC-ENUMERATION-PARAM-DEF", "UNCONDITIONAL"),
@@ -774,6 +778,35 @@ pub fn preview_ldf_import(
     })
 }
 
+fn import_blocked(message: String) -> LdfDiagnostic {
+    LdfDiagnostic {
+        severity: LdfDiagnosticSeverity::Error,
+        code: "LDF_WORKSPACE_ERROR".into(),
+        line: 0,
+        message,
+    }
+}
+
+fn check_workspace_import(workspace: &Workspace) -> Result<(), LdfDiagnostic> {
+    if workspace.is_layered_project() {
+        return Err(import_blocked(
+            "Use layer operations to edit a layered project.".into(),
+        ));
+    }
+    workspace
+        .ensure_current_for_edit()
+        .map_err(|err| import_blocked(err.to_string()))
+}
+
+fn check_import_target(
+    source: &crate::project_model::SourceProjection,
+) -> Result<(), LdfDiagnostic> {
+    if source.readonly {
+        return Err(import_blocked(crate::product_message!("backend.arxml.projection.readonly_source","path" => source.path).to_string()));
+    }
+    Ok(())
+}
+
 /// Preview importing an LDF into an existing AUTOSAR workspace (detects existing MCU clock,
 /// ComM channel, and EcuC PDU collection paths when available, emitting `SavePreviewFile` diffs).
 pub fn preview_ldf_import_into_workspace(
@@ -781,6 +814,7 @@ pub fn preview_ldf_import_into_workspace(
     ldf_source: &str,
     mut options: LdfImportOptions,
 ) -> Result<LdfImportPreview, LdfDiagnostic> {
+    check_workspace_import(workspace)?;
     let projection = workspace
         .project_projection("")
         .map_err(|err| LdfDiagnostic {
@@ -826,7 +860,11 @@ pub fn preview_ldf_import_into_workspace(
             .and_then(|n| n.to_str())
             .is_some_and(|n| n == preview.files[0].path)
     }) {
-        let before = fs::read_to_string(&existing.path).ok();
+        check_import_target(existing)?;
+        let before = Some(
+            fs::read_to_string(&existing.path)
+                .map_err(|err| import_blocked(format!("{}: {err}", existing.path)))?,
+        );
         let changed = before.as_deref() != Some(preview.generated_arxml.as_str());
         preview.files[0] = SavePreviewFile {
             path: existing.path.clone(),
@@ -841,9 +879,17 @@ pub fn preview_ldf_import_into_workspace(
             .sources
             .iter()
             .find(|s| s.source_id == coll.source_id)
-        && let Ok(before_ecuc) = fs::read_to_string(&src.path)
-        && let Some(merged) = merge_ecuc_pdus(&before_ecuc, &coll.short_name, &preview.ecuc_pdu_xml)
     {
+        check_import_target(src)?;
+        let before_ecuc = fs::read_to_string(&src.path)
+            .map_err(|err| import_blocked(format!("{}: {err}", src.path)))?;
+        let Some(merged) = merge_ecuc_pdus(&before_ecuc, &coll.short_name, &preview.ecuc_pdu_xml)
+        else {
+            return Err(import_blocked(format!(
+                "Cannot merge PDUs into {}",
+                src.path
+            )));
+        };
         let changed = merged != before_ecuc;
         preview.files.push(SavePreviewFile {
             path: src.path.clone(),
@@ -913,7 +959,18 @@ pub fn apply_ldf_import_to_workspace(
     ldf_source: &str,
     options: LdfImportOptions,
 ) -> Result<LdfImportPreview, LdfDiagnostic> {
+    // Preflight every destination before creating directories or writing the first file.
     let preview = preview_ldf_import_into_workspace(workspace, ldf_source, options)?;
+    check_workspace_import(workspace)?;
+    for file in &preview.files {
+        let path = workspace
+            .project_root()
+            .map(|root| root.join(&file.path))
+            .unwrap_or_else(|| Path::new(&file.path).to_owned());
+        workspace
+            .ensure_import_target_writable(&path)
+            .map_err(|err| import_blocked(err.to_string()))?;
+    }
     for file in &preview.files {
         let Some(after) = &file.after else {
             continue;

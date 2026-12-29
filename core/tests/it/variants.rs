@@ -747,7 +747,8 @@ fn pipeline_variants(path: &Path) -> Workspace {
             .chain(reduced_members.iter().cloned())
             .map(|path| ProjectInput {
                 path,
-                role_hint: "source".into(),
+                readonly: false,
+                role_hint: Some("source".into()),
             })
             .collect(),
         application_inputs: Vec::new(),
@@ -882,7 +883,8 @@ fn base_upgrade_reports_new_inbound_reference_to_a_project_tombstone() {
     let mut manifest = workspace.project_manifest().unwrap().clone();
     manifest.inputs.push(ProjectInput {
         path: file.into(),
-        role_hint: "source".into(),
+        readonly: false,
+        role_hint: Some("source".into()),
     });
     let layers = manifest.layers.as_mut().unwrap();
     layers.base.members.push(file.into());
@@ -1130,7 +1132,7 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
     fs::create_dir(&authored).unwrap();
     let definitions = r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Vendor</SHORT-NAME><ELEMENTS>
 <ECUC-MODULE-DEF><SHORT-NAME>Lab</SHORT-NAME><CONTAINERS><ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>Test</SHORT-NAME>
-<PARAMETERS><ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Threshold</SHORT-NAME><MIN>0</MIN><MAX>10</MAX></ECUC-INTEGER-PARAM-DEF></PARAMETERS>
+<PARAMETERS><ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Threshold</SHORT-NAME><MIN>0</MIN><MAX>10</MAX></ECUC-INTEGER-PARAM-DEF><ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Limit</SHORT-NAME><MIN>0</MIN><MAX>10</MAX><DEFAULT-VALUE>10</DEFAULT-VALUE></ECUC-INTEGER-PARAM-DEF></PARAMETERS>
 </ECUC-PARAM-CONF-CONTAINER-DEF></CONTAINERS></ECUC-MODULE-DEF></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#;
     fs::write(authored.join("definitions.arxml"), definitions).unwrap();
     let inventory = serde_json::json!({
@@ -1156,7 +1158,8 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
         .push(identity.clone());
     manifest.inputs.push(ProjectInput {
         path: member.into(),
-        role_hint: "source".into(),
+        readonly: false,
+        role_hint: Some("source".into()),
     });
     let layers = manifest.layers.as_mut().unwrap();
     layers.base.extensions.push(identity);
@@ -1165,6 +1168,66 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
     let mut workspace =
         Workspace::open_project_with_catalog(&path.join("workbench-project.json"), &catalog)
             .unwrap();
+    use autosar_config_core::project_model::{LockReason, ValueProvenance};
+    let view = workspace.project_projection("").unwrap();
+    let threshold = view
+        .fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/Test/Threshold"))
+        .unwrap();
+    assert!(!threshold.definition.writable);
+    let limit = |v: &autosar_config_core::project_model::ProjectProjection| {
+        v.fields
+            .iter()
+            .find(|f| f.definition.definition_id == "/Vendor/Lab/Test/Limit")
+            .unwrap()
+            .provenance
+            .clone()
+    };
+    assert_eq!(limit(&view), ValueProvenance::DefinitionDefault);
+    assert_eq!(
+        threshold.lock.as_ref().unwrap().reason,
+        LockReason::LayerOperationRequired
+    );
+    assert_eq!(
+        threshold.lock.as_ref().unwrap().editable_hint.as_deref(),
+        Some("project.operations")
+    );
+    for (path, ty, action) in [
+        (
+            "/VendorConfig/Lab/Test",
+            "/Vendor/Lab/Test",
+            LayerAction::Delete,
+        ),
+        ("/VendorConfig/Lab", "/Vendor/Lab", LayerAction::Exclude),
+    ] {
+        let mut changed = workspace.clone();
+        changed
+            .replace_layer_operations(
+                None,
+                vec![LayerOperation {
+                    target: LayerTarget {
+                        object: LayerObject {
+                            release: "R24-11".into(),
+                            definition_type: ty.into(),
+                            path: path.into(),
+                            instance_context: vec![],
+                        },
+                        field: None,
+                    },
+                    action,
+                }],
+            )
+            .unwrap();
+        let view = changed.project_projection("").unwrap();
+        assert_eq!(limit(&view), ValueProvenance::Unconfirmed);
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id.ends_with("/Test/Threshold"))
+            .unwrap();
+        assert_eq!(field.provenance, ValueProvenance::Unconfirmed);
+    }
     let target = LayerTarget {
         object: LayerObject {
             release: "R24-11".into(),
@@ -1200,4 +1263,75 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
     .unwrap()
     .workspace;
     assert_eq!(reopened.project_semantics().unwrap()[&target].values, ["7"]);
+}
+
+#[test]
+fn provenance_tracks_equal_layer_writes_and_restores_inheritance() {
+    use autosar_config_core::project_model::{LockReason, ValueProvenance::*};
+    let scratch = Scratch::new();
+    let mut w = fixture(&scratch.0.join("live"), "10");
+    use autosar_config_core::ldf::{
+        apply_ldf_import_to_workspace, preview_ldf_import_into_workspace,
+    };
+    for import in [
+        apply_ldf_import_to_workspace,
+        preview_ldf_import_into_workspace,
+    ] {
+        assert!(
+            import(
+                &w,
+                crate::support::lin_stack::SAMPLE_LIN22_LDF,
+                Default::default()
+            )
+            .unwrap_err()
+            .message
+            .contains("layered")
+        );
+    }
+    let read = |w: &Workspace| {
+        let view = w
+            .project_projection(&w.input_fingerprint().unwrap())
+            .unwrap();
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id == PRIORITY)
+            .unwrap();
+        assert!(!field.definition.writable);
+        assert_eq!(
+            field.lock.as_ref().unwrap().reason,
+            LockReason::BaseLayerImmutable
+        );
+        assert!(view.sources.iter().all(|s| s.readonly));
+        field.provenance.clone()
+    };
+    let inherited = BaseInherited {
+        layer: "base".into(),
+        file: "ecuc.arxml".into(),
+    };
+    let base_value = Some(TypedValue {
+        kind: ValueKind::Integer,
+        lexeme: "10".into(),
+    });
+    assert_eq!(read(&w), inherited);
+    w.replace_layer_operations(None, vec![priority("10")])
+        .unwrap();
+    assert_eq!(
+        read(&w),
+        ProjectOverride {
+            base_value: base_value.clone()
+        }
+    );
+    w.replace_layer_operations(Some(("scheduler", "platform")), vec![priority("10")])
+        .unwrap();
+    assert_eq!(
+        read(&w),
+        VariantOverride {
+            group: "scheduler".into(),
+            option: "platform".into(),
+            base_value
+        }
+    );
+    w.select_project_variants(selection("urgent")).unwrap();
+    assert!(matches!(read(&w),VariantOverride{option,..} if option=="urgent"));
 }

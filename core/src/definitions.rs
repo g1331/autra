@@ -49,6 +49,7 @@ pub struct DefinitionCatalog {
     entries: Arc<BTreeMap<String, DefinitionDescriptor>>,
     targets: Arc<BTreeMap<String, Vec<String>>>,
     published_information: BTreeSet<String>,
+    conditional_definitions: BTreeSet<String>,
     owners: BTreeMap<String, String>,
     api_service_prefixes: BTreeMap<String, String>,
     extensions: BTreeMap<String, ExtensionDefinitionIdentity>,
@@ -67,12 +68,16 @@ impl DefinitionCatalog {
             entries: Arc::new(BTreeMap::new()),
             targets: Arc::new(BTreeMap::new()),
             published_information: BTreeSet::new(),
+            conditional_definitions: BTreeSet::new(),
             owners: BTreeMap::new(),
             api_service_prefixes: BTreeMap::new(),
             extensions: BTreeMap::new(),
             missing: BTreeSet::new(),
         };
         builtin::populate(&mut catalog)?;
+        // Built-in published containers own the entire subtree, including nested
+        // containers such as McuResetReasonConf. Keep validation metadata intact.
+        catalog.register_published_containers(false);
         standard::populate(&mut catalog)?;
         catalog.check_metadata()?;
         Ok(catalog)
@@ -84,6 +89,44 @@ impl DefinitionCatalog {
 
     pub(crate) fn same_extension_state(&self, other: &Self) -> bool {
         self.extensions == other.extensions && self.missing == other.missing
+    }
+
+    fn register_published_containers(&mut self, infer_from_children: bool) {
+        // BTreeMap orders parents before descendants. Propagate explicit container
+        // ownership first, then infer extension containers bottom-up.
+        for (id, entry) in self.entries.iter() {
+            if (entry.kind.is_none() && id.ends_with("PublishedInformation"))
+                || parent(id).is_some_and(|p| self.published_information.contains(p))
+            {
+                self.published_information.insert(id.clone());
+            }
+        }
+        if infer_from_children {
+            for (id, entry) in self.entries.iter().rev() {
+                if entry.kind.is_some() || entry.element_kind == "ECUC-MODULE-DEF" {
+                    continue;
+                }
+                let children = self.children(id);
+                if !children.is_empty()
+                    && children
+                        .iter()
+                        .all(|c| self.is_published_information(&c.definition_id))
+                {
+                    self.published_information.insert(id.clone());
+                }
+            }
+        }
+    }
+
+    pub(crate) fn definition_lock_reason(&self, id: &str) -> crate::project_model::LockReason {
+        use crate::project_model::LockReason;
+        if self.get(id).is_none() {
+            LockReason::UnknownDefinition
+        } else if self.conditional_definitions.contains(id) {
+            LockReason::UnsupportedVariationPoint
+        } else {
+            LockReason::UnsupportedDefinitionSemantics
+        }
     }
 
     pub(crate) fn is_published_information(&self, definition_id: &str) -> bool {
@@ -229,6 +272,7 @@ impl DefinitionCatalog {
         for id in ids {
             self.entries_mut().remove(&id);
             self.published_information.remove(&id);
+            self.conditional_definitions.remove(&id);
             self.api_service_prefixes.remove(&id);
             self.targets_mut().remove(&id);
             self.owners.remove(&id);
