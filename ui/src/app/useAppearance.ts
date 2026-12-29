@@ -6,6 +6,7 @@ import {
   applyAppearanceToDocument,
   cloneAppearancePreferences,
   createDefaultAppearancePreferences,
+  inspectAppearanceStorageForWrite,
   isValidHexColor,
   loadAppearancePreferences,
   migrateLegacyAppearanceMode,
@@ -29,6 +30,7 @@ export type AppearanceSnapshot = {
   readonly storageStatus: AppearanceStorageStatus;
   readonly storageAvailable: boolean;
   readonly defaultThemeUpdatedNotice: boolean;
+  readonly switchBackWriteFailed: boolean;
   readonly systemDark: boolean;
   readonly resolvedMode: ResolvedThemeMode;
   readonly palette: ResolvedThemePalette;
@@ -44,7 +46,8 @@ export type AppearanceStore = {
   subscribe(listener: () => void): () => void;
   setMode(mode: ThemeMode): void;
   setPreset(preset: ThemePresetId): void;
-  switchBackToHarbor(): void;
+  switchBackToHarbor(): boolean;
+  retrySaveAppearance(): boolean;
   dismissDefaultThemeNotice(): void;
   setCustomAccent(hex: string): CustomAccentApplyResult;
   clearCustomAccent(): void;
@@ -82,6 +85,7 @@ export function createAppearanceStore(): AppearanceStore {
   let storageStatus: AppearanceStorageStatus = 'empty';
   let storageAvailable = true;
   let defaultThemeUpdatedNotice = false;
+  let switchBackWriteFailed = false;
   let userModified = false;
   let undoResetSnapshot: AppearancePreferences | null = null;
   let lastRawV2: string | null = null;
@@ -94,8 +98,9 @@ export function createAppearanceStore(): AppearanceStore {
     prefs = loaded.prefs;
     hasPersisted = loaded.hasPersisted;
     storageStatus = loaded.status;
-    storageAvailable = loaded.status !== 'unreadable';
+    storageAvailable = loaded.status === 'persisted' || loaded.status === 'empty';
     defaultThemeUpdatedNotice = loaded.migratedFromLegacyHarbor;
+    switchBackWriteFailed = false;
     userModified = false;
     undoResetSnapshot = null;
 
@@ -122,6 +127,7 @@ export function createAppearanceStore(): AppearanceStore {
 
   let mediaQuery: MediaQueryList | null = null;
   let handleMediaChange: ((event: MediaQueryListEvent) => void) | null = null;
+  let handleStorageEvent: ((event: StorageEvent) => void) | null = null;
 
   function buildSnapshot(): AppearanceSnapshot {
     return {
@@ -130,6 +136,7 @@ export function createAppearanceStore(): AppearanceStore {
       storageStatus,
       storageAvailable,
       defaultThemeUpdatedNotice,
+      switchBackWriteFailed,
       systemDark,
       resolvedMode: resolveThemeMode(prefs.mode, systemDark),
       palette,
@@ -142,21 +149,39 @@ export function createAppearanceStore(): AppearanceStore {
     for (const listener of listeners) listener();
   }
 
+  /**
+   * Returns the latest valid stored `v2` record as mutation base when another window
+   * has persisted newer appearance preferences, so a single-field edit here (e.g. mode)
+   * never clobbers another window's newly saved overrides.
+   */
+  function basePrefsForMutation(): AppearancePreferences {
+    const check = inspectAppearanceStorageForWrite();
+    if (check.latestValidV2 && check.rawV2 !== lastRawV2) {
+      return cloneAppearancePreferences(check.latestValidV2);
+    }
+    return cloneAppearancePreferences(prefs);
+  }
+
   function commit(
     nextPrefs: AppearancePreferences,
     options: {
       persist?: boolean;
+      allowOverwriteCorrupt?: boolean;
       nextUndo?: AppearancePreferences | null;
       markUserModified?: boolean;
       clearMigrationNotice?: boolean;
+      trackSwitchBackFailure?: boolean;
     } = {},
-  ) {
+  ): boolean {
     prefs = nextPrefs;
     if (options.markUserModified !== false) {
       userModified = true;
     }
     if (options.clearMigrationNotice) {
       defaultThemeUpdatedNotice = false;
+      if (!options.trackSwitchBackFailure) {
+        switchBackWriteFailed = false;
+      }
     }
     if (options.nextUndo !== undefined) {
       undoResetSnapshot = options.nextUndo;
@@ -164,43 +189,117 @@ export function createAppearanceStore(): AppearanceStore {
       undoResetSnapshot = null;
     }
     palette = applyAppearanceToDocument(prefs, systemDark);
+
+    let saved = true;
     if (options.persist !== false) {
-      const saved = saveAppearancePreferences(prefs);
-      storageAvailable = saved;
-      if (saved) {
-        hasPersisted = true;
-        storageStatus = 'persisted';
-        lastRawV2 = JSON.stringify(prefs);
+      const check = inspectAppearanceStorageForWrite();
+      if (!check.allowed && !options.allowOverwriteCorrupt) {
+        // Protect corrupt / future-version / unreadable raw bytes from silent overwrite.
+        saved = false;
+        storageAvailable = false;
+        storageStatus = check.status;
+        if (check.status === 'corrupt') {
+          hasPersisted = false;
+          lastRawV2 = check.rawV2;
+          lastRawV1 = check.rawV1;
+        }
       } else {
-        storageStatus = 'unreadable';
+        saved = saveAppearancePreferences(prefs);
+        storageAvailable = saved;
+        if (saved) {
+          hasPersisted = true;
+          storageStatus = 'persisted';
+          lastRawV2 = JSON.stringify(prefs);
+        } else {
+          storageStatus = check.status === 'corrupt' ? 'corrupt' : 'unreadable';
+        }
       }
     }
+
+    if (options.trackSwitchBackFailure) {
+      switchBackWriteFailed = !saved;
+    } else if (saved && options.persist !== false) {
+      switchBackWriteFailed = false;
+    }
+
     emit();
+    return saved;
   }
 
-  function attachSystemMediaListener() {
-    if (mediaQuery || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    if (typeof mq.addEventListener !== 'function') return;
-    mediaQuery = mq;
-    handleMediaChange = (event: MediaQueryListEvent) => {
-      systemDark = Boolean(event.matches);
-      if (prefs.mode === 'system') {
-        palette = applyAppearanceToDocument(prefs, systemDark);
+  function attachExternalListeners() {
+    if (typeof window === 'undefined') return;
+    if (!mediaQuery && typeof window.matchMedia === 'function') {
+      const mq = window.matchMedia('(prefers-color-scheme: dark)');
+      if (typeof mq.addEventListener === 'function') {
+        mediaQuery = mq;
+        handleMediaChange = (event: MediaQueryListEvent) => {
+          systemDark = Boolean(event.matches);
+          if (prefs.mode === 'system') {
+            palette = applyAppearanceToDocument(prefs, systemDark);
+          }
+          emit();
+        };
+        mq.addEventListener('change', handleMediaChange);
       }
-      emit();
-    };
-    mq.addEventListener('change', handleMediaChange);
+    }
+    if (!handleStorageEvent && typeof window.addEventListener === 'function') {
+      handleStorageEvent = (event: StorageEvent) => {
+        if (
+          event.key === APPEARANCE_STORAGE_KEY ||
+          event.key === null ||
+          (event.key === LEGACY_APPEARANCE_STORAGE_KEY && readRawStoragePair().rawV2 === null)
+        ) {
+          syncFromStorageIfChanged();
+        }
+      };
+      window.addEventListener('storage', handleStorageEvent);
+    }
   }
 
-  function detachSystemMediaListener() {
+  function detachExternalListeners() {
     if (mediaQuery && handleMediaChange && typeof mediaQuery.removeEventListener === 'function') {
       mediaQuery.removeEventListener('change', handleMediaChange);
     }
     mediaQuery = null;
     handleMediaChange = null;
+    if (
+      handleStorageEvent &&
+      typeof window !== 'undefined' &&
+      typeof window.removeEventListener === 'function'
+    ) {
+      window.removeEventListener('storage', handleStorageEvent);
+    }
+    handleStorageEvent = null;
+  }
+
+  function syncFromStorageIfChanged() {
+    const pair = readRawStoragePair();
+    if (!pair.readable) {
+      if (storageAvailable || storageStatus !== 'unreadable') {
+        storageAvailable = false;
+        storageStatus = 'unreadable';
+        emit();
+      }
+      return;
+    }
+
+    const currentSystemDark = querySystemDark();
+    const storageChanged = pair.rawV2 !== lastRawV2 || pair.rawV1 !== lastRawV1;
+
+    if (!storageChanged) {
+      if (currentSystemDark !== systemDark) {
+        systemDark = currentSystemDark;
+        palette = applyAppearanceToDocument(prefs, systemDark);
+        emit();
+      } else {
+        palette = applyAppearanceToDocument(prefs, systemDark);
+      }
+      return;
+    }
+
+    systemDark = currentSystemDark;
+    loadAndHydrateFromStorage();
+    emit();
   }
 
   return {
@@ -208,45 +307,58 @@ export function createAppearanceStore(): AppearanceStore {
       return snapshot;
     },
     subscribe(listener) {
-      if (listeners.size === 0) attachSystemMediaListener();
+      if (listeners.size === 0) attachExternalListeners();
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
-        if (listeners.size === 0) detachSystemMediaListener();
+        if (listeners.size === 0) detachExternalListeners();
       };
     },
     setMode(mode) {
-      const next = cloneAppearancePreferences(prefs);
+      const next = basePrefsForMutation();
       next.mode = mode;
       // Changing light/dark/system never alters presetSource.
       commit(next);
     },
     setPreset(preset) {
-      const next = cloneAppearancePreferences(prefs);
+      const next = basePrefsForMutation();
       next.activePreset = preset;
       next.presetSource = 'explicit';
       commit(next, { clearMigrationNotice: true });
     },
     switchBackToHarbor() {
-      const next = cloneAppearancePreferences(prefs);
+      const next = basePrefsForMutation();
       next.activePreset = 'harbor';
       next.presetSource = 'explicit';
-      commit(next, { clearMigrationNotice: true });
+      return commit(next, {
+        clearMigrationNotice: true,
+        trackSwitchBackFailure: true,
+      });
+    },
+    retrySaveAppearance() {
+      const next = cloneAppearancePreferences(prefs);
+      return commit(next, {
+        persist: true,
+        clearMigrationNotice: true,
+        trackSwitchBackFailure: true,
+      });
     },
     dismissDefaultThemeNotice() {
-      if (!defaultThemeUpdatedNotice) return;
+      if (!defaultThemeUpdatedNotice && !switchBackWriteFailed) return;
       defaultThemeUpdatedNotice = false;
+      switchBackWriteFailed = false;
       emit();
     },
     setCustomAccent(hex) {
       if (!isValidHexColor(hex)) {
         return { ok: false, reason: 'invalid-hex' };
       }
-      const resolvedMode = resolveThemeMode(prefs.mode, systemDark);
-      const currentOverrides = prefs.presets[prefs.activePreset][resolvedMode];
+      const next = basePrefsForMutation();
+      const resolvedMode = resolveThemeMode(next.mode, systemDark);
+      const currentOverrides = next.presets[next.activePreset][resolvedMode];
       const requested = normalizeHex(hex);
       const resolved = resolveThemePalette(
-        prefs.activePreset,
+        next.activePreset,
         resolvedMode,
         { ...currentOverrides, accent: requested },
         { autoAdjustAccent: true },
@@ -254,7 +366,6 @@ export function createAppearanceStore(): AppearanceStore {
       if (!resolved.ok) {
         return { ok: false, reason: 'unresolvable' };
       }
-      const next = cloneAppearancePreferences(prefs);
       next.presetSource = 'explicit';
       next.presets[next.activePreset][resolvedMode] = {
         ...next.presets[next.activePreset][resolvedMode],
@@ -268,8 +379,8 @@ export function createAppearanceStore(): AppearanceStore {
       };
     },
     clearCustomAccent() {
-      const resolvedMode = resolveThemeMode(prefs.mode, systemDark);
-      const next = cloneAppearancePreferences(prefs);
+      const next = basePrefsForMutation();
+      const resolvedMode = resolveThemeMode(next.mode, systemDark);
       const modeOverrides = { ...next.presets[next.activePreset][resolvedMode] };
       delete modeOverrides.accent;
       // Ensure clearing accent never leaves an incompatible custom canvas behind.
@@ -285,7 +396,7 @@ export function createAppearanceStore(): AppearanceStore {
       commit(next);
     },
     applyImportedTheme(doc) {
-      const next = cloneAppearancePreferences(prefs);
+      const next = basePrefsForMutation();
       next.activePreset = doc.base;
       next.presetSource = 'explicit';
       next.presets[doc.base] = {
@@ -297,7 +408,12 @@ export function createAppearanceStore(): AppearanceStore {
     resetToDefaults() {
       const previous = cloneAppearancePreferences(prefs);
       const defaults = createDefaultAppearancePreferences();
-      commit(defaults, { nextUndo: previous, clearMigrationNotice: true });
+      // Explicit Restore Defaults confirms overwriting corrupt / unrecognized storage.
+      commit(defaults, {
+        nextUndo: previous,
+        clearMigrationNotice: true,
+        allowOverwriteCorrupt: true,
+      });
     },
     undoReset() {
       if (!undoResetSnapshot) return false;
@@ -316,42 +432,14 @@ export function createAppearanceStore(): AppearanceStore {
       });
       return true;
     },
-    syncFromStorageIfChanged() {
-      const pair = readRawStoragePair();
-      if (!pair.readable) {
-        if (storageAvailable || storageStatus !== 'unreadable') {
-          storageAvailable = false;
-          storageStatus = 'unreadable';
-          emit();
-        }
-        return;
-      }
-
-      const currentSystemDark = querySystemDark();
-      const storageChanged = pair.rawV2 !== lastRawV2 || pair.rawV1 !== lastRawV1;
-
-      if (!storageChanged) {
-        if (currentSystemDark !== systemDark) {
-          systemDark = currentSystemDark;
-          palette = applyAppearanceToDocument(prefs, systemDark);
-          emit();
-        } else {
-          palette = applyAppearanceToDocument(prefs, systemDark);
-        }
-        return;
-      }
-
-      systemDark = currentSystemDark;
-      loadAndHydrateFromStorage();
-      emit();
-    },
+    syncFromStorageIfChanged,
     refreshFromStorage() {
       systemDark = querySystemDark();
       loadAndHydrateFromStorage();
       emit();
     },
     dispose() {
-      detachSystemMediaListener();
+      detachExternalListeners();
       listeners.clear();
     },
   };
@@ -370,6 +458,7 @@ export function useAppearance() {
     setMode: appearanceStore.setMode,
     setPreset: appearanceStore.setPreset,
     switchBackToHarbor: appearanceStore.switchBackToHarbor,
+    retrySaveAppearance: appearanceStore.retrySaveAppearance,
     dismissDefaultThemeNotice: appearanceStore.dismissDefaultThemeNotice,
     setCustomAccent: appearanceStore.setCustomAccent,
     clearCustomAccent: appearanceStore.clearCustomAccent,
@@ -398,4 +487,24 @@ export function useDefaultThemeUpdatedNotice(): boolean {
     selectDefaultThemeUpdatedNotice,
     selectDefaultThemeUpdatedNotice,
   );
+}
+
+function selectSwitchBackWriteFailed(): boolean {
+  return appearanceStore.getSnapshot().switchBackWriteFailed;
+}
+
+export function useSwitchBackWriteFailed(): boolean {
+  return useSyncExternalStore(
+    appearanceStore.subscribe,
+    selectSwitchBackWriteFailed,
+    selectSwitchBackWriteFailed,
+  );
+}
+
+function selectStorageStatus(): AppearanceStorageStatus {
+  return appearanceStore.getSnapshot().storageStatus;
+}
+
+export function useAppearanceStorageStatus(): AppearanceStorageStatus {
+  return useSyncExternalStore(appearanceStore.subscribe, selectStorageStatus, selectStorageStatus);
 }

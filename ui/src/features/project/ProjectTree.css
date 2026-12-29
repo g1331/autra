@@ -241,8 +241,19 @@
   background: var(--selection);
   color: var(--selection-text);
 }
+.tree-content:not(:focus-within) .tree-row[aria-selected='true'],
+.tree-content:not(:focus-within) .tree-row[aria-selected='true']:hover,
+.tree-content:not(:focus-within)
+  .tree-file-entry
+  .tree-row.autra-btn.autra-btn-ghost[aria-selected='true']:not(.is-revealed),
+.tree-content:not(:focus-within)
+  .tree-file-entry
+  .tree-row.autra-btn.autra-btn-ghost[aria-selected='true']:not(.is-revealed):hover {
+  background: var(--selection-inactive);
+  color: var(--text);
+}
 .tree-file-entry .tree-row.is-revealed {
-  box-shadow: inset 0 0 0 1px var(--primary);
+  box-shadow: inset 0 0 0 1px var(--accent-fg);
 }
 .tree-row > button.autra-btn.tree-toggle-btn {
   border: 0;

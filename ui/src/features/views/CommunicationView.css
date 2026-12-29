@@ -468,6 +468,17 @@
   color: var(--selection-text);
 }
 
+.comm-master-table:not(:focus-within) .comm-master-row.selected,
+.comm-master-table:not(:focus-within) .comm-master-row.selected:hover {
+  background: var(--selection-inactive);
+  color: var(--text);
+}
+
+.comm-master-table:not(:focus-within) .comm-master-row.selected .comm-master-id-input,
+.comm-master-table:not(:focus-within) .comm-master-row.selected .comm-master-id-static {
+  color: var(--text);
+}
+
 .comm-master-row.selected .comm-master-row-meta {
   color: var(--secondary);
 }
@@ -1017,6 +1028,12 @@
 
 .eng-table tbody tr.selected:hover {
   background: var(--selection);
+}
+
+.eng-table:not(:focus-within) tbody tr.selected,
+.eng-table:not(:focus-within) tbody tr.selected:hover {
+  background: var(--selection-inactive);
+  color: var(--text);
 }
 
 .eng-table tbody tr.selected td:first-child {

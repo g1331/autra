@@ -568,6 +568,7 @@ describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint p
     expect(loadAppearancePreferences().status).toBe('corrupt');
     const corruptV2Store = createAppearanceStore();
     expect(corruptV2Store.getSnapshot().storageStatus).toBe('corrupt');
+    expect(corruptV2Store.getSnapshot().storageAvailable).toBe(false);
     expect(corruptV2Store.getSnapshot().prefs.activePreset).toBe('modern');
     expect(corruptV2Store.migrateLegacyModeIfNeeded('dark')).toBe(false);
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(corruptV2Raw);
@@ -577,13 +578,13 @@ describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint p
     const unknownVerRaw = JSON.stringify({
       version: 99,
       mode: 'dark',
-      activePreset: 'modern',
-      presetSource: 'explicit',
-      presets: {},
+      presets: { future: {} },
     });
     localStorage.setItem(APPEARANCE_STORAGE_KEY, unknownVerRaw);
     expect(loadAppearancePreferences().status).toBe('corrupt');
     const unknownVerStore = createAppearanceStore();
+    expect(unknownVerStore.getSnapshot().storageStatus).toBe('corrupt');
+    expect(unknownVerStore.getSnapshot().storageAvailable).toBe(false);
     expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(unknownVerRaw);
     unknownVerStore.dispose();
 
@@ -621,6 +622,414 @@ describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint p
     restrictedStore.dispose();
   });
 
+  test('P1-1: corrupt JSON and future-version v2 are NEVER silently overwritten by mode/preset/accent/import; only explicit Restore defaults replaces storage', () => {
+    const samples = [
+      '{corrupt-v2-json',
+      JSON.stringify({ version: 99, mode: 'dark', presets: { future: {} } }),
+    ];
+    for (const rawPayload of samples) {
+      localStorage.clear();
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, rawPayload);
+      appearanceStore.refreshFromStorage();
+
+      expect(appearanceStore.getSnapshot().storageStatus).toBe('corrupt');
+      expect(appearanceStore.getSnapshot().storageAvailable).toBe(false);
+
+      const view = render(React.createElement(AppearancePanel));
+      expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
+        translate('shell.settings.themeStorageCorruptSessionOnly'),
+      );
+
+      // 1. Switch mode -> session-only, raw bytes untouched
+      appearanceStore.setMode('dark');
+      expect(appearanceStore.getSnapshot().prefs.mode).toBe('dark');
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(rawPayload);
+      expect(appearanceStore.getSnapshot().storageStatus).toBe('corrupt');
+      expect(appearanceStore.getSnapshot().storageAvailable).toBe(false);
+
+      // 2. Switch preset -> session-only, raw bytes untouched
+      appearanceStore.setPreset('slate');
+      expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(rawPayload);
+      expect(appearanceStore.getSnapshot().storageStatus).toBe('corrupt');
+
+      // 3. Set custom accent -> session-only, raw bytes untouched
+      const accentRes = appearanceStore.setCustomAccent('#C5AAFF');
+      expect(accentRes.ok).toBe(true);
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(rawPayload);
+
+      // 4. Import valid theme -> session-only, raw bytes untouched
+      appearanceStore.applyImportedTheme({
+        version: 1,
+        base: 'harbor',
+        dark: { accent: '#C5AAFF' },
+        light: { accent: '#6234A6' },
+      });
+      expect(appearanceStore.getSnapshot().prefs.activePreset).toBe('harbor');
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(rawPayload);
+      expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
+        translate('shell.settings.themeStorageCorruptSessionOnly'),
+      );
+
+      // 5. Reopen / restart -> original raw bytes are still preserved 100% intact
+      const reopened = createAppearanceStore();
+      expect(reopened.getSnapshot().storageStatus).toBe('corrupt');
+      expect(reopened.getSnapshot().prefs.activePreset).toBe('modern');
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(rawPayload);
+      reopened.dispose();
+
+      // 6. Explicit Restore defaults confirms replacing corrupt storage cleanly
+      appearanceStore.resetToDefaults();
+      expect(appearanceStore.getSnapshot().storageStatus).toBe('persisted');
+      expect(appearanceStore.getSnapshot().storageAvailable).toBe(true);
+      const replaced = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) || '{}');
+      expect(replaced.version).toBe(2);
+      expect(replaced.activePreset).toBe('modern');
+
+      view.unmount();
+    }
+  });
+
+  test('P2-1: Switch back to Harbor write failure shows session-only warning + Retry save in App, and retry persists Harbor across restart', async () => {
+    vi.resetModules();
+    tauriMock.native = false;
+    const v1Harbor = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'harbor',
+      presets: { harbor: { dark: {}, light: {} } },
+    };
+    localStorage.setItem('autra.language', 'zh-CN');
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Harbor));
+
+    const freshI18n = await import('../src/i18n');
+    const freshAppearance = await import('../src/app/useAppearance');
+    const freshAppModule = await import('../src/app/App');
+    const { I18nextProvider } = await import('react-i18next');
+    await freshI18n.i18n.changeLanguage('zh-CN');
+
+    const view = render(
+      React.createElement(
+        I18nextProvider,
+        { i18n: freshI18n.i18n },
+        React.createElement(freshAppModule.default),
+      ),
+    );
+
+    const toast = view.getByTestId('appearance-migration-notice');
+    expect(toast.getAttribute('data-state')).toBe('migrated');
+
+    // Simulate storage write failure specifically when clicking "Switch back to Harbor"
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    });
+
+    fireEvent.click(within(toast).getByTestId('appearance-switch-back-harbor'));
+    // Harbor applies immediately for the current session
+    expect(document.documentElement.dataset.themePreset).toBe('harbor');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(freshAppearance.appearanceStore.getSnapshot().switchBackWriteFailed).toBe(true);
+
+    // Warning toast stays visible with Retry save button (not swallowed, not using project saveErrorNotice)
+    const failedToast = view.getByTestId('appearance-migration-notice');
+    expect(failedToast.getAttribute('data-state')).toBe('write-failed');
+    expect(failedToast.textContent).toContain(
+      freshI18n.translate('shell.settings.switchBackWriteFailedTitle'),
+    );
+    expect(failedToast.textContent).toContain('仅本次');
+    const retryBtn = within(failedToast).getByTestId('appearance-retry-save');
+
+    // Restore storage and click Retry save -> persists Harbor and closes toast
+    setItemSpy.mockRestore();
+    fireEvent.click(retryBtn);
+    expect(view.queryByTestId('appearance-migration-notice')).toBeNull();
+    expect(freshAppearance.appearanceStore.getSnapshot().switchBackWriteFailed).toBe(false);
+    expect(freshAppearance.appearanceStore.getSnapshot().storageAvailable).toBe(true);
+
+    // Reopening keeps Harbor permanently
+    const reopened = freshAppearance.createAppearanceStore();
+    expect(reopened.getSnapshot().prefs.activePreset).toBe('harbor');
+    expect(reopened.getSnapshot().prefs.mode).toBe('dark');
+    expect(reopened.getSnapshot().prefs.presetSource).toBe('explicit');
+    expect(reopened.getSnapshot().defaultThemeUpdatedNotice).toBe(false);
+    reopened.dispose();
+  });
+
+  test('P2-2: cross-window storage event syncs live and single-field edits merge onto latest valid v2 without clobbering sibling window overrides', () => {
+    const storeA = createAppearanceStore();
+    const storeB = createAppearanceStore();
+    const unsubB = storeB.subscribe(() => {});
+
+    // 1. Window A customizes Modern dark accent -> dispatches storage event -> Window B syncs live
+    storeA.setMode('dark');
+    storeA.setCustomAccent('#2563EB');
+    const savedAfterA1 = localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: APPEARANCE_STORAGE_KEY,
+        newValue: savedAfterA1,
+      }),
+    );
+    expect(storeB.getSnapshot().prefs.mode).toBe('dark');
+    expect(storeB.getSnapshot().prefs.presets.modern.dark.accent).toBe('#2563EB');
+
+    // 2. Window A saves Harbor dark override; Window B mutates mode BEFORE any storage event arrives
+    storeA.applyImportedTheme({
+      version: 1,
+      base: 'harbor',
+      dark: { accent: '#C5AAFF' },
+      light: { accent: '#6234A6' },
+    });
+    // Window B still holds pre-import in-memory snapshot until it edits mode
+    storeB.setMode('light');
+    const mergedStored = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) || '{}');
+    expect(mergedStored.mode).toBe('light');
+    expect(mergedStored.activePreset).toBe('harbor');
+    expect(mergedStored.presets.harbor.dark.accent).toBe('#C5AAFF');
+    expect(mergedStored.presets.harbor.light.accent).toBe('#6234A6');
+    expect(mergedStored.presets.modern.dark.accent).toBe('#2563EB');
+
+    // 3. Storage event on legacy v1 when v2 is absent also triggers sync
+    localStorage.removeItem(APPEARANCE_STORAGE_KEY);
+    const v1Slate = JSON.stringify({
+      version: 1,
+      mode: 'dark',
+      activePreset: 'slate',
+      presets: { slate: { dark: {}, light: {} } },
+    });
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, v1Slate);
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: LEGACY_APPEARANCE_STORAGE_KEY,
+        newValue: v1Slate,
+      }),
+    );
+    expect(storeB.getSnapshot().prefs.activePreset).toBe('slate');
+    expect(storeB.getSnapshot().prefs.mode).toBe('dark');
+
+    unsubB();
+    storeA.dispose();
+    storeB.dispose();
+  });
+
+  test('P2-3: pre-paint (index.html) and post-mount (theme.ts) agree 100% on dataset, colorScheme, and meta theme-color for invalid-contrast & prototype-polluted records', () => {
+    const { script } = extractPrePaintScript();
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('name', 'theme-color');
+      document.head.appendChild(meta);
+    }
+    const cases = [
+      {
+        name: 'v1 harbor dark with white canvas (fails AA)',
+        v1: JSON.stringify({
+          version: 1,
+          mode: 'dark',
+          activePreset: 'harbor',
+          presets: { harbor: { dark: { canvas: '#FFFFFF' }, light: {} } },
+        }),
+      },
+      {
+        name: 'v2 harbor dark with white canvas (fails AA)',
+        v2: JSON.stringify({
+          version: 2,
+          mode: 'dark',
+          activePreset: 'harbor',
+          presetSource: 'explicit',
+          presets: { harbor: { dark: { canvas: '#FFFFFF' }, light: {} } },
+        }),
+      },
+      {
+        name: 'v2 modern dark with sub-3:1 accent #0066CC (fails button surface AA)',
+        v2: JSON.stringify({
+          version: 2,
+          mode: 'dark',
+          activePreset: 'modern',
+          presetSource: 'explicit',
+          presets: { modern: { dark: { accent: '#0066CC' }, light: {} } },
+        }),
+      },
+      {
+        name: 'v2 modern light with #F85149 (fails AA)',
+        v2: JSON.stringify({
+          version: 2,
+          mode: 'light',
+          activePreset: 'modern',
+          presetSource: 'explicit',
+          presets: { modern: { dark: {}, light: { accent: '#F85149' } } },
+        }),
+      },
+      {
+        name: 'v2 with __proto__ own key',
+        v2: '{"version":2,"mode":"dark","activePreset":"harbor","presetSource":"explicit","presets":{"__proto__":{"polluted":true}}}',
+      },
+      {
+        name: 'v2 with unknown future version 99',
+        v2: JSON.stringify({ version: 99, mode: 'dark', activePreset: 'harbor', presets: {} }),
+      },
+      {
+        name: 'valid v2 modern dark with valid custom accent & canvas',
+        v2: JSON.stringify({
+          version: 2,
+          mode: 'dark',
+          activePreset: 'modern',
+          presetSource: 'explicit',
+          presets: { modern: { dark: { accent: '#2563EB', canvas: '#1C1C1C' }, light: {} } },
+        }),
+      },
+      {
+        name: 'valid v1 slate dark with valid custom accent',
+        v1: JSON.stringify({
+          version: 1,
+          mode: 'dark',
+          activePreset: 'slate',
+          presets: { slate: { dark: { accent: '#C5AAFF' }, light: {} } },
+        }),
+      },
+    ];
+
+    for (const systemDark of [false, true]) {
+      mockMql.dispatch(systemDark);
+      for (const tc of cases) {
+        localStorage.clear();
+        if (tc.v1 !== undefined) localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, tc.v1);
+        if (tc.v2 !== undefined) localStorage.setItem(APPEARANCE_STORAGE_KEY, tc.v2);
+
+        clearRootThemeState();
+        meta.setAttribute('content', '#000000');
+        new Function(script)();
+        const prePaint = {
+          theme: document.documentElement.dataset.theme,
+          preset: document.documentElement.dataset.themePreset,
+          colorScheme: document.documentElement.style.colorScheme,
+          themeColor: meta.getAttribute('content'),
+        };
+
+        clearRootThemeState();
+        meta.setAttribute('content', '#000000');
+        const loaded = loadAppearancePreferences();
+        applyAppearanceToDocument(loaded.prefs, systemDark);
+        const postMount = {
+          theme: document.documentElement.dataset.theme,
+          preset: document.documentElement.dataset.themePreset,
+          colorScheme: document.documentElement.style.colorScheme,
+          themeColor: meta.getAttribute('content'),
+        };
+
+        expect(prePaint, `${tc.name} (systemDark=${systemDark})`).toEqual(postMount);
+      }
+    }
+  });
+
+  test('#1282 coexistence: persistent saveErrorNotice takes priority over appearance migration notice until save error is dismissed', async () => {
+    vi.resetModules();
+    tauriMock.native = true;
+    const v1Harbor = {
+      version: 1,
+      mode: 'dark',
+      activePreset: 'harbor',
+      presets: { harbor: { dark: {}, light: {} } },
+    };
+    localStorage.setItem('autra.language', 'zh-CN');
+    localStorage.setItem(LEGACY_APPEARANCE_STORAGE_KEY, JSON.stringify(v1Harbor));
+
+    const { makeProjection, makeWorkspace } = await import('./fixtures/ui-states/helpers.mjs');
+    const caps = mockCapabilities({
+      appearance: 'system',
+      language: 'zh-CN',
+      hasWorkspace: false,
+      fingerprint: 'coexist-fp',
+    });
+    const openCaps = { ...caps, hasWorkspace: true };
+    const workspace = makeWorkspace({
+      name: 'CoexistEcu',
+      dirty: true,
+      integrationCandidate: false,
+    });
+    const projection = makeProjection({ dirty: true });
+    const reply = (value, nextCaps = openCaps) => ({
+      value,
+      inputFingerprint: caps.fingerprint,
+      capabilities: nextCaps,
+    });
+    tauriMock.invoke.mockImplementation(async (command) => {
+      if (command === 'workbench_capabilities') return caps;
+      if (command === 'take_pending_external_open') return null;
+      if (command === 'open_demo_ecu_project') {
+        return reply(workspace);
+      }
+      if (command === 'workspace_view') return reply(workspace);
+      if (command === 'project_projection') return reply(projection);
+      if (command === 'preview_save_project') {
+        return reply({
+          revision: 'rev-coexist',
+          files: [
+            {
+              path: 'Ecuc.arxml',
+              status: 'modified',
+              changed: true,
+              before: '<VALUE>1</VALUE>\n',
+              after: '<VALUE>2</VALUE>\n',
+            },
+          ],
+        });
+      }
+      if (command === 'save_project') {
+        throw new Error('Disk full while saving ARXML');
+      }
+      if (command === 'integration_inspect' || command === 'assembly_projection') {
+        return reply(null);
+      }
+      return reply(null);
+    });
+
+    const freshI18n = await import('../src/i18n');
+    const freshAppModule = await import('../src/app/App');
+    const { I18nextProvider } = await import('react-i18next');
+    await freshI18n.i18n.changeLanguage('zh-CN');
+
+    const view = render(
+      React.createElement(
+        I18nextProvider,
+        { i18n: freshI18n.i18n },
+        React.createElement(freshAppModule.default),
+      ),
+    );
+
+    // Wait for initial migration notice and open the demo workspace
+    await waitFor(() => expect(view.getByTestId('appearance-migration-notice')).toBeTruthy());
+    const demoBtn = await waitFor(() =>
+      view.getByRole('button', { name: /一键体验演示 ECU|Try Demo ECU/i }),
+    );
+    await act(async () => {
+      fireEvent.click(demoBtn);
+    });
+    await waitFor(() =>
+      expect(view.getByTestId('workspace-name').textContent).toContain('CoexistEcu'),
+    );
+
+    // Trigger Ctrl+S save failure -> persistent saveErrorNotice renders and takes priority over migration notice
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 's', code: 'KeyS', ctrlKey: true });
+    });
+
+    await waitFor(() => {
+      const saveToast = view.container.querySelector('.notice-toast[data-tone="error"]');
+      expect(saveToast).not.toBeNull();
+    });
+    expect(view.queryByTestId('appearance-migration-notice')).toBeNull();
+
+    // Dismissing the save error notice yields cleanly back to the pending migration notice
+    const dismissSaveErr = view.container.querySelector(
+      '.notice-toast[data-tone="error"] .notice-toast-close',
+    );
+    expect(dismissSaveErr).not.toBeNull();
+    fireEvent.click(dismissSaveErr);
+
+    await waitFor(() => expect(view.getByTestId('appearance-migration-notice')).toBeTruthy());
+  });
+
   test('Rule 3 + storage write failure: migration notice still works, session-only warning is shown, and v1 remains intact for retry', () => {
     const v1Harbor = {
       version: 1,
@@ -652,7 +1061,7 @@ describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint p
 
   test('index.html pre-paint script guards prototype keys and handles throwing localStorage safely with Modern fallback', () => {
     const { script } = extractPrePaintScript();
-    expect(script).toContain('hasOwn.call(shells');
+    expect(script).toContain('hasOwn.call(themes');
 
     // Poisoned prototype keys in v2 & v1 fall back to Modern + system safely
     for (const poisonedPreset of ['constructor', 'toString', '__proto__']) {
@@ -940,6 +1349,7 @@ describe('System media query follow/unfollow, Modern & legacy custom accents, an
     expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
       translate('shell.settings.themeStorageSessionOnly'),
     );
+    expect(view.getByTestId('appearance-panel').textContent).not.toMatch(/已保存|saved/i);
 
     const violetBytes = new TextEncoder().encode(
       JSON.stringify({
@@ -970,6 +1380,7 @@ describe('System media query follow/unfollow, Modern & legacy custom accents, an
     expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
       translate('shell.settings.themeStorageSessionOnly'),
     );
+    expect(view.getByTestId('appearance-panel').textContent).not.toMatch(/已保存|saved/i);
 
     fireEvent.click(view.getByTestId('appearance-reset-defaults'));
     expect(view.getByTestId('appearance-feedback').textContent).toBe(
@@ -978,6 +1389,7 @@ describe('System media query follow/unfollow, Modern & legacy custom accents, an
     expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
       translate('shell.settings.themeStorageSessionOnly'),
     );
+    expect(view.getByTestId('appearance-panel').textContent).not.toMatch(/已保存|saved/i);
 
     fireEvent.click(view.getByTestId('appearance-undo-reset'));
     expect(view.getByTestId('appearance-feedback').textContent).toBe(
@@ -986,6 +1398,7 @@ describe('System media query follow/unfollow, Modern & legacy custom accents, an
     expect(view.getByTestId('appearance-storage-warning').textContent).toBe(
       translate('shell.settings.themeStorageSessionOnly'),
     );
+    expect(view.getByTestId('appearance-panel').textContent).not.toMatch(/已保存|saved/i);
 
     setItemSpy.mockRestore();
     fireEvent.click(view.getByTestId('appearance-preset-slate'));
@@ -1598,9 +2011,14 @@ describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step impo
     expect(
       within(reopened).getByTestId('appearance-preset-slate').getAttribute('aria-pressed'),
     ).toBe('true');
+    expect(within(reopened).getByTestId('appearance-mode-dark').getAttribute('aria-pressed')).toBe(
+      'true',
+    );
 
     fireEvent.keyDown(reopened, { key: 'Escape' });
     expect(current.settingsOpen).toBe(false);
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
     act(() => current.setSettingsOpen(true));
     const reopenedForLang = await waitFor(() => view.getByRole('dialog'));
@@ -1615,12 +2033,18 @@ describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step impo
         name: freshI18n.translate('action.saveLanguage'),
       }),
     ).toBeTruthy();
+    expect(
+      within(reopenedForLang).queryByRole('button', {
+        name: freshI18n.translate('action.saveAppearance'),
+      }),
+    ).toBeNull();
 
     fireEvent.click(
       within(reopenedForLang).getByRole('button', { name: freshI18n.translate('action.cancel') }),
     );
     expect(current.languageDraft).toBe('zh-CN');
     expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
     act(() => current.setSettingsOpen(true));
     const reopenedSave = await waitFor(() => view.getByRole('dialog'));
@@ -1642,6 +2066,8 @@ describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step impo
       language: 'en',
     });
     expect(tauriMock.invoke).not.toHaveBeenCalledWith('configure_appearance', expect.anything());
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.activePreset).toBe('slate');
+    expect(freshAppearance.appearanceStore.getSnapshot().prefs.mode).toBe('dark');
 
     await act(async () => {
       await current.configureAppearance();
@@ -1717,9 +2143,34 @@ describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step impo
     applyAppearanceToDocument(prefs, true);
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('#2563eb');
     expect(document.documentElement.style.getPropertyValue('--accent-fg')).not.toBe('');
+    expect(document.documentElement.style.getPropertyValue('--link-fg')).not.toBe('');
+    expect(document.documentElement.style.getPropertyValue('--link-fg-hover')).not.toBe('');
+    expect(document.documentElement.style.getPropertyValue('--input-focus-border')).not.toBe('');
 
-    prefs.presets.modern.dark = {};
-    applyAppearanceToDocument(prefs, true);
+    // P2-6: Legacy light custom canvas derives --button-secondary === custom canvas and cleans up on switch/clear
+    prefs.activePreset = 'harbor';
+    prefs.mode = 'light';
+    prefs.presets.harbor.light = { canvas: '#F5F7FA', accent: '#6234A6' };
+    const harborLightPal = applyAppearanceToDocument(prefs, false);
+    expect(harborLightPal.buttonSecondary).toBe('#F5F7FA');
+    expect(harborLightPal.linkFg).toBe('#164CA9');
+    expect(harborLightPal.linkFgHover).toBe(harborLightPal.primaryHover);
+    expect(harborLightPal.inputFocusBorder).toBe('#6234A6');
+    expect(document.documentElement.style.getPropertyValue('--button-secondary')).toBe('#f5f7fa');
+    expect(document.documentElement.style.getPropertyValue('--link-fg')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--link-fg-hover')).toBe(
+      harborLightPal.primaryHover.toLowerCase(),
+    );
+    expect(document.documentElement.style.getPropertyValue('--input-focus-border')).toBe('#6234a6');
+
+    // Pure legacy Harbor dark preserves original link, link hover, input focus border, and secondary button
+    prefs.mode = 'dark';
+    prefs.presets.harbor.dark = {};
+    const harborDarkPure = applyAppearanceToDocument(prefs, true);
+    expect(harborDarkPure.linkFg).toBe('#8CB6FF');
+    expect(harborDarkPure.linkFgHover).toBe('#F7CC84');
+    expect(harborDarkPure.inputFocusBorder).toBe('#F6C879');
+    expect(harborDarkPure.buttonSecondary).toBe('#2C3545');
     for (const prop of CUSTOM_OVERRIDE_CSS_VARS) {
       expect(document.documentElement.style.getPropertyValue(prop), prop).toBe('');
     }

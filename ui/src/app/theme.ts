@@ -140,6 +140,9 @@ export type ResolvedThemePalette = CoreThemePalette &
     readonly mode: ResolvedThemeMode;
     readonly primarySoft: string;
     readonly primaryRing: string;
+    readonly linkFg: string;
+    readonly linkFgHover: string;
+    readonly inputFocusBorder: string;
     readonly dangerHover: string;
     readonly dangerActive: string;
     readonly grid: string;
@@ -726,12 +729,16 @@ export const CUSTOM_OVERRIDE_CSS_VARS = [
   '--canvas',
   '--control',
   '--input',
+  '--button-secondary',
   '--grid',
   '--primary',
   '--primary-hover',
   '--primary-active',
   '--primary-text',
   '--accent-fg',
+  '--link-fg',
+  '--link-fg-hover',
+  '--input-focus-border',
   '--selection',
   '--selection-text',
   '--focus',
@@ -1109,6 +1116,9 @@ export function resolveThemePalette(
           primaryActive,
           primaryText,
           accentFg,
+          linkFg: accentFg,
+          linkFgHover: accentFg,
+          inputFocusBorder: focus,
           selection,
           selectionText,
           focusBase,
@@ -1202,11 +1212,15 @@ export function resolveThemePalette(
         canvas,
         control,
         input,
+        buttonSecondary: isDark ? builtIn.buttonSecondary : control,
         primary,
         primaryHover,
         primaryActive,
         primaryText,
         accentFg,
+        linkFg: locked.rx,
+        linkFgHover: primaryHover,
+        inputFocusBorder: primary,
         selection,
         selectionText,
         focusBase,
@@ -1444,10 +1458,12 @@ function sanitizePresetsRecord(
 ): boolean {
   if (!isPlainRecord(rawPresets) || hasForbiddenOwnKey(rawPresets)) return false;
   for (const preset of allowedIds) {
+    if (!Object.prototype.hasOwnProperty.call(rawPresets, preset)) continue;
     const entry = rawPresets[preset];
     if (entry === undefined) continue;
     if (!isPlainRecord(entry) || hasForbiddenOwnKey(entry)) return false;
     for (const mode of ['dark', 'light'] as const) {
+      if (!Object.prototype.hasOwnProperty.call(entry, mode)) continue;
       const section = entry[mode];
       if (section === undefined) continue;
       if (!isPlainRecord(section) || hasForbiddenOwnKey(section)) return false;
@@ -1469,6 +1485,11 @@ function sanitizePresetsRecord(
 function sanitizeStoredV2Preferences(raw: unknown): AppearancePreferences | null {
   if (!isPlainRecord(raw) || hasForbiddenOwnKey(raw)) return null;
   if (
+    !Object.prototype.hasOwnProperty.call(raw, 'version') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'mode') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'activePreset') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'presetSource') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'presets') ||
     raw.version !== 2 ||
     !isThemeMode(raw.mode) ||
     !isThemePresetId(raw.activePreset) ||
@@ -1494,7 +1515,15 @@ function sanitizeStoredV1Preferences(raw: unknown): {
   presets: Record<ThemePresetId, ThemePresetOverrides>;
 } | null {
   if (!isPlainRecord(raw) || hasForbiddenOwnKey(raw)) return null;
-  if (raw.version !== 1 || !isThemeMode(raw.mode) || !isLegacyV1PresetId(raw.activePreset)) {
+  if (
+    !Object.prototype.hasOwnProperty.call(raw, 'version') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'mode') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'activePreset') ||
+    !Object.prototype.hasOwnProperty.call(raw, 'presets') ||
+    raw.version !== 1 ||
+    !isThemeMode(raw.mode) ||
+    !isLegacyV1PresetId(raw.activePreset)
+  ) {
     return null;
   }
 
@@ -1661,6 +1690,115 @@ export function loadAppearancePreferences(): LoadedAppearancePreferences {
   };
 }
 
+export type AppearanceStorageWriteCheck = {
+  readonly status: AppearanceStorageStatus;
+  readonly allowed: boolean;
+  readonly latestValidV2: AppearancePreferences | null;
+  readonly rawV2: string | null;
+  readonly rawV1: string | null;
+};
+
+/**
+ * Re-verifies raw localStorage contents immediately before persisting a regular edit.
+ * Protects corrupt or future-version `v2` (and corrupt `v1`) bytes from silent overwrite,
+ * while surfacing the latest valid `v2` record for cross-window merge.
+ */
+export function inspectAppearanceStorageForWrite(): AppearanceStorageWriteCheck {
+  let rawV2: string | null;
+  let rawV1: string | null;
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) {
+      return {
+        status: 'unreadable',
+        allowed: false,
+        latestValidV2: null,
+        rawV2: null,
+        rawV1: null,
+      };
+    }
+    rawV2 = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    rawV1 = window.localStorage.getItem(LEGACY_APPEARANCE_STORAGE_KEY);
+  } catch {
+    return {
+      status: 'unreadable',
+      allowed: false,
+      latestValidV2: null,
+      rawV2: null,
+      rawV1: null,
+    };
+  }
+
+  if (rawV2 !== null) {
+    try {
+      const parsed = JSON.parse(rawV2);
+      const valid = sanitizeStoredV2Preferences(parsed);
+      if (!valid) {
+        return {
+          status: 'corrupt',
+          allowed: false,
+          latestValidV2: null,
+          rawV2,
+          rawV1,
+        };
+      }
+      return {
+        status: 'persisted',
+        allowed: true,
+        latestValidV2: valid,
+        rawV2,
+        rawV1,
+      };
+    } catch {
+      return {
+        status: 'corrupt',
+        allowed: false,
+        latestValidV2: null,
+        rawV2,
+        rawV1,
+      };
+    }
+  }
+
+  if (rawV1 !== null) {
+    try {
+      const parsed = JSON.parse(rawV1);
+      const valid = sanitizeStoredV1Preferences(parsed);
+      if (!valid) {
+        return {
+          status: 'corrupt',
+          allowed: false,
+          latestValidV2: null,
+          rawV2: null,
+          rawV1,
+        };
+      }
+      return {
+        status: 'persisted',
+        allowed: true,
+        latestValidV2: null,
+        rawV2: null,
+        rawV1,
+      };
+    } catch {
+      return {
+        status: 'corrupt',
+        allowed: false,
+        latestValidV2: null,
+        rawV2: null,
+        rawV1,
+      };
+    }
+  }
+
+  return {
+    status: 'empty',
+    allowed: true,
+    latestValidV2: null,
+    rawV2: null,
+    rawV1: null,
+  };
+}
+
 export function saveAppearancePreferences(prefs: AppearancePreferences): boolean {
   try {
     if (typeof window === 'undefined' || !window.localStorage) return false;
@@ -1746,6 +1884,11 @@ export function applyAppearanceToDocument(
         root.style.setProperty('--canvas', palette.canvas.toLowerCase());
         root.style.setProperty('--control', palette.control.toLowerCase());
         root.style.setProperty('--input', palette.input.toLowerCase());
+        if (prefs.activePreset !== 'modern' && resolvedMode === 'light') {
+          root.style.setProperty('--button-secondary', palette.buttonSecondary.toLowerCase());
+        } else {
+          root.style.removeProperty('--button-secondary');
+        }
         root.style.setProperty('--grid', palette.grid.toLowerCase());
         root.style.setProperty('--info-bg', palette.rxBg.toLowerCase());
         root.style.setProperty('--direction-rx-bg', palette.rxBg.toLowerCase());
@@ -1760,6 +1903,7 @@ export function applyAppearanceToDocument(
           '--canvas',
           '--control',
           '--input',
+          '--button-secondary',
           '--grid',
           '--info-bg',
           '--direction-rx-bg',
@@ -1780,6 +1924,13 @@ export function applyAppearanceToDocument(
         root.style.setProperty('--primary-active', palette.primaryActive.toLowerCase());
         root.style.setProperty('--primary-text', palette.primaryText.toLowerCase());
         root.style.setProperty('--accent-fg', palette.accentFg.toLowerCase());
+        if (prefs.activePreset === 'modern') {
+          root.style.setProperty('--link-fg', palette.linkFg.toLowerCase());
+        } else {
+          root.style.removeProperty('--link-fg');
+        }
+        root.style.setProperty('--link-fg-hover', palette.linkFgHover.toLowerCase());
+        root.style.setProperty('--input-focus-border', palette.inputFocusBorder.toLowerCase());
         root.style.setProperty('--selection', palette.selection.toLowerCase());
         root.style.setProperty('--selection-text', palette.selectionText.toLowerCase());
         root.style.setProperty('--focus', palette.focus.toLowerCase());
@@ -1794,6 +1945,9 @@ export function applyAppearanceToDocument(
           '--primary-active',
           '--primary-text',
           '--accent-fg',
+          '--link-fg',
+          '--link-fg-hover',
+          '--input-focus-border',
           '--selection',
           '--selection-text',
           '--focus',

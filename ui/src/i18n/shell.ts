@@ -406,7 +406,13 @@ export const shellResources = {
     'shell.settings.defaultThemeUpdated': '默认配色已更新',
     'shell.settings.defaultThemeUpdatedMessage': '已切换至「现代」配色，可随时一键切回雾港。',
     'shell.settings.switchBackToHarbor': '切回雾港',
+    'shell.settings.switchBackWriteFailedTitle': '已切回雾港（仅本次生效）',
+    'shell.settings.switchBackWriteFailedMessage':
+      '本机存储写入失败，当前已切回雾港仅本次会话生效，可重试保存。',
+    'shell.settings.switchBackRetrySave': '重试保存',
     'shell.settings.themeStorageSessionOnly': '本机存储不可用，当前外观仅本次生效',
+    'shell.settings.themeStorageCorruptSessionOnly':
+      '检测到损坏或未知版本的本地外观配置，已保留原数据不覆盖，当前修改仅本次生效（点击「恢复默认」可重置保存）',
     'shell.settings.themeImportErr.tooLarge': '文件超过 4096 字节上限，已拒绝',
     'shell.settings.themeImportErr.readFailed': '无法读取所选文件，当前外观未更改',
     'shell.settings.themeImportErr.invalidUtf8': '文件不是有效的 UTF-8 编码，已拒绝',
@@ -1158,8 +1164,14 @@ export const shellResources = {
     'shell.settings.defaultThemeUpdatedMessage':
       'Switched to Modern. You can switch back to Harbor anytime.',
     'shell.settings.switchBackToHarbor': 'Switch back to Harbor',
+    'shell.settings.switchBackWriteFailedTitle': 'Switched back to Harbor (session only)',
+    'shell.settings.switchBackWriteFailedMessage':
+      'Could not save to local storage; Harbor is active for this session only. Retry saving below.',
+    'shell.settings.switchBackRetrySave': 'Retry save',
     'shell.settings.themeStorageSessionOnly':
       'Local storage unavailable; active for this session only.',
+    'shell.settings.themeStorageCorruptSessionOnly':
+      'Corrupt or unrecognized local theme data was preserved untouched; changes apply for this session only (use Restore defaults to reset).',
     'shell.settings.themeImportErr.tooLarge': 'Rejected: file exceeds the 4096-byte limit.',
     'shell.settings.themeImportErr.readFailed':
       'Could not read the selected file; current palette unchanged.',

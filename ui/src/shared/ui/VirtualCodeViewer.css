@@ -227,11 +227,17 @@
 }
 
 .vcv-row:hover {
-  background: var(--hover);
+  background: var(--canvas);
+  box-shadow:
+    inset 0 1px 0 var(--line),
+    inset 0 -1px 0 var(--line);
 }
 
 .vcv-row.is-active-match {
-  background: var(--primary-soft);
+  background: var(--canvas);
+  box-shadow:
+    inset 0 1px 0 var(--accent-fg),
+    inset 0 -1px 0 var(--accent-fg);
 }
 
 .vcv-ln {
@@ -244,7 +250,7 @@
   text-align: right;
   font-size: var(--font-size-xs);
   color: var(--code-line-number);
-  background: var(--surface);
+  background: var(--canvas);
   border-right: 1px solid var(--line);
   user-select: none;
   font-variant-numeric: tabular-nums;
@@ -271,6 +277,12 @@
 .vcv-code *::selection {
   background: var(--code-selection);
   color: var(--code-selection-text);
+}
+
+.vcv-viewport:not(:focus-within) .vcv-code::selection,
+.vcv-viewport:not(:focus-within) .vcv-code *::selection {
+  background: var(--code-selection-inactive);
+  color: var(--text);
 }
 
 /* Syntax token colors bound to official VS Code Modern tokens (legacy presets preserve original mapping). */

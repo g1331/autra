@@ -272,9 +272,9 @@ test('draft guard groups busy actions and restricts destructive hover to enabled
 });
 test('only reveal rings a file and nested metadata remains aligned', () => {
   const row = button('tree-row', [node('tree-file-entry')], { 'aria-selected': 'true' });
-  expect(value(row, 'box-shadow')).not.toBe('inset 0 0 0 1px var(--primary)');
+  expect(value(row, 'box-shadow')).not.toBe('inset 0 0 0 1px var(--accent-fg)');
   expect(value({ ...row, classes: [...row.classes, 'is-revealed'] }, 'box-shadow')).toBe(
-    'inset 0 0 0 1px var(--primary)',
+    'inset 0 0 0 1px var(--accent-fg)',
   );
   expect(
     value(

@@ -1936,7 +1936,7 @@ test('Category 10 (#1296): rejects faded ::placeholder opacity, Modern dark --ac
       'span[data-testid="clipped-preset"]',
     ]);
 
-    // Fix all 3 -> 0 theme-computed-style violations
+    // Fix all 3 -> 0 theme-computed-style violations (default Modern dark #0078d4 + #4daafc)
     document.documentElement.style.setProperty('--accent-fg', '#4daafc');
     Object.defineProperty(presetName, 'scrollWidth', { configurable: true, value: 80 });
     window.getComputedStyle = (el, pseudo) => {
@@ -1947,11 +1947,40 @@ test('Category 10 (#1296): rejects faded ::placeholder opacity, Modern dark --ac
     };
     const okAudit = auditDomHardAssertions({ doc: document, win: window });
     expect(okAudit.violations.filter((v) => v.category === 'theme-computed-style')).toEqual([]);
+
+    // Valid high-contrast custom gold accent (#f6c879) where --accent-fg === --primary MUST PASS (>= 4.5:1)
+    document.documentElement.style.setProperty('--primary', '#f6c879');
+    document.documentElement.style.setProperty('--accent-fg', '#f6c879');
+    document.documentElement.style.setProperty('--canvas', '#1f1f1f');
+    document.documentElement.style.setProperty('--selection', '#39332a');
+    const goldOk = auditDomHardAssertions({ doc: document, win: window });
+    expect(goldOk.violations.filter((v) => v.category === 'theme-computed-style')).toEqual([]);
+
+    // Low-contrast custom dark accent where --accent-fg === --primary MUST FAIL (< 4.5:1)
+    document.documentElement.style.setProperty('--primary', '#1565c0');
+    document.documentElement.style.setProperty('--accent-fg', '#1565c0');
+    document.documentElement.style.setProperty('--selection', '#1e2732');
+    const lowCustomBad = auditDomHardAssertions({ doc: document, win: window });
+    expect(
+      lowCustomBad.violations.filter((v) => v.category === 'theme-computed-style'),
+    ).toHaveLength(1);
+
+    // Missing required theme variable on themed :root MUST FAIL (never silently skip)
+    document.documentElement.style.removeProperty('--accent-fg');
+    const missingVarAudit = auditDomHardAssertions({ doc: document, win: window });
+    expect(
+      missingVarAudit.violations.filter((v) => v.category === 'theme-computed-style'),
+    ).toHaveLength(1);
+    expect(
+      missingVarAudit.violations.find((v) => v.category === 'theme-computed-style')?.message,
+    ).toContain('--accent-fg');
   } finally {
     window.getComputedStyle = origGetComputedStyle;
     document.documentElement.style.removeProperty('--primary');
     document.documentElement.style.removeProperty('--accent-fg');
     document.documentElement.style.removeProperty('--border-control');
+    document.documentElement.style.removeProperty('--canvas');
+    document.documentElement.style.removeProperty('--selection');
     if (prevPreset === undefined) delete document.documentElement.dataset.themePreset;
     else document.documentElement.dataset.themePreset = prevPreset;
     if (prevTheme === undefined) delete document.documentElement.dataset.theme;

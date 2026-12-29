@@ -527,7 +527,9 @@ export function AppearancePanel() {
           aria-live="polite"
           data-testid="appearance-storage-warning"
         >
-          {t('shell.settings.themeStorageSessionOnly')}
+          {appearance.storageStatus === 'corrupt'
+            ? t('shell.settings.themeStorageCorruptSessionOnly')
+            : t('shell.settings.themeStorageSessionOnly')}
         </p>
       ) : null}
     </div>

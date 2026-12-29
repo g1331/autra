@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { createElement, Fragment } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
@@ -591,6 +592,54 @@ test('all 10 built-in palettes (780 spec pairs + Modern 394-pair full surface/co
       const ratio = contrast(tokens[fg], tokens[bg]);
       expect(ratio, `${theme} ${fg} on ${bg} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5);
     }
+
+    // 6. All 9 CSV text-on-engineering-tint & conflict-fill pairs per mode (>= 4.5:1)
+    const textOnTintBackgrounds = [
+      'info-bg',
+      'direction-rx-bg',
+      'data-teal-bg',
+      'direction-tx-bg',
+      'success-bg',
+      'warning-bg',
+      'error-bg',
+      'conflict-fill',
+      'conflict-fill-canvas',
+    ];
+    for (const bg of textOnTintBackgrounds) {
+      const ratio = contrast(tokens.text, tokens[bg]);
+      expect(ratio, `${theme} text on ${bg} (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // 7. Interactive link & input focus border tokens per preset
+    expect(
+      contrast(tokens['link-fg'], tokens.canvas),
+      `${theme} link-fg on canvas`,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(tokens['link-fg-hover'], tokens.hover),
+      `${theme} link-fg-hover on hover`,
+    ).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(tokens['input-focus-border'], tokens.input),
+      `${theme} input-focus-border on input`,
+    ).toBeGreaterThanOrEqual(3);
+    if (theme.startsWith('modern:')) {
+      expect(tokens['link-fg'], `${theme} link-fg === accent-fg`).toBe(tokens['accent-fg']);
+      expect(tokens['link-fg-hover'], `${theme} link-fg-hover === accent-fg`).toBe(
+        tokens['accent-fg'],
+      );
+      expect(tokens['input-focus-border'], `${theme} input-focus-border === focus`).toBe(
+        tokens.focus,
+      );
+    } else {
+      expect(tokens['link-fg'], `${theme} legacy link-fg === info-fg`).toBe(tokens['info-fg']);
+      expect(tokens['link-fg-hover'], `${theme} legacy link-fg-hover === primary-hover`).toBe(
+        tokens['primary-hover'],
+      );
+      expect(tokens['input-focus-border'], `${theme} legacy input-focus-border === primary`).toBe(
+        tokens.primary,
+      );
+    }
   }
 
   expect(specPairsVerified).toBe(780);
@@ -660,6 +709,61 @@ test('all 10 built-in palettes (780 spec pairs + Modern 394-pair full surface/co
       );
     }
   }
+
+  // Actual rendered surface verification for VirtualCodeViewer & GitDiffViewer (P1-2):
+  // Line numbers, hovered rows, and search-match rows render syntax tokens on `--canvas`
+  // so light line numbers (#6E7681), light unmatched numbers (#098658) & types (#267F99),
+  // and dark hovered comments (#6A9955) all stay strictly >= 4.5:1.
+  const vcvCss = readFileSync('src/shared/ui/VirtualCodeViewer.css', 'utf8');
+  const diffCss = readFileSync('src/features/delivery/GitDiffViewer.css', 'utf8');
+  expect(vcvCss).toMatch(/\.vcv-ln\s*\{[^}]*background:\s*var\(--canvas\);/);
+  expect(vcvCss).toMatch(/\.vcv-row:hover\s*\{[^}]*background:\s*var\(--canvas\);/);
+  expect(vcvCss).toMatch(/\.vcv-row\.is-active-match\s*\{[^}]*background:\s*var\(--canvas\);/);
+  expect(diffCss).toMatch(/\.git-diff-table\s+td\.ln\s*\{[^}]*background:\s*var\(--canvas\);/);
+
+  // Negative counterexamples: prove the previously failing rendered surfaces WERE < 4.5:1
+  expect(
+    contrast(themes['modern:light']['code-line-number'], themes['modern:light'].surface),
+  ).toBeLessThan(4.5);
+  expect(
+    contrast(themes['modern:light']['code-number'], themes['modern:light']['primary-soft']),
+  ).toBeLessThan(4.5);
+  expect(
+    contrast(themes['modern:light']['code-type'], themes['modern:light']['primary-soft']),
+  ).toBeLessThan(4.5);
+  expect(contrast(themes['modern:dark']['code-comment'], themes['modern:dark'].hover)).toBeLessThan(
+    4.5,
+  );
+
+  // Positive rendered pairings after fixing VirtualCodeViewer & GitDiffViewer to --canvas:
+  for (const mode of ['dark', 'light']) {
+    const t = themes[`modern:${mode}`];
+    // C & ARXML line numbers on actual rendered --canvas
+    expect(contrast(t['code-line-number'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-line-active'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    // Hovered row C/ARXML comment & all syntax tokens on actual rendered --canvas
+    expect(contrast(t['code-comment'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    // Search-match row unmatched number/type/tag/attr/xml-string on actual rendered --canvas
+    expect(contrast(t['code-number'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-type'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-tag'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-attr'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['code-xml-string'], t.canvas)).toBeGreaterThanOrEqual(4.5);
+    // <mark> search match pills remain high-contrast
+    expect(contrast(t.text, t['warning-bg'])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(t['primary-text'], t.primary)).toBeGreaterThanOrEqual(4.5);
+  }
+
+  // Inactive selection & ProjectTree reveal ring wiring (P2-4):
+  const treeCss = readFileSync('src/features/project/ProjectTree.css', 'utf8');
+  const commCss = readFileSync('src/features/views/CommunicationView.css', 'utf8');
+  expect(treeCss).toMatch(
+    /\.tree-file-entry\s+\.tree-row\.is-revealed\s*\{[^}]*inset 0 0 0 1px var\(--accent-fg\)/,
+  );
+  expect(treeCss).toContain('var(--selection-inactive)');
+  expect(commCss).toContain('var(--selection-inactive)');
+  expect(vcvCss).toContain('var(--code-selection-inactive)');
+  expect(diffCss).toContain('var(--code-selection-inactive)');
 
   // Negative counterexamples: VS Code raw dark button blue #0078D4 fails small-text AA on dark canvas/selection,
   // and VS Code official errorForeground #F85149 fails small-text AA on white canvas.

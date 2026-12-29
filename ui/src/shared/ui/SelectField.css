@@ -31,7 +31,7 @@ label > .select-trigger {
   background: var(--input);
 }
 .select-trigger[data-state='open'] {
-  border-color: var(--focus);
+  border-color: var(--input-focus-border);
   background: var(--input);
 }
 .select-trigger:focus-visible {

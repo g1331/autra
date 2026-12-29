@@ -280,7 +280,7 @@ function verifyFullStylesCascade(overrides = {}) {
         ancestors: ['object-table', { tag: 'td' }],
         classes: ['table-link'],
         expected: {
-          color: 'var(--info-fg)',
+          color: 'var(--link-fg)',
           height: 'auto',
           'min-height': 'var(--control-height-sm)',
         },
@@ -362,14 +362,14 @@ function verifyFullStylesCascade(overrides = {}) {
       size: 'sm',
       ancestors: ['settings-content', 'kv-val'],
       classes: ['settings-releases-link'],
-      expected: { color: 'var(--info-fg)', 'min-height': 'var(--control-height-sm)' },
+      expected: { color: 'var(--link-fg)', 'min-height': 'var(--control-height-sm)' },
     });
     verifyButton(ruleSet, {
       variant: 'ghost',
       size: 'sm',
       ancestors: ['settings-content', 'kv-val'],
       classes: ['settings-releases-link'],
-      expected: { color: 'var(--accent-fg)' },
+      expected: { color: 'var(--link-fg-hover)' },
       pseudo: 'hover',
     });
     for (const pseudo of ['', 'hover', 'active']) {
