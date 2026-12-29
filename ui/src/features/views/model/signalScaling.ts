@@ -21,10 +21,7 @@ export type FrameDbcMeta = {
 };
 
 /** Formats read-only physical scaling metadata (e.g. `×0.125 + 0 km/h · raw`). */
-export function formatSignalScaling(
-  meta: SignalScalingMeta | null | undefined,
-  nativeType?: string,
-): string {
+export function formatSignalScaling(meta: SignalScalingMeta | null | undefined): string {
   if (meta) {
     const factor = meta.factor.trim() || '1';
     const rawOffset = meta.offset.trim() || '0';
@@ -32,7 +29,7 @@ export function formatSignalScaling(
     const unit = meta.unit.trim();
     return `×${factor} ${offsetPart}${unit ? ` ${unit}` : ''} · raw`;
   }
-  return nativeType ? `${nativeType} · raw` : '1 · raw';
+  return '1 · raw';
 }
 
 function parseValueTableJson(raw: string | undefined): SignalValueDescription[] {

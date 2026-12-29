@@ -4,6 +4,12 @@ import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
 import { errorText, headline } from '../../shared/ui/forms';
 import type { Notice } from '../../shared/ui/forms';
 import type { ChangeSet, ConfigurationChange, FieldDescriptor } from '../../ipc/types';
+import {
+  activeSessionFingerprint,
+  getRefreshCoordinator,
+  invalidateRefreshLanes,
+  isStaleSupersededError,
+} from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 import type { Stage, StageState } from '../delivery/stages';
 
@@ -354,6 +360,13 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       });
       if (generation !== epoch.current) return false;
       if (fingerprintBefore !== capabilitiesRef.current?.fingerprint) invalidateAfterEdit();
+      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
+      const nextFp = result.projection.inputFingerprint || activeSessionFingerprint(session);
+      if (nextFp) {
+        coordinator.autoInspectedFingerprint = nextFp;
+      }
+      const docKind = stateRef.current.activeDocument.kind;
       const objectIds = new Set(result.projection.objects.map((object) => object.objectId));
       const selectedIds = stateRef.current.objectSelection.filter((id) => objectIds.has(id));
       const requestedId = result.selectionId ?? result.createdIds[0]?.objectId;
@@ -368,6 +381,8 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       // or report the already-published changes as rejected.
       patchState({
         projection: result.projection,
+        projectionStatus: 'ready',
+        projectionError: null,
         workspace: before.workspace
           ? { ...before.workspace, dirty: result.projection.dirty }
           : null,
@@ -377,6 +392,21 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         activeObjectId: nextId,
         treeRevealId: nextId,
         objectSelection: selectedIds,
+        assemblyProjection: null,
+        assemblyProjectionStatus:
+          docKind === 'scheduling' || docKind === 'architecture' || docKind === 'testbench'
+            ? 'loading'
+            : 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus: docKind === 'communication' ? 'loading' : 'idle',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
         integrationInspection: null,
         integrationIssues: [],
         integrationPreview: null,
@@ -404,6 +434,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         objectSelection: selectedIds,
       });
       if (view.integrationCandidate || before.integrationInspection) {
+        const inspectSeq = ++coordinator.seq.integration;
         patchState({
           integrationInspection: null,
           integrationIssues: [],
@@ -412,7 +443,8 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         });
         try {
           const report = await call('inspect_integration');
-          if (generation !== epoch.current) return false;
+          if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq)
+            return false;
           const integration = stateRef.current;
           acceptIntegration(report);
           if (integration.integrationUnapplied)
@@ -430,8 +462,15 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
               : message('controller.integration.failed'),
           );
         } catch (error) {
-          if (generation !== epoch.current) return false;
+          if (
+            isStaleSupersededError(error) ||
+            generation !== epoch.current ||
+            coordinator.seq.integration !== inspectSeq
+          ) {
+            return false;
+          }
           const text = errorText(error);
+          markStage('validate', 'failed', text);
           setIntegrationNotice(
             composedMessage('workflow.error.integrationRecheckRequired', { error: text }),
           );
@@ -556,10 +595,36 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
           tab.sourceId === current.activeDocument.sourceId,
       );
       const nextActiveDocument = activeStillOpen ? current.activeDocument : nextTabs[0];
+      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
+      const nextFp = result.projection.inputFingerprint || activeSessionFingerprint(session);
+      if (nextFp) {
+        coordinator.autoInspectedFingerprint = nextFp;
+      }
+      const nextDocKind = nextActiveDocument.kind;
       patchState({
         workspace: result.workspace,
         projection: result.projection,
+        projectionStatus: 'ready',
+        projectionError: null,
         memberProjectPath: result.projection.projectPath,
+        assemblyProjection: null,
+        assemblyProjectionStatus:
+          nextDocKind === 'scheduling' ||
+          nextDocKind === 'architecture' ||
+          nextDocKind === 'testbench'
+            ? 'loading'
+            : 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus: nextDocKind === 'communication' ? 'loading' : 'idle',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -612,6 +677,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         current.integrationInspection ||
         before.integrationInspection
       ) {
+        const inspectSeq = ++coordinator.seq.integration;
         patchState({
           integrationInspection: null,
           integrationIssues: [],
@@ -620,7 +686,8 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         });
         try {
           const report = await call('inspect_integration');
-          if (generation !== epoch.current) return false;
+          if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq)
+            return false;
           acceptIntegration(report);
           setIntegrationNotice(
             report.description
@@ -632,8 +699,15 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
               : message('controller.integration.failed'),
           );
         } catch (error) {
-          if (generation !== epoch.current) return false;
+          if (
+            isStaleSupersededError(error) ||
+            generation !== epoch.current ||
+            coordinator.seq.integration !== inspectSeq
+          ) {
+            return false;
+          }
           const text = errorText(error);
+          markStage('validate', 'failed', text);
           setIntegrationNotice(
             composedMessage('workflow.error.integrationRecheckRequired', { error: text }),
           );

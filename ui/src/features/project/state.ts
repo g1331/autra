@@ -31,13 +31,25 @@ export type CanChannelRemovalTarget = {
   adjacentChannel: string | null;
 };
 
+export type ProjectionLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 export type ProjectState = {
   workspace: WorkspaceView | null;
   projection: ProjectProjection | null;
+  projectionStatus: ProjectionLoadStatus;
+  projectionError: import('../../i18n').Text | null;
   assemblyProjection: AssemblyProjection | null;
+  assemblyProjectionStatus: ProjectionLoadStatus;
+  assemblyProjectionError: import('../../i18n').Text | null;
+  assemblyProjectionFingerprint: string | null;
   gatewayProjection: GatewayProjection | null;
+  gatewayProjectionStatus: ProjectionLoadStatus;
+  gatewayProjectionError: import('../../i18n').Text | null;
+  gatewayProjectionFingerprint: string | null;
   linProjection: LinCommunicationProjection | null;
-  linProjectionStatus: 'idle' | 'loading' | 'ready' | 'error';
+  linProjectionStatus: ProjectionLoadStatus;
+  linProjectionError: import('../../i18n').Text | null;
+  linProjectionFingerprint: string | null;
   ldfImportOpen: boolean;
   ldfImportRequest: LdfWorkspaceImportRequest;
   ldfImportPreview: LdfWorkspaceImportPreview | null;
@@ -115,10 +127,20 @@ export function initialProjectState(): ProjectState {
   return {
     workspace: null,
     projection: null,
+    projectionStatus: 'idle',
+    projectionError: null,
     assemblyProjection: null,
+    assemblyProjectionStatus: 'idle',
+    assemblyProjectionError: null,
+    assemblyProjectionFingerprint: null,
     gatewayProjection: null,
+    gatewayProjectionStatus: 'idle',
+    gatewayProjectionError: null,
+    gatewayProjectionFingerprint: null,
     linProjection: null,
     linProjectionStatus: 'idle',
+    linProjectionError: null,
+    linProjectionFingerprint: null,
     ldfImportOpen: false,
     ldfImportRequest: {
       ldfPath: '',

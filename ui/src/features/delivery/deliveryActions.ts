@@ -17,6 +17,7 @@ type ProjectSaveOutcome = Value<'save_project'>;
 import type { Stage, StageState } from './stages';
 import { distinct, headline } from '../../shared/ui/forms';
 import type { RunOperation } from '../../app/operationRunner';
+import { isStaleSupersededError } from '../../app/refreshQueue';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { native } from '../../ipc/native';
 import { displayPath } from '../../pathDisplay';
@@ -801,10 +802,21 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     if (projectNeedsSave(current) || unapplied || !current.ecuOutputDirectory.trim()) return;
     const outputDirectory = current.ecuOutputDirectory;
     const handoff = current.generationKind === 'handoff';
+    const generation = epoch.current;
     void run(
       { kind: 'action', label: message('activity.previewSource') },
       async () => {
-        const inspection = await call('inspect_integration');
+        let inspection: IntegrationInspection;
+        try {
+          inspection = await call('inspect_integration');
+        } catch (error) {
+          if (generation === epoch.current && !isStaleSupersededError(error)) {
+            markStage('validate', 'failed', errorText(error));
+          }
+          throw error;
+        }
+        if (generation !== epoch.current) return undefined;
+        acceptIntegration(inspection);
         if (!inspection.description) throw inspection.diagnostics;
         const preview = await call('preview_ecu_project', {
           outputDirectory,
@@ -812,7 +824,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         });
         return { inspection, preview };
       },
-      ({ inspection, preview }) => {
+      (result) => {
+        if (!result) return;
+        const { inspection, preview } = result;
         acceptIntegration(inspection);
         const preferred =
           preview.files.find(

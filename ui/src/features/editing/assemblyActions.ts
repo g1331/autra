@@ -12,6 +12,17 @@ import type {
 } from '../../ipc/types';
 import { native } from '../../ipc/native';
 import { errorText } from '../../shared/ui/forms';
+import {
+  activeSessionFingerprint,
+  ensureMainProjectionSynced,
+  getRefreshCoordinator,
+  invalidateRefreshLanes,
+  isMainProjectionMismatched,
+  isStaleSupersededError,
+  isStrictlyOlderFingerprint,
+  reconcileProjectionSelection,
+  runLaneRefresh,
+} from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 
 interface Dependencies {
@@ -32,31 +43,114 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
   const setBusy = field('busy');
   const setNotice = field('notice');
 
-  async function loadAssemblyProjection(): Promise<AssemblyProjection | null> {
+  async function loadAssemblyProjection(options?: {
+    force?: boolean;
+  }): Promise<AssemblyProjection | null> {
     if (!native || !capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
       return null;
     }
     const generation = epoch.current;
-    const expectedFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
-    try {
-      const projection = await call('assembly_projection');
+    const hadMainSyncIssue =
+      stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session);
+    if (options?.force && hadMainSyncIssue) {
+      patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
+      const sync = await ensureMainProjectionSynced(session, { force: true });
       if (generation !== epoch.current) return null;
-      if (
-        !projection ||
-        typeof projection !== 'object' ||
-        !Array.isArray(projection.compositions)
-      ) {
+      if (sync.status === 'superseded') return null;
+      if (sync.status === 'error') {
+        patchState({
+          assemblyProjection: null,
+          assemblyProjectionStatus: 'error',
+          assemblyProjectionError: sync.error,
+          assemblyProjectionFingerprint: activeSessionFingerprint(session),
+        });
         return null;
       }
-      const latestFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
-      if (expectedFingerprint && latestFingerprint && expectedFingerprint !== latestFingerprint) {
-        return null;
-      }
-      patchState({ assemblyProjection: projection });
-      return projection;
-    } catch {
-      return null;
     }
+    const loaded = await runLaneRefresh(
+      session,
+      'assembly',
+      async (ctx) => {
+        patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
+        try {
+          const projection = await call('assembly_projection');
+          if (!ctx.isCurrent()) return null;
+          if (
+            !projection ||
+            typeof projection !== 'object' ||
+            !Array.isArray(projection.compositions)
+          ) {
+            const keepExisting =
+              stateRef.current.assemblyProjection !== null &&
+              stateRef.current.assemblyProjectionFingerprint !== null &&
+              stateRef.current.assemblyProjectionFingerprint === ctx.fingerprint;
+            patchState({
+              ...(keepExisting ? {} : { assemblyProjection: null }),
+              assemblyProjectionStatus: 'error',
+              assemblyProjectionError: message('editor.sched.assembly.invalidPayload'),
+              assemblyProjectionFingerprint: ctx.fingerprint,
+            });
+            return null;
+          }
+          patchState({
+            assemblyProjection: projection,
+            assemblyProjectionStatus: 'ready',
+            assemblyProjectionError: null,
+            assemblyProjectionFingerprint: ctx.fingerprint,
+          });
+          return projection;
+        } catch (error) {
+          if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+          const keepExisting =
+            stateRef.current.assemblyProjection !== null &&
+            stateRef.current.assemblyProjectionFingerprint !== null &&
+            stateRef.current.assemblyProjectionFingerprint === ctx.fingerprint;
+          patchState({
+            ...(keepExisting ? {} : { assemblyProjection: null }),
+            assemblyProjectionStatus: 'error',
+            assemblyProjectionError: errorText(error),
+            assemblyProjectionFingerprint: ctx.fingerprint,
+          });
+          return null;
+        }
+      },
+      { force: options?.force },
+    );
+    if (
+      options?.force &&
+      hadMainSyncIssue &&
+      loaded &&
+      generation === epoch.current &&
+      stateRef.current.workspace?.integrationCandidate &&
+      !stateRef.current.integrationInspection
+    ) {
+      const coordinator = getRefreshCoordinator(session);
+      const inspectSeq = ++coordinator.seq.integration;
+      try {
+        const report = await call('inspect_integration');
+        if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+          acceptIntegration(report);
+        }
+      } catch (error) {
+        if (
+          !isStaleSupersededError(error) &&
+          generation === epoch.current &&
+          coordinator.seq.integration === inspectSeq
+        ) {
+          const detail = errorText(error);
+          patchState({
+            stages: {
+              ...stateRef.current.stages,
+              validate: { state: 'failed', detail },
+            },
+            integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+              error: detail,
+            }),
+          });
+        }
+      }
+    }
+    return loaded;
   }
 
   async function loadAssemblyCandidates(query: ConnectionQuery): Promise<AssemblyCandidate[]> {
@@ -101,6 +195,13 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       });
       if (generation !== epoch.current) return null;
 
+      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
+      const nextFp = activeSessionFingerprint(session);
+      if (nextFp) {
+        coordinator.autoInspectedFingerprint = nextFp;
+      }
+
       invalidateAfterEdit();
       patchState({
         workspace: result.workspace,
@@ -115,66 +216,104 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
         integrationIssues: [],
         integrationPreview: null,
         assemblyProjection: null,
+        assemblyProjectionStatus: 'loading',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus: 'idle',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
       });
 
       let projection: ProjectProjection | null = null;
       let assemblyProjection: AssemblyProjection | null = null;
       let refreshFailed = false;
+      let mainProjectionFailed = false;
 
       if (capabilitiesRef.current?.hasWorkspace) {
         try {
           projection = await call('project_projection');
           if (generation !== epoch.current) return null;
-          const current = stateRef.current;
-          const objectIds = new Set(projection.objects.map((object) => object.objectId));
-          const fieldIds = new Set(projection.fields.map((item) => item.fieldId));
-          const sourceIds = new Set(projection.sources.map((item) => item.sourceId));
-          const activeObjectId =
-            current.activeObjectId && objectIds.has(current.activeObjectId)
-              ? current.activeObjectId
-              : null;
-          const activeFieldId =
-            current.activeFieldId && fieldIds.has(current.activeFieldId)
-              ? current.activeFieldId
-              : null;
-          const activeSourceId =
-            current.activeSourceId && sourceIds.has(current.activeSourceId)
-              ? current.activeSourceId
-              : null;
-          const objectSelection = current.objectSelection.filter((id) => objectIds.has(id));
-          if (activeObjectId && !objectSelection.includes(activeObjectId)) {
-            objectSelection.push(activeObjectId);
-          }
-          patchState({
-            projection,
-            memberProjectPath: projection.projectPath,
-            activeObjectId,
-            activeFieldId,
-            activeSourceId,
-            objectSelection,
-          });
+          patchState(reconcileProjectionSelection(stateRef.current, projection));
         } catch (error) {
           if (generation !== epoch.current) return null;
+          const detail = errorText(error);
           refreshFailed = true;
+          mainProjectionFailed = true;
+          patchState({
+            projectionStatus: 'error',
+            projectionError: detail,
+            assemblyProjection: null,
+            assemblyProjectionStatus: 'error',
+            assemblyProjectionError: detail,
+            assemblyProjectionFingerprint: nextFp,
+          });
           setNotice({
             tone: 'warning',
             text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
-              error: errorText(error),
+              error: detail,
             }),
           });
         }
 
-        try {
-          assemblyProjection = await call('assembly_projection');
+        if (!mainProjectionFailed) {
+          assemblyProjection = await runLaneRefresh(
+            session,
+            'assembly',
+            async (ctx) => {
+              patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
+              try {
+                const nextAssembly = await call('assembly_projection');
+                if (!ctx.isCurrent()) return null;
+                if (
+                  !nextAssembly ||
+                  typeof nextAssembly !== 'object' ||
+                  !Array.isArray(nextAssembly.compositions)
+                ) {
+                  refreshFailed = true;
+                  patchState({
+                    assemblyProjection: null,
+                    assemblyProjectionStatus: 'error',
+                    assemblyProjectionError: message('editor.sched.assembly.invalidPayload'),
+                    assemblyProjectionFingerprint: ctx.fingerprint,
+                  });
+                  return null;
+                }
+                patchState({
+                  assemblyProjection: nextAssembly,
+                  assemblyProjectionStatus: 'ready',
+                  assemblyProjectionError: null,
+                  assemblyProjectionFingerprint: ctx.fingerprint,
+                });
+                return nextAssembly;
+              } catch (error) {
+                if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+                refreshFailed = true;
+                patchState({
+                  assemblyProjection: null,
+                  assemblyProjectionStatus: 'error',
+                  assemblyProjectionError: errorText(error),
+                  assemblyProjectionFingerprint: ctx.fingerprint,
+                });
+                setNotice({
+                  tone: 'warning',
+                  text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
+                    error: errorText(error),
+                  }),
+                });
+                return null;
+              }
+            },
+            { force: false },
+          );
           if (generation !== epoch.current) return null;
-          patchState({ assemblyProjection });
-        } catch {
-          if (generation !== epoch.current) return null;
-          refreshFailed = true;
-          setNotice({
-            tone: 'warning',
-            text: message('editor.sched.assembly.appliedReloadNeeded'),
-          });
+          if (!assemblyProjection && stateRef.current.assemblyProjectionStatus === 'error') {
+            refreshFailed = true;
+          }
         }
       }
 
@@ -195,12 +334,29 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       }
 
       if (result.workspace.integrationCandidate || before.integrationInspection) {
+        const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
-          if (generation !== epoch.current) return null;
+          if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq)
+            return null;
           acceptIntegration(report);
-        } catch {
-          // Config edits may intentionally leave generation diagnostics pending; keep applied ARXML.
+        } catch (error) {
+          if (
+            !isStaleSupersededError(error) &&
+            generation === epoch.current &&
+            coordinator.seq.integration === inspectSeq
+          ) {
+            const detail = errorText(error);
+            patchState({
+              stages: {
+                ...stateRef.current.stages,
+                validate: { state: 'failed', detail },
+              },
+              integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+                error: detail,
+              }),
+            });
+          }
         }
       }
 
@@ -234,19 +390,35 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
 
 export function useSyncAssemblyProjection(
   { state, patchState }: WorkbenchSession,
-  loadAssemblyProjection: () => Promise<AssemblyProjection | null>,
+  loadAssemblyProjection: (options?: { force?: boolean }) => Promise<AssemblyProjection | null>,
 ) {
   const fingerprint = state.projection?.inputFingerprint ?? null;
+  const capabilitiesFingerprint = state.capabilities?.fingerprint ?? null;
+  const projectionStatus = state.projectionStatus;
   const hasWorkspace = Boolean(state.workspace);
   const hasCapabilities = Boolean(state.capabilities?.hasWorkspace);
   const needsAssembly =
-    state.activeDocument.kind === 'scheduling' || state.activeDocument.kind === 'architecture';
+    state.activeDocument.kind === 'scheduling' ||
+    state.activeDocument.kind === 'architecture' ||
+    state.activeDocument.kind === 'testbench';
+  const loadedFingerprint = state.assemblyProjectionFingerprint;
+  const loadStatus = state.assemblyProjectionStatus;
   const triggerLoad = useEffectEvent(() => {
     void loadAssemblyProjection();
   });
   const clearProjection = useEffectEvent(() => {
-    if (state.assemblyProjection !== null) {
-      patchState({ assemblyProjection: null });
+    if (
+      state.assemblyProjection !== null ||
+      state.assemblyProjectionStatus !== 'idle' ||
+      state.assemblyProjectionError !== null ||
+      state.assemblyProjectionFingerprint !== null
+    ) {
+      patchState({
+        assemblyProjection: null,
+        assemblyProjectionStatus: 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+      });
     }
   });
 
@@ -255,7 +427,26 @@ export function useSyncAssemblyProjection(
       if (!hasWorkspace) clearProjection();
       return;
     }
+    if (projectionStatus === 'loading' || projectionStatus === 'error') return;
+    if (
+      capabilitiesFingerprint &&
+      fingerprint !== capabilitiesFingerprint &&
+      !isStrictlyOlderFingerprint(capabilitiesFingerprint, fingerprint)
+    )
+      return;
     if (!needsAssembly) return;
+    if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
+      return;
+    }
     triggerLoad();
-  }, [hasWorkspace, hasCapabilities, fingerprint, needsAssembly]);
+  }, [
+    hasWorkspace,
+    hasCapabilities,
+    fingerprint,
+    capabilitiesFingerprint,
+    projectionStatus,
+    needsAssembly,
+    loadedFingerprint,
+    loadStatus,
+  ]);
 }

@@ -26,12 +26,9 @@ pub(crate) async fn diagnostic_defaults(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<DiagnosticDefaults>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.diagnostics.edit"),
-        |workspace| workspace.diagnostic_defaults(),
-    )
+    run_workspace_read(state, fingerprint, |workspace| {
+        workspace.diagnostic_defaults()
+    })
     .await
 }
 
@@ -42,12 +39,9 @@ pub(crate) async fn preview_diagnostic_change(
     fingerprint: String,
     request: DiagnosticChange,
 ) -> Result<Reply<DiagnosticPreview>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.diagnostics.edit"),
-        move |workspace| workspace.preview_diagnostic_change(&request),
-    )
+    run_workspace_read(state, fingerprint, move |workspace| {
+        workspace.preview_diagnostic_change(&request)
+    })
     .await
 }
 

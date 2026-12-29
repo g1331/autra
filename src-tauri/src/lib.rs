@@ -169,13 +169,10 @@ async fn background<T: Send + 'static>(
 pub(crate) async fn run_workspace_read<T: Send + 'static>(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
-    stage: LocalizedText,
     action: impl FnOnce(&Workspace) -> Result<T, LocalizedText> + Send + 'static,
 ) -> Result<Reply<T>, LocalizedText> {
     background(state, move |state| {
-        let op = state.begin(&fingerprint, stage, OperationKind::Read)?;
-        let value = action(op.snapshot.workspace()?)?;
-        op.commit(|_| Ok(value))
+        state.read_workspace(&fingerprint, action)
     })
     .await
 }

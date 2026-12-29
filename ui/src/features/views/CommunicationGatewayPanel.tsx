@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
+import { isStrictlyOlderFingerprint } from '../../app/refreshQueue';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
   ComGwDestinationProjection,
@@ -105,6 +106,8 @@ function formatRxCondition(
 export function CommunicationGatewayPanel({
   controller: c,
   model,
+  loading = false,
+  loadFailed = false,
   idRadix,
   gwMode,
   onChangeGwMode,
@@ -122,6 +125,8 @@ export function CommunicationGatewayPanel({
 }: {
   controller: Workbench;
   model: GatewayViewModel;
+  loading?: boolean;
+  loadFailed?: boolean;
   idRadix: 'hex' | 'dec';
   gwMode: GatewaySubMode;
   onChangeGwMode: (mode: GatewaySubMode) => void;
@@ -150,7 +155,48 @@ export function CommunicationGatewayPanel({
   const [reloading, setReloading] = useState(false);
 
   const hasStagedDrafts = c.unapplied || c.changes.length > 0 || c.integrationUnapplied;
-  const singleChannelMode = model.channels.length < 2;
+  const hasLiveNativeWorkspace = Boolean(c.native && c.workspace && c.capabilities?.hasWorkspace);
+  const capFp = c.capabilities?.fingerprint ?? null;
+  const projFp = c.projection?.inputFingerprint ?? null;
+  const currentTargetFp =
+    capFp && projFp && isStrictlyOlderFingerprint(capFp, projFp) ? projFp : (capFp ?? projFp);
+  const mainProjectionMismatch = Boolean(
+    hasLiveNativeWorkspace &&
+    c.projectionStatus !== 'idle' &&
+    capFp &&
+    projFp &&
+    projFp !== capFp &&
+    !isStrictlyOlderFingerprint(capFp, projFp),
+  );
+  const staticMockGatewayReady = Boolean(
+    c.projectionStatus === 'idle' &&
+    c.gatewayProjectionStatus === 'idle' &&
+    c.gatewayProjection !== null,
+  );
+  const selfMismatch = Boolean(
+    mainProjectionMismatch ||
+    (hasLiveNativeWorkspace &&
+      c.gatewayProjectionFingerprint &&
+      currentTargetFp &&
+      c.gatewayProjectionFingerprint !== currentTargetFp),
+  );
+  const effectiveLoadFailed = Boolean(
+    loadFailed ||
+    c.projectionStatus === 'error' ||
+    (c.gatewayProjectionStatus === 'error' && !selfMismatch),
+  );
+  const effectiveLoading = Boolean(
+    !effectiveLoadFailed &&
+    !staticMockGatewayReady &&
+    (loading ||
+      c.gatewayProjectionStatus === 'loading' ||
+      selfMismatch ||
+      (hasLiveNativeWorkspace &&
+        (c.gatewayProjectionStatus !== 'ready' || c.gatewayProjection === null))),
+  );
+  const panelNotReady = effectiveLoading || effectiveLoadFailed;
+  const effectiveError = c.projectionError ?? c.gatewayProjectionError;
+  const singleChannelMode = !panelNotReady && model.channels.length < 2;
 
   const filteredPduRRoutes = useMemo(() => {
     return model.pdurRoutes.filter((route) => {
@@ -228,16 +274,21 @@ export function CommunicationGatewayPanel({
   });
 
   const canCreateCurrent =
+    !panelNotReady &&
     !c.disabled &&
     !c.busy &&
     !hasStagedDrafts &&
     (gwMode === 'pdur' ? model.canAuthorPduR : model.canAuthorComGw);
 
-  const createBlockedTitle = hasStagedDrafts
-    ? t('shell.reason.draft')
-    : gwMode === 'pdur'
-      ? (model.pdurAuthorBlockedReason ?? undefined)
-      : (model.comGwAuthorBlockedReason ?? undefined);
+  const createBlockedTitle = effectiveLoadFailed
+    ? t('editor.arch.loadErrorState')
+    : effectiveLoading
+      ? t('editor.arch.loadingState')
+      : hasStagedDrafts
+        ? t('shell.reason.draft')
+        : gwMode === 'pdur'
+          ? (model.pdurAuthorBlockedReason ?? undefined)
+          : (model.comGwAuthorBlockedReason ?? undefined);
 
   const openCreateFromCurrent = () => {
     if (gwMode === 'com') {
@@ -533,7 +584,7 @@ export function CommunicationGatewayPanel({
             data-testid="gw-mode-pdur"
             onClick={() => onChangeGwMode('pdur')}
           >
-            {t('editor.comm.gw.tabPduR', { count: model.pdurCount })}
+            {t('editor.comm.gw.tabPduR', { count: panelNotReady ? '—' : model.pdurCount })}
           </Button>
           <Button
             variant="ghost"
@@ -544,7 +595,7 @@ export function CommunicationGatewayPanel({
             data-testid="gw-mode-com"
             onClick={() => onChangeGwMode('com')}
           >
-            {t('editor.comm.gw.tabCom', { count: model.comMappingCount })}
+            {t('editor.comm.gw.tabCom', { count: panelNotReady ? '—' : model.comMappingCount })}
           </Button>
           <Button
             variant="ghost"
@@ -555,7 +606,7 @@ export function CommunicationGatewayPanel({
             data-testid="gw-mode-other"
             onClick={() => onChangeGwMode('other')}
           >
-            {t('editor.comm.gw.tabOther', { count: model.otherCount })}
+            {t('editor.comm.gw.tabOther', { count: panelNotReady ? '—' : model.otherCount })}
           </Button>
         </div>
 
@@ -575,7 +626,7 @@ export function CommunicationGatewayPanel({
               data-testid="gw-reload-projection-btn"
               onClick={() => {
                 setReloading(true);
-                void c.loadGatewayProjection().finally(() => setReloading(false));
+                void c.loadGatewayProjection({ force: true }).finally(() => setReloading(false));
               }}
             >
               {t('editor.comm.gw.reloadView')}
@@ -597,6 +648,57 @@ export function CommunicationGatewayPanel({
           ) : null}
         </div>
       </div>
+
+      {/* Gateway Projection Load Error / Loading Banners */}
+      {effectiveLoadFailed ? (
+        <Banner
+          tone="error"
+          className="gw-notice-strip is-error"
+          data-testid="gw-load-error-banner"
+        >
+          <div className="gw-notice-main">
+            <ShieldAlert size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+            <div className="gw-notice-copy">
+              <span className="gw-notice-title">{t('shell.ipc.gateway_projection')}</span>
+              {effectiveError ? (
+                <span className="gw-notice-desc" data-copy-role="diagnostic">
+                  {text(effectiveError)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="gw-notice-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={iconSize.inline - 2} />}
+              className="gw-mini-btn"
+              disabled={reloading || Boolean(c.busy)}
+              data-testid="gw-retry-projection-btn"
+              onClick={() => {
+                setReloading(true);
+                void c.loadGatewayProjection({ force: true }).finally(() => setReloading(false));
+              }}
+            >
+              {t('action.retryRead')}
+            </Button>
+          </div>
+        </Banner>
+      ) : effectiveLoading ? (
+        <Banner
+          tone="info"
+          className="gw-notice-strip is-info"
+          data-testid="gw-loading-banner"
+          role="status"
+        >
+          <div className="gw-notice-main">
+            <Info size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+            <div className="gw-notice-copy">
+              <span className="gw-notice-title">{t('editor.arch.loadingState')}</span>
+            </div>
+          </div>
+        </Banner>
+      ) : null}
 
       {/* Explicit Com Signal Generation Boundary Notice (1A) */}
       {gwMode === 'com' ? (
@@ -844,7 +946,7 @@ export function CommunicationGatewayPanel({
       ) : null}
 
       {/* Main Content Area by Mode */}
-      {gwMode === 'pdur' ? (
+      {panelNotReady ? null : gwMode === 'pdur' ? (
         filteredPduRRoutes.length === 0 ? (
           <Card className="gw-empty-box" data-testid="gw-pdur-empty">
             <p>

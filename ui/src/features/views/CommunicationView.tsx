@@ -1,10 +1,23 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
-import { ArrowLeft, Download, FileUp, FolderTree, MapPin, Plus, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Download,
+  FileUp,
+  FolderTree,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
+import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
 import type { CommFocusRequest } from '../../app/shellState';
+import { isStrictlyOlderFingerprint } from '../../app/refreshQueue';
 import type { Workbench } from '../../app/useWorkbench';
 import {
   useViewNavigationMemory,
@@ -16,6 +29,7 @@ import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
 import { Badge, Banner, Button, Card, PageHeader, Tooltip } from '../../shared/ui';
+import { errorText } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -48,6 +62,9 @@ type ParsedDbcExtractMeta = {
   signals: Map<string, SignalScalingMeta>;
   frames: Map<string, FrameDbcMeta>;
 };
+
+type ExtractSourceLoadEntry =
+  { status: 'loaded'; meta: ParsedDbcExtractMeta } | { status: 'error'; error: Text };
 
 const dbcExtractMetaCache = new Map<string, ParsedDbcExtractMeta>();
 
@@ -238,10 +255,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       : null,
   );
   const equivDrafts = useEquivalentFieldDrafts();
-  const [loadedExtractMeta, setLoadedExtractMeta] = useState<Record<string, ParsedDbcExtractMeta>>(
-    {},
-  );
   const hasProjection = Boolean(c.projection);
+  const [extractSourceState, setExtractSourceState] = useState<
+    Record<string, ExtractSourceLoadEntry>
+  >({});
+  const extractSourceStateRef = useRef<Record<string, ExtractSourceLoadEntry>>({});
+  const [extractRetryNonce, setExtractRetryNonce] = useState(0);
 
   useEffect(() => {
     const syncViewport = () => {
@@ -278,15 +297,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   useEffect(() => {
     const projection = c.projection;
     if (!c.native || !projection || !extractSources.length) return;
-    const uncached = extractSources.filter(
-      (src) => !dbcExtractMetaCache.has(`${src.sourceId}:${src.sha256}`),
-    );
-    if (!uncached.length) return;
+    const currentState = extractSourceStateRef.current;
+    const pendingSources = extractSources.filter((src) => {
+      const cacheKey = `${src.sourceId}:${src.sha256}`;
+      if (dbcExtractMetaCache.has(cacheKey)) return false;
+      const existing = currentState[cacheKey];
+      return !existing;
+    });
+    if (!pendingSources.length) return;
 
     let cancelled = false;
     void (async () => {
-      const updates: Record<string, ParsedDbcExtractMeta> = {};
-      for (const src of uncached) {
+      const updates: Record<string, ExtractSourceLoadEntry> = {};
+      for (const src of pendingSources) {
         const cacheKey = `${src.sourceId}:${src.sha256}`;
         try {
           const reply = await invoke('read_project_source', {
@@ -300,33 +323,74 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             frames: parseDbcFrameMetadataFromArxml(xml),
           };
           dbcExtractMetaCache.set(cacheKey, parsed);
-          updates[cacheKey] = parsed;
-        } catch {
-          // Silently skip unreadable sources; matrix stays fully functional with raw types.
+          updates[cacheKey] = { status: 'loaded', meta: parsed };
+        } catch (error) {
+          if (cancelled) return;
+          updates[cacheKey] = { status: 'error', error: errorText(error) };
         }
       }
       if (!cancelled && Object.keys(updates).length) {
-        setLoadedExtractMeta((prev) => ({ ...prev, ...updates }));
+        setExtractSourceState((prev) => {
+          const next = { ...prev, ...updates };
+          extractSourceStateRef.current = next;
+          return next;
+        });
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [c.native, c.projection, extractSources]);
+  }, [c.native, c.projection, extractSources, extractRetryNonce]);
+
+  const retryExtractMeta = () => {
+    const failedKeys = extractSources
+      .map((src) => `${src.sourceId}:${src.sha256}`)
+      .filter((key) => extractSourceStateRef.current[key]?.status === 'error');
+    if (!failedKeys.length) return;
+    setExtractSourceState((prev) => {
+      const next = { ...prev };
+      for (const key of failedKeys) delete next[key];
+      extractSourceStateRef.current = next;
+      return next;
+    });
+    setExtractRetryNonce((n) => n + 1);
+  };
+
+  const extractMetaError = useMemo<Text | null>(() => {
+    if (!c.native || !c.projection) return null;
+    for (const src of extractSources) {
+      const cacheKey = `${src.sourceId}:${src.sha256}`;
+      if (dbcExtractMetaCache.has(cacheKey)) continue;
+      const entry = extractSourceState[cacheKey];
+      if (entry?.status === 'error') return entry.error;
+    }
+    return null;
+  }, [c.native, c.projection, extractSources, extractSourceState]);
+
+  const extractMetaPending = Boolean(
+    c.native &&
+    c.projection &&
+    extractSources.some((src) => {
+      const cacheKey = `${src.sourceId}:${src.sha256}`;
+      return !dbcExtractMetaCache.has(cacheKey) && !extractSourceState[cacheKey];
+    }),
+  );
 
   const { scalingBySignal, frameMetaByFrame } = useMemo(() => {
     const mergedSignals = new Map<string, SignalScalingMeta>();
     const mergedFrames = new Map<string, FrameDbcMeta>();
     for (const src of extractSources) {
       const cacheKey = `${src.sourceId}:${src.sha256}`;
-      const hit = loadedExtractMeta[cacheKey] ?? dbcExtractMetaCache.get(cacheKey);
+      const entry = extractSourceState[cacheKey];
+      const hit =
+        (entry?.status === 'loaded' ? entry.meta : undefined) ?? dbcExtractMetaCache.get(cacheKey);
       if (!hit) continue;
       for (const [key, value] of hit.signals.entries()) mergedSignals.set(key, value);
       for (const [key, value] of hit.frames.entries()) mergedFrames.set(key, value);
     }
     return { scalingBySignal: mergedSignals, frameMetaByFrame: mergedFrames };
-  }, [extractSources, loadedExtractMeta]);
+  }, [extractSources, extractSourceState]);
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -359,16 +423,66 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     () => buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag),
     [c.projection, c.integrationInspection, c.changes, comm, diag],
   );
+  const hasLiveNativeWorkspace = Boolean(c.native && c.workspace && c.capabilities?.hasWorkspace);
+  const capFp = c.capabilities?.fingerprint ?? null;
+  const projFp = c.projection?.inputFingerprint ?? null;
+  const currentTargetFp =
+    capFp && projFp && isStrictlyOlderFingerprint(capFp, projFp) ? projFp : (capFp ?? projFp);
+  const mainProjectionMismatch = Boolean(
+    hasLiveNativeWorkspace &&
+    c.projectionStatus !== 'idle' &&
+    capFp &&
+    projFp &&
+    projFp !== capFp &&
+    !isStrictlyOlderFingerprint(capFp, projFp),
+  );
+  const mainProjectionFailed =
+    c.projectionStatus === 'error' || (mainProjectionMismatch && c.projectionStatus !== 'loading');
+  const staticMockGatewayReady = Boolean(
+    c.projectionStatus === 'idle' &&
+    c.gatewayProjectionStatus === 'idle' &&
+    c.gatewayProjection !== null,
+  );
+  const gatewayRevisionStale = Boolean(
+    (c.gatewayProjectionFingerprint &&
+      currentTargetFp &&
+      c.gatewayProjectionFingerprint !== currentTargetFp) ||
+    mainProjectionMismatch,
+  );
+  const gatewayLoadFailed =
+    mainProjectionFailed || (c.gatewayProjectionStatus === 'error' && !gatewayRevisionStale);
+  const gatewayLoading =
+    !gatewayLoadFailed &&
+    !staticMockGatewayReady &&
+    (c.gatewayProjectionStatus === 'loading' ||
+      gatewayRevisionStale ||
+      (hasLiveNativeWorkspace &&
+        (c.gatewayProjectionStatus !== 'ready' || c.gatewayProjection === null)));
+  const gatewayNotReady = gatewayLoading || gatewayLoadFailed;
   const gatewayModel = useMemo(
     () =>
-      buildGatewayViewModel(
-        c.gatewayProjection,
-        c.projection,
-        c.integrationInspection,
-        comm.channels,
-        comm.frames,
-      ),
-    [c.gatewayProjection, c.projection, c.integrationInspection, comm.channels, comm.frames],
+      gatewayNotReady
+        ? {
+            ...buildGatewayViewModel(null, null, null, comm.channels, []),
+            projected: false,
+            canAuthorPduR: false,
+            canAuthorComGw: false,
+          }
+        : buildGatewayViewModel(
+            c.gatewayProjection,
+            c.projection,
+            c.integrationInspection,
+            comm.channels,
+            comm.frames,
+          ),
+    [
+      gatewayNotReady,
+      c.gatewayProjection,
+      c.projection,
+      c.integrationInspection,
+      comm.channels,
+      comm.frames,
+    ],
   );
   const objectPathById = useMemo(() => {
     const map = new Map<string, string>();
@@ -877,9 +991,17 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           ? message('shell.reason.draft')
           : null;
   const ldfActionReasonText = ldfActionReason ? text(ldfActionReason) : undefined;
+  const activeChannelUnresolved = Boolean(activeChannel?.identityUnresolved);
+  const activeChannelDbcReasonText =
+    dbcActionReasonText ??
+    (activeChannelUnresolved ? t('editor.comm.channelUnresolvedReason') : undefined);
   const openUnifiedDbcDialog = () => {
     if (activeChannel && activeChannelTab !== 'GW') {
-      void c.openDbcDeltaUpdate(activeChannel.name || activeChannel.id, 'delta');
+      if (activeChannel.identityUnresolved) return;
+      void c.openDbcDeltaUpdate(
+        activeChannel.clusterPath || activeChannel.name || activeChannel.id,
+        'delta',
+      );
     } else {
       void c.openDbcDeltaUpdate(undefined, 'add');
     }
@@ -888,7 +1010,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     void c.openDbcDeltaUpdate(undefined, 'add');
   };
   const requestRemoveChannel = (ch: CommChannelInfo, idx: number) => {
-    if (dbcActionReason) return;
+    if (dbcActionReason || ch.identityUnresolved) return;
     const adjacent =
       ch.id === activeChannelTab
         ? (comm.channels[idx + 1] ?? comm.channels[idx - 1] ?? null)
@@ -899,6 +1021,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       clusterPath: ch.clusterPath,
       physicalChannelPath: ch.physicalChannelPath,
       adjacentChannel: adjacent ? adjacent.name || adjacent.id : null,
+      ...(ch.identityUnresolved ? { identityUnresolved: true } : {}),
     });
   };
 
@@ -991,9 +1114,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               size="md"
               icon={<FileUp size={iconSize.inline} />}
               data-testid="comm-dbc-delta-btn"
-              disabled={Boolean(dbcActionReason)}
-              disabledReason={dbcActionReasonText}
-              title={dbcActionReasonText}
+              disabled={Boolean(activeChannelDbcReasonText)}
+              disabledReason={activeChannelDbcReasonText}
+              title={activeChannelDbcReasonText}
               onClick={openUnifiedDbcDialog}
             >
               {t('action.dbcDeltaUpdate')}
@@ -1026,6 +1149,38 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         }
       />
 
+      {mainProjectionFailed && activeChannelTab !== 'GW' ? (
+        <Banner
+          tone="error"
+          className="gw-notice-strip is-error"
+          data-testid="comm-projection-error-banner"
+        >
+          <div className="gw-notice-main">
+            <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+            <div className="gw-notice-copy">
+              <span className="gw-notice-title">{t('editor.arch.loadErrorState')}</span>
+              {c.projectionError ? (
+                <span className="gw-notice-desc" data-copy-role="diagnostic">
+                  {text(c.projectionError)}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="gw-notice-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<RefreshCw size={iconSize.inline - 2} />}
+              disabled={Boolean(c.busy)}
+              data-testid="comm-projection-retry-btn"
+              onClick={() => void c.loadGatewayProjection({ force: true })}
+            >
+              {t('action.retryRead')}
+            </Button>
+          </div>
+        </Banner>
+      ) : null}
+
       {/* Channel Tabs + Gateway Tab */}
       <div className="comm-tab-strip">
         <div
@@ -1034,70 +1189,78 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           aria-label={t('editor.comm.channelTabs')}
           data-allow-hscroll="true"
         >
-          {comm.channels.map((ch, idx) => (
-            <ContextMenu.Root key={ch.id}>
-              <ContextMenu.Trigger asChild>
-                <Button
-                  variant="ghost"
-                  size="md"
-                  role="tab"
-                  aria-selected={activeChannelTab === ch.id}
-                  data-testid={`comm-channel-tab-${ch.name}`}
-                  className={`comm-tab-btn${activeChannelTab === ch.id ? ' active' : ''}`}
-                  onClick={() => chooseChannelTab(ch.id)}
-                >
-                  <span className="comm-tab-name">{ch.name}</span>
-                  <span className="comm-tab-meta mono">
-                    {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} · {ch.frameCount}
-                  </span>
-                  {ch.hasConflict ? (
-                    <Badge tone="error">{t('editor.comm.conflictBadge')}</Badge>
-                  ) : null}
-                </Button>
-              </ContextMenu.Trigger>
-              <ContextMenu.Portal>
-                <ContextMenu.Content
-                  className="menu-popup"
-                  loop
-                  data-testid={`comm-channel-context-menu-${ch.name}`}
-                >
-                  <ContextMenu.Item
-                    className="menu-item"
-                    disabled={Boolean(dbcActionReason)}
-                    title={dbcActionReasonText}
-                    data-testid={`comm-channel-menu-delta-${ch.name}`}
-                    onSelect={() => {
-                      if (!dbcActionReason) {
-                        void c.openDbcDeltaUpdate(ch.clusterPath || ch.name || ch.id, 'delta');
-                      }
-                    }}
+          {comm.channels.map((ch, idx) => {
+            const channelActionReasonText =
+              dbcActionReasonText ??
+              (ch.identityUnresolved ? t('editor.comm.channelUnresolvedReason') : undefined);
+            return (
+              <ContextMenu.Root key={ch.id}>
+                <ContextMenu.Trigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    role="tab"
+                    aria-selected={activeChannelTab === ch.id}
+                    data-testid={`comm-channel-tab-${ch.name}`}
+                    data-channel-id={ch.id}
+                    data-channel-unresolved={ch.identityUnresolved ? 'true' : undefined}
+                    className={`comm-tab-btn${activeChannelTab === ch.id ? ' active' : ''}`}
+                    onClick={() => chooseChannelTab(ch.id)}
                   >
-                    <span>{t('action.dbcDeltaUpdate')}</span>
-                  </ContextMenu.Item>
-                  <ContextMenu.Separator />
-                  <ContextMenu.Item
-                    className="menu-item comm-menu-item-danger"
-                    disabled={Boolean(dbcActionReason)}
-                    title={dbcActionReasonText}
-                    data-testid={`comm-channel-menu-remove-${ch.name}`}
-                    onSelect={() => {
-                      if (!dbcActionReason) requestRemoveChannel(ch, idx);
-                    }}
-                  >
-                    <span className="comm-menu-item-label">
-                      <Trash2 size={iconSize.inline} aria-hidden="true" />
-                      <span>{t('action.removeCanChannel')}</span>
+                    <span className="comm-tab-name">{ch.name}</span>
+                    <span className="comm-tab-meta mono">
+                      {ch.fdEnabled ? `FD ${ch.maxDlc}B` : `Classic ${ch.maxDlc}B`} ·{' '}
+                      {ch.frameCount}
                     </span>
-                  </ContextMenu.Item>
-                  {dbcActionReasonText ? (
-                    <small data-testid="comm-channel-menu-disabled-reason">
-                      {dbcActionReasonText}
-                    </small>
-                  ) : null}
-                </ContextMenu.Content>
-              </ContextMenu.Portal>
-            </ContextMenu.Root>
-          ))}
+                    {ch.hasConflict ? (
+                      <Badge tone="error">{t('editor.comm.conflictBadge')}</Badge>
+                    ) : null}
+                  </Button>
+                </ContextMenu.Trigger>
+                <ContextMenu.Portal>
+                  <ContextMenu.Content
+                    className="menu-popup"
+                    loop
+                    data-testid={`comm-channel-context-menu-${ch.name}`}
+                  >
+                    <ContextMenu.Item
+                      className="menu-item"
+                      disabled={Boolean(channelActionReasonText)}
+                      title={channelActionReasonText}
+                      data-testid={`comm-channel-menu-delta-${ch.name}`}
+                      onSelect={() => {
+                        if (!channelActionReasonText) {
+                          void c.openDbcDeltaUpdate(ch.clusterPath || ch.name || ch.id, 'delta');
+                        }
+                      }}
+                    >
+                      <span>{t('action.dbcDeltaUpdate')}</span>
+                    </ContextMenu.Item>
+                    <ContextMenu.Separator />
+                    <ContextMenu.Item
+                      className="menu-item comm-menu-item-danger"
+                      disabled={Boolean(channelActionReasonText)}
+                      title={channelActionReasonText}
+                      data-testid={`comm-channel-menu-remove-${ch.name}`}
+                      onSelect={() => {
+                        if (!channelActionReasonText) requestRemoveChannel(ch, idx);
+                      }}
+                    >
+                      <span className="comm-menu-item-label">
+                        <Trash2 size={iconSize.inline} aria-hidden="true" />
+                        <span>{t('action.removeCanChannel')}</span>
+                      </span>
+                    </ContextMenu.Item>
+                    {channelActionReasonText ? (
+                      <small data-testid="comm-channel-menu-disabled-reason">
+                        {channelActionReasonText}
+                      </small>
+                    ) : null}
+                  </ContextMenu.Content>
+                </ContextMenu.Portal>
+              </ContextMenu.Root>
+            );
+          })}
           {linChannels.map((linCh) => {
             const linTabId = `lin:${linCh.linIfChannelPath}`;
             const selected = activeChannelTab === linTabId;
@@ -1142,14 +1305,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           >
             <span className="comm-tab-name">{t('editor.comm.gatewayTab')}</span>
             <span className="comm-tab-meta mono">
-              {!gatewayModel.projected
-                ? t('editor.comm.gatewayUnprojected')
-                : gatewayModel.pdurCount > 0 || gatewayModel.comMappingCount > 0
-                  ? t('editor.comm.gatewaySplitCount', {
-                      pdur: gatewayModel.pdurCount,
-                      com: gatewayModel.comMappingCount,
-                    })
-                  : t('editor.comm.routeCount', { count: gatewayModel.otherCount })}
+              {gatewayLoadFailed
+                ? t('editor.arch.loadErrorState')
+                : gatewayLoading
+                  ? t('editor.arch.loadingState')
+                  : !gatewayModel.projected
+                    ? t('editor.comm.gatewayUnprojected')
+                    : gatewayModel.pdurCount > 0 || gatewayModel.comMappingCount > 0
+                      ? t('editor.comm.gatewaySplitCount', {
+                          pdur: gatewayModel.pdurCount,
+                          com: gatewayModel.comMappingCount,
+                        })
+                      : t('editor.comm.routeCount', { count: gatewayModel.otherCount })}
             </span>
           </Button>
         </div>
@@ -1168,6 +1335,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         <CommunicationGatewayPanel
           controller={c}
           model={gatewayModel}
+          loading={gatewayLoading}
+          loadFailed={gatewayLoadFailed}
           idRadix={idRadix}
           gwMode={gwMode}
           onChangeGwMode={(next) => {
@@ -1307,7 +1476,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               </Button>
             </div>
             <div className="comm-channel-actions">
-              {dbcActionReason ? (
+              {activeChannelDbcReasonText ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -1315,8 +1484,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   className="comm-remove-channel-btn"
                   data-testid="comm-remove-channel-btn"
                   disabled
-                  disabledReason={dbcActionReasonText}
-                  title={dbcActionReasonText}
+                  disabledReason={activeChannelDbcReasonText}
+                  title={activeChannelDbcReasonText}
                   onClick={() => {
                     const idx = comm.channels.findIndex((item) => item.id === activeChannel.id);
                     requestRemoveChannel(activeChannel, idx);
@@ -1550,6 +1719,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     equivDrafts={equivDrafts}
                     idRadix={idRadix}
                     narrowDetail={narrowViewport}
+                    scalingMetaLoading={extractMetaPending}
+                    scalingMetaError={extractMetaError}
+                    onRetryScalingMeta={retryExtractMeta}
                     onOpenGatewayForRxFrame={openGatewayForRxFrame}
                   />
                 ) : (

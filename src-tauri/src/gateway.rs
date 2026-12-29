@@ -1,5 +1,5 @@
 use crate::{
-    run_workspace_apply, run_workspace_read,
+    background, run_workspace_apply, run_workspace_read,
     workbench::{AppState, Reply},
 };
 use autosar_config_core::{
@@ -18,18 +18,22 @@ pub(crate) struct GatewayApplyResult {
     history_depth: u32,
 }
 
+pub(crate) fn run_gateway_projection(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<GatewayProjection>, LocalizedText> {
+    state.read_workspace(fingerprint, |workspace| workspace.gateway_projection())
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn gateway_projection(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<GatewayProjection>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.gateway.edit"),
-        |workspace| workspace.gateway_projection(),
-    )
+    background(state, move |state| {
+        run_gateway_projection(&state, &fingerprint)
+    })
     .await
 }
 
@@ -40,12 +44,9 @@ pub(crate) async fn preview_gateway_change(
     fingerprint: String,
     request: GatewayChange,
 ) -> Result<Reply<GatewayPreview>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.gateway.edit"),
-        move |workspace| workspace.preview_gateway_change(&request),
-    )
+    run_workspace_read(state, fingerprint, move |workspace| {
+        workspace.preview_gateway_change(&request)
+    })
     .await
 }
 

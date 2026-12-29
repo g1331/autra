@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, BarChart3, Clock, GitFork, ListOrdered, Menu, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Clock,
+  GitFork,
+  ListOrdered,
+  Menu,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { useLocale } from '../../i18n';
+import { isStrictlyOlderFingerprint } from '../../app/refreshQueue';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
 import { useViewNavigationMemory } from '../../app/viewNavigationMemory';
@@ -61,7 +71,7 @@ function resolveCompositionForFocus(
 }
 
 export function SchedulingView({ controller: c }: { controller: Workbench }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
   const [initialNav] = useState(() => {
     const saved = navMemory.getScheduling(navProjectKey);
@@ -183,6 +193,34 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     () => buildSchedulingModel(c.projection, c.integrationInspection, c.changes, comm, diag),
     [c.projection, c.integrationInspection, c.changes, comm, diag],
   );
+  const hasLiveNativeWorkspace = Boolean(c.native && c.workspace && c.capabilities?.hasWorkspace);
+  const capFp = c.capabilities?.fingerprint ?? null;
+  const projFp = c.projection?.inputFingerprint ?? null;
+  const currentTargetFp =
+    capFp && projFp && isStrictlyOlderFingerprint(capFp, projFp) ? projFp : (capFp ?? projFp);
+  const mainProjectionMismatch = Boolean(
+    hasLiveNativeWorkspace &&
+    c.projectionStatus !== 'idle' &&
+    capFp &&
+    projFp &&
+    projFp !== capFp &&
+    !isStrictlyOlderFingerprint(capFp, projFp),
+  );
+  const mainProjectionFailed =
+    c.projectionStatus === 'error' || (mainProjectionMismatch && c.projectionStatus !== 'loading');
+  const assemblyRevisionStale = Boolean(
+    (c.assemblyProjectionFingerprint &&
+      currentTargetFp &&
+      c.assemblyProjectionFingerprint !== currentTargetFp) ||
+    mainProjectionMismatch,
+  );
+  const assemblyLoadFailed =
+    mainProjectionFailed || (c.assemblyProjectionStatus === 'error' && !assemblyRevisionStale);
+  const assemblyLoadError = c.projectionError ?? c.assemblyProjectionError;
+  const effectiveAssemblyProjection =
+    c.assemblyProjectionStatus === 'loading' || assemblyRevisionStale || assemblyLoadFailed
+      ? null
+      : c.assemblyProjection;
 
   // Resolve incoming cross-page / Problems focus composition BEFORE constructing the assembly model.
   let immediateRequestedComposition = selectedComposition;
@@ -272,11 +310,11 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const assembly = useMemo(
     () =>
       buildAssemblyViewModel(
-        c.assemblyProjection,
+        effectiveAssemblyProjection,
         c.projection,
         immediateRequestedComposition || null,
       ),
-    [c.assemblyProjection, c.projection, immediateRequestedComposition],
+    [effectiveAssemblyProjection, c.projection, immediateRequestedComposition],
   );
 
   // When assembly projection is loaded, always present and remember the model-confirmed composition
@@ -554,6 +592,40 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           </>
         }
       />
+
+      {assemblyLoadFailed ? (
+        <div className="sched-top-alert">
+          <Banner
+            tone="error"
+            className="gw-notice-strip is-error"
+            data-testid="sched-assembly-error-banner"
+          >
+            <div className="gw-notice-main">
+              <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
+              <div className="gw-notice-copy">
+                <span className="gw-notice-title">{t('shell.ipc.assembly_projection')}</span>
+                {assemblyLoadError ? (
+                  <span className="gw-notice-desc" data-copy-role="diagnostic">
+                    {text(assemblyLoadError)}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="gw-notice-actions">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw size={12} aria-hidden="true" />}
+                disabled={Boolean(c.busy)}
+                data-testid="sched-assembly-retry-btn"
+                onClick={() => void c.loadAssemblyProjection({ force: true })}
+              >
+                {t('action.retryRead')}
+              </Button>
+            </div>
+          </Banner>
+        </div>
+      ) : null}
 
       {staleReferencePath ? (
         <div className="sched-top-alert">

@@ -102,13 +102,7 @@ pub(crate) async fn preview_export_dbc(
     fingerprint: String,
 ) -> Result<Reply<DbcExportBundle>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        let operation = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.operation.preview_dbc_export"),
-            OperationKind::Read,
-        )?;
-        let bundle = operation.snapshot.workspace()?.export_dbc()?;
-        operation.commit(|_| Ok(bundle))
+        state.read_workspace(&fingerprint, |workspace| workspace.export_dbc())
     })
     .await
 }
@@ -149,13 +143,7 @@ pub(crate) fn run_list_dbc_channels(
     state: &Arc<AppState>,
     fingerprint: &str,
 ) -> Result<Reply<Vec<WorkspaceDbcChannelInfo>>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
-        fingerprint,
-        autosar_config_core::product_message!("backend.operation.list_dbc_channels"),
-        OperationKind::Read,
-    )?;
-    let channels = operation.snapshot.workspace()?.list_dbc_channels()?;
-    operation.commit(|_| Ok(channels))
+    state.read_workspace(fingerprint, |workspace| workspace.list_dbc_channels())
 }
 
 pub(crate) fn run_preview_dbc_delta_update(
@@ -163,26 +151,14 @@ pub(crate) fn run_preview_dbc_delta_update(
     fingerprint: &str,
     request: &DbcDeltaRequest,
 ) -> Result<Reply<DbcDeltaPreview>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
+    let trimmed = request.dbc_path.trim();
+    let dialog_path = (!trimmed.is_empty()).then(|| Path::new(trimmed));
+    state.read_workspace_with_dialog_dir(
         fingerprint,
-        autosar_config_core::product_message!("backend.operation.preview_dbc_delta"),
-        OperationKind::Read,
-    )?;
-    let preview = operation
-        .snapshot
-        .workspace()?
-        .preview_dbc_delta_update(request)?;
-    let dbc_path = request.dbc_path.clone();
-    operation.commit(|session| {
-        if !dbc_path.trim().is_empty() {
-            state.record_dialog_directory_locked(
-                session,
-                DialogDirectoryKind::Dbc,
-                Path::new(&dbc_path),
-            );
-        }
-        Ok(preview)
-    })
+        DialogDirectoryKind::Dbc,
+        dialog_path,
+        |workspace| workspace.preview_dbc_delta_update(request),
+    )
 }
 
 pub(crate) fn run_apply_dbc_delta_update(
@@ -278,23 +254,14 @@ pub(crate) async fn preview_dbc_channel_addition(
     request: DbcChannelAdditionRequest,
 ) -> Result<Reply<DbcChannelAdditionPreview>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        let operation = state.begin(
+        let trimmed = request.dbc_path.trim();
+        let dialog_path = (!trimmed.is_empty()).then(|| Path::new(trimmed));
+        state.read_workspace_with_dialog_dir(
             &fingerprint,
-            autosar_config_core::product_message!("backend.operation.preview_dbc_channel_addition"),
-            OperationKind::Read,
-        )?;
-        let preview = operation
-            .snapshot
-            .workspace()?
-            .preview_dbc_channel_addition(&request)?;
-        operation.commit(|session| {
-            state.record_dialog_directory_locked(
-                session,
-                DialogDirectoryKind::Dbc,
-                Path::new(request.dbc_path.trim()),
-            );
-            Ok(preview)
-        })
+            DialogDirectoryKind::Dbc,
+            dialog_path,
+            |workspace| workspace.preview_dbc_channel_addition(&request),
+        )
     })
     .await
 }
@@ -349,16 +316,9 @@ pub(crate) fn run_preview_can_channel_removal(
     fingerprint: &str,
     request: &CanChannelRemovalRequest,
 ) -> Result<Reply<CanChannelRemovalPreview>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
-        fingerprint,
-        autosar_config_core::product_message!("backend.operation.preview_can_channel_removal"),
-        OperationKind::Read,
-    )?;
-    let preview = operation
-        .snapshot
-        .workspace()?
-        .preview_can_channel_removal(request)?;
-    operation.commit(|_| Ok(preview))
+    state.read_workspace(fingerprint, |workspace| {
+        workspace.preview_can_channel_removal(request)
+    })
 }
 
 pub(crate) fn run_apply_can_channel_removal(

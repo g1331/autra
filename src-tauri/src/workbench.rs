@@ -731,6 +731,41 @@ impl AppState {
         fingerprint: &str,
         action: impl FnOnce(&Workspace) -> Result<T, autosar_config_core::LocalizedText>,
     ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
+        self.read_workspace_result(fingerprint, |error| error, action)
+    }
+
+    pub fn read_workspace_result<T, E>(
+        &self,
+        fingerprint: &str,
+        map_context: impl Fn(autosar_config_core::LocalizedText) -> E,
+        action: impl FnOnce(&Workspace) -> Result<T, E>,
+    ) -> Result<Reply<T>, E> {
+        let workspace = {
+            let session = self.session.lock();
+            self.check(&session, fingerprint).map_err(&map_context)?;
+            session.workspace.clone().ok_or_else(|| {
+                map_context(autosar_config_core::product_message!(
+                    "backend.workbench.workspace_required"
+                ))
+            })?
+        };
+        let value = action(&workspace)?;
+        let session = self.session.lock();
+        self.check(&session, fingerprint).map_err(&map_context)?;
+        Ok(Reply {
+            value,
+            capabilities: self.capabilities_locked(&session),
+            input_fingerprint: fingerprint.into(),
+        })
+    }
+
+    pub fn read_workspace_with_dialog_dir<T>(
+        &self,
+        fingerprint: &str,
+        kind: DialogDirectoryKind,
+        path: Option<&Path>,
+        action: impl FnOnce(&Workspace) -> Result<T, autosar_config_core::LocalizedText>,
+    ) -> Result<Reply<T>, autosar_config_core::LocalizedText> {
         let workspace = {
             let session = self.session.lock();
             self.check(&session, fingerprint)?;
@@ -742,6 +777,17 @@ impl AppState {
                 ))?
         };
         let value = action(&workspace)?;
+        if let Some(dialog_path) = path {
+            let _gate = self.operation.lock();
+            let mut session = self.session.lock();
+            self.check(&session, fingerprint)?;
+            self.record_dialog_directory_locked(&mut session, kind, dialog_path);
+            return Ok(Reply {
+                value,
+                capabilities: self.capabilities_locked(&session),
+                input_fingerprint: fingerprint.into(),
+            });
+        }
         let session = self.session.lock();
         self.check(&session, fingerprint)?;
         Ok(Reply {
@@ -2977,5 +3023,214 @@ mod language_tests {
             DeliveryMode::StandaloneVirtualEcu
         );
         assert!(!reset.capabilities.with_app_tests);
+    }
+
+    #[test]
+    fn read_only_projections_and_inspect_bypass_active_operation_while_writes_stay_exclusive() {
+        let fixture = Fixture::new();
+        let state = AppState::new(fixture.settings()).unwrap();
+        let project_dir = fixture.0.join("ConcurrentReadsProj");
+        let preview = Workspace::preview_project_creation(
+            &project_dir,
+            "ConcurrentReadsProj",
+            "standard-ecu",
+        )
+        .unwrap();
+        let workspace = Workspace::create_project_previewed(&preview).unwrap();
+        {
+            let mut session = state.session.lock();
+            session.workspace = Some(Arc::new(workspace));
+        }
+
+        let fp = state.capabilities().unwrap().fingerprint;
+
+        // Hold an exclusive OperationKind::Edit in `session.active`.
+        let active_edit = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.edit_integration"),
+                OperationKind::Edit,
+            )
+            .unwrap();
+
+        // While an Edit is active, concurrent exclusive Read and Native operations MUST
+        // be rejected with `operation_active`.
+        let read_conflict = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.validate"),
+                OperationKind::Read,
+            )
+            .err()
+            .expect("exclusive Read operation must conflict with active Edit");
+        assert_eq!(
+            serde_json::to_value(&read_conflict).unwrap()["key"],
+            "backend.workbench.operation_active"
+        );
+        let native_conflict = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.build_ecu"),
+                OperationKind::Native,
+            )
+            .err()
+            .expect("exclusive Native operation must conflict with active Edit");
+        assert_eq!(
+            serde_json::to_value(&native_conflict).unwrap()["key"],
+            "backend.workbench.operation_active"
+        );
+
+        // Pure read-only queries (`gateway_projection`, `assembly_projection`,
+        // `inspect_integration`, `lin_communication_projection`, `list_dbc_channels`)
+        // MUST all succeed concurrently while an exclusive Edit is held, without
+        // contending on `session.active` or emitting `operation_active`.
+        std::thread::scope(|scope| {
+            let s1 = Arc::clone(&state);
+            let fp1 = fp.clone();
+            let h1 = scope.spawn(move || crate::gateway::run_gateway_projection(&s1, &fp1));
+
+            let s2 = Arc::clone(&state);
+            let fp2 = fp.clone();
+            let h2 = scope.spawn(move || crate::assembly::run_assembly_projection(&s2, &fp2));
+
+            let s3 = Arc::clone(&state);
+            let fp3 = fp.clone();
+            let h3 = scope.spawn(move || crate::editing::run_inspect_integration(&s3, &fp3));
+
+            let s4 = Arc::clone(&state);
+            let fp4 = fp.clone();
+            let h4 =
+                scope.spawn(move || crate::lin::run_lin_communication_projection(&s4, &fp4, None));
+
+            let s5 = Arc::clone(&state);
+            let fp5 = fp.clone();
+            let h5 = scope.spawn(move || crate::dbc::run_list_dbc_channels(&s5, &fp5));
+
+            let gw = h1.join().unwrap().expect("gateway_projection must succeed");
+            assert_eq!(gw.input_fingerprint, fp);
+            let asm = h2
+                .join()
+                .unwrap()
+                .expect("assembly_projection must succeed");
+            assert_eq!(asm.input_fingerprint, fp);
+            let insp = h3
+                .join()
+                .unwrap()
+                .expect("inspect_integration must succeed");
+            assert_eq!(insp.input_fingerprint, fp);
+            let lin = h4
+                .join()
+                .unwrap()
+                .expect("lin_communication_projection must succeed");
+            assert_eq!(lin.input_fingerprint, fp);
+            let dbc = h5.join().unwrap().expect("list_dbc_channels must succeed");
+            assert_eq!(dbc.input_fingerprint, fp);
+        });
+
+        // Two same-fingerprint Edit operations contending: the second supersedes the first,
+        // the superseded first Edit MUST fail without executing its commit closure, and the
+        // superseding second Edit commits cleanly.
+        let superseding_edit = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.edit_integration"),
+                OperationKind::Edit,
+            )
+            .expect("second Edit with same fingerprint supersedes active Edit");
+        let mut first_commit_ran = false;
+        let first_err = active_edit
+            .commit(|_| {
+                first_commit_ran = true;
+                Ok(())
+            })
+            .err()
+            .expect("superseded first Edit must fail commit");
+        assert!(
+            !first_commit_ran,
+            "superseded first Edit commit closure must never execute"
+        );
+        assert_eq!(
+            serde_json::to_value(&first_err).unwrap()["key"],
+            "backend.workbench.stale_delivery"
+        );
+        let second_reply = superseding_edit.commit(|_| Ok(())).unwrap();
+        let fp_after_supersede = second_reply.capabilities.fingerprint;
+        assert_ne!(fp_after_supersede, fp);
+
+        // Hold an exclusive OperationKind::Read and confirm another Read still conflicts.
+        let active_validate = state
+            .begin(
+                &fp_after_supersede,
+                autosar_config_core::product_message!("backend.operation.validate"),
+                OperationKind::Read,
+            )
+            .unwrap();
+        let conflict = state
+            .begin(
+                &fp_after_supersede,
+                autosar_config_core::product_message!("backend.operation.validate"),
+                OperationKind::Read,
+            )
+            .err()
+            .expect("second exclusive Read operation must conflict with active operation");
+        assert_eq!(
+            serde_json::to_value(&conflict).unwrap()["key"],
+            "backend.workbench.operation_active"
+        );
+        active_validate.commit(|_| Ok(())).unwrap();
+
+        let fp = fp_after_supersede;
+
+        // A read-only query that spans a concurrent write commit MUST be rejected as stale.
+        let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(0);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(0);
+        let reader_state = Arc::clone(&state);
+        let reader_fp = fp.clone();
+        let stale_reader = std::thread::spawn(move || {
+            reader_state.read_workspace(&reader_fp, |ws| {
+                entered_tx.send(()).unwrap();
+                release_rx.recv().unwrap();
+                ws.assembly_projection()
+            })
+        });
+        entered_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+
+        let edit = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.edit_integration"),
+                OperationKind::Edit,
+            )
+            .unwrap();
+        let next_ws = edit.snapshot.workspace().unwrap().clone();
+        let edit_reply = edit.publish(next_ws, true, ()).unwrap();
+        assert_ne!(edit_reply.capabilities.fingerprint, fp);
+
+        // Concurrent Edit starting with stale fingerprint MUST also be rejected.
+        let stale_edit = state
+            .begin(
+                &fp,
+                autosar_config_core::product_message!("backend.operation.edit_integration"),
+                OperationKind::Edit,
+            )
+            .err()
+            .expect("edit with stale fingerprint must fail");
+        assert_eq!(
+            serde_json::to_value(&stale_edit).unwrap()["key"],
+            "backend.workbench.stale_delivery"
+        );
+
+        release_tx.send(()).unwrap();
+        let read_err = stale_reader
+            .join()
+            .unwrap()
+            .err()
+            .expect("read spanning write commit must reject as stale");
+        assert_eq!(
+            serde_json::to_value(&read_err).unwrap()["key"],
+            "backend.workbench.stale_delivery"
+        );
     }
 }
