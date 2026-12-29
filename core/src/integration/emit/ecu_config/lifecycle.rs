@@ -392,6 +392,34 @@ RTE_Ecu_SEC_CODE Std_ReturnType Ecu_StackRunCycle(EventMaskType events)
     Ok(config)
 }
 
+fn append_module_headers(
+    source: &mut RuntimeConfigSource,
+    module: &str,
+    prefix: &str,
+    scheduler_header: Option<&str>,
+) {
+    if let Some(header) = scheduler_header {
+        source
+            .scheduler_includes
+            .push_str(&format!("#include \"{header}\"\n"));
+        source.versions.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            header,
+            "RTE",
+        ));
+    }
+    for header in [format!("{module}.h"), format!("{module}_Cfg.h")] {
+        source.versions.push_str(&c_layout::release_check(
+            "Ecu_RuntimeConfig.c",
+            &header,
+            prefix,
+        ));
+        source
+            .includes
+            .push_str(&format!("#include \"{header}\"\n"));
+    }
+}
+
 pub(super) fn append_stack_lifecycle(
     description: &PlanDescription,
     com: &com::ComRuntimeContract,
@@ -450,23 +478,7 @@ pub(super) fn append_stack_lifecycle(
         );
     }
     if description.gpt.is_some() {
-        source
-            .scheduler_includes
-            .push_str("#include \"SchM_Gpt.h\"\n");
-        for (header, prefix) in [
-            ("SchM_Gpt.h", "RTE"),
-            ("Gpt.h", "GPT"),
-            ("Gpt_Cfg.h", "GPT"),
-        ] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"Gpt.h\"\n#include \"Gpt_Cfg.h\"\n");
+        append_module_headers(source, "Gpt", "GPT", Some("SchM_Gpt.h"));
     }
     if description.ecum.is_some() {
         source
@@ -488,146 +500,41 @@ pub(super) fn append_stack_lifecycle(
         }
         source.includes.push_str("#include \"EcuM_Cfg.h\"\n");
     }
-    if description.cantrcv.is_some() {
-        source
-            .scheduler_includes
-            .push_str("#include \"SchM_CanTrcv.h\"\n");
-        for (header, prefix) in [
-            ("SchM_CanTrcv.h", "RTE"),
-            ("CanTrcv.h", "CANTRCV"),
-            ("CanTrcv_Cfg.h", "CANTRCV"),
-        ] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
+    for (enabled, module, prefix, scheduler_header) in [
+        (
+            description.cantrcv.is_some(),
+            "CanTrcv",
+            "CANTRCV",
+            Some("SchM_CanTrcv.h"),
+        ),
+        (description.adc.is_some(), "Adc", "ADC", None),
+        (description.pwm.is_some(), "Pwm", "PWM", None),
+        (description.iohwab.is_some(), "IoHwAb", "IOHWAB", None),
+        (description.lin.lin.is_some(), "Lin", "LIN", None),
+        (
+            description.lin.lin_trcv.is_some(),
+            "LinTrcv",
+            "LINTRCV",
+            None,
+        ),
+        (description.lin.lin_if.is_some(), "LinIf", "LINIF", None),
+        (description.lin.lin_sm.is_some(), "LinSM", "LINSM", None),
+        (
+            description.watchdog.wdg.is_some(),
+            "Wdg",
+            "WDG",
+            Some("SchM_Wdg.h"),
+        ),
+        (
+            description.watchdog.wdg_m.is_some(),
+            "WdgM",
+            "WDGM",
+            Some("SchM_WdgM.h"),
+        ),
+    ] {
+        if enabled {
+            append_module_headers(source, module, prefix, scheduler_header);
         }
-        source
-            .includes
-            .push_str("#include \"CanTrcv.h\"\n#include \"CanTrcv_Cfg.h\"\n");
-    }
-    if description.adc.is_some() {
-        for (header, prefix) in [("Adc.h", "ADC"), ("Adc_Cfg.h", "ADC")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"Adc.h\"\n#include \"Adc_Cfg.h\"\n");
-    }
-    if description.pwm.is_some() {
-        for (header, prefix) in [("Pwm.h", "PWM"), ("Pwm_Cfg.h", "PWM")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"Pwm.h\"\n#include \"Pwm_Cfg.h\"\n");
-    }
-    if description.iohwab.is_some() {
-        for (header, prefix) in [("IoHwAb.h", "IOHWAB"), ("IoHwAb_Cfg.h", "IOHWAB")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"IoHwAb.h\"\n#include \"IoHwAb_Cfg.h\"\n");
-    }
-    if description.lin.lin.is_some() {
-        for (header, prefix) in [("Lin.h", "LIN"), ("Lin_Cfg.h", "LIN")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"Lin.h\"\n#include \"Lin_Cfg.h\"\n");
-    }
-    if description.lin.lin_trcv.is_some() {
-        for (header, prefix) in [("LinTrcv.h", "LINTRCV"), ("LinTrcv_Cfg.h", "LINTRCV")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"LinTrcv.h\"\n#include \"LinTrcv_Cfg.h\"\n");
-    }
-    if description.lin.lin_if.is_some() {
-        for (header, prefix) in [("LinIf.h", "LINIF"), ("LinIf_Cfg.h", "LINIF")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"LinIf.h\"\n#include \"LinIf_Cfg.h\"\n");
-    }
-    if description.lin.lin_sm.is_some() {
-        for (header, prefix) in [("LinSM.h", "LINSM"), ("LinSM_Cfg.h", "LINSM")] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"LinSM.h\"\n#include \"LinSM_Cfg.h\"\n");
-    }
-    if description.watchdog.wdg.is_some() {
-        source
-            .scheduler_includes
-            .push_str("#include \"SchM_Wdg.h\"\n");
-        for (header, prefix) in [
-            ("SchM_Wdg.h", "RTE"),
-            ("Wdg.h", "WDG"),
-            ("Wdg_Cfg.h", "WDG"),
-        ] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"Wdg.h\"\n#include \"Wdg_Cfg.h\"\n");
-    }
-    if description.watchdog.wdg_m.is_some() {
-        source
-            .scheduler_includes
-            .push_str("#include \"SchM_WdgM.h\"\n");
-        for (header, prefix) in [
-            ("SchM_WdgM.h", "RTE"),
-            ("WdgM.h", "WDGM"),
-            ("WdgM_Cfg.h", "WDGM"),
-        ] {
-            source.versions.push_str(&c_layout::release_check(
-                "Ecu_RuntimeConfig.c",
-                header,
-                prefix,
-            ));
-        }
-        source
-            .includes
-            .push_str("#include \"WdgM.h\"\n#include \"WdgM_Cfg.h\"\n");
     }
     let config = &mut source.public_functions;
     if description.dem.is_some() {
