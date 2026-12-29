@@ -162,6 +162,7 @@ beforeAll(async () => {
   await Promise.all([
     import('../src/features/views/ArchitectureCanvas'),
     import('../src/features/views/CommunicationView'),
+    import('../src/features/views/DiagnosticsView'),
     import('../src/features/views/TestbenchView'),
     import('../src/features/editing/ContainerView'),
   ]);
@@ -603,7 +604,7 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     expect(() => assertNarrowBreadcrumbMediaInvariant(inlineFlexAllCrumbsCss)).toThrow();
   });
 
-  test('BreadcrumbBar omits duplicate document leaves across all non-object views while preserving clickable parent & object path hierarchy', () => {
+  test('BreadcrumbBar synchronizes active document labels across all views while preserving clickable Configuration parent & object path hierarchy', () => {
     previewLanguage('zh-CN');
     const openDocument = vi.fn();
     const clearActiveObject = vi.fn();
@@ -644,50 +645,37 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       selectObject,
     };
 
-    // Architecture & project-entry: project chip only, zero duplicate leaf.
-    for (const kind of ['architecture', 'project-entry']) {
-      const view = render(
-        React.createElement(BreadcrumbBar, {
-          controller: { ...base, activeDocument: { kind } },
-        }),
-      );
-      const nav = view.getByTestId('breadcrumb-bar');
-      expect(nav.querySelector('.crumb-active')).toBeNull();
-      expect(nav.querySelectorAll('.crumb-btn')).toHaveLength(0);
-      expect(nav.querySelectorAll('.crumb-sep')).toHaveLength(0);
-      expect(view.getByTestId('workspace-name').textContent).toBe('GatewayEcu');
-      view.unmount();
-    }
-
-    // Domain, delivery, source, and object-less configuration views: clickable Architecture parent only, zero duplicate tab leaf.
-    for (const activeDocument of [
-      { kind: 'communication' },
-      { kind: 'diagnostics' },
-      { kind: 'scheduling' },
-      { kind: 'system-io' },
-      { kind: 'testbench' },
-      { kind: 'delivery' },
-      { kind: 'integration' },
-      { kind: 'configuration' },
-      { kind: 'source', sourceId: 's1' },
+    // Every main document view renders its own live label as .crumb-active (never stuck on Architecture).
+    for (const [activeDocument, expectedLabel] of [
+      [{ kind: 'architecture' }, translate('shell.document.architecture')],
+      [{ kind: 'communication' }, translate('shell.document.communication')],
+      [{ kind: 'diagnostics' }, translate('shell.document.diagnostics')],
+      [{ kind: 'scheduling' }, translate('shell.document.scheduling')],
+      [{ kind: 'system-io' }, translate('shell.document.system-io')],
+      [{ kind: 'testbench' }, translate('shell.document.testbench')],
+      [{ kind: 'delivery' }, translate('shell.document.delivery')],
+      [{ kind: 'integration' }, translate('shell.document.integration')],
+      [{ kind: 'configuration' }, translate('shell.document.configuration')],
+      [{ kind: 'project-entry' }, translate('shell.document.project-entry')],
+      [{ kind: 'source', sourceId: 's1' }, 'Ecuc_Com.arxml'],
     ]) {
-      openDocument.mockClear();
       const view = render(
         React.createElement(BreadcrumbBar, {
           controller: { ...base, activeDocument },
         }),
       );
       const nav = view.getByTestId('breadcrumb-bar');
-      expect(nav.querySelector('.crumb-active')).toBeNull();
-      const parentBtns = nav.querySelectorAll('.crumb-btn');
-      expect(parentBtns).toHaveLength(1);
-      expect(parentBtns[0].textContent).toBe(translate('shell.document.architecture'));
-      fireEvent.click(parentBtns[0]);
-      expect(openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+      expect(view.getByTestId('workspace-name').textContent).toBe('GatewayEcu');
+      const activeCrumb = nav.querySelector('.crumb-active');
+      expect(activeCrumb).not.toBeNull();
+      expect(activeCrumb.textContent).toBe(expectedLabel);
+      expect(activeCrumb.getAttribute('aria-current')).toBe('location');
+      expect(nav.querySelectorAll('.crumb-btn')).toHaveLength(0);
+      expect(nav.querySelectorAll('.crumb-sep')).toHaveLength(1);
       view.unmount();
     }
 
-    // Configuration with selected deep object preserves full clickable ancestors and aria-current="location" on leaf.
+    // Configuration with selected deep object preserves clickable Configuration parent + ancestors and aria-current="location" on leaf.
     const objView = render(
       React.createElement(BreadcrumbBar, {
         controller: {
@@ -702,6 +690,10 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     expect(activeCrumb).not.toBeNull();
     expect(activeCrumb.textContent).toBe('WheelSpeed');
     expect(activeCrumb.getAttribute('aria-current')).toBe('location');
+    const crumbBtns = objNav.querySelectorAll('.crumb-btn');
+    expect(crumbBtns[0].textContent).toBe(translate('shell.document.configuration'));
+    fireEvent.click(crumbBtns[0]);
+    expect(clearActiveObject).toHaveBeenCalledOnce();
     expect(objNav.querySelector('.crumb-ellipsis')).not.toBeNull();
     fireEvent.click(objNav.querySelector('.crumb-ellipsis'));
     expect(selectObject).toHaveBeenCalledWith('cfg');
@@ -749,12 +741,11 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
     expect(tbRailBtn.textContent).toContain(translate('shell.document.testbench'));
     expect(tbRailBtn.textContent).toContain(translate('shell.app.testbenchEcuRunning'));
 
-    // Clicking Testbench rail button jumps directly to Testbench view.
+    // Clicking Testbench rail button jumps directly to Testbench view and syncs topbar breadcrumb.
     fireEvent.click(tbRailBtn);
     await waitFor(() => expect(tbRailBtn.getAttribute('aria-pressed')).toBe('true'));
-    expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-active')).toBeNull();
-    expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-btn')?.textContent).toBe(
-      translate('shell.document.architecture'),
+    expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-active')?.textContent).toBe(
+      translate('shell.document.testbench'),
     );
 
     // 3. Single project-tree toggle: topbar layout-toggle-left only; zero duplicate tree toggle in .tool-rail.
@@ -862,5 +853,61 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       'Interactive testbench Alt+5 · Virtual ECU fault',
     );
     expect(tbRailBtn.getAttribute('aria-label')).toBe('Interactive testbench · Virtual ECU fault');
+  });
+
+  test('#1261 App keeps topbar breadcrumb, active document tab, and left rail highlight synced across tab switching and tab closing', async () => {
+    previewLanguage('zh-CN');
+    localStorage.setItem('autra.language', 'zh-CN');
+    setupAppMocks({ language: 'zh-CN' });
+
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
+    fireEvent.click(view.getByTestId('welcome-demo-btn'));
+    await waitFor(() => expect(view.getByTestId('breadcrumb-bar')).toBeTruthy());
+
+    const rail = view.container.querySelector('.tool-rail');
+    const assertSynced = (expectedLabel, expectedRailBtn) => {
+      expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-active')?.textContent).toBe(
+        expectedLabel,
+      );
+      expect(
+        view.container
+          .querySelector('.document-tabs [role="tab"][aria-selected="true"]')
+          ?.textContent?.trim(),
+      ).toBe(expectedLabel);
+      expect(expectedRailBtn.getAttribute('aria-pressed')).toBe('true');
+    };
+
+    const commRailBtn = within(rail).getByRole('button', {
+      name: translate('shell.document.communication'),
+    });
+    fireEvent.click(commRailBtn);
+    await waitFor(() => expect(commRailBtn.getAttribute('aria-pressed')).toBe('true'));
+    assertSynced(translate('shell.document.communication'), commRailBtn);
+
+    const diagRailBtn = within(rail).getByRole('button', {
+      name: translate('shell.document.diagnostics'),
+    });
+    fireEvent.click(diagRailBtn);
+    await waitFor(() => expect(diagRailBtn.getAttribute('aria-pressed')).toBe('true'));
+    assertSynced(translate('shell.document.diagnostics'), diagRailBtn);
+
+    // Clicking the Communication tab switches back cleanly
+    fireEvent.click(view.getByRole('tab', { name: translate('shell.document.communication') }));
+    await waitFor(() => expect(commRailBtn.getAttribute('aria-pressed')).toBe('true'));
+    assertSynced(translate('shell.document.communication'), commRailBtn);
+
+    // Switch back to Diagnostics, then close Diagnostics tab -> falls back to Communication
+    fireEvent.click(diagRailBtn);
+    await waitFor(() => expect(diagRailBtn.getAttribute('aria-pressed')).toBe('true'));
+    assertSynced(translate('shell.document.diagnostics'), diagRailBtn);
+
+    fireEvent.click(
+      view.getByRole('button', {
+        name: translate('shell.app.closeTab', { tab: translate('shell.document.diagnostics') }),
+      }),
+    );
+    await waitFor(() => expect(commRailBtn.getAttribute('aria-pressed')).toBe('true'));
+    assertSynced(translate('shell.document.communication'), commRailBtn);
   });
 });

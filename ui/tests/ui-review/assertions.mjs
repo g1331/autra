@@ -24,6 +24,14 @@
  *      every visible RX/TX badge across Communication Matrix, LIN, Gateway, and Testbench
  *      must match `:root` `--direction-rx-{fg,bg}` / `--direction-tx-{fg,bg}` and carry
  *      explicit `RX`/`TX` text (never color-only encoding).
+ *   8. Communication Matrix geometry & topbar breadcrumb sync (#1261):
+ *      - Editable `.comm-master-id-input` stays compact (`<= 72px` standard, `<= 96px` extended),
+ *        and sibling frame name keeps readable width (`>= 100px`) with zero truncation on short names;
+ *      - Signal table `.comm-select-endian .select-trigger-value` renders `Motorola (BE)` / `Intel (LE)`
+ *        with zero horizontal truncation (`scrollWidth <= clientWidth + 1`);
+ *      - Zero redundant `.comm-first-timeout-tag` pills and focusable `?` help button when the
+ *        first-timeout column is present;
+ *      - Topbar `.breadcrumb-bar` stays synchronized with the active document tab at desktop widths (`> 960px`).
  */
 
 import {
@@ -902,6 +910,140 @@ export function auditDomHardAssertions(options = {}) {
         message: `Direction "${dir.toUpperCase()}" badge lacks explicit "${dir.toUpperCase()}" text encoding (got "${labelText.slice(0, 40)}")`,
         detail: { dir, text: labelText.slice(0, 40) },
       });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 8. Communication Matrix geometry & topbar breadcrumb sync (#1261)
+  // ------------------------------------------------------------------
+  for (const row of doc.querySelectorAll('.comm-master-row')) {
+    if (!isVisible(row)) continue;
+    if (activeDialog && !activeDialog.contains(row)) continue;
+    const idInput = row.querySelector('.comm-master-id-input');
+    if (idInput && isVisible(idInput)) {
+      const isExt = idInput.classList.contains('is-ext');
+      const maxWidth = isExt ? 96 : 72;
+      const actualWidth = Math.round(idInput.getBoundingClientRect().width);
+      if (actualWidth > maxWidth) {
+        violations.push({
+          category: 'comm-frame-id-width',
+          selector: describeEl(idInput),
+          message: `Editable CAN ID input width (${actualWidth}px) exceeds ${isExt ? 'extended' : 'standard'} limit (${maxWidth}px)`,
+          detail: { actualWidth, maxWidth, isExt },
+        });
+      }
+      const nameEl = row.querySelector('.comm-master-row-top > .cell-ellipsis');
+      if (nameEl && isVisible(nameEl)) {
+        const nameText = (nameEl.textContent || '').trim();
+        const cw = Math.round(nameEl.clientWidth || nameEl.getBoundingClientRect().width);
+        const sw = Math.round(nameEl.scrollWidth);
+        if (cw < 100) {
+          violations.push({
+            category: 'comm-frame-name-crushed',
+            selector: describeEl(nameEl),
+            message: `Frame name "${nameText}" squeezed to ${cw}px (< 100px minimum readable width)`,
+            detail: { nameText, clientWidth: cw, scrollWidth: sw },
+          });
+        } else if (nameText.length <= 12 && sw > cw + CLIP_TOLERANCE_PX) {
+          violations.push({
+            category: 'comm-frame-name-crushed',
+            selector: describeEl(nameEl),
+            message: `Frame name "${nameText}" truncated (scrollWidth ${sw} > clientWidth ${cw})`,
+            detail: { nameText, clientWidth: cw, scrollWidth: sw },
+          });
+        }
+      }
+    }
+  }
+
+  for (const valEl of doc.querySelectorAll(
+    '.comm-signals-table .comm-select-endian .select-trigger-value',
+  )) {
+    if (!isVisible(valEl)) continue;
+    if (activeDialog && !activeDialog.contains(valEl)) continue;
+    const cw = Math.round(valEl.clientWidth || valEl.getBoundingClientRect().width);
+    const sw = Math.round(valEl.scrollWidth);
+    if (cw > 0 && sw > cw + CLIP_TOLERANCE_PX) {
+      violations.push({
+        category: 'comm-endian-truncated',
+        selector: describeEl(valEl),
+        message: `Byte-order select label "${(valEl.textContent || '').trim()}" truncated (scrollWidth ${sw} > clientWidth ${cw})`,
+        detail: { text: (valEl.textContent || '').trim(), clientWidth: cw, scrollWidth: sw },
+      });
+    }
+  }
+
+  for (const tag of doc.querySelectorAll('.comm-first-timeout-tag')) {
+    if (!isVisible(tag)) continue;
+    if (activeDialog && !activeDialog.contains(tag)) continue;
+    violations.push({
+      category: 'comm-first-timeout-tag-forbidden',
+      selector: describeEl(tag),
+      message: `Redundant dashed first-timeout tag must not be rendered ("${(tag.textContent || '').trim()}")`,
+    });
+  }
+
+  const firstTimeoutTable = doc.querySelector('.comm-signals-table.has-first-timeout');
+  if (firstTimeoutTable && isVisible(firstTimeoutTable) && !activeDialog) {
+    const helpBtn = firstTimeoutTable.querySelector('[data-testid="comm-first-timeout-help"]');
+    const tableStyle = win.getComputedStyle(firstTimeoutTable);
+    const headerHidden = tableStyle.display === 'block';
+    if (!headerHidden) {
+      if (!helpBtn || !isVisible(helpBtn)) {
+        violations.push({
+          category: 'comm-first-timeout-help-missing',
+          selector: '.comm-signals-table.has-first-timeout',
+          message: 'First-timeout column header is missing visible focusable "?" help trigger',
+        });
+      } else if (helpBtn.disabled || helpBtn.tabIndex < 0) {
+        violations.push({
+          category: 'comm-first-timeout-help-missing',
+          selector: describeEl(helpBtn),
+          message: 'First-timeout "?" help trigger must be enabled and keyboard-focusable',
+        });
+      }
+    }
+  }
+
+  if (vw > 960 && !activeDialog) {
+    const breadcrumb = doc.querySelector('[data-testid="breadcrumb-bar"]');
+    const activeTab = doc.querySelector('.document-tabs [role="tab"][aria-selected="true"]');
+    if (breadcrumb && isVisible(breadcrumb) && activeTab && isVisible(activeTab)) {
+      const tabText = (activeTab.textContent || '').trim();
+      const activeCrumb = breadcrumb.querySelector('.crumb-active');
+      const activeCrumbText =
+        activeCrumb && isVisible(activeCrumb) ? (activeCrumb.textContent || '').trim() : '';
+      const isConfigTab = activeTab.id === 'documents-tab-configuration';
+      if (!activeCrumbText) {
+        violations.push({
+          category: 'breadcrumb-tab-sync',
+          selector: '[data-testid="breadcrumb-bar"]',
+          message: `Topbar breadcrumb missing visible .crumb-active for active tab "${tabText}"`,
+          detail: { tabText },
+        });
+      } else if (isConfigTab) {
+        const crumbLabels = [
+          activeCrumbText,
+          ...[...breadcrumb.querySelectorAll('.crumb-btn')].map((el) =>
+            (el.textContent || '').trim(),
+          ),
+        ];
+        if (!crumbLabels.includes(tabText)) {
+          violations.push({
+            category: 'breadcrumb-tab-sync',
+            selector: '[data-testid="breadcrumb-bar"]',
+            message: `Topbar breadcrumb [${crumbLabels.join(' > ')}] does not reflect active Configuration tab "${tabText}"`,
+            detail: { tabText, crumbLabels },
+          });
+        }
+      } else if (activeCrumbText !== tabText) {
+        violations.push({
+          category: 'breadcrumb-tab-sync',
+          selector: '[data-testid="breadcrumb-bar"]',
+          message: `Topbar breadcrumb active segment "${activeCrumbText}" out of sync with active tab "${tabText}"`,
+          detail: { tabText, activeCrumbText },
+        });
+      }
     }
   }
 

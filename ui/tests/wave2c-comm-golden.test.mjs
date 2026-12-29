@@ -3,7 +3,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { generate, parse, walk } from 'css-tree';
-import { cleanup, fireEvent, render, within } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import {
@@ -12,7 +12,8 @@ import {
   groupByteConflicts,
 } from '../src/features/views/bitLayout';
 import { CommunicationView } from '../src/features/views/CommunicationView';
-import { CommSignalBitGrid } from '../src/features/views/CommSignalBitGrid';
+import { CommSignalBitGrid, formatLegendSignalName } from '../src/features/views/CommSignalBitGrid';
+import { TooltipProvider } from '../src/shared/ui';
 import { TestbenchView } from '../src/features/views/TestbenchView';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
 import {
@@ -847,7 +848,7 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     );
   });
 
-  test('renders zero/unset ComFirstTimeout cleanly stacked in RX frames with guidance banner', () => {
+  test('renders ComFirstTimeout as single-line right-aligned input without dashed tag, accurate COM §7.3.6 copy, and focusable ? help', () => {
     const scenario = buildCanFdStressScenario({ withOverlap: false });
     const comSignals = scenario.projection.objects.filter((o) =>
       o.definitionId?.endsWith('/ComSignal'),
@@ -877,17 +878,165 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       integrationInspection: scenario.integrationInspection,
     });
 
-    const view = render(React.createElement(CommunicationView, { controller }));
+    const view = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(CommunicationView, { controller }),
+      ),
+    );
     const rxRow = Array.from(view.container.querySelectorAll('[data-frame-row]')).find((row) =>
       row.querySelector('.dir-badge.rx'),
     );
     expect(rxRow).toBeTruthy();
     fireEvent.click(rxRow);
 
-    const zeroTag = view.container.querySelector('[data-testid^="comm-first-timeout-zero-"]');
-    expect(zeroTag).not.toBeNull();
-    expect(zeroTag.className).toContain('autra-badge');
-    expect(zeroTag.getAttribute('data-tone')).toBe('info');
-    expect(within(view.getByTestId('comm-first-timeout-guidance')).getByText(/0 =/)).toBeTruthy();
+    // Zero redundant dashed blue tags; single-line right-aligned input displays "0" verbatim
+    expect(view.container.querySelector('.comm-first-timeout-tag')).toBeNull();
+    expect(view.container.querySelector('[data-testid^="comm-first-timeout-zero-"]')).toBeNull();
+    const guidance = view.getByTestId('comm-first-timeout-guidance').textContent || '';
+    expect(guidance).toContain('0 disables the first-timeout deadline for this entry');
+    expect(guidance).not.toMatch(/0\s*=\s*wait|0\s*=\s*等首帧/i);
+
+    const helpBtn = view.getByTestId('comm-first-timeout-help');
+    expect(helpBtn).toBeTruthy();
+    expect(helpBtn.disabled).toBe(false);
+    expect(helpBtn.tabIndex).toBeGreaterThanOrEqual(0);
+
+    // Also verify zh-CN standing copy wording
+    previewLanguage('zh-CN');
+    view.rerender(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(CommunicationView, { controller }),
+      ),
+    );
+    expect(view.getByTestId('comm-first-timeout-guidance').textContent).toBe(
+      '0 表示本项不设首帧期限',
+    );
+  });
+
+  test('#1261 CSS cascade & column width AST contract prevents .cell-input width overwrite and Motorola truncation (with negative mutations)', () => {
+    const commCss = readFileSync(
+      resolve(import.meta.dirname, '../src/features/views/CommunicationView.css'),
+      'utf8',
+    );
+    const domainCss = readFileSync(
+      resolve(import.meta.dirname, '../src/features/views/DomainViews.css'),
+      'utf8',
+    );
+
+    function assertCommCascadeContract(cssText, domainCssText) {
+      const ast = parse(cssText, { parseCustomProperty: true });
+      const topRules = [];
+      let idx = 0;
+      walk(ast, {
+        visit: 'Rule',
+        enter(rule) {
+          if (!rule.prelude || rule.prelude.type !== 'SelectorList') return;
+          const decls = new Map();
+          rule.block.children.forEach((child) => {
+            if (child.type === 'Declaration') {
+              decls.set(child.property.toLowerCase(), generate(child.value).trim());
+            }
+          });
+          rule.prelude.children.forEach((sel) => {
+            topRules.push({
+              order: idx++,
+              selector: generate(sel).replace(/\s+/g, ' ').trim(),
+              decls,
+            });
+          });
+        },
+      });
+
+      const baseCellInputIdx = topRules.findIndex(
+        (r) => r.selector === '.cell-input' && r.decls.get('width') === '100%',
+      );
+      if (baseCellInputIdx < 0) throw new Error('Missing base .cell-input { width: 100% }');
+
+      const masterStd = topRules.find((r) => r.selector === '.cell-input.comm-master-id-input');
+      const masterExt = topRules.find(
+        (r) => r.selector === '.cell-input.comm-master-id-input.is-ext',
+      );
+      if (!masterStd || masterStd.order < baseCellInputIdx) {
+        throw new Error(
+          '.cell-input.comm-master-id-input must be declared as compound selector after base .cell-input',
+        );
+      }
+      const stdW = Number.parseFloat(masterStd.decls.get('width') || '999');
+      const extW = Number.parseFloat(masterExt?.decls.get('width') || '999');
+      if (!(stdW <= 72 && extW <= 96)) {
+        throw new Error(`CAN ID input width out of bounds: std=${stdW}px, ext=${extW}px`);
+      }
+
+      const trailingBaseCellInput = topRules.some(
+        (r) => r.selector === '.cell-input' && r.order > masterStd.order && r.decls.has('width'),
+      );
+      if (trailingBaseCellInput) {
+        throw new Error('Trailing .cell-input width rule must not appear after specialized rules');
+      }
+
+      const endianCol = topRules.find((r) => r.selector === '.col-sig-endian');
+      const endianFtoCol = topRules.find(
+        (r) => r.selector === '.comm-signals-table.has-first-timeout .col-sig-endian',
+      );
+      const endianW = Number.parseFloat(endianCol?.decls.get('width') || '0');
+      const endianFtoW = Number.parseFloat(endianFtoCol?.decls.get('width') || '0');
+      if (endianW < 114 || endianFtoW < 114) {
+        throw new Error(
+          `Byte-order column too narrow for Motorola (BE): base=${endianW}px, has-first-timeout=${endianFtoW}px`,
+        );
+      }
+
+      if (topRules.some((r) => r.selector.includes('comm-first-timeout-tag'))) {
+        throw new Error('Obsolete .comm-first-timeout-tag rule must be deleted');
+      }
+
+      if (/^\.cell-input-(?:narrow|hex|rom)\s*\{/m.test(domainCssText)) {
+        throw new Error('DomainViews.css narrow cell input rules must compound with .cell-input');
+      }
+    }
+
+    expect(() => assertCommCascadeContract(commCss, domainCss)).not.toThrow();
+
+    // Negative mutation 1: trailing .cell-input { width: 100% } after .comm-master-id-input MUST fail
+    expect(() =>
+      assertCommCascadeContract(`${commCss}\n.cell-input { width: 100%; }`, domainCss),
+    ).toThrow(/Trailing \.cell-input/);
+
+    // Negative mutation 2: shrinking .has-first-timeout .col-sig-endian back to 88px MUST fail
+    const narrowEndianCss = commCss.replace(
+      /(\.comm-signals-table\.has-first-timeout\s+\.col-sig-endian\s*\{\s*width:\s*)\d+px;/,
+      '$188px;',
+    );
+    expect(narrowEndianCss).not.toBe(commCss);
+    expect(() => assertCommCascadeContract(narrowEndianCss, domainCss)).toThrow(
+      /Byte-order column too narrow/,
+    );
+  });
+
+  test('#1261 formatLegendSignalName preserves full <=28-char BMS names and retains distinguishing suffixes on ultra-long same-prefix signals', () => {
+    const bmsNames = [
+      'BMS_Max_CellVolt_CSCNo',
+      'BMS_Max_CellVolt_Position',
+      'BMS_Max_CellVolt_Value',
+      'BMS_Max_CellVolt_Valid',
+    ];
+    for (const name of bmsNames) {
+      expect(formatLegendSignalName(name, bmsNames)).toBe(name);
+    }
+
+    const ultraLongNames = [
+      'BMS_BatteryPack_MaxCellVoltage_CSCNo',
+      'BMS_BatteryPack_MaxCellVoltage_Position',
+    ];
+    const formatted = ultraLongNames.map((n) => formatLegendSignalName(n, ultraLongNames));
+    expect(formatted[0]).not.toBe(formatted[1]);
+    expect(formatted[0]).toContain('CSCNo');
+    expect(formatted[1]).toContain('Position');
+    expect(formatted[0].length).toBeLessThanOrEqual(28);
+    expect(formatted[1].length).toBeLessThanOrEqual(28);
   });
 });

@@ -669,8 +669,10 @@ export const editorResources: {
     'editor.comm.initValue': '初始值',
     'editor.comm.firstTimeout': '首帧超时 (s)',
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
-    'editor.comm.firstTimeoutZeroTag': '0=等首帧',
-    'editor.comm.firstTimeoutGuidance': '0 = 禁用首帧超时，首帧后按ComTimeout监控',
+    'editor.comm.firstTimeoutGuidance': '0 表示本项不设首帧期限',
+    'editor.comm.firstTimeoutHelpLabel': '首帧超时规则说明',
+    'editor.comm.firstTimeoutHelp':
+      'AUTOSAR COM §7.3.6：首帧到达前按非零首帧超时监控，之后按 ComTimeout 周期监控；0 仅表示本项不设首帧期限，共享 I-PDU 计时器仍可能受同帧其它信号影响。',
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
     'editor.comm.frameCommentLabel': '报文说明',
@@ -2760,9 +2762,10 @@ export const editorResources: {
     'editor.comm.initValue': 'Init value',
     'editor.comm.firstTimeout': 'First timeout (s)',
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
-    'editor.comm.firstTimeoutZeroTag': '0=wait 1st',
-    'editor.comm.firstTimeoutGuidance':
-      '0 = disabled, then monitors with ComTimeout after the first frame.',
+    'editor.comm.firstTimeoutGuidance': '0 disables the first-timeout deadline for this entry',
+    'editor.comm.firstTimeoutHelpLabel': 'First-timeout rule details',
+    'editor.comm.firstTimeoutHelp':
+      'AUTOSAR COM §7.3.6: a non-zero value monitors before the first frame arrives, then ComTimeout takes over; 0 only omits this entry’s first-timeout deadline and does not override sibling signals sharing an I-PDU timer.',
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
     'editor.comm.frameCommentLabel': 'Frame comment',

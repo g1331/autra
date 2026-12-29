@@ -3,17 +3,31 @@ import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react';
 import { useLocale } from '../i18n';
 import type { Workbench } from './useWorkbench';
 import { projectNeedsSave } from '../features/project/state';
+import type { DocumentKind } from '../features/project/projectTypes';
+import { labelFromPath } from '../shared/ui/forms';
 import { workspaceTitle } from '../shared/ui/labels';
 import { moduleLabel } from '../features/project/projectGroups';
 import { iconSize } from '../shared/ui/icons';
 import { Button } from '../shared/ui/Button';
 import { Tooltip } from '../shared/ui/Tooltip';
 
+const DOCUMENT_LABEL_KEYS: Record<DocumentKind, string> = {
+  architecture: 'shell.document.architecture',
+  communication: 'shell.document.communication',
+  diagnostics: 'shell.document.diagnostics',
+  scheduling: 'shell.document.scheduling',
+  'system-io': 'shell.document.system-io',
+  testbench: 'shell.document.testbench',
+  configuration: 'shell.document.configuration',
+  integration: 'shell.document.integration',
+  delivery: 'shell.document.delivery',
+  source: 'shell.document.source',
+  'project-entry': 'shell.document.project-entry',
+};
+
 /**
- * Strict single-line topbar breadcrumb with graceful middle-segment ellipsis.
- * Omits redundant document-level leaf labels that duplicate the active document
- * tab immediately below, while retaining clickable parent navigation and full
- * ECUC object path hierarchy when an object is selected.
+ * Strict single-line topbar breadcrumb synchronized with the active document tab
+ * and ECUC object hierarchy, with graceful middle-segment ellipsis.
  */
 export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
@@ -34,8 +48,19 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
     return list;
   }, [c.activeDocument.kind, c.activeObjectId, c.projection]);
 
-  const showArchitectureParent =
-    c.activeDocument.kind !== 'architecture' && c.activeDocument.kind !== 'project-entry';
+  const activeSource =
+    c.activeDocument.kind === 'source'
+      ? c.projection?.sources.find((item) => item.sourceId === c.activeDocument.sourceId)
+      : undefined;
+  const activeDocumentLabel =
+    c.activeDocument.kind === 'source'
+      ? labelFromPath(activeSource?.path ?? t(DOCUMENT_LABEL_KEYS.source))
+      : t(DOCUMENT_LABEL_KEYS[c.activeDocument.kind]);
+  const activeDocumentTitle =
+    c.activeDocument.kind === 'source' && activeSource?.path
+      ? activeSource.path
+      : activeDocumentLabel;
+
   const rootObject = chain.length > 1 ? chain[0] : null;
   const hiddenMiddle = chain.length > 2 ? chain.slice(1, -1) : [];
   const leafObject = chain.length > 0 ? chain.at(-1)! : null;
@@ -93,28 +118,24 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
         ) : null}
       </Button>
 
-      {showArchitectureParent ? (
+      <ChevronRight
+        size={iconSize.inline - 2}
+        className="crumb-sep"
+        aria-hidden="true"
+        data-tauri-drag-region
+      />
+
+      {leafObject ? (
         <>
-          <ChevronRight
-            size={iconSize.inline - 2}
-            className="crumb-sep"
-            aria-hidden="true"
-            data-tauri-drag-region
-          />
           <Button
             variant="ghost"
             size="sm"
             className="crumb-btn"
-            title={t('shell.app.architectureShortcut')}
-            onClick={() => c.openDocument({ kind: 'architecture' })}
+            title={t(DOCUMENT_LABEL_KEYS.configuration)}
+            onClick={() => c.clearActiveObject()}
           >
-            <span className="crumb-btn-text">{t('shell.document.architecture')}</span>
+            <span className="crumb-btn-text">{t(DOCUMENT_LABEL_KEYS.configuration)}</span>
           </Button>
-        </>
-      ) : null}
-
-      {leafObject ? (
-        <>
           {rootObject ? (
             <>
               <ChevronRight
@@ -168,7 +189,16 @@ export function BreadcrumbBar({ controller: c }: { controller: Workbench }) {
             <span data-tauri-drag-region>{moduleLabel(leafObject)}</span>
           </span>
         </>
-      ) : null}
+      ) : (
+        <span
+          className="crumb-active"
+          aria-current="location"
+          title={activeDocumentTitle}
+          data-tauri-drag-region
+        >
+          <span data-tauri-drag-region>{activeDocumentLabel}</span>
+        </span>
+      )}
     </nav>
   );
 }

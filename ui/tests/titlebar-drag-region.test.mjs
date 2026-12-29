@@ -125,15 +125,16 @@ test('BreadcrumbBar marks blank/display nodes draggable while keeping all jump b
 
   const crumbButtons = nav.querySelectorAll('.crumb-btn');
   expect(crumbButtons.length).toBe(3);
+  expect(crumbButtons[0].textContent).toBe(translate('shell.document.configuration'));
   fireEvent.click(crumbButtons[0]);
-  expect(openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+  expect(clearActiveObject).toHaveBeenCalledTimes(2);
   fireEvent.click(crumbButtons[1]);
   expect(selectObject).toHaveBeenCalledWith('com');
   fireEvent.click(nav.querySelector('.crumb-ellipsis'));
   expect(selectObject).toHaveBeenCalledWith('cfg');
 });
 
-test('BreadcrumbBar omits duplicate document leaf on architecture and keeps clickable parent on domain views', () => {
+test('BreadcrumbBar syncs active document label on architecture and domain views while keeping drag attrs', () => {
   previewLanguage('en');
   const openDocument = vi.fn();
   const base = {
@@ -145,7 +146,7 @@ test('BreadcrumbBar omits duplicate document leaf on architecture and keeps clic
     openDocument,
   };
 
-  // Architecture landing: only project chip, no duplicate "Architecture" leaf.
+  // Architecture landing displays Architecture as active draggable crumb.
   const archView = render(
     React.createElement(BreadcrumbBar, {
       controller: { ...base, activeDocument: { kind: 'architecture' } },
@@ -153,25 +154,29 @@ test('BreadcrumbBar omits duplicate document leaf on architecture and keeps clic
   );
   const archNav = archView.getByTestId('breadcrumb-bar');
   expect(archNav.hasAttribute('data-tauri-drag-region')).toBe(true);
-  expect(archNav.querySelector('.crumb-active')).toBeNull();
-  expect(archNav.querySelectorAll('.crumb-sep')).toHaveLength(0);
+  expect(archNav.querySelectorAll('.crumb-sep')).toHaveLength(1);
+  expect(archNav.querySelector('.crumb-sep').hasAttribute('data-tauri-drag-region')).toBe(true);
+  const archActive = archNav.querySelector('.crumb-active');
+  expect(archActive.textContent).toBe(translate('shell.document.architecture'));
+  expect(archActive.getAttribute('aria-current')).toBe('location');
+  expect(archActive.hasAttribute('data-tauri-drag-region')).toBe(true);
   expectNoDragInsideButtons(archNav);
   archView.unmount();
 
-  // Domain view: clickable Architecture parent + draggable separator, no duplicate leaf repeating active tab.
+  // Domain view displays Communication (never stuck on Architecture) as active draggable crumb.
   const commView = render(
     React.createElement(BreadcrumbBar, {
       controller: { ...base, activeDocument: { kind: 'communication' } },
     }),
   );
   const commNav = commView.getByTestId('breadcrumb-bar');
-  expect(commNav.querySelector('.crumb-active')).toBeNull();
   expect(commNav.querySelectorAll('.crumb-sep')).toHaveLength(1);
   expect(commNav.querySelector('.crumb-sep').hasAttribute('data-tauri-drag-region')).toBe(true);
-  const parentBtn = commNav.querySelector('.crumb-btn');
-  expect(parentBtn.textContent).toBe(translate('shell.document.architecture'));
-  fireEvent.click(parentBtn);
-  expect(openDocument).toHaveBeenCalledWith({ kind: 'architecture' });
+  const commActive = commNav.querySelector('.crumb-active');
+  expect(commActive.textContent).toBe(translate('shell.document.communication'));
+  expect(commActive.getAttribute('aria-current')).toBe('location');
+  expect(commActive.hasAttribute('data-tauri-drag-region')).toBe(true);
+  expect(commNav.querySelectorAll('.crumb-btn')).toHaveLength(0);
   expectNoDragInsideButtons(commNav);
 });
 

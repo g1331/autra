@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import { Badge, Button, SelectField } from '../../shared/ui';
+import { Badge, Button, HelpHint, SelectField } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatIdentifier, parseNonNegativeInt } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -518,12 +518,15 @@ export function CommFrameDetailPane({
                     {t('editor.comm.initValue')}
                   </th>
                   {showFirstTimeoutColumn ? (
-                    <th
-                      scope="col"
-                      className="col-sig-first-timeout"
-                      title={t('editor.comm.firstTimeoutGuidance')}
-                    >
-                      {t('editor.comm.firstTimeout')}
+                    <th scope="col" className="col-sig-first-timeout">
+                      <span className="comm-th-with-help">
+                        <span>{t('editor.comm.firstTimeout')}</span>
+                        <HelpHint
+                          label={t('editor.comm.firstTimeoutHelpLabel')}
+                          content={t('editor.comm.firstTimeoutHelp')}
+                          testId="comm-first-timeout-help"
+                        />
+                      </span>
                     </th>
                   ) : null}
                   <th
@@ -894,73 +897,50 @@ export function CommFrameDetailPane({
                             className="comm-sig-param-td comm-first-timeout-td"
                             data-col-label={t('editor.comm.firstTimeout')}
                             onClick={(event) => event.stopPropagation()}
-                            title={t('editor.comm.firstTimeoutGuidance')}
                           >
                             {canEditFirstTimeout && sig.firstTimeoutField ? (
-                              <div className="comm-first-timeout-cell">
-                                <input
-                                  type="text"
-                                  inputMode="decimal"
-                                  className="cell-input cell-num comm-first-timeout-input"
-                                  aria-label={t('editor.comm.firstTimeoutAria', {
-                                    name: sig.name,
-                                  })}
-                                  placeholder="0"
-                                  data-testid={`comm-first-timeout-${sig.name}`}
-                                  data-field-id={sig.firstTimeoutField.fieldId}
-                                  value={equivDrafts.displayValue(sig.firstTimeoutField, c.changes)}
-                                  readOnly={Boolean(c.busy)}
-                                  onFocus={() => {
-                                    onSelectSignal(sig.id);
-                                    c.setActiveFieldId(sig.firstTimeoutField!.fieldId);
-                                  }}
-                                  onBlur={() => equivDrafts.clear(sig.firstTimeoutField!.fieldId)}
-                                  onKeyDown={handleFieldKeyDown(sig.firstTimeoutField.fieldId)}
-                                  onChange={(event) => {
-                                    const raw = event.target.value;
-                                    if (raw === '') {
-                                      if (sig.firstTimeoutField!.lowerMultiplicity === 0) {
-                                        equivDrafts.clear(sig.firstTimeoutField!.fieldId);
-                                        clearFieldToAbsent(c, sig.firstTimeoutField!);
-                                      } else {
-                                        equivDrafts.stage(c, sig.firstTimeoutField!, '');
-                                      }
-                                      return;
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                className="cell-input cell-num comm-first-timeout-input"
+                                aria-label={t('editor.comm.firstTimeoutAria', {
+                                  name: sig.name,
+                                })}
+                                placeholder="0"
+                                data-testid={`comm-first-timeout-${sig.name}`}
+                                data-field-id={sig.firstTimeoutField.fieldId}
+                                value={equivDrafts.displayValue(sig.firstTimeoutField, c.changes)}
+                                readOnly={Boolean(c.busy)}
+                                onFocus={() => {
+                                  onSelectSignal(sig.id);
+                                  c.setActiveFieldId(sig.firstTimeoutField!.fieldId);
+                                }}
+                                onBlur={() => equivDrafts.clear(sig.firstTimeoutField!.fieldId)}
+                                onKeyDown={handleFieldKeyDown(sig.firstTimeoutField.fieldId)}
+                                onChange={(event) => {
+                                  const raw = event.target.value;
+                                  if (raw === '') {
+                                    if (sig.firstTimeoutField!.lowerMultiplicity === 0) {
+                                      equivDrafts.clear(sig.firstTimeoutField!.fieldId);
+                                      clearFieldToAbsent(c, sig.firstTimeoutField!);
+                                    } else {
+                                      equivDrafts.stage(c, sig.firstTimeoutField!, '');
                                     }
-                                    if (/^\d*(?:\.\d*)?$/.test(raw)) {
-                                      equivDrafts.stage(c, sig.firstTimeoutField!, raw);
-                                    }
-                                  }}
-                                />
-                                {sig.firstTimeoutMs === 0 ? (
-                                  <Badge
-                                    tone="info"
-                                    className="comm-first-timeout-tag mono"
-                                    data-testid={`comm-first-timeout-zero-${sig.name}`}
-                                  >
-                                    {t('editor.comm.firstTimeoutZeroTag')}
-                                  </Badge>
-                                ) : null}
-                              </div>
+                                    return;
+                                  }
+                                  if (/^\d*(?:\.\d*)?$/.test(raw)) {
+                                    equivDrafts.stage(c, sig.firstTimeoutField!, raw);
+                                  }
+                                }}
+                              />
                             ) : (
-                              <div className="comm-first-timeout-cell">
-                                <span className="mono secondary">
-                                  {sig.firstTimeoutMs === 0
-                                    ? '0'
-                                    : sig.firstTimeoutMs !== null
-                                      ? `${Number((sig.firstTimeoutMs / 1000).toFixed(3))} s`
-                                      : '—'}
-                                </span>
-                                {sig.firstTimeoutMs === 0 ? (
-                                  <Badge
-                                    tone="info"
-                                    className="comm-first-timeout-tag mono"
-                                    data-testid={`comm-first-timeout-zero-${sig.name}`}
-                                  >
-                                    {t('editor.comm.firstTimeoutZeroTag')}
-                                  </Badge>
-                                ) : null}
-                              </div>
+                              <span className="mono secondary comm-first-timeout-readonly">
+                                {sig.firstTimeoutMs === 0
+                                  ? '0'
+                                  : sig.firstTimeoutMs !== null
+                                    ? String(Number((sig.firstTimeoutMs / 1000).toFixed(3)))
+                                    : '—'}
+                              </span>
                             )}
                           </td>
                         ) : null}

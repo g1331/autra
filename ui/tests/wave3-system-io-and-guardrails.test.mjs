@@ -560,8 +560,11 @@ describe('#1052 (3): Automotive Semantic Guardrails (ComFirstTimeout & RTE Queue
         React.createElement(CommunicationView, { controller }),
       ),
     );
-    expect(view.getByTestId('comm-first-timeout-guidance').textContent).toContain('0 = disabled');
-    expect(view.getByTestId('comm-first-timeout-zero-SpeedSig')).toBeTruthy();
+    expect(view.getByTestId('comm-first-timeout-guidance').textContent).toContain(
+      '0 disables the first-timeout deadline for this entry',
+    );
+    expect(view.queryByTestId('comm-first-timeout-zero-SpeedSig')).toBeNull();
+    expect(view.getByTestId('comm-first-timeout-help')).toBeTruthy();
 
     const input = view.getByTestId('comm-first-timeout-SpeedSig');
     fireEvent.change(input, { target: { value: '0.25' } });

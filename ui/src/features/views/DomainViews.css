@@ -244,13 +244,13 @@
   align-items: center;
   gap: var(--space-1);
 }
-.cell-input-narrow {
+.cell-input.cell-input-narrow {
   width: 62px;
 }
-.cell-input-hex {
+.cell-input.cell-input-hex {
   min-width: 84px;
 }
-.cell-input-rom {
+.cell-input.cell-input-rom {
   min-width: 180px;
 }
 .cell-input.is-invalid {
@@ -292,13 +292,13 @@
 .diag-stage .cell-stack > .select-trigger.is-cell {
   margin-left: -9px;
 }
-.diag-sec-table .cell-input-narrow {
+.diag-sec-table .cell-input.cell-input-narrow {
   width: 36px;
   min-width: 32px;
   padding: 0 var(--space-1);
   text-align: center;
 }
-.diag-sec-table .cell-input-delay {
+.diag-sec-table .cell-input.cell-input-delay {
   width: 46px;
   min-width: 40px;
   padding: 0 var(--space-1);
