@@ -1029,9 +1029,8 @@ fn storage_functions(
 "#,
         variable = machine.variable,
     );
-    if machine.read {
-        text.push_str(&format!(
-            r#"{retained_mode}{mode}
+    text.push_str(&format!(
+        r#"{retained_mode}{mode}
 {{
     {native} mode;
     {enter_lock}
@@ -1040,10 +1039,9 @@ fn storage_functions(
     return mode;
 }}
 "#,
-            variable = machine.variable,
-            native = machine.native
-        ));
-    }
+        variable = machine.variable,
+        native = machine.native
+    ));
     text
 }
 

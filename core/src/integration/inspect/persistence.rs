@@ -1,5 +1,6 @@
 //! Pre-compile configuration for the R24-11 host-emulated storage chain:
 //! NvM -> MemIf -> Fee -> MemAcc -> Fls.
+use super::ecuc_helpers::direct_containers;
 use super::graph::Graph;
 use super::schedule::{definition_is, value};
 use super::{DiagnosticCategory, PlanDiagnostic};
@@ -297,20 +298,6 @@ fn parse_positive_float(graph: &Graph, index: usize, key: &str, min: f64) -> Opt
     value(graph, index, key, false)
         .and_then(|raw| raw.parse::<f64>().ok())
         .filter(|val| val.is_finite() && *val >= min)
-}
-
-fn direct_containers(graph: &Graph, parent: usize, wrapper: &str, kind: &str) -> Vec<usize> {
-    let mut found = Vec::new();
-    for group in graph.children(parent, wrapper) {
-        for &child in &graph.elements[group].children {
-            if graph.elements[child].tag == "ECUC-CONTAINER-VALUE"
-                && definition_is(graph, child, kind)
-            {
-                found.push(child);
-            }
-        }
-    }
-    found
 }
 
 fn inspect_memif(

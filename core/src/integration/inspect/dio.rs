@@ -1,10 +1,16 @@
 //! Pre-compile configuration contract for the Digital Input/Output (Dio) MCAL driver.
+use super::PlanDiagnostic;
 use super::catalog::c_identifier;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
-use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
+use super::schedule::value;
 use serde::Serialize;
 use std::collections::BTreeSet;
+
+const CONFIG: &str = "DIO_CONFIGURATION";
 
 /// Fixed driver capacity bounds matching `DIO_MAX_PORTS` and `DIO_MAX_CHANNELS` in `Dio.h`.
 pub(in crate::integration) const MAX_DIO_PORTS: usize = 16;
@@ -47,92 +53,28 @@ pub struct DioChannelGroup {
     pub offset: u8,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "DIO_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "DIO_CONFIGURATION")),
-    }
-}
-
-fn required_bool(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, "DIO_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    default: bool,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(default),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "DIO_CONFIGURATION")),
-    }
-}
-
 pub(in crate::integration) fn inspect(
     graph: &Graph,
 ) -> Result<Option<DioContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "Dio"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "DIO_CONFIGURATION")),
+    let Some(module) = single_module(graph, "Dio", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(graph, module, "CONTAINERS", "DioGeneral")?;
-    let dev_error_detect = optional_bool_default(graph, general, "DioDevErrorDetect", false)?;
-    let flip_channel_api = required_bool(graph, general, "DioFlipChannelApi")?;
-    if optional_bool_default(graph, general, "DioMaskedWritePortApi", false)? {
+    let general = single_container(graph, module, "CONTAINERS", "DioGeneral", CONFIG)?;
+    let dev_error_detect =
+        optional_bool_default(graph, general, "DioDevErrorDetect", false, CONFIG)?;
+    let flip_channel_api = required_bool(graph, general, "DioFlipChannelApi", CONFIG)?;
+    if optional_bool_default(graph, general, "DioMaskedWritePortApi", false, CONFIG)? {
         return Err(reject(graph, general, "TARGET_PARAMETER_UNSUPPORTED"));
     }
-    let version_info_api = optional_bool_default(graph, general, "DioVersionInfoApi", false)?;
+    let version_info_api =
+        optional_bool_default(graph, general, "DioVersionInfoApi", false, CONFIG)?;
 
-    let cfg = single_container(graph, module, "CONTAINERS", "DioConfig")?;
+    let cfg = single_container(graph, module, "CONTAINERS", "DioConfig", CONFIG)?;
     let mut port_nodes = direct_containers(graph, cfg, "SUB-CONTAINERS", "DioPort");
     port_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
     if port_nodes.is_empty() {
-        return Err(reject(graph, cfg, "DIO_CONFIGURATION"));
+        return Err(reject(graph, cfg, CONFIG));
     }
     if let Some(overflow) = port_nodes.get(MAX_DIO_PORTS) {
         return Err(reject(graph, *overflow, "DIO_PORT_CAPACITY"));
@@ -149,7 +91,7 @@ pub(in crate::integration) fn inspect(
         let Some(port_id) = value(graph, port_node, "DioPortId", false)
             .and_then(crate::definitions::unsigned_integer)
         else {
-            return Err(reject(graph, port_node, "DIO_CONFIGURATION"));
+            return Err(reject(graph, port_node, CONFIG));
         };
         if !seen_ports.insert(port_id) {
             return Err(reject(graph, port_node, "DIO_PORT_ID_DUPLICATE"));
@@ -169,7 +111,7 @@ pub(in crate::integration) fn inspect(
             let Some(id) = value(graph, ch_node, "DioChannelId", false)
                 .and_then(crate::definitions::unsigned_integer)
             else {
-                return Err(reject(graph, ch_node, "DIO_CONFIGURATION"));
+                return Err(reject(graph, ch_node, CONFIG));
             };
             if !seen_channels.insert(id) {
                 return Err(reject(graph, ch_node, "DIO_CHANNEL_ID_DUPLICATE"));
@@ -191,7 +133,7 @@ pub(in crate::integration) fn inspect(
         grp_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
         for grp_node in grp_nodes {
             let Some(ident) = value(graph, grp_node, "DioChannelGroupIdentification", false) else {
-                return Err(reject(graph, grp_node, "DIO_CONFIGURATION"));
+                return Err(reject(graph, grp_node, CONFIG));
             };
             if !c_identifier(ident) || !seen_groups.insert(ident.to_owned()) {
                 return Err(reject(graph, grp_node, "DIO_GROUP_IDENTIFICATION"));
@@ -200,14 +142,14 @@ pub(in crate::integration) fn inspect(
                 .and_then(crate::definitions::unsigned_integer)
                 .filter(|m| *m != 0)
             else {
-                return Err(reject(graph, grp_node, "DIO_CONFIGURATION"));
+                return Err(reject(graph, grp_node, CONFIG));
             };
             let Some(offset) = value(graph, grp_node, "DioPortOffset", false)
                 .and_then(crate::definitions::unsigned_integer)
                 .and_then(|v| u8::try_from(v).ok())
                 .filter(|o| *o < 32)
             else {
-                return Err(reject(graph, grp_node, "DIO_CONFIGURATION"));
+                return Err(reject(graph, grp_node, CONFIG));
             };
             channel_groups.push(DioChannelGroup {
                 path: graph.elements[grp_node].object.clone(),

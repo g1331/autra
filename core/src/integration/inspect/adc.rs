@@ -1,10 +1,16 @@
 //! Pre-compile configuration contract for the Analog-to-Digital Converter (Adc) MCAL driver.
+use super::PlanDiagnostic;
 use super::catalog::c_identifier;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
-use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
+use super::schedule::{value, values};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+
+const CONFIG: &str = "ADC_CONFIGURATION";
 
 /// Fixed driver capacity bounds matching `Adc.h`.
 pub(in crate::integration) const MAX_ADC_GROUPS: usize = 16;
@@ -38,116 +44,65 @@ pub struct AdcGroup {
     pub notification: Option<String>,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "ADC_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "ADC_CONFIGURATION")),
-    }
-}
-
-fn required_bool(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, "ADC_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    default: bool,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(default),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "ADC_CONFIGURATION")),
-    }
-}
-
 pub(in crate::integration) fn inspect(
     graph: &Graph,
 ) -> Result<Option<AdcContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "Adc"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "ADC_CONFIGURATION")),
+    let Some(module) = single_module(graph, "Adc", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(graph, module, "CONTAINERS", "AdcGeneral")?;
-    let deinit_api = required_bool(graph, general, "AdcDeInitApi")?;
-    let dev_error_detect = optional_bool_default(graph, general, "AdcDevErrorDetect", false)?;
-    let enable_start_stop_group_api = required_bool(graph, general, "AdcEnableStartStopGroupApi")?;
-    let grp_notif_capability = required_bool(graph, general, "AdcGrpNotifCapability")?;
-    let read_group_api = required_bool(graph, general, "AdcReadGroupApi")?;
-    let version_info_api = optional_bool_default(graph, general, "AdcVersionInfoApi", false)?;
+    let general = single_container(graph, module, "CONTAINERS", "AdcGeneral", CONFIG)?;
+    let deinit_api = required_bool(graph, general, "AdcDeInitApi", CONFIG)?;
+    let dev_error_detect =
+        optional_bool_default(graph, general, "AdcDevErrorDetect", false, CONFIG)?;
+    let enable_start_stop_group_api =
+        required_bool(graph, general, "AdcEnableStartStopGroupApi", CONFIG)?;
+    let grp_notif_capability = required_bool(graph, general, "AdcGrpNotifCapability", CONFIG)?;
+    let read_group_api = required_bool(graph, general, "AdcReadGroupApi", CONFIG)?;
+    let version_info_api =
+        optional_bool_default(graph, general, "AdcVersionInfoApi", false, CONFIG)?;
 
-    if required_bool(graph, general, "AdcEnableLimitCheck")?
-        || required_bool(graph, general, "AdcEnableQueuing")?
-        || required_bool(graph, general, "AdcHwTriggerApi")?
-        || optional_bool_default(graph, general, "AdcLowPowerStatesSupport", false)?
-        || optional_bool_default(graph, general, "AdcPowerStateAsynchTransitionMode", false)?
+    if required_bool(graph, general, "AdcEnableLimitCheck", CONFIG)?
+        || required_bool(graph, general, "AdcEnableQueuing", CONFIG)?
+        || required_bool(graph, general, "AdcHwTriggerApi", CONFIG)?
+        || optional_bool_default(graph, general, "AdcLowPowerStatesSupport", false, CONFIG)?
+        || optional_bool_default(
+            graph,
+            general,
+            "AdcPowerStateAsynchTransitionMode",
+            false,
+            CONFIG,
+        )?
         || value(graph, general, "AdcPriorityImplementation", false) != Some("ADC_PRIORITY_NONE")
         || value(graph, general, "AdcResultAlignment", false) != Some("ADC_ALIGN_RIGHT")
     {
         return Err(reject(graph, general, "TARGET_PARAMETER_UNSUPPORTED"));
     }
 
-    let pub_info = single_container(graph, module, "CONTAINERS", "AdcPublishedInformation")?;
-    if required_bool(graph, pub_info, "AdcChannelValueSigned")? {
+    let pub_info = single_container(
+        graph,
+        module,
+        "CONTAINERS",
+        "AdcPublishedInformation",
+        CONFIG,
+    )?;
+    if required_bool(graph, pub_info, "AdcChannelValueSigned", CONFIG)? {
         return Err(reject(graph, pub_info, "TARGET_PARAMETER_UNSUPPORTED"));
     }
-    let _ = required_bool(graph, pub_info, "AdcGroupFirstChannelFixed")?;
+    let _ = required_bool(graph, pub_info, "AdcGroupFirstChannelFixed", CONFIG)?;
     let Some(max_channel_resolution) = value(graph, pub_info, "AdcMaxChannelResolution", false)
         .and_then(crate::definitions::unsigned_integer)
         .and_then(|v| u8::try_from(v).ok())
         .filter(|v| (1..=63).contains(v))
     else {
-        return Err(reject(graph, pub_info, "ADC_CONFIGURATION"));
+        return Err(reject(graph, pub_info, CONFIG));
     };
 
-    let cfg_set = single_container(graph, module, "CONTAINERS", "AdcConfigSet")?;
+    let cfg_set = single_container(graph, module, "CONTAINERS", "AdcConfigSet", CONFIG)?;
     let mut hw_units = direct_containers(graph, cfg_set, "SUB-CONTAINERS", "AdcHwUnit");
     hw_units.sort_by_key(|idx| &graph.elements[*idx].object);
     if hw_units.is_empty() {
-        return Err(reject(graph, cfg_set, "ADC_CONFIGURATION"));
+        return Err(reject(graph, cfg_set, CONFIG));
     }
 
     let mut seen_group_ids = BTreeSet::new();
@@ -158,7 +113,7 @@ pub(in crate::integration) fn inspect(
         let mut ch_nodes = direct_containers(graph, unit, "SUB-CONTAINERS", "AdcChannel");
         ch_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
         if ch_nodes.is_empty() {
-            return Err(reject(graph, unit, "ADC_CONFIGURATION"));
+            return Err(reject(graph, unit, CONFIG));
         }
         let mut unit_channels = BTreeMap::new();
         for ch_node in ch_nodes {
@@ -172,7 +127,7 @@ pub(in crate::integration) fn inspect(
             if !seen_channel_ids.insert(ch_id) {
                 return Err(reject(graph, ch_node, "ADC_CHANNEL_ID_DUPLICATE"));
             }
-            if optional_bool_default(graph, ch_node, "AdcChannelLimitCheck", false)? {
+            if optional_bool_default(graph, ch_node, "AdcChannelLimitCheck", false, CONFIG)? {
                 return Err(reject(graph, ch_node, "TARGET_PARAMETER_UNSUPPORTED"));
             }
             if let Some(raw_res) = value(graph, ch_node, "AdcChannelResolution", false) {
@@ -180,7 +135,7 @@ pub(in crate::integration) fn inspect(
                     .and_then(|v| u8::try_from(v).ok())
                     .filter(|v| *v >= 1 && *v <= max_channel_resolution)
                 else {
-                    return Err(reject(graph, ch_node, "ADC_CONFIGURATION"));
+                    return Err(reject(graph, ch_node, CONFIG));
                 };
                 let _ = res;
             }
@@ -190,7 +145,7 @@ pub(in crate::integration) fn inspect(
         let mut grp_nodes = direct_containers(graph, unit, "SUB-CONTAINERS", "AdcGroup");
         grp_nodes.sort_by_key(|idx| &graph.elements[*idx].object);
         if grp_nodes.is_empty() {
-            return Err(reject(graph, unit, "ADC_CONFIGURATION"));
+            return Err(reject(graph, unit, CONFIG));
         }
         for grp_node in grp_nodes {
             if groups.len() >= MAX_ADC_GROUPS {
@@ -201,7 +156,7 @@ pub(in crate::integration) fn inspect(
                 .and_then(|v| u16::try_from(v).ok())
                 .filter(|id| *id <= 1023)
             else {
-                return Err(reject(graph, grp_node, "ADC_CONFIGURATION"));
+                return Err(reject(graph, grp_node, CONFIG));
             };
             if !seen_group_ids.insert(group_id) {
                 return Err(reject(graph, grp_node, "ADC_GROUP_ID_DUPLICATE"));
@@ -217,17 +172,17 @@ pub(in crate::integration) fn inspect(
             let streaming = match value(graph, grp_node, "AdcGroupAccessMode", false) {
                 Some("ADC_ACCESS_MODE_SINGLE") => false,
                 Some("ADC_ACCESS_MODE_STREAMING") => true,
-                _ => return Err(reject(graph, grp_node, "ADC_CONFIGURATION")),
+                _ => return Err(reject(graph, grp_node, CONFIG)),
             };
             let continuous = match value(graph, grp_node, "AdcGroupConversionMode", false) {
                 Some("ADC_CONV_MODE_ONESHOT") => false,
                 Some("ADC_CONV_MODE_CONTINUOUS") => true,
-                _ => return Err(reject(graph, grp_node, "ADC_CONFIGURATION")),
+                _ => return Err(reject(graph, grp_node, CONFIG)),
             };
             let circular = match value(graph, grp_node, "AdcStreamingBufferMode", false) {
                 Some("ADC_STREAM_BUFFER_LINEAR") => false,
                 Some("ADC_STREAM_BUFFER_CIRCULAR") => true,
-                _ => return Err(reject(graph, grp_node, "ADC_CONFIGURATION")),
+                _ => return Err(reject(graph, grp_node, CONFIG)),
             };
             let stream_num_samples =
                 match values(graph, grp_node, "AdcStreamingNumSamples", false).as_slice() {
@@ -235,11 +190,11 @@ pub(in crate::integration) fn inspect(
                     [raw] => crate::definitions::unsigned_integer(raw)
                         .and_then(|v| u16::try_from(v).ok())
                         .filter(|v| (1..=255).contains(v))
-                        .ok_or_else(|| reject(graph, grp_node, "ADC_CONFIGURATION"))?,
-                    _ => return Err(reject(graph, grp_node, "ADC_CONFIGURATION")),
+                        .ok_or_else(|| reject(graph, grp_node, CONFIG))?,
+                    _ => return Err(reject(graph, grp_node, CONFIG)),
                 };
             if !streaming && stream_num_samples != 1 {
-                return Err(reject(graph, grp_node, "ADC_CONFIGURATION"));
+                return Err(reject(graph, grp_node, CONFIG));
             }
             let notification = match values(graph, grp_node, "AdcNotification", false).as_slice() {
                 [] => None,
@@ -249,7 +204,7 @@ pub(in crate::integration) fn inspect(
                     }
                     Some((*symbol).to_owned())
                 }
-                _ => return Err(reject(graph, grp_node, "ADC_CONFIGURATION")),
+                _ => return Err(reject(graph, grp_node, CONFIG)),
             };
             let channel_refs = values(graph, grp_node, "AdcGroupDefinition", true);
             if channel_refs.is_empty() || channel_refs.len() > MAX_GROUP_CHANNELS {

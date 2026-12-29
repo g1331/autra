@@ -1,8 +1,9 @@
 //! R24-11 ComM service semantics over the common typed C/S and mode plans.
+use super::PlanDiagnostic;
 use super::component::{name, one, referenced};
 use super::composition::CompositionContract;
 use super::graph::Graph;
-use super::{DiagnosticCategory, PlanDiagnostic};
+use super::mode::fail as reject;
 use std::collections::BTreeMap;
 
 pub(in crate::integration) fn callback_name(user: &str) -> String {
@@ -14,16 +15,6 @@ pub(in crate::integration) fn callback_name(user: &str) -> String {
 
 pub(in crate::integration) fn channels_name(handle: u16) -> String {
     format!("comm_channels_{handle}")
-}
-
-fn reject(graph: &Graph, at: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        at,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
-    )]
 }
 
 pub(in crate::integration) fn inspect(

@@ -1,9 +1,15 @@
 //! Pre-compile configuration contract for the Pulse Width Modulation (Pwm) MCAL driver.
+use super::PlanDiagnostic;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
-use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
+use super::schedule::{definition_is, value};
 use serde::Serialize;
 use std::collections::BTreeSet;
+
+const CONFIG: &str = "PWM_CONFIGURATION";
 
 /// Fixed driver channel slot capacity matching `PWM_MAX_CHANNELS` in `Pwm.h`.
 pub(in crate::integration) const MAX_PWM_CHANNELS: usize = 16;
@@ -34,99 +40,40 @@ pub struct PwmChannel {
     pub idle_high: bool,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "PWM_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "PWM_CONFIGURATION")),
-    }
-}
-
-fn required_bool(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, "PWM_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    default: bool,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(default),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "PWM_CONFIGURATION")),
-    }
-}
-
 fn pwm_level(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
     match value(graph, index, name, false) {
         Some("PWM_HIGH") => Ok(true),
         Some("PWM_LOW") => Ok(false),
-        _ => Err(reject(graph, index, "PWM_CONFIGURATION")),
+        _ => Err(reject(graph, index, CONFIG)),
     }
 }
 
 pub(in crate::integration) fn inspect(
     graph: &Graph,
 ) -> Result<Option<PwmContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "Pwm"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "PWM_INSTANCE_CAPACITY")),
+    let Some(module) = single_module(graph, "Pwm", "PWM_INSTANCE_CAPACITY")? else {
+        return Ok(None);
     };
 
-    let general = single_container(graph, module, "CONTAINERS", "PwmGeneral")?;
-    let dev_error_detect = optional_bool_default(graph, general, "PwmDevErrorDetect", false)?;
-    let _ = required_bool(graph, general, "PwmDutycycleUpdatedEndperiod")?;
-    let _ = required_bool(graph, general, "PwmPeriodUpdatedEndperiod")?;
+    let general = single_container(graph, module, "CONTAINERS", "PwmGeneral", CONFIG)?;
+    let dev_error_detect =
+        optional_bool_default(graph, general, "PwmDevErrorDetect", false, CONFIG)?;
+    let _ = required_bool(graph, general, "PwmDutycycleUpdatedEndperiod", CONFIG)?;
+    let _ = required_bool(graph, general, "PwmPeriodUpdatedEndperiod", CONFIG)?;
     let Some(index) =
         value(graph, general, "PwmIndex", false).and_then(crate::definitions::unsigned_integer)
     else {
-        return Err(reject(graph, general, "PWM_CONFIGURATION"));
+        return Err(reject(graph, general, CONFIG));
     };
-    if required_bool(graph, general, "PwmNotificationSupported")?
-        || optional_bool_default(graph, general, "PwmLowPowerStatesSupport", false)?
-        || optional_bool_default(graph, general, "PwmPowerStateAsynchTransitionMode", false)?
+    if required_bool(graph, general, "PwmNotificationSupported", CONFIG)?
+        || optional_bool_default(graph, general, "PwmLowPowerStatesSupport", false, CONFIG)?
+        || optional_bool_default(
+            graph,
+            general,
+            "PwmPowerStateAsynchTransitionMode",
+            false,
+            CONFIG,
+        )?
     {
         return Err(reject(graph, general, "TARGET_PARAMETER_UNSUPPORTED"));
     }
@@ -136,19 +83,20 @@ pub(in crate::integration) fn inspect(
         module,
         "CONTAINERS",
         "PwmConfigurationOfOptApiServices",
+        CONFIG,
     )?;
-    let deinit_api = required_bool(graph, opt, "PwmDeInitApi")?;
-    let get_output_state_api = required_bool(graph, opt, "PwmGetOutputState")?;
-    let set_duty_cycle_api = required_bool(graph, opt, "PwmSetDutyCycle")?;
-    let set_output_to_idle_api = required_bool(graph, opt, "PwmSetOutputToIdle")?;
-    let set_period_and_duty_api = required_bool(graph, opt, "PwmSetPeriodAndDuty")?;
-    let version_info_api = optional_bool_default(graph, opt, "PwmVersionInfoApi", false)?;
+    let deinit_api = required_bool(graph, opt, "PwmDeInitApi", CONFIG)?;
+    let get_output_state_api = required_bool(graph, opt, "PwmGetOutputState", CONFIG)?;
+    let set_duty_cycle_api = required_bool(graph, opt, "PwmSetDutyCycle", CONFIG)?;
+    let set_output_to_idle_api = required_bool(graph, opt, "PwmSetOutputToIdle", CONFIG)?;
+    let set_period_and_duty_api = required_bool(graph, opt, "PwmSetPeriodAndDuty", CONFIG)?;
+    let version_info_api = optional_bool_default(graph, opt, "PwmVersionInfoApi", false, CONFIG)?;
 
-    let cfg_set = single_container(graph, module, "CONTAINERS", "PwmChannelConfigSet")?;
+    let cfg_set = single_container(graph, module, "CONTAINERS", "PwmChannelConfigSet", CONFIG)?;
     let mut nodes = direct_containers(graph, cfg_set, "SUB-CONTAINERS", "PwmChannel");
     nodes.sort_by_key(|idx| &graph.elements[*idx].object);
     if nodes.is_empty() {
-        return Err(reject(graph, cfg_set, "PWM_CONFIGURATION"));
+        return Err(reject(graph, cfg_set, CONFIG));
     }
     if let Some(overflow) = nodes.get(MAX_PWM_CHANNELS) {
         return Err(reject(graph, *overflow, "PWM_CHANNEL_CAPACITY"));
@@ -161,7 +109,7 @@ pub(in crate::integration) fn inspect(
             .and_then(crate::definitions::unsigned_integer)
             .and_then(|v| u16::try_from(v).ok())
         else {
-            return Err(reject(graph, node, "PWM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         if !seen_ids.insert(id) {
             return Err(reject(graph, node, "PWM_CHANNEL_ID_DUPLICATE"));
@@ -172,7 +120,7 @@ pub(in crate::integration) fn inspect(
             Some("PWM_FIXED_PERIOD_SHIFTED") => {
                 return Err(reject(graph, node, "TARGET_PARAMETER_UNSUPPORTED"));
             }
-            _ => return Err(reject(graph, node, "PWM_CONFIGURATION")),
+            _ => return Err(reject(graph, node, CONFIG)),
         };
         if value(graph, node, "PwmNotification", false).is_some() {
             return Err(reject(graph, node, "TARGET_PARAMETER_UNSUPPORTED"));
@@ -182,7 +130,7 @@ pub(in crate::integration) fn inspect(
             .and_then(|v| u16::try_from(v).ok())
             .filter(|v| *v <= 0x8000)
         else {
-            return Err(reject(graph, node, "PWM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         let idle_high = pwm_level(graph, node, "PwmIdleState")?;
         let polarity_high = pwm_level(graph, node, "PwmPolarity")?;
@@ -205,11 +153,11 @@ pub(in crate::integration) fn inspect(
             .and_then(|raw| raw.parse::<f64>().ok())
             .filter(|sec| sec.is_finite() && *sec >= 0.0)
         else {
-            return Err(reject(graph, node, "PWM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         let raw_ticks = (period_sec * freq_hz).round();
         if !raw_ticks.is_finite() || raw_ticks < 0.0 || raw_ticks > f64::from(u32::MAX) {
-            return Err(reject(graph, node, "PWM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         }
         let default_period_ticks = raw_ticks as u32;
         channels.push(PwmChannel {

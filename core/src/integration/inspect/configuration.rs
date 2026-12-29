@@ -570,14 +570,6 @@ pub(in crate::integration) fn inspect_native(
     catalog: &crate::definitions::DefinitionCatalog,
     owner_task: &str,
 ) -> Result<Configuration, Vec<PlanDiagnostic>> {
-    inspect_with_catalog(graph, Some(catalog), owner_task)
-}
-
-fn inspect_with_catalog(
-    graph: &Graph,
-    catalog: Option<&crate::definitions::DefinitionCatalog>,
-    owner_task: &str,
-) -> Result<Configuration, Vec<PlanDiagnostic>> {
     let mut allowed: BTreeSet<_> = SUPPORTED_PARAMETERS.split_whitespace().collect();
     allowed.extend(crate::definitions::CRC_MODES.map(|(name, _)| name));
     allowed.extend(RUNTIME_PARAMETERS.split_ascii_whitespace());
@@ -865,11 +857,9 @@ fn inspect_with_catalog(
                         && !super::persistence::inactive_parameter(definition, text))
                         || (reference && !allowed_references.contains(name))
                     {
-                        if catalog.is_some_and(|catalog| {
-                            super::native_configuration::descriptor_only(
-                                graph, *index, catalog, reference,
-                            )
-                        }) {
+                        if super::native_configuration::descriptor_only(
+                            graph, *index, catalog, reference,
+                        ) {
                             // Preserve accepted descriptor-only values for the selected
                             // configuration/manual; they still enable no runtime feature.
                             target

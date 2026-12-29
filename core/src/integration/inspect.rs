@@ -14,6 +14,7 @@ pub(in crate::integration) mod configuration;
 pub(in crate::integration) mod dem;
 pub(in crate::integration) mod diagnostic;
 pub(in crate::integration) mod dio;
+mod ecuc_helpers;
 pub(in crate::integration) mod ecum;
 pub(in crate::integration) mod gpt;
 pub(in crate::integration) mod graph;

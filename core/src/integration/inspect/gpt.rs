@@ -1,10 +1,16 @@
 //! Pre-compile configuration contract for the GPT MCAL channel driver.
+use super::PlanDiagnostic;
 use super::catalog::c_identifier;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::BTreeSet;
+
+const CONFIG: &str = "GPT_CONFIGURATION";
 
 /// Fixed driver channel slot capacity matching `GPT_MAX_CHANNELS` in `Gpt.h`.
 pub(in crate::integration) const MAX_GPT_CHANNELS: usize = 16;
@@ -35,101 +41,44 @@ pub struct GptChannel {
     pub notification: Option<String>,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn required_bool(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, "GPT_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default_false(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(false),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "GPT_CONFIGURATION")),
-    }
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    let found = direct_containers(graph, parent, tag, kind);
-    match found.as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "GPT_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "GPT_CONFIGURATION")),
-    }
-}
-
 pub(in crate::integration) fn inspect(
     graph: &Graph,
 ) -> Result<Option<GptContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "Gpt"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "GPT_CONFIGURATION")),
+    let Some(module) = single_module(graph, "Gpt", CONFIG)? else {
+        return Ok(None);
     };
 
-    let config_set = single_container(graph, module, "CONTAINERS", "GptChannelConfigSet")?;
+    let config_set = single_container(graph, module, "CONTAINERS", "GptChannelConfigSet", CONFIG)?;
     let opt_api = single_container(
         graph,
         module,
         "CONTAINERS",
         "GptConfigurationOfOptApiServices",
+        CONFIG,
     )?;
-    let driver = single_container(graph, module, "CONTAINERS", "GptDriverConfiguration")?;
+    let driver = single_container(
+        graph,
+        module,
+        "CONTAINERS",
+        "GptDriverConfiguration",
+        CONFIG,
+    )?;
 
-    let deinit_api = required_bool(graph, opt_api, "GptDeinitApi")?;
+    let deinit_api = required_bool(graph, opt_api, "GptDeinitApi", CONFIG)?;
     let enable_disable_notification_api =
-        required_bool(graph, opt_api, "GptEnableDisableNotificationApi")?;
-    let time_elapsed_api = required_bool(graph, opt_api, "GptTimeElapsedApi")?;
-    let time_remaining_api = required_bool(graph, opt_api, "GptTimeRemainingApi")?;
-    let version_info_api = optional_bool_default_false(graph, opt_api, "GptVersionInfoApi")?;
-    if required_bool(graph, opt_api, "GptWakeupFunctionalityApi")? {
+        required_bool(graph, opt_api, "GptEnableDisableNotificationApi", CONFIG)?;
+    let time_elapsed_api = required_bool(graph, opt_api, "GptTimeElapsedApi", CONFIG)?;
+    let time_remaining_api = required_bool(graph, opt_api, "GptTimeRemainingApi", CONFIG)?;
+    let version_info_api =
+        optional_bool_default(graph, opt_api, "GptVersionInfoApi", false, CONFIG)?;
+    if required_bool(graph, opt_api, "GptWakeupFunctionalityApi", CONFIG)? {
         return Err(reject(graph, opt_api, "TARGET_PARAMETER_UNSUPPORTED"));
     }
 
-    let dev_error_detect = optional_bool_default_false(graph, driver, "GptDevErrorDetect")?;
-    if required_bool(graph, driver, "GptPredefTimer100us32bitEnable")?
-        || required_bool(graph, driver, "GptReportWakeupSource")?
+    let dev_error_detect =
+        optional_bool_default(graph, driver, "GptDevErrorDetect", false, CONFIG)?;
+    if required_bool(graph, driver, "GptPredefTimer100us32bitEnable", CONFIG)?
+        || required_bool(graph, driver, "GptReportWakeupSource", CONFIG)?
         || value(graph, driver, "GptPredefTimer1usEnablingGrade", false)
             != Some("GPT_PREDEF_TIMER_1US_DISABLED")
     {
@@ -162,7 +111,7 @@ pub(in crate::integration) fn inspect(
     );
     channel_nodes.sort_by_key(|index| &graph.elements[*index].object);
     if channel_nodes.is_empty() {
-        return Err(reject(graph, config_set, "GPT_CONFIGURATION"));
+        return Err(reject(graph, config_set, CONFIG));
     }
     if let Some(overflow) = channel_nodes.get(MAX_GPT_CHANNELS) {
         return Err(reject(graph, *overflow, "GPT_CHANNEL_CAPACITY"));
@@ -174,7 +123,7 @@ pub(in crate::integration) fn inspect(
         let Some(id) = value(graph, index, "GptChannelId", false)
             .and_then(crate::definitions::unsigned_integer)
         else {
-            return Err(reject(graph, index, "GPT_CONFIGURATION"));
+            return Err(reject(graph, index, CONFIG));
         };
         if !seen_ids.insert(id) {
             return Err(reject(graph, index, "GPT_CHANNEL_ID_DUPLICATE"));
@@ -182,7 +131,7 @@ pub(in crate::integration) fn inspect(
         let continuous = match value(graph, index, "GptChannelMode", false) {
             Some("GPT_CH_MODE_CONTINUOUS") => true,
             Some("GPT_CH_MODE_ONESHOT") => false,
-            _ => return Err(reject(graph, index, "GPT_CONFIGURATION")),
+            _ => return Err(reject(graph, index, CONFIG)),
         };
         let Some(tick_frequency_hz) = value(graph, index, "GptChannelTickFrequency", false)
             .and_then(|raw| super::component::decimal_scaled(raw, 0))
@@ -197,7 +146,7 @@ pub(in crate::integration) fn inspect(
         else {
             return Err(reject(graph, index, "GPT_CHANNEL_MAX_VALUE"));
         };
-        if required_bool(graph, index, "GptEnableWakeup")? {
+        if required_bool(graph, index, "GptEnableWakeup", CONFIG)? {
             return Err(reject(graph, index, "TARGET_PARAMETER_UNSUPPORTED"));
         }
         let Some(clk_ref) = value(graph, index, "GptChannelClkSrcRef", true) else {
@@ -214,7 +163,7 @@ pub(in crate::integration) fn inspect(
                 }
                 Some((*symbol).to_owned())
             }
-            _ => return Err(reject(graph, index, "GPT_CONFIGURATION")),
+            _ => return Err(reject(graph, index, CONFIG)),
         };
         channels.push(GptChannel {
             path: graph.elements[index].object.clone(),

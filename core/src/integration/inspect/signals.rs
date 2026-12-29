@@ -638,25 +638,6 @@ pub(super) fn inspect_ports(
                 ),
             ));
         }
-        let frame_port_ref = one(
-            graph,
-            trigger,
-            graph.descendants(trigger, "FRAME-PORT-REF"),
-            "DIRECTION_CONFLICT",
-        )?;
-        let frame_port = graph.index(&graph.elements[frame_port_ref].text)?;
-        if graph.text(frame_port, "COMMUNICATION-DIRECTION")
-            != Some(if port.read { "IN" } else { "OUT" })
-        {
-            return Err(reject(
-                graph,
-                frame_port,
-                "DIRECTION_CONFLICT",
-                crate::product_message!(
-                    "backend.integration.communication.frame_port_swc_com_direction_mismatch"
-                ),
-            ));
-        }
         let com_signal = one(
             graph,
             signal_mapping,

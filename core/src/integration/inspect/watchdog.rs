@@ -1,9 +1,13 @@
 //! Pre-compile configuration contracts for the Watchdog stack (Wdg, WdgIf, WdgM).
+use super::PlanDiagnostic;
 use super::component::decimal_scaled;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
 use super::os_timing::Counter;
-use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
+use super::schedule::{value, values};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -179,71 +183,6 @@ pub struct WdgMTrigger {
     pub trigger_condition_ms: u16,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-    code: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, code)),
-        [] => Err(reject(graph, parent, code)),
-    }
-}
-
-fn optional_bool_default_false(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    code: &str,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(false),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, code)),
-    }
-}
-
-fn required_bool(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    code: &str,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, code)),
-    }
-}
-
 fn parse_mode(
     graph: &Graph,
     index: usize,
@@ -293,79 +232,43 @@ pub(in crate::integration) fn inspect(
 }
 
 fn inspect_wdg(graph: &Graph) -> Result<Option<WdgContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "Wdg"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "WDG_INSTANCE_CAPACITY")),
+    const CONFIG: &str = "WDG_CONFIGURATION";
+    let Some(module) = single_module(graph, "Wdg", "WDG_INSTANCE_CAPACITY")? else {
+        return Ok(None);
     };
 
-    let general = single_container(
-        graph,
-        module,
-        "CONTAINERS",
-        "WdgGeneral",
-        "WDG_CONFIGURATION",
-    )?;
+    let general = single_container(graph, module, "CONTAINERS", "WdgGeneral", CONFIG)?;
     let _pub_info = single_container(
         graph,
         module,
         "CONTAINERS",
         "WdgPublishedInformation",
-        "WDG_CONFIGURATION",
+        CONFIG,
     )?;
-    let settings = single_container(
-        graph,
-        module,
-        "CONTAINERS",
-        "WdgSettingsConfig",
-        "WDG_CONFIGURATION",
-    )?;
-    let _ = single_container(
-        graph,
-        settings,
-        "SUB-CONTAINERS",
-        "WdgSettingsFast",
-        "WDG_CONFIGURATION",
-    )?;
-    let _ = single_container(
-        graph,
-        settings,
-        "SUB-CONTAINERS",
-        "WdgSettingsOff",
-        "WDG_CONFIGURATION",
-    )?;
-    let _ = single_container(
-        graph,
-        settings,
-        "SUB-CONTAINERS",
-        "WdgSettingsSlow",
-        "WDG_CONFIGURATION",
-    )?;
+    let settings = single_container(graph, module, "CONTAINERS", "WdgSettingsConfig", CONFIG)?;
+    let _ = single_container(graph, settings, "SUB-CONTAINERS", "WdgSettingsFast", CONFIG)?;
+    let _ = single_container(graph, settings, "SUB-CONTAINERS", "WdgSettingsOff", CONFIG)?;
+    let _ = single_container(graph, settings, "SUB-CONTAINERS", "WdgSettingsSlow", CONFIG)?;
 
     let dev_error_detect =
-        optional_bool_default_false(graph, general, "WdgDevErrorDetect", "WDG_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgDevErrorDetect", false, CONFIG)?;
     let version_info_api =
-        optional_bool_default_false(graph, general, "WdgVersionInfoApi", "WDG_CONFIGURATION")?;
-    let disable_allowed = required_bool(graph, general, "WdgDisableAllowed", "WDG_CONFIGURATION")?;
-    let index = parse_u8(graph, general, "WdgIndex", "WDG_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgVersionInfoApi", false, CONFIG)?;
+    let disable_allowed = required_bool(graph, general, "WdgDisableAllowed", CONFIG)?;
+    let index = parse_u8(graph, general, "WdgIndex", CONFIG)?;
     let initial_timeout_ms = value(graph, general, "WdgInitialTimeout", false)
         .and_then(|raw| decimal_scaled(raw, 3))
         .and_then(|ms| u16::try_from(ms).ok())
-        .ok_or_else(|| reject(graph, general, "WDG_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, general, CONFIG))?;
     let max_timeout_ms = value(graph, general, "WdgMaxTimeout", false)
         .and_then(|raw| decimal_scaled(raw, 3))
         .and_then(|ms| u16::try_from(ms).ok())
         .filter(|ms| *ms > 0)
-        .ok_or_else(|| reject(graph, general, "WDG_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, general, CONFIG))?;
     if initial_timeout_ms > max_timeout_ms {
         return Err(reject(graph, general, "WDG_TIMEOUT_RANGE"));
     }
-    let default_mode = parse_mode(graph, settings, "WdgDefaultMode", "WDG_CONFIGURATION")?;
+    let default_mode = parse_mode(graph, settings, "WdgDefaultMode", CONFIG)?;
     if default_mode == WdgMode::Off && !disable_allowed {
         return Err(reject(graph, settings, "WDG_DISABLE_NOT_ALLOWED"));
     }
@@ -386,33 +289,21 @@ fn inspect_wdg_if(
     graph: &Graph,
     wdg: Option<&WdgContract>,
 ) -> Result<Option<WdgIfContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "WdgIf"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "WDGIF_CONFIGURATION")),
+    const CONFIG: &str = "WDGIF_CONFIGURATION";
+    let Some(module) = single_module(graph, "WdgIf", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(
-        graph,
-        module,
-        "CONTAINERS",
-        "WdgIfGeneral",
-        "WDGIF_CONFIGURATION",
-    )?;
+    let general = single_container(graph, module, "CONTAINERS", "WdgIfGeneral", CONFIG)?;
     let dev_error_detect =
-        optional_bool_default_false(graph, general, "WdgIfDevErrorDetect", "WDGIF_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgIfDevErrorDetect", false, CONFIG)?;
     let version_info_api =
-        optional_bool_default_false(graph, general, "WdgIfVersionInfoApi", "WDGIF_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgIfVersionInfoApi", false, CONFIG)?;
 
     let mut nodes = direct_containers(graph, module, "CONTAINERS", "WdgIfDevice");
     nodes.sort_by_key(|idx| &graph.elements[*idx].object);
     if nodes.is_empty() {
-        return Err(reject(graph, module, "WDGIF_CONFIGURATION"));
+        return Err(reject(graph, module, CONFIG));
     }
     if let Some(overflow) = nodes.get(MAX_WDGIF_DEVICES) {
         return Err(reject(graph, *overflow, "WDGIF_DEVICE_CAPACITY"));
@@ -421,7 +312,7 @@ fn inspect_wdg_if(
     let mut seen_ids = BTreeSet::new();
     let mut devices = Vec::with_capacity(nodes.len());
     for node in nodes {
-        let device_index = parse_u8(graph, node, "WdgIfDeviceIndex", "WDGIF_CONFIGURATION")?;
+        let device_index = parse_u8(graph, node, "WdgIfDeviceIndex", CONFIG)?;
         if !seen_ids.insert(device_index) {
             return Err(reject(graph, node, "WDGIF_DEVICE_ID_DUPLICATE"));
         }
@@ -449,38 +340,22 @@ fn inspect_wdg_m(
     wdg_if: Option<&WdgIfContract>,
     counters: &[Counter],
 ) -> Result<Option<WdgMContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "WdgM"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "WDGM_CONFIGURATION")),
+    const CONFIG: &str = "WDGM_CONFIGURATION";
+    let Some(module) = single_module(graph, "WdgM", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(
-        graph,
-        module,
-        "CONTAINERS",
-        "WdgMGeneral",
-        "WDGM_CONFIGURATION",
-    )?;
+    let general = single_container(graph, module, "CONTAINERS", "WdgMGeneral", CONFIG)?;
     let dev_error_detect =
-        optional_bool_default_false(graph, general, "WdgMDevErrorDetect", "WDGM_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgMDevErrorDetect", false, CONFIG)?;
     let version_info_api =
-        optional_bool_default_false(graph, general, "WdgMVersionInfoApi", "WDGM_CONFIGURATION")?;
-    let enable_timeout_detection = optional_bool_default_false(
-        graph,
-        general,
-        "WdgMEnableTimeoutDetection",
-        "WDGM_CONFIGURATION",
-    )?;
+        optional_bool_default(graph, general, "WdgMVersionInfoApi", false, CONFIG)?;
+    let enable_timeout_detection =
+        optional_bool_default(graph, general, "WdgMEnableTimeoutDetection", false, CONFIG)?;
     let immediate_reset =
-        optional_bool_default_false(graph, general, "WdgMImmediateReset", "WDGM_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgMImmediateReset", false, CONFIG)?;
     let off_mode_enabled =
-        optional_bool_default_false(graph, general, "WdgMOffModeEnabled", "WDGM_CONFIGURATION")?;
+        optional_bool_default(graph, general, "WdgMOffModeEnabled", false, CONFIG)?;
     if value(graph, general, "WdgMSwClusterSupport", false) == Some("ENABLE_SW_CLUSTER_SUPPORT") {
         return Err(reject(graph, general, "TARGET_PARAMETER_UNSUPPORTED"));
     }
@@ -505,15 +380,9 @@ fn inspect_wdg_m(
         inspect_wdgm_entities(graph, general, &counter_map)?;
     let watchdog_map = inspect_wdgm_watchdogs(graph, general, wdg_if)?;
 
-    let cfg_set = single_container(
-        graph,
-        module,
-        "CONTAINERS",
-        "WdgMConfigSet",
-        "WDGM_CONFIGURATION",
-    )?;
+    let cfg_set = single_container(graph, module, "CONTAINERS", "WdgMConfigSet", CONFIG)?;
     let initial_mode_ref = value(graph, cfg_set, "WdgMInitialMode", true)
-        .ok_or_else(|| reject(graph, cfg_set, "WDGM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, cfg_set, CONFIG))?;
     let lookups = WdgMLookups {
         entities: &entities,
         se_map: &se_map,
@@ -526,7 +395,7 @@ fn inspect_wdg_m(
         .iter()
         .find(|mode| mode.path == initial_mode_ref)
         .map(|mode| mode.id)
-        .ok_or_else(|| reject(graph, cfg_set, "WDGM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, cfg_set, CONFIG))?;
 
     Ok(Some(WdgMContract {
         dev_error_detect,

@@ -1,9 +1,10 @@
 //! Source-backed communication types and selected CAN polling configuration.
+use super::PlanDiagnostic;
 use super::c_layout;
 use super::component::milliseconds;
 use super::graph::Graph;
+use super::mode::fail;
 use super::schedule::{ScheduleContract, definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -134,15 +135,6 @@ pub(super) fn tx_buffer_routes(
     Ok(routes)
 }
 
-fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
-    )]
-}
 fn one(graph: &Graph, kind: &str) -> Result<usize, Vec<PlanDiagnostic>> {
     let found: Vec<_> = graph.containers(kind).to_vec();
     if found.len() == 1 {
