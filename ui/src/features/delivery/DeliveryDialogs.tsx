@@ -14,7 +14,7 @@ import {
   isStalePreviewError,
   summarizeGenerationPreviewFiles,
 } from './GenerationPreviewViewer';
-import { GitDiffViewer } from './GitDiffViewer';
+import { GitDiffViewer, hasSaveFileContentChange } from './GitDiffViewer';
 
 const previewInstanceIds = new WeakMap<GenerationPreview, number>();
 let nextPreviewInstanceId = 1;
@@ -199,8 +199,10 @@ export function renderSavePreview(
   const save = c.savePreview ?? c.integrationPreview;
   if (save) {
     const standard = Boolean(c.integrationPreview);
+    const changedFiles = save.files.filter(hasSaveFileContentChange);
     const selectedPath = standard ? c.integrationPreviewPath : c.previewPath;
-    const selected = save.files.find((file) => file.path === selectedPath) ?? save.files[0];
+    const selected =
+      save.files.find((file) => file.path === selectedPath) ?? changedFiles[0] ?? save.files[0];
     const close = () => c.cancelSavePreview();
     return (
       <Dialog
@@ -214,7 +216,7 @@ export function renderSavePreview(
           <>
             <span>
               {t('workflow.save.changedCount', {
-                count: save.files.filter((file) => file.changed).length,
+                count: changedFiles.length,
               })}
             </span>
             <Button onClick={close} disabled={Boolean(c.busy)}>
@@ -226,7 +228,7 @@ export function renderSavePreview(
               onClick={standard ? c.saveIntegration : c.confirmSave}
               disabled={
                 Boolean(c.busy) ||
-                (!save.files.some((file) => file.changed) &&
+                (!changedFiles.length &&
                   !c.savingForReplacement &&
                   !(standard && c.integrationSavePending))
               }

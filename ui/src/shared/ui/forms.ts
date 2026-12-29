@@ -18,6 +18,8 @@ export type Notice = {
   focusAction?: NoticeFocusAction;
   /** A rejected change: the banner gives one line and the problems window the split details. */
   rejected?: true;
+  /** Keeps the floating notification visible until dismissed or replaced (e.g. failed save). */
+  persistent?: true;
 } | null;
 
 /** Drops exact repeats so counts always match the rendered list. */

@@ -22,6 +22,7 @@ import { displayPath } from '../../pathDisplay';
 import type { PreferencePersistQueue, WorkbenchSession } from '../../app/session';
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
+import { hasSaveFileContentChange } from './GitDiffViewer';
 import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
@@ -127,14 +128,27 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     return stageDefaults.virtual;
   }
 
+  function firstChangedPreviewPath(preview: SavePreview): string {
+    return (
+      preview.files.find(hasSaveFileContentChange)?.path ??
+      preview.files.find((file) => file.changed)?.path ??
+      preview.files[0]?.path ??
+      ''
+    );
+  }
+
   function finishProjectSave(preview: SavePreview, result: ProjectSaveOutcome) {
     acceptView(result.workspace);
     if (result.error) {
       markStage('save', 'failed', result.error);
-      setNotice({ tone: 'error', text: result.error });
+      setNotice({ tone: 'error', text: result.error, persistent: true });
     } else if (result.workspace.dirty) {
       markStage('save', 'failed', message('workflow.stage.backendUnsaved'));
-      setNotice({ tone: 'error', text: message('workflow.error.saveIncomplete') });
+      setNotice({
+        tone: 'error',
+        text: message('workflow.error.saveIncomplete'),
+        persistent: true,
+      });
     } else {
       setStages({
         ...stageDefaults,
@@ -144,7 +158,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       setNotice({
         tone: 'success',
         text: message('workflow.save.saved', {
-          count: preview.files.filter((file) => file.changed).length,
+          count: preview.files.filter(hasSaveFileContentChange).length,
         }),
       });
       setGenerated(null);
@@ -160,7 +174,10 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       { kind: 'action', label: message('activity.save') },
       async () => {
         const preview = await call('preview_save_project');
-        if (!preview.files.some((file) => file.changed) && !stateRef.current.savingForReplacement) {
+        if (
+          !preview.files.some(hasSaveFileContentChange) &&
+          !stateRef.current.savingForReplacement
+        ) {
           return { preview, result: null as ProjectSaveOutcome | null };
         }
         const result = await call('save_project', { revision: preview.revision });
@@ -183,14 +200,15 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       { kind: 'savePreview', label: message('activity.previewSave') },
       () => call('preview_save_project'),
       (preview) => {
-        if (!preview.files.some((file) => file.changed) && !stateRef.current.savingForReplacement) {
+        if (
+          !preview.files.some(hasSaveFileContentChange) &&
+          !stateRef.current.savingForReplacement
+        ) {
           setNotice({ tone: 'info', text: message('workflow.save.noChanges') });
           return;
         }
         setSavePreview(preview);
-        setPreviewPath(
-          preview.files.find((file) => file.changed)?.path ?? preview.files[0]?.path ?? '',
-        );
+        setPreviewPath(firstChangedPreviewPath(preview));
       },
     );
   }
@@ -198,7 +216,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   function confirmSave() {
     if (
       !savePreview ||
-      (!savePreview.files.some((file) => file.changed) && !stateRef.current.savingForReplacement)
+      (!savePreview.files.some(hasSaveFileContentChange) && !stateRef.current.savingForReplacement)
     )
       return;
     void run(
@@ -269,12 +287,18 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       },
       integrationNotice: result.error ?? message('workflow.integration.savedNotGenerated'),
     });
-    if (result.error) setNotice({ tone: 'error', text: result.error });
-    else if (!result.workspace.dirty)
+    if (result.error) setNotice({ tone: 'error', text: result.error, persistent: true });
+    else if (result.workspace.dirty)
+      setNotice({
+        tone: 'error',
+        text: message('workflow.error.saveIncomplete'),
+        persistent: true,
+      });
+    else
       setNotice({
         tone: 'success',
         text: message('workflow.save.saved', {
-          count: preview.files.filter((file) => file.changed).length,
+          count: preview.files.filter(hasSaveFileContentChange).length,
         }),
       });
     void continueReplacement(result.workspace, result.error);
@@ -287,7 +311,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       async () => {
         const preview = await call('preview_integration_save');
         if (
-          !preview.files.some((file) => file.changed) &&
+          !preview.files.some(hasSaveFileContentChange) &&
           !stateRef.current.savingForReplacement &&
           !stateRef.current.integrationSavePending
         ) {
@@ -315,7 +339,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       () => call('preview_integration_save'),
       (preview) => {
         if (
-          !preview.files.some((file) => file.changed) &&
+          !preview.files.some(hasSaveFileContentChange) &&
           !stateRef.current.savingForReplacement &&
           !stateRef.current.integrationSavePending
         ) {
@@ -326,8 +350,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         patchState({
           integrationPreview: preview,
           integrationIssues: [],
-          integrationPreviewPath:
-            preview.files.find((file) => file.changed)?.path ?? preview.files[0]?.path ?? '',
+          integrationPreviewPath: firstChangedPreviewPath(preview),
         });
       },
     );

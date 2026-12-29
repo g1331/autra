@@ -126,6 +126,7 @@ export function createOperationRunner(
         text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
         detail: text,
         ...(shouldFocusExternalSdkInput ? { focusAction: 'external-sdk-input' as const } : {}),
+        ...(stage === 'save' ? { persistent: true as const } : {}),
       });
       if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
       if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });

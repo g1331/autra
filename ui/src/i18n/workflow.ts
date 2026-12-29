@@ -93,6 +93,10 @@ export const workflowResources = {
     'workflow.error.batchRecheck': '更改已应用，但重新校验标准输入失败：{{error}}',
     'workflow.guard.projectExplanation': '当前工程有未保存或未应用的更改。',
     'workflow.guard.contextExplanation': '有未应用的更改。',
+    'workflow.guard.closeUnsavedRisk': '当前工程有未保存的更改，放弃并关闭将丢失这些修改。',
+    'workflow.guard.switchUnsavedRisk': '当前工程有未保存的更改，放弃并继续将丢失这些修改。',
+    'workflow.guard.closeUnappliedRisk': '放弃并关闭将丢失未应用的更改。',
+    'workflow.guard.switchUnappliedRisk': '放弃并继续将丢失未应用的更改。',
     'workflow.batch.title': '确认应用更改',
     'workflow.batch.objectChangeId': '对象',
     'workflow.batch.before': '旧值',
@@ -354,6 +358,9 @@ export const workflowResources = {
     'workflow.save.showAllFiles': '全部文件',
     'workflow.save.showChangedOnly': '仅已变更',
     'workflow.save.noDiffChanges': '此文件内容无差异。',
+    'workflow.save.diffDegradedSize': '该文件存在修改，但变更内容超出单屏差异展示上限。',
+    'workflow.save.diffDegradedTimeout':
+      '该文件存在修改，但行级差异计算超时；确认保存仍会写入最新内容。',
     'workflow.save.summaryEmpty': '检测到结构化文本变更，请切换至“ARXML 源码差异”查看逐行对比。',
     'workflow.save.newFile': '新增文件',
     'workflow.save.deletedFile': '删除文件',
@@ -615,6 +622,12 @@ export const workflowResources = {
       'Changes applied, but validating the standard inputs again failed: {{error}}',
     'workflow.guard.projectExplanation': 'The current project has unsaved or unapplied changes.',
     'workflow.guard.contextExplanation': 'There are unapplied changes.',
+    'workflow.guard.closeUnsavedRisk':
+      'The current project has unsaved changes. Discarding and closing will lose them.',
+    'workflow.guard.switchUnsavedRisk':
+      'The current project has unsaved changes. Discarding and continuing will lose them.',
+    'workflow.guard.closeUnappliedRisk': 'Discarding and closing will lose unapplied changes.',
+    'workflow.guard.switchUnappliedRisk': 'Discarding and continuing will lose unapplied changes.',
     'workflow.batch.title': 'Confirm changes',
     'workflow.batch.objectChangeId': 'Object',
     'workflow.batch.before': 'Previous value',
@@ -897,6 +910,10 @@ export const workflowResources = {
     'workflow.save.showAllFiles': 'All files',
     'workflow.save.showChangedOnly': 'Changed only',
     'workflow.save.noDiffChanges': 'No content differences in this file.',
+    'workflow.save.diffDegradedSize':
+      'This file has changes, but the diff exceeds the inline preview size limit.',
+    'workflow.save.diffDegradedTimeout':
+      'This file has changes, but line diff timed out; confirming save will still write the latest content.',
     'workflow.save.summaryEmpty':
       'Structural text changes detected; switch to ARXML Git Diff for line-by-line comparison.',
     'workflow.save.newFile': 'New file',

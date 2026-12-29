@@ -177,8 +177,13 @@ export function WorkspaceNoticeToast({
     };
   }, []);
 
-  const effectiveAutoHideMs =
-    autoHideMs !== undefined ? autoHideMs : onCollapse ? NOTICE_AUTO_COLLAPSE_MS[notice.tone] : 0;
+  const effectiveAutoHideMs = notice.persistent
+    ? 0
+    : autoHideMs !== undefined
+      ? autoHideMs
+      : onCollapse
+        ? NOTICE_AUTO_COLLAPSE_MS[notice.tone]
+        : 0;
 
   const commitExit = useCallback((action: ExitAction) => {
     if (action === 'collapse' && onCollapseRef.current) {
@@ -254,6 +259,7 @@ export function WorkspaceNoticeToast({
       className={`notice-toast toast-${notice.tone}`}
       data-testid="workspace-notice-toast"
       data-tone={notice.tone}
+      data-persistent={notice.persistent ? 'true' : undefined}
       data-state={closing ? 'closed' : 'open'}
       data-paused={paused ? 'true' : 'false'}
       role={notice.tone === 'error' ? 'alert' : 'status'}

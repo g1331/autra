@@ -29,7 +29,9 @@ export function renderDraftGuard(
   if (c.guard) {
     const busyReason = c.busy ? t('shell.busy', { operation: text(c.busy) }) : null;
     const project = c.guard.kind === 'project';
+    const isCloseProject = project && c.guard.intent === 'close';
     const unappliedCount = c.changes.length + (c.integrationUnapplied ? 1 : 0);
+    const needsSave = projectNeedsSave(c);
     return (
       <Dialog
         alert
@@ -37,7 +39,7 @@ export function renderDraftGuard(
         notice={c.notice}
         busy={c.busy}
         onCancelBusy={c.cancelOperation}
-        title={text(c.guard.title)}
+        title={isCloseProject ? t('action.closeProject') : text(c.guard.title)}
         onClose={() => void c.resolveGuard('cancel')}
         footer={
           <>
@@ -58,7 +60,7 @@ export function renderDraftGuard(
               disabledReason={busyReason}
               onClick={() => void c.resolveGuard('discard')}
             >
-              {t('action.discardContinue')}
+              {isCloseProject ? t('action.discardClose') : t('action.discardContinue')}
             </Button>
             <Button
               type="button"
@@ -67,18 +69,50 @@ export function renderDraftGuard(
               disabledReason={busyReason}
               onClick={() => void c.resolveGuard('apply')}
             >
-              {project ? t('action.saveContinue') : t('action.applyContinue')}
+              {isCloseProject
+                ? t('action.saveClose')
+                : project
+                  ? t('action.saveContinue')
+                  : t('action.applyContinue')}
             </Button>
           </>
         }
       >
-        <p>
-          {project
-            ? t('workflow.guard.projectExplanation')
-            : t('workflow.guard.contextExplanation')}
-        </p>
-        {unappliedCount ? <p>{t('workflow.guard.unapplied', { count: unappliedCount })}</p> : null}
-        {projectNeedsSave(c) ? <p>{t('workflow.guard.unsaved')}</p> : null}
+        {project ? (
+          <>
+            {unappliedCount ? (
+              <p>{t('workflow.guard.unapplied', { count: unappliedCount })}</p>
+            ) : null}
+            {needsSave ? (
+              <p>
+                {t(
+                  isCloseProject
+                    ? 'workflow.guard.closeUnsavedRisk'
+                    : 'workflow.guard.switchUnsavedRisk',
+                )}
+              </p>
+            ) : unappliedCount ? (
+              <p>
+                {t(
+                  isCloseProject
+                    ? 'workflow.guard.closeUnappliedRisk'
+                    : 'workflow.guard.switchUnappliedRisk',
+                )}
+              </p>
+            ) : (
+              <p>{t('workflow.guard.projectExplanation')}</p>
+            )}
+          </>
+        ) : (
+          <>
+            {unappliedCount ? (
+              <p>{t('workflow.guard.unapplied', { count: unappliedCount })}</p>
+            ) : (
+              <p>{t('workflow.guard.contextExplanation')}</p>
+            )}
+            {needsSave ? <p>{t('workflow.guard.unsaved')}</p> : null}
+          </>
+        )}
       </Dialog>
     );
   }
