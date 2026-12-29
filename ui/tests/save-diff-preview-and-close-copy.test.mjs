@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
+import App from '../src/app/App';
 import { message, previewLanguage, translate } from '../src/i18n';
 import { computeFileDiff, DEFAULT_DIFF_MAX_CHARS } from '../src/features/delivery/diffEngine';
 import { GitDiffViewer, hasSaveFileContentChange } from '../src/features/delivery/GitDiffViewer';
@@ -18,14 +19,57 @@ import {
   markNotificationReadById,
   NOTICE_AUTO_COLLAPSE_MS,
 } from '../src/app/notifications';
-import { initialState } from './support/workbench-state.mjs';
+import { initialState, mockCapabilities } from './support/workbench-state.mjs';
 
-vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ open: vi.fn(), save: vi.fn() }));
+const nativeMock = vi.hoisted(() => ({
+  invoke: vi.fn(),
+  open: vi.fn(),
+  save: vi.fn(),
+}));
+
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: nativeMock.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    minimize: vi.fn().mockResolvedValue(undefined),
+    toggleMaximize: vi.fn().mockResolvedValue(undefined),
+    destroy: vi.fn().mockResolvedValue(undefined),
+  }),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  open: nativeMock.open,
+  save: nativeMock.save,
+  confirm: vi.fn(),
+}));
+
+window.matchMedia ??= () => ({
+  matches: false,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+});
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
+
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/app/PreviewDialogs'),
+  ]);
+});
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  localStorage.clear();
+  nativeMock.invoke.mockReset();
+  nativeMock.open.mockReset();
+  nativeMock.save.mockReset();
   previewLanguage('system');
 });
 
@@ -1314,5 +1358,316 @@ describe('Read-only save failure project-scoped persistent lifecycle, replacemen
     expect(session.pendingReplacement.current).toBeNull();
     expect(closeCalls).toBe(0);
     expect(session.state.workspace?.name).toBe('CloseFailProj');
+  });
+});
+
+function setupMockWorkbenchApp({ integrationCandidate, onSave }) {
+  localStorage.setItem('autra.language', 'zh-CN');
+  previewLanguage('zh-CN');
+
+  let hasWorkspace = false;
+  let dirty = true;
+  let seq = 0;
+
+  const currentCaps = () =>
+    mockCapabilities({
+      fingerprint: `fp-${seq}`,
+      definitionFingerprint: 'def-1',
+      language: 'zh-CN',
+      hasWorkspace,
+      recentProjects: [
+        {
+          kind: 'manifest',
+          name: 'RoEcu',
+          path: '/proj/RoEcu/project.autra',
+          paths: [],
+        },
+      ],
+    });
+
+  const makeWorkspace = () => ({
+    name: 'RoEcu',
+    release: 'R24-11',
+    dirty,
+    integrationCandidate,
+    applicationInitialized: true,
+    memberProject: true,
+    files: ['/proj/RoEcu/ecuc.arxml'],
+    objects: [],
+    issues: [],
+  });
+
+  const reply = (value, reqFp) => ({
+    value,
+    inputFingerprint: reqFp,
+    capabilities: currentCaps(),
+  });
+
+  nativeMock.invoke.mockImplementation(async (command, payload = {}) => {
+    const reqFp = payload.fingerprint ?? currentCaps().fingerprint;
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project' || command === 'open_project') {
+      hasWorkspace = true;
+      seq += 1;
+      return reply(makeWorkspace(), reqFp);
+    }
+    if (command === 'project_projection') {
+      return reply(
+        {
+          workspaceEpoch: 'e1',
+          inputFingerprint: currentCaps().fingerprint,
+          definitionFingerprint: 'def-1',
+          projectPath: '/proj/RoEcu/project.autra',
+          release: 'R24-11',
+          profile: 'singlecore-ecu-v1',
+          dirty,
+          sources: [
+            {
+              sourceId: 'src-ecuc',
+              path: '/proj/RoEcu/ecuc.arxml',
+              kind: 'ecuc',
+              editable: true,
+            },
+          ],
+          objects: [],
+          fields: [],
+          references: [],
+          diagnostics: [],
+          validation: [],
+          issues: [],
+          capabilities: [],
+          extensionDefinitions: [],
+          acceptedExtensionDefinitions: [],
+        },
+        reqFp,
+      );
+    }
+    if (command === 'inspect_integration') {
+      return reply(
+        {
+          description: null,
+          diagnostics: [],
+          hostVerification: { applicable: false, summary: 'N/A' },
+        },
+        reqFp,
+      );
+    }
+    if (command === 'testbench_status') {
+      return reply(
+        {
+          state: 'stopped',
+          freshness: 'not_built',
+          epochMs: 0,
+          activeSession: 1,
+          canTraces: [],
+          udsTraces: [],
+        },
+        reqFp,
+      );
+    }
+    if (command === 'preview_save_project' || command === 'preview_integration_save') {
+      return reply(
+        {
+          revision: `rev-${seq}`,
+          files: [
+            {
+              path: '/proj/RoEcu/ecuc.arxml',
+              changed: dirty,
+              before: '<VALUE>260</VALUE>\n',
+              after: '<VALUE>292</VALUE>\n',
+            },
+          ],
+        },
+        reqFp,
+      );
+    }
+    if (command === 'save_project' || command === 'save_integration') {
+      const outcome = await onSave({
+        command,
+        payload,
+        setDirty: (next) => {
+          dirty = next;
+          seq += 1;
+        },
+        makeWorkspace,
+      });
+      return reply(outcome, reqFp);
+    }
+    return reply(null, reqFp);
+  });
+
+  return {
+    getDirty: () => dirty,
+    setDirty: (next) => {
+      dirty = next;
+    },
+  };
+}
+
+async function openMockAppForSaveTests(options) {
+  const backend = setupMockWorkbenchApp(options);
+  const view = render(React.createElement(App));
+  await waitFor(() => expect(view.getByText('RoEcu')).toBeTruthy());
+  await act(async () => {
+    fireEvent.click(view.getByText('RoEcu').closest('button'));
+  });
+  await waitFor(() => expect(view.getByTestId('breadcrumb-bar')).toBeTruthy());
+  return { view, backend };
+}
+
+describe('Save error visibility in open save preview dialogs and project-entry tab (R3)', () => {
+  test.each([
+    {
+      label: 'standard save preview (save_project)',
+      integrationCandidate: false,
+      expectedCommand: 'save_project',
+      rejectMessage: 'Preview revision stale: external edit detected',
+    },
+    {
+      label: 'integration save preview (save_integration)',
+      integrationCandidate: true,
+      expectedCommand: 'save_integration',
+      rejectMessage: 'Integration preview revision expired',
+    },
+  ])(
+    '$label: IPC rejection inside open dialog renders error inside role="dialog", keeps dirty state, persists after close, hides stale error on reopen, and clears on clean re-save',
+    async ({ integrationCandidate, expectedCommand, rejectMessage }) => {
+      let saveMode = 'direct-error';
+      const saveCommands = [];
+      const { view, backend } = await openMockAppForSaveTests({
+        integrationCandidate,
+        onSave: async ({ command, setDirty, makeWorkspace }) => {
+          saveCommands.push(command);
+          if (saveMode === 'direct-error') {
+            return { workspace: makeWorkspace(), error: 'Initial read-only error' };
+          }
+          if (saveMode === 'reject') {
+            throw new Error(rejectMessage);
+          }
+          setDirty(false);
+          return { workspace: makeWorkspace(), error: null };
+        },
+      });
+
+      // 1. Create a pre-existing project-level saveErrorNotice via Ctrl+S.
+      fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+      await waitFor(() => {
+        const toast = view.getByTestId('workspace-notice-toast');
+        expect(toast.getAttribute('data-persistent')).toBe('true');
+        expect(toast.textContent).toContain('Initial read-only error');
+      });
+
+      // 2. Opening save preview (Ctrl+Shift+S) MUST NOT show the older saveErrorNotice inside the dialog.
+      fireEvent.keyDown(document.body, { key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true });
+      const dialog = await waitFor(() => {
+        const el = document.querySelector('[role="dialog"]');
+        expect(el).toBeTruthy();
+        return el;
+      });
+      expect(dialog.textContent).toContain(translate('workflow.save.title'));
+      expect(dialog.textContent).not.toContain('Initial read-only error');
+
+      // 3. Clicking "Confirm save" inside the open dialog when IPC rejects surfaces the error inside role="dialog"
+      // without closing the dialog and preserves dirty state.
+      saveMode = 'reject';
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: translate('action.confirmSave') }),
+      );
+      await waitFor(() => {
+        const openDialog = document.querySelector('[role="dialog"]');
+        expect(openDialog).toBeTruthy();
+        expect(openDialog.textContent).toContain(rejectMessage);
+      });
+      expect(backend.getDirty()).toBe(true);
+      expect(saveCommands).toContain(expectedCommand);
+
+      // 4. Closing the preview dialog keeps the project-scoped saveErrorNotice persistently visible.
+      fireEvent.click(
+        within(document.querySelector('[role="dialog"]')).getByRole('button', {
+          name: translate('action.cancel'),
+        }),
+      );
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      const persistedToast = await waitFor(() => view.getByTestId('workspace-notice-toast'));
+      expect(persistedToast.getAttribute('data-persistent')).toBe('true');
+      expect(persistedToast.textContent).toContain(rejectMessage);
+
+      // 5. Re-opening save preview must NOT mis-display the earlier failure before user clicks Confirm save.
+      fireEvent.keyDown(document.body, { key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true });
+      const reopenedDialog = await waitFor(() => {
+        const el = document.querySelector('[role="dialog"]');
+        expect(el).toBeTruthy();
+        return el;
+      });
+      expect(reopenedDialog.textContent).not.toContain(rejectMessage);
+
+      // 6. Confirming save after resolving the cause clears the error and shows a non-persistent success toast.
+      saveMode = 'ok';
+      fireEvent.click(
+        within(reopenedDialog).getByRole('button', { name: translate('action.confirmSave') }),
+      );
+      await waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await waitFor(() => {
+        const okToast = view.getByTestId('workspace-notice-toast');
+        expect(okToast.getAttribute('data-tone')).toBe('success');
+        expect(okToast.getAttribute('data-persistent')).toBeNull();
+        expect(okToast.textContent).toContain(translate('workflow.save.saved', { count: 1 }));
+      });
+      expect(backend.getDirty()).toBe(false);
+    },
+  );
+
+  test('project-entry tab with an open dirty workspace surfaces Ctrl+S permission failure via persistent floating toast, supports manual dismiss, and clears on clean re-save', async () => {
+    let writable = false;
+    const permissionError = 'Permission denied (os error 13)';
+    const { view, backend } = await openMockAppForSaveTests({
+      integrationCandidate: true,
+      onSave: async ({ setDirty, makeWorkspace }) => {
+        if (!writable) {
+          return { workspace: makeWorkspace(), error: permissionError };
+        }
+        setDirty(false);
+        return { workspace: makeWorkspace(), error: null };
+      },
+    });
+
+    // 1. Open project-entry tab via Ctrl+N while keeping the dirty workspace open (startSurface === true, workspace !== null).
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN', ctrlKey: true });
+    await waitFor(() => {
+      const selectedTabs = [
+        ...view.container.querySelectorAll('[role="tab"][aria-selected="true"]'),
+      ];
+      expect(
+        selectedTabs.some((tab) =>
+          tab.textContent?.includes(translate('shell.document.project-entry')),
+        ),
+      ).toBe(true);
+    });
+
+    // 2. Press Ctrl+S on project-entry tab -> read-only save failure renders visible persistent floating toast.
+    fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+    const toast = await waitFor(() => view.getByTestId('workspace-notice-toast'));
+    expect(toast.getAttribute('data-persistent')).toBe('true');
+    expect(toast.textContent).toContain(permissionError);
+    expect(backend.getDirty()).toBe(true);
+
+    // 3. Manual dismiss clears the persistent toast on project-entry tab.
+    fireEvent.click(
+      within(toast).getByRole('button', { name: translate('editor.dialog.dismiss') }),
+    );
+    await waitFor(() => expect(view.queryByTestId('workspace-notice-toast')).toBeNull());
+
+    // 4. Trigger Ctrl+S failure again, then restore write permission and re-save -> clears persistent error and dirty state.
+    fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => {
+      expect(view.getByTestId('workspace-notice-toast').textContent).toContain(permissionError);
+    });
+
+    writable = true;
+    fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => {
+      expect(backend.getDirty()).toBe(false);
+      expect(view.queryByTestId('workspace-notice-toast')).toBeNull();
+    });
   });
 });

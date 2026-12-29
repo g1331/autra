@@ -104,8 +104,6 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const fallbackExternalSdkSeq = { current: 0 };
   const externalSdkSeq = session.externalSdkSeq ?? fallbackExternalSdkSeq;
   const { generationPreview, generationKind, generated, buildDirectory, built } = session.state;
-  const setSavePreview = session.field('savePreview');
-  const setPreviewPath = session.field('previewPath');
   const setNotice = session.field('notice');
   const setGenerated = session.field('generated');
   const setBuilt = session.field('built');
@@ -209,8 +207,11 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           setNotice({ tone: 'info', text: message('workflow.save.noChanges') });
           return;
         }
-        setSavePreview(preview);
-        setPreviewPath(firstChangedPreviewPath(preview));
+        patchState({
+          savePreview: preview,
+          savePreviewError: null,
+          previewPath: firstChangedPreviewPath(preview),
+        });
       },
     );
   }
@@ -360,6 +361,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         }
         patchState({
           integrationPreview: preview,
+          savePreviewError: null,
           integrationIssues: [],
           integrationPreviewPath: firstChangedPreviewPath(preview),
         });

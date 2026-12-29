@@ -187,6 +187,7 @@ export function renderSavePreview(
     | 'previewPath'
     | 'saveIntegration'
     | 'savePreview'
+    | 'savePreviewError'
     | 'savingForReplacement'
     | 'integrationSavePending'
     | 'setIntegrationPreviewPath'
@@ -209,7 +210,7 @@ export function renderSavePreview(
         size="preview"
         className="preview-split-dialog"
         {...busy}
-        notice={c.notice}
+        notice={c.notice ?? c.savePreviewError}
         title={t('workflow.save.title')}
         onClose={close}
         footer={

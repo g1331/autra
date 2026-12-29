@@ -288,10 +288,23 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
     }
   }
 
+  const nextSavePreview = Object.hasOwn(patch, 'savePreview')
+    ? (patch.savePreview ?? null)
+    : state.delivery.savePreview;
+  const nextIntegrationPreview = Object.hasOwn(patch, 'integrationPreview')
+    ? (patch.integrationPreview ?? null)
+    : state.editing.integrationPreview;
+  const clearSavePreviewError =
+    !nextSavePreview &&
+    !nextIntegrationPreview &&
+    state.delivery.savePreviewError !== null &&
+    !Object.hasOwn(patch, 'savePreviewError');
+
   return {
     ...patch,
     ...(hasNotificationPatch ? notificationPatch : {}),
     ...(hasTreePatch ? treePatch : {}),
+    ...(clearSavePreviewError ? { savePreviewError: null } : {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null

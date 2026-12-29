@@ -1,4 +1,5 @@
 import type { Text } from '../../i18n';
+import type { Notice } from '../../shared/ui/forms';
 import type {
   BuildResult,
   BuildTarget,
@@ -69,6 +70,7 @@ export type DeliveryState = {
   virtualResult: VirtualResult | null;
   operationIssues: Issue[];
   savePreview: SavePreview | null;
+  savePreviewError: NonNullable<Notice> | null;
   previewPath: string;
   ecuOutputDirectory: string;
   ecuImportDirectory: string;
@@ -117,6 +119,7 @@ export function initialDeliveryState(): DeliveryState {
     virtualResult: null,
     operationIssues: [],
     savePreview: null,
+    savePreviewError: null,
     previewPath: '',
     ecuOutputDirectory: '',
     ecuImportDirectory: '',

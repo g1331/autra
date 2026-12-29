@@ -1173,7 +1173,7 @@ export default function App() {
     Boolean(floatingNoticeId) &&
     !previewOpen &&
     !c.settingsOpen &&
-    !startSurface &&
+    (!startSurface || (showingSaveError && Boolean(c.workspace))) &&
     !notificationCenterOpen &&
     (!notificationsMuted || floatingNotice?.tone === 'error');
   const openRejectionDetails = () => {

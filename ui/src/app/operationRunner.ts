@@ -102,7 +102,11 @@ export function createOperationRunner(
       requireReady();
       running.current = true;
       setBusy(label);
-      setNotice(null);
+      if (stage === 'save') {
+        patchState({ notice: null, savePreviewError: null });
+      } else {
+        setNotice(null);
+      }
       if (stage)
         markStage(stage, 'running', composedMessage('controller.operation.running', { label }));
       const result = await job();
@@ -129,7 +133,14 @@ export function createOperationRunner(
         ...(stage === 'save' ? { persistent: true as const } : {}),
       };
       if (stage === 'save') {
-        patchState({ notice: null, saveErrorNotice: errorNotice });
+        const inSavePreview = Boolean(
+          stateRef.current.savePreview || stateRef.current.integrationPreview,
+        );
+        patchState({
+          notice: null,
+          saveErrorNotice: errorNotice,
+          ...(inSavePreview ? { savePreviewError: errorNotice } : {}),
+        });
       } else {
         setNotice(errorNotice);
       }
