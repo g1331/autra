@@ -55,6 +55,38 @@ pub(super) fn prepare_ecu_for_operation<'a>(
     )
 }
 
+pub(crate) const GENERATION_PREVIEW_STALE_CODE: &str = "GENERATION_PREVIEW_STALE";
+
+fn is_generation_preview_stale_message(message: &autosar_config_core::LocalizedText) -> bool {
+    match message {
+        autosar_config_core::LocalizedText::Message(msg) => matches!(
+            msg.key.as_ref(),
+            "backend.generation.preview_stale" | "backend.generation.confirmation_stale"
+        ),
+        autosar_config_core::LocalizedText::Messages(items) => {
+            items.iter().any(is_generation_preview_stale_message)
+        }
+        autosar_config_core::LocalizedText::Raw(_) => false,
+    }
+}
+
+fn generation_preview_failure(
+    message: impl Into<autosar_config_core::LocalizedText>,
+) -> Vec<PlanDiagnostic> {
+    let message = message.into();
+    if is_generation_preview_stale_message(&message) {
+        return vec![PlanDiagnostic {
+            category: DiagnosticCategory::Tool,
+            code: GENERATION_PREVIEW_STALE_CODE.into(),
+            file: None,
+            object: None,
+            message,
+            remedy: autosar_config_core::product_message!("backend.workbench.resolve_context"),
+        }];
+    }
+    integration_failure(message)
+}
+
 pub(crate) fn run_read_generation_preview_file(
     state: &Arc<AppState>,
     fingerprint: &str,
@@ -79,7 +111,7 @@ pub(crate) fn run_read_generation_preview_file(
             }
             read_preview_file_from_verified_preview(&preview.output_directory, relative_path)
         })
-        .map_err(integration_failure)
+        .map_err(generation_preview_failure)
 }
 
 #[tauri::command]
@@ -136,6 +168,43 @@ pub(super) async fn preview_ecu_project(
     })
     .await
 }
+pub(crate) fn run_generate_ecu_project(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    output_directory: &str,
+    handoff: bool,
+    revision: &str,
+) -> Result<Reply<GenerationReport>, Vec<PlanDiagnostic>> {
+    let operation = state
+        .begin(
+            fingerprint,
+            autosar_config_core::product_message!("backend.operation.generate_ecu"),
+            OperationKind::Read,
+        )
+        .map_err(integration_failure)?;
+    let plan = ecu_plan(&operation)?;
+    let project = prepare_ecu_for_operation(&operation, &plan, handoff)?;
+    let staged = project
+        .stage_previewed(Path::new(output_directory), revision)
+        .map_err(generation_preview_failure)?;
+    operation
+        .commit(|session| {
+            operation.snapshot.workspace()?.verify_saved_sources()?;
+            let report = staged.commit()?;
+            state.clear_generation_preview(session);
+            state.record_project_paths_locked(
+                session,
+                ProjectPreferencePatch {
+                    ecu_output_directory: Some(report.output_directory.clone()),
+                    ..Default::default()
+                },
+                None,
+            );
+            Ok(report)
+        })
+        .map_err(generation_preview_failure)
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn generate_ecu_project(
@@ -146,34 +215,7 @@ pub(super) async fn generate_ecu_project(
     revision: String,
 ) -> Result<Reply<GenerationReport>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!("backend.operation.generate_ecu"),
-                OperationKind::Read,
-            )
-            .map_err(integration_failure)?;
-        let plan = ecu_plan(&operation)?;
-        let project = prepare_ecu_for_operation(&operation, &plan, handoff)?;
-        let staged = project
-            .stage_previewed(Path::new(&output_directory), &revision)
-            .map_err(integration_failure)?;
-        operation
-            .commit(|session| {
-                operation.snapshot.workspace()?.verify_saved_sources()?;
-                let report = staged.commit()?;
-                state.clear_generation_preview(session);
-                state.record_project_paths_locked(
-                    session,
-                    ProjectPreferencePatch {
-                        ecu_output_directory: Some(report.output_directory.clone()),
-                        ..Default::default()
-                    },
-                    None,
-                );
-                Ok(report)
-            })
-            .map_err(integration_failure)
+        run_generate_ecu_project(&state, &fingerprint, &output_directory, handoff, &revision)
     })
     .await
 }
@@ -1831,5 +1873,300 @@ BO_ 272 BodyLampCmd: 8 BodyEcu
                 "expected specific behavioral assertion failure marker, got {serialized_log}"
             );
         }
+    }
+
+    fn collect_directory_snapshot(root: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        fn walk(base: &Path, dir: &Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+            for entry in fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.is_dir() {
+                    walk(base, &path, out);
+                } else {
+                    let rel = path
+                        .strip_prefix(base)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    out.insert(rel, fs::read(&path).unwrap());
+                }
+            }
+        }
+        let mut out = std::collections::BTreeMap::new();
+        walk(root, root, &mut out);
+        out
+    }
+
+    #[test]
+    fn direct_confirm_after_external_removal_returns_structured_stale_code_with_zero_writes() {
+        let dir = TempDir::new("direct-confirm-stale");
+        let state = AppState::new(dir.0.join("settings.json")).unwrap();
+        let creation = Workspace::preview_project_creation(
+            &dir.0.join("VirtualEcuDidDtc"),
+            "VirtualEcuDidDtc",
+            "standard-ecu",
+        )
+        .unwrap();
+        let mut workspace = Workspace::create_project_previewed(&creation).unwrap();
+        let init_preview = workspace.preview_application_initialization().unwrap();
+        workspace
+            .initialize_application_previewed(&init_preview)
+            .unwrap();
+        let target = state.capabilities().unwrap().target;
+        let out_dir = dir.0.join("out-ecu");
+        let plan = workspace.saved_integration_plan().unwrap();
+        autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
+            &workspace,
+            &plan,
+            target,
+            autosar_config_core::DeliveryMode::StandaloneVirtualEcu,
+            false,
+        )
+        .unwrap()
+        .generate(&out_dir)
+        .unwrap();
+
+        let user_custom_path = out_dir.join("app/EchoApplication/user_preserved.c");
+        fs::write(&user_custom_path, "/* user custom file */\n").unwrap();
+
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let open_op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        open_op
+            .commit(move |session| {
+                session.workspace = Some(Arc::new(workspace));
+                session.delivery_mode = autosar_config_core::DeliveryMode::ConfigOnly;
+                Ok(())
+            })
+            .unwrap();
+
+        let fp = state.capabilities().unwrap().fingerprint;
+        let out_str = out_dir.to_string_lossy().into_owned();
+
+        // 1. Switch to Config-Only and preview source (contains pending removed CanIf.h & preserved app/).
+        let preview = run_preview_ecu_project(&state, &fp, &out_str, false)
+            .unwrap()
+            .value;
+        assert!(
+            preview
+                .files
+                .iter()
+                .any(|f| f.path == "bsw/comm/CanIf/include/CanIf.h" && f.status == "removed"),
+            "expected CanIf.h to be scheduled for removal when switching to Config-Only"
+        );
+        assert!(
+            preview
+                .files
+                .iter()
+                .any(|f| f.path == "app/EchoApplication/EchoApplication.c"
+                    && f.status == "preserved"),
+            "expected EchoApplication.c to be preserved"
+        );
+
+        // 2. Externally remove CanIf.h while preview dialog stays open.
+        fs::remove_file(out_dir.join("bsw/comm/CanIf/include/CanIf.h")).unwrap();
+        let snapshot_before_confirm = collect_directory_snapshot(&out_dir);
+        let echo_before = fs::read(out_dir.join("app/EchoApplication/EchoApplication.c")).unwrap();
+
+        // 3. Do NOT call run_read_generation_preview_file; directly confirm export with old revision.
+        let err = match run_generate_ecu_project(&state, &fp, &out_str, false, &preview.revision) {
+            Err(err) => err,
+            Ok(_) => panic!("direct confirm with stale revision after external removal must fail"),
+        };
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].category, DiagnosticCategory::Tool);
+        assert_eq!(err[0].code, GENERATION_PREVIEW_STALE_CODE);
+        assert_ne!(err[0].code, "WORKBENCH_CONTEXT");
+        assert_eq!(
+            serde_json::to_value(&err[0].message).unwrap()["key"],
+            "backend.generation.preview_stale"
+        );
+
+        // 4. Strict zero-write invariant: directory file set & user file contents are 100% unchanged.
+        let snapshot_after_confirm = collect_directory_snapshot(&out_dir);
+        assert_eq!(
+            snapshot_after_confirm, snapshot_before_confirm,
+            "rejected stale confirm must make zero writes to output directory"
+        );
+        assert_eq!(
+            fs::read(out_dir.join("app/EchoApplication/EchoApplication.c")).unwrap(),
+            echo_before
+        );
+        assert_eq!(
+            fs::read(&user_custom_path).unwrap(),
+            b"/* user custom file */\n"
+        );
+
+        // 5. Re-previewing produces a fresh revision whose confirmation succeeds cleanly.
+        let fresh_preview = run_preview_ecu_project(&state, &fp, &out_str, false)
+            .unwrap()
+            .value;
+        assert_ne!(fresh_preview.revision, preview.revision);
+        assert!(
+            !fresh_preview
+                .files
+                .iter()
+                .any(|f| f.path == "bsw/comm/CanIf/include/CanIf.h")
+        );
+        let report =
+            run_generate_ecu_project(&state, &fp, &out_str, false, &fresh_preview.revision)
+                .expect("confirming fresh re-preview must succeed")
+                .value;
+        assert!(
+            report
+                .files
+                .iter()
+                .any(|path| path == "autra_gendata.cmake"),
+            "expected Config-Only generation report to include autra_gendata.cmake"
+        );
+        assert!(
+            report
+                .preserved_files
+                .iter()
+                .any(|path| path == "app/EchoApplication/EchoApplication.c"),
+            "expected Config-Only generation report to preserve EchoApplication.c"
+        );
+        assert_eq!(
+            fs::read(out_dir.join("app/EchoApplication/EchoApplication.c")).unwrap(),
+            echo_before
+        );
+        assert_eq!(
+            fs::read(&user_custom_path).unwrap(),
+            b"/* user custom file */\n"
+        );
+    }
+
+    #[test]
+    fn non_stale_delivery_errors_never_emit_generation_preview_stale_code() {
+        // 1. Direct classifier matrix: stale keys map to GENERATION_PREVIEW_STALE,
+        //    while non-stale keys and raw IO/permission errors remain WORKBENCH_CONTEXT.
+        let preview_stale_diag = generation_preview_failure(autosar_config_core::product_message!(
+            "backend.generation.preview_stale"
+        ));
+        assert_eq!(preview_stale_diag[0].code, GENERATION_PREVIEW_STALE_CODE);
+        assert_eq!(
+            serde_json::to_value(&preview_stale_diag[0].message).unwrap()["key"],
+            "backend.generation.preview_stale"
+        );
+
+        let confirm_stale_diag = generation_preview_failure(autosar_config_core::product_message!(
+            "backend.generation.confirmation_stale"
+        ));
+        assert_eq!(confirm_stale_diag[0].code, GENERATION_PREVIEW_STALE_CODE);
+        assert_eq!(
+            serde_json::to_value(&confirm_stale_diag[0].message).unwrap()["key"],
+            "backend.generation.confirmation_stale"
+        );
+
+        for non_stale in [
+            autosar_config_core::LocalizedText::evidence(
+                "Permission denied: /tmp/GENERATION_PREVIEW_STALE/out",
+            ),
+            autosar_config_core::product_message!(
+                "backend.generation.output_changed_type",
+                "path" => "/tmp/out"
+            ),
+            autosar_config_core::product_message!(
+                "backend.generation.output_install_failed",
+                "error" => "EACCES"
+            ),
+            autosar_config_core::product_message!("backend.workbench.operation_cancelled"),
+            autosar_config_core::product_message!("backend.workbench.stale_delivery"),
+        ] {
+            let diags = generation_preview_failure(non_stale);
+            assert_eq!(diags[0].code, "WORKBENCH_CONTEXT");
+            assert_ne!(diags[0].code, GENERATION_PREVIEW_STALE_CODE);
+        }
+
+        // 2. End-to-end run_generate_ecu_project non-stale rejections (output path is a file,
+        //    invalid empty path, mismatched workbench fingerprint) must emit WORKBENCH_CONTEXT.
+        let dir = TempDir::new("non-stale-generate-errors");
+        let state = AppState::new(dir.0.join("settings.json")).unwrap();
+        let creation = Workspace::preview_project_creation(
+            &dir.0.join("StandardEcu"),
+            "StandardEcu",
+            "standard-ecu",
+        )
+        .unwrap();
+        let mut workspace = Workspace::create_project_previewed(&creation).unwrap();
+        let init_preview = workspace.preview_application_initialization().unwrap();
+        workspace
+            .initialize_application_previewed(&init_preview)
+            .unwrap();
+        let fp0 = state.capabilities().unwrap().fingerprint;
+        let open_op = state
+            .begin(
+                &fp0,
+                autosar_config_core::product_message!("backend.operation.open"),
+                OperationKind::Open,
+            )
+            .unwrap();
+        open_op
+            .commit(move |session| {
+                session.workspace = Some(Arc::new(workspace));
+                Ok(())
+            })
+            .unwrap();
+
+        let fp = state.capabilities().unwrap().fingerprint;
+        let blocker_file = dir.0.join("not-a-directory");
+        fs::write(&blocker_file, "plain file\n").unwrap();
+        let file_err = match run_generate_ecu_project(
+            &state,
+            &fp,
+            &blocker_file.to_string_lossy(),
+            false,
+            "any-rev",
+        ) {
+            Err(err) => err,
+            Ok(_) => panic!("expected regular-file output path to be rejected"),
+        };
+        assert_eq!(file_err[0].code, "WORKBENCH_CONTEXT");
+        assert_ne!(file_err[0].code, GENERATION_PREVIEW_STALE_CODE);
+        let file_err_json = serde_json::to_string(&file_err).unwrap();
+        assert!(!file_err_json.contains("backend.generation.preview_stale"));
+        assert!(!file_err_json.contains("backend.generation.confirmation_stale"));
+
+        let empty_err = match run_generate_ecu_project(&state, &fp, "", false, "any-rev") {
+            Err(err) => err,
+            Ok(_) => panic!("expected empty output path to be rejected"),
+        };
+        assert_eq!(empty_err[0].code, "WORKBENCH_CONTEXT");
+        assert_ne!(empty_err[0].code, GENERATION_PREVIEW_STALE_CODE);
+
+        let fp_err = match run_generate_ecu_project(
+            &state,
+            "999:999",
+            &dir.0.join("out").to_string_lossy(),
+            false,
+            "any-rev",
+        ) {
+            Err(err) => err,
+            Ok(_) => panic!("expected mismatched fingerprint to be rejected"),
+        };
+        assert_eq!(fp_err[0].code, "WORKBENCH_CONTEXT");
+        assert_ne!(fp_err[0].code, GENERATION_PREVIEW_STALE_CODE);
+
+        // 3. Unpreviewed read_generation_preview_file emits GENERATION_PREVIEW_STALE,
+        //    whereas unsafe path traversal on a valid preview emits WORKBENCH_CONTEXT.
+        let unpreviewed_err = match run_read_generation_preview_file(
+            &state,
+            &fp,
+            &dir.0.join("out").to_string_lossy(),
+            "target.json",
+        ) {
+            Err(err) => err,
+            Ok(_) => panic!("expected unpreviewed read to fail"),
+        };
+        assert_eq!(unpreviewed_err[0].code, GENERATION_PREVIEW_STALE_CODE);
+        assert_eq!(
+            serde_json::to_value(&unpreviewed_err[0].message).unwrap()["key"],
+            "backend.generation.preview_stale"
+        );
     }
 }

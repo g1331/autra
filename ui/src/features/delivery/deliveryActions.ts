@@ -4,6 +4,7 @@ import type { Text } from '../../i18n';
 import type { Value } from '../../ipc';
 import type {
   DeliveryMode,
+  GenerationPreview,
   GenerationPreviewFileContent,
   IntegrationInspection,
   ProjectPreferencePatch,
@@ -23,6 +24,8 @@ import type { PreferencePersistQueue, WorkbenchSession } from '../../app/session
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
 import { hasSaveFileContentChange } from './GitDiffViewer';
+import { extractStalePreviewMessage, isStalePreviewError } from './GenerationPreviewViewer';
+import type { GenerationPreviewInvalidationReason } from './state';
 import {
   buildExternalSdkProbeFailure,
   hasRealConfigBlockingDiagnostics,
@@ -103,14 +106,29 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   const { call, stateRef, field, state, patchState, running, epoch } = session;
   const fallbackExternalSdkSeq = { current: 0 };
   const externalSdkSeq = session.externalSdkSeq ?? fallbackExternalSdkSeq;
-  const { generationPreview, generationKind, generated, buildDirectory, built } = session.state;
+  const { generated, buildDirectory, built } = session.state;
   const setNotice = session.field('notice');
   const setGenerated = session.field('generated');
   const setBuilt = session.field('built');
   const setVirtualResult = session.field('virtualResult');
   const setOperationIssues = session.field('operationIssues');
-  const setGenerationPreview = session.field('generationPreview');
-  const setGenerationPreviewPath = session.field('generationPreviewPath');
+
+  function invalidateGenerationPreview(
+    preview: GenerationPreview,
+    reason: GenerationPreviewInvalidationReason,
+    detail?: Text | null,
+  ) {
+    if (stateRef.current.generationPreview !== preview) return;
+    const current = stateRef.current.generationPreviewInvalidation;
+    if (current?.preview === preview && (!detail || current.detail)) return;
+    patchState({
+      generationPreviewInvalidation: {
+        preview,
+        reason,
+        detail: detail ?? current?.detail ?? null,
+      },
+    });
+  }
 
   function initialVirtualStage(modeOverride?: DeliveryMode) {
     const mode = modeOverride ?? stateRef.current.deliveryMode;
@@ -403,6 +421,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     patchState({
       ecuOutputDirectory: path,
       generationPreview: null,
+      generationPreviewInvalidation: null,
       generated: null,
       built: null,
       virtualResult: null,
@@ -678,6 +697,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         patchState({
           deliveryMode: mode,
           generationPreview: null,
+          generationPreviewInvalidation: null,
           generated: null,
           built: null,
           virtualResult: null,
@@ -709,6 +729,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
         patchState({
           withAppTests: enabled,
           generationPreview: null,
+          generationPreviewInvalidation: null,
           generated: null,
           built: null,
           virtualResult: null,
@@ -758,6 +779,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
           externalSdkBuild: null,
           externalSdkFocusRequestId: null,
           generationPreview: null,
+          generationPreviewInvalidation: null,
           generated: null,
           built: null,
           virtualResult: null,
@@ -775,26 +797,32 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
   }
 
   function previewEcu() {
-    if (projectNeedsSave(state) || unapplied || !state.ecuOutputDirectory.trim()) return;
+    const current = stateRef.current;
+    if (projectNeedsSave(current) || unapplied || !current.ecuOutputDirectory.trim()) return;
+    const outputDirectory = current.ecuOutputDirectory;
+    const handoff = current.generationKind === 'handoff';
     void run(
       { kind: 'action', label: message('activity.previewSource') },
       async () => {
         const inspection = await call('inspect_integration');
         if (!inspection.description) throw inspection.diagnostics;
         const preview = await call('preview_ecu_project', {
-          outputDirectory: state.ecuOutputDirectory,
-          handoff: generationKind === 'handoff',
+          outputDirectory,
+          handoff,
         });
         return { inspection, preview };
       },
       ({ inspection, preview }) => {
         acceptIntegration(inspection);
-        setGenerationPreview(preview);
         const preferred =
           preview.files.find(
             (item) => item.status !== 'unchanged' && item.status !== 'preserved',
           ) ?? preview.files[0];
-        setGenerationPreviewPath(preferred?.path ?? '');
+        patchState({
+          generationPreview: preview,
+          generationPreviewPath: preferred?.path ?? '',
+          generationPreviewInvalidation: null,
+        });
         markStage('validate', 'done', message('workflow.stage.integrationValidated'));
       },
     );
@@ -807,10 +835,25 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     if (!native || !preview) {
       return { path: relativePath, status: 'missing', byteSize: 0, content: null };
     }
-    return call('read_generation_preview_file', {
-      outputDirectory: preview.outputDirectory,
-      relativePath,
-    });
+    try {
+      const result = await call('read_generation_preview_file', {
+        outputDirectory: preview.outputDirectory,
+        relativePath,
+      });
+      if (result.status === 'missing') {
+        invalidateGenerationPreview(preview, 'missing');
+      }
+      return result;
+    } catch (error) {
+      if (isStalePreviewError(error)) {
+        invalidateGenerationPreview(
+          preview,
+          'stale',
+          extractStalePreviewMessage(error) ?? message('backend.generation.preview_stale'),
+        );
+      }
+      throw error;
+    }
   }
 
   async function openCustomTestDocs() {
@@ -832,18 +875,38 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   function generateEcu() {
     // The preview dialog is the only confirmation; it names the files and directory.
-    if (!generationPreview) return;
+    const preview = stateRef.current.generationPreview;
+    if (!preview) return;
+    if (stateRef.current.generationPreviewInvalidation?.preview === preview) return;
+    const outputDirectory = preview.outputDirectory;
+    const handoff = stateRef.current.generationKind === 'handoff';
+    const revision = preview.revision;
     void run(
       { kind: 'action', label: message('activity.generate') },
-      () =>
-        call('generate_ecu_project', {
-          outputDirectory: generationPreview.outputDirectory,
-          handoff: generationKind === 'handoff',
-          revision: generationPreview.revision,
-        }),
+      async () => {
+        try {
+          return await call('generate_ecu_project', {
+            outputDirectory,
+            handoff,
+            revision,
+          });
+        } catch (error) {
+          if (isStalePreviewError(error)) {
+            invalidateGenerationPreview(
+              preview,
+              'confirm-stale',
+              extractStalePreviewMessage(error) ?? message('backend.generation.preview_stale'),
+            );
+          }
+          throw error;
+        }
+      },
       (value) => {
         setGenerated(value);
-        setGenerationPreview(null);
+        patchState({
+          generationPreview: null,
+          generationPreviewInvalidation: null,
+        });
         setBuilt(null);
         setVirtualResult(null);
         setOperationIssues(value.issues);
@@ -866,9 +929,10 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
 
   function preflightEcu() {
     if (projectNeedsSave(state) || unapplied) return;
+    const handoff = stateRef.current.generationKind === 'handoff';
     void run(
       { kind: 'action', label: message('activity.preflight') },
-      () => call('preflight_ecu', { handoff: generationKind === 'handoff' }),
+      () => call('preflight_ecu', { handoff }),
       (report) => {
         field('preflight')(report);
         setNotice({
@@ -1049,6 +1113,7 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
     saveIntegration,
     previewEcu,
     readGenerationPreviewFile,
+    invalidateGenerationPreview,
     openCustomTestDocs,
     generateEcu,
     preflightEcu,

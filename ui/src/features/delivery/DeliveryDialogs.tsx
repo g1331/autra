@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { Button } from '../../shared/ui/Button';
-import type { useLocale } from '../../i18n';
+import { message, type Text, type useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { GenerationPreview } from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
@@ -10,14 +10,17 @@ import { Disclosure } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import { targetLabel } from '../../shared/ui/labels';
 import {
+  extractStalePreviewMessage,
   GenerationPreviewViewer,
   isStalePreviewError,
   summarizeGenerationPreviewFiles,
 } from './GenerationPreviewViewer';
 import { GitDiffViewer, hasSaveFileContentChange } from './GitDiffViewer';
+import type { GenerationPreviewInvalidation } from './state';
 
 const previewInstanceIds = new WeakMap<GenerationPreview, number>();
 let nextPreviewInstanceId = 1;
+const staleNoticeOwners = new WeakMap<object, GenerationPreview>();
 
 function getPreviewInstanceId(preview: GenerationPreview): number {
   let id = previewInstanceIds.get(preview);
@@ -26,6 +29,29 @@ function getPreviewInstanceId(preview: GenerationPreview): number {
     previewInstanceIds.set(preview, id);
   }
   return id;
+}
+
+function classifyStaleNoticeForPreview(
+  notice: Workbench['notice'],
+  preview: GenerationPreview,
+): { matches: boolean; foreign: boolean; detail: Text | null } {
+  if (!notice || notice.tone !== 'error') {
+    return { matches: false, foreign: false, detail: null };
+  }
+  const stale = isStalePreviewError(notice.text) || isStalePreviewError(notice.detail);
+  if (!stale) {
+    return { matches: false, foreign: false, detail: null };
+  }
+  const owner = staleNoticeOwners.get(notice);
+  if (owner && owner !== preview) {
+    return { matches: false, foreign: true, detail: null };
+  }
+  if (!owner) {
+    staleNoticeOwners.set(notice, preview);
+  }
+  const detail =
+    extractStalePreviewMessage(notice.detail) ?? extractStalePreviewMessage(notice.text);
+  return { matches: true, foreign: false, detail };
 }
 
 export function renderApplicationPreview(
@@ -276,7 +302,8 @@ type GenerationPreviewController = Pick<
   | 'readGenerationPreviewFile'
   | 'setGenerationPreview'
   | 'setGenerationPreviewPath'
->;
+> &
+  Partial<Pick<Workbench, 'generationPreviewInvalidation' | 'invalidateGenerationPreview'>>;
 
 function GenerationPreviewDialog({
   c,
@@ -288,18 +315,32 @@ function GenerationPreviewDialog({
   locale: ReturnType<typeof useLocale>;
 }) {
   const { t } = locale;
-  const [invalidatedPreview, setInvalidatedPreview] = useState<GenerationPreview | null>(null);
+  const [localInvalidation, setLocalInvalidation] = useState<GenerationPreviewInvalidation | null>(
+    null,
+  );
   const [focusedState, setFocusedState] = useState<{
     preview: GenerationPreview;
     path: string;
   } | null>(null);
-  const noticeStale =
-    c.notice?.tone === 'error' &&
-    (isStalePreviewError(c.notice.text) || isStalePreviewError(c.notice.detail));
-  if (noticeStale && invalidatedPreview !== preview) {
-    setInvalidatedPreview(preview);
+  const controllerInvalidation =
+    c.generationPreviewInvalidation?.preview === preview ? c.generationPreviewInvalidation : null;
+  const noticeCheck = classifyStaleNoticeForPreview(c.notice, preview);
+  if (noticeCheck.matches && localInvalidation?.preview !== preview) {
+    setLocalInvalidation({
+      preview,
+      reason: 'confirm-stale',
+      detail: noticeCheck.detail,
+    });
   }
-  const previewStale = invalidatedPreview === preview;
+  const activeInvalidation =
+    controllerInvalidation ?? (localInvalidation?.preview === preview ? localInvalidation : null);
+  const previewStale = Boolean(activeInvalidation) || noticeCheck.matches;
+  const dialogNotice = noticeCheck.foreign ? null : c.notice;
+  // Surface the structured backend expiry reason inside the outdated banner once the
+  // error notice is dismissed or replaced (e.g. failed re-preview), avoiding duplicate
+  // copy while the matching stale NoticeBanner is already shown inside the dialog.
+  const outdatedBannerDetail =
+    previewStale && !noticeCheck.matches ? (activeInvalidation?.detail ?? null) : null;
   const focusedFilePath = focusedState?.preview === preview ? focusedState.path : null;
   const previewInstanceKey = String(getPreviewInstanceId(preview));
   const busy = { busy: c.busy, onCancelBusy: c.cancelOperation };
@@ -316,7 +357,7 @@ function GenerationPreviewDialog({
       size="preview"
       className="preview-split-dialog"
       {...busy}
-      notice={c.notice}
+      notice={dialogNotice}
       title={
         c.generationKind === 'handoff'
           ? t('workflow.generation.handoffTitle')
@@ -376,7 +417,10 @@ function GenerationPreviewDialog({
               data-testid="gen-preview-confirm"
               disabled={Boolean(c.busy) || previewStale}
               title={previewStale ? t('workflow.generation.staleConfirmDisabled') : undefined}
-              onClick={() => void c.generateEcu()}
+              onClick={() => {
+                if (previewStale) return;
+                void c.generateEcu();
+              }}
             >
               {c.generationKind === 'handoff'
                 ? t('action.confirmExport')
@@ -412,10 +456,15 @@ function GenerationPreviewDialog({
         revision={preview.revision}
         previewInstanceKey={previewInstanceKey}
         previewInvalidated={previewStale}
+        previewInvalidationDetail={outdatedBannerDetail}
         focusedFilePath={focusedFilePath}
         onFocusedFilePathChange={(path) => setFocusedState(path ? { preview, path } : null)}
         onLoadFileContent={c.readGenerationPreviewFile}
-        onPreviewInvalidated={() => setInvalidatedPreview(preview)}
+        onPreviewInvalidated={(reason) => {
+          const detail = reason === 'stale' ? message('backend.generation.preview_stale') : null;
+          setLocalInvalidation({ preview, reason, detail });
+          c.invalidateGenerationPreview?.(preview, reason, detail);
+        }}
       />
     </Dialog>
   );

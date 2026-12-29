@@ -159,11 +159,23 @@ export type TestbenchDidTargetContext = {
   buildVersion: string | null;
 };
 
+export type GenerationPreviewInvalidationReason = 'missing' | 'stale' | 'confirm-stale';
+
+export type GenerationPreviewInvalidation = {
+  /** Exact GenerationPreview instance invalidated; isolates lock strictly to this preview object. */
+  preview: GenerationPreview;
+  /** Structured trigger source that invalidated this preview. */
+  reason: GenerationPreviewInvalidationReason;
+  /** Optional structured backend reason text (e.g. backend.generation.preview_stale). */
+  detail?: Text | null;
+};
+
 export type DeliveryState = {
   stages: Record<Stage, StageRecord>;
   generated: GenerateResult | null;
   generationPreview: GenerationPreview | null;
   generationPreviewPath: string;
+  generationPreviewInvalidation: GenerationPreviewInvalidation | null;
   generationKind: 'project' | 'handoff';
   deliveryMode: DeliveryMode;
   withAppTests: boolean;
@@ -214,6 +226,7 @@ export function initialDeliveryState(): DeliveryState {
     generated: null,
     generationPreview: null,
     generationPreviewPath: '',
+    generationPreviewInvalidation: null,
     generationKind: 'project',
     deliveryMode: 'standalone-virtual-ecu',
     withAppTests: false,
