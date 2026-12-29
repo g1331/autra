@@ -51,6 +51,13 @@ import {
  * Used identically by resting DOM auditing and Chromium CDP :hover auditing.
  */
 export const LEFT_ACCENT_AUDIT_SELECTORS = [
+  '.workbench-dialog',
+  '.workbench-dialog > footer',
+  '.arch-instance-picker-item',
+  '.settings-tool-row',
+  '.doctor-tool-row',
+  '.preview-slot-dl',
+  '.change-preview-table tbody tr',
   '.autra-card',
   '[class*="card"]',
   '.autra-banner',
@@ -1458,11 +1465,18 @@ export function auditDomHardAssertions(options = {}) {
         });
       }
       const boxRect = scrollBox.getBoundingClientRect();
-      if (boxRect.height > 180.5) {
+      if (scrollBox.scrollWidth > scrollBox.clientWidth) {
         violations.push({
           category: 'dbc-onboarding-layout',
           selector: describeEl(scrollBox),
-          message: `Scrollable DBC findings container height (${Math.round(boxRect.height)}px) exceeds 180px cap`,
+          message: 'DBC findings overflow horizontally',
+        });
+      }
+      if (boxRect.height > 180) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: describeEl(scrollBox),
+          message: `Scrollable DBC findings container height (${boxRect.height}px) exceeds 180px cap`,
         });
       }
     }
@@ -1476,7 +1490,7 @@ export function auditDomHardAssertions(options = {}) {
       const collapsible = disclosure?.querySelector('.collapsible-grid');
       const advisoryScroll = doc.querySelector('[data-testid="dbc-unsupported-scroll"]');
       const nameInput = doc.querySelector(
-        '.start-form-section input:not([readonly]):not(.dbc-channel-input)',
+        '.start-form-section .form-fields > label > input[autocomplete="off"]:not([readonly]):not(.dbc-channel-input)',
       );
       const dirInput = doc.querySelector('.path-picker > input.path-picker-readonly');
       const submitBtn = doc.querySelector('.start-form-submit button');
@@ -1529,6 +1543,17 @@ export function auditDomHardAssertions(options = {}) {
             });
           }
         }
+      }
+      if (
+        !nameInput ||
+        !isVisible(nameInput) ||
+        nameInput.matches(':disabled, [aria-disabled="true"]')
+      ) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.start-form-section',
+          message: 'Project name input must be visible and editable',
+        });
       }
       if (!dirInput || !isVisible(dirInput) || !dirInput.readOnly) {
         violations.push({
@@ -2091,11 +2116,17 @@ export function auditDomHardAssertions(options = {}) {
     (el) => isVisible(el) && (!activeDialog || activeDialog.contains(el)),
   );
 
+  const hoverDepths = [];
   if (markHoverTargets) {
     for (const stale of doc.querySelectorAll('[data-g2-hover-target]')) {
       stale.removeAttribute('data-g2-hover-target');
     }
     for (const el of auditedAccentEls) {
+      let depth = 0;
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        if (parent.hasAttribute('data-g2-hover-target')) depth++;
+      }
+      hoverDepths.push(depth);
       el.setAttribute('data-g2-hover-target', '1');
     }
   }
@@ -2596,6 +2627,9 @@ export function auditDomHardAssertions(options = {}) {
     viewport: { width: vw, height: vh },
     testbenchMonitorTop,
     hoverTargetCount: auditedAccentEls.length,
+    hoverDepths,
+    missingHoverMarker:
+      onlyG2LeftAccent && auditedAccentEls.some((el) => !el.hasAttribute('data-g2-hover-target')),
     violations,
   };
 }
@@ -2629,7 +2663,9 @@ export async function runDomHardAssertions(
     const forcedNodeIds = [];
     const isStaleCdpNodeError = (err) => {
       const msg = err instanceof Error ? err.message : String(err);
-      return /Could not find node with given id|No node with given id/i.test(msg);
+      return /Could not find node with given id|No node with given id|G2 marker coverage/i.test(
+        msg,
+      );
     };
     const clearForcedNodes = async () => {
       if (!cdp) return;
@@ -2643,8 +2679,8 @@ export async function runDomHardAssertions(
       await cdp.send('DOM.enable');
       await cdp.send('CSS.enable');
 
-      let currentTargetCount = domAudit.hoverTargetCount;
-      let hoverAudit = null;
+      let marked = domAudit;
+      const hoverViolations = [];
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
@@ -2653,23 +2689,34 @@ export async function runDomHardAssertions(
             selector: '[data-g2-hover-target="1"]',
           });
           const uniqueNodeIds = [...new Set(nodeIds || [])];
-          if (uniqueNodeIds.length === 0) {
+          if (uniqueNodeIds.length !== marked.hoverTargetCount) {
             throw new Error(
-              `CDP DOM.querySelectorAll returned 0 nodes for ${currentTargetCount} visible G2 hover target(s)`,
+              `G2 marker coverage: found ${uniqueNodeIds.length} of ${marked.hoverTargetCount} targets`,
             );
           }
-          for (const nodeId of uniqueNodeIds) {
-            await cdp.send('CSS.forcePseudoState', {
-              nodeId,
-              forcedPseudoClasses: ['hover'],
-            });
-            forcedNodeIds.push(nodeId);
+          // DOM.querySelectorAll uses document order, as does the marking pass.
+          // Group siblings for speed but never force nested candidates together.
+          const groups = new Map();
+          for (const [index, nodeId] of uniqueNodeIds.entries()) {
+            const depth = marked.hoverDepths[index];
+            if (!groups.has(depth)) groups.set(depth, []);
+            groups.get(depth).push(nodeId);
           }
-          hoverAudit = await page.evaluate(auditDomHardAssertions, {
-            onlyG2LeftAccent: true,
-            skipStaticCssomG2: true,
-            leftAccentSelectors: LEFT_ACCENT_AUDIT_SELECTORS,
-          });
+          for (const group of groups.values()) {
+            for (const nodeId of group) {
+              await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] });
+              forcedNodeIds.push(nodeId);
+            }
+            const pass = await page.evaluate(auditDomHardAssertions, {
+              onlyG2LeftAccent: true,
+              skipStaticCssomG2: true,
+              leftAccentSelectors: LEFT_ACCENT_AUDIT_SELECTORS,
+            });
+            hoverViolations.push(...pass.violations);
+            if (pass.missingHoverMarker || pass.hoverTargetCount !== marked.hoverTargetCount)
+              throw new Error('G2 marker coverage changed during hover');
+            await clearForcedNodes();
+          }
           break;
         } catch (err) {
           if (attempt === 0 && isStaleCdpNodeError(err)) {
@@ -2683,22 +2730,21 @@ export async function runDomHardAssertions(
               markHoverTargets: true,
               leftAccentSelectors: LEFT_ACCENT_AUDIT_SELECTORS,
             });
-            currentTargetCount = refreshed?.hoverTargetCount ?? 0;
-            if (currentTargetCount === 0) {
-              hoverAudit = refreshed;
-              break;
-            }
+            marked = refreshed;
+            hoverViolations.push(...refreshed.violations);
+            if (marked.hoverTargetCount === 0)
+              throw new Error('G2 lost all marked candidates during retry');
             continue;
           }
           throw err;
         }
       }
 
-      if (hoverAudit) {
+      if (hoverViolations.length) {
         const existingKeys = new Set(
           domAudit.violations.map((v) => `${v.category}|${v.selector}|${v.message}`),
         );
-        for (const v of hoverAudit.violations) {
+        for (const v of hoverViolations) {
           if (v.category !== 'left-accent-stripe') continue;
           const key = `${v.category}|${v.selector}|${v.message}`;
           if (!existingKeys.has(key)) {
@@ -2803,7 +2849,7 @@ export async function runDomHardAssertions(
           message: `Expected 38 expanded DBC notice items in browser DOM, found ${expandedGeom.itemCount}`,
         });
       }
-      if (expandedGeom.height === null || expandedGeom.height > 180.5) {
+      if (expandedGeom.height === null || expandedGeom.height > 180) {
         domAudit.violations.push({
           category: 'dbc-onboarding-layout',
           selector: '[data-testid="dbc-unsupported-scroll"]',
@@ -2817,7 +2863,7 @@ export async function runDomHardAssertions(
           message: `Expanded 38-item DBC warnings box must overflow vertically (scrollHeight=${expandedGeom.scrollHeight}, clientHeight=${expandedGeom.clientHeight})`,
         });
       }
-      if (expandedGeom.scrollWidth > expandedGeom.clientWidth + 1) {
+      if (expandedGeom.scrollWidth > expandedGeom.clientWidth) {
         domAudit.violations.push({
           category: 'dbc-onboarding-layout',
           selector: '[data-testid="dbc-unsupported-scroll"]',
@@ -2989,7 +3035,7 @@ export async function runDomHardAssertions(
             'Blocking DBC conflicts must stay visibly rendered in role="alert" outside Disclosure',
         });
       }
-      if (geom.height === null || geom.height > 180.5) {
+      if (geom.height === null || geom.height > 180) {
         domAudit.violations.push({
           category: 'dbc-onboarding-layout',
           selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
@@ -3003,7 +3049,7 @@ export async function runDomHardAssertions(
           message: `Overflowing blocking conflicts box must scroll vertically (scrollHeight=${geom.scrollHeight}, clientHeight=${geom.clientHeight})`,
         });
       }
-      if (geom.scrollWidth > geom.clientWidth + 1) {
+      if (geom.scrollWidth > geom.clientWidth) {
         domAudit.violations.push({
           category: 'dbc-onboarding-layout',
           selector: '[data-testid="dbc-blocking-conflicts-scroll"]',

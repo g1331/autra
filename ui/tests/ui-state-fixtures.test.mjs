@@ -1250,6 +1250,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 8,
+            hoverDepths: Array(8).fill(0),
             violations: [],
           };
         }
@@ -1261,6 +1262,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 8,
+            hoverDepths: Array(8).fill(0),
             violations: [
               {
                 category: 'left-accent-stripe',
@@ -1315,6 +1317,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 3,
+            hoverDepths: Array(3).fill(0),
             violations: [],
           };
         }
@@ -1364,6 +1367,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
+            hoverDepths: Array(2).fill(0),
             violations: [],
           };
         }
@@ -1373,6 +1377,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
+            hoverDepths: Array(2).fill(0),
             violations: [],
           };
         }
@@ -1381,6 +1386,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
+            hoverDepths: Array(2).fill(0),
             violations: [
               {
                 category: 'left-accent-stripe',
@@ -1398,6 +1404,55 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     expect(retryResult.violations).toHaveLength(1);
     expect(retryResult.violations[0].selector).toBe('div[data-testid="card-5"]');
     expect(retryCleared).toEqual([201, 302, 301]);
+  });
+
+  test.each(['nested', 'partial', 'replaced'])('G2 rejects %s hover regressions', async (mode) => {
+    setupSyntheticDom({
+      html: '<div class="autra-card"><button class="gw-item-select">Child</button></div>',
+    });
+    const box = { left: 0, top: 0, right: 240, bottom: 42 };
+    mockRect(document.querySelector('.autra-card'), box);
+    mockRect(document.querySelector('button'), box);
+    const forced = new Set();
+    let queries = 0;
+    const cdp = {
+      send: async (method, params) => {
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelectorAll') {
+          queries++;
+          const marked = document.querySelectorAll(params.selector);
+          expect(marked).toHaveLength(2);
+          if (mode === 'partial') marked[1].removeAttribute('data-g2-hover-target');
+          return {
+            nodeIds: Array.from(document.querySelectorAll(params.selector), (_, i) => i + 1),
+          };
+        }
+        if (method === 'CSS.forcePseudoState') {
+          if (params.forcedPseudoClasses.length) forced.add(params.nodeId);
+          else forced.delete(params.nodeId);
+          const child = document.querySelector('button');
+          if (mode === 'replaced' && forced.has(1)) {
+            const replacement = document.createElement('button');
+            replacement.className = child.className;
+            mockRect(replacement, box);
+            child.replaceWith(replacement);
+          }
+          // Simulate .card:hover .child:not(:hover) with jsdom's real computed border.
+          child.style.borderLeft =
+            mode === 'nested' && forced.has(1) && !forced.has(2) ? '3px solid red' : '';
+        }
+      },
+      detach: async () => {},
+    };
+    const result = await runDomHardAssertions({
+      context: () => ({ newCDPSession: async () => cdp }),
+      evaluate: async (fn, opts) => fn(opts),
+    });
+    expect(result.violations.map((v) => v.category)).toEqual([
+      mode === 'nested' ? 'left-accent-stripe' : 'g2-hover-audit-error',
+    ]);
+    expect(queries).toBe(mode === 'nested' ? 1 : 2);
+    expect(forced.size).toBe(0);
   });
 
   test('Category 9 G2 R2 (#1275 P2-4): ignores @media print, disabled sheets, overridden ::before { display: none }, and full-box :hover borders while still catching active regressions', () => {
@@ -1707,6 +1762,14 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       true,
     );
 
+    expect(onboardingViolations.some((v) => v.message.includes('Project name'))).toBe(true);
+    document
+      .querySelector('.welcome-scroll')
+      .insertAdjacentHTML(
+        'beforeend',
+        '<section class="start-form-section"><div class="form-fields"><label>Project name<input autocomplete="off"></label></div></section>',
+      );
+    mockBox('.start-form-section input', { top: 380, w: 460, h: 32 });
     // Fix all issues (including W3C ACT 0ssw9k scroll attributes, collapsed inert scroll, and natural short scroll)
     const conflictScroll = document.querySelector('[data-testid="bad-conflict-scroll"]');
     conflictScroll.setAttribute('tabindex', '0');
@@ -1730,6 +1793,31 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     mockBox('.path-picker-readonly', { top: 440, w: 460, h: 32 });
     mockBox('.start-form-submit button', { top: 500, w: 120, h: 30 });
 
+    mockBox('[data-testid="bad-conflict-scroll"]', { top: 50, w: 520, h: 180.25 });
+    Object.defineProperty(conflictScroll, 'scrollWidth', { configurable: true, value: 521 });
+    const strict = auditDomHardAssertions({
+      doc: document,
+      win: window,
+      fixtureId: 'source-entry/dbc-bms-warnings',
+    }).violations;
+    expect(strict.some((v) => v.message.includes('180px cap'))).toBe(true);
+    expect(strict.some((v) => v.message.includes('findings overflow horizontally'))).toBe(true);
+    mockBox('[data-testid="bad-conflict-scroll"]', { top: 50, w: 520, h: 180 });
+    Object.defineProperty(conflictScroll, 'scrollWidth', { configurable: true, value: 520 });
+    const name = document.querySelector('.start-form-section input');
+    for (const attr of ['disabled', 'readonly', 'hidden']) {
+      name.setAttribute(attr, '');
+      const invalid = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        fixtureId: 'source-entry/dbc-bms-warnings',
+      });
+      expect(
+        invalid.violations.some((v) => v.message.includes('Project name')),
+        attr,
+      ).toBe(true);
+      name.removeAttribute(attr);
+    }
     const cleanOnboarding = auditDomHardAssertions({
       doc: document,
       win: window,

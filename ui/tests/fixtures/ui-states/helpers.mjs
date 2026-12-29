@@ -23,6 +23,15 @@ export function makeTreeOpenLocalStorage(projectPath = DEFAULT_FIXTURE_PROJECT_P
   };
 }
 
+export const EXECUTION_TOOLS = {
+  compiler: '/usr/bin/clang',
+  objdump: '/usr/bin/objdump',
+  git: '/usr/bin/git',
+  python: '/usr/bin/python3',
+  cmake: '/usr/bin/cmake',
+  ninja: '/usr/bin/ninja',
+};
+
 export function makeCapabilities(overrides = {}) {
   return {
     fingerprint: '1:0',
@@ -37,32 +46,7 @@ export function makeCapabilities(overrides = {}) {
     undoLabel: null,
     redoLabel: null,
     settingsError: null,
-    executionTools: {
-      cmake: {
-        status: 'found',
-        path: '/opt/toolchain/bin/cmake',
-        version: '3.30.0',
-        source: 'path',
-      },
-      ninja: {
-        status: 'found',
-        path: '/opt/toolchain/bin/ninja',
-        version: '1.12.1',
-        source: 'path',
-      },
-      compiler: {
-        status: 'found',
-        path: '/opt/toolchain/bin/clang',
-        version: '19.1.0',
-        source: 'path',
-      },
-      python: {
-        status: 'found',
-        path: '/opt/toolchain/bin/python3',
-        version: '3.12.4',
-        source: 'path',
-      },
-    },
+    executionTools: { ...EXECUTION_TOOLS },
     configuredExecutionTools: null,
     toolError: null,
     environmentOverrides: [],
@@ -316,33 +300,35 @@ export function makeIntegrationInspection(overrides = {}) {
 
 export function makeToolchainDoctorReport(overrides = {}) {
   return {
-    overall: 'ready',
-    tools: [
-      {
-        kind: 'cmake',
-        status: 'found',
-        path: '/opt/toolchain/bin/cmake',
-        version: '3.30.0',
-        source: 'path',
+    overallStatus: 'ready',
+    checkedAtMs: FROZEN_TIMESTAMP_MS,
+    durationMs: 220,
+    target: 'linux-x64-controlled-v1',
+    nativeTargetSupported: true,
+    usingDraftOverrides: false,
+    tools: Object.entries(EXECUTION_TOOLS).map(([id, resolvedPath]) => {
+      const version = {
+        compiler: '19.1.0',
+        objdump: '2.42',
+        git: '2.43.0',
+        python: '3.12.4',
+        cmake: '3.30.0',
+        ninja: '1.12.1',
+      }[id];
+      return {
+        id,
+        settingsField: id,
+        envVar: 'AUTRA_' + id.toUpperCase(),
+        required: true,
+        status: 'ok',
+        source: 'auto_discovered',
+        resolvedPath,
+        version,
+        rawVersionLine: id + ' ' + version,
+        remedy: null,
         detail: null,
-      },
-      {
-        kind: 'ninja',
-        status: 'found',
-        path: '/opt/toolchain/bin/ninja',
-        version: '1.12.1',
-        source: 'path',
-        detail: null,
-      },
-      {
-        kind: 'compiler',
-        status: 'found',
-        path: '/opt/toolchain/bin/clang',
-        version: '19.1.0',
-        source: 'path',
-        detail: null,
-      },
-    ],
+      };
+    }),
     ...overrides,
   };
 }

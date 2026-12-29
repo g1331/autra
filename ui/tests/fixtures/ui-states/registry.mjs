@@ -8,9 +8,9 @@
  *     2. `light-en-1440` (1440×900, Light, en)   — all fixtures
  *     3. `dark-zh-1440`  (1440×900, Dark, zh-CN) — fixtures marked `flagship: true`
  *     4. `light-en-1080` (1080×720, Light, en)   — fixtures marked `en1080: true`
- *   Total captures = `UI_STATE_FIXTURES.length × ORTHOGONAL_BASELINES.length`
- *   plus the `flagship` and `en1080` extra baseline entries.
+ *   fullMatrix fixtures instead cover both languages and themes at both sizes.
  */
+import { buildReviewGates } from './review-gates.mjs';
 import { buildBasicViewFixtures } from './views-basic.mjs';
 import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';
 
@@ -47,11 +47,20 @@ export const EN_1080_EXTRA_BASELINE = {
   language: 'en',
 };
 
-export const UI_STATE_FIXTURES = [
-  ...buildBasicViewFixtures(),
-  ...buildAdvancedViewAndModalFixtures(),
-];
+const baseFixtures = [...buildBasicViewFixtures(), ...buildAdvancedViewAndModalFixtures()];
 
+export const UI_STATE_FIXTURES = [...baseFixtures, ...buildReviewGates(baseFixtures)];
+const fullMatrix = ['dark', 'light'].flatMap((theme) =>
+  ['zh-CN', 'en'].flatMap((language) =>
+    ORTHOGONAL_BASELINES.map(({ viewport }) => ({
+      id: [theme, language.split('-')[0], viewport.width].join('-'),
+      label: viewport.width + '×' + viewport.height + ' · ' + theme + ' · ' + language,
+      theme,
+      language,
+      viewport,
+    })),
+  ),
+);
 export function sanitizeScenarioSlug(fixtureId, baselineId) {
   return `${fixtureId}__${baselineId}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
 }
@@ -80,7 +89,7 @@ export function expandFixtureMatrix({ filter = '' } = {}) {
 
   const scenarios = [];
   for (const fixture of selectedFixtures) {
-    const baselines = [...ORTHOGONAL_BASELINES];
+    const baselines = fixture.fullMatrix ? [...fullMatrix] : [...ORTHOGONAL_BASELINES];
     if (fixture.flagship) baselines.push(FLAGSHIP_EXTRA_BASELINE);
     if (fixture.en1080) baselines.push(EN_1080_EXTRA_BASELINE);
 

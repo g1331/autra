@@ -260,7 +260,12 @@ async function buildAndServeUi(port, tmpBuildDir) {
   };
 }
 
-async function runScenario(browser, baseUrl, scenario, { screenshotsDir, diffsDir, baseDir }) {
+export async function runScenario(
+  browser,
+  baseUrl,
+  scenario,
+  { screenshotsDir, diffsDir, baseDir },
+) {
   const { scenarioId, fixture, baseline } = scenario;
   const t0 = Date.now();
   const context = await browser.newContext({
@@ -299,7 +304,7 @@ async function runScenario(browser, baseUrl, scenario, { screenshotsDir, diffsDi
       await page.waitForSelector(fixture.readySelector, { timeout: 10000 });
     }
     if (typeof fixture.navigate === 'function') {
-      await fixture.navigate(page, baseline);
+      await fixture.navigate(page, baseline, sessionConfig);
     }
 
     // Settle fonts, lazy views, and 2 animation frames for 100% deterministic captures
@@ -308,11 +313,12 @@ async function runScenario(browser, baseUrl, scenario, { screenshotsDir, diffsDi
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     });
 
+    // Keep a real pointer left by navigation from masking isolated CDP hover states.
+    await page.mouse.move(0, 0);
     const domAudit = await runDomHardAssertions(page, {
       checkTestbenchMonitor: fixture.view === 'testbench',
       fixtureId: fixture.id,
     });
-    const assertions = buildAssertionVerdict(domAudit, { consoleErrors, pageErrors });
 
     await page.screenshot({
       path: screenshotPath,
@@ -320,6 +326,8 @@ async function runScenario(browser, baseUrl, scenario, { screenshotsDir, diffsDi
       caret: 'hide',
     });
 
+    await fixture.afterCapture?.(page, sessionConfig);
+    const assertions = buildAssertionVerdict(domAudit, { consoleErrors, pageErrors });
     const beforePath = baseDir ? path.join(baseDir, 'screenshots', `${scenarioId}.png`) : null;
     const diffOutPath = path.join(diffsDir, `${scenarioId}.png`);
     const diff = compareScreenshots({
