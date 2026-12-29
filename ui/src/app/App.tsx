@@ -14,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
@@ -67,7 +68,12 @@ import { NotificationCenter } from './NotificationCenter';
 import { WorkspaceNoticeToast } from './NoticeToast';
 import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
-import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
+import {
+  readPersistedToolsHeight,
+  readPersistedTreeWidth,
+  resolveTreeProjectKey,
+} from './layoutPersistence';
+import { isNarrowNavRailViewport, ViewNavigationMemoryProvider } from './viewNavigationMemory';
 import { matchUiZoomShortcut } from './uiZoom';
 import {
   appearanceStore,
@@ -90,7 +96,12 @@ import { computeTestbenchRailStatus } from './testbenchRailStatus';
 import type { InspectorTab } from './shellState';
 import type { Command } from './commands';
 import { CommandButton, CommandReasons, reasonIdFor } from './CommandActions';
-import { Tooltip, TooltipProvider } from '../shared/ui/Tooltip';
+import {
+  DisabledTooltip,
+  focusWithoutTooltip,
+  Tooltip,
+  TooltipProvider,
+} from '../shared/ui/Tooltip';
 import type { DocumentTab } from '../features/project/projectTypes';
 import { LinChannelPickerDialog } from '../features/views/LinChannelPickerDialog';
 import {
@@ -301,6 +312,20 @@ const documentLabels = {
   source: 'shell.document.source',
   'project-entry': 'shell.document.project-entry',
 };
+function AppShellProviders({
+  projectKey,
+  children,
+}: {
+  projectKey: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <ViewNavigationMemoryProvider projectKey={projectKey}>
+      <TooltipProvider>{children}</TooltipProvider>
+    </ViewNavigationMemoryProvider>
+  );
+}
+
 export default function App() {
   const { t, text, language } = useLocale();
   const c = useWorkbench();
@@ -335,7 +360,7 @@ export default function App() {
     const active = document.activeElement;
     if (active === document.body || active?.closest('.bottom-tools')) {
       const fallback = bottomBar.querySelector<HTMLElement>('.tool-tabs-toggle');
-      (opener.isConnected && opener !== document.body ? opener : fallback)?.focus({
+      focusWithoutTooltip(opener.isConnected && opener !== document.body ? opener : fallback, {
         preventScroll: true,
       });
     }
@@ -410,6 +435,30 @@ export default function App() {
     };
   }, [inspectorPhase]);
   const toolbarReasonId = useId();
+  const railNarrowReasonId = useId();
+  const [railNarrowViewport, setRailNarrowViewport] = useState<boolean>(() =>
+    isNarrowNavRailViewport(),
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncRailViewport = () => {
+      setRailNarrowViewport(isNarrowNavRailViewport());
+    };
+    syncRailViewport();
+    window.addEventListener('resize', syncRailViewport);
+    return () => window.removeEventListener('resize', syncRailViewport);
+  }, []);
+  const effectiveNavExpanded = c.navExpanded && !railNarrowViewport;
+  const navProjectKey = useMemo(() => {
+    if (!c.workspace || !c.projection) return null;
+    return resolveTreeProjectKey({
+      projectRoot: c.capabilities?.projectPaths?.projectRoot,
+      memberProjectPath: c.memberProjectPath,
+      projectionProjectPath: c.projection.projectPath,
+      workspaceFiles: c.workspace.files,
+      workspaceName: c.workspace.name,
+    });
+  }, [c.workspace, c.projection, c.capabilities?.projectPaths?.projectRoot, c.memberProjectPath]);
   useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -1223,7 +1272,7 @@ export default function App() {
 
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
-      <TooltipProvider>
+      <AppShellProviders projectKey={navProjectKey}>
         <div className="app-shell" data-testid="app-shell" ref={shellRef}>
           <header className={`menubar${c.busy ? ' is-busy' : ''}`} data-tauri-drag-region>
             <div
@@ -1461,7 +1510,7 @@ export default function App() {
             {c.workspace ? (
               <div className="left-sidebar-island" data-testid="left-sidebar-island">
                 <nav
-                  className={`tool-rail${c.navExpanded ? ' is-expanded' : ''}`}
+                  className={`tool-rail${effectiveNavExpanded ? ' is-expanded' : ''}`}
                   aria-label={t('shell.app.rail')}
                 >
                   <Tooltip side="right" label={t('shell.app.architectureShortcut')}>
@@ -1469,7 +1518,9 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.architecture')}
+                      aria-label={
+                        effectiveNavExpanded ? undefined : t('shell.document.architecture')
+                      }
                       aria-pressed={activeDocument.kind === 'architecture'}
                       icon={
                         <LayoutGrid
@@ -1480,7 +1531,10 @@ export default function App() {
                       }
                       onClick={() => c.openDocument({ kind: 'architecture' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.architecture')}
                       </span>
                     </Button>
@@ -1490,7 +1544,9 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.communication')}
+                      aria-label={
+                        effectiveNavExpanded ? undefined : t('shell.document.communication')
+                      }
                       aria-pressed={activeDocument.kind === 'communication'}
                       icon={
                         <Network
@@ -1501,7 +1557,10 @@ export default function App() {
                       }
                       onClick={() => c.openDocument({ kind: 'communication' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.communication')}
                       </span>
                     </Button>
@@ -1511,7 +1570,9 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.diagnostics')}
+                      aria-label={
+                        effectiveNavExpanded ? undefined : t('shell.document.diagnostics')
+                      }
                       aria-pressed={activeDocument.kind === 'diagnostics'}
                       icon={
                         <Activity
@@ -1522,7 +1583,10 @@ export default function App() {
                       }
                       onClick={() => c.openDocument({ kind: 'diagnostics' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.diagnostics')}
                       </span>
                     </Button>
@@ -1532,14 +1596,17 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.scheduling')}
+                      aria-label={effectiveNavExpanded ? undefined : t('shell.document.scheduling')}
                       aria-pressed={activeDocument.kind === 'scheduling'}
                       icon={
                         <Clock size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       }
                       onClick={() => c.openDocument({ kind: 'scheduling' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.scheduling')}
                       </span>
                     </Button>
@@ -1549,7 +1616,7 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item nav-rail-testbench"
-                      aria-label={c.navExpanded ? undefined : testbenchRailAriaLabel}
+                      aria-label={effectiveNavExpanded ? undefined : testbenchRailAriaLabel}
                       aria-pressed={activeDocument.kind === 'testbench'}
                       icon={
                         <Cpu size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
@@ -1559,7 +1626,10 @@ export default function App() {
                       data-ecu-state={testbenchRailStatus.state}
                       data-ecu-running={testbenchRailStatus.ecuRunning ? 'true' : undefined}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.testbench')}
                       </span>
                       {testbenchStatusText ? (
@@ -1567,9 +1637,9 @@ export default function App() {
                           className={`nav-rail-ecu-dot is-${testbenchRailStatus.state}`}
                           data-testid="nav-rail-ecu-status"
                           data-ecu-state={testbenchRailStatus.state}
-                          aria-hidden={!c.navExpanded || undefined}
+                          aria-hidden={!effectiveNavExpanded || undefined}
                         >
-                          {c.navExpanded ? (
+                          {effectiveNavExpanded ? (
                             <span className="visually-hidden">{` · ${testbenchStatusText}`}</span>
                           ) : null}
                         </span>
@@ -1582,14 +1652,19 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.configuration')}
+                      aria-label={
+                        effectiveNavExpanded ? undefined : t('shell.document.configuration')
+                      }
                       aria-pressed={activeDocument.kind === 'configuration'}
                       icon={
                         <Layers size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       }
                       onClick={() => c.openDocument({ kind: 'configuration' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.configuration')}
                       </span>
                     </Button>
@@ -1600,7 +1675,9 @@ export default function App() {
                         variant="ghost"
                         size="lg"
                         className="nav-rail-item"
-                        aria-label={c.navExpanded ? undefined : t('shell.document.integration')}
+                        aria-label={
+                          effectiveNavExpanded ? undefined : t('shell.document.integration')
+                        }
                         aria-pressed={activeDocument.kind === 'integration'}
                         icon={
                           <SlidersHorizontal
@@ -1611,7 +1688,10 @@ export default function App() {
                         }
                         onClick={() => c.openDocument({ kind: 'integration' })}
                       >
-                        <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                        <span
+                          className="nav-rail-label"
+                          aria-hidden={!effectiveNavExpanded || undefined}
+                        >
                           {t('shell.document.integration')}
                         </span>
                       </Button>
@@ -1622,14 +1702,17 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.document.delivery')}
+                      aria-label={effectiveNavExpanded ? undefined : t('shell.document.delivery')}
                       aria-pressed={activeDocument.kind === 'delivery'}
                       icon={
                         <Code2 size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       }
                       onClick={() => c.openDocument({ kind: 'delivery' })}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.document.delivery')}
                       </span>
                     </Button>
@@ -1641,7 +1724,7 @@ export default function App() {
                       size="lg"
                       className="nav-rail-item"
                       data-testid="nav-rail-problems"
-                      aria-label={c.navExpanded ? undefined : t('shell.app.problems')}
+                      aria-label={effectiveNavExpanded ? undefined : t('shell.app.problems')}
                       aria-pressed={c.toolWindow === 'problems'}
                       icon={
                         <CircleAlert
@@ -1652,7 +1735,10 @@ export default function App() {
                       }
                       onClick={() => dispatchCommand('problems')}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('shell.app.problems')}
                       </span>
                       {c.errorCount > 0 ? (
@@ -1661,7 +1747,7 @@ export default function App() {
                           data-testid="nav-rail-problems-badge"
                           aria-hidden="true"
                         >
-                          {c.navExpanded ? (
+                          {effectiveNavExpanded ? (
                             <span className="nav-rail-badge-count">{c.errorCount}</span>
                           ) : null}
                         </span>
@@ -1673,14 +1759,17 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.build')}
+                      aria-label={effectiveNavExpanded ? undefined : t('editor.tools.tab.build')}
                       aria-pressed={c.toolWindow === 'build'}
                       icon={
                         <Hammer size={iconSize.rail} className="nav-rail-icon" aria-hidden="true" />
                       }
                       onClick={() => dispatchCommand('build')}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('editor.tools.tab.build')}
                       </span>
                     </Button>
@@ -1690,7 +1779,7 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.host')}
+                      aria-label={effectiveNavExpanded ? undefined : t('editor.tools.tab.host')}
                       aria-pressed={c.toolWindow === 'host'}
                       icon={
                         <MonitorPlay
@@ -1701,7 +1790,10 @@ export default function App() {
                       }
                       onClick={() => dispatchCommand('host')}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('editor.tools.tab.host')}
                       </span>
                     </Button>
@@ -1711,7 +1803,7 @@ export default function App() {
                       variant="ghost"
                       size="lg"
                       className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('editor.tools.tab.log')}
+                      aria-label={effectiveNavExpanded ? undefined : t('editor.tools.tab.log')}
                       aria-pressed={c.toolWindow === 'log'}
                       icon={
                         <ScrollText
@@ -1722,43 +1814,94 @@ export default function App() {
                       }
                       onClick={() => c.setToolWindow(c.toolWindow === 'log' ? null : 'log')}
                     >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
+                      <span
+                        className="nav-rail-label"
+                        aria-hidden={!effectiveNavExpanded || undefined}
+                      >
                         {t('editor.tools.tab.log')}
                       </span>
                     </Button>
                   </Tooltip>
                   <span className="nav-rail-spacer" />
-                  <Tooltip
-                    side="right"
-                    label={t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
-                  >
-                    <Button
-                      variant="ghost"
-                      size="lg"
-                      className="nav-rail-item"
-                      aria-label={c.navExpanded ? undefined : t('shell.app.expandRail')}
-                      icon={
-                        c.navExpanded ? (
-                          <PanelLeftClose
-                            size={iconSize.rail}
-                            className="nav-rail-icon"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <PanelLeftOpen
-                            size={iconSize.rail}
-                            className="nav-rail-icon"
-                            aria-hidden="true"
-                          />
-                        )
-                      }
-                      onClick={() => c.setNavExpanded((previous) => !previous)}
-                    >
-                      <span className="nav-rail-label" aria-hidden={!c.navExpanded || undefined}>
-                        {t(c.navExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail')}
+                  {railNarrowViewport ? (
+                    <>
+                      <DisabledTooltip
+                        side="right"
+                        disabled
+                        reason={t('shell.app.expandRailNarrowReason')}
+                      >
+                        <Button
+                          variant="ghost"
+                          size="lg"
+                          className="nav-rail-item nav-rail-expand-toggle"
+                          data-testid="nav-rail-expand-toggle"
+                          disabled
+                          aria-disabled="true"
+                          aria-label={t('shell.app.expandRail')}
+                          aria-describedby={railNarrowReasonId}
+                          icon={
+                            <PanelLeftOpen
+                              size={iconSize.rail}
+                              className="nav-rail-icon"
+                              aria-hidden="true"
+                            />
+                          }
+                        >
+                          <span className="nav-rail-label" aria-hidden="true">
+                            {t('shell.app.expandRail')}
+                          </span>
+                        </Button>
+                      </DisabledTooltip>
+                      <span id={railNarrowReasonId} className="visually-hidden">
+                        {t('shell.app.expandRailNarrowReason')}
                       </span>
-                    </Button>
-                  </Tooltip>
+                    </>
+                  ) : (
+                    <Tooltip
+                      side="right"
+                      label={t(
+                        effectiveNavExpanded ? 'shell.app.collapseRail' : 'shell.app.expandRail',
+                      )}
+                    >
+                      <Button
+                        variant="ghost"
+                        size="lg"
+                        className="nav-rail-item nav-rail-expand-toggle"
+                        data-testid="nav-rail-expand-toggle"
+                        aria-label={effectiveNavExpanded ? undefined : t('shell.app.expandRail')}
+                        icon={
+                          effectiveNavExpanded ? (
+                            <PanelLeftClose
+                              size={iconSize.rail}
+                              className="nav-rail-icon"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <PanelLeftOpen
+                              size={iconSize.rail}
+                              className="nav-rail-icon"
+                              aria-hidden="true"
+                            />
+                          )
+                        }
+                        onClick={() => {
+                          if (isNarrowNavRailViewport()) return;
+                          c.setNavExpanded((previous) => !previous);
+                        }}
+                      >
+                        <span
+                          className="nav-rail-label"
+                          aria-hidden={!effectiveNavExpanded || undefined}
+                        >
+                          {t(
+                            effectiveNavExpanded
+                              ? 'shell.app.collapseRail'
+                              : 'shell.app.expandRail',
+                          )}
+                        </span>
+                      </Button>
+                    </Tooltip>
+                  )}
                 </nav>
                 <ProjectTree controller={c} />
               </div>
@@ -1939,13 +2082,13 @@ export default function App() {
                           <ArchitectureCanvas controller={c} />
                         ) : null}
                         {activeDocument.kind === 'communication' ? (
-                          <CommunicationView controller={c} />
+                          <CommunicationView key={navProjectKey ?? 'loading'} controller={c} />
                         ) : null}
                         {activeDocument.kind === 'diagnostics' ? (
                           <DiagnosticsView controller={c} />
                         ) : null}
                         {activeDocument.kind === 'scheduling' ? (
-                          <SchedulingView controller={c} />
+                          <SchedulingView key={navProjectKey ?? 'loading'} controller={c} />
                         ) : null}
                         {activeDocument.kind === 'system-io' ? (
                           <SystemIoOverviewView controller={c} />
@@ -2500,7 +2643,7 @@ export default function App() {
             </div>
           ) : null}
         </div>
-      </TooltipProvider>
+      </AppShellProviders>
     </WorkbenchStoreContext.Provider>
   );
 }

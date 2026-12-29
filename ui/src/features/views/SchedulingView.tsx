@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, BarChart3, Clock, GitFork, ListOrdered, Menu, X } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { SchedFocusRequest, SchedFocusTab } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
+import { useViewNavigationMemory } from '../../app/viewNavigationMemory';
 import type { InstanceEvent, PortEndpoint } from '../../ipc/types';
 import { Badge, Banner, Button, PageHeader } from '../../shared/ui';
 import { groupedObjectTree } from '../project/projectGroups';
@@ -35,28 +36,40 @@ function bucketForEvent(ev: InstanceEvent): string {
 
 export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const { t } = useLocale();
-  const [activeTab, setActiveTab] = useState<SchedFocusTab>(() => c.schedFocus?.tab ?? 'tasks');
+  const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
+  const [initialNav] = useState(() => {
+    const saved = navMemory.getScheduling(navProjectKey);
+    const hasFreshFocus = Boolean(
+      c.schedFocus && c.schedFocus !== navMemory.getLastConsumedSchedFocus(navProjectKey),
+    );
+    return { saved, focus: hasFreshFocus ? c.schedFocus : null };
+  });
+  const [activeTab, setActiveTab] = useState<SchedFocusTab>(
+    () => initialNav.focus?.tab ?? initialNav.saved?.activeTab ?? 'tasks',
+  );
   const [timelineMode, setTimelineMode] = useState(false);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [selectedComposition, setSelectedComposition] = useState<string>(
-    () => c.schedFocus?.composition ?? '',
+    () => initialNav.focus?.composition ?? initialNav.saved?.selectedComposition ?? '',
   );
   const [delegationMode, setDelegationMode] = useState<boolean>(() =>
-    Boolean(c.schedFocus?.delegation),
+    initialNav.focus
+      ? Boolean(initialNav.focus.delegation)
+      : Boolean(initialNav.saved?.delegationMode),
   );
   const [selectedTaskBucket, setSelectedTaskBucket] = useState<string | null>(
-    () => c.schedFocus?.taskPath ?? null,
+    () => initialNav.focus?.taskPath ?? initialNav.saved?.selectedTaskBucket ?? null,
   );
   const [taskInstanceFilter, setTaskInstanceFilter] = useState<string | null>(() =>
-    c.schedFocus?.tab === 'tasks' && !c.schedFocus.taskPath && !c.schedFocus.eventPath
-      ? (c.schedFocus.instancePath ?? null)
+    initialNav.focus?.tab === 'tasks' && !initialNav.focus.taskPath && !initialNav.focus.eventPath
+      ? (initialNav.focus.instancePath ?? null)
       : null,
   );
   const [highlightedEventPath, setHighlightedEventPath] = useState<string | null>(
-    () => c.schedFocus?.eventPath ?? null,
+    () => initialNav.focus?.eventPath ?? null,
   );
   const [highlightedEventInstance, setHighlightedEventInstance] = useState<string | null>(() =>
-    c.schedFocus?.eventPath ? (c.schedFocus.instancePath ?? null) : null,
+    initialNav.focus?.eventPath ? (initialNav.focus.instancePath ?? null) : null,
   );
   const [focusRestore, setFocusRestore] = useState<{ id: number; active: boolean }>({
     id: 0,
@@ -70,18 +83,27 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     );
   }, []);
   const [selectedInstancePath, setSelectedInstancePath] = useState<string | null>(() =>
-    c.schedFocus?.tab === 'assembly' ? (c.schedFocus.instancePath ?? null) : null,
+    initialNav.focus
+      ? initialNav.focus.tab === 'assembly'
+        ? (initialNav.focus.instancePath ?? null)
+        : (initialNav.saved?.selectedInstancePath ?? null)
+      : (initialNav.saved?.selectedInstancePath ?? null),
+  );
+  const [assemblyScrollTargetSeq, setAssemblyScrollTargetSeq] = useState<number>(() =>
+    initialNav.focus?.tab === 'assembly' && initialNav.focus.instancePath ? 1 : 0,
   );
   const [assemblyInstanceFilter, setAssemblyInstanceFilter] = useState<string | null>(() =>
-    c.schedFocus?.tab === 'assembly' && !c.schedFocus.portEndpoint && !c.schedFocus.connectorPath
-      ? (c.schedFocus.instancePath ?? null)
+    initialNav.focus?.tab === 'assembly' &&
+    !initialNav.focus.portEndpoint &&
+    !initialNav.focus.connectorPath
+      ? (initialNav.focus.instancePath ?? null)
       : null,
   );
   const [lockedPortEndpoint, setLockedPortEndpoint] = useState<PortEndpoint | null>(
-    () => c.schedFocus?.portEndpoint ?? null,
+    () => initialNav.focus?.portEndpoint ?? null,
   );
   const [highlightedConnectorPath, setHighlightedConnectorPath] = useState<string | null>(
-    () => c.schedFocus?.connectorPath ?? null,
+    () => initialNav.focus?.connectorPath ?? null,
   );
   const [staleReferencePath, setStaleReferencePath] = useState<string | null>(null);
   const [appliedFocus, setAppliedFocus] = useState(c.schedFocus);
@@ -149,6 +171,9 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       } else {
         disarmFocusRestore();
         setSelectedInstancePath(focus.instancePath ?? null);
+        if (focus.instancePath) {
+          setAssemblyScrollTargetSeq((seq) => seq + 1);
+        }
         setAssemblyInstanceFilter(
           !focus.portEndpoint && !focus.connectorPath ? (focus.instancePath ?? null) : null,
         );
@@ -168,6 +193,28 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   }
 
   const effectiveComposition = selectedComposition || assembly.selectedComposition || '';
+
+  useEffect(() => {
+    if (!c.projection) return;
+    navMemory.markSchedFocusConsumed(navProjectKey, c.schedFocus);
+    navMemory.patchScheduling(navProjectKey, {
+      activeTab,
+      selectedComposition: effectiveComposition,
+      delegationMode,
+      selectedInstancePath,
+      selectedTaskBucket,
+    });
+  }, [
+    c.projection,
+    c.schedFocus,
+    navMemory,
+    navProjectKey,
+    activeTab,
+    effectiveComposition,
+    delegationMode,
+    selectedInstancePath,
+    selectedTaskBucket,
+  ]);
 
   const recordSchedulingNavigation = (focus: SchedFocusRequest) => {
     if (typeof c.focusScheduling === 'function') {
@@ -476,7 +523,9 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
           onSelectInstancePath={(instPath) => {
             setSelectedInstancePath(instPath);
             setMobileRailOpen(false);
+            if (c.schedFocus) c.setSchedFocus(null);
           }}
+          explicitInstanceScrollSeq={assemblyScrollTargetSeq}
           initialLockEndpoint={lockedPortEndpoint}
           initialHighlightConnector={highlightedConnectorPath}
           initialInstanceFilter={assemblyInstanceFilter}

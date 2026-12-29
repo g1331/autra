@@ -726,6 +726,13 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   button.autra-btn.autra-btn-ghost.nav-rail-item:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--rail-fg);
 }
+.tool-rail > .disabled-tooltip-wrap {
+  display: flex;
+  width: 100%;
+}
+.tool-rail button.autra-btn.autra-btn-ghost.nav-rail-item:disabled {
+  opacity: 0.45;
+}
 .tool-rail button.autra-btn.autra-btn-ghost.nav-rail-item[aria-pressed='true'],
 .tool-rail
   button.autra-btn.autra-btn-ghost.nav-rail-item[aria-pressed='true']:not(:disabled):not(

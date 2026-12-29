@@ -5,6 +5,7 @@ import { Badge, Banner, Button, Section } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { findNextFreeStartBit, formatBitRanges, groupByteConflicts } from './bitLayout';
 import { disambiguateSignalLabels, formatLegendSignalName } from './signalLabelDisambiguation';
+import type { CommBitByteSelection } from '../../app/viewNavigationMemory';
 import type { CommFrameView, CommSignalView } from './model';
 
 export { disambiguateSignalLabels, formatLegendSignalName };
@@ -19,6 +20,8 @@ export function CommSignalBitGrid({
   selectedSignal,
   hasExplicitSignalSelection = false,
   onSelectSignal,
+  selectedBitByte,
+  onSelectedBitByteChange,
   overlapIds,
   overflowIds,
   canMoveSelected,
@@ -29,6 +32,8 @@ export function CommSignalBitGrid({
   selectedSignal: CommSignalView | null;
   hasExplicitSignalSelection?: boolean;
   onSelectSignal: (signalId: string) => void;
+  selectedBitByte?: CommBitByteSelection | null;
+  onSelectedBitByteChange?: (selection: CommBitByteSelection | null) => void;
   overlapIds: ReadonlySet<string>;
   overflowIds: ReadonlySet<string>;
   canMoveSelected: boolean;
@@ -39,12 +44,10 @@ export function CommSignalBitGrid({
   const analysis = frame.analysis;
   const selectedSignalId = selectedSignal?.id ?? null;
 
-  const [manualSelection, setManualSelection] = useState<{
-    frameId: string;
-    signalId: string | null;
-    explicitSignal: boolean;
-    byteIndex: number;
-  } | null>(null);
+  const [localManualSelection, setLocalManualSelection] = useState<CommBitByteSelection | null>(
+    null,
+  );
+  const manualSelection = selectedBitByte !== undefined ? selectedBitByte : localManualSelection;
 
   const firstConflictByte = useMemo(() => {
     let minBit = Number.POSITIVE_INFINITY;
@@ -88,12 +91,17 @@ export function CommSignalBitGrid({
 
   const selectByte = (byteIndex: number) => {
     const clamped = Math.min(Math.max(0, frame.dlc - 1), Math.max(0, byteIndex));
-    setManualSelection({
+    const nextSelection: CommBitByteSelection = {
       frameId: frame.id,
       signalId: selectedSignalId,
       explicitSignal: hasExplicitSignalSelection,
       byteIndex: clamped,
-    });
+    };
+    if (onSelectedBitByteChange) {
+      onSelectedBitByteChange(nextSelection);
+    } else {
+      setLocalManualSelection(nextSelection);
+    }
   };
 
   const rowBases = useMemo(() => {

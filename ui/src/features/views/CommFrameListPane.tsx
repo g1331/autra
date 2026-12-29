@@ -35,6 +35,9 @@ export function CommFrameListPane({
   framesCollapsed,
   onToggleFramesCollapsed,
   onChooseFrame,
+  initialScrollTop = 0,
+  onScrollTopChange,
+  scrollTargetRequest = null,
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
@@ -52,26 +55,103 @@ export function CommFrameListPane({
   framesCollapsed: boolean;
   onToggleFramesCollapsed: () => void;
   onChooseFrame: (frame: CommFrameView) => void;
+  initialScrollTop?: number;
+  onScrollTopChange?: (scrollTop: number) => void;
+  scrollTargetRequest?: { frameId: string; seq: number } | null;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
 }) {
   const { t } = useLocale();
   const frameScrollerRef = useRef<HTMLDivElement>(null);
-  const [frameViewport, setFrameViewport] = useState({ top: 0, height: 480 });
+  const [frameViewport, setFrameViewport] = useState(() => ({
+    top: initialScrollTop > 0 ? initialScrollTop : 0,
+    height: 480,
+  }));
+  const didRestoreScrollRef = useRef(false);
+  const initialScrollTopRef = useRef(initialScrollTop);
+  const onScrollTopChangeRef = useRef(onScrollTopChange);
+  const lastHandledScrollSeqRef = useRef(0);
+  const pendingScrollFrameIdRef = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    onScrollTopChangeRef.current = onScrollTopChange;
+  }, [onScrollTopChange]);
 
   useLayoutEffect(() => {
     const el = frameScrollerRef.current;
     if (!el) return;
+    if (!didRestoreScrollRef.current) {
+      didRestoreScrollRef.current = true;
+      if (!scrollTargetRequest && initialScrollTopRef.current > 0) {
+        el.scrollTop = initialScrollTopRef.current;
+      }
+    }
     const sync = () => setFrameViewport({ top: el.scrollTop, height: el.clientHeight || 480 });
     sync();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeChannelTab, framesCollapsed]);
+  }, [activeChannelTab, framesCollapsed, scrollTargetRequest]);
 
   const framesVirtualized = filteredFrames.length > FRAME_VIRTUALIZE_THRESHOLD;
+
+  useLayoutEffect(() => {
+    const el = frameScrollerRef.current;
+    if (!el || framesCollapsed) return;
+    if (scrollTargetRequest && scrollTargetRequest.seq !== lastHandledScrollSeqRef.current) {
+      lastHandledScrollSeqRef.current = scrollTargetRequest.seq;
+      pendingScrollFrameIdRef.current = scrollTargetRequest.frameId;
+    }
+    const targetFrameId = pendingScrollFrameIdRef.current;
+    if (!targetFrameId) return;
+
+    const targetIndex = filteredFrames.findIndex((f) => f.id === targetFrameId);
+    if (targetIndex < 0) return;
+
+    const viewHeight = el.clientHeight || 480;
+    const estimatedTop = targetIndex * FRAME_ROW_HEIGHT;
+    const estimatedBottom = estimatedTop + FRAME_ROW_HEIGHT;
+    const syncViewport = (nextTop: number) =>
+      setFrameViewport({ top: nextTop, height: viewHeight });
+
+    const row = Array.from(el.querySelectorAll<HTMLTableRowElement>('tr[data-frame-row]')).find(
+      (candidate) => candidate.dataset.frameRow === targetFrameId,
+    );
+
+    if (!row && framesVirtualized) {
+      const maxScroll = Math.max(0, filteredFrames.length * FRAME_ROW_HEIGHT - viewHeight);
+      const nextTop = Math.max(
+        0,
+        Math.min(maxScroll, Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2)),
+      );
+      el.scrollTop = nextTop;
+      syncViewport(nextTop);
+      onScrollTopChangeRef.current?.(el.scrollTop);
+      return;
+    }
+
+    if (row) {
+      const scrollerRect = el.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      if (scrollerRect.height > 0 && rowRect.height > 0) {
+        if (rowRect.top < scrollerRect.top) {
+          el.scrollTop = Math.max(0, el.scrollTop - (scrollerRect.top - rowRect.top) - 4);
+        } else if (rowRect.bottom > scrollerRect.bottom) {
+          el.scrollTop += rowRect.bottom - scrollerRect.bottom + 4;
+        }
+      } else if (estimatedTop < el.scrollTop || estimatedBottom > el.scrollTop + viewHeight) {
+        el.scrollTop = Math.max(0, Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2));
+      }
+      row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      pendingScrollFrameIdRef.current = null;
+      if (framesVirtualized) {
+        syncViewport(el.scrollTop);
+      }
+      onScrollTopChangeRef.current?.(el.scrollTop);
+    }
+  }, [scrollTargetRequest, filteredFrames, framesCollapsed, framesVirtualized]);
   const frameMaxScroll = Math.max(
     0,
     filteredFrames.length * FRAME_ROW_HEIGHT - frameViewport.height,
@@ -206,15 +286,16 @@ export function CommFrameListPane({
       <div
         ref={frameScrollerRef}
         className="comm-frame-table-wrap"
-        onScroll={
-          framesVirtualized
-            ? (event) =>
-                setFrameViewport({
-                  top: event.currentTarget.scrollTop,
-                  height: event.currentTarget.clientHeight || 480,
-                })
-            : undefined
-        }
+        onScroll={(event) => {
+          const nextTop = event.currentTarget.scrollTop;
+          onScrollTopChange?.(nextTop);
+          if (framesVirtualized) {
+            setFrameViewport({
+              top: nextTop,
+              height: event.currentTarget.clientHeight || 480,
+            });
+          }
+        }}
       >
         <table className="comm-master-table">
           <tbody>

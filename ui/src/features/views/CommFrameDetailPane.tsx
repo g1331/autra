@@ -10,6 +10,7 @@ import {
   MessageSquareText,
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
+import type { CommBitByteSelection } from '../../app/viewNavigationMemory';
 import type { Workbench } from '../../app/useWorkbench';
 import { Badge, Button, HelpHint, SelectField } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
@@ -73,6 +74,10 @@ export function CommFrameDetailPane({
   selectedSignal,
   hasExplicitSignalSelection = false,
   onSelectSignal,
+  detailTab,
+  onDetailTabChange,
+  selectedBitByte,
+  onSelectedBitByteChange,
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
@@ -85,6 +90,10 @@ export function CommFrameDetailPane({
   selectedSignal: CommSignalView | null;
   hasExplicitSignalSelection?: boolean;
   onSelectSignal: (signalId: string) => void;
+  detailTab?: 'signals' | 'bitgrid';
+  onDetailTabChange?: (tab: 'signals' | 'bitgrid') => void;
+  selectedBitByte?: CommBitByteSelection | null;
+  onSelectedBitByteChange?: (selection: CommBitByteSelection | null) => void;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
@@ -101,7 +110,12 @@ export function CommFrameDetailPane({
   const [nameColWidth, setNameColWidth] = useState<number | null>(null);
   const [signalRatio, setSignalRatio] = useState(DEFAULT_SIGNAL_RATIO);
   const [resizingSplit, setResizingSplit] = useState(false);
-  const [narrowTab, setNarrowTab] = useState<'signals' | 'bitgrid'>('signals');
+  const [localNarrowTab, setLocalNarrowTab] = useState<'signals' | 'bitgrid'>('signals');
+  const narrowTab = detailTab ?? localNarrowTab;
+  const setNarrowTab = (next: 'signals' | 'bitgrid') => {
+    if (onDetailTabChange) onDetailTabChange(next);
+    else setLocalNarrowTab(next);
+  };
   const [expandedFrameCommentId, setExpandedFrameCommentId] = useState<string | null>(null);
   const [expandedSignalMetaId, setExpandedSignalMetaId] = useState<string | null>(null);
   const dragRef = useRef<{
@@ -1205,6 +1219,8 @@ export function CommFrameDetailPane({
             selectedSignal={selectedSignal}
             hasExplicitSignalSelection={hasExplicitSignalSelection}
             onSelectSignal={onSelectSignal}
+            selectedBitByte={selectedBitByte}
+            onSelectedBitByteChange={onSelectedBitByteChange}
             overlapIds={overlapIds}
             overflowIds={overflowIds}
             canMoveSelected={canMoveSelected}
