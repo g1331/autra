@@ -232,22 +232,67 @@
 }
 .tb-external-file-chip {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   max-width: 100%;
+  min-width: 0;
   padding: 2px 7px;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   border: 1px solid var(--line);
   background: var(--canvas);
   color: var(--text);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  box-sizing: border-box;
+}
+.tb-external-file-chip:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+  flex-wrap: wrap;
+}
+.tb-external-file-chip:focus-visible .tb-external-file-dir {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tb-external-file-dir {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--secondary);
+}
+.tb-external-file-leaf {
+  flex: 0 0 auto;
+  max-width: 100%;
+  white-space: nowrap;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
 }
 .tb-external-unsaved-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+.tb-external-unsaved-body .tb-external-file-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  max-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.tb-external-unsaved-body .tb-external-file-chip {
+  display: flex;
+  width: 100%;
+  padding: 4px 8px;
+}
+.tb-external-unsaved-body .tb-external-file-leaf {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  flex-shrink: 0;
 }
 
 /* Balanced Left/Right Split */
@@ -2065,9 +2110,10 @@
 }
 .tb-rt-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
 }
 .tb-rt-card-title {
@@ -2098,6 +2144,10 @@
   font-size: 11px;
   min-width: 0;
 }
+.tb-rt-row > .tb-rt-badge {
+  flex-shrink: 0;
+  max-width: 65%;
+}
 .tb-rt-name {
   color: var(--text);
   font-weight: 500;
@@ -2126,6 +2176,26 @@
   flex-wrap: wrap;
   gap: 4px;
   min-width: 0;
+}
+.tb-rt-dtc-overview {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.tb-rt-dtc-cap-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tb-rt-dtc-note {
+  margin: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--muted);
+  overflow-wrap: break-word;
 }
 .tb-rt-badge {
   display: inline-flex;

@@ -399,7 +399,7 @@ export const commands = {
       externalMcalArMinor,
     }),
   testbenchStatus: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('testbench_status', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchStatusSnapshot_Serialize>>('testbench_status', { fingerprint }),
   inspectExternalSourceChanges: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<ExternalSourceCheck>>('inspect_external_source_changes', { fingerprint }),
   reloadExternalSources: (fingerprint: string, mode: ExternalReloadMode) =>
@@ -418,14 +418,14 @@ export const commands = {
       buildDirectory,
     }),
   startVirtualEcu: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('start_virtual_ecu', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchStatusSnapshot_Serialize>>('start_virtual_ecu', { fingerprint }),
   restartVirtualEcu: (fingerprint: string, preserveNvStore: boolean) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('restart_virtual_ecu', {
+    __TAURI_INVOKE<Reply<TestbenchStatusSnapshot_Serialize>>('restart_virtual_ecu', {
       fingerprint,
       preserveNvStore,
     }),
   stopVirtualEcu: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<TestbenchSessionSnapshot_Serialize>>('stop_virtual_ecu', { fingerprint }),
+    __TAURI_INVOKE<Reply<TestbenchStatusSnapshot_Serialize>>('stop_virtual_ecu', { fingerprint }),
   virtualEcuSendCan: (fingerprint: string, request: VirtualEcuCanRequest) =>
     __TAURI_INVOKE<Reply<TestbenchTurnResult_Serialize>>('virtual_ecu_send_can', {
       fingerprint,
@@ -4435,6 +4435,19 @@ export type TestbenchSnapshotRecord = {
 export type TestbenchStaleReason =
   'not_built' | 'unsaved_changes' | 'external_changes' | 'config_changed' | 'target_changed';
 
+export type TestbenchStatusSnapshot =
+  TestbenchStatusSnapshot_Serialize | TestbenchStatusSnapshot_Deserialize;
+
+export type TestbenchStatusSnapshot_Deserialize = {
+  sessionGeneration: number | null;
+  unexpectedExit: TestbenchUnexpectedExit | null;
+} & TestbenchSessionSnapshot_Deserialize;
+
+export type TestbenchStatusSnapshot_Serialize = {
+  sessionGeneration?: number | null;
+  unexpectedExit?: TestbenchUnexpectedExit | null;
+} & TestbenchSessionSnapshot_Serialize;
+
 export type TestbenchSubfunctionAccess = {
   subfunction: number;
   sessions: number[];
@@ -4502,6 +4515,12 @@ export type TestbenchTurnResult_Serialize = {
   newTraces: TestbenchTraceEntry[];
   udsResponse: UdsResponseView | null;
   rejection: string | null;
+};
+
+export type TestbenchUnexpectedExit = {
+  generation: number;
+  sessionId: string | null;
+  error: LocalizedText;
 };
 
 export type TimeConstant = {

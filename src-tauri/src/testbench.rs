@@ -1,5 +1,7 @@
 use crate::delivery::{ecu_plan, prepare_ecu_for_operation};
-use crate::workbench::{AppState, OperationKind, Reply, TestbenchArtifact};
+use crate::workbench::{
+    AppState, OperationKind, Reply, TestbenchArtifact, TestbenchUnexpectedExit,
+};
 use crate::{background, integration_background, integration_failure};
 use autosar_config_core::arxml::{ExternalReloadMode, ExternalSourceCheck};
 use autosar_config_core::generator::{StagedBuild, remove_dir_all_best_effort};
@@ -22,8 +24,104 @@ use autosar_config_core::target::BuildTarget;
 use parking_lot::Mutex;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
 use tauri::State;
+
+const EXIT_WATCHER_POLL_INTERVAL: Duration = Duration::from_millis(200);
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(super) struct TestbenchStatusSnapshot {
+    #[serde(flatten)]
+    pub snapshot: TestbenchSessionSnapshot,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub session_generation: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unexpected_exit: Option<TestbenchUnexpectedExit>,
+}
+
+fn status_snapshot(
+    snapshot: TestbenchSessionSnapshot,
+    session_generation: u64,
+    unexpected_exit: Option<TestbenchUnexpectedExit>,
+) -> TestbenchStatusSnapshot {
+    TestbenchStatusSnapshot {
+        snapshot,
+        session_generation: Some(session_generation),
+        unexpected_exit,
+    }
+}
+
+fn is_process_exited_error(error: &autosar_config_core::LocalizedText) -> bool {
+    matches!(
+        error,
+        autosar_config_core::LocalizedText::Message(msg)
+            if msg.key == "backend.testbench.process_exited"
+    )
+}
+
+fn capture_unexpected_exit_error(
+    session: &Arc<Mutex<VirtualEcuSession>>,
+) -> Option<autosar_config_core::LocalizedText> {
+    let mut guard = session.lock();
+    if guard.is_alive() {
+        return None;
+    }
+    guard.step(1, TestbenchFreshness::Fresh, None).err()
+}
+
+fn spawn_session_exit_watcher(
+    state: Arc<AppState>,
+    generation: u64,
+    weak_session: Weak<Mutex<VirtualEcuSession>>,
+    poll_interval: Duration,
+) {
+    let _ = std::thread::Builder::new()
+        .name(format!("autra-vecu-watch-{generation}"))
+        .spawn(move || {
+            loop {
+                std::thread::sleep(poll_interval);
+                let Some(session_arc) = weak_session.upgrade() else {
+                    break;
+                };
+                let unexpected = {
+                    let mut runtime = state.testbench_lock();
+                    if runtime.session_generation != generation {
+                        break;
+                    }
+                    let is_current = runtime
+                        .session
+                        .as_ref()
+                        .is_some_and(|active| Arc::ptr_eq(active, &session_arc));
+                    if !is_current {
+                        break;
+                    }
+                    if session_arc.lock().is_alive() {
+                        continue;
+                    }
+                    let exit_error =
+                        capture_unexpected_exit_error(&session_arc).unwrap_or_else(|| {
+                            autosar_config_core::product_message!(
+                                "backend.testbench.process_exited",
+                                "detail" => "process terminated"
+                            )
+                        });
+                    runtime.retire_unexpected_exit(
+                        generation,
+                        TestbenchFreshness::Fresh,
+                        None,
+                        exit_error,
+                    )
+                };
+                if let Some(payload) = unexpected {
+                    state.emit_testbench_unexpected_exit(&payload);
+                }
+                break;
+            }
+        });
+}
 
 struct WorkspaceFreshness {
     dirty: bool,
@@ -48,11 +146,17 @@ fn inspect_workspace_freshness(
                 .collect()
         })
         .unwrap_or_default();
-    let plan = workspace.saved_integration_plan().ok();
-    let catalog = plan
+    let saved_plan = workspace.saved_integration_plan().ok();
+    let catalog = saved_plan
         .as_ref()
-        .map(|p| TestbenchCatalog::from_plan(p.description()));
-    let current_fingerprint = plan.as_ref().and_then(|p| {
+        .map(|p| TestbenchCatalog::from_plan(p.description()))
+        .or_else(|| {
+            workspace
+                .integration_plan()
+                .ok()
+                .map(|p| TestbenchCatalog::from_plan(p.description()))
+        });
+    let current_fingerprint = saved_plan.as_ref().and_then(|p| {
         let ws_fp = workspace.input_fingerprint().ok()?;
         plan_build_fingerprint(p.description(), &ws_fp, target.spec().id).ok()
     });
@@ -125,14 +229,11 @@ fn stopped_snapshot(
         .as_ref()
         .map(|cat| cat.protocol_version.clone())
         .unwrap_or_else(|| "HostBatchV2".into());
-    let mut channel_modes = BTreeMap::new();
+    let channel_modes = BTreeMap::new();
     let mut nm_channels = Vec::new();
     let mut lin_channels = Vec::new();
     let mut signals = Vec::new();
     if let Some(cat) = &catalog {
-        for ch in &cat.channels {
-            channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
-        }
         for ch in &cat.lin_channels {
             lin_channels.push(TestbenchLinChannelState {
                 channel_key: ch.channel_key.clone(),
@@ -238,6 +339,24 @@ fn stopped_snapshot(
             Vec::new(),
         )
     };
+    let catalog_confirms_no_dem = catalog.as_ref().is_some_and(|cat| {
+        cat.diagnostic
+            .as_ref()
+            .and_then(|d| d.dem.as_ref())
+            .is_none()
+    });
+    let runtime_observation = retained.and_then(|r| {
+        let mut obs = r.runtime_observation.clone()?;
+        if catalog_confirms_no_dem {
+            obs.dtc_summary.available = false;
+            obs.dtc_summary.total_configured = 0;
+            obs.dtc_summary.confirmed_count = 0;
+            obs.dtc_summary.pending_count = 0;
+            obs.dtc_summary.active_dtcs.clear();
+            obs.dtc_summary.queried_epoch_ms = None;
+        }
+        Some(obs)
+    });
     TestbenchSessionSnapshot {
         state: TestbenchSessionState::Stopped,
         freshness,
@@ -276,7 +395,7 @@ fn stopped_snapshot(
         traces,
         last_uds,
         raw_log_tail,
-        runtime_observation: retained.and_then(|r| r.runtime_observation.clone()),
+        runtime_observation,
         bridge_status: None,
         last_replay_summary: retained.and_then(|r| r.last_replay_summary.clone()),
     }
@@ -447,40 +566,65 @@ pub(super) async fn reload_external_sources(
     .await
 }
 
-#[tauri::command]
-#[cfg_attr(test, specta::specta)]
-pub(super) async fn testbench_status(
-    state: State<'_, Arc<AppState>>,
-    fingerprint: String,
-) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
+fn testbench_status_impl(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
+    state.read_workspace_with_target(fingerprint, |workspace, target| {
+        let ws = inspect_workspace_freshness(workspace, target);
+        let mut emitted_exit = None;
+        let result = {
             let mut runtime = state.testbench_lock();
             let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            if runtime
+            let dead_session = runtime
                 .session
                 .as_ref()
-                .is_some_and(|s| !s.lock().is_alive())
-            {
-                runtime.stop_session_preserving_snapshot(freshness, stale_reason);
+                .filter(|s| !s.lock().is_alive())
+                .cloned();
+            if let Some(session_arc) = dead_session {
+                let generation = runtime.session_generation;
+                let exit_error = capture_unexpected_exit_error(&session_arc).unwrap_or_else(|| {
+                    autosar_config_core::product_message!(
+                        "backend.testbench.process_exited",
+                        "detail" => "process terminated"
+                    )
+                });
+                emitted_exit =
+                    runtime.retire_unexpected_exit(generation, freshness, stale_reason, exit_error);
             }
+            let generation = runtime.session_generation;
             if let Some(session) = runtime.session.as_ref() {
                 let mut snap = session.lock().snapshot(freshness, stale_reason);
                 snap.external_changes = ws.external_changes.clone();
                 snap.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-                Ok(snap)
+                status_snapshot(snap, generation, None)
             } else {
-                Ok(stopped_snapshot(
+                let snap = stopped_snapshot(
                     &ws,
                     runtime.artifact.as_ref(),
                     freshness,
                     stale_reason,
                     runtime.last_stopped.as_ref(),
                     runtime.nv_store_dir.as_deref(),
-                ))
+                );
+                status_snapshot(snap, generation, runtime.last_unexpected_exit.clone())
             }
-        })
+        };
+        if let Some(payload) = emitted_exit {
+            state.emit_testbench_unexpected_exit(&payload);
+        }
+        Ok(result)
+    })
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn testbench_status(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        testbench_status_impl(&state, &fingerprint)
     })
     .await
 }
@@ -644,7 +788,7 @@ pub(super) async fn build_testbench_ecu(
 pub(super) async fn start_virtual_ecu(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
-) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
             &fingerprint,
@@ -687,6 +831,8 @@ pub(super) async fn start_virtual_ecu(
             let plan_fingerprint = artifact.plan_fingerprint.clone();
             let catalog = artifact.catalog.clone();
             runtime.stop_bridge();
+            runtime.session_generation = runtime.session_generation.saturating_add(1);
+            runtime.last_unexpected_exit = None;
             let old_session = runtime.session.take();
             let nv_store_dir = ensure_nv_store_dir(&mut runtime, catalog.persistence_enabled)?;
             (
@@ -727,10 +873,17 @@ pub(super) async fn start_virtual_ecu(
         let snap = session.snapshot(TestbenchFreshness::Fresh, None);
 
         operation.commit(|_| {
-            let mut runtime = state.testbench_lock();
-            runtime.last_stopped = None;
-            runtime.session = Some(Arc::new(Mutex::new(session)));
-            Ok(snap)
+            let (generation, session_arc) = {
+                let mut runtime = state.testbench_lock();
+                runtime.install_session(session)
+            };
+            spawn_session_exit_watcher(
+                Arc::clone(&state),
+                generation,
+                Arc::downgrade(&session_arc),
+                EXIT_WATCHER_POLL_INTERVAL,
+            );
+            Ok(status_snapshot(snap, generation, None))
         })
     })
     .await
@@ -742,7 +895,7 @@ pub(super) async fn restart_virtual_ecu(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     preserve_nv_store: bool,
-) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
             &fingerprint,
@@ -784,6 +937,7 @@ pub(super) async fn restart_virtual_ecu(
                     .unwrap_or(0)
                     .saturating_add(1);
                 runtime.clear_nv_store();
+                runtime.last_unexpected_exit = None;
                 let mut prev_snap = stopped_snapshot(
                     &ws,
                     runtime.artifact.as_ref(),
@@ -812,7 +966,8 @@ pub(super) async fn restart_virtual_ecu(
                     signals: Vec::new(),
                 });
                 runtime.last_stopped = Some(prev_snap.clone());
-                Ok(prev_snap)
+                let generation = runtime.session_generation;
+                Ok(status_snapshot(prev_snap, generation, None))
             });
         }
 
@@ -835,6 +990,8 @@ pub(super) async fn restart_virtual_ecu(
             let mut retained_traces = Vec::new();
             let mut next_trace_id = 1u64;
             runtime.stop_bridge();
+            runtime.session_generation = runtime.session_generation.saturating_add(1);
+            runtime.last_unexpected_exit = None;
             let old_session = runtime.session.take();
             if let Some(old) = old_session.as_ref() {
                 let guard = old.lock();
@@ -921,13 +1078,42 @@ pub(super) async fn restart_virtual_ecu(
         let snap = session.snapshot(TestbenchFreshness::Fresh, None);
 
         operation.commit(|_| {
-            let mut runtime = state.testbench_lock();
-            runtime.last_stopped = None;
-            runtime.session = Some(Arc::new(Mutex::new(session)));
-            Ok(snap)
+            let (generation, session_arc) = {
+                let mut runtime = state.testbench_lock();
+                runtime.install_session(session)
+            };
+            spawn_session_exit_watcher(
+                Arc::clone(&state),
+                generation,
+                Arc::downgrade(&session_arc),
+                EXIT_WATCHER_POLL_INTERVAL,
+            );
+            Ok(status_snapshot(snap, generation, None))
         })
     })
     .await
+}
+
+fn stop_virtual_ecu_impl(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
+    state.read_workspace_with_target(fingerprint, |workspace, target| {
+        let ws = inspect_workspace_freshness(workspace, target);
+        let mut runtime = state.testbench_lock();
+        let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+        runtime.stop_session_preserving_snapshot(freshness, stale_reason);
+        let generation = runtime.session_generation;
+        let snap = stopped_snapshot(
+            &ws,
+            runtime.artifact.as_ref(),
+            freshness,
+            stale_reason,
+            runtime.last_stopped.as_ref(),
+            runtime.nv_store_dir.as_deref(),
+        );
+        Ok(status_snapshot(snap, generation, None))
+    })
 }
 
 #[tauri::command]
@@ -935,24 +1121,67 @@ pub(super) async fn restart_virtual_ecu(
 pub(super) async fn stop_virtual_ecu(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
-) -> Result<Reply<TestbenchSessionSnapshot>, autosar_config_core::LocalizedText> {
+) -> Result<Reply<TestbenchStatusSnapshot>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let mut runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            runtime.stop_session_preserving_snapshot(freshness, stale_reason);
-            Ok(stopped_snapshot(
-                &ws,
-                runtime.artifact.as_ref(),
-                freshness,
-                stale_reason,
-                runtime.last_stopped.as_ref(),
-                runtime.nv_store_dir.as_deref(),
-            ))
-        })
+        stop_virtual_ecu_impl(&state, &fingerprint)
     })
     .await
+}
+
+fn run_virtual_ecu_turn_impl(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    turn: impl FnOnce(
+        &mut VirtualEcuSession,
+        TestbenchFreshness,
+        Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, autosar_config_core::LocalizedText>,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    state.read_workspace_with_target(fingerprint, |workspace, target| {
+        let ws = inspect_workspace_freshness(workspace, target);
+        let mut runtime = state.testbench_lock();
+        let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
+        require_fresh_for_execution(freshness, stale_reason)?;
+        let generation = runtime.session_generation;
+        let session = runtime.session.as_ref().cloned().ok_or_else(|| {
+            autosar_config_core::product_message!("backend.testbench.not_running")
+        })?;
+        let turn_result = {
+            let mut guard = session.lock();
+            turn(&mut guard, freshness, stale_reason)
+        };
+        match turn_result {
+            Ok(mut result) => {
+                result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+                Ok(result)
+            }
+            Err(err) => {
+                let is_dead = runtime
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| !s.lock().is_alive());
+                if is_dead {
+                    let exit_error = if is_process_exited_error(&err) {
+                        err.clone()
+                    } else {
+                        capture_unexpected_exit_error(&session).unwrap_or_else(|| err.clone())
+                    };
+                    let unexpected = runtime.retire_unexpected_exit(
+                        generation,
+                        freshness,
+                        stale_reason,
+                        exit_error.clone(),
+                    );
+                    drop(runtime);
+                    if let Some(payload) = unexpected {
+                        state.emit_testbench_unexpected_exit(&payload);
+                    }
+                    return Err(exit_error);
+                }
+                Err(err)
+            }
+        }
+    })
 }
 
 async fn run_virtual_ecu_turn(
@@ -967,18 +1196,7 @@ async fn run_virtual_ecu_turn(
     + 'static,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = turn(&mut session.lock(), freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
+        run_virtual_ecu_turn_impl(&state, &fingerprint, turn)
     })
     .await
 }
@@ -1425,9 +1643,11 @@ mod tests {
         // Clearing runtime removes managed root cleanly
         let mut runtime = TestbenchRuntime {
             session: None,
+            session_generation: 0,
             bridge: None,
             artifact: Some(artifact),
             last_stopped: None,
+            last_unexpected_exit: None,
             nv_store_dir: None,
         };
         assert!(dir.exists());
@@ -1830,6 +2050,428 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+
+        remove_dir_all_best_effort(&root);
+    }
+
+    fn write_mock_ecu_launcher(dir: &Path, stem: &str, python: &Path, py_body: &str) -> PathBuf {
+        let py_path = dir.join(format!("{stem}.py"));
+        std::fs::write(&py_path, py_body).expect("write mock ECU python script");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let launcher = dir.join(format!("{stem}.sh"));
+            std::fs::write(
+                &launcher,
+                format!(
+                    "#!/bin/sh\nexec \"{}\" -u \"{}\" \"$@\"\n",
+                    python.display(),
+                    py_path.display()
+                ),
+            )
+            .expect("write unix launcher");
+            let mut perms = std::fs::metadata(&launcher).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&launcher, perms).unwrap();
+            launcher
+        }
+        #[cfg(windows)]
+        {
+            let launcher = dir.join(format!("{stem}.cmd"));
+            std::fs::write(
+                &launcher,
+                format!(
+                    "@echo off\r\n\"{}\" -u \"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
+                    python.display(),
+                    py_path.display()
+                ),
+            )
+            .expect("write windows launcher");
+            launcher
+        }
+    }
+
+    fn setup_demo_state_with_stub_artifact(
+        root: &Path,
+        stub_binary: &Path,
+    ) -> (Arc<AppState>, String, TestbenchCatalog, String) {
+        let settings_path = root.join("settings.json");
+        let project_dir = root.join("StubExitEcu");
+        std::fs::create_dir_all(&project_dir).unwrap();
+        let state = AppState::new(settings_path).unwrap();
+        let workspace = autosar_config_core::Workspace::create_demo_ecu(&project_dir).unwrap();
+        {
+            let operation = state
+                .begin(
+                    &state.capabilities().unwrap().fingerprint,
+                    autosar_config_core::product_message!("backend.operation.open"),
+                    OperationKind::Open,
+                )
+                .unwrap();
+            let ws_clone = workspace.clone();
+            operation
+                .commit(move |session| {
+                    session.invalidate()?;
+                    session.workspace = Some(Arc::new(ws_clone));
+                    Ok(())
+                })
+                .unwrap();
+        }
+        let fp = state.capabilities().unwrap().fingerprint;
+        let target = state.capabilities().unwrap().target;
+        let (plan_fp, catalog) = state
+            .read_workspace_with_target(&fp, |ws, t| {
+                let p = ws.saved_integration_plan().unwrap();
+                let wf = ws.input_fingerprint().unwrap();
+                Ok((
+                    plan_build_fingerprint(p.description(), &wf, t.spec().id).unwrap(),
+                    TestbenchCatalog::from_plan(p.description()),
+                ))
+            })
+            .unwrap()
+            .value;
+        state.set_testbench_artifact(TestbenchArtifact {
+            binary_path: stub_binary.to_path_buf(),
+            source_directory: root.join("source"),
+            build_directory: root.join("build"),
+            plan_fingerprint: plan_fp.clone(),
+            target,
+            catalog: catalog.clone(),
+            managed_root: None,
+        });
+        (state, fp, catalog, plan_fp)
+    }
+
+    #[test]
+    fn abnormal_exit_retires_dead_session_reports_exit_code_and_isolates_generations() {
+        let python = autosar_config_core::target::ExecutionSettings::python_from_environment()
+            .expect("Python interpreter on PATH or AUTOSAR_PYTHON");
+        let root = reserve_testbench_work_directory().unwrap();
+
+        let crash_on_batch_bin = write_mock_ecu_launcher(
+            &root,
+            "crash_on_batch",
+            &python,
+            r#"import sys
+print("READY HostBatchV2", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV2":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif line == "COMMIT":
+        print("lifecycle=Closed state=Failed reason=13", flush=True)
+        sys.exit(7)
+"#,
+        );
+        let healthy_bin = write_mock_ecu_launcher(
+            &root,
+            "healthy_ecu",
+            &python,
+            r#"import sys
+print("READY HostBatchV2", flush=True)
+epoch = 0
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV2":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif line.startswith("BEGIN "):
+        try:
+            epoch = int(line.split()[1])
+        except Exception:
+            pass
+    elif line == "COMMIT":
+        print(f"COMMIT_OK {epoch}", flush=True)
+"#,
+        );
+        let idle_crash_bin = write_mock_ecu_launcher(
+            &root,
+            "idle_crash",
+            &python,
+            r#"import sys, time
+print("READY HostBatchV2", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV2":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+        time.sleep(0.12)
+        print("lifecycle=Closed state=Failed reason=13", flush=True)
+        sys.exit(7)
+"#,
+        );
+
+        let (state, fp, catalog, plan_fp) =
+            setup_demo_state_with_stub_artifact(&root, &crash_on_batch_bin);
+
+        // 1. Install stub session that exits with code 7 and empty stderr on first batch.
+        let crashing_session = VirtualEcuSession::start_with_options(
+            crash_on_batch_bin.clone(),
+            root.join("source"),
+            root.join("build"),
+            plan_fp.clone(),
+            catalog.clone(),
+            Some(python.as_path()),
+            VirtualEcuStartOptions::default(),
+        )
+        .expect("start crashing stub session");
+        let gen1 = state.testbench_lock().install_session(crashing_session).0;
+
+        // 2. First turn fails with real exit code 7 AND immediately retires runtime.session to None.
+        let err = run_virtual_ecu_turn_impl(&state, &fp, |session, freshness, stale_reason| {
+            session.step(10, freshness, stale_reason)
+        })
+        .err()
+        .expect("turn must fail when stub exits with code 7");
+        let autosar_config_core::LocalizedText::Message(msg) = &err else {
+            panic!("expected backend.testbench.process_exited message, got {err:?}");
+        };
+        assert_eq!(msg.key, "backend.testbench.process_exited");
+        let detail = msg
+            .params
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .expect("detail parameter");
+        assert!(
+            detail.contains("exit_code=7"),
+            "missing exit_code=7 in {detail}"
+        );
+        assert!(
+            state.testbench_lock().session.is_none(),
+            "dead session must be retired immediately"
+        );
+
+        // 3. Immediate testbench_status reports Stopped + unexpected_exit (never Running)
+        //    with a strictly greater monotonic generation so any in-flight Running(gen1) is older.
+        let status_after_crash = testbench_status_impl(&state, &fp).unwrap().value;
+        assert_eq!(
+            status_after_crash.snapshot.state,
+            TestbenchSessionState::Stopped
+        );
+        let retired_gen1 = status_after_crash
+            .session_generation
+            .expect("retired generation");
+        assert!(
+            retired_gen1 > gen1,
+            "retirement must advance generation monotonically: gen1={gen1}, retired={retired_gen1}"
+        );
+        let unexpected = status_after_crash
+            .unexpected_exit
+            .as_ref()
+            .expect("unexpected_exit must be populated after crash");
+        assert_eq!(unexpected.generation, retired_gen1);
+        assert_eq!(unexpected.error, err);
+
+        // Subsequent turn reports not_running, NEVER secondary already_completed.
+        let follow_up =
+            run_virtual_ecu_turn_impl(&state, &fp, |session, freshness, stale_reason| {
+                session.step(10, freshness, stale_reason)
+            })
+            .err()
+            .expect("turn on retired session must fail with not_running");
+        assert!(
+            matches!(
+                &follow_up,
+                autosar_config_core::LocalizedText::Message(m)
+                    if m.key == "backend.testbench.not_running"
+            ),
+            "expected backend.testbench.not_running, got {follow_up:?}"
+        );
+
+        // 4. Restarting a healthy session bumps generation, clears unexpected_exit,
+        //    and ignores stale retirement attempts from gen1.
+        let healthy_session = VirtualEcuSession::start_with_options(
+            healthy_bin.clone(),
+            root.join("source"),
+            root.join("build"),
+            plan_fp.clone(),
+            catalog.clone(),
+            Some(python.as_path()),
+            VirtualEcuStartOptions::default(),
+        )
+        .expect("start healthy stub session");
+        let gen2 = state.testbench_lock().install_session(healthy_session).0;
+        assert!(gen2 > gen1);
+
+        let stale_retire = state.testbench_lock().retire_unexpected_exit(
+            gen1,
+            TestbenchFreshness::Fresh,
+            None,
+            err.clone(),
+        );
+        assert!(
+            stale_retire.is_none(),
+            "stale generation exit must not pollute new session"
+        );
+        let healthy_status = testbench_status_impl(&state, &fp).unwrap().value;
+        assert_eq!(
+            healthy_status.snapshot.state,
+            TestbenchSessionState::Running
+        );
+        assert_eq!(healthy_status.session_generation, Some(gen2));
+        assert!(healthy_status.unexpected_exit.is_none());
+
+        // 5. Intentional Stop transitions cleanly to Stopped with unexpected_exit == None.
+        let stopped = stop_virtual_ecu_impl(&state, &fp).unwrap().value;
+        assert_eq!(stopped.snapshot.state, TestbenchSessionState::Stopped);
+        assert!(stopped.unexpected_exit.is_none());
+        let status_after_stop = testbench_status_impl(&state, &fp).unwrap().value;
+        assert_eq!(
+            status_after_stop.snapshot.state,
+            TestbenchSessionState::Stopped
+        );
+        assert!(status_after_stop.unexpected_exit.is_none());
+
+        // 6. Idle crash without any user turn or status polling is detected & retired
+        //    purely by the production-interval (200 ms) exit watcher within <= 1 s.
+        let (exit_tx, exit_rx) = std::sync::mpsc::channel();
+        state.set_testbench_exit_observer(Some(exit_tx));
+
+        let idle_session = VirtualEcuSession::start_with_options(
+            idle_crash_bin,
+            root.join("source"),
+            root.join("build"),
+            plan_fp,
+            catalog,
+            Some(python.as_path()),
+            VirtualEcuStartOptions::default(),
+        )
+        .expect("start idle-crash stub session");
+        let (gen3, idle_arc) = state.testbench_lock().install_session(idle_session);
+        let watch_started = std::time::Instant::now();
+        spawn_session_exit_watcher(
+            Arc::clone(&state),
+            gen3,
+            Arc::downgrade(&idle_arc),
+            EXIT_WATCHER_POLL_INTERVAL,
+        );
+        drop(idle_arc);
+
+        // Observe-only wait: NEVER call testbench_status_impl here so the watcher alone must retire.
+        let idle_exit = exit_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("production 200ms exit watcher must emit exit event within 1 s");
+        let elapsed = watch_started.elapsed();
+        assert!(
+            elapsed <= Duration::from_secs(1),
+            "idle abnormal exit event took {:?} (> 1 s)",
+            elapsed
+        );
+        assert!(
+            idle_exit.generation > gen3,
+            "idle exit generation ({}) must advance past gen3 ({gen3})",
+            idle_exit.generation
+        );
+        let autosar_config_core::LocalizedText::Message(m) = &idle_exit.error else {
+            panic!("expected process_exited message, got {:?}", idle_exit.error);
+        };
+        assert_eq!(m.key, "backend.testbench.process_exited");
+        let idle_detail = m
+            .params
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .expect("detail string");
+        assert!(
+            idle_detail.contains("exit_code=7"),
+            "missing exit_code=7 in {idle_detail}"
+        );
+        assert!(
+            state.testbench_lock().session.is_none(),
+            "watcher must have retired runtime.session before any status query"
+        );
+
+        let snap_after_idle = testbench_status_impl(&state, &fp).unwrap().value;
+        assert_eq!(
+            snap_after_idle.snapshot.state,
+            TestbenchSessionState::Stopped
+        );
+        assert_eq!(
+            snap_after_idle.session_generation,
+            Some(idle_exit.generation)
+        );
+        assert_eq!(snap_after_idle.unexpected_exit, Some(idle_exit));
+
+        state.set_testbench_exit_observer(None);
+        state.clear_testbench();
+        remove_dir_all_best_effort(&root);
+    }
+
+    #[test]
+    fn stopped_snapshot_clears_default_started_modes_and_stale_dem_observation() {
+        let root = reserve_testbench_work_directory().unwrap();
+        let mut catalog = {
+            let (_state, _fp, cat, _plan_fp) =
+                setup_demo_state_with_stub_artifact(&root, &root.join("stub"));
+            cat
+        };
+        if let Some(diag) = catalog.diagnostic.as_mut() {
+            diag.dem = None;
+        }
+        let ws = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: None,
+            catalog: Some(catalog.clone()),
+            external_changes: Vec::new(),
+        };
+
+        // 1. Never-started stopped snapshot must not pre-populate live STARTED channel modes.
+        let never_started = stopped_snapshot(
+            &ws,
+            None,
+            TestbenchFreshness::NotBuilt,
+            Some(TestbenchStaleReason::NotBuilt),
+            None,
+            None,
+        );
+        assert!(
+            never_started.channel_modes.is_empty(),
+            "never-started stopped snapshot must not default channels to STARTED: {:?}",
+            never_started.channel_modes
+        );
+
+        // 2. When explicit catalog confirms no Dem, a stale stopped observation must not leak Dem DTCs.
+        let mut retained = never_started.clone();
+        retained.runtime_observation = Some(
+            autosar_config_core::integration::testbench::TestbenchRuntimeObservation {
+                epoch_ms: 100,
+                tick_count: 100,
+                os_tasks: Vec::new(),
+                rx_timeouts: Vec::new(),
+                dtc_summary: autosar_config_core::integration::testbench::TestbenchDtcSummary {
+                    available: true,
+                    total_configured: 2,
+                    confirmed_count: 1,
+                    pending_count: 0,
+                    active_dtcs: vec![
+                        autosar_config_core::integration::testbench::TestbenchDtcRecord {
+                            dtc: 0x001234,
+                            dtc_hex: "0x001234".into(),
+                            status_byte: 0x09,
+                            event_name: Some("DemoFault".into()),
+                        },
+                    ],
+                    queried_epoch_ms: Some(100),
+                },
+                muted_rx_frames: Vec::new(),
+            },
+        );
+        let after_dem_removed = stopped_snapshot(
+            &ws,
+            None,
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ConfigChanged),
+            Some(&retained),
+            None,
+        );
+        let dtc = &after_dem_removed
+            .runtime_observation
+            .expect("retained observation preserved")
+            .dtc_summary;
+        assert!(!dtc.available);
+        assert_eq!(dtc.total_configured, 0);
+        assert_eq!(dtc.confirmed_count, 0);
+        assert_eq!(dtc.pending_count, 0);
+        assert!(dtc.active_dtcs.is_empty());
+        assert!(dtc.queried_epoch_ms.is_none());
 
         remove_dir_all_best_effort(&root);
     }

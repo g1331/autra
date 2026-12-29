@@ -262,11 +262,16 @@ describe('Virtual ECU command boundary', () => {
       const { call, invoke, stateRef, history, snapshot } = bench();
       const rejection = { code: 'INVALID_STATE' };
       const next = { traces: [] };
-      call
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce({ snapshot: next, rejection });
+      let turnCalls = 0;
+      call.mockImplementation(async (cmd) => {
+        if (cmd === 'testbench_status') return snapshot;
+        turnCalls += 1;
+        if (turnCalls === 1) throw new Error('offline');
+        return { snapshot: next, rejection };
+      });
       await expect(invoke(action, request)).rejects.toThrow('offline');
       expect(call).toHaveBeenCalledWith(command, { request });
+      expect(call).toHaveBeenCalledWith('testbench_status');
       expect(stateRef.current).toMatchObject({
         testbenchError: 'offline',
         testbenchRejection: null,

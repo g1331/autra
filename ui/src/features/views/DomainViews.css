@@ -489,49 +489,93 @@
 .col-rtn-params {
   min-width: 128px;
 }
-.col-dem-id {
-  min-width: 48px;
-}
-.col-dem-name {
-  min-width: 112px;
-  max-width: 180px;
-}
-.col-dem-dtc {
-  min-width: 86px;
-}
-.col-dem-conf {
-  min-width: 54px;
-}
-.col-dem-deb {
-  min-width: 108px;
-  max-width: 156px;
-}
-.col-dem-storage {
-  min-width: 108px;
-}
-.col-dem-cycle {
-  min-width: 68px;
-}
-.col-dem-ff {
-  min-width: 138px;
-  max-width: clamp(152px, 16vw, 240px);
-}
-.col-dem-aging {
-  min-width: 62px;
+/* Dem Fault Events & DTC Table: fixed layout so 1080x720 never clips Delete action */
+.eng-table.diag-dem-table {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 0;
 }
 .diag-dem-table th,
 .diag-dem-table td {
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1);
+  vertical-align: top;
+  overflow-wrap: anywhere;
 }
-.diag-dem-table .col-did-action {
-  min-width: 96px;
-  width: 104px;
+.diag-dem-table th {
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: break-word;
+  line-height: 1.25;
+}
+.diag-dem-table .col-dem-id {
+  width: 44px;
+}
+.diag-dem-table .col-dem-name {
+  width: 14%;
+}
+.diag-dem-table .col-dem-dtc {
+  width: 92px;
+}
+.diag-dem-table .col-dem-conf {
+  width: 68px;
+}
+.diag-dem-table th.col-dem-conf {
+  white-space: nowrap;
 }
 .diag-dem-table .col-dem-deb {
+  width: 12%;
   white-space: normal;
   word-break: normal;
   overflow-wrap: break-word;
   line-height: 1.35;
+}
+.diag-dem-table .col-dem-storage {
+  width: 12%;
+}
+.diag-dem-table .col-dem-cycle {
+  width: 9%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+.diag-dem-table .col-dem-ff {
+  width: auto;
+}
+.diag-dem-table .col-dem-aging {
+  width: 60px;
+  white-space: normal;
+}
+.diag-dem-table .col-did-action {
+  width: 108px;
+}
+.diag-dem-table .cell-input {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 0;
+  padding: 0 var(--space-1);
+  box-sizing: border-box;
+}
+.diag-stage .eng-table.diag-dem-table .cell-input:not(.cell-num) {
+  margin-left: 0;
+}
+.diag-stage .eng-table.diag-dem-table td > .select-trigger.is-cell {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: 0;
+  padding: 0 var(--space-1);
+  gap: var(--space-1);
+  box-sizing: border-box;
+}
+.diag-dem-table .diag-row-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 100%;
+}
+.diag-dem-table .diag-row-actions > button.autra-btn {
+  padding: 0 var(--space-1);
 }
 .dem-ff-cell {
   display: flex;
@@ -687,6 +731,42 @@
     width: 100%;
     min-width: 0;
     max-width: 100%;
+  }
+  .diag-dem-table th,
+  .diag-dem-table td {
+    padding: var(--space-1) 2px;
+    font-size: var(--font-size-xs);
+  }
+  .diag-dem-table .col-dem-id {
+    width: 36px;
+  }
+  .diag-dem-table .col-dem-name {
+    width: 14%;
+  }
+  .diag-dem-table .col-dem-dtc {
+    width: 74px;
+  }
+  .diag-dem-table .col-dem-conf {
+    width: 60px;
+  }
+  .diag-dem-table .col-dem-deb {
+    width: 11%;
+  }
+  .diag-dem-table .col-dem-storage {
+    width: 11%;
+  }
+  .diag-dem-table .col-dem-cycle {
+    width: 8%;
+  }
+  .diag-dem-table .col-dem-aging {
+    width: 50px;
+  }
+  .diag-dem-table .col-did-action {
+    width: 88px;
+  }
+  .diag-dem-table .diag-row-actions > button.autra-btn {
+    padding: 0 var(--space-1);
+    font-size: var(--font-size-xs);
   }
 }
 

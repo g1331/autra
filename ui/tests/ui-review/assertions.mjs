@@ -765,15 +765,69 @@ export function auditDomHardAssertions(options = {}) {
     }
 
     // ------------------------------------------------------------------
-    // 6. DID table last-column action button full-visibility hard check (#1171 P1-3)
+    // 6. DID & Dem DTC table last-column action button full-visibility hard check (#1171, #1283)
     //    Never skipped by data-allow-hscroll so narrow 1080×720 zh/en tree-open
-    //    regressions cannot clip the Locate / 定位 button.
+    //    regressions cannot clip Locate / 定位 or Delete / 删除 buttons.
     // ------------------------------------------------------------------
-    for (const table of doc.querySelectorAll('.diag-did-table')) {
+    for (const table of doc.querySelectorAll('.diag-did-table, .diag-dem-table')) {
       if (!isVisible(table)) continue;
       if (activeDialog && !activeDialog.contains(table)) continue;
+      const isDemTable = table.classList.contains('diag-dem-table');
       const wrap = table.closest('.eng-table-wrap') || table.parentElement;
       const wrapRect = wrap ? wrap.getBoundingClientRect() : null;
+      if (isDemTable && wrap && wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth) {
+        violations.push({
+          category: 'dem-table-overflow',
+          selector: describeEl(wrap),
+          message: `Dem DTC table wrapper overflows horizontally (scrollWidth=${wrap.scrollWidth} > clientWidth=${wrap.clientWidth})`,
+          detail: { scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth, vw },
+        });
+      }
+      if (isDemTable) {
+        const confHeader = table.querySelector('thead th.col-dem-conf');
+        if (confHeader && isVisible(confHeader)) {
+          const range = doc.createRange();
+          range.selectNodeContents(confHeader);
+          const textRects = Array.from(range.getClientRects()).filter(
+            (r) => r.width > 0.5 && r.height > 0.5,
+          );
+          const distinctLines = new Set(textRects.map((r) => Math.round(r.top / 4))).size;
+          // Single-line header ("Confirm" / "确认阈值"): never wrap an orphan letter onto line 2.
+          if (
+            distinctLines > 1 ||
+            (confHeader.clientWidth > 0 && confHeader.scrollWidth > confHeader.clientWidth)
+          ) {
+            violations.push({
+              category: 'dem-confirm-header-wrapped',
+              selector: describeEl(confHeader),
+              message: `Dem DTC Confirm header "${(confHeader.textContent || '').trim()}" wrapped or overflowed (lines=${distinctLines}, sw=${confHeader.scrollWidth}, cw=${confHeader.clientWidth})`,
+              detail: {
+                lines: distinctLines,
+                scrollWidth: confHeader.scrollWidth,
+                clientWidth: confHeader.clientWidth,
+                vw,
+              },
+            });
+          }
+        }
+        for (const triggerVal of table.querySelectorAll(
+          'tbody tr td .select-trigger.is-cell .select-trigger-value',
+        )) {
+          if (!isVisible(triggerVal)) continue;
+          if (triggerVal.clientWidth > 0 && triggerVal.scrollWidth > triggerVal.clientWidth) {
+            violations.push({
+              category: 'dem-storage-trigger-truncated',
+              selector: describeEl(triggerVal),
+              message: `Dem DTC storage policy trigger "${(triggerVal.textContent || '').trim()}" is truncated (scrollWidth=${triggerVal.scrollWidth} > clientWidth=${triggerVal.clientWidth})`,
+              detail: {
+                scrollWidth: triggerVal.scrollWidth,
+                clientWidth: triggerVal.clientWidth,
+                vw,
+              },
+            });
+          }
+        }
+      }
       for (const btn of table.querySelectorAll('tbody tr td:last-child button')) {
         if (!isVisible(btn)) continue;
         const btnRect = btn.getBoundingClientRect();
@@ -788,15 +842,153 @@ export function auditDomHardAssertions(options = {}) {
           btn.clientWidth > 0 && btn.scrollWidth > btn.clientWidth + CLIP_TOLERANCE_PX;
         if (clippedViewport || clippedWrap || clippedSelf) {
           violations.push({
-            category: 'did-action-clipped',
+            category: isDemTable ? 'dem-action-clipped' : 'did-action-clipped',
             selector: describeEl(btn),
-            message: `DID table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
+            message: `${isDemTable ? 'Dem DTC' : 'DID'} table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
             detail: {
               btnRight: Math.round(btnRect.right),
               wrapRight: wrapRect ? Math.round(wrapRect.right) : null,
               vw,
               scrollWidth: btn.scrollWidth,
               clientWidth: btn.clientWidth,
+            },
+          });
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // 6b. Testbench abnormal exit honesty, Dem 4-state honesty, & 478px conflict paths (#1283)
+    // ------------------------------------------------------------------
+    const exitedBox = doc.querySelector('[data-testid="tb-process-exited-box"]');
+    if (exitedBox && isVisible(exitedBox)) {
+      const boxText = exitedBox.textContent || '';
+      if (/虚拟\s*ECU\s*正在运行|virtual\s+ECU\s+session\s+is\s+running/i.test(boxText)) {
+        violations.push({
+          category: 'testbench-exited-contradiction',
+          selector: describeEl(exitedBox),
+          message: 'Abnormal exit alert must not claim the virtual ECU is still running',
+        });
+      }
+      const restartBtn = exitedBox.querySelector('[data-testid="tb-process-exited-restart-btn"]');
+      if (!restartBtn || !isVisible(restartBtn)) {
+        violations.push({
+          category: 'testbench-exited-missing-restart',
+          selector: describeEl(exitedBox),
+          message: 'Abnormal exit alert must render a visible one-click restart button',
+        });
+      }
+      const railItem = doc.querySelector('[data-testid="nav-rail-testbench"]');
+      if (railItem && railItem.getAttribute('data-ecu-running') === 'true') {
+        violations.push({
+          category: 'testbench-exited-stale-rail',
+          selector: describeEl(railItem),
+          message: 'Nav rail must not report data-ecu-running="true" after abnormal exit',
+        });
+      }
+      for (const chBadge of doc.querySelectorAll('[data-testid^="tb-rt-ch-badge-"]')) {
+        if (!isVisible(chBadge)) continue;
+        if (chBadge.classList.contains('is-ok')) {
+          violations.push({
+            category: 'testbench-exited-green-channel',
+            selector: describeEl(chBadge),
+            message: 'CAN channel badge must not show live green (.is-ok) after abnormal exit',
+          });
+        }
+      }
+      const linDropsBadge = doc.querySelector('[data-testid="tb-rt-lin-drops-badge"]');
+      if (linDropsBadge && isVisible(linDropsBadge) && linDropsBadge.classList.contains('is-ok')) {
+        violations.push({
+          category: 'testbench-exited-green-lin-drops',
+          selector: describeEl(linDropsBadge),
+          message: 'LIN drops counter badge must not show live green (.is-ok) after abnormal exit',
+        });
+      }
+      const faultBadge = doc.querySelector('[data-testid="tb-fault-active-badge"]');
+      if (faultBadge && isVisible(faultBadge) && faultBadge.classList.contains('is-err')) {
+        violations.push({
+          category: 'testbench-exited-active-fault-badge',
+          selector: describeEl(faultBadge),
+          message: 'Fault injection panel must not count historical faults as active after exit',
+        });
+      }
+    }
+
+    const dtcSummary = doc.querySelector('[data-testid="tb-rt-dtc-summary"]');
+    if (dtcSummary && isVisible(dtcSummary)) {
+      const demState = dtcSummary.getAttribute('data-dem-state');
+      if (demState && demState !== 'not-configured') {
+        const cardText =
+          (dtcSummary.closest('[data-testid="tb-rt-dtc-card"]') || dtcSummary).textContent || '';
+        if (/未启用\s*Dem|Dem\s+not\s+configured|Dem\s+disabled/i.test(cardText)) {
+          violations.push({
+            category: 'testbench-dem-false-unconfigured',
+            selector: describeEl(dtcSummary),
+            message: `Dem state "${demState}" must not display "未启用 Dem" / "Dem not configured"`,
+            detail: { demState },
+          });
+        }
+      }
+    }
+
+    const conflictDialog = doc.querySelector('[data-testid="tb-external-unsaved-dialog"]');
+    if (conflictDialog && isVisible(conflictDialog)) {
+      const dialogRoot =
+        conflictDialog.closest('[role="dialog"], [role="alertdialog"]') || conflictDialog;
+      const dialogRect = dialogRoot.getBoundingClientRect();
+      if (dialogRoot.clientWidth > 0 && dialogRoot.clientWidth > 480) {
+        violations.push({
+          category: 'conflict-dialog-width-unexpected',
+          selector: describeEl(dialogRoot),
+          message: `Unsaved conflict confirm dialog width (${dialogRoot.clientWidth}px) exceeds 480px narrow confirm budget`,
+          detail: { clientWidth: dialogRoot.clientWidth },
+        });
+      }
+      if (
+        conflictDialog.clientWidth > 0 &&
+        conflictDialog.scrollWidth > conflictDialog.clientWidth
+      ) {
+        violations.push({
+          category: 'conflict-dialog-overflow',
+          selector: describeEl(conflictDialog),
+          message: `Unsaved conflict dialog body overflows horizontally (scrollWidth=${conflictDialog.scrollWidth} > clientWidth=${conflictDialog.clientWidth})`,
+          detail: {
+            scrollWidth: conflictDialog.scrollWidth,
+            clientWidth: conflictDialog.clientWidth,
+          },
+        });
+      }
+      for (const chip of conflictDialog.querySelectorAll('.tb-external-file-chip')) {
+        if (!isVisible(chip)) continue;
+        const leaf = chip.querySelector('.tb-external-file-leaf');
+        if (!leaf || !isVisible(leaf)) {
+          violations.push({
+            category: 'conflict-path-leaf-missing',
+            selector: describeEl(chip),
+            message:
+              'Unsaved conflict path chip must render an unclipped .tb-external-file-leaf tail',
+          });
+          continue;
+        }
+        const chipRect = chip.getBoundingClientRect();
+        const leafRect = leaf.getBoundingClientRect();
+        const clippedChip = leafRect.right > chipRect.right + CLIP_TOLERANCE_PX;
+        const clippedDialog = leafRect.right > dialogRect.right + CLIP_TOLERANCE_PX;
+        const clippedSelf = leaf.clientWidth > 0 && leaf.scrollWidth > leaf.clientWidth;
+        const chipOverflow = chip.clientWidth > 0 && chip.scrollWidth > chip.clientWidth;
+        if (clippedChip || clippedDialog || clippedSelf || chipOverflow) {
+          violations.push({
+            category: 'conflict-path-leaf-clipped',
+            selector: describeEl(leaf),
+            message: `Unsaved conflict path leaf "${(leaf.textContent || '').trim()}" is clipped`,
+            detail: {
+              leafRight: Math.round(leafRect.right),
+              chipRight: Math.round(chipRect.right),
+              dialogRight: Math.round(dialogRect.right),
+              scrollWidth: leaf.scrollWidth,
+              clientWidth: leaf.clientWidth,
+              chipScrollWidth: chip.scrollWidth,
+              chipClientWidth: chip.clientWidth,
             },
           });
         }

@@ -266,6 +266,8 @@ export type {
   LinScheduleEntryProjection,
   LinScheduleTableProjection,
   TestbenchSessionSnapshot,
+  TestbenchStatusSnapshot_Serialize as TestbenchStatusSnapshot,
+  TestbenchUnexpectedExit,
   TestbenchBuildReport,
   TestbenchTurnResult,
   ExternalSourceKind,

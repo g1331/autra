@@ -821,7 +821,7 @@ describe('Issue #1137: DID detail actions, pre-selected Testbench reads, and his
         'zh-CN',
         {
           implement: '实现回调',
-          readTb: '在试验台读取',
+          readTb: '在测试台读取',
           historical: '历史记录 · 构建 #1',
           expectedLen: '预期长度 4 B',
         },

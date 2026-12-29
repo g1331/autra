@@ -48,6 +48,109 @@ export function parseSingleDidReadRequest(requestHex: string | null | undefined)
   return ((bytes[1]! << 8) | bytes[2]!) & 0xffff;
 }
 
+export type TestbenchUnexpectedExitView = {
+  generation: number;
+  sessionId: string | null;
+  error: Text;
+};
+
+export type TestbenchChannelLifecycle = 'running' | 'stopped-idle' | 'stopped-historical';
+
+export function resolveTestbenchChannelLifecycle(
+  isRunning: boolean,
+  hasHistoricalObservation: boolean,
+): TestbenchChannelLifecycle {
+  if (isRunning) return 'running';
+  return hasHistoricalObservation ? 'stopped-historical' : 'stopped-idle';
+}
+
+export type TestbenchDtcReadContext =
+  | {
+      kind: 'full-read';
+      maskHex: 'FF';
+      epochMs: number | null;
+      sessionId: string | null;
+    }
+  | {
+      kind: 'filtered-read';
+      maskHex: string;
+      epochMs: number | null;
+      sessionId: string | null;
+    }
+  | {
+      kind: 'cleared-unverified';
+      groupHex: string;
+      epochMs: number | null;
+      sessionId: string | null;
+    };
+
+function parseUdsRequestHexBytes(requestHex: string | null | undefined): number[] | null {
+  if (typeof requestHex !== 'string') return null;
+  const trimmed = requestHex.trim();
+  if (!trimmed || trimmed === '-') return null;
+  const bytes: number[] = [];
+  for (const token of trimmed.split(/[\s,\-:;]+/)) {
+    if (!token) continue;
+    const hexPart = token.startsWith('0x') || token.startsWith('0X') ? token.slice(2) : token;
+    if (!hexPart || !/^[0-9a-fA-F]+$/.test(hexPart) || hexPart.length % 2 !== 0) {
+      return null;
+    }
+    for (let i = 0; i < hexPart.length; i += 2) {
+      bytes.push(Number.parseInt(hexPart.slice(i, i + 2), 16));
+    }
+  }
+  return bytes.length > 0 ? bytes : null;
+}
+
+export function classifyDtcUdsResponse(
+  requestHex: string | null | undefined,
+  response: Pick<UdsResponseView, 'status' | 'requestHex' | 'epochMs'> | null | undefined,
+  queriedEpochMs: number | null,
+  sessionId: string | null,
+): TestbenchDtcReadContext | null {
+  if (!response || response.status !== 'positive') return null;
+  const bytes = parseUdsRequestHexBytes(requestHex ?? response.requestHex);
+  if (!bytes || bytes.length === 0) return null;
+  const epochMs = queriedEpochMs ?? response.epochMs ?? null;
+  if (bytes[0] === 0x19 && bytes.length >= 3 && bytes[1] === 0x02) {
+    const maskHex = bytes[2]!.toString(16).toUpperCase().padStart(2, '0');
+    if (maskHex === 'FF') {
+      return { kind: 'full-read', maskHex: 'FF', epochMs, sessionId };
+    }
+    return { kind: 'filtered-read', maskHex, epochMs, sessionId };
+  }
+  if (bytes[0] === 0x14) {
+    const groupBytes = bytes.slice(1, 4);
+    const groupHex =
+      groupBytes.length > 0
+        ? groupBytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ')
+        : 'FF FF FF';
+    return { kind: 'cleared-unverified', groupHex, epochMs, sessionId };
+  }
+  return null;
+}
+
+export function deriveDtcReadContextFromHistory(
+  udsHistory: readonly UdsResponseView[],
+  sessionId: string | null,
+  queriedEpochMs: number | null,
+): TestbenchDtcReadContext | null {
+  for (const item of udsHistory) {
+    const ctx = classifyDtcUdsResponse(item.requestHex, item, item.epochMs ?? null, sessionId);
+    if (!ctx) continue;
+    if (queriedEpochMs != null && ctx.epochMs != null && ctx.epochMs !== queriedEpochMs) {
+      return null;
+    }
+    return ctx;
+  }
+  return null;
+}
+
+export type WorkbenchTestbenchSnapshot = TestbenchSessionSnapshot & {
+  sessionGeneration?: number | null;
+  unexpectedExit?: TestbenchUnexpectedExitView | null;
+};
+
 export type TestbenchDidTargetContext = {
   didHex: string;
   didNumeric: number | null;
@@ -88,7 +191,7 @@ export type DeliveryState = {
   applicationPreview: ApplicationInitializationPreview | null;
   applicationWarnings: Text[];
   applicationRecoveryFiles: string[];
-  testbenchSnapshot: TestbenchSessionSnapshot | null;
+  testbenchSnapshot: WorkbenchTestbenchSnapshot | null;
   testbenchBuildLog: string;
   testbenchBuildGeneration: number;
   testbenchBuildFingerprint: string | null;
@@ -96,6 +199,7 @@ export type DeliveryState = {
   testbenchRejection: string | null;
   testbenchUdsHistory: UdsResponseView[];
   testbenchHistoricalUdsHistory: TestbenchHistoricalUdsEntry[];
+  testbenchDtcReadContext?: TestbenchDtcReadContext | null;
   testbenchSelectedDid: TestbenchDidTargetContext | null;
   testbenchClearedBeforeId: number;
   testbenchExternalDiff: ExternalSourceCheck | null;
@@ -145,6 +249,7 @@ export function initialDeliveryState(): DeliveryState {
     testbenchRejection: null,
     testbenchUdsHistory: [],
     testbenchHistoricalUdsHistory: [],
+    testbenchDtcReadContext: null,
     testbenchSelectedDid: null,
     testbenchClearedBeforeId: 0,
     testbenchExternalDiff: null,

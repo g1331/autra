@@ -1,7 +1,7 @@
 //! Test-only generation from the same command list used by the native handler.
 use crate::{
     assembly, configuration, dbc, delivery, desktop, diagnostics, editing, gateway, lin, project,
-    settings, testbench, updater, verification,
+    settings, testbench, updater, verification, workbench,
 };
 use heck::ToLowerCamelCase;
 use std::path::Path;
@@ -51,6 +51,7 @@ fn export_bindings(path: &Path) {
     tauri_specta::Builder::<tauri::Wry>::new()
         .commands(ipc_commands!(tauri_specta::collect_commands))
         .typ::<updater::UpdateProgressEvent>()
+        .typ::<workbench::TestbenchUnexpectedExit>()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         // Preserve the existing serde_json number representation, including its JS precision limit.
         .dangerously_cast_bigints_to_number()
@@ -170,6 +171,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("export type TestbenchTraceReplaySummary ="));
     assert!(generated.contains("export type TestbenchSignalKind ="));
     assert!(generated.contains("export type TestbenchSignalValue ="));
+    assert!(generated.contains("export type TestbenchStatusSnapshot ="));
+    assert!(generated.contains("export type TestbenchUnexpectedExit ="));
     for key in [
         "preview_ldf_import:",
         "apply_ldf_import:",

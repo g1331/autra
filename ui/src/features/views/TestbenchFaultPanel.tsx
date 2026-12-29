@@ -14,13 +14,17 @@ import { CollapsiblePanel } from '../../shared/ui/Primitives';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { formatHexIdentifier } from './bitLayout';
 import { TESTBENCH_FAULT_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
+import { resolveTestbenchChannelLifecycle } from '../delivery/state';
 
 export function TestbenchFaultPanel({
   channels,
   channelModes,
   rxFrames,
   mutedRxFrames,
+  isRunning = true,
+  hasHistoricalObservation = false,
   canInteract,
+  interactDisabledReason,
   onSetRxMute,
   onSetChannelMode,
 }: {
@@ -28,7 +32,10 @@ export function TestbenchFaultPanel({
   channelModes: Record<number, TestbenchChannelMode | undefined>;
   rxFrames: readonly TestbenchFrame[];
   mutedRxFrames: readonly string[];
+  isRunning?: boolean;
+  hasHistoricalObservation?: boolean;
   canInteract: boolean;
+  interactDisabledReason?: string;
   onSetRxMute: (request: VirtualEcuRxMuteRequest) => void;
   onSetChannelMode: (channelId: number, mode: TestbenchChannelMode) => void;
 }) {
@@ -39,12 +46,20 @@ export function TestbenchFaultPanel({
     false,
   );
 
+  const lifecycle = resolveTestbenchChannelLifecycle(isRunning, hasHistoricalObservation);
   const mutedSet = useMemo(() => new Set(mutedRxFrames), [mutedRxFrames]);
-  const busOffCount = useMemo(
-    () => channels.filter((ch) => channelModes[ch.controllerId] === 'BUS_OFF').length,
-    [channels, channelModes],
+  const liveMutedCount = lifecycle === 'running' ? mutedSet.size : 0;
+  const liveBusOffCount = useMemo(
+    () =>
+      lifecycle === 'running'
+        ? channels.filter((ch) => channelModes[ch.controllerId] === 'BUS_OFF').length
+        : 0,
+    [lifecycle, channels, channelModes],
   );
-  const activeFaultCount = mutedSet.size + busOffCount;
+  const activeFaultCount = liveMutedCount + liveBusOffCount;
+  const effectiveDisabledReason = canInteract
+    ? undefined
+    : (interactDisabledReason ?? t('editor.testbench.rt.channelNotRunning'));
 
   return (
     <Section
@@ -52,6 +67,7 @@ export function TestbenchFaultPanel({
       aria-label={t('editor.testbench.fault.paneTitle')}
       data-testid="tb-fault-panel"
       data-collapsed={collapsed ? 'true' : undefined}
+      data-fault-lifecycle={lifecycle}
     >
       <div className="tb-pane-head">
         <div className="tb-pane-head-main">
@@ -80,23 +96,28 @@ export function TestbenchFaultPanel({
           </Button>
         </div>
         <div className="tb-pane-head-pills">
-          {mutedSet.size > 0 ? (
+          {liveMutedCount > 0 ? (
             <span className="tb-rt-badge mono is-warn" data-testid="tb-fault-muted-summary">
-              {t('editor.testbench.fault.mutedSummary', { count: mutedSet.size })}
+              {t('editor.testbench.fault.mutedSummary', { count: liveMutedCount })}
             </span>
           ) : null}
-          {busOffCount > 0 ? (
+          {liveBusOffCount > 0 ? (
             <span className="tb-rt-badge mono is-err" data-testid="tb-fault-busoff-summary">
-              {t('editor.testbench.fault.busOffSummary', { count: busOffCount })}
+              {t('editor.testbench.fault.busOffSummary', { count: liveBusOffCount })}
             </span>
           ) : null}
           <span
             className={`tb-rt-badge mono${activeFaultCount > 0 ? ' is-err' : ''}`}
             data-testid="tb-fault-active-badge"
+            data-fault-lifecycle={lifecycle}
           >
-            {activeFaultCount > 0
-              ? t('editor.testbench.fault.activeCount', { count: activeFaultCount })
-              : t('editor.testbench.fault.standby')}
+            {lifecycle === 'stopped-idle'
+              ? t('editor.testbench.rt.channelNotRunning')
+              : lifecycle === 'stopped-historical'
+                ? t('editor.testbench.rt.lastSnapshotTag')
+                : activeFaultCount > 0
+                  ? t('editor.testbench.fault.activeCount', { count: activeFaultCount })
+                  : t('editor.testbench.fault.standby')}
           </span>
         </div>
       </div>
@@ -110,12 +131,14 @@ export function TestbenchFaultPanel({
               <div className="tb-fault-rx-list">
                 {rxFrames.map((frame) => {
                   const isMuted = mutedSet.has(frame.id);
+                  const isLiveMuted = lifecycle === 'running' && isMuted;
+                  const isHistoricalMuted = lifecycle === 'stopped-historical' && isMuted;
                   const idLabel = formatHexIdentifier(frame.canId, frame.extended ? 8 : 3);
                   const stepMs = frame.timeoutMs ?? frame.firstTimeoutMs ?? 0;
                   return (
                     <div
                       key={frame.id}
-                      className={`tb-fault-item${isMuted ? ' is-active' : ''}`}
+                      className={`tb-fault-item${isLiveMuted ? ' is-active' : ''}`}
                       data-testid={`tb-fault-rx-${frame.name}`}
                     >
                       <span
@@ -123,12 +146,15 @@ export function TestbenchFaultPanel({
                         title={`${frame.channelName} · ${frame.name} (${idLabel})`}
                       >
                         {frame.name} ({idLabel})
+                        {isHistoricalMuted
+                          ? ` · ${t('editor.testbench.rt.lastSnapshotTag')}: ${t('editor.testbench.rt.rxTimeoutMuted')}`
+                          : ''}
                       </span>
                       <div className="tb-fault-item-actions">
                         <Button
                           size="sm"
                           icon={
-                            isMuted ? (
+                            isLiveMuted ? (
                               <Volume2 size={12} aria-hidden="true" />
                             ) : (
                               <VolumeX size={12} aria-hidden="true" />
@@ -136,25 +162,27 @@ export function TestbenchFaultPanel({
                           }
                           className="tb-mini-btn"
                           disabled={!canInteract}
+                          disabledReason={effectiveDisabledReason}
                           onClick={() =>
                             onSetRxMute({
                               frameId: frame.id,
-                              muted: !isMuted,
+                              muted: !isLiveMuted,
                               advanceMs: null,
                             })
                           }
                           data-testid={`tb-fault-mute-btn-${frame.name}`}
                         >
-                          {isMuted
+                          {isLiveMuted
                             ? t('editor.testbench.fault.rxRestoreBtn')
                             : t('editor.testbench.fault.rxMuteBtn')}
                         </Button>
-                        {!isMuted && stepMs > 0 ? (
+                        {!isLiveMuted && stepMs > 0 ? (
                           <Button
                             variant="ghost"
                             size="sm"
                             className="tb-mini-btn mono"
                             disabled={!canInteract}
+                            disabledReason={effectiveDisabledReason}
                             onClick={() =>
                               onSetRxMute({
                                 frameId: frame.id,
@@ -183,28 +211,47 @@ export function TestbenchFaultPanel({
               <span className="tb-field-label">{t('editor.testbench.fault.busOffTitle')}</span>
               <div className="tb-fault-chip-list">
                 {channels.map((ch) => {
-                  const mode = channelModes[ch.controllerId] ?? 'STARTED';
-                  const inBusOff = mode === 'BUS_OFF';
+                  const rawMode = channelModes[ch.controllerId];
+                  const liveMode = rawMode ?? 'STARTED';
+                  const inLiveBusOff = lifecycle === 'running' && liveMode === 'BUS_OFF';
+                  const channelStatusText =
+                    lifecycle === 'running'
+                      ? liveMode
+                      : lifecycle === 'stopped-historical' && rawMode
+                        ? rawMode
+                        : t('editor.testbench.rt.channelNotRunning');
+                  const channelStatusTitle =
+                    lifecycle === 'stopped-historical' && rawMode
+                      ? `${ch.name} · ${t('editor.testbench.rt.lastSnapshotTag')} · ${rawMode}`
+                      : `${ch.name} · ${channelStatusText}`;
                   return (
                     <div
                       key={ch.controllerId}
-                      className={`tb-fault-item${inBusOff ? ' is-active' : ''}`}
+                      className={`tb-fault-item${inLiveBusOff ? ' is-active' : ''}`}
                       data-testid={`tb-fault-busoff-${ch.name}`}
+                      data-channel-state={
+                        lifecycle === 'running'
+                          ? 'live'
+                          : lifecycle === 'stopped-historical' && rawMode
+                            ? 'snapshot'
+                            : 'not-running'
+                      }
                     >
-                      <span className="tb-fault-item-name mono">
-                        {ch.name} · {mode}
+                      <span className="tb-fault-item-name mono" title={channelStatusTitle}>
+                        {ch.name} · {channelStatusText}
                       </span>
                       <div className="tb-fault-item-actions">
                         <Button
                           size="sm"
                           className="tb-mini-btn"
                           disabled={!canInteract}
+                          disabledReason={effectiveDisabledReason}
                           onClick={() =>
-                            onSetChannelMode(ch.controllerId, inBusOff ? 'STARTED' : 'BUS_OFF')
+                            onSetChannelMode(ch.controllerId, inLiveBusOff ? 'STARTED' : 'BUS_OFF')
                           }
                           data-testid={`tb-fault-busoff-btn-${ch.name}`}
                         >
-                          {inBusOff
+                          {inLiveBusOff
                             ? t('editor.testbench.fault.busOffRecoverBtn')
                             : t('editor.testbench.fault.busOffInjectBtn')}
                         </Button>

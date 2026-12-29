@@ -320,6 +320,7 @@ pub fn run() {
                 updater::is_configured(app.config()),
             )
             .map_err(std::io::Error::other)?;
+            state.attach_app_handle(app.handle().clone());
             let argv: Vec<String> = std::env::args().collect();
             let cwd = std::env::current_dir().ok();
             if let Some(request) = desktop::parse_launch_request(&argv, cwd.as_deref()) {
