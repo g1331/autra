@@ -158,11 +158,7 @@ fn numbered(
     code: &str,
 ) -> Result<BTreeMap<u16, usize>, Vec<PlanDiagnostic>> {
     let mut items = BTreeMap::new();
-    for index in graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-    {
+    for &index in graph.containers(kind) {
         let id = value(graph, index, name, false)
             .and_then(|text| text.parse::<u16>().ok())
             .filter(|id| *id <= maximum)
@@ -320,12 +316,10 @@ fn bitrates(
         .and_then(|value| value.checked_mul(1000))
         .ok_or_else(|| fail(graph, baud, "BAUDRATE_CONFLICT"))?;
     let fd: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| {
-            graph.within(*index, controller)
-                && definition_is(graph, *index, "CanControllerFdBaudrateConfig")
-        })
+        .containers("CanControllerFdBaudrateConfig")
+        .iter()
+        .copied()
+        .filter(|index| graph.within(*index, controller))
         .collect();
     let [config] = fd.as_slice() else {
         return if fd.is_empty() {
@@ -473,16 +467,26 @@ pub(in crate::integration) fn inspect<'a>(
         "PduRDestPduHandleId",
     ];
     for container in graph.of_kind("ECUC-CONTAINER-VALUE") {
-        for name in identifiers {
-            for text in values(graph, container, name, false) {
-                if text
+        // All handles share the same limit and diagnostic. Visit every
+        // occurrence once, before checking lengths for this container.
+        for parameter in graph
+            .children(container, "PARAMETER-VALUES")
+            .into_iter()
+            .flat_map(|group| graph.elements[group].children.iter().copied())
+        {
+            if let Some((_, name)) = graph
+                .text(parameter, "DEFINITION-REF")
+                .and_then(|path| path.rsplit_once('/'))
+                && identifiers.contains(&name)
+                && definition_is(graph, parameter, name)
+                && let Some(text) = graph.text(parameter, "VALUE")
+                && text
                     .parse::<u32>()
                     .ok()
                     .filter(|id| *id <= pdu_id_type.maximum())
                     .is_none()
-                {
-                    return Err(fail(graph, container, "COMMUNICATION_HANDLE_RANGE"));
-                }
+            {
+                return Err(fail(graph, container, "COMMUNICATION_HANDLE_RANGE"));
             }
         }
         for text in values(graph, container, "PduLength", false) {

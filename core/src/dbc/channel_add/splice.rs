@@ -249,8 +249,15 @@ fn named_path(node: Node<'_, '_>) -> String {
 }
 
 fn named<'a>(doc: &'a Document<'_>, path: &str) -> Result<Node<'a, 'a>, LocalizedText> {
+    // Only candidates whose final name matches can own the full path.
+    // Keep the full comparison for names containing embedded slashes.
     doc.descendants()
-        .filter(|node| child_text(*node, "SHORT-NAME").is_some())
+        .filter(|node| {
+            child_text(*node, "SHORT-NAME").is_some_and(|name| {
+                path.strip_suffix(name)
+                    .is_some_and(|prefix| prefix.ends_with('/'))
+            })
+        })
         .find(|node| named_path(*node) == path)
         .ok_or_else(|| missing(path))
 }

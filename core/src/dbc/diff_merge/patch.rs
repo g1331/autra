@@ -121,7 +121,12 @@ impl FilePatchSet {
         let mut cursor = 0;
         let mut out = String::with_capacity(original.len());
         for (range, value) in combined {
-            if range.start < cursor || range.end > original.len() {
+            if range.start < cursor
+                || range.end > original.len()
+                || range.start > range.end
+                || !original.is_char_boundary(range.start)
+                || !original.is_char_boundary(range.end)
+            {
                 return Err(crate::product_message!(
                     "backend.arxml.persistence.overlapping_patch_ranges"
                 ));
@@ -1896,5 +1901,35 @@ fn replace_ecuc_param_value(
         {
             replace_leaf_text(val, new_text, file_idx, patches);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_byte_ranges_return_persistence_error() {
+        let error = crate::product_message!("backend.arxml.persistence.overlapping_patch_ranges");
+        for (start, end) in [(3, 1), (2, 3), (1, 2), (0, 5)] {
+            let mut patches = FilePatchSet::default();
+            patches.replace_range(start..end, String::new());
+            assert_eq!(patches.apply_to("aéb"), Err(error.clone()));
+        }
+        let mut patches = FilePatchSet::default();
+        patches.replace_range(1..4, String::new());
+        patches.replace_range(0..3, String::new());
+        assert_eq!(patches.apply_to("aéb"), Err(error));
+    }
+
+    #[test]
+    fn insertions_keep_call_order_before_shared_replacement_and_at_edges() {
+        let mut patches = FilePatchSet::default();
+        patches.insert_at(0, "<".into());
+        patches.insert_at(1, "1".into());
+        patches.replace_range(1..3, "x".into());
+        patches.insert_at(1, "2".into());
+        patches.insert_at(4, ">".into());
+        assert_eq!(patches.apply_to("aéb").unwrap(), "<a12xb>");
     }
 }

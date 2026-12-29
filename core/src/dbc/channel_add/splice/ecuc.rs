@@ -63,11 +63,14 @@ pub(super) fn append(
         ),
         ("ComUserModuleCnf", &["ComUserSignal", "ComUserSignalGroup"]),
     ];
+    let mut sources = std::collections::HashMap::new();
+    for node in doc.descendants().filter(Node::is_element) {
+        if let Some(kind) = definition(node) {
+            sources.entry(kind).or_insert(node);
+        }
+    }
     for (kind, added) in groups {
-        let source = doc
-            .descendants()
-            .find(|node| definition(*node) == Some(kind))
-            .ok_or_else(|| missing(kind))?;
+        let source = sources.get(kind).copied().ok_or_else(|| missing(kind))?;
         let snippets = child(source, "SUB-CONTAINERS")?.children().filter(|node| {
             let Some(name) = child_text(*node, "SHORT-NAME") else {
                 return false;

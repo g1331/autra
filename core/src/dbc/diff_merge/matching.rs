@@ -1310,3 +1310,121 @@ fn classify_reference(occ: &ReferenceOccurrence) -> DbcReferenceCategory {
         DbcReferenceCategory::OtherReference
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(can_id: u32, name: &str) -> ExistingFrame {
+        ExistingFrame {
+            can_id,
+            dbc_name: name.into(),
+            short_name: name.into(),
+            raw_frame_short_name: format!("{name}Frame"),
+            has_dbc_provenance: true,
+            ..Default::default()
+        }
+    }
+
+    fn message(can_id: u32, name: &str) -> ParsedMessage {
+        ParsedMessage {
+            can_id,
+            name: name.into(),
+            source_id: String::new(),
+            extended: false,
+            fd: false,
+            dlc: 8,
+            transmitter: String::new(),
+            has_regular_receivers: true,
+            direction: DbcDirection::Tx,
+            cycle_time_ms: None,
+            comment: None,
+            signals: vec![],
+            signal_groups: vec![],
+        }
+    }
+
+    #[test]
+    fn duplicate_ids_and_names_consume_first_available_frame() {
+        let frames = [frame(1, "X"), frame(1, "Y"), frame(2, "Z"), frame(3, "Z")];
+        let messages = [
+            message(4, "Z"),
+            message(1, "Y"),
+            message(5, "Z"),
+            message(1, "X"),
+        ];
+        let incoming = messages.iter().collect::<Vec<_>>();
+        let plan = match_frames(&frames, &incoming);
+        assert_eq!(plan.len(), 4);
+        for (i, expected) in [1, 3, 0, 2].into_iter().enumerate() {
+            let FrameMatch::Matched {
+                existing, incoming, ..
+            } = &plan[i]
+            else {
+                panic!()
+            };
+            assert!(std::ptr::eq(*existing, &frames[i]));
+            assert!(std::ptr::eq(*incoming, &messages[expected]));
+        }
+    }
+
+    #[test]
+    fn layout_rename_requires_one_remaining_candidate_after_name_pass() {
+        let existing = ["A", "B"].map(|name| ExistingSignal {
+            dbc_name: name.into(),
+            bit_length: 8,
+            ..Default::default()
+        });
+        let [a, c] = ["A", "C"].map(|name| ParsedSignal {
+            name: name.into(),
+            source_id: String::new(),
+            direction: DbcDirection::Tx,
+            start_bit: 0,
+            bit_length: 8,
+            big_endian: false,
+            signed: false,
+            native_type: None,
+            initial_value: String::new(),
+            factor: 1.,
+            offset: 0.,
+            min: String::new(),
+            max: String::new(),
+            unit: String::new(),
+            receivers: vec![],
+            comment: None,
+            value_descriptions: vec![],
+            timeout_ms: 0,
+            supported: true,
+        });
+        assert!(matches!(
+            match_signals(&existing, &[&c], false).as_slice(),
+            [
+                SignalMatch::Removed(_),
+                SignalMatch::Removed(_),
+                SignalMatch::Added(_)
+            ]
+        ));
+        assert!(matches!(match_signals(&existing,&[&c,&a],false).as_slice(),
+            [SignalMatch::Matched{renamed:false,..},SignalMatch::Matched{existing,incoming,renamed:true,..}]
+            if existing.dbc_name=="B" && incoming.name=="C"));
+    }
+
+    #[test]
+    fn hand_authored_collisions_are_unique_and_in_document_order() {
+        let mut frames = [frame(2, "X"), frame(1, "X"), frame(1, "Y"), frame(1, "Z")];
+        frames[0].raw_frame_short_name = "Other".into();
+        for f in &mut frames[..3] {
+            f.has_dbc_provenance = false;
+        }
+        let findings = detect_hand_authored_collisions("CAN0", &frames, &[&message(1, "X")]);
+        assert_eq!(findings.len(), 3);
+        for (finding, name) in findings.iter().zip(["Other", "XFrame", "YFrame"]) {
+            assert_eq!(finding.code, DbcFindingCode::HandAuthoredFrameCollision);
+            assert_eq!(
+                finding.message,
+                crate::product_message!("backend.dbc.delta.hand_authored_frame_collision",
+                "message" => "X","id" => format_can_id(1,false),"existing" => name)
+            );
+        }
+    }
+}

@@ -525,9 +525,9 @@ impl Workspace {
                 crate::xml_paths::NamedPaths::new(&doc, |node| child_text(node, "SHORT-NAME"));
             for node in doc
                 .descendants()
-                .filter(|n| n.is_element() && names.name(*n).is_some())
+                .filter(|n| n.is_element() && names.is_named(*n))
             {
-                paths.insert(names.path(node));
+                paths.insert(names.path(node).to_owned());
             }
             documents.push(doc);
         }

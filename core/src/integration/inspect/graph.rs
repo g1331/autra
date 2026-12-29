@@ -21,6 +21,7 @@ pub(in crate::integration) struct Graph {
     pub elements: Vec<Element>,
     pub objects: BTreeMap<String, usize>,
     pub external: BTreeMap<String, String>,
+    by_kind: std::sync::OnceLock<HashMap<String, Vec<usize>>>,
     containers: std::sync::OnceLock<HashMap<String, Vec<usize>>>,
     channel_connectors: std::sync::OnceLock<HashMap<usize, Vec<usize>>>,
 }
@@ -33,7 +34,15 @@ impl Graph {
         sources: &[InputSource],
         catalog: &crate::definitions::DefinitionCatalog,
     ) -> Result<Self, Vec<PlanDiagnostic>> {
-        let mut graph = Self::build(sources, Self::catalog_external(catalog))?;
+        Self::from_schema_documents(sources, catalog, &[])
+    }
+
+    pub fn from_schema_documents(
+        sources: &[InputSource],
+        catalog: &crate::definitions::DefinitionCatalog,
+        documents: &[Document<'_>],
+    ) -> Result<Self, Vec<PlanDiagnostic>> {
+        let mut graph = Self::build(sources, Self::catalog_external(catalog), documents)?;
         if sources
             .iter()
             .any(|source| source.project_identity().is_some())
@@ -100,6 +109,8 @@ impl Graph {
                 .map(|(path, index)| (path.clone(), *index))
                 .collect();
             self.objects = retained;
+            // Selection queried the unfiltered index. Rebuild for the active set.
+            self.by_kind.take();
         }
         Ok(())
     }
@@ -121,26 +132,38 @@ impl Graph {
     fn build(
         sources: &[InputSource],
         external: BTreeMap<String, String>,
+        documents: &[Document<'_>],
     ) -> Result<Self, Vec<PlanDiagnostic>> {
         let included: Vec<_> = sources.iter().filter(|source| !source.excluded).collect();
-        let documents = included
-            .iter()
-            .map(|source| {
-                let text = source.text().map_err(|diagnostic| vec![*diagnostic])?;
-                Document::parse(text).map_err(|error| {
-                    vec![PlanDiagnostic::at_source(
-                        source,
-                        "XML_PARSE",
-                        crate::product_message!("backend.integration.graph.xml_parse_failed", "error" => error),
-                        crate::product_message!("backend.integration.graph.xml_syntax_repair_required"),
-                    )]
+        let parsed;
+        let documents = if documents.len() == included.len()
+            && included.iter().zip(documents).all(|(source, doc)| {
+                source
+                    .text()
+                    .is_ok_and(|text| std::ptr::eq(text, doc.input_text()))
+            }) {
+            documents
+        } else {
+            parsed = included
+                .iter()
+                .map(|source| {
+                    let text = source.text().map_err(|diagnostic| vec![*diagnostic])?;
+                    Document::parse(text).map_err(|error| {
+                        vec![PlanDiagnostic::at_source(
+                            source,
+                            "XML_PARSE",
+                            crate::product_message!("backend.integration.graph.xml_parse_failed", "error" => error),
+                            crate::product_message!("backend.integration.graph.xml_syntax_repair_required"),
+                        )]
+                    })
                 })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+                .collect::<Result<Vec<_>, _>>()?;
+            &parsed
+        };
         Self::build_documents(
             included
                 .iter()
-                .zip(&documents)
+                .zip(documents)
                 .map(|(source, document)| (source.logical_path.as_str(), document)),
             external,
         )
@@ -156,13 +179,14 @@ impl Graph {
         let mut graph = Self {
             elements: Vec::new(),
             objects: BTreeMap::new(),
+            by_kind: Default::default(),
             containers: Default::default(),
             channel_connectors: Default::default(),
             external,
         };
         let mut diagnostics = Vec::new();
         for (file, document) in sources {
-            let mut indices = HashMap::new();
+            let mut indices = vec![None; document.descendants().len()];
             // Scan each child list once, including unnamed/foreign ancestors.
             let names = crate::xml_paths::NamedPaths::new(document, |node| {
                 short_name(node).map(std::borrow::Cow::into_owned)
@@ -173,7 +197,7 @@ impl Graph {
             {
                 let parent = node
                     .parent()
-                    .and_then(|parent| indices.get(&parent.id()).copied());
+                    .and_then(|parent| indices[parent.id().get_usize()]);
                 let index = graph.elements.len();
                 let object = names.path(node);
                 graph.elements.push(Element {
@@ -190,14 +214,14 @@ impl Graph {
                     children: Vec::new(),
                     parent,
                     file: file.into(),
-                    object: object.clone(),
+                    object: object.to_owned(),
                 });
                 if let Some(parent) = parent {
                     graph.elements[parent].children.push(index);
                 }
-                indices.insert(node.id(), index);
-                if names.name(node).is_some() && node.tag_name().name() != "AR-PACKAGE" {
-                    if graph.objects.insert(object.clone(), index).is_some() {
+                indices[node.id().get_usize()] = Some(index);
+                if names.is_named(node) && node.tag_name().name() != "AR-PACKAGE" {
+                    if graph.objects.insert(object.to_owned(), index).is_some() {
                         diagnostics.push(graph.diagnostic(
                             index,
                             DiagnosticCategory::Input,
@@ -210,7 +234,7 @@ impl Graph {
                             ),
                         ));
                     }
-                    if graph.external.contains_key(&object) {
+                    if graph.external.contains_key(object) {
                         diagnostics.push(graph.diagnostic(
                             index,
                             DiagnosticCategory::Input,
@@ -230,11 +254,22 @@ impl Graph {
     }
 
     pub fn of_kind(&self, kind: &str) -> Vec<usize> {
-        self.objects
-            .values()
-            .copied()
-            .filter(|index| self.elements[*index].tag == kind)
-            .collect()
+        self.by_kind
+            .get_or_init(|| {
+                let mut groups = HashMap::<String, Vec<usize>>::new();
+                for &index in self.objects.values() {
+                    let tag = &self.elements[index].tag;
+                    if let Some(group) = groups.get_mut(tag) {
+                        group.push(index);
+                    } else {
+                        groups.insert(tag.clone(), vec![index]);
+                    }
+                }
+                groups
+            })
+            .get(kind)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn children(&self, index: usize, tag: &str) -> Vec<usize> {
@@ -657,11 +692,40 @@ mod tests {
     }
 
     #[test]
+    fn kind_index_follows_active_collection_in_object_order() {
+        let xml = format!(
+            "<AUTOSAR xmlns='{NS}'>
+              <ECUC-VALUE-COLLECTION><SHORT-NAME>Active</SHORT-NAME>
+                <ECUC-MODULE-CONFIGURATION-VALUES-REF>/Z</ECUC-MODULE-CONFIGURATION-VALUES-REF>
+                <ECUC-MODULE-CONFIGURATION-VALUES-REF>/A</ECUC-MODULE-CONFIGURATION-VALUES-REF>
+              </ECUC-VALUE-COLLECTION>
+              <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Z</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
+              <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>B</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
+              <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>A</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
+            </AUTOSAR>"
+        );
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let mut graph = Graph::build_documents(
+            std::iter::once(("selection.arxml", &doc)),
+            Default::default(),
+        )
+        .unwrap();
+        let kind = "ECUC-MODULE-CONFIGURATION-VALUES";
+        assert_eq!(graph.of_kind(kind).len(), 3);
+        graph.select_value_collection().unwrap();
+        assert_eq!(
+            graph.of_kind(kind),
+            [graph.objects["/A"], graph.objects["/Z"]]
+        );
+    }
+
+    #[test]
     fn missing_objects_are_located_input_diagnostics() {
         let graph = Graph {
             elements: Vec::new(),
             objects: Default::default(),
             external: Default::default(),
+            by_kind: Default::default(),
             containers: Default::default(),
             channel_connectors: Default::default(),
         };

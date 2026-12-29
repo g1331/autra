@@ -261,7 +261,7 @@ fn diagnostic(
     counterexample: crate::LocalizedText,
     unsupported: bool,
 ) -> ConfigurationDiagnostic {
-    let path = names.path(node);
+    let path = names.path(node).to_owned();
     ConfigurationDiagnostic {
         diagnostic_id: None,
         remediations: Vec::new(),
@@ -557,6 +557,23 @@ pub(crate) fn validate_native_with_documents(
     files: &[(&Path, &str)],
     documents: &[Document<'_>],
 ) -> Result<ScopeValidation, crate::LocalizedText> {
+    check_native(files, documents, |_| {})
+}
+
+/// Retain exactly the trees parsed during this schema pass for inspection.
+pub(crate) fn validate_and_parse<'a>(
+    files: &[(&Path, &'a str)],
+) -> Result<(ScopeValidation, Vec<Document<'a>>), crate::LocalizedText> {
+    let mut documents = Vec::with_capacity(files.len());
+    let validation = check_native(files, &[], |doc| documents.push(doc))?;
+    Ok((validation, documents))
+}
+
+fn check_native<'a>(
+    files: &[(&Path, &'a str)],
+    documents: &[Document<'_>],
+    mut retain: impl FnMut(Document<'a>),
+) -> Result<ScopeValidation, crate::LocalizedText> {
     #[cfg(feature = "verification-metrics")]
     crate::verification::before(crate::verification::Phase::SchemaCheck);
     let coverage_rows = builtin_coverage();
@@ -592,16 +609,15 @@ pub(crate) fn validate_native_with_documents(
                 crate::product_message!("backend.rules.source_duplicate", "path" => file.display()),
             );
         }
-        let parsed;
+        let mut parsed = None;
         let doc = if let Some(doc) = documents
             .get(index)
             .filter(|doc| std::ptr::eq(doc.input_text(), *text))
         {
             doc
         } else {
-            parsed = Document::parse(text)
-                .map_err(|error| crate::product_message!("backend.rules.source_parse", "path" => file.display(), "error" => error))?;
-            &parsed
+            parsed.insert(Document::parse(text)
+                .map_err(|error| crate::product_message!("backend.rules.source_parse", "path" => file.display(), "error" => error))?)
         };
         let root = doc.root_element();
         if !root.has_tag_name((NS, "AUTOSAR")) {
@@ -634,10 +650,12 @@ pub(crate) fn validate_native_with_documents(
                 crate::product_message!("backend.rules.schema_release_missing", "path" => file.display()),
             );
         }
-        let names = crate::xml_paths::NamedPaths::new(doc, |node| {
-            node.children()
-                .find(|child| child.has_tag_name((NS, "SHORT-NAME")))
-                .map(|child| literal(child).into_owned())
+        let names = std::cell::LazyCell::new(|| {
+            crate::xml_paths::NamedPaths::new(doc, |node| {
+                node.children()
+                    .find(|child| child.has_tag_name((NS, "SHORT-NAME")))
+                    .map(|child| literal(child).into_owned())
+            })
         });
         let mut skip_end = 0;
         for node in doc.descendants().filter(Node::is_element) {
@@ -721,7 +739,7 @@ pub(crate) fn validate_native_with_documents(
                 ));
             }
             if let Some(groups) = structure {
-                let rule_id = format!("native.structure.{name}");
+                let rule_id = || format!("native.structure.{name}");
                 let mut counts = [0usize; 32];
                 let mut previous = 0;
                 let mut unknown_choices = 0;
@@ -731,7 +749,7 @@ pub(crate) fn validate_native_with_documents(
                             &names,
                             file,
                             node,
-                            rule_id.clone(),
+                            rule_id(),
                             crate::product_message!("backend.rules.constraint_structure_text"),
                             child.text().unwrap_or("").into(),
                             false,
@@ -759,7 +777,7 @@ pub(crate) fn validate_native_with_documents(
                                 &names,
                                 file,
                                 child,
-                                rule_id.clone(),
+                                rule_id(),
                                 crate::product_message!("backend.rules.constraint_context_child", "name" => name, "owner" => owner),
                                 child_name.into(),
                                 false,
@@ -770,7 +788,7 @@ pub(crate) fn validate_native_with_documents(
                                 &names,
                                 file,
                                 child,
-                                rule_id.clone(),
+                                rule_id(),
                                 crate::product_message!("backend.rules.constraint_child_order"),
                                 child_name.into(),
                                 false,
@@ -785,7 +803,7 @@ pub(crate) fn validate_native_with_documents(
                             &names,
                             file,
                             child,
-                            rule_id.clone(),
+                            rule_id(),
                             crate::product_message!("backend.rules.constraint_known_child", "name" => name),
                             child_name.into(),
                             false,
@@ -806,7 +824,7 @@ pub(crate) fn validate_native_with_documents(
                             &names,
                             file,
                             node,
-                            rule_id.clone(),
+                            rule_id(),
                             crate::product_message!("backend.rules.constraint_cardinality",
                                 "names" => group.names.join("|"),
                                 "min" => group.min,
@@ -849,13 +867,13 @@ pub(crate) fn validate_native_with_documents(
                     skip_end = node.range().end;
                     continue;
                 }
-                let rule_id = format!("native.type.{name}");
+                let rule_id = || format!("native.type.{name}");
                 if node.children().any(|child| child.is_element()) {
                     diagnostics.push(diagnostic(
                         &names,
                         file,
                         node,
-                        rule_id.clone(),
+                        rule_id(),
                         crate::product_message!("backend.rules.constraint_scalar_children"),
                         name.into(),
                         false,
@@ -867,7 +885,7 @@ pub(crate) fn validate_native_with_documents(
                             &names,
                             file,
                             node,
-                            rule_id,
+                            rule_id(),
                             crate::product_message!("backend.rules.constraint_xml_type", "kind" => kind),
                             value.into(),
                             false,
@@ -885,7 +903,7 @@ pub(crate) fn validate_native_with_documents(
                             &names,
                             file,
                             node,
-                            rule_id,
+                            rule_id(),
                             crate::product_message!("backend.rules.constraint_reference"),
                             crate::product_message!("backend.rules.witness_reference",
                                 "value" => value,
@@ -895,6 +913,10 @@ pub(crate) fn validate_native_with_documents(
                     }
                 }
             }
+        }
+        drop(names);
+        if let Some(doc) = parsed {
+            retain(doc);
         }
     }
     if !unknown.is_empty() {

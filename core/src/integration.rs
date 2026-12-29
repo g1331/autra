@@ -495,8 +495,9 @@ fn inspect_inputs(
         .map(|source| Ok((Path::new(&source.logical_path), source.text()?)))
         .collect::<Result<_, Box<PlanDiagnostic>>>()
         .map_err(|diagnostic| vec![*diagnostic])?;
-    let native_schema = crate::rules::validate_native(&files).map_err(&tool_error)?;
-    let graph = graph::Graph::from_catalog_target_scope(&sorted, catalog)?;
+    let (native_schema, documents) =
+        crate::rules::validate_and_parse(&files).map_err(&tool_error)?;
+    let graph = graph::Graph::from_schema_documents(&sorted, catalog, &documents)?;
     let consumers = native_configuration::consumer_objects(&graph);
     check_native_scope(native_schema, &consumers)?;
     let reference_errors = graph.reference_diagnostics_for(&consumers);
@@ -504,7 +505,9 @@ fn inspect_inputs(
         return Err(reference_errors);
     }
     if !workspace.is_some_and(|ws| ws.definitions_clean_for(&sorted, catalog)) {
-        let mut definition_validation = catalog.validate_documents(&files).map_err(&tool_error)?;
+        let mut definition_validation = catalog
+            .validate_parsed_documents(&files, &documents)
+            .map_err(&tool_error)?;
         definition_validation.diagnostics.retain(|diagnostic| {
             diagnostic
                 .path
