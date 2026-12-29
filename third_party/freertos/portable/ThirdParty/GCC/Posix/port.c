@@ -211,10 +211,10 @@ static void dispatch(void)
     }
     task = selected_task();
     if (InterlockedCompareExchange(&Os_Closing, 0, 0) == 0) {
-        Os_PortResumeThread(task.thread);
         if (Os_HostSetEvent(task.yielded) == 0) {
             Os_BackendShutdown(E_OS_STATE);
         }
+        Os_PortResumeThread(task.thread);
     }
 #ifdef OS_TIME_TESTS
     Os_TimeTestDispatchFinishing();
@@ -306,7 +306,7 @@ void vPortEndScheduler(void)
 void vPortEnterCritical(void)
 {
     if (port_running != pdFALSE) {
-        if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+        if (WaitForSingleObject(interrupt_gate, INFINITE) != WAIT_OBJECT_0) {
             Os_BackendShutdown(E_OS_STATE);
         }
     }
@@ -349,7 +349,7 @@ void vPortExitCritical(void)
             Os_BackendShutdown(E_OS_STATE);
         }
         if (handoff != NULL) {
-            if (WaitForSingleObject(handoff, 2000u) != WAIT_OBJECT_0) {
+            if (WaitForSingleObject(handoff, INFINITE) != WAIT_OBJECT_0) {
                 Os_BackendShutdown(E_OS_STATE);
             }
         }
@@ -379,7 +379,7 @@ static void post_interrupt(uint32_t interrupt, int wait_for_dispatch)
     if (refused) {
         return;
     }
-    if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+    if (WaitForSingleObject(interrupt_gate, INFINITE) != WAIT_OBJECT_0) {
         Os_BackendShutdown(E_OS_STATE);
     }
     pending |= (uint32_t)1u << interrupt;
@@ -399,7 +399,7 @@ static void post_interrupt(uint32_t interrupt, int wait_for_dispatch)
         if (ReleaseMutex(interrupt_gate) == 0) {
             Os_BackendShutdown(E_OS_STATE);
         }
-        if (WaitForSingleObject(task.yielded, 2000u) != WAIT_OBJECT_0) {
+        if (WaitForSingleObject(task.yielded, INFINITE) != WAIT_OBJECT_0) {
             Os_BackendShutdown(E_OS_STATE);
         }
         return;
@@ -432,7 +432,7 @@ void vPortSetInterruptHandler(uint32_t interrupt, uint32_t (*handler)(void))
         Os_BackendShutdown(E_OS_ACCESS);
     }
     if (interrupt_gate != NULL) {
-        if (WaitForSingleObject(interrupt_gate, 2000u) != WAIT_OBJECT_0) {
+        if (WaitForSingleObject(interrupt_gate, INFINITE) != WAIT_OBJECT_0) {
             Os_BackendShutdown(E_OS_STATE);
         }
     }

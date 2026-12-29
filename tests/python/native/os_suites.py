@@ -483,7 +483,13 @@ def build(
     return binary, {"command": command}
 
 
-def execute(binary: Path, scenario: str, failure: int | str = 0, invalid_stack: str = "") -> dict:
+def execute(
+    binary: Path,
+    scenario: str,
+    failure: int | str = 0,
+    invalid_stack: str = "",
+    timeout: int = 10,
+) -> dict:
     env = dict(os.environ)
     env.pop("AUTOSAR_OS_FAIL_RESOURCE", None)
     env.pop("AUTOSAR_OS_BAD_GUARANTEE", None)
@@ -494,7 +500,7 @@ def execute(binary: Path, scenario: str, failure: int | str = 0, invalid_stack: 
     result = run_native(
         [str(binary), scenario],
         env=env,
-        timeout=10,
+        timeout=timeout,
         capture_output=True,
         text=True,
         check=False,

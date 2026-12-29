@@ -721,17 +721,24 @@ def check_idle_state(binary: Path) -> list[dict]:
         "isr": [(2, 29)],
         "unconfigured": [],
         "host-yield": [(2, 29)],
+        "long-idle": [(2, 29)],
     }
     for scenario, expected in cases.items():
-        result = os_suites.execute(binary, scenario)
+        result = os_suites.execute(
+            binary,
+            scenario,
+            timeout=25 if scenario == "long-idle" else 10,
+        )
         actual = [
             (int(status), int(service))
             for status, service in re.findall(
                 r"idle_error status=(\d+) service=(\d+)", result["stdout"]
             )
         ]
+        rounds = 3 if scenario == "long-idle" else 1
         summary = (
-            f"idle_state scenario={scenario} observed=1 wakes=1 errors={len(expected)} reason=0"
+            f"idle_state scenario={scenario} observed={rounds} wakes={rounds} "
+            f"errors={len(expected)} reason=0"
         )
         os_suites.require(result["exit"] == 0 and not result["stderr"], result)
         os_suites.require(summary in result["stdout"] and actual == expected, result)
