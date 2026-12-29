@@ -137,17 +137,15 @@ mod verification;
 mod window_bounds;
 mod workbench;
 
-use autosar_config_core::WorkspaceView;
 use autosar_config_core::integration::{DiagnosticCategory, PlanDiagnostic};
+use autosar_config_core::{LocalizedText, Workspace, WorkspaceView};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tauri::{Manager, State};
-use workbench::{AppState, Session};
+use workbench::{AppState, OperationKind, Reply, Session};
 
-fn integration_failure(
-    message: impl Into<autosar_config_core::LocalizedText>,
-) -> Vec<PlanDiagnostic> {
+fn integration_failure(message: impl Into<LocalizedText>) -> Vec<PlanDiagnostic> {
     vec![PlanDiagnostic {
         category: DiagnosticCategory::Tool,
         code: "WORKBENCH_CONTEXT".into(),
@@ -160,12 +158,47 @@ fn integration_failure(
 
 async fn background<T: Send + 'static>(
     state: State<'_, Arc<AppState>>,
-    action: impl FnOnce(Arc<AppState>) -> Result<T, autosar_config_core::LocalizedText> + Send + 'static,
-) -> Result<T, autosar_config_core::LocalizedText> {
+    action: impl FnOnce(Arc<AppState>) -> Result<T, LocalizedText> + Send + 'static,
+) -> Result<T, LocalizedText> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || action(state))
         .await
         .map_err(|error| error.to_string())?
+}
+
+pub(crate) async fn run_workspace_read<T: Send + 'static>(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    stage: LocalizedText,
+    action: impl FnOnce(&Workspace) -> Result<T, LocalizedText> + Send + 'static,
+) -> Result<Reply<T>, LocalizedText> {
+    background(state, move |state| {
+        let op = state.begin(&fingerprint, stage, OperationKind::Read)?;
+        let value = action(op.snapshot.workspace()?)?;
+        op.commit(|_| Ok(value))
+    })
+    .await
+}
+
+pub(crate) async fn run_workspace_apply<R: Send + 'static>(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    stage: LocalizedText,
+    apply: impl FnOnce(&mut Workspace) -> Result<String, LocalizedText> + Send + 'static,
+    build: impl FnOnce(WorkspaceView, String, u32) -> R + Send + 'static,
+) -> Result<Reply<R>, LocalizedText> {
+    background(state, move |state| {
+        let op = state.begin(&fingerprint, stage, OperationKind::Edit)?;
+        let mut workspace = op.snapshot.workspace()?.clone();
+        let path = apply(&mut workspace)?;
+        let result = build(workspace.view(), path, workspace.history_state().undo_depth);
+        op.commit(move |session| {
+            session.invalidate()?;
+            session.workspace = Some(Arc::new(workspace));
+            Ok(result)
+        })
+    })
+    .await
 }
 
 async fn integration_background<T: Send + 'static>(

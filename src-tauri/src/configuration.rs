@@ -230,34 +230,12 @@ pub(crate) async fn create_project_previewed(
         operation.commit(move |session| {
             let workspace = Workspace::create_project_previewed(&preview)?;
             let workspace = crate::project::initialize_new_project(workspace, init_app_scaffold)?;
-            let view = workspace.view();
-            let manifest = workspace
-                .project_manifest_path()
-                .map(display_path_string)
-                .unwrap_or_else(|| {
-                    display_path_string(&Path::new(&preview.directory).join(
-                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
-                    ))
-                });
-            let project_dir = Path::new(&preview.directory);
             session.invalidate()?;
-            state.restore_project_delivery_mode_locked(session, &workspace);
-            session.workspace = Some(Arc::new(workspace));
-            state.record_dialog_directory_locked(
+            Ok(state.finalize_manifest_workspace_locked(
                 session,
-                DialogDirectoryKind::Project,
-                project_dir.parent().unwrap_or(project_dir),
-            );
-            state.record_recent_locked(
-                session,
-                StoredRecentProject {
-                    name: view.name.clone(),
-                    path: manifest,
-                    kind: RecentProjectKind::Manifest,
-                    paths: Vec::new(),
-                },
-            );
-            Ok(view)
+                workspace,
+                Path::new(&preview.directory),
+            ))
         })
     })
     .await
@@ -311,33 +289,11 @@ pub(crate) fn run_save_as_project_previewed(
     operation.commit_workspace_switch(
         |workspace| workspace.save_as_project_previewed(&preview),
         |session, workspace| {
-            let view = workspace.view();
-            let manifest = workspace
-                .project_manifest_path()
-                .map(display_path_string)
-                .unwrap_or_else(|| {
-                    display_path_string(&Path::new(&preview.directory).join(
-                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
-                    ))
-                });
-            let project_dir = Path::new(&preview.directory);
-            state.restore_project_delivery_mode_locked(session, &workspace);
-            session.workspace = Some(Arc::new(workspace));
-            state.record_dialog_directory_locked(
+            state.finalize_manifest_workspace_locked(
                 session,
-                DialogDirectoryKind::Project,
-                project_dir.parent().unwrap_or(project_dir),
-            );
-            state.record_recent_locked(
-                session,
-                StoredRecentProject {
-                    name: view.name.clone(),
-                    path: manifest,
-                    kind: RecentProjectKind::Manifest,
-                    paths: Vec::new(),
-                },
-            );
-            view
+                workspace,
+                Path::new(&preview.directory),
+            )
         },
     )
 }

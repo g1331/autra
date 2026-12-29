@@ -955,12 +955,16 @@ pub(super) async fn stop_virtual_ecu(
     .await
 }
 
-#[tauri::command]
-#[cfg_attr(test, specta::specta)]
-pub(super) async fn virtual_ecu_send_can(
+async fn run_virtual_ecu_turn(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
-    request: VirtualEcuCanRequest,
+    turn: impl FnOnce(
+        &mut VirtualEcuSession,
+        TestbenchFreshness,
+        Option<TestbenchStaleReason>,
+    ) -> Result<TestbenchTurnResult, autosar_config_core::LocalizedText>
+    + Send
+    + 'static,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         state.read_workspace_with_target(&fingerprint, |workspace, target| {
@@ -971,11 +975,26 @@ pub(super) async fn virtual_ecu_send_can(
             let session = runtime.session.as_ref().ok_or_else(|| {
                 autosar_config_core::product_message!("backend.testbench.not_running")
             })?;
-            let mut result = session.lock().send_can(&request, freshness, stale_reason)?;
+            let mut result = turn(&mut session.lock(), freshness, stale_reason)?;
             result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
             Ok(result)
         })
     })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(super) async fn virtual_ecu_send_can(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: VirtualEcuCanRequest,
+) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| session.send_can(&request, freshness, stale_reason),
+    )
     .await
 }
 
@@ -986,20 +1005,11 @@ pub(super) async fn virtual_ecu_send_uds(
     fingerprint: String,
     request: VirtualEcuUdsRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session.lock().send_uds(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| session.send_uds(&request, freshness, stale_reason),
+    )
     .await
 }
 
@@ -1010,20 +1020,11 @@ pub(super) async fn virtual_ecu_step(
     fingerprint: String,
     advance_ms: u32,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session.lock().step(advance_ms, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| session.step(advance_ms, freshness, stale_reason),
+    )
     .await
 }
 
@@ -1035,23 +1036,13 @@ pub(super) async fn virtual_ecu_set_mode(
     channel_id: u8,
     mode: TestbenchChannelMode,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .set_channel_mode(channel_id, mode, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.set_channel_mode(channel_id, mode, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1062,22 +1053,13 @@ pub(super) async fn virtual_ecu_set_comm_request(
     fingerprint: String,
     request: VirtualEcuComMRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session
-                .lock()
-                .set_comm_request(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.set_comm_request(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1088,22 +1070,13 @@ pub(super) async fn virtual_ecu_inject_nm_frame(
     fingerprint: String,
     request: VirtualEcuNmFrameRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session
-                .lock()
-                .inject_nm_frame(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.inject_nm_frame(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1114,22 +1087,13 @@ pub(super) async fn virtual_ecu_inject_bus_off(
     fingerprint: String,
     request: VirtualEcuBusOffRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session
-                .lock()
-                .inject_bus_off(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.inject_bus_off(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1140,23 +1104,13 @@ pub(super) async fn virtual_ecu_set_rx_mute(
     fingerprint: String,
     request: VirtualEcuRxMuteRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .set_rx_frame_muted(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.set_rx_frame_muted(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1166,21 +1120,8 @@ pub(super) async fn virtual_ecu_refresh_dtcs(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result = session
-                .lock()
-                .refresh_dtc_summary(freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
+    run_virtual_ecu_turn(state, fingerprint, |session, freshness, stale_reason| {
+        session.refresh_dtc_summary(freshness, stale_reason)
     })
     .await
 }
@@ -1192,23 +1133,14 @@ pub(super) async fn virtual_ecu_replay_trace(
     fingerprint: String,
     request: VirtualEcuTraceReplayRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let (mut result, _output) =
-                session
-                    .lock()
-                    .replay_trace(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            let (result, _output) = session.replay_trace(&request, freshness, stale_reason)?;
             Ok(result)
-        })
-    })
+        },
+    )
     .await
 }
 
@@ -1285,23 +1217,13 @@ pub(super) async fn virtual_ecu_lin_set_slave_response(
     fingerprint: String,
     request: VirtualEcuLinSetSlaveResponseRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .lin_set_slave_response(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.lin_set_slave_response(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1312,23 +1234,13 @@ pub(super) async fn virtual_ecu_lin_clear_slave_response(
     fingerprint: String,
     request: VirtualEcuLinClearSlaveResponseRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .lin_clear_slave_response(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.lin_clear_slave_response(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1339,23 +1251,13 @@ pub(super) async fn virtual_ecu_lin_trigger_wakeup(
     fingerprint: String,
     request: VirtualEcuLinWakeupRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .lin_trigger_wakeup(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.lin_trigger_wakeup(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 
@@ -1366,23 +1268,13 @@ pub(super) async fn virtual_ecu_lin_request_schedule(
     fingerprint: String,
     request: VirtualEcuLinScheduleRequest,
 ) -> Result<Reply<TestbenchTurnResult>, autosar_config_core::LocalizedText> {
-    background(state, move |state| {
-        state.read_workspace_with_target(&fingerprint, |workspace, target| {
-            let ws = inspect_workspace_freshness(workspace, target);
-            let runtime = state.testbench_lock();
-            let (freshness, stale_reason) = evaluate_freshness(&ws, runtime.artifact.as_ref());
-            require_fresh_for_execution(freshness, stale_reason)?;
-            let session = runtime.session.as_ref().ok_or_else(|| {
-                autosar_config_core::product_message!("backend.testbench.not_running")
-            })?;
-            let mut result =
-                session
-                    .lock()
-                    .lin_request_schedule(&request, freshness, stale_reason)?;
-            result.snapshot.bridge_status = runtime.bridge.as_ref().map(|b| b.status());
-            Ok(result)
-        })
-    })
+    run_virtual_ecu_turn(
+        state,
+        fingerprint,
+        move |session, freshness, stale_reason| {
+            session.lin_request_schedule(&request, freshness, stale_reason)
+        },
+    )
     .await
 }
 

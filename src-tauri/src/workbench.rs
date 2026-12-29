@@ -1429,6 +1429,40 @@ impl AppState {
             .unwrap_or_else(|| workspace.default_with_app_tests());
     }
 
+    pub(crate) fn finalize_manifest_workspace_locked(
+        &self,
+        session: &mut Session,
+        workspace: Workspace,
+        project_dir: &Path,
+    ) -> autosar_config_core::WorkspaceView {
+        let view = workspace.view();
+        let manifest = workspace
+            .project_manifest_path()
+            .map(display_path_string)
+            .unwrap_or_else(|| {
+                display_path_string(&project_dir.join(
+                    autosar_config_core::arxml::autra_manifest_file_name(&view.name),
+                ))
+            });
+        self.restore_project_delivery_mode_locked(session, &workspace);
+        session.workspace = Some(Arc::new(workspace));
+        self.record_dialog_directory_locked(
+            session,
+            DialogDirectoryKind::Project,
+            project_dir.parent().unwrap_or(project_dir),
+        );
+        self.record_recent_locked(
+            session,
+            StoredRecentProject {
+                name: view.name.clone(),
+                path: manifest,
+                kind: RecentProjectKind::Manifest,
+                paths: Vec::new(),
+            },
+        );
+        view
+    }
+
     pub fn close(
         &self,
         fingerprint: &str,
