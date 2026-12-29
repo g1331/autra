@@ -428,7 +428,7 @@ pub(super) fn inspect_ports(
     graph: &Graph,
     index: &SignalIndex,
     by_port: &std::collections::HashMap<&str, Vec<usize>>,
-    ports: &[super::component::DataPort],
+    ports: &[&super::component::DataPort],
     instance: &str,
     runnables: &[super::composition::Runnable],
 ) -> Result<Vec<SignalChannel>, Vec<PlanDiagnostic>> {

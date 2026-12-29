@@ -7,11 +7,12 @@ use crate::dbc::diff_merge::patch::{FilePatchSet, closing_tag_insert_pos};
 use crate::dbc::import::{PlannedChannel, xml_escape};
 use crate::message::LocalizedText;
 use roxmltree::{Document, Node};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(in crate::dbc::channel_add) struct WorkspaceXml<'a> {
     pub(in crate::dbc::channel_add) model: &'a WorkspaceCommModel,
     docs: Vec<Document<'a>>,
+    definitions: HashMap<String, Vec<(usize, roxmltree::NodeId)>>,
 }
 
 impl<'a> WorkspaceXml<'a> {
@@ -19,7 +20,32 @@ impl<'a> WorkspaceXml<'a> {
         model: &'a WorkspaceCommModel,
         docs: Vec<Document<'a>>,
     ) -> Self {
-        Self { model, docs }
+        // Index all matches in source order. Anchors require uniqueness,
+        // whereas handle allocation must inspect every existing value.
+        let mut definitions = HashMap::<String, Vec<_>>::new();
+        for (source, doc) in docs.iter().enumerate() {
+            for node in doc.descendants().filter(Node::is_element) {
+                if let Some(kind) = definition(node) {
+                    definitions
+                        .entry(kind.to_owned())
+                        .or_default()
+                        .push((source, node.id()));
+                }
+            }
+        }
+        Self {
+            model,
+            docs,
+            definitions,
+        }
+    }
+
+    fn defined(&self, kind: &str) -> impl Iterator<Item = Node<'_, '_>> {
+        self.definitions
+            .get(kind)
+            .into_iter()
+            .flatten()
+            .filter_map(|&(source, id)| self.docs[source].get_node(id))
     }
 
     fn nodes(&self) -> impl Iterator<Item = Node<'_, '_>> {
@@ -73,7 +99,7 @@ impl<'a> WorkspaceXml<'a> {
     }
 
     fn locate(&self, kind: &str) -> Result<Node<'_, '_>, LocalizedText> {
-        let mut matches = self.nodes().filter(|node| definition(*node) == Some(kind));
+        let mut matches = self.defined(kind);
         let node = matches.next().ok_or_else(|| missing(kind))?;
         if matches.next().is_some() {
             return Err(missing(kind));
@@ -85,7 +111,7 @@ impl<'a> WorkspaceXml<'a> {
         &self,
         parameter: &str,
     ) -> Result<u32, LocalizedText> {
-        next_value(self.nodes(), parameter)
+        next_value(self.defined(parameter), parameter)
     }
 }
 
@@ -281,7 +307,6 @@ fn next_value<'a>(
     parameter: &str,
 ) -> Result<u32, LocalizedText> {
     let max = nodes
-        .filter(|node| definition(*node) == Some(parameter))
         .map(|node| {
             child_text(node, "VALUE")
                 .and_then(crate::definitions::unsigned_integer)

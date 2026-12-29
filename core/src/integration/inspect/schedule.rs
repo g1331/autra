@@ -200,15 +200,18 @@ pub(in crate::integration) fn definition_is(graph: &Graph, index: usize, kind: &
     graph
         .text(index, "DEFINITION-REF")
         .is_some_and(|definition| {
+            if !definition
+                .strip_suffix(kind)
+                .is_some_and(|prefix| prefix.ends_with('/'))
+            {
+                return false;
+            }
             let is_oseknm = definition == "/AUTOSAR_Autra/EcucDefs/OsekNm"
                 || definition.starts_with("/AUTOSAR_Autra/EcucDefs/OsekNm/");
             let is_standard = definition.starts_with("/AUTOSAR/EcucDefs/")
                 && definition != "/AUTOSAR/EcucDefs/OsekNm"
                 && !definition.starts_with("/AUTOSAR/EcucDefs/OsekNm/");
-            (is_standard || is_oseknm)
-                && definition
-                    .strip_suffix(kind)
-                    .is_some_and(|prefix| prefix.ends_with('/'))
+            is_standard || is_oseknm
         })
 }
 
@@ -298,22 +301,19 @@ fn counter_profile(graph: &Graph, counter: usize) -> Vec<PlanDiagnostic> {
 }
 
 fn container(graph: &Graph, kind: &str, context: usize) -> Result<usize, Vec<PlanDiagnostic>> {
-    let found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect();
+    let found = graph.containers(kind);
     if found.len() == 1 {
         return Ok(found[0]);
     }
     // Duplicates are each named; a missing container at the requester.
     let objects = if found.is_empty() {
-        vec![context]
+        std::slice::from_ref(&context)
     } else {
         found
     };
     Err(objects
-        .into_iter()
+        .iter()
+        .copied()
         .flat_map(|index| {
             reject(
                 graph,
@@ -895,9 +895,9 @@ pub(in crate::integration) fn inspect_events(
         };
         if matches!(symbol.as_str(), "Dem_MainFunction" | "FiM_MainFunction")
             && graph
-                .of_kind("ECUC-CONTAINER-VALUE")
-                .into_iter()
-                .find(|index| definition_is(graph, *index, general))
+                .containers(general)
+                .first()
+                .copied()
                 .and_then(|index| value(graph, index, time, false))
                 .and_then(milliseconds)
                 != Some(period)
@@ -1056,9 +1056,9 @@ pub(in crate::integration) fn inspect_events(
     }
     let configured_symbol = |kind: &str, prefix: &str| {
         graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .find(|index| definition_is(graph, *index, kind))
+            .containers(kind)
+            .first()
+            .copied()
             .map(|index| format!("{prefix}_{}", graph.text(index, "SHORT-NAME").unwrap_or("")))
             .or_else(|| {
                 entities
@@ -1069,9 +1069,9 @@ pub(in crate::integration) fn inspect_events(
             .unwrap_or_default()
     };
     let comm_main: BTreeSet<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "ComMChannel"))
+        .containers("ComMChannel")
+        .iter()
+        .copied()
         .filter_map(|index| graph.text(index, "SHORT-NAME"))
         .map(|name| format!("ComM_MainFunction_{name}"))
         .collect();

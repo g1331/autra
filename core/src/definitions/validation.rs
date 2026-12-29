@@ -302,8 +302,10 @@ pub(super) fn documents(
             Ok::<_, crate::LocalizedText>(document)
         })
         .collect::<Result<_, _>>()?;
-    validate_trees(catalog, files, &documents)
+    validate_trees(catalog, files, &documents).map(|(scope, _)| scope)
 }
+
+type CheckedComposition = Option<std::sync::Arc<crate::integration::CompositionInputs>>;
 
 impl DefinitionCatalog {
     /// Only reuse trees for the exact sources just checked by validate_native
@@ -312,14 +314,14 @@ impl DefinitionCatalog {
         &self,
         files: &[(&Path, &str)],
         documents: &[Document<'_>],
-    ) -> Result<ScopeValidation, crate::LocalizedText> {
+    ) -> Result<(ScopeValidation, CheckedComposition), crate::LocalizedText> {
         if files.len() != documents.len()
             || !files
                 .iter()
                 .zip(documents)
                 .all(|((_, text), doc)| std::ptr::eq(*text, doc.input_text()))
         {
-            return self.validate_documents(files);
+            return self.validate_documents(files).map(|scope| (scope, None));
         }
         for ((file, text), doc) in files.iter().zip(documents) {
             check_document_source(file, text)?;
@@ -333,7 +335,7 @@ fn validate_trees(
     catalog: &DefinitionCatalog,
     files: &[(&Path, &str)],
     documents: &[Document<'_>],
-) -> Result<ScopeValidation, crate::LocalizedText> {
+) -> Result<(ScopeValidation, CheckedComposition), crate::LocalizedText> {
     let mut result = ScopeValidation {
         scope: ValidationScope::Definition,
         status: ValidationStatus::Passed,
@@ -1031,7 +1033,14 @@ fn validate_trees(
         }
     }
     cross_constraints(documents, files, &objects, &mut result);
-    mainline_constraints(catalog, documents, files, &objects, &mut result)?;
+    let composition = mainline_constraints(
+        catalog,
+        documents,
+        files,
+        &named_paths,
+        &objects,
+        &mut result,
+    )?;
     result
         .coverage
         .sort_by(|a, b| (&a.rule_id, &a.subjects).cmp(&(&b.rule_id, &b.subjects)));
@@ -1044,7 +1053,7 @@ fn validate_trees(
     } else if result.coverage.iter().any(|coverage| !coverage.supported) {
         result.status = ValidationStatus::Unsupported;
     }
-    Ok(result)
+    Ok((result, composition))
 }
 
 fn parameter<'a, 'input>(node: Node<'a, 'input>, name: &str) -> Option<std::borrow::Cow<'a, str>> {
@@ -1169,9 +1178,10 @@ fn mainline_constraints(
     catalog: &DefinitionCatalog,
     documents: &[Document<'_>],
     files: &[(&Path, &str)],
+    named_paths: &[crate::xml_paths::NamedPaths],
     objects: &BTreeMap<String, Node<'_, '_>>,
     result: &mut ScopeValidation,
-) -> Result<(), crate::message::LocalizedText> {
+) -> Result<CheckedComposition, crate::message::LocalizedText> {
     let standard = documents.iter().any(|document| {
         document.descendants().any(|node| {
             node.tag_name().name() == "SYSTEM"
@@ -1185,14 +1195,18 @@ fn mainline_constraints(
     .map(|module| format!("/AUTOSAR/EcucDefs/{module}"))
     .collect();
     if !standard {
-        return Ok(());
+        return Ok(None);
     }
-    let (supported, issues) = catalog.mainline_definition_constraints(
-        documents
-            .iter()
-            .zip(files)
-            .map(|(document, (file, _))| (file.to_str().unwrap_or("<non-UTF8-source>"), document)),
-    );
+    let (supported, inspection) =
+        catalog.mainline_definition_constraints(documents.iter().zip(files).zip(named_paths).map(
+            |((document, (file, _)), names)| {
+                (
+                    file.to_str().unwrap_or("<non-UTF8-source>"),
+                    document,
+                    names,
+                )
+            },
+        ));
     result.coverage.push(RuleCoverage {
         rule_id: "native.definition.cross-module".into(),
         scope: ValidationScope::Definition,
@@ -1204,6 +1218,10 @@ fn mainline_constraints(
             )
         }),
     });
+    let issues = match inspection {
+        Ok(composition) => return Ok(Some(composition)),
+        Err(issues) => issues,
+    };
     let rates: Vec<_> = if issues.iter().any(|issue| issue.code == "BAUDRATE_CONFLICT") {
         documents
             .iter()
@@ -1259,5 +1277,5 @@ fn mainline_constraints(
         }
         result.diagnostics.push(diagnostic);
     }
-    Ok(())
+    Ok(None)
 }

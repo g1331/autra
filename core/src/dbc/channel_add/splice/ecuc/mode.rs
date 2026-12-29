@@ -14,10 +14,7 @@ pub(super) fn append(
 ) -> Result<(), LocalizedText> {
     let xml = patch.xml;
     let config = xml.locate("ComMConfigSet")?;
-    let users: Vec<_> = xml
-        .nodes()
-        .filter(|node| definition(*node) == Some("ComMUser"))
-        .collect();
+    let users: Vec<_> = xml.defined("ComMUser").collect();
     let user = users
         .iter()
         .copied()
@@ -26,18 +23,16 @@ pub(super) fn append(
         .ok_or_else(|| missing("ComMUser"))?;
     patch.bind("/Configuration/ComM/Config/HostUser", user);
     let period = xml
-        .nodes()
-        .find(|node| definition(*node) == Some("ComMChannel"))
+        .defined("ComMChannel")
+        .next()
         .and_then(|channel| ecuc_param_text(channel, "/ComMMainFunctionPeriod"))
         .or_else(|| {
-            xml.nodes()
-                .find(|node| definition(*node) == Some("CanMainFunctionRWPeriods"))
+            xml.defined("CanMainFunctionRWPeriods")
+                .next()
                 .and_then(|rw| ecuc_param_text(rw, "/CanMainFunctionPeriod"))
         })
         .unwrap_or("0.001");
-    let can_sm = xml
-        .nodes()
-        .find(|node| definition(*node) == Some("CanSMConfiguration"));
+    let can_sm = xml.defined("CanSMConfiguration").next();
     let new_channel = doc
         .descendants()
         .find(|node| definition(*node) == Some("ComMChannel"))
