@@ -442,6 +442,10 @@ impl Workspace {
         let Ok(plan) = self.integration_plan() else {
             return Vec::new();
         };
+        self.groups_for_plan(&plan)
+    }
+
+    pub(super) fn groups_for_plan(&self, plan: &ValidatedIntegrationPlan) -> Vec<LinkedGroup> {
         let description = plan.description();
         let mut edits: Vec<_> = description
             .signals
@@ -535,7 +539,7 @@ impl Workspace {
                     }
                     projected.resolve(description, &connections, &edit.signal_settings)?
                 } else {
-                    editor::fields_including_unchanged(&plan, &edit, true).ok()?
+                    editor::fields_including_unchanged(plan, &edit, true).ok()?
                 };
                 let mut fields = Vec::new();
                 for field in &edits {

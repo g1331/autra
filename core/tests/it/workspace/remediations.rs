@@ -61,6 +61,66 @@ fn sdg_blocks_rename_and_removal_and_survives_unrelated_edits_byte_for_byte() {
     }
 }
 
+#[test]
+fn product_sd_edges_follow_renames_and_closed_removals() {
+    let scratch = Scratch::new();
+    let mut ws = open(
+        &scratch,
+        r#"
+<AR-PACKAGE><SHORT-NAME>Holder</SHORT-NAME><ADMIN-DATA><SDGS>
+<SDG GID="AutosarWorkbenchDtc"><SD GID="MonitorFrameRef">/Target</SD></SDG>
+<SDG GID="AutosarWorkbenchGlobalPduV1"><SD GID="SystemPduRef">/Target</SD></SDG>
+<SDG GID="Vendor"><SD GID="Other">/Blocked/Child</SD><SD GID="Long">/TargetExtended</SD></SDG>
+</SDGS></ADMIN-DATA></AR-PACKAGE>
+<AR-PACKAGE><SHORT-NAME>Target</SHORT-NAME></AR-PACKAGE>
+<AR-PACKAGE><SHORT-NAME>Blocked</SHORT-NAME></AR-PACKAGE>"#,
+    );
+    let view = projection(&ws);
+    let object = |name: &str| ObjectRef::Existing {
+        object_id: view
+            .objects
+            .iter()
+            .find(|o| o.short_name == name)
+            .unwrap()
+            .object_id
+            .clone(),
+    };
+    let remove = |name: &str, expected: &str| ConfigurationChange::RemoveInstance {
+        change_id: name.into(),
+        object: object(name),
+        expected_short_name: expected.into(),
+    };
+    let err = ws
+        .prepare_change(&batch(&ws, vec![remove("Blocked", "Blocked")]))
+        .unwrap_err();
+    assert!(
+        serde_json::to_string(&err)
+            .unwrap()
+            .contains("opaque_extension_reference_impact_unknown")
+    );
+    let set = batch(
+        &ws,
+        vec![ConfigurationChange::RenameInstance {
+            change_id: "rename".into(),
+            object: object("Target"),
+            expected_short_name: "Target".into(),
+            short_name: "Renamed".into(),
+        }],
+    );
+    let preview = ws.prepare_change(&set).unwrap();
+    ws.apply_change(&set, &preview.change_revision).unwrap();
+    let xml = ws.source_text(&view.sources[0].source_id).unwrap();
+    assert_eq!(xml.matches(">/Renamed</SD>").count(), 2);
+    assert!(xml.contains(">/TargetExtended</SD>"));
+    let set = batch(
+        &ws,
+        vec![remove("Target", "Renamed"), remove("Holder", "Holder")],
+    );
+    let preview = ws.prepare_change(&set).unwrap();
+    ws.apply_change(&set, &preview.change_revision).unwrap();
+    assert_eq!(projection(&ws).objects.len(), 1);
+}
+
 fn invalid(scratch: &Scratch, counter: &str) -> Workspace {
     let catalog = write_extension(&scratch.0.join("extension"), |xml| {
         xml

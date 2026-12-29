@@ -1487,11 +1487,11 @@ impl<'a, 'doc> OwnershipBuilder<'a, 'doc> {
         if self.removed_paths.is_empty() {
             return;
         }
-        if workspace
-            .opaque_values()
-            .iter()
-            .any(|v| self.removed_paths.iter().any(|path| v.contains(path)))
-        {
+        if workspace.opaque_values().iter().any(|v| {
+            self.removed_paths
+                .iter()
+                .any(|path| crate::arxml::opaque_value_mentions_path(v, path))
+        }) {
             self.findings.push(DbcFinding {
                 severity: DbcNoticeSeverity::Error,
                 code: DbcFindingCode::UnattributableChannelObject,
