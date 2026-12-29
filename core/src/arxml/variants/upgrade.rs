@@ -232,8 +232,12 @@ impl Workspace {
                 .iter()
                 .map(|path| root.join(path))
                 .collect::<BTreeSet<_>>();
-            for file in &mut candidate.files {
-                let rewrite = !base_files.contains(&file.path);
+            for index in 0..candidate.files.len() {
+                let rewrite = !base_files.contains(&candidate.files[index].path);
+                if rewrite {
+                    candidate.ensure_source_writable(index)?;
+                }
+                let file = &mut candidate.files[index];
                 file.text =
                     migrate_source(&file.text, &base.migrations, &candidate.catalog, rewrite)?;
             }

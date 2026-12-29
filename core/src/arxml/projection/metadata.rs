@@ -110,9 +110,17 @@ impl Workspace {
             let view = &mut field.view;
             let definition = &mut view.definition;
             let id = &definition.definition_id;
-            if owner.lock.is_some() {
+            if owner.lock.as_ref().is_some_and(|lock| {
+                lock.reason != LockReason::PublishedInformation || self.catalog.get(id).is_some()
+            }) {
                 view.lock = owner.lock.clone();
-                if definition.writable || snapshot.sources[field.source].readonly {
+                if definition.writable
+                    || snapshot.sources[field.source].readonly
+                    || matches!(
+                        owner.lock.as_ref().map(|l| l.reason),
+                        Some(LockReason::PublishedInformation | LockReason::LayerOperationRequired)
+                    )
+                {
                     definition.reason = owner.reason.clone();
                 }
                 definition.writable = false;
@@ -122,12 +130,22 @@ impl Workspace {
                 definition.reason = Some(crate::product_message!(
                     "backend.arxml.projection.published_information"
                 ));
-            } else if !definition.writable {
-                view.lock = Some(EditLock::new(if self.catalog.get(id).is_none() {
-                    LockReason::UnknownDefinition
-                } else {
-                    LockReason::ConfigPhaseRestricted
-                }));
+            } else if !definition.writable && view.lock.is_none() {
+                view.lock = Some(EditLock::new(self.catalog.definition_lock_reason(id)));
+            }
+            // Path ambiguity survives higher-priority file and inventory locks.
+            if self.catalog.get(id).is_none()
+                || (snapshot.paths[&owner.path].len() > 1 && owner.kind != "AR-PACKAGE")
+                || matches!(
+                    owner.lock.as_ref().map(|l| l.reason),
+                    Some(LockReason::DuplicateObjectPath)
+                )
+                || (field.entry_range.is_some()
+                    && (field.value_range.is_none()
+                        || view.provenance == ValueProvenance::Unconfirmed))
+            {
+                view.provenance = ValueProvenance::Unconfirmed;
+                continue;
             }
             let value = match (&view.current, &view.reference) {
                 (ValueState::Explicit { value }, _) => Some(value.clone()),
@@ -142,14 +160,6 @@ impl Workspace {
                     layer_origin(semantics, owner, field, inputs[field.source], layers, value);
             } else if field.entry_range.is_none() && definition.default_value.is_some() {
                 view.provenance = ValueProvenance::DefinitionDefault;
-            } else if value.is_none()
-                || field.value_range.is_none()
-                || matches!(
-                    owner.lock.as_ref().map(|l| l.reason),
-                    Some(LockReason::DuplicateObjectPath)
-                )
-            {
-                view.provenance = ValueProvenance::Unconfirmed;
             }
         }
     }
@@ -173,7 +183,7 @@ fn layer_origin(
         return Unconfirmed;
     }
     let def = &field.view.definition;
-    let target = LayerTarget {
+    let mut target = LayerTarget {
         object: LayerObject {
             release: "R24-11".into(),
             definition_type: owner
@@ -183,12 +193,24 @@ fn layer_origin(
             path: owner.path.clone(),
             instance_context: Vec::new(),
         },
-        field: Some(if def.definition_id.starts_with('/') {
-            def.definition_id.clone()
-        } else {
-            field.element.clone()
-        }),
+        field: None,
     };
+    // The resolver records a tombstone for a removed object and omits all
+    // descendants. Only an active object row can contribute an inherited value.
+    if !matches!(
+        rows.get(&target),
+        Some(SemanticEntry {
+            operation: None,
+            ..
+        })
+    ) {
+        return Unconfirmed;
+    }
+    target.field = Some(if def.definition_id.starts_with('/') {
+        def.definition_id.clone()
+    } else {
+        field.element.clone()
+    });
     if let Some(row) = rows.get(&target)
         && let Some(action) = &row.operation
     {

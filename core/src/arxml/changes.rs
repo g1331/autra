@@ -1383,6 +1383,15 @@ impl Candidate {
         let descriptor = self.workspace.catalog.get(definition_id).ok_or_else(|| {
             crate::product_message!("backend.arxml.changes.unknown_instance_definition")
         })?;
+        if self
+            .workspace
+            .catalog
+            .is_published_information(definition_id)
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.projection.published_information"
+            ));
+        }
         if !descriptor.writable || descriptor.kind.is_some() {
             return Err(crate::product_message!(
                 "backend.arxml.changes.instance_creation_not_permitted"
@@ -1517,6 +1526,31 @@ impl Candidate {
         Ok(())
     }
 
+    fn ensure_mutable_subtree(&self, owner: &IndexedObject) -> Result<(), crate::LocalizedText> {
+        self.workspace.ensure_source_writable(owner.source)?;
+        let snapshot = &self.workspace.snapshot;
+        let catalog = &self.workspace.catalog;
+        if snapshot.objects.iter().any(|o| {
+            o.source == owner.source
+                && owner.range.contains(&o.range.start)
+                && o.view
+                    .definition_id
+                    .as_deref()
+                    .is_some_and(|id| catalog.is_published_information(id))
+        }) || snapshot.fields.iter().any(|f| {
+            f.source == owner.source
+                && f.entry_range
+                    .as_ref()
+                    .is_some_and(|range| owner.range.contains(&range.start))
+                && catalog.is_published_information(&f.view.definition.definition_id)
+        }) {
+            return Err(crate::product_message!(
+                "backend.arxml.projection.published_information"
+            ));
+        }
+        Ok(())
+    }
+
     fn rename_instance(
         &mut self,
         change: &str,
@@ -1525,7 +1559,7 @@ impl Candidate {
         short_name: &str,
     ) -> Result<(), crate::message::LocalizedText> {
         let owner = object(&self.workspace, id)?.clone();
-        self.workspace.ensure_source_writable(owner.source)?;
+        self.ensure_mutable_subtree(&owner)?;
         if self
             .workspace
             .snapshot
@@ -1591,6 +1625,15 @@ impl Candidate {
                 .ok_or_else(|| crate::product_message!("backend.arxml.changes.stale_field_id"))?;
             let field = &self.workspace.snapshot.fields[field_index];
             self.workspace.ensure_source_writable(field.source)?;
+            if self
+                .workspace
+                .catalog
+                .is_published_information(&field.view.definition.definition_id)
+            {
+                return Err(crate::product_message!(
+                    "backend.arxml.projection.published_information"
+                ));
+            }
             let ref_owner = object(&self.workspace, &edge.object_id)?;
             if ref_owner.unsafe_semantics {
                 return Err(crate::product_message!(
@@ -2088,7 +2131,7 @@ impl Candidate {
         removed: &BTreeSet<String>,
     ) -> Result<(), crate::message::LocalizedText> {
         let owner = object(&self.workspace, id)?.clone();
-        self.workspace.ensure_source_writable(owner.source)?;
+        self.ensure_mutable_subtree(&owner)?;
         if self
             .workspace
             .snapshot
@@ -2165,10 +2208,12 @@ impl Candidate {
                         "ECUC-INSTANCE-REFERENCE-VALUE" | "VARIATION-POINT"
                     )
                     || definition(node).is_some_and(|id| {
-                        self.workspace
-                            .catalog
-                            .get(&id)
-                            .is_none_or(|definition| !definition.writable)
+                        self.workspace.catalog.is_published_information(&id)
+                            || self
+                                .workspace
+                                .catalog
+                                .get(&id)
+                                .is_none_or(|definition| !definition.writable)
                     }))
         }) {
             return Err(crate::product_message!(

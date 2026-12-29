@@ -490,3 +490,87 @@ fn check_bsw_merge(split: bool) {
     assert!(xml.contains("<SHORT-NAME>Pdu_Body_BodyCmdFrame</SHORT-NAME>"));
     assert!(xml.contains("<SHORT-NAME>ComM_MainFunction_Body_Entity</SHORT-NAME>"));
 }
+
+#[test]
+fn ldf_import_checks_both_destinations_before_writing() {
+    use autosar_config_core::ldf::{
+        apply_ldf_import_to_workspace, preview_ldf_import, preview_ldf_import_into_workspace,
+    };
+    use autosar_config_core::project_model::{DerivedSourceKind, ValueProvenance};
+    let scratch = Scratch::new();
+    let dir = scratch.0.join("Lin");
+    let ws = Workspace::create(&dir, "Lin").unwrap();
+    let path = ws.project_manifest_path().unwrap();
+    let mut manifest = ws.project_manifest().unwrap().clone();
+    let preview = preview_ldf_import(SAMPLE_LIN22_LDF, &Default::default()).unwrap();
+    let filename = &preview.files[0].path;
+    let generated = dir.join(filename);
+    let ecuc = dir.join("ecuc.arxml");
+    let original = fs::read(&ecuc).unwrap();
+    for existing in [false, true] {
+        if existing {
+            fs::write(&generated, &preview.generated_arxml).unwrap();
+            manifest
+                .inputs
+                .push(autosar_config_core::arxml::ProjectInput {
+                    path: filename.clone(),
+                    readonly: true,
+                    role_hint: None,
+                });
+        }
+        manifest
+            .inputs
+            .iter_mut()
+            .find(|i| i.path == "ecuc.arxml")
+            .unwrap()
+            .readonly = !existing;
+        fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let w = Workspace::open_project_manifest(path, &scratch.0.join("cache")).unwrap();
+        let blocked = if existing {
+            filename.as_str()
+        } else {
+            "ecuc.arxml"
+        };
+        for import in [
+            preview_ldf_import_into_workspace,
+            apply_ldf_import_to_workspace,
+        ] {
+            let error = import(&w, SAMPLE_LIN22_LDF, Default::default()).unwrap_err();
+            assert!(error.message.contains(blocked), "{error:?}");
+            assert_eq!(fs::read(&ecuc).unwrap(), original);
+            assert_eq!(generated.exists(), existing);
+        }
+        if existing {
+            assert_eq!(
+                fs::read_to_string(&generated).unwrap(),
+                preview.generated_arxml
+            );
+            let view = w.project_projection("").unwrap();
+            assert!(view.fields.iter().any(|f| matches!(
+                f.provenance,
+                ValueProvenance::Derived {
+                    source_kind: DerivedSourceKind::Ldf,
+                    ..
+                }
+            )));
+            let metadata = view
+                .fields
+                .iter()
+                .filter(|f| f.definition.definition_id.ends_with("#SDsourceId"))
+                .collect::<Vec<_>>();
+            assert!(!metadata.is_empty());
+            assert!(
+                metadata
+                    .iter()
+                    .all(|f| f.provenance == ValueProvenance::Unconfirmed)
+            );
+            let lin = project_lin_communication(&w, None).unwrap();
+            let schedules = lin
+                .channels
+                .iter()
+                .flat_map(|c| &c.schedules)
+                .collect::<Vec<_>>();
+            assert!(!schedules.is_empty() && schedules.iter().all(|s| !s.editable));
+        }
+    }
+}

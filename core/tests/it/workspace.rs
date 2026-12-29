@@ -1339,6 +1339,39 @@ fn builtin_duplicate_source_paths_keep_distinct_owned_identities_across_refresh(
         xml
     );
     assert_eq!(fs::read_to_string(&source).unwrap(), xml);
+    let dir = scratch.0.join("DuplicateReadonly");
+    let baseline = signals(&dir, "DuplicateReadonly");
+    let mut manifest = baseline.project_manifest().unwrap().clone();
+    manifest
+        .inputs
+        .push(autosar_config_core::arxml::ProjectInput {
+            path: "duplicates.arxml".into(),
+            readonly: true,
+            role_hint: None,
+        });
+    fs::write(dir.join("duplicates.arxml"), xml).unwrap();
+    let path = baseline.project_manifest_path().unwrap();
+    fs::write(path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+    let view =
+        projection(&Workspace::open_project_manifest(path, &scratch.0.join("cache")).unwrap());
+    let duplicates = view
+        .objects
+        .iter()
+        .filter(|o| o.path == "/Duplicates/Retained")
+        .collect::<Vec<_>>();
+    assert_eq!(duplicates.len(), 2);
+    for object in duplicates {
+        let lock = object.lock.as_ref().unwrap();
+        assert_eq!(lock.reason, LockReason::ReadOnlySourceFile);
+        assert_eq!(lock.editable_hint.as_deref(), Some("duplicates.arxml"));
+        assert!(
+            view.fields
+                .iter()
+                .filter(|f| f.object_id == object.object_id)
+                .all(|f| f.provenance == ValueProvenance::Unconfirmed
+                    && f.lock.as_ref() == Some(lock))
+        );
+    }
 }
 
 #[test]
@@ -2040,11 +2073,6 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 }
             })
             .unwrap();
-        assert!(
-            parent.writable,
-            "{}: {:?}, {:?}",
-            definition.definition_id, parent, view.diagnostics
-        );
         let path = format!("{}/New", parent.path);
         let changes = batch(
             &workspace,
@@ -2057,6 +2085,28 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 definition_id: definition.definition_id.clone(),
                 short_name: "New".into(),
             }],
+        );
+        if definition
+            .definition_id
+            .split('/')
+            .any(|part| part.ends_with("PublishedInformation"))
+        {
+            assert!(
+                !view
+                    .definition_templates
+                    .contains_key(&definition.definition_id)
+            );
+            assert!(
+                workspace.prepare_change(&changes).is_err(),
+                "{}",
+                definition.definition_id
+            );
+            continue;
+        }
+        assert!(
+            parent.writable,
+            "{}: {:?}, {:?}",
+            definition.definition_id, parent, view.diagnostics
         );
         let preview = workspace
             .prepare_change(&changes)
@@ -2078,6 +2128,10 @@ fn catalog_wide_creation_completes_mandatory_container_subtrees() {
                 .into_iter()
                 .filter(|d| d.writable && d.kind.is_none())
             {
+                if child.definition_id.ends_with("PublishedInformation") {
+                    assert!(!view.definition_templates.contains_key(&child.definition_id));
+                    continue;
+                }
                 let count = view
                     .objects
                     .iter()
@@ -2812,13 +2866,67 @@ fn readonly_source_keeps_diagnostics_and_rejects_changes_and_fixes() {
             }
         }
     }
+    json["futureSettings"] = serde_json::json!({"policy":[10,"vendor"]});
     let bytes = serde_json::to_vec(&json).unwrap();
     fs::write(&manifest, &bytes).unwrap();
     let original = Workspace::open_project_manifest(&manifest, &scratch.0.join("cache")).unwrap();
+    let v = projection(&original);
+    let target = v
+        .objects
+        .iter()
+        .find(|o| o.path == "/Application/EchoApplication/Behavior/Periodic10ms")
+        .unwrap();
+    assert!(target.writable);
+    let period = v
+        .fields
+        .iter()
+        .find(|f| {
+            f.definition.definition_id == "TIMING-EVENT#PERIOD" && f.object_id == target.object_id
+        })
+        .unwrap();
+    assert!(period.definition.writable && period.linked_edit.is_none());
+    assert!(matches!(
+        period.provenance,
+        ValueProvenance::Derived {
+            source_kind: DerivedSourceKind::LinkedGroup,
+            ..
+        }
+    ));
+    for change in [
+        ConfigurationChange::RenameInstance {
+            change_id: "rename".into(),
+            object: ObjectRef::Existing {
+                object_id: target.object_id.clone(),
+            },
+            expected_short_name: target.short_name.clone(),
+            short_name: "ChangedEvent".into(),
+        },
+        value_change(period, "linked", "0.02"),
+    ] {
+        let error = original
+            .prepare_change(&batch(&original, vec![change]))
+            .unwrap_err();
+        let message = serde_json::to_string(&error).unwrap();
+        assert!(
+            message.contains("backend.arxml.projection.readonly_source")
+                && message.contains("ecuc.arxml"),
+            "{message}"
+        );
+        for source in &v.sources {
+            assert_eq!(
+                fs::read_to_string(&source.path).unwrap(),
+                original.source_text(&source.source_id).unwrap()
+            );
+        }
+    }
     let preview = original
         .preview_save_as_project(&scratch.0.join("Copy"))
         .unwrap();
     let copy = original.save_as_project_previewed(&preview).unwrap();
+    assert_eq!(
+        copy.project_manifest().unwrap().extra["futureSettings"],
+        json["futureSettings"]
+    );
     for input in &original.project_manifest().unwrap().inputs {
         assert!(copy.project_manifest().unwrap().inputs.contains(input));
     }
@@ -2862,8 +2970,34 @@ fn readonly_source_keeps_diagnostics_and_rejects_changes_and_fixes() {
     let object = ObjectRef::Existing {
         object_id: owner.object_id.clone(),
     };
+    let reference = view
+        .fields
+        .iter()
+        .find(|f| {
+            matches!(f.reference, Some(ReferenceState::Explicit { .. }))
+                && f.lock
+                    .as_ref()
+                    .is_some_and(|l| l.reason == LockReason::ReadOnlySourceFile)
+        })
+        .unwrap();
     for change in [
         value_change(field, "set", "10"),
+        ConfigurationChange::SetValue {
+            change_id: "clear".into(),
+            field: FieldRef::Existing {
+                field_id: field.field_id.clone(),
+            },
+            expected: field.current.clone(),
+            value: ValueState::Absent,
+        },
+        ConfigurationChange::SetReference {
+            change_id: "ref".into(),
+            field: FieldRef::Existing {
+                field_id: reference.field_id.clone(),
+            },
+            expected: reference.reference.clone().unwrap(),
+            value: ReferenceState::Absent,
+        },
         ConfigurationChange::RenameInstance {
             change_id: "rename".into(),
             object: object.clone(),
@@ -2949,14 +3083,156 @@ fn published_information_is_locked_and_invalid_values_are_diagnosed() {
         LockReason::PublishedInformation
     );
     assert!(!published.definition.writable);
-    assert!(
-        view.diagnostics
-            .iter()
-            .any(|d| d.code == "VALUE_RANGE" && d.field_id.as_ref() == Some(&published.field_id))
-    );
+    for name in ["Mcu", "Info", "Reset"] {
+        let o = view.objects.iter().find(|o| o.short_name == name).unwrap();
+        if name != "Mcu" {
+            assert_eq!(
+                o.lock.as_ref().unwrap().reason,
+                LockReason::PublishedInformation
+            );
+            assert!(!o.writable);
+        }
+        let object = ObjectRef::Existing {
+            object_id: o.object_id.clone(),
+        };
+        for change in [
+            ConfigurationChange::RenameInstance {
+                change_id: "rename".into(),
+                object: object.clone(),
+                expected_short_name: name.into(),
+                short_name: "Other".into(),
+            },
+            ConfigurationChange::RemoveInstance {
+                change_id: "remove".into(),
+                object,
+                expected_short_name: name.into(),
+            },
+        ] {
+            let err = w.prepare_change(&batch(&w, vec![change])).unwrap_err();
+            assert!(
+                serde_json::to_string(&err)
+                    .unwrap()
+                    .contains("backend.arxml.projection.published_information"),
+                "{name}: {err}"
+            );
+        }
+    }
+    assert!(view.diagnostics.iter().any(|d| d.code == "VALUE_RANGE"
+        && d.field_id.as_ref() == Some(&published.field_id)
+        && d.remediations.is_empty()));
     assert_eq!(
         field("/Unknown").lock.as_ref().unwrap().reason,
         LockReason::UnknownDefinition
     );
     assert_eq!(field("/Unknown").provenance, ValueProvenance::Unconfirmed);
+}
+
+#[test]
+fn legacy_projection_json_defaults_to_unconfirmed_and_unlocked() {
+    fn legacy<T: serde::Serialize + serde::de::DeserializeOwned>(item: &T) -> T {
+        let mut json = serde_json::to_value(item).unwrap();
+        for key in ["lock", "provenance", "roleHint"] {
+            json.as_object_mut().unwrap().remove(key);
+        }
+        serde_json::from_value(json).unwrap()
+    }
+    let scratch = Scratch::new();
+    let view = projection(&signals(&scratch.0.join("Legacy"), "Legacy"));
+    let field = legacy(&view.fields[0]);
+    assert_eq!(field.provenance, ValueProvenance::Unconfirmed);
+    assert!(field.lock.is_none() && legacy(&view.objects[0]).lock.is_none());
+    assert!(legacy(&view.sources[0]).role_hint.is_none());
+}
+
+#[test]
+fn published_adc_and_watchdog_fields_are_locked_even_when_absent() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("supplier.arxml");
+    for (module, names) in [
+        (
+            "Adc",
+            &[
+                "AdcChannelValueSigned",
+                "AdcGroupFirstChannelFixed",
+                "AdcMaxChannelResolution",
+            ][..],
+        ),
+        ("Wdg", &["WdgTriggerMode"][..]),
+    ] {
+        let id = format!("/AUTOSAR/EcucDefs/{module}/{module}PublishedInformation");
+        fs::write(&path,format!(r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Cfg</SHORT-NAME><ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>{module}</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/{module}</DEFINITION-REF><CONTAINERS>
+        <ECUC-CONTAINER-VALUE><SHORT-NAME>Info</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">{id}</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+        </CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#)).unwrap();
+        let view = projection(&Workspace::open(vec![path.clone()]).unwrap());
+        let owner = view
+            .objects
+            .iter()
+            .find(|o| o.short_name == "Info")
+            .unwrap();
+        assert!(!owner.writable);
+        assert_eq!(
+            owner.lock.as_ref().unwrap().reason,
+            LockReason::PublishedInformation
+        );
+        for name in names {
+            let field = view
+                .fields
+                .iter()
+                .find(|f| f.definition.definition_id == format!("{id}/{name}"))
+                .unwrap();
+            assert!(!field.definition.writable);
+            assert_eq!(
+                field.lock.as_ref().unwrap().reason,
+                LockReason::PublishedInformation
+            );
+        }
+    }
+}
+
+#[test]
+fn extension_classifies_published_conditional_and_unsafe_fields() {
+    let scratch = Scratch::new();
+    let path = scratch.0.join("vendor.arxml");
+    let catalog = write_extension(&scratch.0.join("extension"), |xml| {
+        let class = "<CONFIG-CLASS>PUBLISHED-INFORMATION</CONFIG-CLASS>";
+        xml.replace("<SHORT-NAME>Ratio</SHORT-NAME>","<SHORT-NAME>Ratio</SHORT-NAME><LOWER-MULTIPLICITY-CONDITION/>")
+           .replace("</CONTAINERS>",&format!(r#"
+            <ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>PublishedByClass</SHORT-NAME><MULTIPLICITY-CONFIG-CLASSES>{class}</MULTIPLICITY-CONFIG-CLASSES></ECUC-PARAM-CONF-CONTAINER-DEF>
+            <ECUC-PARAM-CONF-CONTAINER-DEF><SHORT-NAME>PublishedByChildren</SHORT-NAME><PARAMETERS><ECUC-INTEGER-PARAM-DEF><SHORT-NAME>Number</SHORT-NAME><VALUE-CONFIG-CLASSES>{class}</VALUE-CONFIG-CLASSES></ECUC-INTEGER-PARAM-DEF></PARAMETERS></ECUC-PARAM-CONF-CONTAINER-DEF>
+            </CONTAINERS>"#))
+    });
+    fs::write(&path,r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd"><AR-PACKAGES><AR-PACKAGE><SHORT-NAME>Cfg</SHORT-NAME><ELEMENTS>
+    <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Custom</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/Vendor/Custom</DEFINITION-REF><CONTAINERS>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>Config</SHORT-NAME><ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">can</SD></SDG></SDGS></ADMIN-DATA><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/Config</DEFINITION-REF><PARAMETER-VALUES>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/Vendor/Custom/Config/Counter</DEFINITION-REF><VALUE>1<UNKNOWN/>0</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    <ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/Vendor/Custom/Config/Unknown</DEFINITION-REF><VALUE>10</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+    </PARAMETER-VALUES></ECUC-CONTAINER-VALUE>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>ByClass</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/PublishedByClass</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+    <ECUC-CONTAINER-VALUE><SHORT-NAME>ByChildren</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/Vendor/Custom/PublishedByChildren</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+    </CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#).unwrap();
+    let mut w = Workspace::open(vec![path]).unwrap();
+    w.accept_definition_catalog(&catalog, &scratch.0.join("cache"))
+        .unwrap();
+    let view = projection(&w);
+    for name in ["ByClass", "ByChildren"] {
+        let object = view.objects.iter().find(|o| o.short_name == name).unwrap();
+        assert_eq!(
+            object.lock.as_ref().unwrap().reason,
+            LockReason::PublishedInformation
+        );
+    }
+    for (name, reason) in [
+        ("/Counter", LockReason::UnsafeXmlContext),
+        ("/Ratio", LockReason::UnsupportedVariationPoint),
+        ("/Unknown", LockReason::UnknownDefinition),
+    ] {
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id.ends_with(name))
+            .unwrap();
+        assert_eq!(field.lock.as_ref().unwrap().reason, reason);
+        assert_eq!(field.provenance, ValueProvenance::Unconfirmed);
+    }
 }

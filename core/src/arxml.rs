@@ -609,6 +609,16 @@ impl Workspace {
             .is_some_and(|manifest| manifest.layers.is_some())
     }
 
+    pub(crate) fn ensure_import_target_writable(
+        &self,
+        path: &Path,
+    ) -> Result<(), crate::LocalizedText> {
+        if let Some(index) = self.files.iter().position(|file| file.path == path) {
+            self.ensure_source_writable(index)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn ensure_current_for_edit(&self) -> Result<(), crate::message::LocalizedText> {
         self.ensure_sources_current()
     }
