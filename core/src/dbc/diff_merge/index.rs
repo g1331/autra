@@ -1661,12 +1661,7 @@ impl RawWorkspaceIndex {
                     } else if def.ends_with("/Com/ComConfig/ComSignalGroup") {
                         let group_timeout =
                             ecuc_param_text(node, "/ComTimeout").and_then(seconds_str_to_ms);
-                        let mapping_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/ComSystemTemplateSignalGroupRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let mapping_ref = ecuc_ref_target(node, "/ComSystemTemplateSignalGroupRef");
                         if let Some(mref) = mapping_ref {
                             self.com_signal_groups_by_mapping.insert(
                                 mref,
@@ -1712,12 +1707,7 @@ impl RawWorkspaceIndex {
                                     .then(|| child_text(param, "VALUE").and_then(seconds_str_to_ms))
                                     .flatten()
                             });
-                        let ecuc_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/ComPduIdRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let ecuc_ref = ecuc_ref_target(node, "/ComPduIdRef");
                         if let Some(ep) = ecuc_ref {
                             self.com_ipdus_by_ecuc_pdu.insert(
                                 ep,
@@ -1804,12 +1794,7 @@ impl RawWorkspaceIndex {
                         }
                         let up_conf = ecuc_param_text(node, "/PduRSrcPduUpTxConf")
                             .map(|v| matches!(v, "true" | "1"));
-                        let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/PduRSrcPduRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let pdu_ref = ecuc_ref_target(node, "/PduRSrcPduRef");
                         self.pdur_src_by_path
                             .insert(current_path.clone(), (pdu_ref, up_conf));
                     } else if def.ends_with("/PduR/PduRRoutingPaths/PduRDestPdu") {
@@ -1818,12 +1803,7 @@ impl RawWorkspaceIndex {
                         {
                             self.used_pdur_handles.insert(h);
                         }
-                        let pdu_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/PduRDestPduRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let pdu_ref = ecuc_ref_target(node, "/PduRDestPduRef");
                         self.pdur_dest_by_path.insert(current_path.clone(), pdu_ref);
                     } else if def.ends_with("/PduR/PduRRoutingPaths/PduRRoutingPath") {
                         let mut src_ref = None;
@@ -1875,54 +1855,27 @@ impl RawWorkspaceIndex {
                             }
                         }
                     } else if def.ends_with("/CanIfHrhCfg") {
-                        if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/CanIfHrhCanCtrlIdRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        }) {
+                        if let Some(ctrl_ref) = ecuc_ref_target(node, "/CanIfHrhCanCtrlIdRef") {
                             self.canif_hrh_to_ctrl
                                 .insert(current_path.clone(), ctrl_ref);
                         }
                     } else if def.ends_with("/CanIfHthCfg") {
-                        if let Some(ctrl_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/CanIfHthCanCtrlIdRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        }) {
+                        if let Some(ctrl_ref) = ecuc_ref_target(node, "/CanIfHthCanCtrlIdRef") {
                             self.canif_hth_to_ctrl
                                 .insert(current_path.clone(), ctrl_ref);
                         }
                     } else if def.ends_with("/CanIfBufferCfg") {
-                        if let Some(hth_ref) = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/CanIfBufferHthRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        }) {
+                        if let Some(hth_ref) = ecuc_ref_target(node, "/CanIfBufferHthRef") {
                             self.canif_buf_to_hth.insert(current_path.clone(), hth_ref);
                         }
                     } else if def.ends_with("/CanIfCtrlCfg") {
-                        if let Some(can_ctrl_ref) =
-                            direct_ecuc_refs(node).into_iter().find_map(|r| {
-                                child_text(r, "DEFINITION-REF")
-                                    .is_some_and(|d| d.ends_with("/CanIfCtrlCanCtrlRef"))
-                                    .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                    .flatten()
-                            })
-                        {
+                        if let Some(can_ctrl_ref) = ecuc_ref_target(node, "/CanIfCtrlCanCtrlRef") {
                             self.canif_ctrl_to_can_ctrl
                                 .insert(current_path.clone(), can_ctrl_ref);
                         }
                     } else if def.ends_with("/Can/CanConfigSet/CanController") {
                         let default_baudrate_ref =
-                            direct_ecuc_refs(node).into_iter().find_map(|r| {
-                                child_text(r, "DEFINITION-REF")
-                                    .is_some_and(|d| d.ends_with("/CanControllerDefaultBaudrate"))
-                                    .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                    .flatten()
-                            });
+                            ecuc_ref_target(node, "/CanControllerDefaultBaudrate");
                         let baud_cfgs: Vec<(String, Node<'_, '_>)> = node
                             .descendants()
                             .filter(|n| {
@@ -1982,12 +1935,7 @@ impl RawWorkspaceIndex {
                         let obj_type = ecuc_param_text(node, "/CanObjectType")
                             .unwrap_or("")
                             .to_owned();
-                        let ctrl_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/CanControllerRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let ctrl_ref = ecuc_ref_target(node, "/CanControllerRef");
                         self.can_hohs
                             .push((current_path.clone(), obj_type, ctrl_ref));
                     }
@@ -2076,11 +2024,17 @@ fn container_relative_path(
     }
 }
 
+pub(in crate::dbc) fn ecuc_ref_target(node: Node<'_, '_>, suffix: &str) -> Option<String> {
+    direct_ecuc_refs(node)
+        .filter(|r| child_text(*r, "DEFINITION-REF").is_some_and(|d| d.ends_with(suffix)))
+        .find_map(|r| child_text(r, "VALUE-REF").map(str::to_owned))
+}
+
 pub(in crate::dbc) fn ecuc_param_text<'a>(
     container: Node<'a, 'a>,
     def_suffix: &str,
 ) -> Option<&'a str> {
-    direct_ecuc_params(container).into_iter().find_map(|param| {
+    direct_ecuc_params(container).find_map(|param| {
         if child_text(param, "DEFINITION-REF").is_some_and(|d| d.ends_with(def_suffix)) {
             child_text(param, "VALUE")
         } else {
@@ -2089,32 +2043,32 @@ pub(in crate::dbc) fn ecuc_param_text<'a>(
     })
 }
 
-pub(super) fn direct_ecuc_params<'a>(node: Node<'a, 'a>) -> Vec<Node<'a, 'a>> {
+pub(in crate::dbc) fn ecuc_children<'a, 'doc>(
+    node: Node<'a, 'doc>,
+    wrapper: &'static str,
+) -> impl Iterator<Item = Node<'a, 'doc>> {
     node.children()
-        .find(|c| c.has_tag_name("PARAMETER-VALUES"))
-        .map(|pv| {
-            pv.children()
-                .filter(|c| {
-                    c.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
-                        || c.has_tag_name("ECUC-TEXTUAL-PARAM-VALUE")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+        .find(|c| c.has_tag_name(wrapper))
+        .into_iter()
+        .flat_map(|wrapper| wrapper.children())
+        .filter(Node::is_element)
 }
 
-pub(super) fn direct_ecuc_refs<'a>(node: Node<'a, 'a>) -> Vec<Node<'a, 'a>> {
-    node.children()
-        .find(|c| c.has_tag_name("REFERENCE-VALUES"))
-        .map(|rv| {
-            rv.children()
-                .filter(|c| c.has_tag_name("ECUC-REFERENCE-VALUE"))
-                .collect()
-        })
-        .unwrap_or_default()
+pub(in crate::dbc) fn direct_ecuc_params<'a, 'doc>(
+    node: Node<'a, 'doc>,
+) -> impl Iterator<Item = Node<'a, 'doc>> {
+    ecuc_children(node, "PARAMETER-VALUES").filter(|c| {
+        c.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE") || c.has_tag_name("ECUC-TEXTUAL-PARAM-VALUE")
+    })
 }
 
-pub(super) fn extract_dbc_admin_data(node: Node<'_, '_>) -> BTreeMap<String, String> {
+pub(in crate::dbc) fn direct_ecuc_refs<'a, 'doc>(
+    node: Node<'a, 'doc>,
+) -> impl Iterator<Item = Node<'a, 'doc>> {
+    ecuc_children(node, "REFERENCE-VALUES").filter(|c| c.has_tag_name("ECUC-REFERENCE-VALUE"))
+}
+
+pub(in crate::dbc) fn extract_dbc_admin_data(node: Node<'_, '_>) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Some(admin) = node.children().find(|c| c.has_tag_name("ADMIN-DATA")) else {
         return map;
@@ -2151,7 +2105,7 @@ fn parse_u32_any_radix(raw: &str) -> Option<u32> {
     }
 }
 
-fn seconds_str_to_ms(raw: &str) -> Option<u32> {
+pub(in crate::dbc) fn seconds_str_to_ms(raw: &str) -> Option<u32> {
     let seconds = raw.trim().parse::<f64>().ok()?;
     if !seconds.is_finite() || seconds < 0.0 {
         return None;
@@ -2161,4 +2115,15 @@ fn seconds_str_to_ms(raw: &str) -> Option<u32> {
         return None;
     }
     Some(ms as u32)
+}
+
+pub(in crate::dbc) fn is_path_within(path: &str, base: &str) -> bool {
+    path == base
+        || path
+            .strip_prefix(base)
+            .is_some_and(|tail| tail.starts_with('/'))
+}
+
+pub(in crate::dbc) fn is_path_within_set(path: &str, owned: &BTreeSet<String>) -> bool {
+    owned.contains(path) || owned.iter().any(|base| is_path_within(path, base))
 }

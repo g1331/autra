@@ -290,7 +290,6 @@ impl CanIfHandleCompaction<'_, '_> {
                 );
                 if param_suffix == "/CanIfRxPduId"
                     && let Some(reference) = crate::dbc::diff_merge::index::direct_ecuc_refs(node)
-                        .into_iter()
                         .find(|r| {
                             child_text(*r, "DEFINITION-REF")
                                 .is_some_and(|d| d.ends_with("/CanIfRxPduRef"))

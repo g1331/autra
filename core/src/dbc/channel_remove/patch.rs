@@ -1,5 +1,5 @@
 use super::super::diff_merge::DocLookup;
-use super::super::diff_merge::index::WorkspaceCommModel;
+use super::super::diff_merge::index::{WorkspaceCommModel, child_text, ecuc_children};
 use super::super::diff_merge::patch::FilePatchSet;
 use super::ownership::{definition_short, named_path};
 use crate::message::LocalizedText;
@@ -226,6 +226,24 @@ fn sync_nm_count(
     }
 }
 
+fn driver_id<'a, 'doc>(
+    container: Node<'a, 'doc>,
+    param_def: &str,
+) -> Option<(Node<'a, 'doc>, u32)> {
+    let value = ecuc_children(container, "PARAMETER-VALUES")
+        .find(|p| definition_short(*p) == Some(param_def))?
+        .children()
+        .find(|c| c.has_tag_name("VALUE"))?;
+    let id = crate::definitions::unsigned_integer(value.text()?.trim())?;
+    Some((value, id))
+}
+
+fn reference_target<'a>(container: Node<'a, '_>, ref_def: &str) -> Option<&'a str> {
+    let reference = ecuc_children(container, "REFERENCE-VALUES")
+        .find(|r| definition_short(*r) == Some(ref_def))?;
+    child_text(reference, "VALUE-REF")
+}
+
 fn compact_dense_driver_ids(
     docs: &[Document<'_>],
     removed_paths: &BTreeSet<String>,
@@ -243,34 +261,12 @@ fn compact_dense_driver_ids(
             if removed_paths.contains(&path) {
                 continue;
             }
-            let Some(value_node) = container
-                .children()
-                .find(|c| c.has_tag_name("PARAMETER-VALUES"))
-                .into_iter()
-                .flat_map(|pv| pv.children())
-                .find(|p| definition_short(*p) == Some(param_def))
-                .and_then(|p| p.children().find(|c| c.has_tag_name("VALUE")))
-            else {
+            let Some((value_node, current_id)) = driver_id(container, param_def) else {
                 continue;
             };
-            let Some(current_id) = value_node
-                .text()
-                .map(str::trim)
-                .and_then(crate::definitions::unsigned_integer)
-            else {
-                continue;
-            };
-            let coupled_target = coupled_ref_def.and_then(|ref_def| {
-                container
-                    .children()
-                    .find(|c| c.has_tag_name("REFERENCE-VALUES"))
-                    .into_iter()
-                    .flat_map(|rv| rv.children())
-                    .find(|r| definition_short(*r) == Some(ref_def))
-                    .and_then(|r| r.children().find(|c| c.has_tag_name("VALUE-REF")))
-                    .and_then(|v| v.text())
-                    .map(|t| t.trim().to_owned())
-            });
+            let coupled_target = coupled_ref_def
+                .and_then(|def| reference_target(container, def))
+                .map(str::to_owned);
             surviving.push((current_id, file_idx, value_node.range(), coupled_target));
         }
     }
@@ -314,37 +310,14 @@ pub(in crate::dbc) fn sync_cannm_rx_pdu_ids<'a, 'doc: 'a>(
             if removed_paths.contains(&path) {
                 continue;
             }
-            let Some(value_node) = container
-                .children()
-                .find(|c| c.has_tag_name("PARAMETER-VALUES"))
-                .into_iter()
-                .flat_map(|pv| pv.children())
-                .find(|p| definition_short(*p) == Some("CanNmRxPduId"))
-                .and_then(|p| p.children().find(|c| c.has_tag_name("VALUE")))
-            else {
-                continue;
-            };
-            let Some(current) = value_node
-                .text()
-                .map(str::trim)
-                .and_then(crate::definitions::unsigned_integer)
-            else {
+            let Some((value_node, current)) = driver_id(container, "CanNmRxPduId") else {
                 continue;
             };
             if !occupied.insert(current) {
                 // A pre-existing duplicate has no unambiguous owner.
                 return;
             }
-            let Some(pdu_ref) = container
-                .children()
-                .find(|c| c.has_tag_name("REFERENCE-VALUES"))
-                .into_iter()
-                .flat_map(|rv| rv.children())
-                .find(|r| definition_short(*r) == Some("CanNmRxPduRef"))
-                .and_then(|r| r.children().find(|c| c.has_tag_name("VALUE-REF")))
-                .and_then(|v| v.text())
-                .map(str::trim)
-            else {
+            let Some(pdu_ref) = reference_target(container, "CanNmRxPduRef") else {
                 continue;
             };
             if let Some(&(old, new)) = remapped_rx_pdus.get(pdu_ref)

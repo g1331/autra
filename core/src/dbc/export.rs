@@ -1,3 +1,7 @@
+use super::diff_merge::index::{
+    child_text, direct_ecuc_params, direct_ecuc_refs, ecuc_ref_target, extract_dbc_admin_data,
+    seconds_str_to_ms,
+};
 use super::parse::format_f32;
 use super::{DbcExportBundle, DbcExportReport, ExportedDbcChannel, WrittenDbcFile};
 use crate::Workspace;
@@ -1014,18 +1018,13 @@ impl ExportIndex {
                             self.com_signals_by_mapping.insert(mapping_ref, info);
                         }
                     } else if def_ref.ends_with("/Com/ComConfig/ComSignalGroup") {
-                        let group_timeout = direct_ecuc_params(node).into_iter().find_map(|p| {
+                        let group_timeout = direct_ecuc_params(node).find_map(|p| {
                             child_text(p, "DEFINITION-REF")
                                 .is_some_and(|d| d.ends_with("/ComTimeout"))
                                 .then(|| child_text(p, "VALUE").and_then(seconds_str_to_ms))
                                 .flatten()
                         });
-                        let mapping_ref = direct_ecuc_refs(node).into_iter().find_map(|r| {
-                            child_text(r, "DEFINITION-REF")
-                                .is_some_and(|d| d.ends_with("/ComSystemTemplateSignalGroupRef"))
-                                .then(|| child_text(r, "VALUE-REF").map(str::to_owned))
-                                .flatten()
-                        });
+                        let mapping_ref = ecuc_ref_target(node, "/ComSystemTemplateSignalGroupRef");
                         let mut member_mapping_refs = Vec::new();
                         if let Some(sub) =
                             node.children().find(|c| c.has_tag_name("SUB-CONTAINERS"))
@@ -1212,56 +1211,6 @@ fn parse_com_ipdu(node: Node<'_, '_>) -> ComPduInfo {
     info
 }
 
-fn direct_ecuc_params<'a>(node: Node<'a, 'a>) -> Vec<Node<'a, 'a>> {
-    node.children()
-        .find(|c| c.has_tag_name("PARAMETER-VALUES"))
-        .map(|pv| {
-            pv.children()
-                .filter(|c| {
-                    c.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
-                        || c.has_tag_name("ECUC-TEXTUAL-PARAM-VALUE")
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn direct_ecuc_refs<'a>(node: Node<'a, 'a>) -> Vec<Node<'a, 'a>> {
-    node.children()
-        .find(|c| c.has_tag_name("REFERENCE-VALUES"))
-        .map(|rv| {
-            rv.children()
-                .filter(|c| c.has_tag_name("ECUC-REFERENCE-VALUE"))
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
-fn extract_dbc_admin_data(node: Node<'_, '_>) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    let Some(admin) = node.children().find(|c| c.has_tag_name("ADMIN-DATA")) else {
-        return map;
-    };
-    for sdg in admin.descendants().filter(|n| n.has_tag_name("SDG")) {
-        if sdg.attribute("GID") != Some("DbcSource") {
-            continue;
-        }
-        for sd in sdg.children().filter(|c| c.has_tag_name("SD")) {
-            if let Some(gid) = sd.attribute("GID") {
-                map.insert(gid.to_owned(), sd.text().unwrap_or("").to_owned());
-            }
-        }
-    }
-    map
-}
-
-fn child_text<'a>(node: Node<'a, 'a>, tag: &str) -> Option<&'a str> {
-    node.children()
-        .find(|c| c.has_tag_name(tag))
-        .and_then(|c| c.text())
-        .map(str::trim)
-}
-
 fn is_path_segment_tag(tag: &str) -> bool {
     matches!(
         tag,
@@ -1288,18 +1237,6 @@ fn is_path_segment_tag(tag: &str) -> bool {
             | "ECUC-MODULE-CONFIGURATION-VALUES"
             | "ECUC-CONTAINER-VALUE"
     )
-}
-
-fn seconds_str_to_ms(raw: &str) -> Option<u32> {
-    let seconds = raw.trim().parse::<f64>().ok()?;
-    if !seconds.is_finite() || seconds < 0.0 {
-        return None;
-    }
-    let ms = (seconds * 1000.0).round();
-    if ms > f64::from(u32::MAX) {
-        return None;
-    }
-    Some(ms as u32)
 }
 
 fn is_valid_dbc_number(raw: &str) -> bool {
