@@ -387,6 +387,9 @@ impl Workspace {
         let mut catalog_children_cache: HashMap<&str, Vec<&DefinitionDescriptor>> = HashMap::new();
         let mut permitted_child_defs_cache: HashMap<String, HashSet<&str>> = HashMap::new();
         let semantics = self.projection_semantics();
+        // Keep the parsed trees only until this snapshot's schema and
+        // definition passes finish. Layered projects select a subset below.
+        let mut documents = Vec::with_capacity(self.files.len());
         for (source, file) in self.files.iter().enumerate() {
             let input = self.source_input(source);
             let source_lock = self.source_lock(source);
@@ -794,6 +797,7 @@ impl Workspace {
                     ordinal,
                 });
             }
+            documents.push(document);
         }
         // ARPackage is an open set: different sources may own fragments of one
         // package. Explicit source/object identity makes child creation local;
@@ -976,18 +980,19 @@ impl Workspace {
             .project
             .as_ref()
             .and_then(|project| Some((project.path.parent()?, project.manifest.layers.as_ref()?)));
-        let files: Vec<_> = self
+        let (files, documents): (Vec<_>, Vec<_>) = self
             .files
             .iter()
-            .filter(|file| {
+            .zip(documents)
+            .filter(|(file, _)| {
                 layered.is_none_or(|(root, layers)| {
                     file.path.strip_prefix(root).is_ok_and(|path| {
                         layers.member_is_selected(&path.to_string_lossy().replace('\\', "/"))
                     })
                 })
             })
-            .map(|file| (file.path.as_path(), file.text.as_str()))
-            .collect();
+            .map(|(file, doc)| ((file.path.as_path(), file.text.as_str()), doc))
+            .unzip();
         if layered.is_some() {
             for file in &self.files {
                 crate::rules::check_source(&file.path, &file.text)?;
@@ -1005,9 +1010,13 @@ impl Workspace {
             }],
             diagnostics: Vec::new(),
         };
-        match crate::rules::validate_native(&files) {
+        match crate::rules::validate_native_with_documents(&files, &documents) {
             Ok(native) => {
-                snapshot.validation = vec![safety, native, self.catalog.validate_documents(&files)?]
+                snapshot.validation = vec![
+                    safety,
+                    native,
+                    self.catalog.validate_parsed_documents(&files, &documents)?,
+                ]
             }
             Err(message) => {
                 snapshot.rule_fault = Some(message.clone());

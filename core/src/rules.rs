@@ -550,6 +550,13 @@ fn context_accepts(container: &str, owner: &str, child: &str) -> bool {
 /// Execute native rules on authoritative/prospective UTF-8 text, without fetching
 /// schemaLocation or consulting XSD/MOD settings. Safety failures are hard errors.
 pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate::LocalizedText> {
+    validate_native_with_documents(files, &[])
+}
+
+pub(crate) fn validate_native_with_documents(
+    files: &[(&Path, &str)],
+    documents: &[Document<'_>],
+) -> Result<ScopeValidation, crate::LocalizedText> {
     #[cfg(feature = "verification-metrics")]
     crate::verification::before(crate::verification::Phase::SchemaCheck);
     let coverage_rows = builtin_coverage();
@@ -565,7 +572,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
         .collect();
     let mut unknown = BTreeSet::new();
     let mut paths = BTreeSet::new();
-    for (file, text) in files {
+    for (index, (file, text)) in files.iter().enumerate() {
         check_source(file, text)?;
         let absolute = if file.is_absolute() {
             file.to_path_buf()
@@ -585,8 +592,17 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                 crate::product_message!("backend.rules.source_duplicate", "path" => file.display()),
             );
         }
-        let doc = Document::parse(text)
-            .map_err(|error| crate::product_message!("backend.rules.source_parse", "path" => file.display(), "error" => error))?;
+        let parsed;
+        let doc = if let Some(doc) = documents
+            .get(index)
+            .filter(|doc| std::ptr::eq(doc.input_text(), *text))
+        {
+            doc
+        } else {
+            parsed = Document::parse(text)
+                .map_err(|error| crate::product_message!("backend.rules.source_parse", "path" => file.display(), "error" => error))?;
+            &parsed
+        };
         let root = doc.root_element();
         if !root.has_tag_name((NS, "AUTOSAR")) {
             return Err(
@@ -618,7 +634,7 @@ pub fn validate_native(files: &[(&Path, &str)]) -> Result<ScopeValidation, crate
                 crate::product_message!("backend.rules.schema_release_missing", "path" => file.display()),
             );
         }
-        let names = crate::xml_paths::NamedPaths::new(&doc, |node| {
+        let names = crate::xml_paths::NamedPaths::new(doc, |node| {
             node.children()
                 .find(|child| child.has_tag_name((NS, "SHORT-NAME")))
                 .map(|child| literal(child).into_owned())

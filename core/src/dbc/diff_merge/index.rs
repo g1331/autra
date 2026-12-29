@@ -304,13 +304,19 @@ struct RawSrGroupMapping {
 pub(in crate::dbc) fn inspect_workspace_comm(
     workspace: &Workspace,
 ) -> Result<WorkspaceCommModel, LocalizedText> {
+    Ok(inspect_with_documents(workspace)?.0)
+}
+
+pub(in crate::dbc) fn inspect_with_documents(
+    workspace: &Workspace,
+) -> Result<(WorkspaceCommModel, Vec<Document<'_>>), LocalizedText> {
     let files = workspace.source_files_with_paths();
     let mut parsed_docs = Vec::with_capacity(files.len());
-    for (path, xml) in &files {
+    for (path, xml) in workspace.source_files_for_report() {
         let doc = Document::parse(xml).map_err(|err| {
             crate::product_message!(
                 "backend.dbc.export_xml_parse_failed",
-                "file" => path,
+                "file" => path.display(),
                 "detail" => err.to_string()
             )
         })?;
@@ -318,7 +324,7 @@ pub(in crate::dbc) fn inspect_workspace_comm(
     }
 
     let index = index_documents(&files, &parsed_docs);
-    Ok(resolve_index(index, files))
+    Ok((resolve_index(index, files), parsed_docs))
 }
 
 pub(in crate::dbc) fn index_documents(
@@ -462,6 +468,28 @@ pub(in crate::dbc) fn resolve_index(
         .cloned()
         .unwrap_or_else(|| "/Extract/ReferenceExtract/RootComposition".to_owned());
 
+    // Preserve the first eligible mapping in document order, even when
+    // several components reference the same system signal.
+    let echo_port = |component: Option<&str>, port: Option<&str>| {
+        component == Some(echo_instance_ref.as_str())
+            && port.is_some_and(|p| p.starts_with(&echo_prefix))
+    };
+    let mut signals_by_ref = BTreeMap::new();
+    for m in &sr_mappings {
+        if echo_port(m.component_ref.as_deref(), m.port_ref.as_deref()) {
+            signals_by_ref
+                .entry(m.system_signal_ref.as_str())
+                .or_insert(m);
+        }
+    }
+    let mut groups_by_ref = BTreeMap::new();
+    for m in &sr_group_mappings {
+        if echo_port(m.component_ref.as_deref(), m.port_ref.as_deref()) {
+            groups_by_ref
+                .entry(m.system_group_ref.as_str())
+                .or_insert(m);
+        }
+    }
     let mut canif_pdu_channel: BTreeMap<String, String> = BTreeMap::new();
 
     let resolve_controller_from_canif =
@@ -707,15 +735,10 @@ pub(in crate::dbc) fn resolve_index(
                     .cloned()
                     .unwrap_or_else(|| sig_base_short.clone());
 
-                let sr_match = raw_sig.system_signal_ref.as_deref().and_then(|ss| {
-                    sr_mappings.iter().find(|m| {
-                        m.system_signal_ref == ss
-                            && m.component_ref.as_deref() == Some(echo_instance_ref.as_str())
-                            && m.port_ref
-                                .as_deref()
-                                .is_some_and(|p| p.starts_with(&echo_prefix))
-                    })
-                });
+                let sr_match = raw_sig
+                    .system_signal_ref
+                    .as_deref()
+                    .and_then(|ss| signals_by_ref.get(ss).copied());
                 let swc_port_path = sr_match.and_then(|m| m.port_ref.clone());
                 let var_access_path = swc_port_path
                     .as_deref()
@@ -839,15 +862,9 @@ pub(in crate::dbc) fn resolve_index(
                     Vec::new()
                 };
                 let sys_group_ref = raw_isg.and_then(|g| g.system_signal_group_ref.clone());
-                let sr_match = sys_group_ref.as_deref().and_then(|ssg| {
-                    sr_group_mappings.iter().find(|m| {
-                        m.system_group_ref == ssg
-                            && m.component_ref.as_deref() == Some(echo_instance_ref.as_str())
-                            && m.port_ref
-                                .as_deref()
-                                .is_some_and(|p| p.starts_with(&echo_prefix))
-                    })
-                });
+                let sr_match = sys_group_ref
+                    .as_deref()
+                    .and_then(|ss| groups_by_ref.get(ss).copied());
                 let swc_port_path = sr_match.and_then(|m| m.port_ref.clone());
                 let var_access_path = swc_port_path
                     .as_deref()

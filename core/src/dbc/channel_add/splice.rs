@@ -17,13 +17,9 @@ pub(in crate::dbc::channel_add) struct WorkspaceXml<'a> {
 impl<'a> WorkspaceXml<'a> {
     pub(in crate::dbc::channel_add) fn new(
         model: &'a WorkspaceCommModel,
-    ) -> Result<Self, LocalizedText> {
-        let docs = model
-            .files
-            .iter()
-            .map(|(_, xml)| parse(xml))
-            .collect::<Result<_, _>>()?;
-        Ok(Self { model, docs })
+        docs: Vec<Document<'a>>,
+    ) -> Self {
+        Self { model, docs }
     }
 
     fn nodes(&self) -> impl Iterator<Item = Node<'_, '_>> {

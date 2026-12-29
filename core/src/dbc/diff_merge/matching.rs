@@ -8,7 +8,7 @@ use super::index::{
     is_path_within_set,
 };
 use super::{DocLookup, VECTOR_XXX};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 // ---------------------------------------------------------------------------
 // Frame & Signal Matching + Equivalence Comparison
@@ -46,29 +46,49 @@ pub(super) fn detect_hand_authored_collisions(
     incoming_messages: &[&ParsedMessage],
 ) -> Vec<DbcFinding> {
     let mut conflicts = Vec::new();
+    let mut ids = HashMap::new();
+    let mut names = HashMap::new();
+    for (idx, ex) in existing_frames
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !f.has_dbc_provenance)
+    {
+        ids.entry((ex.extended, ex.can_id))
+            .or_insert_with(Vec::new)
+            .push(idx);
+        for name in [&ex.short_name, &ex.dbc_name, &ex.raw_frame_short_name] {
+            names
+                .entry(name.as_str())
+                .or_insert_with(Vec::new)
+                .push(idx);
+        }
+        if let Some(stem) = ex.raw_frame_short_name.strip_suffix("Frame") {
+            names.entry(stem).or_insert_with(Vec::new).push(idx);
+        }
+    }
     for inc in incoming_messages {
-        let inc_frame_name = format!("{}Frame", inc.name);
-        for ex in existing_frames.iter().filter(|f| !f.has_dbc_provenance) {
-            let id_collision = ex.extended == inc.extended && ex.can_id == inc.can_id;
-            let name_collision = ex.short_name == inc.name
-                || ex.dbc_name == inc.name
-                || ex.raw_frame_short_name == inc.name
-                || ex.raw_frame_short_name == inc_frame_name;
-            if id_collision || name_collision {
-                conflicts.push(DbcFinding {
-                    severity: DbcNoticeSeverity::Error,
-                    code: DbcFindingCode::HandAuthoredFrameCollision,
-                    channel: channel_name.to_owned(),
-                    message_name: Some(inc.name.clone()),
-                    signal_name: None,
-                    message: crate::product_message!(
-                        "backend.dbc.delta.hand_authored_frame_collision",
-                        "message" => &inc.name,
-                        "id" => format_can_id(inc.can_id, inc.extended),
-                        "existing" => &ex.raw_frame_short_name
-                    ),
-                });
-            }
+        let collisions: BTreeSet<_> = ids
+            .get(&(inc.extended, inc.can_id))
+            .into_iter()
+            .chain(names.get(inc.name.as_str()))
+            .flatten()
+            .copied()
+            .collect();
+        for idx in collisions {
+            let ex = &existing_frames[idx];
+            conflicts.push(DbcFinding {
+                severity: DbcNoticeSeverity::Error,
+                code: DbcFindingCode::HandAuthoredFrameCollision,
+                channel: channel_name.to_owned(),
+                message_name: Some(inc.name.clone()),
+                signal_name: None,
+                message: crate::product_message!(
+                    "backend.dbc.delta.hand_authored_frame_collision",
+                    "message" => &inc.name,
+                    "id" => format_can_id(inc.can_id, inc.extended),
+                    "existing" => &ex.raw_frame_short_name
+                ),
+            });
         }
     }
     conflicts
@@ -115,6 +135,40 @@ pub(super) fn detect_tx_cycle_time_conflicts(
     conflicts
 }
 
+// Each pass sees only the unmatched rows. Reverse insertion and pop
+// preserve first-in-document tie breaking without scanning the full list.
+fn match_pass<K: Eq + std::hash::Hash>(
+    existing: impl DoubleEndedIterator<Item = Option<K>> + ExactSizeIterator,
+    incoming: impl Iterator<Item = K>,
+    used_existing: &mut [bool],
+    used_incoming: &mut [bool],
+    unique_only: bool,
+    mut matched: impl FnMut(usize, usize),
+) {
+    if used_incoming.iter().all(|used| *used) {
+        return;
+    }
+    let mut by_key = HashMap::<K, Vec<usize>>::new();
+    for (idx, key) in existing.enumerate().rev() {
+        if !used_existing[idx]
+            && let Some(key) = key
+        {
+            by_key.entry(key).or_default().push(idx);
+        }
+    }
+    for (i, key) in incoming.enumerate() {
+        if !used_incoming[i]
+            && let Some(indices) = by_key.get_mut(&key)
+            && (!unique_only || indices.len() == 1)
+            && let Some(e) = indices.pop()
+        {
+            used_existing[e] = true;
+            used_incoming[i] = true;
+            matched(e, i);
+        }
+    }
+}
+
 pub(super) fn match_frames<'a>(
     existing_frames: &'a [ExistingFrame],
     incoming_messages: &'a [&'a ParsedMessage],
@@ -125,49 +179,37 @@ pub(super) fn match_frames<'a>(
     let mut used_incoming = vec![false; incoming_messages.len()];
     let mut pairs: Vec<(usize, usize)> = Vec::new();
 
-    // Pass 1: exact DbcSource source_id match.
-    for (i_idx, inc) in incoming_messages.iter().enumerate() {
-        if let Some(e_idx) = existing_frames.iter().enumerate().position(|(idx, ex)| {
-            !used_existing[idx]
-                && ex.has_dbc_provenance
-                && ex.source_id.as_deref() == Some(inc.source_id.as_str())
-        }) {
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx));
-        }
-    }
-
-    // Pass 2: exact (extended, can_id) match among DBC-owned frames.
-    for (i_idx, inc) in incoming_messages.iter().enumerate() {
-        if used_incoming[i_idx] {
-            continue;
-        }
-        if let Some(e_idx) = existing_frames.iter().enumerate().position(|(idx, ex)| {
-            !used_existing[idx]
-                && ex.has_dbc_provenance
-                && ex.extended == inc.extended
-                && ex.can_id == inc.can_id
-        }) {
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx));
-        }
-    }
-
-    // Pass 3: exact DBC message name match (detects CAN ID change on an existing DBC-owned frame).
-    for (i_idx, inc) in incoming_messages.iter().enumerate() {
-        if used_incoming[i_idx] {
-            continue;
-        }
-        if let Some(e_idx) = existing_frames.iter().enumerate().position(|(idx, ex)| {
-            !used_existing[idx] && ex.has_dbc_provenance && ex.dbc_name == inc.name
-        }) {
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx));
-        }
-    }
+    let mut record = |e, i| pairs.push((e, i));
+    match_pass(
+        existing_frames
+            .iter()
+            .map(|ex| ex.source_id.as_deref().filter(|_| ex.has_dbc_provenance)),
+        incoming_messages.iter().map(|m| m.source_id.as_str()),
+        &mut used_existing,
+        &mut used_incoming,
+        false,
+        &mut record,
+    );
+    match_pass(
+        existing_frames
+            .iter()
+            .map(|ex| ex.has_dbc_provenance.then_some((ex.extended, ex.can_id))),
+        incoming_messages.iter().map(|m| (m.extended, m.can_id)),
+        &mut used_existing,
+        &mut used_incoming,
+        false,
+        &mut record,
+    );
+    match_pass(
+        existing_frames
+            .iter()
+            .map(|ex| ex.has_dbc_provenance.then_some(ex.dbc_name.as_str())),
+        incoming_messages.iter().map(|m| m.name.as_str()),
+        &mut used_existing,
+        &mut used_incoming,
+        false,
+        record,
+    );
 
     let mut result = Vec::new();
 
@@ -221,56 +263,36 @@ fn match_signals<'a>(
     let mut used_incoming = vec![false; incoming_signals.len()];
     let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
 
-    // Pass 1: exact source_id match.
-    for (i_idx, inc) in incoming_signals.iter().enumerate() {
-        if let Some(e_idx) = existing_signals.iter().enumerate().position(|(idx, ex)| {
-            !used_existing[idx] && ex.source_id.as_deref() == Some(inc.source_id.as_str())
-        }) {
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx, false));
-        }
-    }
-
-    // Pass 2: exact DBC signal name match.
-    for (i_idx, inc) in incoming_signals.iter().enumerate() {
-        if used_incoming[i_idx] {
-            continue;
-        }
-        if let Some(e_idx) = existing_signals
+    let mut record = |e, i| pairs.push((e, i, false));
+    match_pass(
+        existing_signals.iter().map(|s| s.source_id.as_deref()),
+        incoming_signals.iter().map(|s| s.source_id.as_str()),
+        &mut used_existing,
+        &mut used_incoming,
+        false,
+        &mut record,
+    );
+    match_pass(
+        existing_signals.iter().map(|s| Some(s.dbc_name.as_str())),
+        incoming_signals.iter().map(|s| s.name.as_str()),
+        &mut used_existing,
+        &mut used_incoming,
+        false,
+        record,
+    );
+    // A layout identifies a rename only if exactly one unmatched candidate remains.
+    match_pass(
+        existing_signals
             .iter()
-            .enumerate()
-            .position(|(idx, ex)| !used_existing[idx] && ex.dbc_name == inc.name)
-        {
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx, false));
-        }
-    }
-
-    // Pass 3: unique bit-layout rename match (same start_bit, bit_length, big_endian).
-    for (i_idx, inc) in incoming_signals.iter().enumerate() {
-        if used_incoming[i_idx] {
-            continue;
-        }
-        let candidates: Vec<usize> = existing_signals
+            .map(|s| Some((s.start_bit, s.bit_length, s.big_endian))),
+        incoming_signals
             .iter()
-            .enumerate()
-            .filter(|(idx, ex)| {
-                !used_existing[*idx]
-                    && ex.start_bit == inc.start_bit
-                    && ex.bit_length == inc.bit_length
-                    && ex.big_endian == inc.big_endian
-            })
-            .map(|(idx, _)| idx)
-            .collect();
-        if candidates.len() == 1 {
-            let e_idx = candidates[0];
-            used_existing[e_idx] = true;
-            used_incoming[i_idx] = true;
-            pairs.push((e_idx, i_idx, true));
-        }
-    }
+            .map(|s| (s.start_bit, s.bit_length, s.big_endian)),
+        &mut used_existing,
+        &mut used_incoming,
+        true,
+        |e, i| pairs.push((e, i, true)),
+    );
 
     let mut result = Vec::new();
     pairs.sort_by_key(|(e_idx, _, _)| *e_idx);

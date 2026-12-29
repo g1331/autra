@@ -263,6 +263,31 @@ pub(super) fn diagnostic(
     }
 }
 
+fn check_document_source(file: &Path, source: &str) -> Result<(), crate::LocalizedText> {
+    if source.len() > 50 * 1024 * 1024
+        || source.contains("<!DOCTYPE")
+        || source.contains("<!ENTITY")
+    {
+        return Err(crate::product_message!(
+            "backend.definitions.validation.unsafe_source",
+            "file" => file.display()
+        ));
+    }
+    Ok(())
+}
+
+fn check_document_root(file: &Path, document: &Document<'_>) -> Result<(), crate::LocalizedText> {
+    if document.root_element().tag_name().name() != "AUTOSAR"
+        || document.root_element().tag_name().namespace() != Some(NS)
+    {
+        return Err(crate::product_message!(
+            "backend.definitions.validation.autosar_cp_xml_required",
+            "file" => file.display()
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn documents(
     catalog: &DefinitionCatalog,
     files: &[(&Path, &str)],
@@ -270,28 +295,45 @@ pub(super) fn documents(
     let documents: Vec<_> = files
         .iter()
         .map(|(file, source)| {
-            if source.len() > 50 * 1024 * 1024
-                || source.contains("<!DOCTYPE")
-                || source.contains("<!ENTITY")
-            {
-                return Err(crate::product_message!(
-                    "backend.definitions.validation.unsafe_source",
-                    "file" => file.display()
-                ));
-            }
+            check_document_source(file, source)?;
             let document =
                 Document::parse(source).map_err(|error| format!("{}: {error}", file.display()))?;
-            if document.root_element().tag_name().name() != "AUTOSAR"
-                || document.root_element().tag_name().namespace() != Some(NS)
-            {
-                return Err(crate::product_message!(
-                    "backend.definitions.validation.autosar_cp_xml_required",
-                    "file" => file.display()
-                ));
-            }
-            Ok(document)
+            check_document_root(file, &document)?;
+            Ok::<_, crate::LocalizedText>(document)
         })
         .collect::<Result<_, _>>()?;
+    validate_trees(catalog, files, &documents)
+}
+
+impl DefinitionCatalog {
+    /// Only reuse trees for the exact sources just checked by validate_native
+    /// (size, entity declarations, AUTOSAR root and namespace included).
+    pub(crate) fn validate_parsed_documents(
+        &self,
+        files: &[(&Path, &str)],
+        documents: &[Document<'_>],
+    ) -> Result<ScopeValidation, crate::LocalizedText> {
+        if files.len() != documents.len()
+            || !files
+                .iter()
+                .zip(documents)
+                .all(|((_, text), doc)| std::ptr::eq(*text, doc.input_text()))
+        {
+            return self.validate_documents(files);
+        }
+        for ((file, text), doc) in files.iter().zip(documents) {
+            check_document_source(file, text)?;
+            check_document_root(file, doc)?;
+        }
+        validate_trees(self, files, documents)
+    }
+}
+
+fn validate_trees(
+    catalog: &DefinitionCatalog,
+    files: &[(&Path, &str)],
+    documents: &[Document<'_>],
+) -> Result<ScopeValidation, crate::LocalizedText> {
     let mut result = ScopeValidation {
         scope: ValidationScope::Definition,
         status: ValidationStatus::Passed,
@@ -985,8 +1027,8 @@ pub(super) fn documents(
             }
         }
     }
-    cross_constraints(&documents, files, &objects, &mut result);
-    mainline_constraints(catalog, &documents, files, &objects, &mut result)?;
+    cross_constraints(documents, files, &objects, &mut result);
+    mainline_constraints(catalog, documents, files, &objects, &mut result)?;
     result
         .coverage
         .sort_by(|a, b| (&a.rule_id, &a.subjects).cmp(&(&b.rule_id, &b.subjects)));
