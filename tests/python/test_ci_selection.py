@@ -11,9 +11,10 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
-from autosar_tooling import ROOT
+from autosar_tooling import ROOT, ci_selection
 from autosar_tooling.ci_selection import git_diff_rows, is_documentation, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
@@ -26,6 +27,78 @@ def run_required_gate(required, needs):
         capture_output=True,
         text=True,
     )
+
+
+class RoutingContractTests(unittest.TestCase):
+    def assert_route_exists(self, path, *, prefix):
+        self.assertEqual(path.endswith("/"), prefix, path)
+        target = ROOT / path
+        self.assertTrue(target.is_dir() if prefix else target.is_file(), path)
+
+    def test_all_declared_routes_exist(self):
+        for name, paths in vars(ci_selection).items():
+            if name.isupper() and name.endswith(("_FILES", "_PREFIXES")):
+                for path in sorted(paths):
+                    with self.subTest(rule=name, path=path):
+                        self.assert_route_exists(path, prefix=name.endswith("_PREFIXES"))
+
+    def test_missing_file_and_prefix_are_rejected(self):
+        for path in ("core/src/nonexistent_route.rs", "core/src/nonexistent_route/"):
+            with self.subTest(path=path), self.assertRaisesRegex(AssertionError, re.escape(path)):
+                self.assert_route_exists(path, prefix=path.endswith("/"))
+
+    def assert_desktop_selected(self, path):
+        selected = select_changes([{"filename": path}])
+        for key in ("desktop", "desktop_windows"):
+            self.assertIs(selected[key], True, f"{path} must select {key}")
+
+    def test_core_build_inputs_select_desktop(self):
+        for path in (
+            "core/Cargo.toml",
+            "core/build.rs",
+            "core/build_support/message_catalog.rs",
+            "core/resources/official.json",
+            "core/resources/templates/can-fd.xml",
+        ):
+            with self.subTest(path=path):
+                self.assert_desktop_selected(path)
+
+    def test_all_specta_types_select_desktop(self):
+        sources = [
+            path.relative_to(ROOT).as_posix()
+            for path in (ROOT / "core/src").rglob("*.rs")
+            if "specta::Type" in path.read_text(encoding="utf-8")
+        ]
+        self.assertGreaterEqual(len(sources), 50)
+        for path in sources:
+            with self.subTest(path=path):
+                self.assert_desktop_selected(path)
+
+    def test_missing_core_rule_is_detected(self):
+        path = "core/src/arxml/diagnostics.rs"
+        with (
+            patch.object(ci_selection, "DESKTOP_RUST_PREFIXES", ("src-tauri/",)),
+            self.assertRaisesRegex(AssertionError, re.escape(path)),
+        ):
+            self.assert_desktop_selected(path)
+
+    def test_desktop_core_imports_select_desktop(self):
+        # Include fully qualified references as well as use declarations.
+        modules = set()
+        for source in (ROOT / "src-tauri/src").rglob("*.rs"):
+            text = source.read_text(encoding="utf-8")
+            modules.update(re.findall(r"\bautosar_config_core::([a-z_]\w*)::", text))
+            for group in re.findall(r"\bautosar_config_core::\{([^;]+)\};", text):
+                modules.update(re.findall(r"(?:^|,)\s*([a-z_]\w*)::", group))
+        self.assertTrue(modules)
+        self.assert_desktop_selected("core/src/lib.rs")
+        for module in sorted(modules):
+            with self.subTest(module=module):
+                path = f"core/src/{module}.rs"
+                if not (ROOT / path).is_file():
+                    path = f"core/src/{module}/mod.rs"
+                self.assertTrue((ROOT / path).is_file(), path)
+                self.assert_desktop_selected(path)
 
 
 class CiSelectionTests(unittest.TestCase):
@@ -167,6 +240,7 @@ class CiSelectionTests(unittest.TestCase):
                 {"filename": "README.md", "status": "modified"},
                 {"filename": "docs/adr/0034-example.md", "status": "added"},
                 {"filename": "docs/development/c-coding-standard.md", "status": "modified"},
+                {"filename": "core/src/integration/README.md", "status": "modified"},
                 {"filename": "runtime/AGENTS.md", "status": "modified"},
                 {"filename": "runtime/README.md", "status": "modified"},
                 {"filename": "ui/README.md", "status": "modified"},
@@ -356,8 +430,8 @@ class CiSelectionTests(unittest.TestCase):
             "Cargo.lock",
             "rust-toolchain.toml",
             "core/src/prepared.rs",
-            "core/src/ipc.rs",
-            "core/src/ipc/types.rs",
+            "core/Cargo.toml",
+            "core/src/lib.rs",
             "core/src/project_model.rs",
             "core/src/messages.json",
         ):

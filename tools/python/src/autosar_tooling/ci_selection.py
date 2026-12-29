@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-DOCUMENTATION = (
+DOCUMENTATION_PREFIXES = (
     "docs/",
     ".github/ISSUE_TEMPLATE/",
 )
+DOCUMENTATION_FILES = {".github/PULL_REQUEST_TEMPLATE.md"}
+NON_DOCUMENTATION_PREFIXES = ("docs/official/", "third_party/")
+WORKFLOW_PREFIXES = (".github/",)
 DEPENDENCY_FILES = {
     "Cargo.toml",
     "Cargo.lock",
@@ -109,17 +112,23 @@ UI_FILES = {
     "src-tauri/capabilities/default.json",
     "ui/AGENTS.md",
 }
-DESKTOP_RUST_PREFIXES = ("src-tauri/", "core/src/ipc/")
-DESKTOP_PREFIXES = (*DESKTOP_RUST_PREFIXES, "ui/", "tests/desktop/")
+# Desktop builds link core and IPC tests enable its ipc-types feature. Cover the
+# crate's sources and build inputs, including re-exports, without core/tests/.
+DESKTOP_RUST_PREFIXES = (
+    "src-tauri/",
+    "core/src/",
+    "core/build_support/",
+    "core/resources/templates/",
+)
+DESKTOP_CI_ONLY_PREFIXES = (*UI_PREFIXES, "tests/desktop/")
 DESKTOP_FILES = {
     "Cargo.toml",
     "Cargo.lock",
     "rust-toolchain.toml",
     ".node-version",
-    "core/src/ipc.rs",
-    "core/src/project_model.rs",
-    "core/src/prepared.rs",
-    "core/src/messages.json",
+    "core/Cargo.toml",
+    "core/build.rs",
+    "core/resources/official.json",
 }
 DESKTOP_WINDOWS_PREFIXES = (
     ".github/actions/core-build-dependencies/",
@@ -169,11 +178,16 @@ def git_diff_rows(data: bytes) -> list[dict]:
 
 
 def is_documentation(path: str) -> bool:
-    if path.startswith(("docs/official/", "third_party/")):
+    if path.startswith(NON_DOCUMENTATION_PREFIXES):
         return False
-    if path.startswith(DOCUMENTATION) or path == ".github/PULL_REQUEST_TEMPLATE.md":
+    if path.startswith(DOCUMENTATION_PREFIXES) or path in DOCUMENTATION_FILES:
         return True
     return path.endswith(".md")
+
+
+def is_desktop_rust_input(path: str) -> bool:
+    matches = path in DESKTOP_FILES or path.startswith(DESKTOP_RUST_PREFIXES)
+    return matches and not is_documentation(path)
 
 
 def _matches(paths: list[str], prefixes: tuple[str, ...], exact: set[str] | None = None) -> bool:
@@ -208,7 +222,7 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
     if not paths:
         return select_changes(None, pull_request=pull_request)
 
-    workflows = any(path.startswith(".github/") for path in paths)
+    workflows = any(path.startswith(WORKFLOW_PREFIXES) for path in paths)
     dependencies = any(path in DEPENDENCY_FILES for path in paths)
 
     if not pull_request:
@@ -248,7 +262,9 @@ def select_changes(rows: list[dict] | None, *, pull_request: bool = True) -> dic
             "dependencies": dependencies,
         }
 
-    desktop = _matches(non_doc, DESKTOP_PREFIXES, DESKTOP_FILES)
+    desktop = any(is_desktop_rust_input(path) for path in non_doc) or _matches(
+        non_doc, DESKTOP_CI_ONLY_PREFIXES
+    )
     desktop_windows = desktop or _matches(non_doc, DESKTOP_WINDOWS_PREFIXES, DESKTOP_WINDOWS_FILES)
     core = _matches(non_doc, CORE_PREFIXES, CORE_FILES)
     core_windows = _matches(non_doc, CORE_WINDOWS_PREFIXES, CORE_WINDOWS_FILES)
