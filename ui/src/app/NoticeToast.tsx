@@ -132,6 +132,8 @@ export function WorkspaceNoticeToast({
   onOpenProblems,
   onOpenLog,
   onFocusExternalSdkInput,
+  onRetrySave,
+  retrySaveDisabledReason,
   hasProblems = false,
 }: {
   notice: NonNullable<Notice>;
@@ -146,6 +148,8 @@ export function WorkspaceNoticeToast({
   onOpenProblems?: () => void;
   onOpenLog?: () => void;
   onFocusExternalSdkInput?: () => void;
+  onRetrySave?: () => void;
+  retrySaveDisabledReason?: string;
   hasProblems?: boolean;
 }) {
   const { t, text } = useLocale();
@@ -248,8 +252,8 @@ export function WorkspaceNoticeToast({
   const Icon = toastIcons[notice.tone];
   const fullText = text(notice.text);
   const rawDetail = notice.detail === undefined ? undefined : text(notice.detail);
-  const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload } =
-    formatNoticeContent(fullText, rawDetail);
+  const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload, copyPath, kind } =
+    formatNoticeContent(fullText, rawDetail, { copyPath: notice.copyPath });
   const isErrorOrWarning = notice.tone === 'error' || notice.tone === 'warning';
   const countLabel = count > 99 ? '×99+' : `×${count}`;
 
@@ -260,6 +264,8 @@ export function WorkspaceNoticeToast({
       data-testid="workspace-notice-toast"
       data-tone={notice.tone}
       data-persistent={notice.persistent ? 'true' : undefined}
+      data-details-open={detailsOpen ? 'true' : 'false'}
+      data-summary-kind={kind}
       data-state={closing ? 'closed' : 'open'}
       data-paused={paused ? 'true' : 'false'}
       role={notice.tone === 'error' ? 'alert' : 'status'}
@@ -326,6 +332,19 @@ export function WorkspaceNoticeToast({
         ) : null}
       </div>
       <div className="notice-toast-actions">
+        {onRetrySave ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            data-testid="notice-toast-retry-save"
+            disabled={Boolean(retrySaveDisabledReason)}
+            disabledReason={retrySaveDisabledReason}
+            onClick={onRetrySave}
+          >
+            {t('shell.toast.retrySave')}
+          </Button>
+        ) : null}
+        {copyPath ? <CopyText text={copyPath} label={t('action.copyPath')} /> : null}
         <CopyText text={copyPayload} label={t('action.copy')} />
         {notice.rejected && onDetails ? (
           <Button variant="secondary" size="sm" onClick={onDetails}>

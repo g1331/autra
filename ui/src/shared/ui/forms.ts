@@ -20,6 +20,8 @@ export type Notice = {
   rejected?: true;
   /** Keeps the floating notification visible until dismissed or replaced (e.g. failed save). */
   persistent?: true;
+  /** Optional target filesystem path exposed for one-click Copy Path when external open fails. */
+  copyPath?: string;
 } | null;
 
 /** Drops exact repeats so counts always match the rendered list. */

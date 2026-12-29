@@ -13,6 +13,7 @@
 import { buildReviewGates } from './review-gates.mjs';
 import { buildBasicViewFixtures } from './views-basic.mjs';
 import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';
+import { buildToastReviewFixtures } from './toast-review.mjs';
 
 export const ORTHOGONAL_BASELINES = [
   {
@@ -49,7 +50,11 @@ export const EN_1080_EXTRA_BASELINE = {
 
 const baseFixtures = [...buildBasicViewFixtures(), ...buildAdvancedViewAndModalFixtures()];
 
-export const UI_STATE_FIXTURES = [...baseFixtures, ...buildReviewGates(baseFixtures)];
+export const UI_STATE_FIXTURES = [
+  ...baseFixtures,
+  ...buildReviewGates(baseFixtures),
+  ...buildToastReviewFixtures(),
+];
 const fullMatrix = ['dark', 'light'].flatMap((theme) =>
   ['zh-CN', 'en'].flatMap((language) =>
     ORTHOGONAL_BASELINES.map(({ viewport }) => ({

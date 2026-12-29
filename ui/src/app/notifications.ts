@@ -1,5 +1,6 @@
 import { i18n, localize, type Text } from '../i18n';
 import type { Notice, NoticeFocusAction, NoticeTone } from '../shared/ui/forms';
+import { summarizeNoticeContent, type FormattedNoticeContent } from './errorSummary';
 
 export const NOTIFICATIONS_STORAGE_KEY = 'autra.shell.notifications.v1';
 export const NOTIFICATIONS_MUTED_STORAGE_KEY = 'autra.shell.notificationsMuted';
@@ -33,6 +34,7 @@ export type NotificationItem = {
   fallbackDetail?: string;
   focusAction?: NoticeFocusAction;
   rejected?: true;
+  copyPath?: string;
   /** Consecutive duplicate merge count (default 1, displayed up to x99+). */
   count: number;
   createdAt: number;
@@ -122,14 +124,12 @@ export function resolveNotificationText(source: Text | undefined, fallback: stri
   return fallback;
 }
 
-export function formatNoticeContent(rawText: string, rawDetail?: string) {
-  const full = rawText;
-  const headline = full.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+[:：]\s*/g, '');
-  const detail = rawDetail === undefined ? (headline === full ? '' : full) : rawDetail;
-  const hasSeparateDetail = Boolean(detail && detail !== headline);
-  const isLongHeadline = headline.length > 220;
-  const copyPayload = detail || full;
-  return { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload };
+export function formatNoticeContent(
+  rawText: string,
+  rawDetail?: string,
+  options?: { copyPath?: string },
+): FormattedNoticeContent {
+  return summarizeNoticeContent(rawText, rawDetail, options);
 }
 
 export function notificationSignature(
@@ -190,6 +190,7 @@ export function recordNotification(
       ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
       ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
       ...(notice.rejected ? { rejected: true as const } : {}),
+      ...(notice.copyPath ? { copyPath: notice.copyPath.slice(0, MAX_FALLBACK_TEXT_LENGTH) } : {}),
       count: Math.min(MAX_REPEAT_COUNT, head.count + 1),
       updatedAt: now,
       read: alertTone ? false : head.read,
@@ -217,6 +218,7 @@ export function recordNotification(
     ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
     ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
     ...(notice.rejected ? { rejected: true as const } : {}),
+    ...(notice.copyPath ? { copyPath: notice.copyPath.slice(0, MAX_FALLBACK_TEXT_LENGTH) } : {}),
     count: 1,
     createdAt: now,
     updatedAt: now,
@@ -287,6 +289,9 @@ function sanitizeItemForPersistence(item: NotificationItem): NotificationItem {
       : {}),
     ...(item.focusAction === 'external-sdk-input' ? { focusAction: item.focusAction } : {}),
     ...(item.rejected ? { rejected: true as const } : {}),
+    ...(typeof item.copyPath === 'string' && item.copyPath.trim()
+      ? { copyPath: item.copyPath.slice(0, MAX_FALLBACK_TEXT_LENGTH) }
+      : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(item.count))),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -357,6 +362,9 @@ function parsePersistedNotificationItem(raw: unknown): NotificationItem | null {
       ? { focusAction: 'external-sdk-input' as const }
       : {}),
     ...(raw.rejected === true ? { rejected: true as const } : {}),
+    ...(typeof raw.copyPath === 'string' && raw.copyPath.trim()
+      ? { copyPath: raw.copyPath.slice(0, MAX_FALLBACK_TEXT_LENGTH) }
+      : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(raw.count))),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

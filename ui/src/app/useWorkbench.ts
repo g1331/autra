@@ -489,8 +489,32 @@ function useWorkbenchController() {
         notifications: collapseNotificationItem(current.notifications, current.activeNoticeId),
       });
     },
-    dismissActiveNotice: () => {
+    dismissActiveNotice: (target?: 'save-error' | 'active') => {
       const current = session.stateRef.current;
+      if (target === 'active') {
+        if (!current.notice && !current.activeNoticeId) return;
+        session.patchState({
+          notice: null,
+          activeNoticeId: null,
+          notifications: markNotificationReadById(current.notifications, current.activeNoticeId),
+        });
+        return;
+      }
+      if (target === 'save-error') {
+        if (!current.saveErrorNotice && !current.saveErrorNoticeId) return;
+        const sharedActive =
+          current.activeNoticeId !== null && current.activeNoticeId === current.saveErrorNoticeId;
+        session.patchState({
+          saveErrorNotice: null,
+          saveErrorNoticeId: null,
+          ...(sharedActive ? { notice: null, activeNoticeId: null } : {}),
+          notifications: markNotificationReadById(
+            current.notifications,
+            current.saveErrorNoticeId ?? current.activeNoticeId,
+          ),
+        });
+        return;
+      }
       if (current.saveErrorNotice || current.saveErrorNoticeId) {
         session.patchState({
           saveErrorNotice: null,

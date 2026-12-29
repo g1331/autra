@@ -189,6 +189,68 @@ fn resolve_file_manager_target(
     }
 }
 
+fn validated_parent_directory(file: &Path) -> Option<PathBuf> {
+    let parent = file.parent()?;
+    if parent.as_os_str().is_empty() {
+        return None;
+    }
+    let meta = fs::symlink_metadata(parent).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return None;
+    }
+    Some(parent.to_path_buf())
+}
+
+/// Dispatches file-manager actions while preserving the security invariant that files are
+/// never executed directly.
+///
+/// On Linux/BSD, `tauri-plugin-opener` 2.7.3's `reveal_item_in_dir` tries
+/// `org.freedesktop.FileManager1` and then falls back to `org.freedesktop.portal.OpenURI`
+/// with swapped D-Bus service/interface names, which fails whenever `FileManager1` is absent.
+/// When `fallback_to_parent_dir` is enabled, a failed reveal safely falls back to opening the
+/// validated containing directory via `open_dir` instead of opening the file itself.
+fn execute_file_manager_action<E, OpenDir, RevealFile>(
+    action: FileManagerAction,
+    fallback_to_parent_dir: bool,
+    mut open_dir: OpenDir,
+    mut reveal_file: RevealFile,
+) -> Result<(), autosar_config_core::LocalizedText>
+where
+    E: std::fmt::Display,
+    OpenDir: FnMut(&Path) -> Result<(), E>,
+    RevealFile: FnMut(&Path) -> Result<(), E>,
+{
+    match action {
+        FileManagerAction::OpenDirectory(dir) => {
+            open_dir(&dir).map_err(|error| open_file_manager_failed(dir.display(), error))
+        }
+        FileManagerAction::RevealFile(file) => {
+            // Reveal the file inside its parent folder; never execute the file directly.
+            match reveal_file(&file) {
+                Ok(()) => Ok(()),
+                Err(reveal_error) => {
+                    if fallback_to_parent_dir
+                        && let Some(parent) = validated_parent_directory(&file)
+                    {
+                        match open_dir(&parent) {
+                            Ok(()) => return Ok(()),
+                            Err(dir_error) => {
+                                return Err(open_file_manager_failed(
+                                    file.display(),
+                                    format!(
+                                        "{reveal_error}; parent directory fallback failed: {dir_error}"
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                    Err(open_file_manager_failed(file.display(), reveal_error))
+                }
+            }
+        }
+    }
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn open_in_file_manager(
@@ -196,18 +258,19 @@ pub(crate) async fn open_in_file_manager(
     path: String,
 ) -> Result<(), autosar_config_core::LocalizedText> {
     let action = resolve_file_manager_target(&path)?;
-    match action {
-        FileManagerAction::OpenDirectory(dir) => app
-            .opener()
-            .open_path(dir.to_string_lossy(), None::<&str>)
-            .map_err(|error| open_file_manager_failed(dir.display(), error)),
-        FileManagerAction::RevealFile(file) => {
-            // Reveal the file inside its parent folder; never execute the file directly.
-            app.opener()
-                .reveal_item_in_dir(&file)
-                .map_err(|error| open_file_manager_failed(file.display(), error))
-        }
-    }
+    let fallback_to_parent_dir = cfg!(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ));
+    execute_file_manager_action(
+        action,
+        fallback_to_parent_dir,
+        |dir| app.opener().open_path(dir.to_string_lossy(), None::<&str>),
+        |file| app.opener().reveal_item_in_dir(file),
+    )
 }
 
 pub(crate) const CUSTOM_TEST_DOCS_URL: &str = "https://github.com/g1331/autra/blob/master/docs/development/testing/native.md#custom-app-tests";
@@ -461,6 +524,119 @@ mod tests {
             );
             assert!(err_zh.contains(&invalid_child));
             assert!(!err_zh.contains("{path}"));
+        }
+    }
+
+    #[test]
+    fn execute_file_manager_action_falls_back_to_parent_dir_when_linux_reveal_fails_with_openuri() {
+        let temp = TempDir::new();
+        let file = temp.0.join("EchoApplication.c");
+        fs::write(&file, b"int main(void) { return 0; }\n").unwrap();
+
+        // 1. Direct reveal succeeds -> parent directory fallback is never invoked.
+        let mut opened_dirs: Vec<PathBuf> = Vec::new();
+        let mut revealed_files: Vec<PathBuf> = Vec::new();
+        execute_file_manager_action(
+            FileManagerAction::RevealFile(file.clone()),
+            true,
+            |dir| -> Result<(), &'static str> {
+                opened_dirs.push(dir.to_path_buf());
+                Ok(())
+            },
+            |target| -> Result<(), &'static str> {
+                revealed_files.push(target.to_path_buf());
+                Ok(())
+            },
+        )
+        .expect("direct reveal should succeed");
+        assert_eq!(revealed_files, vec![file.clone()]);
+        assert!(opened_dirs.is_empty());
+
+        // 2. Reveal fails with Linux OpenURI D-Bus error -> safely opens containing folder (never the file).
+        opened_dirs.clear();
+        execute_file_manager_action(
+            FileManagerAction::RevealFile(file.clone()),
+            true,
+            |dir| -> Result<(), &'static str> {
+                opened_dirs.push(dir.to_path_buf());
+                Ok(())
+            },
+            |_| -> Result<(), &'static str> {
+                Err("org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files")
+            },
+        )
+        .expect("parent directory fallback should recover from OpenURI failure");
+        assert_eq!(opened_dirs, vec![temp.0.clone()]);
+        assert_ne!(opened_dirs[0], file);
+
+        // 3. Both reveal and parent fallback fail -> preserves both diagnostics with target file path.
+        let both_err = execute_file_manager_action(
+            FileManagerAction::RevealFile(file.clone()),
+            true,
+            |_| -> Result<(), &'static str> {
+                Err("Launcher \"xdg-open\" failed with exit status 4")
+            },
+            |_| -> Result<(), &'static str> {
+                Err("org.freedesktop.portal.OpenURI service unknown")
+            },
+        )
+        .expect_err("double failure must return structured localized error");
+        assert_eq!(
+            key_of(&both_err),
+            "backend.desktop.open_file_manager_failed"
+        );
+        let rendered = both_err.to_string();
+        assert!(rendered.contains(&file.display().to_string()), "{rendered}");
+        assert!(
+            rendered.contains("org.freedesktop.portal.OpenURI"),
+            "{rendered}"
+        );
+        assert!(rendered.contains("xdg-open"), "{rendered}");
+
+        // 4. Fallback disabled -> does not invoke open_dir when reveal fails.
+        opened_dirs.clear();
+        let no_fallback_err = execute_file_manager_action(
+            FileManagerAction::RevealFile(file.clone()),
+            false,
+            |dir| -> Result<(), &'static str> {
+                opened_dirs.push(dir.to_path_buf());
+                Ok(())
+            },
+            |_| -> Result<(), &'static str> { Err("reveal failed") },
+        )
+        .expect_err("disabled fallback must surface original error");
+        assert!(opened_dirs.is_empty());
+        assert_eq!(
+            key_of(&no_fallback_err),
+            "backend.desktop.open_file_manager_failed"
+        );
+        assert!(no_fallback_err.to_string().contains("reveal failed"));
+
+        // 5. Symlinked parent directory is rejected by validated_parent_directory.
+        #[cfg(unix)]
+        {
+            let real_subdir = temp.0.join("real");
+            fs::create_dir_all(&real_subdir).unwrap();
+            let real_file = real_subdir.join("app.c");
+            fs::write(&real_file, b"").unwrap();
+            let symlink_dir = temp.0.join("linked");
+            std::os::unix::fs::symlink(&real_subdir, &symlink_dir).unwrap();
+            let via_symlink_parent = symlink_dir.join("app.c");
+            assert!(validated_parent_directory(&via_symlink_parent).is_none());
+
+            opened_dirs.clear();
+            let sym_err = execute_file_manager_action(
+                FileManagerAction::RevealFile(via_symlink_parent),
+                true,
+                |dir| -> Result<(), &'static str> {
+                    opened_dirs.push(dir.to_path_buf());
+                    Ok(())
+                },
+                |_| -> Result<(), &'static str> { Err("OpenURI failed") },
+            )
+            .expect_err("must not open symlinked parent directory");
+            assert!(opened_dirs.is_empty());
+            assert!(sym_err.to_string().contains("OpenURI failed"));
         }
     }
 }

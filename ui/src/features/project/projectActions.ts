@@ -2936,6 +2936,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           error: errorText(error),
         }),
         detail: errorText(error),
+        copyPath: path.trim(),
       });
       return false;
     }

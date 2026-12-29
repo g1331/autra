@@ -641,7 +641,10 @@ describe('Full App Notification Center integration (counterexamples #1-#8)', () 
     const styles = workbenchStyles();
     expect(styles).toMatch(/@keyframes autra-toast-out/);
     expect(styles).toMatch(
-      /\.notice-toast\s*\{[\s\S]*right:\s*12px;[\s\S]*bottom:\s*34px;[\s\S]*z-index:\s*32;/,
+      /\.notice-toast-stack\s*\{[\s\S]*top:\s*80px;[\s\S]*right:\s*12px;[\s\S]*z-index:\s*32;[\s\S]*pointer-events:\s*none;/,
+    );
+    expect(styles).toMatch(
+      /\.notice-toast\s*\{[\s\S]*top:\s*80px;[\s\S]*right:\s*12px;[\s\S]*z-index:\s*32;/,
     );
     expect(styles).toMatch(
       /\.notification-center-popover\[data-state='open'\]\s*\{[\s\S]*autra-overlay-in/,

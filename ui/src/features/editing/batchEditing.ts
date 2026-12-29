@@ -3,6 +3,7 @@ import type { Text } from '../../i18n';
 import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
 import { errorText, headline } from '../../shared/ui/forms';
 import type { Notice } from '../../shared/ui/forms';
+import { summarizeBitOverlapFromAst } from '../../app/errorSummary';
 import type { ChangeSet, ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import {
   activeSessionFingerprint,
@@ -148,6 +149,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
     const detail = errorText(error);
     const projection = stateRef.current.projection;
     const field = fieldRejection(error, projection?.fields ?? []);
+    const bitOverlapSummary = summarizeBitOverlapFromAst(error, projection);
     let items = rejectedDiagnostics(error);
     if (!items.length) {
       // A rejected value or a reply without diagnostics is still shown field by field.
@@ -158,7 +160,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         {
           severity: 'error',
           code: '',
-          message: field ? field.message : headline(error),
+          message: bitOverlapSummary ?? (field ? field.message : headline(error)),
           remedy: '',
           path: object ? `${object.path} · ${fieldName(field!.field)}` : '',
           file: object
@@ -172,6 +174,19 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       ];
     }
     const rejected = { items, detail };
+    if (bitOverlapSummary) {
+      return {
+        notice: {
+          tone: 'error',
+          text: bitOverlapSummary,
+          detail,
+          ...(field ? { fieldId: field.field.fieldId } : {}),
+          rejected: true,
+        },
+        fieldErrors: field ? { [field.field.fieldId]: bitOverlapSummary } : {},
+        rejection: rejected,
+      };
+    }
     if (!field)
       return {
         notice: {

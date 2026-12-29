@@ -665,6 +665,24 @@ export const shellResources = {
     'shell.toast.titleInfo': '提示',
     'shell.toast.openProblems': '打开问题窗口',
     'shell.toast.openLog': '查看操作日志',
+    'shell.toast.retrySave': '重试保存',
+    'shell.toast.summary.bitOverlapFull':
+      '信号位重叠：{{frame}} 中 {{signals}} 在位 {{bits}} 冲突。',
+    'shell.toast.summary.bitOverlapFrameBits': '信号位重叠：{{frame}} 在位 {{bits}} 存在冲突。',
+    'shell.toast.summary.bitOverlapSignalsBits': '信号位重叠：{{signals}} 在位 {{bits}} 冲突。',
+    'shell.toast.summary.bitOverlapFrameSignals':
+      '信号位重叠：{{frame}} 中 {{signals}} 存在位段冲突。',
+    'shell.toast.summary.bitOverlapFrame': '信号位重叠：{{frame}} 中存在信号位段冲突。',
+    'shell.toast.summary.bitOverlapGeneric':
+      '信号位重叠：同一报文中的信号位段冲突，请调整起始位或位宽。',
+    'shell.toast.summary.compileSingle': '编译失败：{{diagnostic}}',
+    'shell.toast.summary.compileMultiple': '编译失败：{{diagnostic}}（共 {{count}} 处错误）',
+    'shell.toast.summary.commandFailed':
+      '命令执行失败（{{tool}}，退出码 {{code}}），展开详情查看完整日志。',
+    'shell.toast.summary.commandFailedNoCode': '命令执行失败（{{tool}}），展开详情查看完整日志。',
+    'shell.toast.summary.openUriWithPath': '无法唤起系统文件管理器或关联程序，请手动打开：{{path}}',
+    'shell.toast.summary.openUriGeneric':
+      '无法唤起系统文件管理器或关联程序，请展开详情查看系统错误。',
     'shell.notifications.title': '通知',
     'shell.notifications.collapse': '收起至通知中心',
     'shell.notifications.closeCenter': '收起通知中心',
@@ -1437,6 +1455,28 @@ export const shellResources = {
     'shell.toast.titleInfo': 'Notice',
     'shell.toast.openProblems': 'Open Problems',
     'shell.toast.openLog': 'Operation Log',
+    'shell.toast.retrySave': 'Retry save',
+    'shell.toast.summary.bitOverlapFull':
+      'Bit overlap: {{signals}} conflict on bits {{bits}} in {{frame}}.',
+    'shell.toast.summary.bitOverlapFrameBits':
+      'Bit overlap: signals conflict on bits {{bits}} in {{frame}}.',
+    'shell.toast.summary.bitOverlapSignalsBits':
+      'Bit overlap: {{signals}} conflict on bits {{bits}}.',
+    'shell.toast.summary.bitOverlapFrameSignals': 'Bit overlap: {{signals}} overlap in {{frame}}.',
+    'shell.toast.summary.bitOverlapFrame':
+      'Bit overlap: conflicting signal bit ranges in {{frame}}.',
+    'shell.toast.summary.bitOverlapGeneric':
+      'Bit overlap: signals in the same frame overlap; adjust start bit or length.',
+    'shell.toast.summary.compileSingle': 'Build failed: {{diagnostic}}',
+    'shell.toast.summary.compileMultiple': 'Build failed: {{diagnostic}} ({{count}} errors total)',
+    'shell.toast.summary.commandFailed':
+      'Command failed ({{tool}}, exit code {{code}}). Expand details for full log.',
+    'shell.toast.summary.commandFailedNoCode':
+      'Command failed ({{tool}}). Expand details for full log.',
+    'shell.toast.summary.openUriWithPath':
+      'Could not open system file manager or associated app. Open manually: {{path}}',
+    'shell.toast.summary.openUriGeneric':
+      'Could not open system file manager or associated app. Expand details for system error.',
     'shell.notifications.title': 'Notifications',
     'shell.notifications.collapse': 'Collapse to Notifications',
     'shell.notifications.closeCenter': 'Collapse notifications',

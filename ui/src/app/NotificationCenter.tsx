@@ -413,8 +413,17 @@ export function NotificationCenter({
                   item.detailSource !== undefined || item.fallbackDetail !== undefined
                     ? resolveNotificationText(item.detailSource, item.fallbackDetail ?? '')
                     : undefined;
-                const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload } =
-                  formatNoticeContent(resolvedText, resolvedDetail);
+                const {
+                  full,
+                  headline,
+                  detail,
+                  hasSeparateDetail,
+                  isLongHeadline,
+                  copyPayload,
+                  copyPath,
+                } = formatNoticeContent(resolvedText, resolvedDetail, {
+                  copyPath: item.copyPath,
+                });
                 const isUnreadVisual = !item.read || unreadSnapshotIds.has(item.id);
                 const alertItem = isAlertTone(item.tone);
                 const countLabel = item.count > 99 ? '×99+' : `×${item.count}`;
@@ -495,6 +504,7 @@ export function NotificationCenter({
                       className="notification-item-actions"
                       onClick={() => handleMarkItemRead(item.id)}
                     >
+                      {copyPath ? <CopyText text={copyPath} label={t('action.copyPath')} /> : null}
                       <CopyText text={copyPayload} label={t('action.copy')} />
                       {showRejectionAction ? (
                         <Button
