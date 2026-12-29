@@ -197,7 +197,7 @@ impl Parser {
     }
 
     fn next(&mut self) -> Option<Token> {
-        let tok = self.tokens.get(self.pos)?.clone();
+        let tok = self.peek()?.clone();
         self.pos += 1;
         Some(tok)
     }

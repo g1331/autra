@@ -1,9 +1,7 @@
 //! Desktop transactional LDF workspace import: validation, candidate resolution,
 //! red/green multi-file diff preview, and atomic single-step Undo/Redo commit.
 
-use super::import::{
-    LdfImportOptions, merge_ecuc_pdus_into_xml, render_lin_ecuc_arxml_for_workspace,
-};
+use super::import::{LdfImportOptions, merge_ecuc_pdus, render_lin_ecuc_arxml};
 use super::parse::parse_ldf;
 use super::{LdfDiagnosticSeverity, LdfScheduleSlotKind, ParsedLdf};
 use crate::Workspace;
@@ -1273,7 +1271,7 @@ fn compute_workspace_import(
         ecuc_pdu_collection_path: effective_ecuc_pdu_collection_path.clone(),
     };
     let (generated_arxml, ecuc_pdu_xml, _ch, diag_slots, extra_diags) =
-        render_lin_ecuc_arxml_for_workspace(&parsed, &render_options);
+        render_lin_ecuc_arxml(&parsed, &render_options);
     for diag in &extra_diags {
         let (msg, remedy, obj) =
             localize_ldf_diagnostic(&diag.code, diag.line, &diag.message, &ldf_file_name);
@@ -1307,8 +1305,7 @@ fn compute_workspace_import(
             .iter()
             .position(|s| s.source_id == coll_obj.source_id)
         && let Some(current_text) = get_working_text(src_idx, &replacements)
-        && let Some(merged) =
-            merge_ecuc_pdus_into_xml(&current_text, &coll_obj.short_name, &ecuc_pdu_xml)
+        && let Some(merged) = merge_ecuc_pdus(&current_text, &coll_obj.short_name, &ecuc_pdu_xml)
         && merged != current_text
     {
         replacements.insert(src_idx, merged);

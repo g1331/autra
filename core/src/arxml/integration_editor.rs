@@ -169,13 +169,6 @@ impl Workspace {
         &mut self,
         changes: IntegrationEdit,
     ) -> Result<IntegrationInspection, Vec<PlanDiagnostic>> {
-        self.edit_integration_checked(changes)
-    }
-
-    fn edit_integration_checked(
-        &mut self,
-        changes: IntegrationEdit,
-    ) -> Result<IntegrationInspection, Vec<PlanDiagnostic>> {
         if let Some(selection) = changes.variant_selection {
             if !changes.connections.is_empty()
                 || !changes.signal_settings.is_empty()

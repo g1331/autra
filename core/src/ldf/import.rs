@@ -115,14 +115,7 @@ fn ref_val(def: &str, target: &str) -> String {
     )
 }
 
-pub(super) fn render_lin_ecuc_arxml_for_workspace(
-    parsed: &ParsedLdf,
-    options: &LdfImportOptions,
-) -> (String, String, String, usize, Vec<LdfDiagnostic>) {
-    render_lin_ecuc_arxml(parsed, options)
-}
-
-fn render_lin_ecuc_arxml(
+pub(super) fn render_lin_ecuc_arxml(
     parsed: &ParsedLdf,
     options: &LdfImportOptions,
 ) -> (String, String, String, usize, Vec<LdfDiagnostic>) {
@@ -901,15 +894,11 @@ pub fn preview_ldf_import_into_workspace(
     Ok(preview)
 }
 
-pub(super) fn merge_ecuc_pdus_into_xml(
+pub(super) fn merge_ecuc_pdus(
     ecuc_xml: &str,
     collection_short_name: &str,
     pdu_xml: &str,
 ) -> Option<String> {
-    merge_ecuc_pdus(ecuc_xml, collection_short_name, pdu_xml)
-}
-
-fn merge_ecuc_pdus(ecuc_xml: &str, collection_short_name: &str, pdu_xml: &str) -> Option<String> {
     let doc = roxmltree::Document::parse(ecuc_xml).ok()?;
     let coll_node = doc.descendants().find(|n| {
         n.has_tag_name("ECUC-CONTAINER-VALUE")

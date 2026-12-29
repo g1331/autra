@@ -391,29 +391,7 @@ impl Workspace {
         let projection = project::build_projection(self, &docs, &object_ids);
         let outcome = edit::plan_change(self, &docs, &projection, request)?;
 
-        if !outcome.removed.is_empty() {
-            for path in &outcome.removed {
-                self.ensure_known_reference_impact(path)?;
-            }
-            if self
-                .snapshot
-                .validation
-                .iter()
-                .flat_map(|scope| &scope.diagnostics)
-                .any(|issue| {
-                    issue.code == "NATIVE_UNSUPPORTED"
-                        && issue
-                            .path
-                            .as_ref()
-                            .is_some_and(|path| outcome.removed.contains(path))
-                })
-            {
-                return Err(crate::product_message!(
-                    "backend.arxml.changes.unsupported_content_prevents_removal"
-                ));
-            }
-        }
-
+        self.ensure_removable_paths(&outcome.removed)?;
         let has_blocking_issues = outcome
             .issues
             .iter()
