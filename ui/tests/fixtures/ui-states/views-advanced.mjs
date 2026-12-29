@@ -3462,33 +3462,16 @@ export function buildAdvancedViewAndModalFixtures() {
           projection: buildCanFdStressScenario({ withOverlap: false }).projection,
           testbenchSnapshot: blockedTbSnapshot,
           toolchainDoctor: makeToolchainDoctorReport({
-            overall: 'missing',
-            tools: [
-              {
-                kind: 'cmake',
-                status: 'missing',
-                path: null,
-                version: null,
-                source: 'none',
-                detail: 'Not found in PATH',
-              },
-              {
-                kind: 'ninja',
-                status: 'missing',
-                path: null,
-                version: null,
-                source: 'none',
-                detail: 'Not found in PATH',
-              },
-              {
-                kind: 'compiler',
-                status: 'missing',
-                path: null,
-                version: null,
-                source: 'none',
-                detail: 'Not found in PATH',
-              },
-            ],
+            overallStatus: 'blocked',
+            tools: makeToolchainDoctorReport().tools.map((tool) => ({
+              ...tool,
+              status: 'missing',
+              resolvedPath: null,
+              version: null,
+              rawVersionLine: null,
+              source: 'not_found',
+              detail: 'Not found in PATH',
+            })),
           }),
         }),
       navigate: async (page) => {

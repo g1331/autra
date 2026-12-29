@@ -489,6 +489,8 @@ export function createMockIpcDispatcher(sessionConfig) {
         });
       }
 
+      case 'run_toolchain_doctor':
+        return structuredClone(state.toolchainDoctor);
       case 'toolchain_doctor':
         return reply(inputFp, state.toolchainDoctor);
 

@@ -1822,22 +1822,30 @@ function findDynamicTranslateKeyCalls(source, fileName) {
     return ts.isIdentifier(callee) && localeHookNames.has(callee.text);
   };
 
+  const propertyKey = (name) => {
+    if (!name) return undefined;
+    if (ts.isComputedPropertyName(name))
+      return ts.isStringLiteralLike(name.expression) ? name.expression.text : undefined;
+    return name.text;
+  };
+  const memberKey = (expr) =>
+    ts.isPropertyAccessExpression(expr)
+      ? expr.name.text
+      : ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression)
+        ? expr.argumentExpression.text
+        : undefined;
   const isTranslatorObjectExpr = (expr) => {
     if (!expr) return false;
     if (isLocaleHookCall(expr)) return true;
     if (ts.isIdentifier(expr) && hasTranslatorObject(expr.text)) return true;
-    if (ts.isPropertyAccessExpression(expr) && expr.name.text === 'locale') return true;
+    if (memberKey(expr) === 'locale') return true;
     return false;
   };
 
   const isTranslatorFnExpr = (expr) => {
     if (!expr) return false;
     if (ts.isIdentifier(expr) && hasTranslatorFn(expr.text)) return true;
-    if (
-      ts.isPropertyAccessExpression(expr) &&
-      (expr.name.text === 't' || expr.name.text === 'translate') &&
-      isTranslatorObjectExpr(expr.expression)
-    ) {
+    if (['t', 'translate'].includes(memberKey(expr)) && isTranslatorObjectExpr(expr.expression)) {
       return true;
     }
     return false;
@@ -1846,9 +1854,11 @@ function findDynamicTranslateKeyCalls(source, fileName) {
   const isDynamicKeyExpr = (node) => {
     if (!node) return false;
     if (ts.isTemplateExpression(node)) return true;
+    if (ts.isElementAccessExpression(node)) return isDynamicKeyExpr(node.argumentExpression);
+
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
-      if (op === ts.SyntaxKind.PlusToken) return true;
+      if (op === ts.SyntaxKind.PlusToken || op === ts.SyntaxKind.PlusEqualsToken) return true;
       if (
         op === ts.SyntaxKind.BarBarToken ||
         op === ts.SyntaxKind.QuestionQuestionToken ||
@@ -1875,9 +1885,19 @@ function findDynamicTranslateKeyCalls(source, fileName) {
     return false;
   };
 
+  // Register the local name (including nested aliases) in its declaring scope.
+  const registerBinding = (name) => {
+    if (ts.isIdentifier(name)) currentScope().staticVars.add(name.text);
+    else
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element)) registerBinding(element.name);
+      }
+  };
+
   const registerParameters = (params) => {
     const scope = currentScope();
     for (const param of params) {
+      registerBinding(param.name);
       const typeText = param.type ? param.type.getText(sourceFile) : '';
       if (ts.isIdentifier(param.name)) {
         const name = param.name.text;
@@ -1893,10 +1913,7 @@ function findDynamicTranslateKeyCalls(source, fileName) {
       } else if (ts.isObjectBindingPattern(param.name)) {
         for (const el of param.name.elements) {
           if (!ts.isIdentifier(el.name)) continue;
-          const prop =
-            el.propertyName && ts.isIdentifier(el.propertyName)
-              ? el.propertyName.text
-              : el.name.text;
+          const prop = propertyKey(el.propertyName ?? el.name);
           const local = el.name.text;
           if (prop === 't' || prop === 'translate') {
             scope.translatorFns.add(local);
@@ -1911,11 +1928,11 @@ function findDynamicTranslateKeyCalls(source, fileName) {
   const recordVariableDecl = (decl) => {
     const scope = currentScope();
     const init = decl.initializer;
+    if (!ts.isIdentifier(decl.name)) registerBinding(decl.name);
     if (ts.isObjectBindingPattern(decl.name) && isTranslatorObjectExpr(init)) {
       for (const el of decl.name.elements) {
         if (!ts.isIdentifier(el.name)) continue;
-        const prop =
-          el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : el.name.text;
+        const prop = propertyKey(el.propertyName ?? el.name);
         const local = el.name.text;
         if (prop === 't' || prop === 'translate') {
           scope.translatorFns.add(local);
@@ -1933,10 +1950,27 @@ function findDynamicTranslateKeyCalls(source, fileName) {
     if (init && isDynamicKeyExpr(init)) {
       scope.dynamicVars.add(varName);
       scope.staticVars.delete(varName);
-    } else if (init) {
+    } else {
       scope.staticVars.add(varName);
       scope.dynamicVars.delete(varName);
     }
+  };
+
+  // Only this guarded call in known() may translate open-ended product identifiers.
+  const guardedLookup = (node) => {
+    if (fileName !== 'src/shared/ui/labels.ts') return false;
+    const conditional = node.parent;
+    const ret = conditional.parent;
+    const fn = ret.parent?.parent;
+    return (
+      ts.isConditionalExpression(conditional) &&
+      conditional.whenTrue === node &&
+      ts.isReturnStatement(ret) &&
+      fn &&
+      ts.isFunctionDeclaration(fn) &&
+      fn.name?.text === 'known' &&
+      conditional.getText(sourceFile) === 'i18n.exists(key) ? translate(key) : value'
+    );
   };
 
   const visit = (node) => {
@@ -1963,15 +1997,26 @@ function findDynamicTranslateKeyCalls(source, fileName) {
 
     if (
       ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
+        node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) &&
       ts.isIdentifier(node.left)
     ) {
       visit(node.right);
-      const scope = currentScope();
-      if (isDynamicKeyExpr(node.right)) {
+      const name = node.left.text;
+      // A conditional write can reach the outer binding after this block exits.
+      const scope =
+        scopes.findLast((s) => s.staticVars.has(name) || s.dynamicVars.has(name)) ?? currentScope();
+      if (
+        node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
+        isDynamicKeyExpr(node.right)
+      ) {
         scope.dynamicVars.add(node.left.text);
         scope.staticVars.delete(node.left.text);
-      } else {
+      } else if (
+        scope === currentScope() &&
+        ts.isExpressionStatement(node.parent) &&
+        (ts.isBlock(node.parent.parent) || ts.isSourceFile(node.parent.parent))
+      ) {
         scope.staticVars.add(node.left.text);
         scope.dynamicVars.delete(node.left.text);
       }
@@ -1979,16 +2024,9 @@ function findDynamicTranslateKeyCalls(source, fileName) {
     }
 
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
-      const callee = node.expression;
-      const isTranslatorCall =
-        (ts.isIdentifier(callee) && hasTranslatorFn(callee.text)) ||
-        (ts.isPropertyAccessExpression(callee) &&
-          (callee.name.text === 't' || callee.name.text === 'translate') &&
-          ts.isIdentifier(callee.expression) &&
-          hasTranslatorObject(callee.expression.text));
-      if (isTranslatorCall) {
+      if (isTranslatorFnExpr(node.expression)) {
         const firstArg = node.arguments[0];
-        if (isDynamicKeyExpr(firstArg)) {
+        if (isDynamicKeyExpr(firstArg) && !guardedLookup(node)) {
           const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
           hits.push(`${fileName}:${line + 1}: ${firstArg.getText(sourceFile)}`);
         }
@@ -2149,6 +2187,22 @@ test('static i18n key gate: zero interpolated template, concatenation, condition
       'template literal',
       'export const Bad = (t: (k: string) => string, k: string) => t(`editor.comm.gw.ownerLabel.${k}`);',
     ],
+    ['direct hook', 'useLocale().t("editor."+kind)'],
+    [
+      'outer let',
+      'const {t}=useLocale(); let k="save"; if(ok){k=`x.${kind}`;}else{k="save";} t(k)',
+    ],
+    ['uninitialized outer let', 'const {t}=useLocale(); let k; if(ok){k="x."+kind;} t(k)'],
+    ['compound key', 'const {t}=useLocale(); let k="editor.comm."; k += kind; t(k);'],
+    [
+      'outer destructured key',
+      'const {t}=useLocale(); let { k } = src; if (ok) { k = `x.${kind}`; } t(k);',
+    ],
+    ['nested alias', 'const {t}=useLocale(); let [{id:k}] = src; if(ok){ k += kind; } t(k);'],
+    ['computed method', 'const l=useLocale(); l["t"]("x."+kind)'],
+    ['member template', 'useLocale()[`t`](`x.${kind}`)'],
+    ['computed destructuring', 'const {["t"]:tr}=useLocale(); tr("x."+kind)'],
+    ['indexed template key', 'const {t}=useLocale(); t(labels[`x.${kind}`])'],
     [
       'direct string addition',
       'export const Bad = (t: (k: string) => string, k: string) => t("editor.comm.gw.ownerLabel." + k);',
@@ -2189,6 +2243,13 @@ test('static i18n key gate: zero interpolated template, concatenation, condition
   // Positive self-tests: unrelated receivers, static keys with param interpolation, and static locals MUST pass.
   const goodSamples = [
     [
+      'shadowed destructuring',
+      'const {t}=useLocale(); let k="save"; if(ok){ let {k}=src; k += kind; } t(k);',
+    ],
+    ['shadowed key', 'const {t}=useLocale(); let k="save"; if(ok){let k; k="x."+kind;} t(k)'],
+    ['unrelated computed member', 'metrics["t"](`x.${kind}`)'],
+    ['static destructured key', 'const {[`t`]:tr}=useLocale(); tr("action.save")'],
+    [
       'unrelated receiver metrics.t(a + b)',
       'export const ok = (metrics: { t: (v: string) => string }, a: string, b: string) => metrics.t(a + b);',
     ],
@@ -2209,17 +2270,21 @@ test('static i18n key gate: zero interpolated template, concatenation, condition
     expect(findDynamicTranslateKeyCalls(sample, 'Ok.tsx'), label).toEqual([]);
   }
 
-  // Explicit single-file allowance for `labels.ts` open-ended identifier helper guarded by `i18n.exists(key)`.
-  const safeOpenFallbackFiles = new Set(['src/shared/ui/labels.ts']);
-  expect(readFileSync('src/shared/ui/labels.ts', 'utf8')).toContain(
-    'return i18n.exists(key) ? translate(key) : value;',
-  );
+  const labels = 'src/shared/ui/labels.ts';
+  const original = readFileSync(labels, 'utf8');
+  const guarded = 'i18n.exists(key) ? translate(key) : value';
+  expect(original).toContain(guarded);
+  expect(
+    findDynamicTranslateKeyCalls(original.replace(guarded, 'translate(key)'), labels),
+  ).toHaveLength(1);
+  expect(
+    findDynamicTranslateKeyCalls(original + '\ntranslate("other."+kind);', labels),
+  ).toHaveLength(1);
 
   const tsFiles = readdirSync('src', { recursive: true }).filter((file) => /\.tsx?$/u.test(file));
   const violations = [];
   for (const file of tsFiles) {
     const normalized = `src/${file.replaceAll('\\', '/')}`;
-    if (safeOpenFallbackFiles.has(normalized)) continue;
     const hits = findDynamicTranslateKeyCalls(readFileSync(normalized, 'utf8'), normalized);
     violations.push(...hits);
   }
