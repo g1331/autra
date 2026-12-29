@@ -1,3 +1,4 @@
+import type { I18nKey } from '../../i18n';
 import type {
   DbcChannelAdditionRequest,
   DbcDeltaChangeKind,
@@ -80,8 +81,16 @@ export function deltaKindSigil(kind: DbcDeltaChangeKind): string {
   return '~';
 }
 
-export function referenceCategoryKey(category: DbcReferenceCategory): string {
-  return `workflow.dbc.deltaRefCat.${category}`;
+const DBC_REFERENCE_CATEGORY_KEY: Record<DbcReferenceCategory, I18nKey> = {
+  diagnostic: 'workflow.dbc.deltaRefCat.diagnostic',
+  gatewayRoute: 'workflow.dbc.deltaRefCat.gatewayRoute',
+  swcRte: 'workflow.dbc.deltaRefCat.swcRte',
+  scheduling: 'workflow.dbc.deltaRefCat.scheduling',
+  otherReference: 'workflow.dbc.deltaRefCat.otherReference',
+};
+
+export function referenceCategoryKey(category: DbcReferenceCategory): I18nKey {
+  return DBC_REFERENCE_CATEGORY_KEY[category];
 }
 
 export function isValidArxmlShortName(name: string): boolean {

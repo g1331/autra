@@ -48,10 +48,7 @@ export const editorChangeKeys = {
   'remove-instance': 'editor.change.remove-instance',
 } as const;
 
-export const editorResources: {
-  'zh-CN': Record<string, string>;
-  en: Record<string, string>;
-} = {
+export const editorResources = {
   'zh-CN': {
     'editor.container.linked.transport-policy': '同步校验诊断帧格式和接收长度策略。',
     'editor.container.linked.transport-length': '同步更新帧、N-PDU 和全局 PDU 长度',
@@ -484,8 +481,8 @@ export const editorResources: {
     'editor.comm.gw.ownerLabel.dedicated': '专用直通',
     'editor.comm.gw.ownerLabel.com': 'Com 占用',
     'editor.comm.gw.ownerLabel.dcm': 'Dcm 占用',
-    'editor.comm.gw.ownerLabel.cantp': 'CanTp 占用',
-    'editor.comm.gw.ownerLabel.cannm': 'CanNm 占用',
+    'editor.comm.gw.ownerLabel.canTp': 'CanTp 占用',
+    'editor.comm.gw.ownerLabel.canNm': 'CanNm 占用',
     'editor.comm.gw.ownerLabel.cdd': 'CDD 占用',
     'editor.comm.gw.ownerLabel.gateway': '已有网关占用',
     'editor.comm.gw.ownerLabel.unknown': '引用未知',
@@ -2572,8 +2569,8 @@ export const editorResources: {
     'editor.comm.gw.ownerLabel.dedicated': 'Dedicated',
     'editor.comm.gw.ownerLabel.com': 'Owned by Com',
     'editor.comm.gw.ownerLabel.dcm': 'Owned by Dcm',
-    'editor.comm.gw.ownerLabel.cantp': 'Owned by CanTp',
-    'editor.comm.gw.ownerLabel.cannm': 'Owned by CanNm',
+    'editor.comm.gw.ownerLabel.canTp': 'Owned by CanTp',
+    'editor.comm.gw.ownerLabel.canNm': 'Owned by CanNm',
     'editor.comm.gw.ownerLabel.cdd': 'Owned by CDD',
     'editor.comm.gw.ownerLabel.gateway': 'Gateway bound',
     'editor.comm.gw.ownerLabel.unknown': 'Unknown ref',

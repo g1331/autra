@@ -1,5 +1,7 @@
-import { message, useLocale, type Text } from '../i18n';
+import { message, useLocale, type I18nKey, type Text } from '../i18n';
 import { editorStatusKeys } from '../i18n/editors';
+import { doctorStatusKeys } from '../i18n/shell';
+import { AppErrorBoundary } from './AppErrorBoundary';
 import { Button } from '../shared/ui/Button';
 import { displayPath } from '../pathDisplay';
 import {
@@ -93,7 +95,7 @@ import {
 
 type NativeStatusState = 'unsupported' | 'compiler-missing' | 'environment-blocked' | 'ready';
 
-const DOCTOR_TOOL_LABEL_KEY: Record<ExecutionToolKind, string> = {
+const DOCTOR_TOOL_LABEL_KEY: Record<ExecutionToolKind, I18nKey> = {
   compiler: 'shell.settings.compiler',
   cmake: 'shell.settings.cmake',
   ninja: 'shell.settings.ninja',
@@ -164,7 +166,7 @@ function summarizeBlockedDoctorReport(
       continue;
     }
     const toolLabel = DOCTOR_TOOL_LABEL_KEY[tool.id] ? t(DOCTOR_TOOL_LABEL_KEY[tool.id]) : tool.id;
-    summaries.push(`${toolLabel}: ${t(`shell.doctor.status.${tool.status}`)}`);
+    summaries.push(`${toolLabel}: ${t(doctorStatusKeys[tool.status])}`);
   }
   const uniqueSummaries = Array.from(new Set(summaries));
   if (uniqueSummaries.length > 0) {
@@ -1903,96 +1905,102 @@ export default function App() {
                     className="document-content"
                     {...tabPanelProps('documents', tabKey(activeDocument))}
                   >
-                    <Suspense
-                      fallback={
-                        <div
-                          className="document-view-fallback"
-                          aria-busy="true"
-                          data-testid="document-view-fallback"
-                        />
-                      }
+                    <AppErrorBoundary
+                      variant="panel"
+                      resetKey={tabKey(activeDocument)}
+                      onReset={() => c.openDocument({ kind: 'architecture' })}
                     >
-                      {activeDocument.kind === 'architecture' ? (
-                        <ArchitectureCanvas controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'communication' ? (
-                        <CommunicationView controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'diagnostics' ? (
-                        <DiagnosticsView controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'scheduling' ? (
-                        <SchedulingView controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'system-io' ? (
-                        <SystemIoOverviewView controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'testbench' ? (
-                        <TestbenchView controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'project-entry' ? (
-                        <SourceEntry controller={c} logo={logo} />
-                      ) : null}
-                      {activeDocument.kind === 'configuration' ? (
-                        <ConfigurationDocument controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'integration' ? (
-                        <IntegrationPanel controller={c} />
-                      ) : null}
-                      {activeDocument.kind === 'delivery' ? (
-                        <IntegrationDelivery controller={c} active />
-                      ) : null}
-                      {activeDocument.kind === 'source' ? (
-                        <div className="source-document stage-fluid">
-                          <header className="source-heading">
-                            <h2>{labelFromPath(source?.path ?? '')}</h2>
-                            <span className="role-tag">{t('editor.common.readonly')}</span>
-                            <span
-                              className="mono source-path"
-                              title={displayPath(source?.path ?? '')}
-                            >
-                              {displayPath(source?.path ?? '')}
-                            </span>
-                            {source ? (
-                              <CopyText
-                                text={displayPath(source.path)}
-                                label={t('action.copyPath')}
-                              />
-                            ) : null}
-                          </header>
-                          <p
-                            className="field-help source-help"
-                            data-copy-role="standing"
-                            data-copy-key={
-                              source?.readonly
-                                ? 'shell.app.sourceReadonly'
-                                : 'shell.app.sourceTransaction'
-                            }
-                          >
-                            {source?.readonly
-                              ? t('shell.app.sourceReadonly')
-                              : t('shell.app.sourceTransaction')}
-                          </p>
-                          {source &&
-                          c.activeSourceId === source.sourceId &&
-                          c.sourceText !== null ? (
-                            <VirtualCodeViewer
-                              key={source.sourceId}
-                              text={c.sourceText}
-                              filePath={source.path}
-                              label={t('shell.app.fullSource')}
-                              onOpenExternal={
-                                c.native && c.openInFileManager
-                                  ? () => void c.openInFileManager(source.path)
-                                  : undefined
+                      <Suspense
+                        fallback={
+                          <div
+                            className="document-view-fallback"
+                            aria-busy="true"
+                            data-testid="document-view-fallback"
+                          />
+                        }
+                      >
+                        {activeDocument.kind === 'architecture' ? (
+                          <ArchitectureCanvas controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'communication' ? (
+                          <CommunicationView controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'diagnostics' ? (
+                          <DiagnosticsView controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'scheduling' ? (
+                          <SchedulingView controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'system-io' ? (
+                          <SystemIoOverviewView controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'testbench' ? (
+                          <TestbenchView controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'project-entry' ? (
+                          <SourceEntry controller={c} logo={logo} />
+                        ) : null}
+                        {activeDocument.kind === 'configuration' ? (
+                          <ConfigurationDocument controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'integration' ? (
+                          <IntegrationPanel controller={c} />
+                        ) : null}
+                        {activeDocument.kind === 'delivery' ? (
+                          <IntegrationDelivery controller={c} active />
+                        ) : null}
+                        {activeDocument.kind === 'source' ? (
+                          <div className="source-document stage-fluid">
+                            <header className="source-heading">
+                              <h2>{labelFromPath(source?.path ?? '')}</h2>
+                              <span className="role-tag">{t('editor.common.readonly')}</span>
+                              <span
+                                className="mono source-path"
+                                title={displayPath(source?.path ?? '')}
+                              >
+                                {displayPath(source?.path ?? '')}
+                              </span>
+                              {source ? (
+                                <CopyText
+                                  text={displayPath(source.path)}
+                                  label={t('action.copyPath')}
+                                />
+                              ) : null}
+                            </header>
+                            <p
+                              className="field-help source-help"
+                              data-copy-role="standing"
+                              data-copy-key={
+                                source?.readonly
+                                  ? 'shell.app.sourceReadonly'
+                                  : 'shell.app.sourceTransaction'
                               }
-                            />
-                          ) : (
-                            <p>{t('shell.app.noSource')}</p>
-                          )}
-                        </div>
-                      ) : null}
-                    </Suspense>
+                            >
+                              {source?.readonly
+                                ? t('shell.app.sourceReadonly')
+                                : t('shell.app.sourceTransaction')}
+                            </p>
+                            {source &&
+                            c.activeSourceId === source.sourceId &&
+                            c.sourceText !== null ? (
+                              <VirtualCodeViewer
+                                key={source.sourceId}
+                                text={c.sourceText}
+                                filePath={source.path}
+                                label={t('shell.app.fullSource')}
+                                onOpenExternal={
+                                  c.native && c.openInFileManager
+                                    ? () => void c.openInFileManager(source.path)
+                                    : undefined
+                                }
+                              />
+                            ) : (
+                              <p>{t('shell.app.noSource')}</p>
+                            )}
+                          </div>
+                        ) : null}
+                      </Suspense>
+                    </AppErrorBoundary>
                   </div>
                 </>
               ) : (

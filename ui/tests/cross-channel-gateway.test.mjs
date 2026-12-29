@@ -18,7 +18,7 @@ import {
   evaluateComGwCandidate,
   evaluatePduRCandidate,
 } from '../src/features/views/model';
-import { previewLanguage } from '../src/i18n';
+import { previewLanguage, translate } from '../src/i18n';
 import {
   mockCapabilities,
   mockController,
@@ -1235,6 +1235,97 @@ describe('Gateway authoring from the communication matrix', () => {
     click('gw-mode-other');
     expect(body.getByTestId('gw-other-routes-table').textContent).toContain('ComSpeedRx');
   });
+
+  test.each(['zh-CN', 'en'])(
+    '%s: PduR create dialog renders all 8 GatewayPduOwnerKind labels (including canTp and canNm) without errors',
+    (language) => {
+      previewLanguage(language);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const allOwnerKinds = [
+        'dedicated',
+        'com',
+        'dcm',
+        'canTp',
+        'canNm',
+        'cdd',
+        'gateway',
+        'unknown',
+      ];
+      const baseGw = makeThreeChannelGatewayProjection();
+      const mkEndpoint = (ownerKind, direction, idx) => {
+        const isRx = direction === 'rx';
+        const channelId = isRx ? 'CAN_A' : 'CAN_B';
+        const suffix = `${direction === 'rx' ? 'Rx' : 'Tx'}_${ownerKind}`;
+        return {
+          canIfPduPath: `/Configuration/CanIf/Init/CanIf_${suffix}`,
+          canIfPduName: `CanIf_${suffix}`,
+          canIfPduObjectId: `obj-${suffix}`,
+          globalPduPath: `/Configuration/EcuC/Pdus/Global_${suffix}`,
+          globalPduName: `Global_${suffix}`,
+          channelId,
+          channelName: channelId,
+          physicalChannelPath: `/Extract/${channelId}/Channel`,
+          direction,
+          canId: (isRx ? 0x400 : 0x500) + idx,
+          idFormat: 'standard',
+          isFd: false,
+          acceptsFd: false,
+          length: 8,
+          rxLengthCheck: isRx ? true : null,
+          ownerKind,
+          ownerPath: ownerKind === 'dedicated' ? null : `/Configuration/${ownerKind}/Pdu_${idx}`,
+          comIpduPath: ownerKind === 'com' ? `/Configuration/Com/Pdu_${idx}` : null,
+          txMode: isRx ? null : 'DIRECT',
+          txPeriodMs: null,
+          rxTimeoutMs: null,
+          framePath: `/Extract/${channelId}/Frame_${suffix}`,
+          frameName: `Frame_${suffix}`,
+        };
+      };
+
+      const fullOwnerGw = {
+        ...baseGw,
+        pdurEndpoints: [
+          ...allOwnerKinds.map((kind, idx) => mkEndpoint(kind, 'rx', idx)),
+          ...allOwnerKinds.map((kind, idx) => mkEndpoint(kind, 'tx', idx)),
+        ],
+      };
+
+      try {
+        openGateway(fullOwnerGw);
+        click('gw-add-pdur-btn');
+
+        const form = body.getByTestId('gw-create-form-pdur');
+        expect(form).toBeTruthy();
+
+        // Check source SelectField renders all 8 owner labels including canTp & canNm.
+        const sourceTrigger = body.getByLabelText(translate('editor.comm.gw.fieldSourcePdu'));
+        fireEvent.keyDown(sourceTrigger, { key: 'ArrowDown' });
+        const listbox = body.getByRole('listbox');
+        const optionTexts = within(listbox)
+          .getAllByRole('option')
+          .map((opt) => opt.textContent ?? '');
+        for (const kind of allOwnerKinds) {
+          const expectedLabel = translate(`editor.comm.gw.ownerLabel.${kind}`);
+          expect(
+            optionTexts.some((txt) => txt.includes(expectedLabel)),
+            `${language}: source dropdown missing ownerLabel for ${kind} (${expectedLabel})`,
+          ).toBe(true);
+        }
+        fireEvent.keyDown(listbox, { key: 'Escape' });
+
+        // Destination candidate rows show all 8 owner labels (onlyConnectable defaults to false).
+        const destList = body.getByTestId('gw-pdur-dest-candidates');
+        for (const kind of allOwnerKinds) {
+          const row = within(destList).getByTestId(`gw-pdur-candidate-CanIf_Tx_${kind}`);
+          expect(row.textContent).toContain(translate(`editor.comm.gw.ownerLabel.${kind}`));
+        }
+        expect(errorSpy).not.toHaveBeenCalled();
+      } finally {
+        errorSpy.mockRestore();
+      }
+    },
+  );
 });
 
 test('fallback gateway preserves standard and extended hex CAN identifiers', () => {

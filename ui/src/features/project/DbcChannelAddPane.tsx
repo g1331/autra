@@ -10,9 +10,14 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
-import type { useLocale } from '../../i18n';
+import type { I18nKey, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { DbcMessageSummary, DbcNameRemap, NetworkTextEncoding } from '../../ipc/types';
+import type {
+  DbcMessageSummary,
+  DbcNameRemap,
+  DbcNameRemapKind,
+  NetworkTextEncoding,
+} from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -77,11 +82,18 @@ function buildBitrateOptions(
   ];
 }
 
+const DBC_ADD_REMAP_KIND_KEY: Record<DbcNameRemapKind, I18nKey> = {
+  frame: 'workflow.dbc.addRemapKind.frame',
+  signal: 'workflow.dbc.addRemapKind.signal',
+  pdu: 'workflow.dbc.addRemapKind.pdu',
+  port: 'workflow.dbc.addRemapKind.port',
+};
+
 function renderRemapRow(remap: DbcNameRemap, t: ReturnType<typeof useLocale>['t']) {
   return (
     <tr key={`${remap.kind}:${remap.originalName}:${remap.generatedName}`}>
       <td className="dbc-add-remap-kind">
-        <span className="role-tag">{t(`workflow.dbc.addRemapKind.${remap.kind}`)}</span>
+        <span className="role-tag">{t(DBC_ADD_REMAP_KIND_KEY[remap.kind])}</span>
       </td>
       <td className="mono dbc-add-remap-name" title={remap.originalName}>
         {remap.originalName}

@@ -1375,3 +1375,145 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   font-size: var(--font-size-sm);
   color: var(--secondary);
 }
+
+/* Application-level and view-level ErrorBoundary recovery surface.
+ * Single flat hairline card (zero nested cards, zero thick left accent bar)
+ * bound strictly to Direction A semantic tokens across all four built-in themes. */
+.app-error-boundary {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-6);
+  color: var(--text);
+}
+
+.app-error-boundary.is-fullscreen {
+  min-height: 100vh;
+  background-color: var(--shell);
+}
+
+.app-error-boundary.is-panel {
+  min-height: 100%;
+  background-color: var(--canvas);
+}
+
+.app-error-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 640px;
+  min-width: 0;
+  padding: var(--space-6);
+  background-color: var(--canvas);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-overlay);
+}
+
+.app-error-boundary.is-panel .app-error-card {
+  background-color: var(--surface);
+}
+
+.app-error-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-error-title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-title);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.app-error-summary {
+  margin: 0;
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.app-error-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-error-copy-status {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+}
+
+.app-error-copy-status.is-error {
+  color: var(--error);
+}
+
+.app-error-details {
+  min-width: 0;
+  border-top: var(--border-width) solid var(--line);
+  padding-top: var(--space-2);
+}
+
+.app-error-disclosure {
+  border-bottom: 0;
+}
+
+.app-error-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.app-error-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.app-error-detail-label {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--muted);
+}
+
+.app-error-code {
+  box-sizing: border-box;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  width: 100%;
+  min-width: 0;
+  background-color: var(--well);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.app-error-stack {
+  max-height: 180px;
+  overflow-y: auto;
+  color: var(--secondary);
+}

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
+import ts from 'typescript';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -1589,3 +1590,308 @@ test.each(languages)(
     expect(findInternalCopyViolations(removalView.container.textContent ?? '')).toEqual([]);
   },
 );
+
+/**
+ * Extracts string-literal union members for exported type aliases in `ui/src/ipc/bindings.ts`
+ * using the TypeScript compiler AST so multi-line formatting and comments are handled accurately.
+ */
+function parseBindingStringUnions(bindingsSource) {
+  const sourceFile = ts.createSourceFile(
+    'bindings.ts',
+    bindingsSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const unions = new Map();
+
+  const collectLiterals = (typeNode, out) => {
+    if (ts.isUnionTypeNode(typeNode)) {
+      for (const member of typeNode.types) {
+        if (!collectLiterals(member, out)) return false;
+      }
+      return out.length > 0;
+    }
+    if (ts.isParenthesizedTypeNode(typeNode)) {
+      return collectLiterals(typeNode.type, out);
+    }
+    if (ts.isLiteralTypeNode(typeNode) && ts.isStringLiteral(typeNode.literal)) {
+      out.push(typeNode.literal.text);
+      return true;
+    }
+    return false;
+  };
+
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isTypeAliasDeclaration(stmt)) continue;
+    const isExported = stmt.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword);
+    if (!isExported) continue;
+    const members = [];
+    if (collectLiterals(stmt.type, members)) {
+      unions.set(stmt.name.text, members);
+    }
+  }
+  return unions;
+}
+
+/**
+ * Validates that every member of each IPC union type in `bindings.ts` has non-empty `zh-CN` and `en`
+ * entries under its declared i18n key prefix(es), and optionally rejects drifted sibling keys.
+ */
+function validateBindingEnumI18nCoverage(unions, uiCatalogs, bindingsSpec) {
+  const failures = [];
+  for (const { typeName, prefixes, strictPrefix = true, expectedMinMembers = 1 } of bindingsSpec) {
+    const members = unions.get(typeName);
+    if (!members || members.length < expectedMinMembers) {
+      failures.push(
+        `bindings.ts: expected string-literal union ${typeName} with >= ${expectedMinMembers} member(s), got ${members ? members.length : 'missing'}`,
+      );
+      continue;
+    }
+    const memberSet = new Set(members);
+    for (const prefix of prefixes) {
+      for (const language of languages) {
+        const dict = uiCatalogs[language];
+        for (const member of members) {
+          const key = `${prefix}${member}`;
+          const value = dict[key];
+          if (typeof value !== 'string' || value.trim().length === 0) {
+            failures.push(
+              `${language}: missing or empty i18n key "${key}" for ${typeName}.${member}`,
+            );
+          }
+        }
+        if (strictPrefix) {
+          for (const key of Object.keys(dict)) {
+            if (!key.startsWith(prefix)) continue;
+            const suffix = key.slice(prefix.length);
+            if (!suffix.includes('.') && !memberSet.has(suffix)) {
+              failures.push(
+                `${language}: drifted/orphan i18n key "${key}" not in bindings.ts union ${typeName}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * Scans a TS/TSX source file via AST for dynamic template-literal or string-concatenation keys
+ * passed as the first argument to `t(...)` or `translate(...)`.
+ */
+function findDynamicTranslateKeyCalls(source, fileName) {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const hits = [];
+
+  const isDynamicKeyExpr = (node) => {
+    if (!node) return false;
+    if (ts.isTemplateExpression(node)) return true;
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+      return true;
+    }
+    if (
+      ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isNonNullExpression(node)
+    ) {
+      return isDynamicKeyExpr(node.expression);
+    }
+    return false;
+  };
+
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const callee = node.expression;
+      const calleeName = ts.isIdentifier(callee)
+        ? callee.text
+        : ts.isPropertyAccessExpression(callee)
+          ? callee.name.text
+          : '';
+      if (calleeName === 't' || calleeName === 'translate') {
+        const firstArg = node.arguments[0];
+        if (isDynamicKeyExpr(firstArg)) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          hits.push(`${fileName}:${line + 1}: ${firstArg.getText(sourceFile)}`);
+        }
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return hits;
+}
+
+const IPC_UNION_I18N_SPECS = [
+  {
+    typeName: 'GatewayPduOwnerKind',
+    prefixes: ['editor.comm.gw.ownerLabel.'],
+    strictPrefix: true,
+    expectedMinMembers: 8,
+  },
+  {
+    typeName: 'ToolchainToolStatus',
+    prefixes: ['shell.doctor.status.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'ToolDiscoverySource',
+    prefixes: ['shell.doctor.source.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'DbcNoticeSeverity',
+    prefixes: ['workflow.dbc.removeFindingSeverity.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'DbcNameRemapKind',
+    prefixes: ['workflow.dbc.addRemapKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'DbcDeltaChangeKind',
+    prefixes: ['workflow.dbc.deltaKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'DbcReferenceCategory',
+    prefixes: ['workflow.dbc.deltaRefCat.'],
+    strictPrefix: true,
+    expectedMinMembers: 5,
+  },
+  {
+    typeName: 'DiagnosticCategory',
+    prefixes: ['shell.integration.category.', 'editor.category.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'ValueKind',
+    prefixes: ['editor.valueKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 7,
+  },
+  {
+    typeName: 'ValidationScope',
+    prefixes: ['editor.scope.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'Severity',
+    prefixes: ['editor.severity.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'ValidationStatus',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'PreflightStatus',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'VerificationOutcome',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'BuildTarget',
+    prefixes: ['shell.target.'],
+    strictPrefix: true,
+    expectedMinMembers: 2,
+  },
+  {
+    typeName: 'ExecutionToolKind',
+    prefixes: ['shell.settings.'],
+    strictPrefix: false,
+    expectedMinMembers: 6,
+  },
+];
+
+test('IPC union i18n gate: every bindings.ts enum member has non-empty zh-CN/en keys and zero drifted siblings', () => {
+  const bindingsSource = readFileSync('src/ipc/bindings.ts', 'utf8');
+  const unions = parseBindingStringUnions(bindingsSource);
+
+  expect(unions.get('GatewayPduOwnerKind')).toEqual([
+    'dedicated',
+    'com',
+    'dcm',
+    'canTp',
+    'canNm',
+    'cdd',
+    'gateway',
+    'unknown',
+  ]);
+
+  expect(validateBindingEnumI18nCoverage(unions, catalogs.ui, IPC_UNION_I18N_SPECS)).toEqual([]);
+
+  // Negative self-test: deleting or lowercasing `canTp` MUST fail the gate loudly.
+  const brokenCatalogs = {
+    'zh-CN': { ...catalogs.ui['zh-CN'] },
+    en: { ...catalogs.ui.en },
+  };
+  delete brokenCatalogs['zh-CN']['editor.comm.gw.ownerLabel.canTp'];
+  delete brokenCatalogs.en['editor.comm.gw.ownerLabel.canTp'];
+  brokenCatalogs['zh-CN']['editor.comm.gw.ownerLabel.cantp'] = 'CanTp 占用';
+  brokenCatalogs.en['editor.comm.gw.ownerLabel.cantp'] = 'Owned by CanTp';
+
+  const negativeFailures = validateBindingEnumI18nCoverage(unions, brokenCatalogs, [
+    IPC_UNION_I18N_SPECS[0],
+  ]);
+  expect(negativeFailures).toContain(
+    'zh-CN: missing or empty i18n key "editor.comm.gw.ownerLabel.canTp" for GatewayPduOwnerKind.canTp',
+  );
+  expect(negativeFailures).toContain(
+    'en: missing or empty i18n key "editor.comm.gw.ownerLabel.canTp" for GatewayPduOwnerKind.canTp',
+  );
+  expect(negativeFailures).toContain(
+    'zh-CN: drifted/orphan i18n key "editor.comm.gw.ownerLabel.cantp" not in bindings.ts union GatewayPduOwnerKind',
+  );
+});
+
+test('static i18n key gate: zero interpolated template or concatenated keys passed to t()/translate() in ui/src', () => {
+  // Negative self-test: interpolated template key MUST be rejected.
+  expect(
+    findDynamicTranslateKeyCalls(
+      'export const Bad = (t: (k: string) => string, k: string) => t(`editor.comm.gw.ownerLabel.${k}`);',
+      'Bad.tsx',
+    ).length,
+  ).toBe(1);
+  // Positive self-test: static key with interpolated param object MUST pass.
+  expect(
+    findDynamicTranslateKeyCalls(
+      'export const Ok = (t: (k: string, p?: object) => string, k: string) => t("editor.testbench.secSendKey", { hex: `27 ${k}` });',
+      'Ok.tsx',
+    ),
+  ).toEqual([]);
+
+  const tsFiles = readdirSync('src', { recursive: true }).filter((file) => /\.tsx?$/u.test(file));
+  const violations = [];
+  for (const file of tsFiles) {
+    const hits = findDynamicTranslateKeyCalls(readFileSync(`src/${file}`, 'utf8'), `src/${file}`);
+    violations.push(...hits);
+  }
+  expect(violations).toEqual([]);
+});

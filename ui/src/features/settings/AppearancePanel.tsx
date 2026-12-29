@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Check, Download, Monitor, Moon, RotateCcw, Sun, Undo2, Upload } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
 import { Button, iconSize } from '../../shared/ui';
 import {
   ACCENT_SWATCH_PRESETS,
@@ -33,7 +33,7 @@ type FeedbackState = {
   text: string;
 } | null;
 
-const IMPORT_ERROR_KEYS: Record<ThemeJsonImportErrorCode, string> = {
+const IMPORT_ERROR_KEYS: Record<ThemeJsonImportErrorCode, I18nKey> = {
   'too-large': 'shell.settings.themeImportErr.tooLarge',
   'read-failed': 'shell.settings.themeImportErr.readFailed',
   'invalid-utf8': 'shell.settings.themeImportErr.invalidUtf8',
@@ -47,10 +47,24 @@ const IMPORT_ERROR_KEYS: Record<ThemeJsonImportErrorCode, string> = {
   'low-contrast-light': 'shell.settings.themeImportErr.lowContrastLight',
 };
 
-const MODE_LABEL_KEYS: Record<ThemeMode, string> = {
+const MODE_LABEL_KEYS: Record<ThemeMode, I18nKey> = {
   system: 'shell.settings.system',
   dark: 'shell.settings.dark',
   light: 'shell.settings.light',
+};
+
+const PRESET_LABEL_KEYS: Record<ThemePresetId, I18nKey> = {
+  harbor: 'shell.settings.preset.harbor',
+  slate: 'shell.settings.preset.slate',
+  mono: 'shell.settings.preset.mono',
+  coral: 'shell.settings.preset.coral',
+};
+
+const PRESET_SUMMARY_KEYS: Record<ThemePresetId, I18nKey> = {
+  harbor: 'shell.settings.presetSummary.harbor',
+  slate: 'shell.settings.presetSummary.slate',
+  mono: 'shell.settings.presetSummary.mono',
+  coral: 'shell.settings.presetSummary.coral',
 };
 
 function ModeIcon({ mode }: { mode: ThemeMode }) {
@@ -255,7 +269,7 @@ export function AppearancePanel() {
               size="md"
               className="appearance-preset-card"
               aria-pressed={isActive}
-              title={t(`shell.settings.presetSummary.${presetId}`)}
+              title={t(PRESET_SUMMARY_KEYS[presetId])}
               data-testid={`appearance-preset-${presetId}`}
               onClick={() => handleSelectPreset(presetId)}
             >
@@ -278,9 +292,7 @@ export function AppearancePanel() {
                 </span>
               </span>
               <span className="appearance-preset-cap">
-                <span className="appearance-preset-name">
-                  {t(`shell.settings.preset.${presetId}`)}
-                </span>
+                <span className="appearance-preset-name">{t(PRESET_LABEL_KEYS[presetId])}</span>
                 {isActive ? (
                   <Check
                     size={iconSize.inline}
@@ -406,7 +418,7 @@ export function AppearancePanel() {
           <div className="appearance-import-summary">
             <span className="mono">
               {t('shell.settings.themeImportPreview', {
-                preset: t(`shell.settings.preset.${pendingImport.preview.base}`),
+                preset: t(PRESET_LABEL_KEYS[pendingImport.preview.base]),
                 dark: pendingImport.preview.darkAccent,
                 light: pendingImport.preview.lightAccent,
               })}

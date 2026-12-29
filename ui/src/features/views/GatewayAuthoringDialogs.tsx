@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowDownLeft, FileDiff, GitFork, MapPin, ShieldAlert } from 'lucide-react';
-import { message, useLocale } from '../../i18n';
+import { message, useLocale, type I18nKey } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
   GatewayChange,
   GatewayPduEndpoint,
+  GatewayPduOwnerKind,
   GatewayPreview,
   GatewaySignalEndpoint,
 } from '../../ipc/types';
@@ -65,7 +66,18 @@ export type GatewayDeleteTarget =
       branchLabel?: string | null;
     };
 
-function statusLabelKey(status: GatewayCandidateStatus): string {
+const GATEWAY_OWNER_LABEL_KEY: Record<GatewayPduOwnerKind, I18nKey> = {
+  dedicated: 'editor.comm.gw.ownerLabel.dedicated',
+  com: 'editor.comm.gw.ownerLabel.com',
+  dcm: 'editor.comm.gw.ownerLabel.dcm',
+  canTp: 'editor.comm.gw.ownerLabel.canTp',
+  canNm: 'editor.comm.gw.ownerLabel.canNm',
+  cdd: 'editor.comm.gw.ownerLabel.cdd',
+  gateway: 'editor.comm.gw.ownerLabel.gateway',
+  unknown: 'editor.comm.gw.ownerLabel.unknown',
+};
+
+function statusLabelKey(status: GatewayCandidateStatus): I18nKey {
   if (status === 'connectable') return 'editor.comm.gw.statusConnectable';
   if (status === 'connected') return 'editor.comm.gw.statusConnected';
   if (status === 'pending') return 'editor.comm.gw.statusPending';
@@ -700,7 +712,7 @@ export function GatewayCreateDialog({
                 onValueChange={handleSourceChange}
                 options={filteredSourcePdus.map((ep) => ({
                   value: ep.canIfPduPath,
-                  label: `${ep.channelName ?? ep.channelId ?? '?'} · ${formatGatewayCanId(ep.canId, ep.idFormat, idRadix)} · ${ep.canIfPduName} · ${ep.length !== null ? `${ep.length}B` : t('editor.comm.gw.notProvided')} · ${t(`editor.comm.gw.ownerLabel.${ep.ownerKind}`)}`,
+                  label: `${ep.channelName ?? ep.channelId ?? '?'} · ${formatGatewayCanId(ep.canId, ep.idFormat, idRadix)} · ${ep.canIfPduName} · ${ep.length !== null ? `${ep.length}B` : t('editor.comm.gw.notProvided')} · ${t(GATEWAY_OWNER_LABEL_KEY[ep.ownerKind])}`,
                 }))}
               />
             ) : (
@@ -855,7 +867,7 @@ export function GatewayCreateDialog({
                               ? `${ep.length} B`
                               : t('editor.comm.gw.notProvided')}
                           </span>
-                          <span>{t(`editor.comm.gw.ownerLabel.${ep.ownerKind}`)}</span>
+                          <span>{t(GATEWAY_OWNER_LABEL_KEY[ep.ownerKind])}</span>
                         </div>
                         {evalResult.issues.map((iss, idx) => (
                           <div
