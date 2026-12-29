@@ -7,13 +7,104 @@ const ACTIONS: [(&str, &str); 3] = [
     ("StopRoutine", "Stop"),
     ("RequestRoutineResults", "RequestResults"),
 ];
+const DTC_SERVICES: [(u16, &str, &[u16]); 2] = [
+    (0x19, "DcmDspReadDTCInformation", &[1, 2]),
+    (0x14, "DcmDspClearDTC", &[]),
+];
+
+fn dtc_config(kind: &str, automatic: bool) -> String {
+    let name = if automatic {
+        format!("Automatic{kind}")
+    } else {
+        kind.to_owned()
+    };
+    config(&name, &format!("{DSP}/{kind}"), "", "", "")
+}
+
+fn sub_service(id: u16) -> String {
+    let d = &format!("{SERVICE}/DcmDsdSubService");
+    config(
+        &format!("Sub{id}"),
+        d,
+        &fields(
+            d,
+            &[
+                ("DcmDsdSubServiceId", "INTEGER", &id.to_string()),
+                ("DcmDsdSubServiceUsed", "BOOLEAN", "true"),
+            ],
+        ),
+        "",
+        "",
+    )
+}
+
+fn service_xml(sid: u16, refs: &str, children: &str) -> String {
+    let params = fields(
+        SERVICE,
+        &[
+            ("DcmDsdSidTabServiceId", "INTEGER", &sid.to_string()),
+            ("DcmDsdServiceUsed", "BOOLEAN", "true"),
+            (
+                "DcmDsdSidTabSubfuncAvail",
+                "BOOLEAN",
+                if children.is_empty() { "false" } else { "true" },
+            ),
+        ],
+    );
+    config(&format!("Sid{sid:02X}"), SERVICE, &params, refs, children)
+}
+
 fn status() -> String {
     argument("OpStatus", "Dcm_OpStatusType", "IN")
 }
 fn error_code() -> String {
     argument("ErrorCode", "Dcm_NegativeResponseCodeType", "OUT")
 }
-impl Edit<'_> {
+impl<'a> Edit<'a> {
+    fn service_row(&self, sid: u16) -> Option<N<'a>> {
+        self.all("DcmDsdService")
+            .into_iter()
+            .find(|n| num(*n, "DcmDsdSidTabServiceId") == Ok(sid))
+    }
+
+    pub(super) fn add_dtc_services(&mut self) -> Result<()> {
+        if self.all("Dcm").is_empty() {
+            return Ok(());
+        }
+        for (sid, kind, subs) in DTC_SERVICES {
+            self.service(sid, true, subs)?;
+            if self.all(kind).is_empty() {
+                // Patches are staged. Only claim ownership if both halves are new.
+                let automatic = self.service_row(sid).is_none();
+                self.add(
+                    self.one("DcmDsp")?,
+                    "SUB-CONTAINERS",
+                    &dtc_config(kind, automatic),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    // Return whether a user-owned service still requires the Dem client and memory.
+    pub(super) fn remove_automatic_dtc_services(&mut self) -> Result<bool> {
+        let mut required = self.service_row(0x85).is_some();
+        for (sid, kind, subs) in DTC_SERVICES {
+            let Some(row) = self.service_row(sid) else {
+                continue;
+            };
+            let children: String = subs.iter().copied().map(sub_service).collect();
+            let dsp = self.one(kind)?;
+            if raw(row) == service_xml(sid, "", &children) && raw(dsp) == dtc_config(kind, true) {
+                self.remove(row)?;
+                self.remove(dsp)?;
+            } else {
+                required = true;
+            }
+        }
+        Ok(required)
+    }
+
     pub fn capacity(&self) -> Result<u16> {
         let row = self.one("DcmDslProtocolRow")?;
         let size = |k| num(self.get(value(row, k)?)?, "DcmDslBufferSize");
@@ -411,11 +502,7 @@ impl Edit<'_> {
         Ok(path)
     }
     fn service(&mut self, sid: u16, add: bool, subs: &[u16]) -> Result<()> {
-        let row = self
-            .all("DcmDsdService")
-            .into_iter()
-            .find(|n| num(*n, "DcmDsdSidTabServiceId") == Ok(sid));
-        let d = format!("{SERVICE}/DcmDsdSubService");
+        let row = self.service_row(sid);
         let mut children = String::new();
         for id in subs {
             let sub = row.and_then(|r| {
@@ -424,19 +511,7 @@ impl Edit<'_> {
                 })
             });
             if add && sub.is_none() {
-                children += &config(
-                    &format!("Sub{id}"),
-                    &d,
-                    &fields(
-                        &d,
-                        &[
-                            ("DcmDsdSubServiceId", "INTEGER", &id.to_string()),
-                            ("DcmDsdSubServiceUsed", "BOOLEAN", "true"),
-                        ],
-                    ),
-                    "",
-                    "",
-                );
+                children += &sub_service(*id);
             }
             if !add && let Some(n) = sub {
                 self.remove(n)?;
@@ -451,18 +526,6 @@ impl Edit<'_> {
         if !add {
             return Err(invalid(sid));
         }
-        let params = fields(
-            SERVICE,
-            &[
-                ("DcmDsdSidTabServiceId", "INTEGER", &sid.to_string()),
-                ("DcmDsdServiceUsed", "BOOLEAN", "true"),
-                (
-                    "DcmDsdSidTabSubfuncAvail",
-                    "BOOLEAN",
-                    if subs.is_empty() { "false" } else { "true" },
-                ),
-            ],
-        );
         let refs = if sid == 0x27 {
             self.access(SERVICE, "DcmDsdSidTab", None, None)?
         } else {
@@ -471,7 +534,7 @@ impl Edit<'_> {
         self.add(
             self.one("DcmDsdServiceTable")?,
             "SUB-CONTAINERS",
-            &config(&format!("Sid{sid:02X}"), SERVICE, &params, &refs, &children),
+            &service_xml(sid, &refs, &children),
         )
     }
     pub fn remove_dcm(&mut self, n: N) -> Result<()> {

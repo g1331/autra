@@ -4,11 +4,11 @@ use super::uds::DCM_SESSION_DID;
 use super::{
     TestbenchBootloaderType, TestbenchCatalog, TestbenchChannel, TestbenchCommunicationControlInfo,
     TestbenchDemEvent, TestbenchDemInfo, TestbenchDiagnosticInfo, TestbenchDid, TestbenchDirection,
-    TestbenchEcuResetInfo, TestbenchEcuResetTypeInfo, TestbenchFrame, TestbenchFreezeFrameDid,
-    TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint, TestbenchOsTaskCatalog,
-    TestbenchProgrammingSessionInfo, TestbenchRestartResponseTiming, TestbenchRoutine,
-    TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal, TestbenchSignalKind,
-    TestbenchSubfunctionAccess,
+    TestbenchDtcSummary, TestbenchEcuResetInfo, TestbenchEcuResetTypeInfo, TestbenchFrame,
+    TestbenchFreezeFrameDid, TestbenchNmCatalog, TestbenchNmChannelCatalog, TestbenchNmRxEndpoint,
+    TestbenchOsTaskCatalog, TestbenchProgrammingSessionInfo, TestbenchRestartResponseTiming,
+    TestbenchRoutine, TestbenchRoutineSubfunction, TestbenchSecurityLevel, TestbenchSignal,
+    TestbenchSignalKind, TestbenchSubfunctionAccess,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,6 +56,22 @@ fn is_signed_native_type(native_type: &str) -> bool {
 }
 
 impl TestbenchCatalog {
+    pub fn initial_dtc_summary(&self) -> TestbenchDtcSummary {
+        let dem = self.diagnostic.as_ref().and_then(|d| d.dem.as_ref());
+        TestbenchDtcSummary {
+            available: dem.is_some()
+                && self
+                    .diagnostic
+                    .as_ref()
+                    .is_some_and(|d| d.supported_services.contains(&0x19)),
+            queried_epoch_ms: None,
+            confirmed_count: 0,
+            pending_count: 0,
+            total_configured: dem.map_or(0, |dem| dem.events.len() as u32),
+            active_dtcs: Vec::new(),
+        }
+    }
+
     pub fn from_plan(description: &PlanDescription) -> Self {
         let mut channels = Vec::new();
         let mut channel_id_by_physical = BTreeMap::<String, (u8, String)>::new();

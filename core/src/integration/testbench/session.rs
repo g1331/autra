@@ -451,23 +451,7 @@ impl VirtualEcuSession {
             .max(max_retained_id.saturating_add(1))
             .max(1);
 
-        let dem_total = catalog
-            .diagnostic
-            .as_ref()
-            .and_then(|d| d.dem.as_ref())
-            .map_or(0, |dem| dem.events.len() as u32);
-        let dem_available = catalog
-            .diagnostic
-            .as_ref()
-            .is_some_and(|d| d.dem.is_some() && d.supported_services.contains(&0x19));
-        let dtc_summary = TestbenchDtcSummary {
-            available: dem_available,
-            queried_epoch_ms: None,
-            confirmed_count: 0,
-            pending_count: 0,
-            total_configured: dem_total,
-            active_dtcs: Vec::new(),
-        };
+        let dtc_summary = catalog.initial_dtc_summary();
 
         let mut lin_channels = BTreeMap::new();
         for ch in &catalog.lin_channels {

@@ -1,6 +1,8 @@
 use super::{Scratch, dbc_channel_addition::generate};
+use autosar_config_core::integration::testbench::TestbenchCatalog;
 use autosar_config_core::{Workspace, arxml::diagnostics::DiagnosticChange};
 use serde_json::{Value, json};
+use std::fs;
 
 fn change(v: Value) -> DiagnosticChange {
     serde_json::from_value(v).unwrap()
@@ -60,6 +62,136 @@ fn block() {
 #[test]
 fn event() {
     cycle(json!({"event":{"name":"Fault","dtc":"0x001234"}}))
+}
+
+fn add_fault(w: &mut Workspace, name: &str, dtc: &str) -> String {
+    w.apply_diagnostic_change(&change(json!({"event":{"name":name,"dtc":dtc}})), None)
+        .unwrap()
+}
+
+fn catalog(w: &mut Workspace) -> TestbenchCatalog {
+    let issues = w.validate().unwrap().issues;
+    assert!(issues.is_empty(), "{issues:?}");
+    TestbenchCatalog::from_plan(w.integration_plan().unwrap().description())
+}
+
+fn assert_dtc_services(w: &mut Workspace, name: &str) {
+    let catalog = catalog(w);
+    let diag = catalog.diagnostic.as_ref().unwrap();
+    assert_eq!(diag.supported_services, [0x10, 0x3e, 0x22, 0x19, 0x14]);
+    assert!(
+        diag.dem
+            .as_ref()
+            .unwrap()
+            .events
+            .iter()
+            .any(|e| e.name == name && e.dtc == 0x1234)
+    );
+    assert!(catalog.initial_dtc_summary().available);
+}
+
+#[test]
+fn demo_exposes_dtc_services_after_reopen() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create_demo_ecu(&dir.0.join("DemoEcu")).unwrap();
+    assert_dtc_services(&mut w, "DemoFault");
+}
+
+#[test]
+fn dem_services_follow_first_and_last_event_across_save() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let first = add_fault(&mut w, "Fault", "001234");
+    assert_dtc_services(&mut w, "Fault");
+    let second = add_fault(&mut w, "Other", "001235");
+    assert_dtc_services(&mut w, "Fault");
+    w.save().unwrap();
+    let xml = fs::read_to_string(dir.0.join("ecuc.arxml")).unwrap();
+    for kind in ["DcmDspReadDTCInformation", "DcmDspClearDTC"] {
+        assert_eq!(xml.matches(&format!("/{kind}</DEFINITION-REF>")).count(), 1);
+    }
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    let read = doc
+        .descendants()
+        .find(|n| n.has_tag_name("SHORT-NAME") && n.text() == Some("Sid19"))
+        .unwrap()
+        .parent()
+        .unwrap();
+    let subs: Vec<_> = read
+        .descendants()
+        .filter(|n| {
+            n.has_tag_name("DEFINITION-REF")
+                && n.text().is_some_and(|s| s.ends_with("/DcmDsdSubServiceId"))
+        })
+        .map(|n| n.next_sibling_element().unwrap().text().unwrap())
+        .collect();
+    assert_eq!(subs, ["1", "2"]);
+    let mut w = Workspace::open_project_manifest(&dir.0, &dir.0.join("cache")).unwrap();
+    w.apply_diagnostic_change(&DiagnosticChange::Delete(second), None)
+        .unwrap();
+    assert_dtc_services(&mut w, "Fault");
+    w.apply_diagnostic_change(&DiagnosticChange::Delete(first), None)
+        .unwrap();
+    let catalog = catalog(&mut w);
+    assert!(!catalog.initial_dtc_summary().available);
+    let diag = catalog.diagnostic.unwrap();
+    assert_eq!(diag.supported_services, [0x10, 0x3e, 0x22]);
+    assert!(diag.dem.is_none());
+}
+
+#[test]
+fn last_event_preserves_custom_read_service_and_its_dem_binding() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    let path = add_fault(&mut w, "Fault", "001234");
+    w.save().unwrap();
+    let file = dir.0.join("ecuc.arxml");
+    let xml = fs::read_to_string(&file).unwrap();
+    fs::write(&file, xml.replace(">Sid19<", ">CustomRead<")).unwrap();
+    let mut w = Workspace::open_project_manifest(&dir.0, &dir.0.join("cache")).unwrap();
+    w.apply_diagnostic_change(&DiagnosticChange::Delete(path), None)
+        .unwrap();
+    let diag = catalog(&mut w).diagnostic.unwrap();
+    assert_eq!(diag.supported_services, [0x10, 0x3e, 0x22, 0x19]);
+    w.save().unwrap();
+    assert!(fs::read_to_string(file).unwrap().contains(">CustomRead<"));
+}
+
+#[test]
+fn legacy_dem_only_gains_services_on_explicit_event_edit() {
+    let dir = Scratch::new();
+    let mut w = Workspace::create(&dir.0, "Demo").unwrap();
+    add_fault(&mut w, "Fault", "001234");
+    w.save().unwrap();
+    let file = dir.0.join("ecuc.arxml");
+    let xml = fs::read_to_string(&file).unwrap();
+    let mut legacy = xml.clone();
+    let doc = roxmltree::Document::parse(&xml).unwrap();
+    for n in doc.descendants().rev().filter(|n| {
+        n.has_tag_name("SHORT-NAME")
+            && matches!(
+                n.text(),
+                Some(
+                    "Sid19"
+                        | "Sid14"
+                        | "AutomaticDcmDspReadDTCInformation"
+                        | "AutomaticDcmDspClearDTC"
+                )
+            )
+    }) {
+        legacy.replace_range(n.parent().unwrap().range(), "");
+    }
+    fs::write(&file, &legacy).unwrap();
+    let mut w = Workspace::open_project_manifest(&dir.0, &dir.0.join("cache")).unwrap();
+    let before = catalog(&mut w);
+    assert!(!before.initial_dtc_summary().available);
+    let diag = before.diagnostic.unwrap();
+    assert!(diag.dem.is_some());
+    assert_eq!(diag.supported_services, [0x10, 0x3e, 0x22]);
+    assert!(!w.view().dirty);
+    assert_eq!(fs::read_to_string(&file).unwrap(), legacy);
+    add_fault(&mut w, "Other", "001235");
+    assert_dtc_services(&mut w, "Fault");
 }
 
 #[test]

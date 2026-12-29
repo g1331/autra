@@ -272,7 +272,7 @@ impl Edit<'_> {
             }
             self.resize(self.get(p)?, len)?;
         }
-        Ok(())
+        self.add_dtc_services()
     }
     pub fn event(&mut self, v: &DemEventRequest) -> Result<String> {
         let parent = self.one("DemConfigSet")?;
@@ -496,6 +496,7 @@ impl Edit<'_> {
             && self
                 .get("/AUTOSAR_Dem")
                 .is_ok_and(|package| raw(package) == bsw("Dem", 54).trim())
+            && !self.remove_automatic_dtc_services()?
         {
             let general = self.one("DemGeneral")?;
             self.set(placeholder, "DemEventAvailable", false)?;
