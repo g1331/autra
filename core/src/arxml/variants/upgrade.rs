@@ -166,9 +166,18 @@ impl Workspace {
         membership
             .manifest
             .inputs
-            .extend(base.members.iter().map(|path| crate::arxml::ProjectInput {
-                path: path.clone(),
-                role_hint: "base".into(),
+            .extend(base.members.iter().map(|path| {
+                project
+                    .manifest
+                    .inputs
+                    .iter()
+                    .find(|input| input.path == *path)
+                    .cloned()
+                    .unwrap_or_else(|| crate::arxml::ProjectInput {
+                        path: path.clone(),
+                        readonly: false,
+                        role_hint: Some("base".into()),
+                    })
             }));
         let next = membership
             .manifest

@@ -882,6 +882,11 @@ impl Workspace {
     ) -> Result<(), crate::message::LocalizedText> {
         self.ensure_sources_current()?;
         self.ensure_no_recovery_backups()?;
+        for (index, file) in self.files.iter().enumerate() {
+            if file.is_dirty() {
+                self.ensure_source_writable(index)?;
+            }
+        }
         let mut dirty = self
             .files
             .iter()

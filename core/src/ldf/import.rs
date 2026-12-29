@@ -162,10 +162,14 @@ fn render_lin_ecuc_arxml(
 
     for frame in &parsed.frames {
         let fname = sanitize_short_name(&frame.name, "LinFrame");
+        let source = format!(
+            r#"<ADMIN-DATA><SDGS><SDG GID="LdfSource"><SD GID="sourceId">{}</SD></SDG></SDGS></ADMIN-DATA>"#,
+            xml_escape(&frame.name)
+        );
         let pdu_name = format!("Pdu_{ch_name}_{fname}");
         let pdu_path = format!("{pdu_collection_base}/{pdu_name}");
         pdu_xml.push_str(&format!(
-            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{pdu_name}</SHORT-NAME>\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}              </PARAMETER-VALUES>\n            </ECUC-CONTAINER-VALUE>\n",
+            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{pdu_name}</SHORT-NAME>{source}\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}              </PARAMETER-VALUES>\n            </ECUC-CONTAINER-VALUE>\n",
             num_param("/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/PduLength", "ECUC-INTEGER-PARAM-DEF", &frame.length.to_string()),
         ));
 
@@ -203,7 +207,7 @@ fn render_lin_ecuc_arxml(
         let fpath = format!("/{pkg}/LinIf/LinIfGlobalConfig/{ch_name}/{fname}");
         frame_path_by_name.insert(frame.name.clone(), fpath);
         frames_xml.push_str(&format!(
-            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{fname}</SHORT-NAME>\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}{}{}              </PARAMETER-VALUES>\n              <SUB-CONTAINERS>\n                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>LinIfPduDirection</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection</DEFINITION-REF>\n                  <SUB-CONTAINERS>\n{dir_sub}                  </SUB-CONTAINERS>\n                </ECUC-CONTAINER-VALUE>\n              </SUB-CONTAINERS>\n            </ECUC-CONTAINER-VALUE>\n",
+            "            <ECUC-CONTAINER-VALUE>\n              <SHORT-NAME>{fname}</SHORT-NAME>{source}\n              <DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame</DEFINITION-REF>\n              <PARAMETER-VALUES>\n{}{}{}              </PARAMETER-VALUES>\n              <SUB-CONTAINERS>\n                <ECUC-CONTAINER-VALUE>\n                  <SHORT-NAME>LinIfPduDirection</SHORT-NAME>\n                  <DEFINITION-REF DEST=\"ECUC-CHOICE-CONTAINER-DEF\">/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfPduDirection</DEFINITION-REF>\n                  <SUB-CONTAINERS>\n{dir_sub}                  </SUB-CONTAINERS>\n                </ECUC-CONTAINER-VALUE>\n              </SUB-CONTAINERS>\n            </ECUC-CONTAINER-VALUE>\n",
             text_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfChecksumType", "ECUC-ENUMERATION-PARAM-DEF", checksum),
             num_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameId", "ECUC-INTEGER-PARAM-DEF", &frame.id.to_string()),
             text_param("/AUTOSAR/EcucDefs/LinIf/LinIfGlobalConfig/LinIfChannel/LinIfFrame/LinIfFrameType", "ECUC-ENUMERATION-PARAM-DEF", "UNCONDITIONAL"),

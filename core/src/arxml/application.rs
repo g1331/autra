@@ -605,7 +605,8 @@ mod tests {
             fs::copy(entry.path(), root.join(&name)).unwrap();
             inputs.push(ProjectInput {
                 path: name,
-                role_hint: "standard".into(),
+                readonly: false,
+                role_hint: Some("standard".into()),
             });
         }
         inputs.sort_by(|left, right| left.path.cmp(&right.path));

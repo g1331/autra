@@ -213,6 +213,65 @@ pub struct LinkedEdit {
     pub locations: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ValueProvenance {
+    DefinitionDefault,
+    BaseInherited {
+        layer: String,
+        file: String,
+    },
+    ProjectOverride {
+        base_value: Option<TypedValue>,
+    },
+    VariantOverride {
+        group: String,
+        option: String,
+        base_value: Option<TypedValue>,
+    },
+    Derived {
+        source_kind: DerivedSourceKind,
+        source_ref: String,
+    },
+    UserExplicit,
+    #[default]
+    Unconfirmed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DerivedSourceKind {
+    Dbc,
+    Ldf,
+    EcuExtract,
+    LinkedGroup,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LockReason {
+    ReadOnlySourceFile,
+    BaseLayerImmutable,
+    PublishedInformation,
+    ConfigPhaseRestricted,
+    UnsupportedVariationPoint,
+    UnsupportedDefinitionEdition,
+    UnknownDefinition,
+    DuplicateObjectPath,
+    RuleInventoryFault,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EditLock {
+    pub reason: LockReason,
+    pub editable_hint: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
@@ -224,6 +283,12 @@ pub struct FieldDescriptor {
     pub current: ValueState,
     pub reference: Option<ReferenceState>,
     pub linked_edit: Option<LinkedEdit>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub provenance: ValueProvenance,
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub lock: Option<EditLock>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -234,6 +299,9 @@ pub struct SourceProjection {
     pub path: String,
     pub readonly: bool,
     pub sha256: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub role_hint: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -249,6 +317,9 @@ pub struct ObjectProjection {
     pub definition_id: Option<String>,
     pub writable: bool,
     pub reason: Option<LocalizedText>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub lock: Option<EditLock>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

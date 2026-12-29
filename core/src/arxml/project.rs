@@ -192,7 +192,10 @@ pub struct ProjectDeliveryDefaults {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectInput {
     pub path: String,
-    pub role_hint: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub readonly: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_hint: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -684,7 +687,8 @@ fn template_files(
         .iter()
         .map(|file| ProjectInput {
             path: file.path.clone(),
-            role_hint: "source".into(),
+            readonly: false,
+            role_hint: Some("source".into()),
         })
         .collect();
     Ok((profile, files, inputs))
@@ -971,7 +975,8 @@ impl Workspace {
                 }
                 inputs.push(ProjectInput {
                     path: name.into(),
-                    role_hint: "source".into(),
+                    readonly: false,
+                    role_hint: Some("source".into()),
                 });
             }
             let manifest = ProjectManifest {
@@ -1165,10 +1170,16 @@ impl Workspace {
                     "backend.arxml.project.save_as_source_names_conflict"
                 ));
             }
-            inputs.push(ProjectInput {
-                path: path.clone(),
-                role_hint: "source".into(),
-            });
+            inputs.push(
+                self.project_manifest()
+                    .and_then(|manifest| manifest.inputs.iter().find(|input| input.path == path))
+                    .cloned()
+                    .unwrap_or_else(|| ProjectInput {
+                        path: path.clone(),
+                        readonly: false,
+                        role_hint: Some("source".into()),
+                    }),
+            );
             files.push(ProjectFilePreview {
                 path,
                 contents: file.text.clone(),

@@ -55,10 +55,10 @@ fn verify_members(
     }
     for input in &metadata.input_snapshots {
         let matched = match input.kind {
-            InputKind::Arxml => manifest
-                .inputs
-                .iter()
-                .any(|member| member.path == input.logical_path && member.role_hint == input.role),
+            InputKind::Arxml => manifest.inputs.iter().any(|member| {
+                member.path == input.logical_path
+                    && member.role_hint.as_deref().unwrap_or("source") == input.role
+            }),
             InputKind::Application | InputKind::InactiveApplication => {
                 manifest.application_inputs.iter().any(|member| {
                     member.path == input.logical_path

@@ -221,7 +221,7 @@ pub(crate) fn live_pipeline_workspace(
     let mut manifest = direct.generation_snapshot().unwrap().manifest;
     manifest.profile_hint = "singlecore-ecu-v1".into();
     for source in &mut manifest.inputs {
-        source.role_hint = "standard".into();
+        source.role_hint = Some("standard".into());
     }
     let path = root.join("workbench-project.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();

@@ -529,7 +529,8 @@ impl NativeInputs {
                 .iter()
                 .map(|source| ProjectInput {
                     path: source.logical_path().into(),
-                    role_hint: "source".into(),
+                    readonly: false,
+                    role_hint: Some("source".into()),
                 })
                 .collect(),
             application_inputs: Vec::new(),
@@ -642,7 +643,7 @@ pub(crate) fn populate_inputs<'a>(
             package_path,
             kind: InputKind::Arxml,
             sha256,
-            role: member.role_hint.clone(),
+            role: member.role_hint.clone().unwrap_or_else(|| "source".into()),
             producer_slot: None,
         });
     }
@@ -796,7 +797,7 @@ pub(crate) fn populate_config_only_inputs<'a>(
             package_path,
             kind: InputKind::Arxml,
             sha256,
-            role: member.role_hint.clone(),
+            role: member.role_hint.clone().unwrap_or_else(|| "source".into()),
             producer_slot: None,
         });
     }

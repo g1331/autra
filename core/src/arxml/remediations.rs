@@ -99,7 +99,8 @@ impl Workspace {
         };
         let field = &self.snapshot.fields[*index].view;
         let definition = &field.definition;
-        if !definition.writable
+        if field.lock.is_some()
+            || !definition.writable
             || field.reference.is_some()
             || definition.kind == Some(ValueKind::Reference)
             || self.snapshot.field_by_id.len() != self.snapshot.fields.len()
@@ -198,6 +199,13 @@ impl Workspace {
                 issues.entry(&selection.diagnostic_id)
                 && let Some(mut issue) = self.selected_issue(&selection.diagnostic_id)?
             {
+                if let Some(index) = issue
+                    .field_id
+                    .as_ref()
+                    .and_then(|id| self.snapshot.field_by_id.get(id))
+                {
+                    self.ensure_source_writable(self.snapshot.fields[*index].source)?;
+                }
                 if enabled {
                     self.add_fixes(&mut issue)?;
                 }

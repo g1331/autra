@@ -747,7 +747,8 @@ fn pipeline_variants(path: &Path) -> Workspace {
             .chain(reduced_members.iter().cloned())
             .map(|path| ProjectInput {
                 path,
-                role_hint: "source".into(),
+                readonly: false,
+                role_hint: Some("source".into()),
             })
             .collect(),
         application_inputs: Vec::new(),
@@ -882,7 +883,8 @@ fn base_upgrade_reports_new_inbound_reference_to_a_project_tombstone() {
     let mut manifest = workspace.project_manifest().unwrap().clone();
     manifest.inputs.push(ProjectInput {
         path: file.into(),
-        role_hint: "source".into(),
+        readonly: false,
+        role_hint: Some("source".into()),
     });
     let layers = manifest.layers.as_mut().unwrap();
     layers.base.members.push(file.into());
@@ -1156,7 +1158,8 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
         .push(identity.clone());
     manifest.inputs.push(ProjectInput {
         path: member.into(),
-        role_hint: "source".into(),
+        readonly: false,
+        role_hint: Some("source".into()),
     });
     let layers = manifest.layers.as_mut().unwrap();
     layers.base.extensions.push(identity);
@@ -1200,4 +1203,57 @@ fn a_layered_extension_field_survives_preparation_and_offline_reopen() {
     .unwrap()
     .workspace;
     assert_eq!(reopened.project_semantics().unwrap()[&target].values, ["7"]);
+}
+
+#[test]
+fn provenance_tracks_equal_layer_writes_and_restores_inheritance() {
+    use autosar_config_core::project_model::{LockReason, ValueProvenance::*};
+    let scratch = Scratch::new();
+    let mut w = fixture(&scratch.0.join("live"), "10");
+    let read = |w: &Workspace| {
+        let view = w
+            .project_projection(&w.input_fingerprint().unwrap())
+            .unwrap();
+        let field = view
+            .fields
+            .iter()
+            .find(|f| f.definition.definition_id == PRIORITY)
+            .unwrap();
+        assert!(!field.definition.writable);
+        assert_eq!(
+            field.lock.as_ref().unwrap().reason,
+            LockReason::BaseLayerImmutable
+        );
+        assert!(view.sources.iter().all(|s| s.readonly));
+        field.provenance.clone()
+    };
+    let inherited = BaseInherited {
+        layer: "base".into(),
+        file: "ecuc.arxml".into(),
+    };
+    let base_value = Some(TypedValue {
+        kind: ValueKind::Integer,
+        lexeme: "10".into(),
+    });
+    assert_eq!(read(&w), inherited);
+    w.replace_layer_operations(None, vec![priority("10")])
+        .unwrap();
+    assert_eq!(
+        read(&w),
+        ProjectOverride {
+            base_value: base_value.clone()
+        }
+    );
+    w.replace_layer_operations(Some(("scheduler", "platform")), vec![priority("10")])
+        .unwrap();
+    assert_eq!(
+        read(&w),
+        VariantOverride {
+            group: "scheduler".into(),
+            option: "platform".into(),
+            base_value
+        }
+    );
+    w.select_project_variants(selection("urgent")).unwrap();
+    assert!(matches!(read(&w),VariantOverride{option,..} if option=="urgent"));
 }

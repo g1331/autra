@@ -848,7 +848,8 @@ impl Workspace {
                 if !already {
                     project.manifest.inputs.push(ProjectInput {
                         path: add.relative_manifest_path.clone(),
-                        role_hint: add.role_hint.clone(),
+                        readonly: false,
+                        role_hint: Some(add.role_hint.clone()),
                     });
                 }
                 project.current = project::render_manifest(&project.manifest)?;
@@ -1019,6 +1020,17 @@ mod regression_tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    #[test]
+    fn linked_provenance_uses_the_checked_group_identity() {
+        use crate::project_model::{DerivedSourceKind, ValueProvenance};
+        let ws = pipeline();
+        let view = ws
+            .project_projection(&ws.input_fingerprint().unwrap())
+            .unwrap();
+        assert!(view.fields.iter().any(|field| matches!((&field.linked_edit,&field.provenance),
+            (Some(edit),ValueProvenance::Derived{source_kind:DerivedSourceKind::LinkedGroup,source_ref}) if source_ref==&edit.group_id)));
     }
 
     fn invalid_enum() -> Workspace {
