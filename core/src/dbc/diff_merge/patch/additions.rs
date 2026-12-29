@@ -1,7 +1,15 @@
 use super::super::super::DbcDirection;
 use super::super::super::import::{ScalarTypeMeta, admin_data_block, format_seconds};
 use super::super::super::parse::{ParsedMessage, ParsedSignal, ParsedSignalGroup};
-use super::{FilePatchSet, build_frame_admin_data, build_signal_admin_data, canif_id_type};
+use super::{FilePatchSet, build_frame_admin_data, build_signal_admin_data};
+use crate::dbc::import::application::{EchoInit, render_echo_port_and_access};
+use crate::dbc::import::ecuc::{
+    can::{canif_id_type, render_canif_rx_pdu, render_canif_tx_pdu},
+    com::{
+        render_com_group_signal, render_com_signal, render_com_signal_group, render_ipdu_signal_ref,
+    },
+    render_com_user_signal,
+};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy)]
@@ -387,100 +395,16 @@ impl ChannelAdditions<'_> {
         if let Some((file_idx, pos)) = canif_config_anchor {
             let id_type = canif_id_type(receive, msg.extended, msg.fd);
             let canif_xml = if receive {
-                format!(
-                    r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanId</DEFINITION-REF>
-                      <VALUE>{id}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduCanIdType</DEFINITION-REF>
-                      <VALUE>{id_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduId</DEFINITION-REF>
-                      <VALUE>{can_if_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduReadNotifyStatus</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduDataLength</DEFINITION-REF>
-                      <VALUE>{dlc}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduDataLengthCheck</DEFINITION-REF>
-                      <VALUE>true</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduReadData</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">{hrh_ref}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-                    id = msg.can_id,
-                    dlc = msg.dlc,
+                render_canif_rx_pdu(
+                    f_short,
+                    msg.can_id,
+                    id_type,
+                    can_if_handle,
+                    msg.dlc,
+                    hrh_ref,
                 )
             } else {
-                format!(
-                    r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{f_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCanId</DEFINITION-REF>
-                      <VALUE>{id}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduCanIdType</DEFINITION-REF>
-                      <VALUE>{id_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduId</DEFINITION-REF>
-                      <VALUE>{can_if_handle}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduReadNotifyStatus</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduType</DEFINITION-REF>
-                      <VALUE>STATIC</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduTruncation</DEFINITION-REF>
-                      <VALUE>false</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/EcuC/Config/Pdus/{f_short}Pdu</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPduBufferRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">{tx_buffer_ref}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-                    id = msg.can_id,
-                )
+                render_canif_tx_pdu(f_short, msg.can_id, id_type, can_if_handle, tx_buffer_ref)
             };
             patches
                 .entry(file_idx)
@@ -784,72 +708,19 @@ impl SignalXml {
 "#
     ));
 
+        let (port, access) = render_echo_port_and_access(
+            s_short,
+            iface,
+            echo_swc_path,
+            receive,
+            sig.timeout_ms,
+            EchoInit::Scalar(&sig.initial_value),
+        );
+        echo_ports_xml.push_str(&port);
         if receive {
-            let timeout_s = format_seconds(sig.timeout_ms);
-            echo_ports_xml.push_str(&format!(
-            r#"            <R-PORT-PROTOTYPE>
-              <SHORT-NAME>{s_short}</SHORT-NAME>
-              <REQUIRED-COM-SPECS>
-                <NONQUEUED-RECEIVER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <ALIVE-TIMEOUT>{timeout_s}</ALIVE-TIMEOUT>
-                  <HANDLE-NEVER-RECEIVED>true</HANDLE-NEVER-RECEIVED>
-                  <HANDLE-TIMEOUT-TYPE>NONE</HANDLE-TIMEOUT-TYPE>
-                  <INIT-VALUE>
-                    <NUMERICAL-VALUE-SPECIFICATION>
-                      <VALUE>{init}</VALUE>
-                    </NUMERICAL-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-RECEIVER-COM-SPEC>
-              </REQUIRED-COM-SPECS>
-              <REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</REQUIRED-INTERFACE-TREF>
-            </R-PORT-PROTOTYPE>
-"#,
-            init = sig.initial_value,
-        ));
-            periodic.rx.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>R{s_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="R-PORT-PROTOTYPE">{echo_swc_path}/{s_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#
-        ));
+            periodic.rx.push(access);
         } else {
-            echo_ports_xml.push_str(&format!(
-            r#"            <P-PORT-PROTOTYPE>
-              <SHORT-NAME>{s_short}</SHORT-NAME>
-              <PROVIDED-COM-SPECS>
-                <NONQUEUED-SENDER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <INIT-VALUE>
-                    <NUMERICAL-VALUE-SPECIFICATION>
-                      <VALUE>{init}</VALUE>
-                    </NUMERICAL-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-SENDER-COM-SPEC>
-              </PROVIDED-COM-SPECS>
-              <PROVIDED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</PROVIDED-INTERFACE-TREF>
-            </P-PORT-PROTOTYPE>
-"#,
-            init = sig.initial_value,
-        ));
-            periodic.tx.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>P{s_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="P-PORT-PROTOTYPE">{echo_swc_path}/{s_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#
-        ));
+            periodic.tx.push(access);
         }
 
         let endian = if sig.big_endian {
@@ -877,86 +748,19 @@ impl SignalXml {
         } else {
             String::new()
         };
-        com_sigs_xml.push_str(&format!(
-        r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{s_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition</DEFINITION-REF>
-                      <VALUE>{start}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitSize</DEFINITION-REF>
-                      <VALUE>{len}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalType</DEFINITION-REF>
-                      <VALUE>{com_type}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalEndianness</DEFINITION-REF>
-                      <VALUE>{endian}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalInitValue</DEFINITION-REF>
-                      <VALUE>{init}</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTransferProperty</DEFINITION-REF>
-                      <VALUE>PENDING</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-{timeout_params}                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
-                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{s_short}Map</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                </ECUC-CONTAINER-VALUE>
-"#,
-        start = sig.start_bit,
-        len = sig.bit_length,
-        com_type = meta.com_enum,
-        init = sig.initial_value,
-    ));
+        com_sigs_xml.push_str(&render_com_signal(
+            s_short,
+            pdu_path,
+            sig,
+            meta.com_enum,
+            endian,
+            &timeout_params,
+        ));
 
-        com_ipdu_sig_refs.push_str(&format!(
-        r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{s_short}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-"#
-    ));
+        com_ipdu_sig_refs.push_str(&render_ipdu_signal_ref(s_short, false));
 
         if receive && let Some(handle) = cbk {
-            rte_user_sigs_xml.push_str(&format!(
-            r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{s_short}</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCbkHandleId</DEFINITION-REF>
-                          <VALUE>{handle}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserSystemTemplateSystemSignalRef</DEFINITION-REF>
-                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{s_short}Map</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Reception</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignal/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Timeout</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#
-        ));
+            rte_user_sigs_xml.push_str(&render_com_user_signal(s_short, pdu_path, handle, false));
         }
     }
 }
@@ -1066,45 +870,13 @@ impl SignalXml {
 "#,
                 init = sig.initial_value,
             ));
-            com_members_xml.push_str(&format!(
-            r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{m_short}</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitPosition</DEFINITION-REF>
-                          <VALUE>{start}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitSize</DEFINITION-REF>
-                          <VALUE>{len}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalType</DEFINITION-REF>
-                          <VALUE>{com_type}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalEndianness</DEFINITION-REF>
-                          <VALUE>{endian}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalInitValue</DEFINITION-REF>
-                          <VALUE>{init}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
-                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{m_short}Map</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#,
-            start = sig.start_bit,
-            len = sig.bit_length,
-            com_type = meta.com_enum,
-            init = sig.initial_value,
-        ));
+            com_members_xml.push_str(&render_com_group_signal(
+                m_short,
+                pdu_path,
+                sig,
+                meta.com_enum,
+                endian,
+            ));
         }
 
         let grp_admin = admin_data_block(
@@ -1157,74 +929,19 @@ impl SignalXml {
         echo_swc = references.echo_swc_path,
     ));
 
+        let (port, access) = render_echo_port_and_access(
+            g_short,
+            iface,
+            references.echo_swc_path,
+            receive,
+            group.timeout_ms,
+            EchoInit::Record(&init_fields),
+        );
+        signal_xml.echo_ports_xml.push_str(&port);
         if receive {
-            let timeout_s = format_seconds(group.timeout_ms);
-            signal_xml.echo_ports_xml.push_str(&format!(
-            r#"            <R-PORT-PROTOTYPE>
-              <SHORT-NAME>{g_short}</SHORT-NAME>
-              <REQUIRED-COM-SPECS>
-                <NONQUEUED-RECEIVER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <ALIVE-TIMEOUT>{timeout_s}</ALIVE-TIMEOUT>
-                  <HANDLE-NEVER-RECEIVED>true</HANDLE-NEVER-RECEIVED>
-                  <HANDLE-TIMEOUT-TYPE>NONE</HANDLE-TIMEOUT-TYPE>
-                  <INIT-VALUE>
-                    <RECORD-VALUE-SPECIFICATION>
-                      <FIELDS>
-{init_fields}                      </FIELDS>
-                    </RECORD-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-RECEIVER-COM-SPEC>
-              </REQUIRED-COM-SPECS>
-              <REQUIRED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</REQUIRED-INTERFACE-TREF>
-            </R-PORT-PROTOTYPE>
-"#
-        ));
-            periodic.rx.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>R{g_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="R-PORT-PROTOTYPE">{echo_swc}/{g_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#,
-            echo_swc = references.echo_swc_path,
-        ));
+            periodic.rx.push(access);
         } else {
-            signal_xml.echo_ports_xml.push_str(&format!(
-            r#"            <P-PORT-PROTOTYPE>
-              <SHORT-NAME>{g_short}</SHORT-NAME>
-              <PROVIDED-COM-SPECS>
-                <NONQUEUED-SENDER-COM-SPEC>
-                  <DATA-ELEMENT-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</DATA-ELEMENT-REF>
-                  <INIT-VALUE>
-                    <RECORD-VALUE-SPECIFICATION>
-                      <FIELDS>
-{init_fields}                      </FIELDS>
-                    </RECORD-VALUE-SPECIFICATION>
-                  </INIT-VALUE>
-                </NONQUEUED-SENDER-COM-SPEC>
-              </PROVIDED-COM-SPECS>
-              <PROVIDED-INTERFACE-TREF DEST="SENDER-RECEIVER-INTERFACE">/Types/{iface}</PROVIDED-INTERFACE-TREF>
-            </P-PORT-PROTOTYPE>
-"#
-        ));
-            periodic.tx.push(format!(
-            r#"                    <VARIABLE-ACCESS>
-                      <SHORT-NAME>P{g_short}</SHORT-NAME>
-                      <ACCESSED-VARIABLE>
-                        <AUTOSAR-VARIABLE-IREF>
-                          <PORT-PROTOTYPE-REF DEST="P-PORT-PROTOTYPE">{echo_swc}/{g_short}</PORT-PROTOTYPE-REF>
-                          <TARGET-DATA-PROTOTYPE-REF DEST="VARIABLE-DATA-PROTOTYPE">/Types/{iface}/Value</TARGET-DATA-PROTOTYPE-REF>
-                        </AUTOSAR-VARIABLE-IREF>
-                      </ACCESSED-VARIABLE>
-                    </VARIABLE-ACCESS>
-"#,
-            echo_swc = references.echo_swc_path,
-        ));
+            periodic.tx.push(access);
         }
 
         let timeout_params = if receive {
@@ -1247,63 +964,20 @@ impl SignalXml {
         } else {
             String::new()
         };
-        signal_xml.com_sigs_xml.push_str(&format!(
-        r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{g_short}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComTransferProperty</DEFINITION-REF>
-                      <VALUE>PENDING</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-{timeout_params}                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComSystemTemplateSignalGroupRef</DEFINITION-REF>
-                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{g_short}GroupMap</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                  <SUB-CONTAINERS>
-{com_members_xml}                  </SUB-CONTAINERS>
-                </ECUC-CONTAINER-VALUE>
-"#
-    ));
-        signal_xml.com_ipdu_sig_refs.push_str(&format!(
-        r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalGroupRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{g_short}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-"#
-    ));
+        signal_xml.com_sigs_xml.push_str(&render_com_signal_group(
+            g_short,
+            pdu_path,
+            &timeout_params,
+            &com_members_xml,
+        ));
+        signal_xml
+            .com_ipdu_sig_refs
+            .push_str(&render_ipdu_signal_ref(g_short, true));
 
         if receive && let Some(handle) = group.callback {
-            signal_xml.rte_user_sigs_xml.push_str(&format!(
-            r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{g_short}</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCbkHandleId</DEFINITION-REF>
-                          <VALUE>{handle}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserSystemTemplateSignalGroupRef</DEFINITION-REF>
-                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{g_short}GroupMap</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Reception</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Rte/RteComUser/ComUserModuleCnf/ComUserSignalGroup/ComUserCallbackRef</DEFINITION-REF>
-                          <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Rte/ComUser/Callbacks/Timeout</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#
-        ));
+            signal_xml
+                .rte_user_sigs_xml
+                .push_str(&render_com_user_signal(g_short, pdu_path, handle, true));
         }
 
         group_types_xml.push_str(&format!(

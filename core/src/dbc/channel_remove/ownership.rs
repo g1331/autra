@@ -1,6 +1,7 @@
 use super::super::diff_merge::DocLookup;
 use super::super::diff_merge::index::{
     ExistingCluster, ExistingFrame, ReferenceOccurrence, WorkspaceCommModel, child_text,
+    direct_ecuc_refs, ecuc_children, is_path_within_set,
 };
 use super::super::{
     DbcFinding, DbcFindingCode, DbcNoticeSeverity, DbcReferenceCategory, DbcReferenceImpact,
@@ -114,7 +115,7 @@ impl<'a, 'doc> OwnershipBuilder<'a, 'doc> {
             "DcmDslProtocolTx",
         ] {
             for info in containers_by_def.get(def).into_iter().flatten() {
-                for r in ecuc_ref_nodes(info.node) {
+                for r in direct_ecuc_refs(info.node) {
                     if let Some(target) = child_text(r, "VALUE-REF") {
                         diagnostic_pdu_paths.insert(target.to_owned());
                     }
@@ -124,7 +125,7 @@ impl<'a, 'doc> OwnershipBuilder<'a, 'doc> {
         let mut diagnostic_canif_paths = BTreeSet::new();
         for def in ["CanIfRxPduCfg", "CanIfTxPduCfg"] {
             for info in containers_by_def.get(def).into_iter().flatten() {
-                if ecuc_ref_nodes(info.node).any(|r| {
+                if direct_ecuc_refs(info.node).any(|r| {
                     child_text(r, "VALUE-REF").is_some_and(|t| diagnostic_pdu_paths.contains(t))
                 }) {
                     diagnostic_canif_paths.insert(info.path.clone());
@@ -181,7 +182,7 @@ impl<'a, 'doc> OwnershipBuilder<'a, 'doc> {
         let mut gateway_canif_paths = BTreeSet::new();
         for def in ["CanIfRxPduCfg", "CanIfTxPduCfg"] {
             for info in containers_by_def.get(def).into_iter().flatten() {
-                if ecuc_ref_nodes(info.node).any(|r| {
+                if direct_ecuc_refs(info.node).any(|r| {
                     child_text(r, "VALUE-REF").is_some_and(|t| gateway_pdu_paths.contains(t))
                 }) {
                     gateway_canif_paths.insert(info.path.clone());
@@ -1715,17 +1716,6 @@ fn blocking_reason(
     }
 }
 
-fn is_path_within_set(path: &str, owned: &BTreeSet<String>) -> bool {
-    if owned.contains(path) {
-        return true;
-    }
-    owned.iter().any(|base| {
-        path.len() > base.len()
-            && path.starts_with(base.as_str())
-            && path.as_bytes().get(base.len()) == Some(&b'/')
-    })
-}
-
 fn is_removed_occurrence(
     occ: &ReferenceOccurrence,
     removed_paths: &BTreeSet<String>,
@@ -1761,34 +1751,21 @@ fn ecuc_module_of_node(node: Node<'_, '_>) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn ecuc_ref_nodes<'a, 'doc>(container: Node<'a, 'doc>) -> impl Iterator<Item = Node<'a, 'doc>> {
-    container
-        .children()
-        .find(|c| c.has_tag_name("REFERENCE-VALUES"))
-        .into_iter()
-        .flat_map(|rv| rv.children())
-        .filter(|c| c.is_element() && c.has_tag_name("ECUC-REFERENCE-VALUE"))
-}
-
 fn first_ref<'a, 'doc>(container: Node<'a, 'doc>, suffix: &str) -> Option<&'a str> {
-    ecuc_ref_nodes(container)
+    direct_ecuc_refs(container)
         .find(|r| child_text(*r, "DEFINITION-REF").is_some_and(|d| d.ends_with(suffix)))
         .and_then(|r| child_text(r, "VALUE-REF"))
 }
 
 fn all_refs<'a, 'doc>(container: Node<'a, 'doc>, suffix: &str) -> Vec<&'a str> {
-    ecuc_ref_nodes(container)
+    direct_ecuc_refs(container)
         .filter(|r| child_text(*r, "DEFINITION-REF").is_some_and(|d| d.ends_with(suffix)))
         .filter_map(|r| child_text(r, "VALUE-REF"))
         .collect()
 }
 
 fn first_param<'a>(container: Node<'a, '_>, suffix: &str) -> Option<&'a str> {
-    container
-        .children()
-        .find(|c| c.has_tag_name("PARAMETER-VALUES"))?
-        .children()
-        .filter(|c| c.is_element())
+    ecuc_children(container, "PARAMETER-VALUES")
         .find(|p| child_text(*p, "DEFINITION-REF").is_some_and(|d| d.ends_with(suffix)))
         .and_then(|p| child_text(p, "VALUE"))
 }

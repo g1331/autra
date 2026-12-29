@@ -1,39 +1,17 @@
 use super::{PlannedChannel, format_seconds};
 
-pub(super) fn render_com_module(channels: &[PlannedChannel<'_>], tx_period_ms: u32) -> String {
-    let tx_period_s = format_seconds(tx_period_ms);
-    let mut items = String::new();
-    for ch in channels {
-        for frame in &ch.frames {
-            let mut sig_refs = String::new();
-            for sig in frame.signals.iter().filter(|s| !s.grouped) {
-                let endian = if sig.source.big_endian {
-                    "BIG_ENDIAN"
-                } else {
-                    "LITTLE_ENDIAN"
-                };
-                let timeout_params = if sig.receive {
-                    let timeout_s = format_seconds(sig.source.timeout_ms);
-                    format!(
-                        r#"                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTimeout</DEFINITION-REF>
-                      <VALUE>{timeout_s}</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-NUMERICAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout</DEFINITION-REF>
-                      <VALUE>0</VALUE>
-                    </ECUC-NUMERICAL-PARAM-VALUE>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComRxDataTimeoutAction</DEFINITION-REF>
-                      <VALUE>NONE</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-"#
-                    )
-                } else {
-                    String::new()
-                };
-                items.push_str(&format!(
-                    r#"                <ECUC-CONTAINER-VALUE>
+use crate::dbc::parse::ParsedSignal;
+
+pub(in crate::dbc) fn render_com_signal(
+    name: &str,
+    pdu_path: &str,
+    sig: &ParsedSignal,
+    com_type: &str,
+    endian: &str,
+    timeout_params: &str,
+) -> String {
+    format!(
+        r#"                <ECUC-CONTAINER-VALUE>
                   <SHORT-NAME>{name}</SHORT-NAME>
                   <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal</DEFINITION-REF>
                   <PARAMETER-VALUES>
@@ -65,26 +43,150 @@ pub(super) fn render_com_module(channels: &[PlannedChannel<'_>], tx_period_ms: u
                   <REFERENCE-VALUES>
                     <ECUC-REFERENCE-VALUE>
                       <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
-                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">/Extract/{frame}Pdu/{name}Map</VALUE-REF>
+                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{name}Map</VALUE-REF>
                     </ECUC-REFERENCE-VALUE>
                   </REFERENCE-VALUES>
                 </ECUC-CONTAINER-VALUE>
 "#,
-                    name = sig.short_name,
-                    start = sig.source.start_bit,
-                    len = sig.source.bit_length,
-                    com_type = sig.meta.com_enum,
-                    init = sig.source.initial_value,
-                    frame = frame.short_name,
-                ));
-                sig_refs.push_str(&format!(
-                    r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef</DEFINITION-REF>
+        start = sig.start_bit,
+        len = sig.bit_length,
+        init = sig.initial_value,
+    )
+}
+
+pub(in crate::dbc) fn render_com_group_signal(
+    name: &str,
+    pdu_path: &str,
+    sig: &ParsedSignal,
+    com_type: &str,
+    endian: &str,
+) -> String {
+    format!(
+        r#"                    <ECUC-CONTAINER-VALUE>
+                      <SHORT-NAME>{name}</SHORT-NAME>
+                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal</DEFINITION-REF>
+                      <PARAMETER-VALUES>
+                        <ECUC-NUMERICAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitPosition</DEFINITION-REF>
+                          <VALUE>{start}</VALUE>
+                        </ECUC-NUMERICAL-PARAM-VALUE>
+                        <ECUC-NUMERICAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitSize</DEFINITION-REF>
+                          <VALUE>{len}</VALUE>
+                        </ECUC-NUMERICAL-PARAM-VALUE>
+                        <ECUC-TEXTUAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalType</DEFINITION-REF>
+                          <VALUE>{com_type}</VALUE>
+                        </ECUC-TEXTUAL-PARAM-VALUE>
+                        <ECUC-TEXTUAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalEndianness</DEFINITION-REF>
+                          <VALUE>{endian}</VALUE>
+                        </ECUC-TEXTUAL-PARAM-VALUE>
+                        <ECUC-TEXTUAL-PARAM-VALUE>
+                          <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalInitValue</DEFINITION-REF>
+                          <VALUE>{init}</VALUE>
+                        </ECUC-TEXTUAL-PARAM-VALUE>
+                      </PARAMETER-VALUES>
+                      <REFERENCE-VALUES>
+                        <ECUC-REFERENCE-VALUE>
+                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
+                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{name}Map</VALUE-REF>
+                        </ECUC-REFERENCE-VALUE>
+                      </REFERENCE-VALUES>
+                    </ECUC-CONTAINER-VALUE>
+"#,
+        start = sig.start_bit,
+        len = sig.bit_length,
+        init = sig.initial_value,
+    )
+}
+
+pub(in crate::dbc) fn render_com_signal_group(
+    g_name: &str,
+    pdu_path: &str,
+    timeout_params: &str,
+    members_xml: &str,
+) -> String {
+    format!(
+        r#"                <ECUC-CONTAINER-VALUE>
+                  <SHORT-NAME>{g_name}</SHORT-NAME>
+                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup</DEFINITION-REF>
+                  <PARAMETER-VALUES>
+                    <ECUC-TEXTUAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComTransferProperty</DEFINITION-REF>
+                      <VALUE>PENDING</VALUE>
+                    </ECUC-TEXTUAL-PARAM-VALUE>
+{timeout_params}                  </PARAMETER-VALUES>
+                  <REFERENCE-VALUES>
+                    <ECUC-REFERENCE-VALUE>
+                      <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComSystemTemplateSignalGroupRef</DEFINITION-REF>
+                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">{pdu_path}/{g_name}GroupMap</VALUE-REF>
+                    </ECUC-REFERENCE-VALUE>
+                  </REFERENCE-VALUES>
+                  <SUB-CONTAINERS>
+{members_xml}                  </SUB-CONTAINERS>
+                </ECUC-CONTAINER-VALUE>
+"#
+    )
+}
+
+pub(in crate::dbc) fn render_ipdu_signal_ref(name: &str, group: bool) -> String {
+    let reference = if group {
+        "ComIPduSignalGroupRef"
+    } else {
+        "ComIPduSignalRef"
+    };
+    format!(
+        r#"                    <ECUC-REFERENCE-VALUE>
+                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/{reference}</DEFINITION-REF>
                       <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{name}</VALUE-REF>
                     </ECUC-REFERENCE-VALUE>
-"#,
-                    name = sig.short_name,
+"#
+    )
+}
+
+pub(super) fn render_com_module(channels: &[PlannedChannel<'_>], tx_period_ms: u32) -> String {
+    let tx_period_s = format_seconds(tx_period_ms);
+    let mut items = String::new();
+    for ch in channels {
+        for frame in &ch.frames {
+            let mut sig_refs = String::new();
+            let pdu_path = format!("/Extract/{}Pdu", frame.short_name);
+            for sig in frame.signals.iter().filter(|s| !s.grouped) {
+                let endian = if sig.source.big_endian {
+                    "BIG_ENDIAN"
+                } else {
+                    "LITTLE_ENDIAN"
+                };
+                let timeout_params = if sig.receive {
+                    let timeout_s = format_seconds(sig.source.timeout_ms);
+                    format!(
+                        r#"                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTimeout</DEFINITION-REF>
+                      <VALUE>{timeout_s}</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-FLOAT-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout</DEFINITION-REF>
+                      <VALUE>0</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                    <ECUC-TEXTUAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComRxDataTimeoutAction</DEFINITION-REF>
+                      <VALUE>NONE</VALUE>
+                    </ECUC-TEXTUAL-PARAM-VALUE>
+"#
+                    )
+                } else {
+                    String::new()
+                };
+                items.push_str(&render_com_signal(
+                    &sig.short_name,
+                    &pdu_path,
+                    sig.source,
+                    sig.meta.com_enum,
+                    endian,
+                    &timeout_params,
                 ));
+                sig_refs.push_str(&render_ipdu_signal_ref(&sig.short_name, false));
             }
 
             for group in &frame.signal_groups {
@@ -117,77 +219,21 @@ pub(super) fn render_com_module(channels: &[PlannedChannel<'_>], tx_period_ms: u
                     } else {
                         "LITTLE_ENDIAN"
                     };
-                    members_xml.push_str(&format!(
-                        r#"                    <ECUC-CONTAINER-VALUE>
-                      <SHORT-NAME>{m_name}</SHORT-NAME>
-                      <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal</DEFINITION-REF>
-                      <PARAMETER-VALUES>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitPosition</DEFINITION-REF>
-                          <VALUE>{start}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                        <ECUC-NUMERICAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComBitSize</DEFINITION-REF>
-                          <VALUE>{len}</VALUE>
-                        </ECUC-NUMERICAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalType</DEFINITION-REF>
-                          <VALUE>{com_type}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalEndianness</DEFINITION-REF>
-                          <VALUE>{endian}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                        <ECUC-TEXTUAL-PARAM-VALUE>
-                          <DEFINITION-REF DEST="ECUC-STRING-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSignalInitValue</DEFINITION-REF>
-                          <VALUE>{init}</VALUE>
-                        </ECUC-TEXTUAL-PARAM-VALUE>
-                      </PARAMETER-VALUES>
-                      <REFERENCE-VALUES>
-                        <ECUC-REFERENCE-VALUE>
-                          <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComGroupSignal/ComSystemTemplateSystemSignalRef</DEFINITION-REF>
-                          <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">/Extract/{frame}Pdu/{m_name}Map</VALUE-REF>
-                        </ECUC-REFERENCE-VALUE>
-                      </REFERENCE-VALUES>
-                    </ECUC-CONTAINER-VALUE>
-"#,
-                        m_name = member.short_name,
-                        start = member.source.start_bit,
-                        len = member.source.bit_length,
-                        com_type = member.meta.com_enum,
-                        init = member.source.initial_value,
-                        frame = frame.short_name,
+                    members_xml.push_str(&render_com_group_signal(
+                        &member.short_name,
+                        &pdu_path,
+                        member.source,
+                        member.meta.com_enum,
+                        endian,
                     ));
                 }
-                items.push_str(&format!(
-                    r#"                <ECUC-CONTAINER-VALUE>
-                  <SHORT-NAME>{g_name}</SHORT-NAME>
-                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup</DEFINITION-REF>
-                  <PARAMETER-VALUES>
-                    <ECUC-TEXTUAL-PARAM-VALUE>
-                      <DEFINITION-REF DEST="ECUC-ENUMERATION-PARAM-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComTransferProperty</DEFINITION-REF>
-                      <VALUE>PENDING</VALUE>
-                    </ECUC-TEXTUAL-PARAM-VALUE>
-{timeout_params}                  </PARAMETER-VALUES>
-                  <REFERENCE-VALUES>
-                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-FOREIGN-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComSignalGroup/ComSystemTemplateSignalGroupRef</DEFINITION-REF>
-                      <VALUE-REF DEST="I-SIGNAL-TO-I-PDU-MAPPING">/Extract/{frame}Pdu/{g_name}GroupMap</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-                  </REFERENCE-VALUES>
-                  <SUB-CONTAINERS>
-{members_xml}                  </SUB-CONTAINERS>
-                </ECUC-CONTAINER-VALUE>
-"#,
-                    frame = frame.short_name,
+                items.push_str(&render_com_signal_group(
+                    g_name,
+                    &pdu_path,
+                    &timeout_params,
+                    &members_xml,
                 ));
-                sig_refs.push_str(&format!(
-                    r#"                    <ECUC-REFERENCE-VALUE>
-                      <DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalGroupRef</DEFINITION-REF>
-                      <VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/{g_name}</VALUE-REF>
-                    </ECUC-REFERENCE-VALUE>
-"#
-                ));
+                sig_refs.push_str(&render_ipdu_signal_ref(g_name, true));
             }
 
             let dir = if frame.receive { "RECEIVE" } else { "SEND" };

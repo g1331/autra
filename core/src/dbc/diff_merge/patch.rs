@@ -1,6 +1,7 @@
 mod additions;
 mod channel;
 
+use super::super::import::ecuc::can::canif_id_type;
 use super::super::import::{
     NameAllocator, SCALAR_TYPES, ScalarTypeMeta, admin_data_block, format_seconds, scalar_meta,
     xml_escape,
@@ -1728,19 +1729,6 @@ pub(in crate::dbc) fn ensure_scalar_types_in_types_file(
             .entry(file_idx)
             .or_default()
             .insert_at(pos, missing_maps);
-    }
-}
-
-fn canif_id_type(receive: bool, extended: bool, fd: bool) -> &'static str {
-    match (receive, extended, fd) {
-        (true, false, false) => "STANDARD_NO_FD_CAN",
-        (true, true, false) => "EXTENDED_NO_FD_CAN",
-        (true, false, true) => "STANDARD_FD_CAN",
-        (true, true, true) => "EXTENDED_FD_CAN",
-        (false, false, false) => "STANDARD_CAN",
-        (false, true, false) => "EXTENDED_CAN",
-        (false, false, true) => "STANDARD_FD_CAN",
-        (false, true, true) => "EXTENDED_FD_CAN",
     }
 }
 

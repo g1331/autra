@@ -3,7 +3,10 @@ use super::super::{
     DbcDeltaChangeKind, DbcDeltaStats, DbcDirection, DbcFieldDiff, DbcFinding, DbcFindingCode,
     DbcMessageDelta, DbcNoticeSeverity, DbcReferenceCategory, DbcReferenceImpact, DbcSignalDelta,
 };
-use super::index::{ExistingFrame, ExistingSignal, ReferenceOccurrence, WorkspaceCommModel};
+use super::index::{
+    ExistingFrame, ExistingSignal, ReferenceOccurrence, WorkspaceCommModel, is_path_within,
+    is_path_within_set,
+};
 use super::{DocLookup, VECTOR_XXX};
 use std::collections::BTreeSet;
 
@@ -1070,17 +1073,6 @@ pub(super) fn collect_reference_impacts(
     scan.impacts
 }
 
-fn is_path_within_set(path: &str, owned: &BTreeSet<String>) -> bool {
-    if owned.contains(path) {
-        return true;
-    }
-    owned.iter().any(|base| {
-        path.len() > base.len()
-            && path.starts_with(base.as_str())
-            && path.as_bytes().get(base.len()) == Some(&b'/')
-    })
-}
-
 struct ReferenceImpactScan<'a, 'doc> {
     model: &'a WorkspaceCommModel,
     doc_lookups: &'a [DocLookup<'doc>],
@@ -1111,12 +1103,7 @@ impl ReferenceImpactScan<'_, '_> {
             if is_path_within_set(&occurrence.owner_path, allowed_owner_paths) {
                 continue;
             }
-            if allowed_pdu_path.is_some_and(|pdu| {
-                occurrence.owner_path == pdu
-                    || (occurrence.owner_path.len() > pdu.len()
-                        && occurrence.owner_path.starts_with(pdu)
-                        && occurrence.owner_path.as_bytes().get(pdu.len()) == Some(&b'/'))
-            }) {
+            if allowed_pdu_path.is_some_and(|pdu| is_path_within(&occurrence.owner_path, pdu)) {
                 continue;
             }
             // Ignore the standard 1:1 SENDER-RECEIVER-TO-SIGNAL(-GROUP)-MAPPING for EchoApplicationInstance
