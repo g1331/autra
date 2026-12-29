@@ -117,7 +117,7 @@ check('themes-language-settings-and-shortcuts', async () => {
   await until(`Boolean(${dialogNamed('设置')})`, 'settings dialog');
   const settings = "document.querySelector('[role=dialog]')";
   await click('外观', settings);
-  const savedAppearance = "JSON.parse(localStorage.getItem('autra.appearance.v1'))";
+  const savedAppearance = "JSON.parse(localStorage.getItem('autra.appearance.v2'))";
   async function checkAppearance(mode) {
     const resolvedMode =
       mode === 'system'
@@ -135,7 +135,7 @@ check('themes-language-settings-and-shortcuts', async () => {
     assert.equal(saved.mode, mode);
   }
 
-  assert.equal(await evaluate('document.documentElement.dataset.themePreset'), 'harbor');
+  assert.equal(await evaluate('document.documentElement.dataset.themePreset'), 'modern');
   await click('岩蓝', settings);
   for (const [theme, name] of [
     ['light', '浅色'],
