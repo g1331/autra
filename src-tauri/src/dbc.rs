@@ -1,7 +1,6 @@
 use crate::background;
 use crate::workbench::{
-    AppState, DialogDirectoryKind, OperationKind, ProjectPreferencePatch, RecentProjectKind, Reply,
-    StoredRecentProject, display_path_string,
+    AppState, DialogDirectoryKind, OperationKind, ProjectPreferencePatch, Reply,
 };
 use autosar_config_core::dbc::{
     CanChannelRemovalPreview, CanChannelRemovalRequest, CanChannelRemovalStats,
@@ -85,34 +84,12 @@ pub(crate) async fn create_dbc_project_previewed(
         )?;
         operation.commit(move |session| {
             let workspace = Workspace::create_dbc_project_previewed(&preview)?;
-            let view = workspace.view();
-            let manifest = workspace
-                .project_manifest_path()
-                .map(display_path_string)
-                .unwrap_or_else(|| {
-                    display_path_string(&Path::new(&preview.project.directory).join(
-                        autosar_config_core::arxml::autra_manifest_file_name(&view.name),
-                    ))
-                });
-            let project_dir = Path::new(&preview.project.directory);
             session.invalidate()?;
-            state.restore_project_delivery_mode_locked(session, &workspace);
-            session.workspace = Some(Arc::new(workspace));
-            state.record_dialog_directory_locked(
+            Ok(state.finalize_manifest_workspace_locked(
                 session,
-                DialogDirectoryKind::Project,
-                project_dir.parent().unwrap_or(project_dir),
-            );
-            state.record_recent_locked(
-                session,
-                StoredRecentProject {
-                    name: view.name.clone(),
-                    path: manifest,
-                    kind: RecentProjectKind::Manifest,
-                    paths: Vec::new(),
-                },
-            );
-            Ok(view)
+                workspace,
+                Path::new(&preview.project.directory),
+            ))
         })
     })
     .await

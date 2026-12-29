@@ -1,6 +1,6 @@
 use crate::{
-    background,
-    workbench::{AppState, OperationKind, Reply},
+    run_workspace_apply, run_workspace_read,
+    workbench::{AppState, Reply},
 };
 use autosar_config_core::{
     LocalizedText, WorkspaceView,
@@ -26,15 +26,12 @@ pub(crate) async fn assembly_projection(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<AssemblyProjection>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.assembly.edit"),
-            OperationKind::Read,
-        )?;
-        let projection = op.snapshot.workspace()?.assembly_projection()?;
-        op.commit(|_| Ok(projection))
-    })
+    run_workspace_read(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.assembly.edit"),
+        |workspace| workspace.assembly_projection(),
+    )
     .await
 }
 
@@ -45,15 +42,12 @@ pub(crate) async fn preview_assembly_change(
     fingerprint: String,
     request: AssemblyChange,
 ) -> Result<Reply<AssemblyPreview>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.assembly.edit"),
-            OperationKind::Read,
-        )?;
-        let preview = op.snapshot.workspace()?.preview_assembly_change(&request)?;
-        op.commit(|_| Ok(preview))
-    })
+    run_workspace_read(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.assembly.edit"),
+        move |workspace| workspace.preview_assembly_change(&request),
+    )
     .await
 }
 
@@ -65,25 +59,17 @@ pub(crate) async fn apply_assembly_change(
     request: AssemblyChange,
     revision: Option<String>,
 ) -> Result<Reply<AssemblyApplyResult>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.assembly.edit"),
-            OperationKind::Edit,
-        )?;
-        let mut workspace = op.snapshot.workspace()?.clone();
-        let path = workspace.apply_assembly_change(&request, revision.as_deref())?;
-        let result = AssemblyApplyResult {
-            workspace: workspace.view(),
+    run_workspace_apply(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.assembly.edit"),
+        move |workspace| workspace.apply_assembly_change(&request, revision.as_deref()),
+        |workspace, path, history_depth| AssemblyApplyResult {
+            workspace,
             path,
-            history_depth: workspace.history_state().undo_depth,
-        };
-        op.commit(move |session| {
-            session.invalidate()?;
-            session.workspace = Some(Arc::new(workspace));
-            Ok(result)
-        })
-    })
+            history_depth,
+        },
+    )
     .await
 }
 
@@ -94,14 +80,11 @@ pub(crate) async fn assembly_candidates(
     fingerprint: String,
     query: ConnectionQuery,
 ) -> Result<Reply<Vec<AssemblyCandidate>>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.assembly.edit"),
-            OperationKind::Read,
-        )?;
-        let candidates = op.snapshot.workspace()?.assembly_candidates(&query)?;
-        op.commit(|_| Ok(candidates))
-    })
+    run_workspace_read(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.assembly.edit"),
+        move |workspace| workspace.assembly_candidates(&query),
+    )
     .await
 }

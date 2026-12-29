@@ -1,6 +1,6 @@
 use crate::{
-    background,
-    workbench::{AppState, OperationKind, Reply},
+    run_workspace_apply, run_workspace_read,
+    workbench::{AppState, Reply},
 };
 use autosar_config_core::{
     LocalizedText, WorkspaceView,
@@ -24,15 +24,12 @@ pub(crate) async fn gateway_projection(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<GatewayProjection>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.gateway.edit"),
-            OperationKind::Read,
-        )?;
-        let projection = op.snapshot.workspace()?.gateway_projection()?;
-        op.commit(|_| Ok(projection))
-    })
+    run_workspace_read(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.gateway.edit"),
+        |workspace| workspace.gateway_projection(),
+    )
     .await
 }
 
@@ -43,15 +40,12 @@ pub(crate) async fn preview_gateway_change(
     fingerprint: String,
     request: GatewayChange,
 ) -> Result<Reply<GatewayPreview>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.gateway.edit"),
-            OperationKind::Read,
-        )?;
-        let preview = op.snapshot.workspace()?.preview_gateway_change(&request)?;
-        op.commit(|_| Ok(preview))
-    })
+    run_workspace_read(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.gateway.edit"),
+        move |workspace| workspace.preview_gateway_change(&request),
+    )
     .await
 }
 
@@ -63,24 +57,16 @@ pub(crate) async fn apply_gateway_change(
     request: GatewayChange,
     revision: Option<String>,
 ) -> Result<Reply<GatewayApplyResult>, LocalizedText> {
-    background(state, move |state| {
-        let op = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.gateway.edit"),
-            OperationKind::Edit,
-        )?;
-        let mut workspace = op.snapshot.workspace()?.clone();
-        let path = workspace.apply_gateway_change(&request, revision.as_deref())?;
-        let result = GatewayApplyResult {
-            workspace: workspace.view(),
+    run_workspace_apply(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.gateway.edit"),
+        move |workspace| workspace.apply_gateway_change(&request, revision.as_deref()),
+        |workspace, path, history_depth| GatewayApplyResult {
+            workspace,
             path,
-            history_depth: workspace.history_state().undo_depth,
-        };
-        op.commit(move |session| {
-            session.invalidate()?;
-            session.workspace = Some(Arc::new(workspace));
-            Ok(result)
-        })
-    })
+            history_depth,
+        },
+    )
     .await
 }
