@@ -413,6 +413,7 @@ export const STANDING_SLOT_SUFFIX_RE = /(?:Subtitle|Description|Hint|Help|Body|D
 export const NON_STANDING_SLOT_CLASSIFICATION = {
   // On-demand `?` help tooltips & help-dialog / expandable details
   'editor.arch.flowHint': 'help-detail',
+  'editor.comm.firstTimeoutHelp': 'help-detail',
   'editor.diag.allowedSessionsHelp': 'help-detail',
   'shell.delivery.configOnlyIntegrationHint': 'help-detail',
   'shell.settings.uiZoomHelp': 'help-detail',

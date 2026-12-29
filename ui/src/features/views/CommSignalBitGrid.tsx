@@ -4,11 +4,15 @@ import { useLocale } from '../../i18n';
 import { Badge, Banner, Button, Section } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { findNextFreeStartBit, formatBitRanges, groupByteConflicts } from './bitLayout';
+import { disambiguateSignalLabels, formatLegendSignalName } from './signalLabelDisambiguation';
 import type { CommFrameView, CommSignalView } from './model';
+
+export { disambiguateSignalLabels, formatLegendSignalName };
 
 const BITS_DESC = [7, 6, 5, 4, 3, 2, 1, 0] as const;
 const COLS_PER_ROW = 8;
 const COL_OFFSETS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
+const LEGEND_MAX_NAME_CHARS = 28;
 
 export function CommSignalBitGrid({
   frame,
@@ -153,6 +157,15 @@ export function CommSignalBitGrid({
       ? findNextFreeStartBit(frame.dlc, frame.signals, primaryOverlapTarget.id)
       : null;
 
+  const legendLabels = useMemo(
+    () =>
+      disambiguateSignalLabels(
+        frame.signals.map((sig) => sig.name),
+        LEGEND_MAX_NAME_CHARS,
+      ),
+    [frame.signals],
+  );
+
   return (
     <Section
       className="bitgrid-section"
@@ -248,10 +261,11 @@ export function CommSignalBitGrid({
                   </span>
                 }
                 className={`legend-item${isSel ? ' selected' : ''}${isErr ? ' has-err' : ''}`}
+                title={sig.name}
                 onClick={() => onSelectSignal(sig.id)}
               >
-                <span className="mono legend-sig-name" title={sig.name}>
-                  {sig.name}
+                <span className="mono legend-sig-name" title={sig.name} data-signal-name={sig.name}>
+                  {legendLabels[idx] ?? sig.name}
                 </span>
                 {sig.signalGroupName ? (
                   <Badge

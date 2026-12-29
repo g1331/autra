@@ -669,8 +669,10 @@ export const editorResources: {
     'editor.comm.initValue': '初始值',
     'editor.comm.firstTimeout': '首帧超时 (s)',
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
-    'editor.comm.firstTimeoutZeroTag': '0=等首帧',
-    'editor.comm.firstTimeoutGuidance': '0 = 禁用首帧超时，首帧后按ComTimeout监控',
+    'editor.comm.firstTimeoutGuidance': '0 表示本项不设首帧期限',
+    'editor.comm.firstTimeoutHelpLabel': '首帧超时规则说明',
+    'editor.comm.firstTimeoutHelp':
+      '周期超时未设或为 0 时，本项不监控。启用后，首次接收前按非零首帧期限，之后按周期超时。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
     'editor.comm.frameCommentLabel': '报文说明',
@@ -2760,9 +2762,10 @@ export const editorResources: {
     'editor.comm.initValue': 'Init value',
     'editor.comm.firstTimeout': 'First timeout (s)',
     'editor.comm.firstTimeoutAria': '{{name}} ComFirstTimeout (s)',
-    'editor.comm.firstTimeoutZeroTag': '0=wait 1st',
-    'editor.comm.firstTimeoutGuidance':
-      '0 = disabled, then monitors with ComTimeout after the first frame.',
+    'editor.comm.firstTimeoutGuidance': '0 disables the first-timeout deadline for this entry',
+    'editor.comm.firstTimeoutHelpLabel': 'First-timeout rule details',
+    'editor.comm.firstTimeoutHelp':
+      'Monitoring is inactive when the periodic timeout is unset or 0. Once enabled, a positive first timeout applies until the first reception, then the periodic timeout applies. Signals in the same frame without update bits share one timer using the smallest positive value for each deadline.',
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
     'editor.comm.frameCommentLabel': 'Frame comment',

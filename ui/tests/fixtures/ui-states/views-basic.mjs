@@ -1915,6 +1915,297 @@ export function buildBasicViewFixtures() {
       },
     },
     {
+      id: 'communication/bms-prefix-first-timeout',
+      view: 'communication',
+      state: 'bms-prefix-first-timeout',
+      kind: 'view',
+      title:
+        'Communication · Same-Prefix BMS Frames + Editable Motorola & First-Timeout (Tree Open)',
+      flagship: true,
+      en1080: true,
+      localStorage: makeTreeOpenLocalStorage(),
+      buildSession: ({ theme, language }) => {
+        const ENDIAN_ENUM = ['BIG_ENDIAN', 'LITTLE_ENDIAN', 'OPAQUE'];
+        const TYPE_ENUM = ['BOOLEAN', 'UINT8', 'SINT8', 'UINT16', 'SINT16', 'UINT32', 'UINT8_N'];
+        const objects = [
+          makeModuleObject('Os'),
+          makeModuleObject('EcuM'),
+          makeModuleObject('Com'),
+          makeModuleObject('PduR'),
+          makeModuleObject('CanIf'),
+          makeModuleObject('Can'),
+          makeModuleObject('EcuC'),
+          makeObject(
+            'ctrl-0',
+            'mod-can',
+            '/Configuration/Can/Config/CAN0_Powertrain',
+            'CAN0_Powertrain',
+            '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+          ),
+        ];
+        const fields = [
+          makeField(
+            'f-c0-br',
+            'ctrl-0',
+            '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudRate',
+            'integer',
+            '500',
+          ),
+        ];
+        const references = [];
+        const frameDefs = [
+          {
+            key: 'bms2d5',
+            name: 'BMS_2D5Pdu',
+            canId: '725',
+            idType: 'STANDARD_CAN',
+            dir: 'RECEIVE',
+            dlc: '8',
+          },
+          {
+            key: 'bms3d1',
+            name: 'BMS_3D1Pdu',
+            canId: '977',
+            idType: 'STANDARD_CAN',
+            dir: 'RECEIVE',
+            dlc: '8',
+          },
+          {
+            key: 'bms3d5',
+            name: 'BMS_3D5Pdu',
+            canId: '981',
+            idType: 'STANDARD_CAN',
+            dir: 'RECEIVE',
+            dlc: '8',
+          },
+          {
+            key: 'dcdc310',
+            name: 'DCDC_0x310',
+            canId: '784',
+            idType: 'STANDARD_CAN',
+            dir: 'SEND',
+            dlc: '8',
+          },
+          {
+            key: 'vcuext',
+            name: 'VCU_ExtStatus_0x18FF50E5',
+            canId: '419385573',
+            idType: 'EXTENDED_CAN',
+            dir: 'RECEIVE',
+            dlc: '8',
+          },
+        ];
+        for (const fr of frameDefs) {
+          const isRx = fr.dir === 'RECEIVE';
+          const gpduId = `gpdu-${fr.key}`;
+          const gpduPath = `/Configuration/EcuC/Config/Pdus/${fr.name}`;
+          const canifId = `canif-${fr.key}`;
+          const compduId = `compdu-${fr.key}`;
+          objects.push(
+            makeObject(
+              gpduId,
+              'mod-ecuc',
+              gpduPath,
+              fr.name,
+              '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+            ),
+            makeObject(
+              canifId,
+              'mod-canif',
+              `/Configuration/CanIf/Config/${fr.name}`,
+              fr.name,
+              isRx
+                ? '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg'
+                : '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg',
+            ),
+            makeObject(
+              compduId,
+              'mod-com',
+              `/Configuration/Com/Config/${fr.name}`,
+              fr.name,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+            ),
+          );
+          const canifPrefix = isRx
+            ? '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPdu'
+            : '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfTxPduCfg/CanIfTxPdu';
+          fields.push(
+            makeField(`f-${fr.key}-id`, canifId, `${canifPrefix}CanId`, 'integer', fr.canId),
+            makeField(
+              `f-${fr.key}-type`,
+              canifId,
+              `${canifPrefix}CanIdType`,
+              'enumeration',
+              fr.idType,
+            ),
+            makeField(`f-${fr.key}-dlc`, canifId, `${canifPrefix}DataLength`, 'integer', fr.dlc),
+            makeRefField(`f-${fr.key}-pdu`, canifId, `${canifPrefix}Ref`, gpduId, gpduPath),
+            makeRefField(
+              `f-${fr.key}-ctrl`,
+              canifId,
+              isRx ? `${canifPrefix}HrhIdRef` : `${canifPrefix}BufferRef`,
+              'ctrl-0',
+              '/Configuration/Can/Config/CAN0_Powertrain',
+            ),
+            makeField(
+              `f-com-${fr.key}-dir`,
+              compduId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduDirection',
+              'enumeration',
+              fr.dir,
+            ),
+            makeRefField(
+              `f-com-${fr.key}-ref`,
+              compduId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComPduIdRef',
+              gpduId,
+              gpduPath,
+            ),
+          );
+          references.push(
+            {
+              fromObjectId: canifId,
+              toObjectId: gpduId,
+              definitionId: isRx ? 'CanIfRxPduRef' : 'CanIfTxPduRef',
+            },
+            {
+              fromObjectId: canifId,
+              toObjectId: 'ctrl-0',
+              definitionId: isRx ? 'CanIfRxPduHrhIdRef' : 'CanIfTxPduBufferRef',
+            },
+            { fromObjectId: compduId, toObjectId: gpduId, definitionId: 'ComPduIdRef' },
+          );
+        }
+        const sigs = [
+          {
+            key: 'csc',
+            name: 'BMS_Max_CellVolt_CSCNo',
+            pos: '7',
+            len: '8',
+            endian: 'BIG_ENDIAN',
+            type: 'UINT8',
+            fto: '0',
+          },
+          {
+            key: 'pos',
+            name: 'BMS_Max_CellVolt_Position',
+            pos: '15',
+            len: '8',
+            endian: 'BIG_ENDIAN',
+            type: 'UINT8',
+            fto: '0',
+          },
+          {
+            key: 'val',
+            name: 'BMS_Max_CellVolt_Value',
+            pos: '23',
+            len: '16',
+            endian: 'BIG_ENDIAN',
+            type: 'UINT16',
+            fto: '0.25',
+          },
+          {
+            key: 'vld',
+            name: 'BMS_Max_CellVolt_Valid',
+            pos: '32',
+            len: '1',
+            endian: 'LITTLE_ENDIAN',
+            type: 'BOOLEAN',
+            fto: '0',
+          },
+        ];
+        for (const s of sigs) {
+          const sigId = `sig-${s.key}`;
+          const sigPath = `/Configuration/Com/Config/${s.name}`;
+          objects.push(
+            makeObject(
+              sigId,
+              'mod-com',
+              sigPath,
+              s.name,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+            ),
+          );
+          fields.push(
+            makeRefField(
+              `f-bms2d5-${s.key}`,
+              'compdu-bms2d5',
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef',
+              sigId,
+              sigPath,
+            ),
+            makeField(
+              `f-${s.key}-pos`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition',
+              'integer',
+              s.pos,
+            ),
+            makeField(
+              `f-${s.key}-len`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitSize',
+              'integer',
+              s.len,
+            ),
+            makeField(
+              `f-${s.key}-end`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalEndianness',
+              'enumeration',
+              s.endian,
+              { enumeration: ENDIAN_ENUM },
+            ),
+            makeField(
+              `f-${s.key}-typ`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalType',
+              'enumeration',
+              s.type,
+              { enumeration: TYPE_ENUM },
+            ),
+            makeField(
+              `f-${s.key}-ini`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSignalInitValue',
+              'string',
+              '0',
+            ),
+            makeField(
+              `f-${s.key}-to`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTimeout',
+              'float',
+              '0.5',
+              { lowerMultiplicity: 0 },
+            ),
+            makeField(
+              `f-${s.key}-fto`,
+              sigId,
+              '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout',
+              'float',
+              s.fto,
+              { lowerMultiplicity: 0 },
+            ),
+          );
+          references.push({
+            fromObjectId: 'compdu-bms2d5',
+            toObjectId: sigId,
+            definitionId: 'ComIPduSignalRef',
+          });
+        }
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'BmsPrefixMatrixEcu' }),
+          projection: makeProjection({ objects, fields, references }),
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        await page.waitForSelector('[data-testid="comm-detail-pane"]');
+      },
+    },
+    {
       id: 'communication/lin-schedule',
       view: 'communication',
       state: 'lin-schedule',

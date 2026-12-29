@@ -25,6 +25,7 @@ export type TabContextMenuItem = {
 export type TabItem<K extends string> = {
   key: K;
   label: ReactNode;
+  docKind?: string;
   icon?: ReactNode;
   /** Pointer close button beside the tab, out of the tab order; Delete closes from the keyboard. */
   onClose?: () => void;
@@ -507,6 +508,7 @@ export function Tabs<K extends string>({
               className="project-tab"
               variant="ghost"
               id={tabId(id, item.key)}
+              data-doc-kind={item.docKind}
               aria-selected={active}
               aria-controls={tabPanelId(id)}
               aria-keyshortcuts={closable ? 'Delete' : undefined}

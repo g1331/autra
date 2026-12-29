@@ -1841,6 +1841,7 @@ export default function App() {
                               : [];
                           return {
                             key: tabKey(tab),
+                            docKind: tab.kind,
                             label: tabLabel(tab),
                             onClose: soleHomeTab ? undefined : () => void c.closeDocument(tab),
                             closeDisabled: soleHomeTab,

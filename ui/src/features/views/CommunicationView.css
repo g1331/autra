@@ -25,6 +25,54 @@
   flex: none;
 }
 
+/* Inline Cell Inputs (base rules declared before all specialized width overrides) */
+.cell-input {
+  width: 100%;
+  min-width: 56px;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-size: var(--font-size-sm);
+  color: var(--text);
+}
+
+.cell-input:hover {
+  border-color: var(--border-control);
+  background: var(--input);
+}
+
+.cell-input:focus {
+  border-color: var(--primary);
+  background: var(--input);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary-ring);
+}
+
+.cell-input.is-error {
+  border-color: var(--error);
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.cell-num,
+.cell-input.cell-num {
+  width: 68px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+}
+
+.cell-hex,
+.cell-input.cell-hex {
+  width: 108px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+}
+
 .comm-tab-strip {
   display: flex;
   align-items: center;
@@ -451,6 +499,11 @@
   line-height: 18px;
 }
 
+.comm-master-row-top > .cell-ellipsis {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .comm-master-row-right {
   display: inline-flex;
   align-items: center;
@@ -458,9 +511,10 @@
   flex-shrink: 0;
 }
 
-.comm-master-id-input {
+.cell-input.comm-master-id-input {
   width: 66px;
   min-width: 54px;
+  max-width: 66px;
   height: 20px;
   padding: 0 var(--space-1);
   font-size: var(--font-size-xs);
@@ -468,10 +522,12 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
+  flex: 0 0 auto;
 }
 
-.comm-master-id-input.is-ext {
+.cell-input.comm-master-id-input.is-ext {
   width: 90px;
+  max-width: 90px;
 }
 
 .comm-master-id-static {
@@ -846,6 +902,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  min-height: 22px;
   padding: 2px var(--space-2);
   background: var(--surface);
   border: var(--border-width) solid var(--line);
@@ -1022,23 +1079,23 @@
 }
 
 .col-sig-bit {
-  width: 58px;
+  width: 54px;
 }
 
 .col-sig-len {
-  width: 66px;
+  width: 60px;
 }
 
 .col-sig-endian {
-  width: 96px;
+  width: 124px;
 }
 
 .col-sig-type {
-  width: 84px;
+  width: 90px;
 }
 
 .col-sig-init {
-  width: 50px;
+  width: 48px;
 }
 
 .col-sig-first-timeout {
@@ -1046,7 +1103,7 @@
 }
 
 .col-sig-scale {
-  width: 98px;
+  width: 92px;
 }
 
 .col-sig-pos {
@@ -1054,54 +1111,54 @@
 }
 
 .comm-signals-table.has-first-timeout .col-sig-bit {
-  width: 54px;
-}
-
-.comm-signals-table.has-first-timeout .col-sig-len {
-  width: 62px;
-}
-
-.comm-signals-table.has-first-timeout .col-sig-endian {
-  width: 88px;
-}
-
-.comm-signals-table.has-first-timeout .col-sig-type {
-  width: 80px;
-}
-
-.comm-signals-table.has-first-timeout .col-sig-init {
   width: 46px;
 }
 
+.comm-signals-table.has-first-timeout .col-sig-len {
+  width: 52px;
+}
+
+.comm-signals-table.has-first-timeout .col-sig-endian {
+  width: 116px;
+}
+
+.comm-signals-table.has-first-timeout .col-sig-type {
+  width: 82px;
+}
+
+.comm-signals-table.has-first-timeout .col-sig-init {
+  width: 44px;
+}
+
+.comm-signals-table.has-first-timeout .col-sig-first-timeout {
+  width: 76px;
+}
+
 .comm-signals-table.has-first-timeout .col-sig-scale {
-  width: 88px;
+  width: 80px;
 }
 
 .comm-signals-table.has-first-timeout .col-sig-pos {
-  width: 72px;
+  width: 70px;
 }
 
-.comm-first-timeout-cell {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+.comm-th-with-help {
+  display: inline-flex;
+  align-items: center;
   gap: 2px;
-  min-width: 0;
-  width: 100%;
-}
-
-.comm-first-timeout-input {
-  width: 100%;
-  min-width: 0;
-}
-
-.comm-first-timeout-tag {
-  align-self: flex-start;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: var(--line-height-xs);
-  border: var(--border-width) dashed var(--info-fg);
+}
+
+.comm-first-timeout-td {
+  text-align: right;
+}
+
+.comm-first-timeout-readonly {
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+  white-space: nowrap;
 }
 
 .comm-sig-scale-cell,
@@ -1129,7 +1186,7 @@
   font-size: var(--font-size-sm);
 }
 
-.comm-signals-table .cell-num {
+.comm-signals-table .cell-input.cell-num {
   width: 100%;
   min-width: 0;
   max-width: 58px;
@@ -1146,12 +1203,16 @@
   margin: 0;
 }
 
-.comm-signals-table .comm-first-timeout-input {
+.comm-signals-table .cell-input.comm-first-timeout-input {
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
+  text-align: right;
 }
 
-.comm-signals-table .comm-byte-len-input {
+.comm-signals-table .cell-input.comm-byte-len-input {
   width: 42px;
+  min-width: 0;
   max-width: 42px;
 }
 
@@ -1171,6 +1232,7 @@
   height: 22px;
   min-height: 22px;
   padding: 0 var(--space-1);
+  gap: 3px;
   font-size: var(--font-size-xs);
 }
 
@@ -1246,20 +1308,13 @@
     text-overflow: ellipsis;
   }
 
-  .comm-signals-table .cell-num {
+  .comm-signals-table .cell-input.cell-num {
     max-width: 100%;
   }
 
-  .comm-signals-table .comm-first-timeout-cell {
-    flex-direction: row;
-    align-items: center;
-    gap: var(--space-1);
-    flex-wrap: wrap;
-  }
-
-  .comm-signals-table .comm-first-timeout-input {
-    width: 56px;
-    flex: 0 0 auto;
+  .comm-signals-table .cell-input.comm-first-timeout-input {
+    width: 100%;
+    max-width: 100%;
   }
 }
 
@@ -1278,52 +1333,6 @@
     grid-row: auto;
     align-items: flex-start;
   }
-}
-
-/* Inline Cell Inputs */
-.cell-input {
-  width: 100%;
-  min-width: 56px;
-  height: var(--control-height-sm);
-  padding: 0 var(--space-1);
-  border: var(--border-width) solid transparent;
-  border-radius: var(--radius-control);
-  background: transparent;
-  font-size: var(--font-size-sm);
-  color: var(--text);
-}
-
-.cell-input:hover {
-  border-color: var(--border-control);
-  background: var(--input);
-}
-
-.cell-input:focus {
-  border-color: var(--primary);
-  background: var(--input);
-  outline: none;
-  box-shadow: 0 0 0 2px var(--primary-ring);
-}
-
-.cell-input.is-error {
-  border-color: var(--error);
-  background: var(--error-bg);
-  color: var(--error);
-}
-
-.cell-num {
-  width: 68px;
-  text-align: right;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-variant-ligatures: none;
-}
-
-.cell-hex {
-  width: 108px;
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-variant-ligatures: none;
 }
 
 /* Site-Wide Locked RX / TX Direction Badges */
@@ -1604,8 +1613,9 @@
   background: transparent;
 }
 
-.comm-nm-sec-input {
+.cell-input.comm-nm-sec-input {
   width: 72px;
+  min-width: 56px;
   text-align: left;
 }
 
@@ -1623,8 +1633,9 @@
   white-space: nowrap;
 }
 
-.comm-nm-limit-input {
+.cell-input.comm-nm-limit-input {
   width: 56px;
+  min-width: 48px;
   text-align: left;
 }
 
@@ -1778,11 +1789,6 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
-}
-
-.comm-byte-len-input {
-  width: 50px;
-  min-width: 44px;
 }
 
 .comm-byte-len-unit {
@@ -2074,7 +2080,7 @@
 }
 
 .legend-sig-name {
-  max-width: 118px;
+  max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

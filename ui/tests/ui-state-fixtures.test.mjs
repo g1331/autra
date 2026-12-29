@@ -638,6 +638,271 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       document.createRange = prevCreateRange;
     }
   });
+
+  test('Category 8 (#1261): rejects oversized CAN ID inputs, crushed frame names, truncated Motorola triggers, redundant first-timeout tags, missing help button, and out-of-sync breadcrumbs', () => {
+    setupSyntheticDom({
+      vw: 1280,
+      vh: 800,
+      html: `
+        <nav data-testid="breadcrumb-bar" class="breadcrumb-bar">
+          <span class="crumb-active" data-testid="crumb-active">架构全景</span>
+        </nav>
+        <div class="document-tabs">
+          <button role="tab" id="documents-tab-communication" aria-selected="true">通信与路由</button>
+        </div>
+        <table>
+          <tbody>
+            <tr class="comm-master-row" data-testid="bad-std-row">
+              <td>
+                <div class="comm-master-row-top">
+                  <span class="cell-ellipsis" data-testid="crushed-name">BMS_2D5Pdu</span>
+                  <div class="comm-master-row-right">
+                    <input class="cell-input comm-master-id-input" data-testid="wide-std-id" value="0x2D5" />
+                  </div>
+                </div>
+              </td>
+            </tr>
+            <tr class="comm-master-row" data-testid="bad-ext-row">
+              <td>
+                <div class="comm-master-row-top">
+                  <span class="cell-ellipsis" data-testid="ok-ext-name">VCU_Ext_01</span>
+                  <div class="comm-master-row-right">
+                    <input class="cell-input comm-master-id-input is-ext" data-testid="wide-ext-id" value="0x18FF50E5" />
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <table class="comm-signals-table has-first-timeout">
+          <thead>
+            <tr><th class="col-sig-first-timeout">首帧超时 (s)</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>
+                <button class="select-trigger comm-select-endian">
+                  <span class="select-trigger-value" data-testid="clipped-motorola">Motorola (BE)</span>
+                </button>
+              </td>
+              <td>
+                <span class="comm-first-timeout-tag" data-testid="forbidden-fto-tag">0=等首帧</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      `,
+    });
+
+    const mockBox = (selector, { w, h = 20, cw = w, sw = w }) => {
+      const el = document.querySelector(selector);
+      mockRect(el, { left: 10, top: 10, right: 10 + w, bottom: 10 + h });
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: cw });
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: sw });
+      return el;
+    };
+
+    mockBox('[data-testid="breadcrumb-bar"]', { w: 300, h: 28 });
+    mockBox('[data-testid="crumb-active"]', { w: 80, h: 24 });
+    mockBox('#documents-tab-communication', { w: 100, h: 28 });
+    mockBox('[data-testid="bad-std-row"]', { w: 280, h: 36 });
+    mockBox('[data-testid="crushed-name"]', { w: 45, cw: 45, sw: 72 });
+    mockBox('[data-testid="wide-std-id"]', { w: 162 });
+    mockBox('[data-testid="bad-ext-row"]', { w: 280, h: 36 });
+    mockBox('[data-testid="ok-ext-name"]', { w: 130, cw: 130, sw: 72 });
+    mockBox('[data-testid="wide-ext-id"]', { w: 120 });
+    mockBox('.comm-signals-table.has-first-timeout', { w: 720, h: 100 });
+    mockBox('[data-testid="clipped-motorola"]', { w: 50, cw: 50, sw: 75 });
+    mockBox('[data-testid="forbidden-fto-tag"]', { w: 68, h: 18 });
+
+    const badAudit = auditDomHardAssertions({ doc: document, win: window });
+    const cats = badAudit.violations.map((v) => v.category);
+    expect(cats).toContain('comm-frame-id-width');
+    expect(badAudit.violations.filter((v) => v.category === 'comm-frame-id-width')).toHaveLength(2);
+    expect(cats).toContain('comm-frame-name-crushed');
+    expect(cats).toContain('comm-endian-truncated');
+    expect(cats).toContain('comm-first-timeout-tag-forbidden');
+    expect(cats).toContain('comm-first-timeout-help-missing');
+    expect(cats).toContain('breadcrumb-tab-sync');
+
+    // Now fix all 6 defects -> 0 Category 8 violations
+    document.querySelector('[data-testid="crumb-active"]').textContent = '通信与路由';
+    mockBox('[data-testid="crushed-name"]', { w: 199, cw: 199, sw: 72 });
+    mockBox('[data-testid="wide-std-id"]', { w: 66 });
+    mockBox('[data-testid="wide-ext-id"]', { w: 90 });
+    mockBox('[data-testid="clipped-motorola"]', { w: 85, cw: 85, sw: 75 });
+    document.querySelector('[data-testid="forbidden-fto-tag"]').remove();
+    const helpBtn = document.createElement('button');
+    helpBtn.type = 'button';
+    helpBtn.setAttribute('data-testid', 'comm-first-timeout-help');
+    helpBtn.textContent = '?';
+    document.querySelector('.col-sig-first-timeout').appendChild(helpBtn);
+    mockBox('[data-testid="comm-first-timeout-help"]', { w: 18, h: 18 });
+
+    const cleanAudit = auditDomHardAssertions({ doc: document, win: window });
+    const cat8Set = new Set([
+      'comm-frame-id-width',
+      'comm-frame-name-crushed',
+      'comm-endian-truncated',
+      'comm-first-timeout-tag-forbidden',
+      'comm-first-timeout-help-missing',
+      'comm-table-hscroll',
+      'comm-pos-cell-clipped',
+      'comm-matrix-selector-missing',
+      'breadcrumb-tab-sync',
+    ]);
+    expect(cleanAudit.violations.filter((v) => cat8Set.has(v.category))).toEqual([]);
+  });
+
+  test('Category 8 R2 (#1261): rejects missing BMS selectors, 1px overflow/subpixel width, compact thead-trapped help, and Configuration breadcrumb parent/object drift', () => {
+    const mockBox = (selector, { left = 10, top = 10, w, h = 20, cw = w, sw = w }) => {
+      const el = document.querySelector(selector);
+      mockRect(el, { left, top, right: left + w, bottom: top + h });
+      Object.defineProperty(el, 'clientWidth', { configurable: true, value: cw });
+      Object.defineProperty(el, 'scrollWidth', { configurable: true, value: sw });
+      return el;
+    };
+
+    // 1. Strict BMS audit fails loudly when required selectors are missing (no silent pass)
+    setupSyntheticDom({
+      vw: 1440,
+      vh: 900,
+      html: `<div class="comm-master-detail"></div>`,
+    });
+    const missingAudit = auditDomHardAssertions({
+      doc: document,
+      win: window,
+      fixtureId: 'communication/bms-prefix-first-timeout',
+    });
+    expect(
+      missingAudit.violations.filter((v) => v.category === 'comm-matrix-selector-missing').length,
+    ).toBeGreaterThanOrEqual(5);
+
+    // 2. 1px overflow (no +1 tolerance), subpixel 72.4px width, table hscroll, clipped pos cell, and compact thead-trapped help ALL fail
+    setupSyntheticDom({
+      vw: 1280,
+      vh: 800,
+      html: `
+        <div class="comm-master-detail">
+          <table><tbody>
+            <tr class="comm-master-row" data-testid="row-1">
+              <td>
+                <div class="comm-master-row-top">
+                  <span class="cell-ellipsis" data-testid="name-1px">BMS_2D5Pdu</span>
+                  <div class="comm-master-row-right">
+                    <input class="cell-input comm-master-id-input" data-testid="id-72-4" value="0x2D5" />
+                  </div>
+                </div>
+              </td>
+            </tr>
+          </tbody></table>
+          <section data-testid="comm-detail-pane">
+            <div class="comm-signals-table-wrap" data-testid="wrap-1px">
+              <table class="comm-signals-table has-first-timeout" style="display: block;">
+                <thead>
+                  <tr><th><button type="button" data-testid="comm-first-timeout-help">?</button></th></tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <button class="select-trigger comm-select-endian">
+                        <span class="select-trigger-value" data-testid="motorola-1px">Motorola (BE)</span>
+                      </button>
+                    </td>
+                    <td class="comm-sig-pos-cell" data-testid="pos-clipped">Byte 0.7</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      `,
+    });
+    mockBox('[data-testid="row-1"]', { w: 280, h: 36 });
+    mockBox('[data-testid="name-1px"]', { w: 120, cw: 120, sw: 121 });
+    mockBox('[data-testid="id-72-4"]', { w: 72.4 });
+    mockBox('[data-testid="comm-detail-pane"]', { w: 720, h: 300 });
+    mockBox('[data-testid="wrap-1px"]', { left: 10, w: 700, h: 120, cw: 700, sw: 701 });
+    mockBox('.comm-signals-table.has-first-timeout', { w: 700, h: 100 });
+    mockBox('[data-testid="comm-first-timeout-help"]', { w: 18, h: 18 });
+    mockBox('[data-testid="motorola-1px"]', { w: 75, cw: 75, sw: 76 });
+    mockBox('[data-testid="pos-clipped"]', { left: 660, w: 70, cw: 70, sw: 70 });
+
+    const strictFail = auditDomHardAssertions({ doc: document, win: window });
+    const strictCats = strictFail.violations.map((v) => v.category);
+    expect(strictCats).toContain('comm-frame-id-width');
+    expect(strictCats).toContain('comm-frame-name-crushed');
+    expect(strictCats).toContain('comm-endian-truncated');
+    expect(strictCats).toContain('comm-table-hscroll');
+    expect(strictCats).toContain('comm-pos-cell-clipped');
+    expect(strictCats).toContain('comm-first-timeout-help-missing');
+
+    // Moving the single help button out of clipped thead into the guidance bar satisfies compact layout
+    const guidanceBar = document.createElement('div');
+    guidanceBar.setAttribute('data-testid', 'comm-first-timeout-guidance');
+    const movedHelp = document.querySelector('[data-testid="comm-first-timeout-help"]');
+    guidanceBar.appendChild(movedHelp);
+    document.querySelector('[data-testid="comm-detail-pane"]').prepend(guidanceBar);
+    mockBox('[data-testid="comm-first-timeout-guidance"]', { w: 700, h: 22 });
+    mockBox('[data-testid="comm-first-timeout-help"]', { w: 18, h: 18 });
+    const compactFixed = auditDomHardAssertions({ doc: document, win: window });
+    expect(
+      compactFixed.violations.filter((v) => v.category === 'comm-first-timeout-help-missing'),
+    ).toEqual([]);
+
+    // 3. Real Configuration tab ID (`documents-tab-configuration-` + `data-doc-kind="configuration"`)
+    //    passes for unselected & deep selected object, and rejects wrong parent or stale leaf
+    setupSyntheticDom({
+      vw: 1280,
+      vh: 800,
+      html: `
+        <nav data-testid="breadcrumb-bar" class="breadcrumb-bar">
+          <span class="crumb-active" data-testid="cfg-active">配置对象</span>
+        </nav>
+        <div class="document-tabs">
+          <button role="tab" id="documents-tab-configuration-" data-doc-kind="configuration" aria-selected="true">配置对象</button>
+        </div>
+      `,
+    });
+    mockBox('[data-testid="breadcrumb-bar"]', { w: 320, h: 28 });
+    mockBox('[data-testid="cfg-active"]', { w: 80, h: 24 });
+    mockBox('#documents-tab-configuration-', { w: 96, h: 28 });
+    expect(
+      auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+        (v) => v.category === 'breadcrumb-tab-sync',
+      ),
+    ).toEqual([]);
+
+    // Stale object leaf without Configuration parent MUST fail
+    document.querySelector('[data-testid="cfg-active"]').textContent = 'WheelSpeed';
+    expect(
+      auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+        (v) => v.category === 'breadcrumb-tab-sync',
+      ),
+    ).toHaveLength(1);
+
+    // Wrong parent ("架构全景" > "WheelSpeed") MUST fail
+    const parentBtn = document.createElement('button');
+    parentBtn.className = 'crumb-btn';
+    parentBtn.textContent = '架构全景';
+    document
+      .querySelector('[data-testid="breadcrumb-bar"]')
+      .insertBefore(parentBtn, document.querySelector('[data-testid="cfg-active"]'));
+    mockBox('.crumb-btn', { w: 80, h: 24 });
+    expect(
+      auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+        (v) => v.category === 'breadcrumb-tab-sync',
+      ),
+    ).toHaveLength(1);
+
+    // Correct parent ("配置对象" > "WheelSpeed") PASSES
+    parentBtn.textContent = '配置对象';
+    expect(
+      auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+        (v) => v.category === 'breadcrumb-tab-sync',
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe('Review runner directory safety validation (#1128)', () => {
