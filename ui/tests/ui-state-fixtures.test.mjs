@@ -903,6 +903,170 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       ),
     ).toEqual([]);
   });
+
+  test('Category 9 G2 (#1275): rejects left accent stripes via box-shadow inset 2px, asymmetric border-left, ::before bar, and :hover rules while allowing uniform 1px boxes', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <style>
+          .g2-hover-shadow:hover { box-shadow: inset 2px 0 0 rgb(137, 84, 7); }
+          .g2-hover-border:hover { border-left: 3px solid rgb(167, 31, 72); }
+          .g2-pseudo-bar::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background-color: rgb(246, 200, 121);
+          }
+          .g2-status-dot::before {
+            content: '';
+            position: absolute;
+            left: 2px;
+            top: 8px;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            background-color: rgb(18, 99, 63);
+          }
+        </style>
+        <div
+          class="autra-card gw-item-card is-selected"
+          data-testid="bad-inset-author-order"
+          style="box-shadow: inset 2px 0 0 rgb(246, 200, 121);"
+        >Selected source</div>
+        <div
+          class="autra-card gw-item-card is-selected-target"
+          data-testid="bad-inset-chromium-order"
+          style="box-shadow: rgb(112, 221, 218) 2px 0px 0px 0px inset;"
+        >Selected target</div>
+        <div
+          class="autra-card gw-item-card has-error"
+          data-testid="bad-border-left"
+          style="border-top: 1px solid rgb(59, 71, 91); border-left: 3px solid rgb(167, 31, 72);"
+        >Error card</div>
+        <div
+          class="autra-banner gw-notice-strip g2-pseudo-bar"
+          data-testid="bad-pseudo-left-bar"
+          style="position: relative;"
+        >Pseudo bar notice</div>
+        <div
+          class="autra-card gw-item-card g2-hover-shadow"
+          data-testid="bad-hover-shadow"
+        >Hover shadow card</div>
+        <div
+          class="autra-card gw-item-card g2-hover-border"
+          data-testid="bad-hover-border"
+        >Hover border card</div>
+        <div
+          class="autra-card gw-item-card is-selected"
+          data-testid="good-uniform-inset"
+          style="box-shadow: inset 0 0 0 1px rgb(246, 200, 121);"
+        >Healthy uniform 1px inset</div>
+        <div
+          class="autra-card gw-item-card"
+          data-testid="good-uniform-border"
+          style="border: 1px solid rgb(59, 71, 91);"
+        >Healthy uniform 1px border</div>
+        <div
+          class="autra-card gw-item-card"
+          data-testid="good-bottom-tab"
+          style="box-shadow: inset 0 -2px 0 rgb(246, 200, 121);"
+        >Bottom underline only</div>
+        <div
+          class="autra-banner g2-status-dot"
+          data-testid="good-small-dot"
+          style="position: relative;"
+        >Small circular dot</div>
+      `,
+    });
+
+    for (const tid of [
+      'bad-inset-author-order',
+      'bad-inset-chromium-order',
+      'bad-border-left',
+      'bad-pseudo-left-bar',
+      'bad-hover-shadow',
+      'bad-hover-border',
+      'good-uniform-inset',
+      'good-uniform-border',
+      'good-bottom-tab',
+      'good-small-dot',
+    ]) {
+      mockRect(document.querySelector(`[data-testid="${tid}"]`), {
+        left: 10,
+        top: 10,
+        right: 310,
+        bottom: 58,
+      });
+    }
+
+    const audit = auditDomHardAssertions({ doc: document, win: window });
+    const g2 = audit.violations.filter((v) => v.category === 'left-accent-stripe');
+    const flaggedSelectors = g2.map((v) => v.selector);
+
+    expect(flaggedSelectors).toContain('div[data-testid="bad-inset-author-order"]');
+    expect(flaggedSelectors).toContain('div[data-testid="bad-inset-chromium-order"]');
+    expect(flaggedSelectors).toContain('div[data-testid="bad-border-left"]');
+    expect(flaggedSelectors).toContain('div[data-testid="bad-pseudo-left-bar"]::before');
+    expect(flaggedSelectors).toContain('div[data-testid="bad-hover-shadow"]:hover');
+    expect(flaggedSelectors).toContain('div[data-testid="bad-hover-border"]:hover');
+
+    // Healthy uniform 1px inset, uniform 1px border, bottom-only tab bar, and 6x6 dot MUST pass
+    expect(flaggedSelectors.some((s) => s.includes('good-uniform-inset'))).toBe(false);
+    expect(flaggedSelectors.some((s) => s.includes('good-uniform-border'))).toBe(false);
+    expect(flaggedSelectors.some((s) => s.includes('good-bottom-tab'))).toBe(false);
+    expect(flaggedSelectors.some((s) => s.includes('good-small-dot'))).toBe(false);
+    expect(g2).toHaveLength(6);
+
+    // Also verify the live Chromium getComputedStyle(el, '::before') path directly
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `<div class="autra-card" data-testid="live-pseudo-bar">Live pseudo bar</div>`,
+    });
+    const liveCard = document.querySelector('[data-testid="live-pseudo-bar"]');
+    mockRect(liveCard, { left: 10, top: 10, right: 310, bottom: 58 });
+    const fakeWin = {
+      innerWidth: 1080,
+      innerHeight: 720,
+      getComputedStyle: (el, pseudo) => {
+        if (el === liveCard && pseudo === '::before') {
+          return {
+            content: '""',
+            display: 'block',
+            visibility: 'visible',
+            opacity: '1',
+            position: 'absolute',
+            left: '0px',
+            right: 'auto',
+            top: '0px',
+            bottom: '0px',
+            width: '3px',
+            height: '48px',
+            backgroundColor: 'rgb(246, 200, 121)',
+            backgroundImage: 'none',
+            borderLeftWidth: '0px',
+            borderLeftStyle: 'none',
+            borderLeftColor: 'transparent',
+          };
+        }
+        return window.getComputedStyle(el);
+      },
+    };
+    const liveAudit = auditDomHardAssertions({
+      doc: document,
+      win: fakeWin,
+      enablePseudoComputedStyle: true,
+    });
+    expect(
+      liveAudit.violations
+        .filter((v) => v.category === 'left-accent-stripe')
+        .map((v) => v.selector),
+    ).toContain('div[data-testid="live-pseudo-bar"]::before');
+  });
 });
 
 describe('Review runner directory safety validation (#1128)', () => {

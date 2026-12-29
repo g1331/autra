@@ -903,7 +903,7 @@ export function CommunicationGatewayPanel({
 
                 <dl className="gw-bridge-kv">
                   <dt>{t('editor.comm.routeCanIds')}</dt>
-                  <dd className="mono">
+                  <dd className="mono" data-testid="gw-bridge-can-ids">
                     {formatGatewayCanId(
                       activePduRRoute.sourceEndpoint?.canId,
                       activePduRRoute.sourceEndpoint?.idFormat ?? 'unknown',

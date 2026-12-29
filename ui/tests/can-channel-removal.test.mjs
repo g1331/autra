@@ -749,3 +749,118 @@ test('useWorkbench CAN channel removal switches to adjacent channel, supports 0-
   expect(afterSecondUndo.getByRole('tab', { name: /PowertrainFd/ })).not.toBeNull();
   afterSecondUndo.unmount();
 });
+
+test('B6 (#1275): CanChannelRemovalDialog keeps inline failure reason and retry/close recovery after external notice is dismissed, with zero mutations on close', async () => {
+  const twoModel = makeTwoChannelModel();
+  let previewAttempts = 0;
+  let applyCalls = 0;
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: '1:1',
+      hasWorkspace: true,
+    });
+  const reply = (value) => ({ value, inputFingerprint: '1:1', capabilities: caps() });
+
+  native.invoke.mockImplementation(async (command) => {
+    switch (command) {
+      case 'workbench_capabilities':
+        return caps();
+      case 'open_project':
+        return reply(mockWorkspace({ name: 'DualCanEcu', dirty: false }));
+      case 'project_projection':
+        return reply(twoModel.projection);
+      case 'inspect_integration':
+        return reply(twoModel.inspection);
+      case 'preview_can_channel_removal':
+        previewAttempts += 1;
+        if (previewAttempts === 1) {
+          throw new Error('ARXML cluster lock timeout on /Extract/ChassisCan');
+        }
+        return reply(
+          makeRemovalPreview({
+            channelName: 'ChassisCan',
+            clusterPath: '/Extract/ChassisCan',
+            remainingChannels: 1,
+          }),
+        );
+      case 'apply_can_channel_removal':
+        applyCalls += 1;
+        return reply(null);
+      default:
+        return reply(null);
+    }
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  act(() => result.current.setImportPaths(['/proj/extract.arxml']));
+  await act(async () => {
+    result.current.importProject();
+  });
+  await waitFor(() => expect(result.current.workspace?.name).toBe('DualCanEcu'));
+
+  // 1. Preflight fails -> dialog opens in inline error state
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'CanController_0',
+      name: 'ChassisCan',
+      clusterPath: '/Extract/ChassisCan',
+      physicalChannelPath: '/Extract/ChassisCan/Channel',
+      adjacentChannel: 'PowertrainFd',
+    });
+  });
+  expect(result.current.canChannelRemovalOpen).toBe(true);
+  expect(result.current.canChannelRemovalPreview).toBeNull();
+  expect(result.current.canChannelRemovalError).not.toBeNull();
+
+  // 2. User dismisses external/global notification toast -> c.notice becomes null
+  act(() => {
+    result.current.setNotice(null);
+  });
+  expect(result.current.notice).toBeNull();
+
+  // 3. Dialog STILL renders the exact failure reason inline with retry & close buttons, never dangling "上方错误详情"
+  const view = render(React.createElement(PreviewDialogs, { controller: result.current }));
+  const dialog = await waitFor(() => {
+    const el = document.querySelector('[role="dialog"]');
+    expect(el).not.toBeNull();
+    return el;
+  });
+
+  const errorBox = within(dialog).getByTestId('can-remove-error-empty');
+  expect(errorBox.getAttribute('role')).toBe('alert');
+  expect(errorBox.textContent).not.toContain('上方错误详情');
+  expect(errorBox.textContent).not.toMatch(/error above/i);
+  const reasonEl = within(dialog).getByTestId('can-remove-error-reason');
+  expect(reasonEl.textContent).toContain('ARXML cluster lock timeout on /Extract/ChassisCan');
+  expect(within(dialog).getByTestId('can-remove-confirm-btn').disabled).toBe(true);
+
+  // Verify English copy also avoids dangling "error above"
+  act(() => previewLanguage('en'));
+  expect(within(dialog).getByTestId('can-remove-error-empty').textContent).not.toMatch(
+    /error above/i,
+  );
+  expect(within(dialog).getByTestId('can-remove-retry-btn').textContent).toContain(
+    translate('workflow.dbc.removeRetry'),
+  );
+  act(() => previewLanguage('zh-CN'));
+
+  // 4. Clicking Retry re-runs preflight and recovers cleanly when preview succeeds
+  await act(async () => {
+    fireEvent.click(within(dialog).getByTestId('can-remove-retry-btn'));
+  });
+  view.rerender(React.createElement(PreviewDialogs, { controller: result.current }));
+  expect(previewAttempts).toBe(2);
+  expect(result.current.canChannelRemovalError).toBeNull();
+  expect(result.current.canChannelRemovalPreview?.channelName).toBe('ChassisCan');
+  expect(within(dialog).getByTestId('can-remove-preview')).toBeTruthy();
+
+  // 5. Closing without confirming leaves channels & routes completely unchanged
+  act(() => {
+    fireEvent.click(within(dialog).getByTestId('can-remove-cancel-btn'));
+  });
+  expect(result.current.canChannelRemovalOpen).toBe(false);
+  expect(applyCalls).toBe(0);
+  expect(result.current.workspace?.dirty).toBe(false);
+  view.unmount();
+});

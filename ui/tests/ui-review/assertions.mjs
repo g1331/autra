@@ -32,6 +32,12 @@
  *      - Zero redundant `.comm-first-timeout-tag` pills and focusable `?` help button when the
  *        first-timeout column is present;
  *      - Topbar `.breadcrumb-bar` stays synchronized with the active document tab at desktop widths (`> 960px`).
+ *   9. Site-wide forbidden left accent stripe gate (G2, #1275):
+ *      audits visible cards, list items, notices/banners, and gateway source/target/selected/hover
+ *      states to reject:
+ *      - asymmetric left borders (`borderLeftWidth >= 2px` and `borderLeftWidth > borderTopWidth`),
+ *      - single-side left inset box-shadows (`inset` with positive `offsetX >= 2px`, `offsetY == 0`, `blur == 0`),
+ *      - left-edge narrow vertical `::before` / `::after` accent bars (`width` 2..6px, `height >= 50%` of parent).
  */
 
 import {
@@ -1169,6 +1175,529 @@ export function auditDomHardAssertions(options = {}) {
     }
   }
 
+  // ------------------------------------------------------------------
+  // 9. Gate G2: Site-wide forbidden left accent stripe audit (#1275)
+  //    Checks visible cards, list items, banners, notices, and gateway
+  //    source/target/selected/hover states for:
+  //      (a) asymmetric thick left border (`borderLeftWidth >= 2px > borderTopWidth`),
+  //      (b) single-side left `inset` box-shadow (`offsetX >= 2px, offsetY == 0, blur == 0`),
+  //      (c) narrow vertical `::before` / `::after` accent bar along the left edge.
+  // ------------------------------------------------------------------
+  const isTransparentColor = (raw) => {
+    if (!raw || typeof raw !== 'string') return true;
+    const v = raw.trim().toLowerCase();
+    if (!v || v === 'none' || v === 'transparent') return true;
+    const rgbaComma =
+      /^rgba\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*([0-9.]+)\s*\)$/.exec(
+        v,
+      );
+    if (rgbaComma && Number.parseFloat(rgbaComma[1]) === 0) return true;
+    const slashAlpha = /\/\s*([0-9.]+%?)\s*\)$/.exec(v);
+    if (slashAlpha) {
+      const alpha = Number.parseFloat(slashAlpha[1]);
+      if (Number.isFinite(alpha) && alpha === 0) return true;
+    }
+    return false;
+  };
+
+  const splitCssCommaList = (raw) => {
+    const parts = [];
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i < raw.length; i += 1) {
+      const ch = raw[i];
+      if (ch === '(') depth += 1;
+      else if (ch === ')') depth = Math.max(0, depth - 1);
+      else if (ch === ',' && depth === 0) {
+        parts.push(raw.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(raw.slice(start));
+    return parts.map((s) => s.trim()).filter(Boolean);
+  };
+
+  const parsePxToken = (token) => {
+    if (!token || typeof token !== 'string') return null;
+    const t = token.trim().toLowerCase();
+    if (t === '0') return 0;
+    const m = /^(-?\d+(?:\.\d+)?)(px|rem|em)?$/.exec(t);
+    if (!m) return null;
+    const num = Number.parseFloat(m[1]);
+    if (!Number.isFinite(num)) return null;
+    if (m[2] === 'rem' || m[2] === 'em') return num * 16;
+    if (!m[2] && num !== 0) return null;
+    return num;
+  };
+
+  const stripBalancedFunctions = (raw) => {
+    let out = '';
+    let i = 0;
+    while (i < raw.length) {
+      const fnMatch = /^[a-zA-Z_-]+\(/.exec(raw.slice(i));
+      if (fnMatch) {
+        let depth = 0;
+        let j = i + fnMatch[0].length - 1;
+        while (j < raw.length) {
+          if (raw[j] === '(') depth += 1;
+          else if (raw[j] === ')') {
+            depth -= 1;
+            if (depth === 0) {
+              j += 1;
+              break;
+            }
+          }
+          j += 1;
+        }
+        out += ' ';
+        i = j;
+      } else {
+        out += raw[i];
+        i += 1;
+      }
+    }
+    return out;
+  };
+
+  const detectLeftInsetShadowStripe = (rawBoxShadow) => {
+    if (!rawBoxShadow || typeof rawBoxShadow !== 'string') return null;
+    const trimmed = rawBoxShadow.trim();
+    if (!trimmed || trimmed === 'none') return null;
+    for (const layer of splitCssCommaList(trimmed)) {
+      if (!/\binset\b/i.test(layer)) continue;
+      if (
+        /\btransparent\b/i.test(layer) ||
+        /rgba\(\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?\s*,\s*0(?:\.0+)?\s*\)/i.test(
+          layer,
+        ) ||
+        /\/\s*0(?:\.0+)?%?\s*\)/i.test(layer)
+      ) {
+        continue;
+      }
+      const stripped = stripBalancedFunctions(layer).replace(/\binset\b/gi, ' ');
+      const lengths = [];
+      for (const tok of stripped.split(/\s+/).filter(Boolean)) {
+        const px = parsePxToken(tok);
+        if (px !== null) lengths.push(px);
+      }
+      if (lengths.length < 2) continue;
+      const offsetX = lengths[0];
+      const offsetY = lengths[1];
+      const blur = lengths[2] ?? 0;
+      if (offsetX >= 1.95 && Math.abs(offsetY) <= 0.5 && blur <= 0.5) {
+        return { layer, offsetX, offsetY, blur };
+      }
+    }
+    return null;
+  };
+
+  const detectBorderLeftStripe = (style, rect) => {
+    if (rect && rect.width <= 8 && rect.height <= 8) return null;
+    const leftStyle = (style.borderLeftStyle || '').trim().toLowerCase();
+    if (!leftStyle || leftStyle === 'none' || leftStyle === 'hidden') return null;
+    if (isTransparentColor(style.borderLeftColor)) return null;
+    const bl = Number.parseFloat(style.borderLeftWidth || '0') || 0;
+    const bt = Number.parseFloat(style.borderTopWidth || '0') || 0;
+    if (bl >= 1.95 && bl > bt + 0.5) {
+      return { borderLeftWidth: bl, borderTopWidth: bt };
+    }
+    return null;
+  };
+
+  const isJsdomEnv =
+    options.enablePseudoComputedStyle === true
+      ? false
+      : typeof win?.navigator?.userAgent === 'string' && /jsdom/i.test(win.navigator.userAgent);
+
+  const detectPseudoLeftStripe = (el, pseudo, parentRect) => {
+    if (isJsdomEnv) return null;
+    if (
+      el.matches(
+        '.panel-resize-handle, .comm-split-handle, .document-tabs-shell, .bus-wire, .sched-seq-stem',
+      )
+    ) {
+      return null;
+    }
+    let pStyle;
+    try {
+      pStyle = win.getComputedStyle(el, pseudo);
+    } catch {
+      return null;
+    }
+    if (!pStyle) return null;
+    const content = (pStyle.content || '').trim();
+    if (!content || content === 'none' || content === 'normal') return null;
+    if (
+      pStyle.display === 'none' ||
+      pStyle.visibility === 'hidden' ||
+      Number.parseFloat(pStyle.opacity || '1') === 0
+    ) {
+      return null;
+    }
+    const hasBg =
+      !isTransparentColor(pStyle.backgroundColor) ||
+      Boolean(pStyle.backgroundImage && pStyle.backgroundImage !== 'none');
+    const pBorderLeft = Number.parseFloat(pStyle.borderLeftWidth || '0') || 0;
+    const pBorderStyle = (pStyle.borderLeftStyle || '').trim().toLowerCase();
+    const hasLeftBorder =
+      pBorderLeft >= 1.95 &&
+      pBorderStyle !== 'none' &&
+      pBorderStyle !== 'hidden' &&
+      !isTransparentColor(pStyle.borderLeftColor);
+    if (!hasBg && !hasLeftBorder) return null;
+
+    const rawW = parsePxToken(pStyle.width);
+    const effWidth = rawW !== null && rawW > 0 ? rawW : hasLeftBorder ? pBorderLeft : 0;
+    if (effWidth < 1.95 || effWidth > 6.5) return null;
+
+    const parentHeight = parentRect?.height || 0;
+    let effHeight = parsePxToken(pStyle.height);
+    if (effHeight === null && (pStyle.height || '').trim() === '100%') {
+      effHeight = parentHeight;
+    }
+    if (effHeight === null && (pStyle.position === 'absolute' || pStyle.position === 'fixed')) {
+      const topPx = parsePxToken(pStyle.top);
+      const bottomPx = parsePxToken(pStyle.bottom);
+      if (topPx !== null && bottomPx !== null) {
+        effHeight = Math.max(0, parentHeight - topPx - bottomPx);
+      }
+    }
+    if (
+      parentHeight <= 0 ||
+      effHeight === null ||
+      effHeight < parentHeight * 0.5 ||
+      effHeight <= effWidth * 1.5
+    ) {
+      return null;
+    }
+
+    if (pStyle.position === 'absolute' || pStyle.position === 'fixed') {
+      const leftPx = parsePxToken(pStyle.left);
+      const rightPx = parsePxToken(pStyle.right);
+      if (leftPx !== null) {
+        if (leftPx < -1 || leftPx > 4.5) return null;
+      } else if (rightPx !== null) {
+        return null;
+      } else if (pseudo !== '::before') {
+        return null;
+      }
+    } else if (pseudo !== '::before') {
+      return null;
+    }
+
+    return {
+      pseudo,
+      width: Number(effWidth.toFixed(1)),
+      height: Number(effHeight.toFixed(1)),
+      parentHeight: Math.round(parentHeight),
+    };
+  };
+
+  const leftAccentAuditSelector = [
+    '.autra-card',
+    '[class*="card"]',
+    '.autra-banner',
+    '[role="alert"]',
+    '[role="status"]',
+    '.notice',
+    '.notice-toast',
+    '.scope-notice',
+    '.tb-prereq-strip',
+    '.tb-alert-box',
+    '.gw-item-card',
+    '.gw-bridge-card',
+    '.gw-notice-strip',
+    '.gw-issue-item',
+    '.gw-candidate-row',
+    '.dbc-delta-blocking-banner',
+    '.can-remove-zero-banner',
+    '.can-remove-finding-item',
+    '.diag-delete-blocked',
+    '.notif-item',
+    '.tree-row',
+    '[role="listitem"]',
+    '[role="treeitem"]',
+    '[role="option"]',
+    'li',
+  ].join(',');
+
+  const auditedAccentEls = [...doc.querySelectorAll(leftAccentAuditSelector)].filter(
+    (el) => isVisible(el) && (!activeDialog || activeDialog.contains(el)),
+  );
+
+  const flaggedPseudoKeys = new Set();
+
+  for (const el of auditedAccentEls) {
+    const style = win.getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+
+    const borderHit = detectBorderLeftStripe(style, rect);
+    if (borderHit) {
+      violations.push({
+        category: 'left-accent-stripe',
+        selector: describeEl(el),
+        message: `Forbidden asymmetric left border stripe (${borderHit.borderLeftWidth}px left vs ${borderHit.borderTopWidth}px top); use soft fill + uniform 1px border`,
+        detail: { kind: 'border-left', ...borderHit },
+      });
+    }
+
+    const shadowHit = detectLeftInsetShadowStripe(style.boxShadow);
+    if (shadowHit) {
+      violations.push({
+        category: 'left-accent-stripe',
+        selector: describeEl(el),
+        message: `Forbidden left inset box-shadow accent stripe (${shadowHit.layer}); use soft fill + uniform 1px border`,
+        detail: { kind: 'box-shadow-inset', ...shadowHit },
+      });
+    }
+
+    for (const pseudo of ['::before', '::after']) {
+      const pseudoHit = detectPseudoLeftStripe(el, pseudo, rect);
+      if (pseudoHit) {
+        const key = `${describeEl(el)}${pseudo}`;
+        flaggedPseudoKeys.add(key);
+        violations.push({
+          category: 'left-accent-stripe',
+          selector: key,
+          message: `Forbidden left-edge ${pseudo} vertical accent bar (${pseudoHit.width}px × ${pseudoHit.height}px on ${pseudoHit.parentHeight}px parent)`,
+          detail: { kind: 'pseudo-left-bar', ...pseudoHit },
+        });
+      }
+    }
+  }
+
+  // Also audit :hover and ::before/::after CSS rules that target any visible audited
+  // card/list/banner element, catching hover-only stripes and jsdom pseudo-element bars.
+  const inspectPseudoRuleStyle = (ruleStyle) => {
+    const content = (ruleStyle.getPropertyValue('content') || ruleStyle.content || '').trim();
+    if (!content || content === 'none' || content === 'normal') return null;
+    const display = (ruleStyle.getPropertyValue('display') || ruleStyle.display || '').trim();
+    const visibility = (
+      ruleStyle.getPropertyValue('visibility') ||
+      ruleStyle.visibility ||
+      ''
+    ).trim();
+    if (display === 'none' || visibility === 'hidden') return null;
+
+    const bgColor = (
+      ruleStyle.getPropertyValue('background-color') ||
+      ruleStyle.backgroundColor ||
+      ''
+    ).trim();
+    const bgShorthand = (
+      ruleStyle.getPropertyValue('background') ||
+      ruleStyle.background ||
+      ''
+    ).trim();
+    const hasBg =
+      (bgColor && !isTransparentColor(bgColor)) ||
+      (bgShorthand && !isTransparentColor(bgShorthand));
+
+    const blWidthRaw = (
+      ruleStyle.getPropertyValue('border-left-width') ||
+      ruleStyle.borderLeftWidth ||
+      ''
+    ).trim();
+    const blShort = (
+      ruleStyle.getPropertyValue('border-left') ||
+      ruleStyle.borderLeft ||
+      ''
+    ).trim();
+    const blPx =
+      parsePxToken(blWidthRaw) ??
+      (() => {
+        const m = /\b(\d+(?:\.\d+)?px)\b/i.exec(blShort);
+        return m ? parsePxToken(m[1]) : null;
+      })();
+    const hasLeftBorder =
+      blPx !== null && blPx >= 1.95 && !/\b(?:none|hidden|transparent)\b/i.test(blShort);
+    if (!hasBg && !hasLeftBorder) return null;
+
+    const widthRaw = (ruleStyle.getPropertyValue('width') || ruleStyle.width || '').trim();
+    const wPx = parsePxToken(widthRaw);
+    const effWidth = wPx !== null && wPx > 0 ? wPx : hasLeftBorder ? blPx : 0;
+    if (effWidth < 1.95 || effWidth > 6.5) return null;
+
+    const position = (ruleStyle.getPropertyValue('position') || ruleStyle.position || '').trim();
+    const leftRaw = (ruleStyle.getPropertyValue('left') || ruleStyle.left || '').trim();
+    const rightRaw = (ruleStyle.getPropertyValue('right') || ruleStyle.right || '').trim();
+    const topRaw = (ruleStyle.getPropertyValue('top') || ruleStyle.top || '').trim();
+    const bottomRaw = (ruleStyle.getPropertyValue('bottom') || ruleStyle.bottom || '').trim();
+    const heightRaw = (ruleStyle.getPropertyValue('height') || ruleStyle.height || '').trim();
+
+    return {
+      effWidth,
+      position,
+      leftPx: parsePxToken(leftRaw),
+      rightPx: parsePxToken(rightRaw),
+      topPx: parsePxToken(topRaw),
+      bottomPx: parsePxToken(bottomRaw),
+      heightRaw,
+      heightPx: parsePxToken(heightRaw),
+    };
+  };
+
+  const collectAccentCssRules = (ruleList, outHover, outPseudo) => {
+    if (!ruleList) return;
+    for (const rule of ruleList) {
+      if (rule.selectorText && rule.style) {
+        if (/:hover\b/i.test(rule.selectorText)) {
+          const rawShadow = rule.style.getPropertyValue('box-shadow') || rule.style.boxShadow || '';
+          const shadowHit = detectLeftInsetShadowStripe(rawShadow);
+          const rawBlWidth =
+            rule.style.getPropertyValue('border-left-width') || rule.style.borderLeftWidth || '';
+          const rawBlShorthand =
+            rule.style.getPropertyValue('border-left') || rule.style.borderLeft || '';
+          const rawBtWidth =
+            rule.style.getPropertyValue('border-top-width') || rule.style.borderTopWidth || '';
+          const blPx =
+            parsePxToken(rawBlWidth) ??
+            (() => {
+              const m = /\b(\d+(?:\.\d+)?px)\b/i.exec(rawBlShorthand);
+              return m ? parsePxToken(m[1]) : null;
+            })();
+          const btPx = parsePxToken(rawBtWidth) ?? 0;
+          const borderHit =
+            blPx !== null &&
+            blPx >= 1.95 &&
+            blPx > btPx + 0.5 &&
+            !/\b(?:none|hidden|transparent)\b/i.test(rawBlShorthand);
+          if (shadowHit || borderHit) {
+            outHover.push({
+              selectorText: rule.selectorText,
+              kind: shadowHit ? 'hover-box-shadow-inset' : 'hover-border-left',
+              raw: shadowHit ? shadowHit.layer : rawBlShorthand || rawBlWidth,
+            });
+          }
+        }
+        if (/::?(?:before|after)\b/i.test(rule.selectorText)) {
+          const pseudoMeta = inspectPseudoRuleStyle(rule.style);
+          if (pseudoMeta) {
+            outPseudo.push({
+              selectorText: rule.selectorText,
+              meta: pseudoMeta,
+            });
+          }
+        }
+      }
+      if (rule.cssRules) {
+        collectAccentCssRules(rule.cssRules, outHover, outPseudo);
+      }
+    }
+  };
+
+  if (auditedAccentEls.length > 0 && doc.styleSheets) {
+    const hoverRules = [];
+    const pseudoRules = [];
+    for (const sheet of doc.styleSheets) {
+      try {
+        collectAccentCssRules(sheet.cssRules, hoverRules, pseudoRules);
+      } catch {
+        // Ignore cross-origin stylesheets.
+      }
+    }
+    for (const hr of hoverRules) {
+      for (const part of splitCssCommaList(hr.selectorText)) {
+        if (!/:hover\b/i.test(part)) continue;
+        const baseSelector = part
+          .replace(/::?(?:before|after)\b/gi, '')
+          .replace(/:hover\b/gi, '')
+          .trim();
+        if (!baseSelector) continue;
+        for (const el of auditedAccentEls) {
+          let matched = false;
+          try {
+            matched = el.matches(baseSelector);
+          } catch {
+            matched = false;
+          }
+          if (matched) {
+            violations.push({
+              category: 'left-accent-stripe',
+              selector: `${describeEl(el)}:hover`,
+              message: `Forbidden :hover left accent stripe (${hr.raw}) via rule "${part}"`,
+              detail: { kind: hr.kind, rule: part, value: hr.raw },
+            });
+            break;
+          }
+        }
+      }
+    }
+    for (const pr of pseudoRules) {
+      for (const part of splitCssCommaList(pr.selectorText)) {
+        const pseudoMatch = /::?(before|after)\b/i.exec(part);
+        if (!pseudoMatch) continue;
+        const pseudo = `::${pseudoMatch[1].toLowerCase()}`;
+        const baseSelector = part
+          .replace(/::?(?:before|after)\b/gi, '')
+          .replace(/:hover\b/gi, '')
+          .trim();
+        if (!baseSelector) continue;
+        for (const el of auditedAccentEls) {
+          if (
+            el.matches(
+              '.panel-resize-handle, .comm-split-handle, .document-tabs-shell, .bus-wire, .sched-seq-stem',
+            )
+          ) {
+            continue;
+          }
+          let matched = false;
+          try {
+            matched = el.matches(baseSelector);
+          } catch {
+            matched = false;
+          }
+          if (!matched) continue;
+          const parentHeight = el.getBoundingClientRect().height;
+          if (parentHeight <= 0) continue;
+          const m = pr.meta;
+          let effHeight = m.heightPx;
+          if (effHeight === null && m.heightRaw === '100%') effHeight = parentHeight;
+          if (
+            effHeight === null &&
+            (m.position === 'absolute' || m.position === 'fixed') &&
+            m.topPx !== null &&
+            m.bottomPx !== null
+          ) {
+            effHeight = Math.max(0, parentHeight - m.topPx - m.bottomPx);
+          }
+          if (
+            effHeight === null ||
+            effHeight < parentHeight * 0.5 ||
+            effHeight <= m.effWidth * 1.5
+          ) {
+            continue;
+          }
+          if (m.position === 'absolute' || m.position === 'fixed') {
+            if (m.leftPx !== null) {
+              if (m.leftPx < -1 || m.leftPx > 4.5) continue;
+            } else if (m.rightPx !== null || pseudo !== '::before') {
+              continue;
+            }
+          } else if (pseudo !== '::before') {
+            continue;
+          }
+          const key = `${describeEl(el)}${pseudo}`;
+          if (flaggedPseudoKeys.has(key)) continue;
+          flaggedPseudoKeys.add(key);
+          violations.push({
+            category: 'left-accent-stripe',
+            selector: key,
+            message: `Forbidden left-edge ${pseudo} vertical accent bar (${m.effWidth}px × ${Math.round(effHeight)}px on ${Math.round(parentHeight)}px parent)`,
+            detail: {
+              kind: 'pseudo-left-bar',
+              pseudo,
+              width: m.effWidth,
+              height: Math.round(effHeight),
+              parentHeight: Math.round(parentHeight),
+              rule: part,
+            },
+          });
+        }
+      }
+    }
+  }
+
   return {
     viewport: { width: vw, height: vh },
     testbenchMonitorTop,
@@ -1183,7 +1712,7 @@ export async function runDomHardAssertions(
   page,
   { checkTestbenchMonitor = false, fixtureId = null, requireCommMatrixAudit = false } = {},
 ) {
-  return await page.evaluate(auditDomHardAssertions, {
+  const domAudit = await page.evaluate(auditDomHardAssertions, {
     checkMonitor: checkTestbenchMonitor,
     fixtureId,
     requireCommMatrixAudit,
@@ -1191,6 +1720,72 @@ export async function runDomHardAssertions(
     nonStandingRoles: NON_STANDING_SLOT_CLASSIFICATION,
     validCopyRoles: VALID_COPY_ROLES,
   });
+
+  // Real Chromium :hover computed-style verification on visible gateway/card/list elements
+  // via CDP CSS.forcePseudoState (zero mouse movement, zero tooltip/screenshot side effects).
+  if (typeof page?.context === 'function') {
+    let cdp = null;
+    try {
+      cdp = await page.context().newCDPSession(page);
+      await cdp.send('DOM.enable');
+      await cdp.send('CSS.enable');
+      const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+      const hoverSelectors = [
+        '.gw-item-card',
+        '.gw-candidate-row',
+        '.autra-card',
+        '.notif-item',
+        '.tree-row',
+      ];
+      const forcedNodeIds = [];
+      for (const sel of hoverSelectors) {
+        const { nodeIds } = await cdp
+          .send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: sel })
+          .catch(() => ({ nodeIds: [] }));
+        for (const nodeId of (nodeIds || []).slice(0, 4)) {
+          await cdp
+            .send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
+            .catch(() => {});
+          forcedNodeIds.push(nodeId);
+        }
+      }
+      if (forcedNodeIds.length > 0) {
+        const hoverAudit = await page.evaluate(auditDomHardAssertions, {
+          checkMonitor: false,
+          fixtureId,
+          requireCommMatrixAudit: false,
+          standingKeys: STANDING_COPY_KEYS,
+          nonStandingRoles: NON_STANDING_SLOT_CLASSIFICATION,
+          validCopyRoles: VALID_COPY_ROLES,
+        });
+        const existingKeys = new Set(
+          domAudit.violations.map((v) => `${v.category}|${v.selector}|${v.message}`),
+        );
+        for (const v of hoverAudit.violations) {
+          if (v.category !== 'left-accent-stripe') continue;
+          const key = `${v.category}|${v.selector}|${v.message}`;
+          if (!existingKeys.has(key)) {
+            existingKeys.add(key);
+            domAudit.violations.push({
+              ...v,
+              message: `[hover-computed] ${v.message}`,
+            });
+          }
+        }
+      }
+      for (const nodeId of forcedNodeIds) {
+        await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] }).catch(() => {});
+      }
+    } catch {
+      // Non-CDP browser contexts fall back to the CSSOM :hover audit already run above.
+    } finally {
+      if (cdp) {
+        await cdp.detach().catch(() => {});
+      }
+    }
+  }
+
+  return domAudit;
 }
 
 /**

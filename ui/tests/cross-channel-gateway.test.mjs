@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { chooseSelectOption } from './support/select.mjs';
 import React from 'react';
 import {
@@ -1338,3 +1340,110 @@ test('fallback gateway preserves standard and extended hex CAN identifiers', () 
   const model = buildGatewayViewModel(null, null, null, [], frames);
   expect(model.pdurEndpoints.map((pdu) => pdu.canId)).toEqual([0x123, 0x18fef100, null]);
 });
+
+test('B6 (#1275): CommunicationGateway.css removes inset 2px left accent shadows and allows wrapping on 1080px bridge/endpoint cards', () => {
+  const gwCss = readFileSync(
+    join(import.meta.dirname, '../src/features/views/CommunicationGateway.css'),
+    'utf8',
+  );
+  // Zero left-side inset accent shadow regression
+  expect(gwCss).not.toMatch(/box-shadow\s*:\s*inset\s+[2-9]px\s+0/i);
+  // Uniform 1px full box for selected source, selected target, and error states
+  expect(gwCss).toContain('box-shadow: inset 0 0 0 var(--border-width) var(--primary);');
+  expect(gwCss).toContain('box-shadow: inset 0 0 0 var(--border-width) var(--teal);');
+  expect(gwCss).toContain('box-shadow: inset 0 0 0 var(--border-width) var(--error);');
+  // Clear keyboard focus-visible outline preserved
+  expect(gwCss).toMatch(
+    /\.gw-pane-list\s+:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring-width\)\s+solid\s+var\(--focus\)/,
+  );
+  // Wrapping and anywhere overflow-wrap for 1080px bridge/endpoint readability
+  expect(gwCss).toMatch(/\.gw-bridge-head\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-bridge-rail\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-item-top\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-bridge-kv\s+dd\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test.each(['zh-CN', 'en'])(
+  'B6 (#1275) %s: GatewayCreateDialog uses compact footer continue-adding copy and retains source channel context for both PduR and Com',
+  async (language) => {
+    previewLanguage(language);
+    const gw = makeThreeChannelGatewayProjection();
+    const { objects, fields, references } = makeThreeChannelProjection();
+    const applyGatewayChange = vi.fn().mockResolvedValue({
+      result: { path: '/Configuration/PduR/Routes/Created', revision: 'gw-v2' },
+    });
+    const controller = mockController({
+      workspace: mockWorkspace({ name: 'GwEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({ objects, fields, references }),
+      gatewayProjection: gw,
+      applyGatewayChange,
+      previewGatewayChange: vi.fn(),
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+    const expectedCheckboxText = language === 'zh-CN' ? '应用后继续新增' : 'Add another';
+
+    // 1. PduR dialog: short checkbox copy + preserves source channel & source PDU after apply
+    fireEvent.click(view.getByTestId('gw-add-pdur-btn'));
+    const pdurDialog = document.querySelector('[role="dialog"]');
+    expect(pdurDialog).not.toBeNull();
+    const pdurContinue = within(pdurDialog).getByTestId('gw-create-continue-checkbox');
+    expect(pdurContinue.closest('label')?.textContent?.trim()).toBe(expectedCheckboxText);
+
+    const pdurSrcChannelTrigger = within(pdurDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceChannel'),
+    );
+    const pdurSrcPduTrigger = within(pdurDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourcePdu'),
+    );
+    const initialPdurSrcChannelText = pdurSrcChannelTrigger.textContent;
+    const initialPdurSrcPduText = pdurSrcPduTrigger.textContent;
+
+    fireEvent.click(within(pdurDialog).getByRole('radio', { name: 'CanIfTx_C_123' }));
+    fireEvent.click(pdurContinue);
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-submit-btn'));
+    await waitFor(() =>
+      expect(within(pdurDialog).getByRole('radio', { name: 'CanIfTx_C_123' }).checked).toBe(false),
+    );
+    // Dialog remains open and retains exact source channel & source PDU context
+    expect(within(pdurDialog).getByTestId('gw-create-form-pdur')).toBeTruthy();
+    expect(
+      within(pdurDialog).getByLabelText(translate('editor.comm.gw.fieldSourceChannel')).textContent,
+    ).toBe(initialPdurSrcChannelText);
+    expect(
+      within(pdurDialog).getByLabelText(translate('editor.comm.gw.fieldSourcePdu')).textContent,
+    ).toBe(initialPdurSrcPduText);
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-cancel-btn'));
+
+    // 2. Com dialog: short checkbox copy + preserves source channel & source signal after apply
+    fireEvent.click(view.getByTestId('gw-mode-com'));
+    fireEvent.click(view.getByTestId('gw-add-com-btn'));
+    const comDialog = document.querySelector('[role="dialog"]');
+    expect(comDialog).not.toBeNull();
+    const comContinue = within(comDialog).getByTestId('gw-create-continue-checkbox');
+    expect(comContinue.closest('label')?.textContent?.trim()).toBe(expectedCheckboxText);
+
+    const initialComSrcChannelText = within(comDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceChannel'),
+    ).textContent;
+    const initialComSrcSigText = within(comDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceSignal'),
+    ).textContent;
+
+    fireEvent.click(within(comDialog).getByRole('checkbox', { name: 'ClusterSpeed' }));
+    fireEvent.click(comContinue);
+    fireEvent.click(within(comDialog).getByTestId('gw-create-submit-btn'));
+    await waitFor(() =>
+      expect(within(comDialog).getByRole('checkbox', { name: 'ClusterSpeed' }).checked).toBe(false),
+    );
+    expect(within(comDialog).getByTestId('gw-create-form-com')).toBeTruthy();
+    expect(
+      within(comDialog).getByLabelText(translate('editor.comm.gw.fieldSourceChannel')).textContent,
+    ).toBe(initialComSrcChannelText);
+    expect(
+      within(comDialog).getByLabelText(translate('editor.comm.gw.fieldSourceSignal')).textContent,
+    ).toBe(initialComSrcSigText);
+  },
+);

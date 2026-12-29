@@ -20,11 +20,14 @@ import type {
   WorkspaceDbcChannelInfo,
 } from '../../ipc/types';
 import type { DbcAddFdMode, DbcAddPreviewInputs, DbcDialogMode } from './dbcDialogHelpers';
+import type { Notice } from '../../shared/ui/forms';
 import { fieldState } from './projectGroups';
 
 export type CanChannelRemovalTarget = {
+  id?: string;
   clusterPath: string;
   channelName: string;
+  physicalChannelPath?: string | null;
   adjacentChannel: string | null;
 };
 
@@ -90,6 +93,7 @@ export type ProjectState = {
   canChannelRemovalOpen: boolean;
   canChannelRemovalTarget: CanChannelRemovalTarget | null;
   canChannelRemovalPreview: CanChannelRemovalPreview | null;
+  canChannelRemovalError: Notice;
   canChannelRemovalDiffPath: string;
   projectPreview: ProjectCreationPreview | null;
   projectPreviewKind: 'create' | 'save-as' | 'dbc';
@@ -174,6 +178,7 @@ export function initialProjectState(): ProjectState {
     canChannelRemovalOpen: false,
     canChannelRemovalTarget: null,
     canChannelRemovalPreview: null,
+    canChannelRemovalError: null,
     canChannelRemovalDiffPath: '',
     projectPreview: null,
     projectPreviewKind: 'create',

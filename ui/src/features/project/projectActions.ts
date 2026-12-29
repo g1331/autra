@@ -22,7 +22,7 @@ import {
 } from './dbcDialogHelpers';
 import { isProjectManifestPath, type DroppedOpenRequest } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
-import { errorText, headline } from '../../shared/ui/forms';
+import { errorText, headline, type Notice } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
@@ -1055,11 +1055,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     if (!native || running.current) return;
     if (!current.workspace) return;
     if (current.integrationInspection?.layers) {
-      setNotice({ tone: 'error', text: message('shell.reason.layeredDbc') });
+      const layeredNotice: NonNullable<Notice> = {
+        tone: 'error',
+        text: message('shell.reason.layeredDbc'),
+      };
+      if (current.canChannelRemovalOpen) {
+        patchState({ canChannelRemovalError: layeredNotice });
+      }
+      setNotice(layeredNotice);
       return;
     }
     if (current.changes.length > 0 || current.integrationUnapplied) {
-      setNotice({ tone: 'error', text: message('shell.reason.draft') });
+      const draftNotice: NonNullable<Notice> = {
+        tone: 'error',
+        text: message('shell.reason.draft'),
+      };
+      if (current.canChannelRemovalOpen) {
+        patchState({ canChannelRemovalError: draftNotice });
+      }
+      setNotice(draftNotice);
       return;
     }
 
@@ -1068,6 +1082,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const generation = epoch.current;
     running.current = true;
     let resolvedClusterPath = target.clusterPath?.trim() ?? '';
+    const physicalChannelPath = target.physicalChannelPath?.trim() ?? null;
     const adjacentChannel = target.adjacentChannel ?? null;
 
     patchState({
@@ -1075,11 +1090,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       notice: null,
       canChannelRemovalOpen: true,
       canChannelRemovalTarget: {
+        id: target.id,
         clusterPath: resolvedClusterPath,
         channelName: target.name,
+        physicalChannelPath,
         adjacentChannel,
       },
       canChannelRemovalPreview: null,
+      canChannelRemovalError: null,
       canChannelRemovalDiffPath: '',
     });
 
@@ -1119,8 +1137,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         resolvedClusterPath = matched.clusterPath;
         patchState({
           canChannelRemovalTarget: {
+            id: target.id,
             clusterPath: resolvedClusterPath,
             channelName: matched.channelName || target.name,
+            physicalChannelPath,
             adjacentChannel,
           },
         });
@@ -1135,22 +1155,27 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       patchState({
         canChannelRemovalOpen: true,
         canChannelRemovalTarget: {
+          id: target.id,
           clusterPath: preview.clusterPath,
           channelName: preview.channelName || target.name,
+          physicalChannelPath,
           adjacentChannel,
         },
         canChannelRemovalPreview: preview,
+        canChannelRemovalError: null,
         canChannelRemovalDiffPath: firstChanged,
         notice: null,
       });
     } catch (error) {
       if (generation !== epoch.current) return;
       const detail = errorText(error);
-      setNotice({
+      const failureNotice: NonNullable<Notice> = {
         tone: 'error',
         text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
         detail,
-      });
+      };
+      patchState({ canChannelRemovalError: failureNotice });
+      setNotice(failureNotice);
     } finally {
       if (generation === epoch.current) {
         running.current = false;
@@ -1164,6 +1189,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalOpen: false,
       canChannelRemovalTarget: null,
       canChannelRemovalPreview: null,
+      canChannelRemovalError: null,
       canChannelRemovalDiffPath: '',
       notice: null,
     });
@@ -1213,6 +1239,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         canChannelRemovalOpen: false,
         canChannelRemovalTarget: null,
         canChannelRemovalPreview: null,
+        canChannelRemovalError: null,
         canChannelRemovalDiffPath: '',
         dbcDeltaOpen: false,
         dbcDeltaPreview: null,
@@ -1429,6 +1456,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalOpen: false,
       canChannelRemovalTarget: null,
       canChannelRemovalPreview: null,
+      canChannelRemovalError: null,
       canChannelRemovalDiffPath: '',
       testbenchSnapshot: null,
       testbenchBuildLog: '',
@@ -1572,6 +1600,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         canChannelRemovalOpen: false,
         canChannelRemovalTarget: null,
         canChannelRemovalPreview: null,
+        canChannelRemovalError: null,
         canChannelRemovalDiffPath: '',
       });
       setIntegrationUnapplied(false);

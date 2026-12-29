@@ -521,6 +521,15 @@ export function GatewayCreateDialog({
   };
 
   const disabled = previewing || submitting || Boolean(c.busy);
+  const busyReason = submitting
+    ? t('activity.applyGatewayChange')
+    : previewing
+      ? t('activity.previewGatewayChange')
+      : c.busy
+        ? t('shell.busy', { operation: text(c.busy) })
+        : undefined;
+  const actionDisabledReason =
+    busyReason ?? (hasDraftChanges ? t('shell.reason.draft') : undefined);
   const isDiffOpen = Boolean(preview);
   const selectedDiffPath =
     preview?.files.find((f) => f.path === diffPath)?.path ??
@@ -569,6 +578,7 @@ export function GatewayCreateDialog({
           <Button
             variant="secondary"
             disabled={disabled}
+            disabledReason={disabled ? busyReason : undefined}
             data-testid="gw-create-cancel-btn"
             onClick={onClose}
           >
@@ -578,6 +588,7 @@ export function GatewayCreateDialog({
             variant="secondary"
             icon={<FileDiff size={iconSize.inline} />}
             disabled={disabled || hasDraftChanges}
+            disabledReason={disabled || hasDraftChanges ? actionDisabledReason : undefined}
             data-testid="gw-create-preview-btn"
             onClick={() => {
               if (isDiffOpen) {
@@ -593,6 +604,7 @@ export function GatewayCreateDialog({
           <Button
             variant="primary"
             disabled={disabled || hasDraftChanges}
+            disabledReason={disabled || hasDraftChanges ? actionDisabledReason : undefined}
             data-testid="gw-create-submit-btn"
             onClick={() => void handleSubmit()}
           >
