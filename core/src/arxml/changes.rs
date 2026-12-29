@@ -363,6 +363,8 @@ impl Workspace {
         &self,
         changes: &ChangeSet,
     ) -> Result<ChangePreview, crate::message::LocalizedText> {
+        #[cfg(test)]
+        super::remediations::PREVIEWS.set(super::remediations::PREVIEWS.get() + 1);
         let mut candidate = self.change_candidate(changes)?;
         let change_revision = self.change_revision(changes, &candidate)?;
         let created: BTreeMap<_, _> = candidate
@@ -446,6 +448,18 @@ impl Workspace {
         changes: &ChangeSet,
         revision: &str,
     ) -> Result<ChangeOutcome, crate::message::LocalizedText> {
+        // Core-issued fingerprints identify a specific revision. Desktop session
+        // tokens use their own prefix and are checked by the session gate.
+        if changes
+            .input_fingerprint
+            .split_once(':')
+            .is_some_and(|(epoch, _)| epoch == self.epoch)
+            && changes.input_fingerprint != self.input_fingerprint()?
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.changes.stale_change_preview"
+            ));
+        }
         let mut candidate = self.change_candidate(changes)?;
         if self.change_revision(changes, &candidate)? != revision {
             return Err(crate::product_message!(
@@ -2171,7 +2185,7 @@ impl Workspace {
             .snapshot
             .opaque_values
             .iter()
-            .any(|value| value.contains(path))
+            .any(|value| super::opaque_value_mentions_path(value, path))
         {
             return Err(crate::product_message!(
                 "backend.arxml.changes.opaque_extension_reference_impact_unknown"
@@ -2182,7 +2196,7 @@ impl Workspace {
                 continue;
             }
             if let ValueState::Explicit { value } = &field.view.current
-                && value.lexeme.contains(path)
+                && super::opaque_value_mentions_path(&value.lexeme, path)
             {
                 return Err(crate::product_message!(
                     "backend.arxml.changes.opaque_field_reference_impact_unknown"

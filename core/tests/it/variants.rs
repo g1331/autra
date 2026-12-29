@@ -273,6 +273,21 @@ fn layered_project_and_handoff_revalidate_with_the_current_rules() {
     let workspace = fixture(&live, "1");
     let mut manifest = workspace.project_manifest().unwrap().clone();
     let layers = manifest.layers.as_mut().unwrap();
+    let view = workspace
+        .project_projection(&workspace.input_fingerprint().unwrap())
+        .unwrap();
+    assert!(
+        view.diagnostics
+            .iter()
+            .all(|d| d.diagnostic_id.is_some() && d.remediations.is_empty())
+    );
+    assert!(
+        workspace
+            .plan_diagnostic_fixes(&[])
+            .unwrap_err()
+            .to_string()
+            .contains("layer operations")
+    );
     let current_rules = layers.base.rules.clone();
     layers.base.rules.rules_version = "prior-rules".into();
     layers.base.rules.sha256 = "a".repeat(64);

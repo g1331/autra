@@ -22,6 +22,17 @@ mod integration_editor;
 mod persistence;
 mod project;
 mod projection;
+
+pub(crate) fn opaque_value_mentions_path(value: &str, path: &str) -> bool {
+    let name = |b: &u8| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-');
+    value.match_indices(path).any(|(start, _)| {
+        !value.as_bytes()[..start]
+            .last()
+            .is_some_and(|b| name(b) || *b == b'/')
+            && !value.as_bytes().get(start + path.len()).is_some_and(name)
+    })
+}
+mod remediations;
 pub(crate) use projection::is_product_sd_reference;
 mod variants;
 
@@ -1008,6 +1019,225 @@ mod regression_tests {
                 .collect(),
         )
         .unwrap()
+    }
+
+    fn invalid_enum() -> Workspace {
+        let mut ws = pipeline();
+        let file = ws
+            .files
+            .iter_mut()
+            .find(|file| file.text.contains("/ComTransferProperty</"))
+            .unwrap();
+        let start = file.text.find("/ComTransferProperty</").unwrap();
+        let offset = start + file.text[start..].find("PENDING").unwrap();
+        file.text
+            .replace_range(offset..offset + "PENDING".len(), "INVALID");
+        ws.refresh().unwrap();
+
+        ws
+    }
+
+    #[test]
+    fn two_diagnostics_for_one_field_share_a_write_but_not_a_confirmation() {
+        use crate::project_model::DiagnosticFixSelection;
+        let mut ws = invalid_enum();
+        // Simulate a second rule reporting the very same invalid occurrence.
+        let scope = std::sync::Arc::make_mut(&mut ws.snapshot)
+            .validation
+            .iter_mut()
+            .find(|scope| scope.scope == ValidationScope::Definition)
+            .unwrap();
+        let mut second = scope
+            .diagnostics
+            .iter()
+            .find(|issue| issue.code == "VALUE_RANGE")
+            .unwrap()
+            .clone();
+        second.rule_id.push_str(".additional");
+        scope.diagnostics.push(second);
+
+        let view = ws
+            .project_projection(&ws.input_fingerprint().unwrap())
+            .unwrap();
+        let selections: Vec<_> = view
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "VALUE_RANGE")
+            .map(|d| DiagnosticFixSelection {
+                diagnostic_id: d.diagnostic_id.clone().unwrap(),
+                action_id: Some(d.remediations[0].action_id.clone()),
+            })
+            .collect();
+        assert_eq!(selections.len(), 2);
+        assert_ne!(selections[0].diagnostic_id, selections[1].diagnostic_id);
+        let both = ws.plan_diagnostic_fixes(&selections).unwrap();
+        assert_eq!(both.change_set.changes.len(), 1);
+        assert!(both.skipped.is_empty());
+        let first = ws.plan_diagnostic_fixes(&selections[..1]).unwrap();
+        let second = ws.plan_diagnostic_fixes(&selections[1..]).unwrap();
+        ws.apply_change(&first.change_set, &first.change_preview.change_revision)
+            .unwrap();
+        let err = ws
+            .apply_change(&second.change_set, &second.change_preview.change_revision)
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(err).unwrap()["key"],
+            "backend.arxml.changes.stale_change_preview"
+        );
+        assert_eq!(ws.history_state().undo_depth, 1);
+    }
+
+    #[test]
+    fn enum_projection_and_single_selection_have_bounded_work() {
+        use crate::project_model::DiagnosticFixSelection;
+        use remediations::{CANDIDATES, PREVIEWS};
+        let mut ws = invalid_enum();
+        let scope = std::sync::Arc::make_mut(&mut ws.snapshot)
+            .validation
+            .iter_mut()
+            .find(|s| s.scope == ValidationScope::Definition)
+            .unwrap();
+        let issue = scope
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "VALUE_RANGE")
+            .unwrap()
+            .clone();
+        scope.diagnostics = vec![issue; 128];
+        CANDIDATES.set(0);
+        PREVIEWS.set(0);
+        let view = ws
+            .project_projection(&ws.input_fingerprint().unwrap())
+            .unwrap();
+        let issues: Vec<_> = view
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "VALUE_RANGE")
+            .collect();
+        assert_eq!(issues.len(), 128);
+        let issue = issues[0];
+        let field =
+            &ws.snapshot.fields[ws.snapshot.field_by_id[issue.field_id.as_ref().unwrap()]].view;
+        let count = field.definition.enumeration.len()
+            + usize::from(field.definition.default_value.is_some());
+        assert!(count > 1);
+        assert_eq!((CANDIDATES.get(), PREVIEWS.get()), (128 * count, 0));
+        CANDIDATES.set(0);
+        let plan = ws
+            .plan_diagnostic_fixes(&[DiagnosticFixSelection {
+                diagnostic_id: issue.diagnostic_id.clone().unwrap(),
+                action_id: Some(issue.remediations[0].action_id.clone()),
+            }])
+            .unwrap();
+        assert_eq!((CANDIDATES.get(), PREVIEWS.get()), (count, 1));
+        assert_eq!(plan.change_set.changes.len(), 1);
+        assert!(!plan.change_preview.change_revision.is_empty());
+    }
+
+    #[test]
+    fn ambiguous_and_schema_blocked_diagnostics_only_return_skips() {
+        use crate::project_model::{DiagnosticFixSelection, SkipReason};
+        let mut ws = invalid_enum();
+        let snapshot = std::sync::Arc::make_mut(&mut ws.snapshot);
+        let scope = snapshot
+            .validation
+            .iter_mut()
+            .find(|s| s.scope == ValidationScope::Definition)
+            .unwrap();
+        let mut issue = scope
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "VALUE_RANGE")
+            .unwrap()
+            .clone();
+        issue.field_id = None;
+        scope.diagnostics = vec![issue.clone(), issue.clone()];
+        let view = ws.validation_with_fixes().unwrap();
+        let pair = &view
+            .iter()
+            .find(|s| s.scope == ValidationScope::Definition)
+            .unwrap()
+            .diagnostics;
+        assert_ne!(pair[0].diagnostic_id, pair[1].diagnostic_id);
+        assert!(pair.iter().all(|d| d.remediations.is_empty()));
+        let selection = DiagnosticFixSelection {
+            diagnostic_id: pair[0].diagnostic_id.clone().unwrap(),
+            action_id: None,
+        };
+        assert_eq!(
+            ws.plan_diagnostic_fixes(std::slice::from_ref(&selection))
+                .unwrap()
+                .skipped[0]
+                .reason,
+            SkipReason::UnavailableAction
+        );
+        issue.scope = ValidationScope::Schema;
+        issue.severity = Severity::Error;
+        std::sync::Arc::make_mut(&mut ws.snapshot)
+            .validation
+            .iter_mut()
+            .find(|s| s.scope == ValidationScope::Schema)
+            .unwrap()
+            .diagnostics
+            .push(issue);
+        let plan = ws.plan_diagnostic_fixes(&[selection]).unwrap();
+        assert_eq!(plan.skipped[0].reason, SkipReason::UnavailableAction);
+        assert!(plan.change_preview.change_revision.is_empty());
+        assert!(
+            ws.plan_diagnostic_fixes(&[])
+                .unwrap()
+                .change_preview
+                .change_revision
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn linked_enum_does_not_offer_a_standalone_write() {
+        let mut ws = pipeline();
+        let id = ws
+            .projected_groups()
+            .keys()
+            .find(|id| {
+                ws.snapshot.fields[ws.snapshot.field_by_id[*id]]
+                    .view
+                    .definition
+                    .writable
+            })
+            .unwrap()
+            .clone();
+        let invalid = invalid_enum();
+        let mut issue = invalid
+            .snapshot
+            .validation
+            .iter()
+            .flat_map(|s| &s.diagnostics)
+            .find(|d| d.code == "VALUE_RANGE")
+            .unwrap()
+            .clone();
+        let source = &invalid.snapshot.fields
+            [invalid.snapshot.field_by_id[issue.field_id.as_ref().unwrap()]]
+        .view;
+        let snapshot = std::sync::Arc::make_mut(&mut ws.snapshot);
+        let field = &mut snapshot.fields[snapshot.field_by_id[&id]].view;
+        field.definition = source.definition.clone();
+        field.current = source.current.clone();
+        issue.field_id = Some(id);
+        issue.object_id = Some(field.object_id.clone());
+        snapshot
+            .validation
+            .iter_mut()
+            .find(|s| s.scope == ValidationScope::Definition)
+            .unwrap()
+            .diagnostics
+            .push(issue);
+        let view = ws.validation_with_fixes().unwrap();
+        let linked = view
+            .iter()
+            .flat_map(|s| &s.diagnostics)
+            .find(|d| d.code == "VALUE_RANGE")
+            .unwrap();
+        assert!(linked.remediations.is_empty());
     }
 
     #[test]

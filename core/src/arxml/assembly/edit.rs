@@ -27,7 +27,12 @@ impl<'a> Edit<'a, '_> {
     }
 
     fn references(&mut self, target: &str) -> Result<()> {
-        if self.ws.opaque_values().iter().any(|s| s.contains(target)) {
+        if self
+            .ws
+            .opaque_values()
+            .iter()
+            .any(|s| crate::arxml::opaque_value_mentions_path(s, target))
+        {
             return Err(readonly(target));
         }
         for doc in self.docs {

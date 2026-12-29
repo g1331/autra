@@ -53,10 +53,35 @@ pub struct ValidationWitness {
     pub counterexample: LocalizedText,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RemediationKind {
+    AutoSafe,
+    GuidedChoice,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticRemediation {
+    pub action_id: String,
+    pub kind: RemediationKind,
+    pub preferred: bool,
+    pub changes: Vec<ConfigurationChange>,
+    pub rationale: LocalizedText,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ConfigurationDiagnostic {
+    // Serde carries these additive fields. The existing desktop commands do not
+    // expose fix planning in their generated TypeScript contract yet.
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub diagnostic_id: Option<String>,
+    #[serde(default)]
+    #[cfg_attr(feature = "ipc-types", specta(skip))]
+    pub remediations: Vec<DiagnosticRemediation>,
     pub scope: ValidationScope,
     pub rule_id: String,
     pub severity: Severity,
@@ -458,4 +483,36 @@ pub struct ChangeOutcome {
     pub selection_id: Option<String>,
     pub created_ids: Vec<CreatedObject>,
     pub created_fields: Vec<CreatedField>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticFixSelection {
+    pub diagnostic_id: String,
+    pub action_id: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SkipReason {
+    StaleDiagnostic,
+    UnavailableAction,
+    ChoiceRequired,
+    ConflictingWrite,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedFix {
+    pub selection: DiagnosticFixSelection,
+    pub reason: SkipReason,
+    pub message: LocalizedText,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixBatchPreview {
+    pub change_set: ChangeSet,
+    pub change_preview: ChangePreview,
+    pub skipped: Vec<SkippedFix>,
 }

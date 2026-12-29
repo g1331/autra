@@ -1,5 +1,11 @@
 {
   "zh-CN": {
+    "backend.arxml.fixes.default": "使用定义中的默认值 {{value}}。",
+    "backend.arxml.fixes.choice": "选择定义允许的枚举值 {{value}}。",
+    "backend.arxml.fixes.stale": "诊断已失效，请重新校验。",
+    "backend.arxml.fixes.unavailable": "所选修复不可用。",
+    "backend.arxml.fixes.select": "请明确选择一个修复操作。",
+    "backend.arxml.fixes.conflict": "此字段已有不同的修复值，已保留先选的值。",
     "backend.integration.dem.unsupported_definition": "所选 UDS 配置的 Dem 不支持 {{definition}}。",
     "backend.integration.dem.remove_unsupported_definition": "请移除此项，或改用支持的主存储和监测器配置。",
     "backend.integration.os_tasks.isr_vector": "指定 2 到 31 之间的中断源或向量，保留主机邮箱 30。两项同时填写时必须相同。",
@@ -2275,6 +2281,12 @@
     "backend.definitions.description.NvMWriteRamBlockToNvCallback": "指定显式同步模式下从应用 RAM 拷贝数据到 NvM 镜像的回调函数名。"
   },
   "en": {
+    "backend.arxml.fixes.default": "Use the defined default value {{value}}.",
+    "backend.arxml.fixes.choice": "Choose the allowed enumeration value {{value}}.",
+    "backend.arxml.fixes.stale": "This diagnostic is out of date. Validate again.",
+    "backend.arxml.fixes.unavailable": "The selected fix is unavailable.",
+    "backend.arxml.fixes.select": "Choose a fix explicitly.",
+    "backend.arxml.fixes.conflict": "A different value was already selected for this field. The first choice was kept.",
     "backend.integration.dem.unsupported_definition": "Dem does not support {{definition}} in the selected UDS configuration.",
     "backend.integration.dem.remove_unsupported_definition": "Remove this definition or use a supported primary memory and monitor configuration.",
     "backend.integration.os_tasks.isr_vector": "Supply a vector or source from 2 through 31, excluding the host mailbox at 30. When both are present they must agree.",

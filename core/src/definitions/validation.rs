@@ -241,6 +241,8 @@ pub(super) fn diagnostic(
 ) -> ConfigurationDiagnostic {
     let (file, path) = location;
     ConfigurationDiagnostic {
+        diagnostic_id: None,
+        remediations: Vec::new(),
         scope: ValidationScope::Definition,
         rule_id: format!("native.definition.{code}"),
         severity,

@@ -35,8 +35,11 @@ pub(super) struct IndexedField {
     pub ordinal: usize,
 }
 
+type LinkedFields = HashMap<String, Arc<super::integration_editor::LinkedGroup>>;
+
 #[derive(Clone, Default)]
 pub(super) struct SourceSnapshot {
+    linked_fields: std::sync::OnceLock<LinkedFields>,
     pub sources: Vec<SourceProjection>,
     pub objects: Vec<IndexedObject>,
     pub fields: Vec<IndexedField>,
@@ -389,15 +392,22 @@ impl Workspace {
             crate::verification::before(crate::verification::Phase::SourceScan);
             let document = Document::parse(&file.text).map_err(|error| error.to_string())?;
             for node in document.descendants().filter(|node| node.is_element()) {
-                if node.tag_name().namespace() != Some(NS)
-                    && !node.children().any(|child| child.is_element())
-                    && let Some(value) = node.text().filter(|value| value.contains('/'))
+                let opaque = node.ancestors().any(|ancestor| {
+                    ancestor.is_element()
+                        && (ancestor.tag_name().namespace() != Some(NS)
+                            || ancestor.has_tag_name((NS, "SDG")))
+                });
+                if opaque
+                    && (!is_product_sd_reference(node)
+                        || node.tag_name().namespace() != Some(NS)
+                        || node.children().any(|child| !child.is_text()))
+                    && let Some(value) = xml::literal_text(node).filter(|value| value.contains('/'))
                 {
-                    snapshot.opaque_values.push(value.into());
+                    snapshot.opaque_values.push(value);
                 }
                 for attribute in node.attributes().filter(|attribute| {
                     attribute.value().contains('/')
-                        && (node.tag_name().namespace() != Some(NS)
+                        && (opaque
                             || attribute.namespace().is_some_and(|namespace| {
                                 namespace != "http://www.w3.org/2001/XMLSchema-instance"
                                     && namespace != "http://www.w3.org/XML/1998/namespace"
@@ -922,6 +932,8 @@ impl Workspace {
             Err(message) => {
                 snapshot.rule_fault = Some(message.clone());
                 let diagnostic = ConfigurationDiagnostic {
+                    diagnostic_id: None,
+                    remediations: Vec::new(),
                     scope: ValidationScope::Schema,
                     rule_id: "builtin.inventory".into(),
                     severity: Severity::Error,
@@ -1136,20 +1148,32 @@ impl Workspace {
         (&self.snapshot.profile, self.snapshot.integration_candidate)
     }
 
+    pub(super) fn projected_groups(&self) -> &LinkedFields {
+        self.snapshot.linked_fields.get_or_init(|| {
+            let mut fields = HashMap::new();
+            if self.snapshot.integration_candidate
+                && let Ok(plan) = self
+                    .integration_source_snapshot()
+                    .and_then(|sources| self.build_workspace_plan(&sources, &self.catalog))
+            {
+                for group in self.groups_for_plan(&plan) {
+                    let group = Arc::new(group);
+                    for (id, _) in &group.fields {
+                        fields.entry(id.clone()).or_insert_with(|| group.clone());
+                    }
+                }
+            }
+            fields
+        })
+    }
+
     pub fn project_projection(
         &self,
         input_fingerprint: &str,
     ) -> Result<ProjectProjection, crate::message::LocalizedText> {
         let identity = crate::rules::rule_set_identity()
             .unwrap_or_else(|_| crate::rules::trusted_rule_set_identity());
-        let groups = self.linked_groups();
-        let mut group_by_field: HashMap<&str, &super::integration_editor::LinkedGroup> =
-            HashMap::new();
-        for group in &groups {
-            for (field_id, _) in &group.fields {
-                group_by_field.entry(field_id.as_str()).or_insert(group);
-            }
-        }
+        let group_by_field = self.projected_groups();
         let target_index = TargetIndex::build(&self.snapshot);
         let mut reference_targets_by_definition: BTreeMap<String, Vec<ReferenceTarget>> =
             BTreeMap::new();
@@ -1260,6 +1284,7 @@ impl Workspace {
                 parent_instance_definitions.insert(parent.view.object_id.clone(), allowed);
             }
         }
+        let validation = self.validation_with_fixes()?;
         Ok(ProjectProjection {
             workspace_epoch: self.epoch.clone(),
             input_fingerprint: input_fingerprint.into(),
@@ -1326,13 +1351,11 @@ impl Workspace {
             definition_templates,
             parent_instance_definitions,
             extension_definitions: self.snapshot.extension_definitions.clone(),
-            diagnostics: self
-                .snapshot
-                .validation
+            diagnostics: validation
                 .iter()
                 .flat_map(|scope| scope.diagnostics.clone())
                 .collect(),
-            validation: self.snapshot.validation.clone(),
+            validation,
             capabilities: vec![
                 ActionCapability {
                     action: "prepare-change".into(),

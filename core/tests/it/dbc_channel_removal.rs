@@ -332,6 +332,74 @@ fn strip_diagnostics(files: Vec<(String, String)>) -> Vec<(String, Vec<u8>)> {
 }
 
 #[test]
+fn dbc_source_unit_allows_package_edits_and_channel_removal() {
+    use autosar_config_core::project_model::{ChangeSet, ConfigurationChange, ObjectRef};
+    let scratch = Scratch::new();
+    let original = dual_dbc_workspace(&scratch, "units", BUS_A);
+    let mut files = workspace_files(&original);
+    let extract = files.get_mut("extract.arxml").unwrap();
+    *extract = extract.replacen(
+        "<AR-PACKAGES>",
+        r#"<AR-PACKAGES>
+<AR-PACKAGE><SHORT-NAME>Units</SHORT-NAME><ADMIN-DATA><SDGS>
+<SDG GID="DbcSource"><SD GID="unit">km/h</SD></SDG>
+</SDGS></ADMIN-DATA></AR-PACKAGE>
+<AR-PACKAGE><SHORT-NAME>h</SHORT-NAME></AR-PACKAGE>"#,
+        1,
+    );
+    let mut ws = open_workspace(
+        &scratch,
+        "units-edits",
+        files
+            .into_iter()
+            .map(|(name, text)| (name, text.into_bytes())),
+    );
+    let view = ws
+        .project_projection(&ws.input_fingerprint().unwrap())
+        .unwrap();
+    let object = ObjectRef::Existing {
+        object_id: view
+            .objects
+            .iter()
+            .find(|o| o.path == "/h")
+            .unwrap()
+            .object_id
+            .clone(),
+    };
+    for change in [
+        ConfigurationChange::RenameInstance {
+            change_id: "rename".into(),
+            object: object.clone(),
+            expected_short_name: "h".into(),
+            short_name: "Hour".into(),
+        },
+        ConfigurationChange::RemoveInstance {
+            change_id: "remove".into(),
+            object,
+            expected_short_name: "h".into(),
+        },
+    ] {
+        let set = ChangeSet {
+            workspace_epoch: view.workspace_epoch.clone(),
+            input_fingerprint: ws.input_fingerprint().unwrap(),
+            definition_fingerprint: view.definition_fingerprint.clone(),
+            changes: vec![change],
+        };
+        let preview = ws.prepare_change(&set).unwrap();
+        ws.apply_change(&set, &preview.change_revision).unwrap();
+        ws.undo().unwrap();
+    }
+    let req = CanChannelRemovalRequest {
+        cluster_path: "/Extract/CAN1".into(),
+    };
+    let preview = ws.preview_can_channel_removal(&req).unwrap();
+    assert!(preview.can_apply, "{:?}", preview.findings);
+    ws.apply_can_channel_removal(&req, &preview.revision)
+        .unwrap();
+    assert!(workspace_files(&ws)["extract.arxml"].contains(">km/h</SD>"));
+}
+
+#[test]
 fn dual_channel_removal_preserves_remaining_channel_generates_c_and_supports_undo_redo() {
     let scratch = Scratch::new();
     let mut workspace = dual_dbc_workspace(&scratch, "dual-basic", BUS_A);
