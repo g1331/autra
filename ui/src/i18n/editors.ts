@@ -1888,6 +1888,9 @@ export const editorResources = {
     'editor.dbc.pathLines': 'DBC 路径（每行一份）',
     'editor.dbc.ecuNode': '本 ECU 节点',
     'editor.dbc.selectEcuNode': '请选择本 ECU 节点',
+    'editor.dbc.noEcuNodesOption': '无可用 ECU 节点',
+    'editor.dbc.noEcuNodesDiagnostic':
+      '未检测到可用 ECU 节点，请检查报文发送/接收节点声明或更换 DBC 文件。',
     'editor.dbc.encoding': '文件编码',
     'editor.dbc.commentsPreviewHeading': '报文与信号注释预览',
     'editor.dbc.summary':
@@ -1898,6 +1901,7 @@ export const editorResources = {
     'editor.dbc.noticeBucketScaling': '换算 {{count}}',
     'editor.dbc.noticeBucketTiming': '时序 {{count}}',
     'editor.dbc.noticeBucketOther': '其他 {{count}}',
+    'editor.dbc.precheckPassedHint': 'DBC 预检通过',
     'editor.dbc.readyHint': '可预览 ARXML 工程',
     'editor.status.done': '完成',
     'editor.status.failed': '失败',
@@ -4053,6 +4057,9 @@ export const editorResources = {
     'editor.dbc.pathLines': 'DBC paths (one per line)',
     'editor.dbc.ecuNode': 'Local ECU node',
     'editor.dbc.selectEcuNode': 'Select local ECU node',
+    'editor.dbc.noEcuNodesOption': 'No ECU nodes available',
+    'editor.dbc.noEcuNodesDiagnostic':
+      'No usable ECU nodes were detected. Check message transmitter/receiver declarations or choose another DBC file.',
     'editor.dbc.encoding': 'File encoding',
     'editor.dbc.commentsPreviewHeading': 'Message & signal comment preview',
     'editor.dbc.summary':
@@ -4063,6 +4070,7 @@ export const editorResources = {
     'editor.dbc.noticeBucketScaling': 'Scaling {{count}}',
     'editor.dbc.noticeBucketTiming': 'Timing {{count}}',
     'editor.dbc.noticeBucketOther': 'Other {{count}}',
+    'editor.dbc.precheckPassedHint': 'DBC precheck passed',
     'editor.dbc.readyHint': 'Ready to preview the ARXML project',
     'editor.status.done': 'Done',
     'editor.status.failed': 'Failed',

@@ -666,24 +666,40 @@
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
 }
-.dbc-findings ul,
-.dbc-findings-list {
+.dbc-findings p {
   margin: 0;
-  padding-left: 18px;
-  padding-right: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  line-height: 1.45;
+}
+.dbc-findings-scroll {
   min-width: 0;
   max-width: 100%;
   max-height: 180px;
   overflow-y: auto;
   overflow-x: hidden;
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--radius-control);
+}
+.dbc-findings-scroll:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: -2px;
+}
+.dbc-findings ul,
+.dbc-findings-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
 }
 .dbc-findings li {
   min-width: 0;
   overflow-wrap: anywhere;
   line-height: 1.45;
+}
+.directory-picker-field {
+  min-width: 0;
 }
 .dbc-findings-collapsible {
   padding: 2px 8px;

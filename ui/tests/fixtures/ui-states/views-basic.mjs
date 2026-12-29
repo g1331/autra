@@ -1696,7 +1696,46 @@ export function buildBasicViewFixtures() {
   const multiSwcAssembly = buildMultiSwcAssemblyProjection({ readOnly: false });
   const multiSwcErrorAssembly = buildMultiSwcAssemblyProjection({ readOnly: true });
 
-  function buildBms38DbcInspectionFixture() {
+  function buildBms38DbcInspectionFixture(selectedEcuNode = 'BMS') {
+    const normalizedNode =
+      typeof selectedEcuNode === 'string' && selectedEcuNode.trim() ? selectedEcuNode.trim() : null;
+    if (!normalizedNode) {
+      return {
+        nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+        selectedEcuNode: null,
+        ecuTxPeriodMs: 10,
+        channels: [
+          {
+            channelName: 'vehicle_bms_24frames',
+            sourceId: 'dbc:channel:vehicle_bms_24frames',
+            fileName: 'vehicle-bms-24frames.dbc',
+            detectedEncoding: 'utf-8',
+            nominalBitrate: 500000,
+            fdEnabled: false,
+            dataBitrate: null,
+            nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+            totalMessages: 24,
+            rxMessages: 0,
+            txMessages: 0,
+            rxSignals: 0,
+            txSignals: 0,
+            messages: [],
+          },
+        ],
+        totalMessages: 24,
+        totalSignals: 104,
+        importedSignalCount: 0,
+        skippedSignalCount: 0,
+        rxMessages: 0,
+        txMessages: 0,
+        rxSignals: 0,
+        txSignals: 0,
+        unsupportedItems: [],
+        conflicts: [],
+        canImport: false,
+      };
+    }
+
     const scalingItems = [
       ['BMS_HighVoltagePackStatus_01', 'BMS_PackTotalVoltage', '0.1', '0'],
       ['BMS_HighVoltagePackStatus_01', 'BMS_PackTotalCurrent', '0.1', '0'],
@@ -1943,22 +1982,69 @@ export function buildBasicViewFixtures() {
           paths: ['/workspace/inputs/vehicle-bms-24frames.dbc'],
         },
         handlers: {
-          inspect_dbc_import: ({ inputFp, reply }) =>
-            reply(inputFp, buildBms38DbcInspectionFixture()),
+          inspect_dbc_import: ({ args, inputFp, reply }) =>
+            reply(inputFp, buildBms38DbcInspectionFixture(args?.ecuNode ?? null)),
         },
       }),
-      readySelector: '.dbc-inspection-card',
+      readySelector: '[data-select-name="dbcEcuNode"]',
       navigate: async (page) => {
-        await page.evaluate(() => {
-          const scroller = document.querySelector('.welcome-scroll');
-          const card = document.querySelector('.dbc-inspection-card');
-          if (scroller && card) {
-            const scRect = scroller.getBoundingClientRect();
-            const cRect = card.getBoundingClientRect();
-            scroller.scrollTop = Math.max(0, scroller.scrollTop + (cRect.top - scRect.top) - 16);
-          }
-        });
+        // Reproduce real user flow: start from unselected multi-ECU report, select BMS via
+        // the real SelectField, and preserve the natural post-selection scroll position.
+        const ecuSelect = page.locator('[data-select-name="dbcEcuNode"]');
+        await ecuSelect.waitFor({ state: 'visible', timeout: 8000 });
+        await ecuSelect.click();
+        const bmsOption = page.locator('[data-select-option-value="BMS"]');
+        await bmsOption.waitFor({ state: 'visible', timeout: 5000 });
+        await bmsOption.click();
+        await page.waitForSelector('[data-testid="dbc-unsupported-disclosure"]', { timeout: 8000 });
       },
+    },
+    {
+      id: 'source-entry/dbc-blocking-conflicts',
+      view: 'source-entry',
+      state: 'dbc-blocking-conflicts',
+      kind: 'view',
+      title: 'Welcome · Overflowing Blocking DBC Conflicts (Always Visible + Keyboard Scrollable)',
+      flagship: false,
+      buildSession: ({ theme, language }) => {
+        const base = buildBms38DbcInspectionFixture('BMS');
+        const blockingConflicts = Array.from({ length: 12 }, (_, idx) => ({
+          severity: 'error',
+          code: 'duplicateCanId',
+          channel: 'vehicle_bms_24frames',
+          messageName: `BMS_LongDiagnosticConflictFrame_${idx + 1}`,
+          signalName: null,
+          message: {
+            key: 'backend.dbc.finding.duplicate_can_id',
+            params: {
+              channel: 'vehicle_bms_24frames',
+              message: `BMS_LongDiagnosticConflictFrame_${idx + 1}`,
+              id: `0x${(0x200 + idx).toString(16).toUpperCase()}`,
+            },
+          },
+        }));
+        return {
+          capabilities: makeCapabilities({
+            appearance: theme,
+            language,
+            hasWorkspace: false,
+            recentProjects: [],
+          }),
+          pendingExternalOpen: {
+            kind: 'dbc',
+            paths: ['/workspace/inputs/vehicle-bms-24frames.dbc'],
+          },
+          handlers: {
+            inspect_dbc_import: ({ inputFp, reply }) =>
+              reply(inputFp, {
+                ...base,
+                conflicts: blockingConflicts,
+                canImport: false,
+              }),
+          },
+        };
+      },
+      readySelector: '[data-testid="dbc-blocking-conflicts-scroll"]',
     },
     {
       id: 'source-entry/in-tab',

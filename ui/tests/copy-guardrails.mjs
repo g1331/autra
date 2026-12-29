@@ -268,6 +268,7 @@ export const STANDING_COPY_KEYS = [
   'editor.source.entryTemplateDesc',
   'editor.source.entryArxmlDesc',
   'editor.source.boundaryReadonly',
+  'editor.dbc.precheckPassedHint',
   'editor.dbc.readyHint',
 
   // Architecture / Overview
@@ -493,6 +494,7 @@ export const NON_STANDING_SLOT_CLASSIFICATION = {
 
   // Dynamic diagnostics & error-recovery prompts (shown only on failure/missing state)
   'editor.arch.unconfiguredBannerLinError': 'diagnostic',
+  'editor.dbc.noEcuNodesDiagnostic': 'diagnostic',
   'editor.comm.linMissingHint': 'diagnostic',
   'editor.testbench.buildFailureHint': 'diagnostic',
   'editor.testbench.runtimeErrorHint': 'diagnostic',

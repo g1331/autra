@@ -1661,23 +1661,35 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
       vw: 1080,
       vh: 720,
       html: `
-        <div class="dbc-inspection-card">
-          <div class="disclosure" data-testid="dbc-unsupported-disclosure" data-open="true">
-            <button class="disclosure-trigger" aria-expanded="true">DBC 提示与未支持项（38）</button>
-            <div class="collapsible-grid" data-open="true"></div>
+        <div class="welcome-scroll">
+          <div class="dbc-inspection-card">
+            <div class="dbc-findings dbc-findings-error" role="alert">
+              <div class="dbc-findings-scroll" data-testid="bad-conflict-scroll">
+                <ul class="dbc-findings-list"><li>Conflict</li></ul>
+              </div>
+            </div>
+            <div class="disclosure" data-testid="dbc-unsupported-disclosure" data-open="true">
+              <button class="disclosure-trigger" aria-expanded="true">DBC 提示与未支持项（38）</button>
+              <div class="collapsible-grid" data-open="true">
+                <div class="dbc-findings-scroll" data-testid="dbc-unsupported-scroll" tabindex="0"></div>
+              </div>
+            </div>
           </div>
-        </div>
-        <div class="path-picker">
-          <input class="path-picker-readonly" readonly value="" />
-        </div>
-        <div class="start-form-submit">
-          <button class="autra-btn-primary">预览工程文件</button>
+          <div class="path-picker">
+            <input class="path-picker-readonly" readonly value="" />
+          </div>
+          <div class="start-form-submit">
+            <button class="autra-btn-primary">预览工程文件</button>
+          </div>
         </div>
       `,
     });
+    mockBox('.welcome-scroll', { top: 0, w: 900, h: 655 });
     mockBox('.dbc-inspection-card', { top: 40, w: 560, h: 1200 });
-    mockBox('.disclosure-trigger', { top: 100, w: 520, h: 30 });
-    mockBox('.collapsible-grid', { top: 132, w: 520, h: 1000 });
+    mockBox('[data-testid="bad-conflict-scroll"]', { top: 50, w: 520, h: 240 });
+    mockBox('.disclosure-trigger', { top: 300, w: 520, h: 30 });
+    mockBox('.collapsible-grid', { top: 332, w: 520, h: 900 });
+    mockBox('[data-testid="dbc-unsupported-scroll"]', { top: 334, w: 520, h: 220 });
     mockBox('.path-picker-readonly', { top: 1280, w: 460, h: 32 });
     mockBox('.start-form-submit button', { top: 1330, w: 120, h: 30 });
 
@@ -1689,12 +1701,27 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     const onboardingViolations = badOnboarding.violations.filter(
       (v) => v.category === 'dbc-onboarding-layout',
     );
-    expect(onboardingViolations.length).toBeGreaterThanOrEqual(4);
+    expect(onboardingViolations.length).toBeGreaterThanOrEqual(8);
+    expect(onboardingViolations.some((v) => v.message.includes('0ssw9k'))).toBe(true);
+    expect(onboardingViolations.some((v) => v.message.includes('natural post-selection'))).toBe(
+      true,
+    );
+
+    // Fix all issues (including W3C ACT 0ssw9k scroll attributes, collapsed inert scroll, and natural short scroll)
+    const conflictScroll = document.querySelector('[data-testid="bad-conflict-scroll"]');
+    conflictScroll.setAttribute('tabindex', '0');
+    conflictScroll.setAttribute('role', 'region');
+    conflictScroll.setAttribute('aria-label', '阻断性冲突（1）');
+    mockBox('[data-testid="bad-conflict-scroll"]', { top: 50, w: 520, h: 120 });
 
     const disc = document.querySelector('[data-testid="dbc-unsupported-disclosure"]');
     disc.setAttribute('data-open', 'false');
     disc.querySelector('.disclosure-trigger').setAttribute('aria-expanded', 'false');
-    document.querySelector('.collapsible-grid').setAttribute('data-open', 'false');
+    const colGrid = document.querySelector('.collapsible-grid');
+    colGrid.setAttribute('data-open', 'false');
+    colGrid.setAttribute('inert', '');
+    colGrid.setAttribute('aria-hidden', 'true');
+    document.querySelector('[data-testid="dbc-unsupported-scroll"]').setAttribute('tabindex', '-1');
     document
       .querySelector('.path-picker-readonly')
       .setAttribute('placeholder', '请点击选择新工程目录');

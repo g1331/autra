@@ -74,6 +74,53 @@ function formatAdvisoryBreakdown(
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+function DbcAdvisoryFindings({
+  items,
+  heading,
+  meta,
+  text,
+}: {
+  items: readonly DbcFinding[];
+  heading: string;
+  meta: string | null;
+  text: (value: Text) => string;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div
+      className="dbc-findings dbc-findings-warning dbc-findings-collapsible"
+      data-testid="dbc-unsupported-findings"
+    >
+      <Disclosure
+        open={open}
+        onOpenChange={setOpen}
+        testId="dbc-unsupported-disclosure"
+        className="dbc-findings-disclosure"
+        panelClassName="dbc-findings-disclosure-panel"
+        label={heading}
+        meta={meta}
+      >
+        <div
+          className="dbc-findings-scroll"
+          role="region"
+          tabIndex={open ? 0 : -1}
+          aria-label={heading}
+          data-testid="dbc-unsupported-scroll"
+        >
+          <ul className="dbc-findings-list" data-testid="dbc-unsupported-list">
+            {items.map((item, idx) => (
+              <li key={`${item.code}:${item.channel}:${idx}`}>
+                {formatDbcFindingLine(item, text)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </Disclosure>
+    </div>
+  );
+}
+
 function ReadonlyDirectoryPicker({
   value,
   label,
@@ -81,6 +128,7 @@ function ReadonlyDirectoryPicker({
   browseLabel,
   disabled,
   disabledReason,
+  pickingReason,
   onPick,
 }: {
   value: string;
@@ -89,9 +137,16 @@ function ReadonlyDirectoryPicker({
   browseLabel: string;
   disabled: boolean;
   disabledReason?: string;
-  onPick: () => void;
+  pickingReason: string;
+  onPick: () => void | Promise<unknown>;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const pickingRef = useRef(false);
+  const [picking, setPicking] = useState(false);
+  const reasonId = useId();
+  const effectiveDisabled = disabled || picking;
+  const effectiveDisabledReason = disabled ? disabledReason : picking ? pickingReason : undefined;
+
   useEffect(() => {
     const el = inputRef.current;
     if (!el) return;
@@ -99,44 +154,72 @@ function ReadonlyDirectoryPicker({
   }, [value]);
 
   const triggerPick = () => {
-    if (disabled) return;
-    onPick();
+    if (disabled || pickingRef.current) return;
+    pickingRef.current = true;
+    let pending: void | Promise<unknown>;
+    try {
+      pending = onPick();
+    } catch {
+      pickingRef.current = false;
+      return;
+    }
+    if (pending && typeof (pending as Promise<unknown>).then === 'function') {
+      setPicking(true);
+      void Promise.resolve(pending)
+        .catch(() => undefined)
+        .finally(() => {
+          pickingRef.current = false;
+          setPicking(false);
+        });
+    } else {
+      pickingRef.current = false;
+    }
   };
 
   return (
-    <label>
-      {label}
-      <div className="path-picker">
-        <input
-          ref={inputRef}
-          className="path-picker-readonly"
-          value={value}
-          readOnly
-          placeholder={placeholder}
-          title={value || placeholder}
-          aria-label={label}
-          data-picker-disabled={disabled ? 'true' : undefined}
-          onClick={triggerPick}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              event.preventDefault();
+    <div className="directory-picker-field">
+      <label>
+        {label}
+        <div className="path-picker">
+          <input
+            ref={inputRef}
+            className="path-picker-readonly"
+            value={value}
+            readOnly
+            placeholder={effectiveDisabled ? (effectiveDisabledReason ?? '') : placeholder}
+            title={value || (effectiveDisabled ? effectiveDisabledReason : placeholder)}
+            aria-label={label}
+            aria-disabled={effectiveDisabled || undefined}
+            aria-describedby={effectiveDisabled && effectiveDisabledReason ? reasonId : undefined}
+            data-picker-disabled={effectiveDisabled ? 'true' : undefined}
+            onClick={triggerPick}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                if (event.repeat) return;
+                triggerPick();
+              }
+            }}
+          />
+          <Button
+            icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
+            onClick={(event) => {
+              event.stopPropagation();
               triggerPick();
-            }
-          }}
-        />
-        <Button
-          icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
-          onClick={(event) => {
-            event.stopPropagation();
-            triggerPick();
-          }}
-          disabled={disabled}
-          disabledReason={disabledReason}
-        >
-          {browseLabel}
-        </Button>
-      </div>
-    </label>
+            }}
+            disabled={effectiveDisabled}
+            disabledReason={effectiveDisabledReason}
+          >
+            {browseLabel}
+          </Button>
+        </div>
+      </label>
+      {effectiveDisabled && effectiveDisabledReason ? (
+        <span id={reasonId} className="visually-hidden">
+          {effectiveDisabledReason}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -248,6 +331,7 @@ export function SourceEntry({
 
   const dbcInspection = c.dbcInspection;
   const dbcFindings = dbcInspection ? partitionDbcFindings(dbcInspection) : null;
+  const hasNoEcuNodes = Boolean(dbcInspection && dbcInspection.nodes.length === 0);
   const advisoryBreakdown = dbcFindings ? formatAdvisoryBreakdown(dbcFindings.advisory, t) : null;
   const directoryPickerDisabled = !c.native || Boolean(c.busy);
   const directoryPickerDisabledReason = !c.native
@@ -265,9 +349,11 @@ export function SourceEntry({
   );
   const dbcPreviewDisabledReason = !canPreviewDbc
     ? text(createReason) ||
-      (dbcFindings && dbcFindings.blocking.length
-        ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
-        : t('workflow.dbc.requireInputs'))
+      (hasNoEcuNodes
+        ? t('editor.dbc.noEcuNodesDiagnostic')
+        : dbcFindings && dbcFindings.blocking.length
+          ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
+          : t('workflow.dbc.requireInputs'))
     : undefined;
 
   const formContent = (
@@ -357,12 +443,18 @@ export function SourceEntry({
               <label>
                 {t('editor.dbc.ecuNode')}
                 <SelectField
+                  name="dbcEcuNode"
                   ariaLabel={t('editor.dbc.ecuNode')}
                   value={c.dbcEcuNode}
                   disabled={Boolean(c.busy)}
                   onValueChange={(next) => void c.selectDbcEcuNode(next)}
                   options={[
-                    { value: '', label: t('editor.dbc.selectEcuNode') },
+                    {
+                      value: '',
+                      label: hasNoEcuNodes
+                        ? t('editor.dbc.noEcuNodesOption')
+                        : t('editor.dbc.selectEcuNode'),
+                    },
                     ...dbcInspection.nodes.map((node) => ({ value: node, label: node })),
                   ]}
                 />
@@ -423,6 +515,17 @@ export function SourceEntry({
                   </div>
                 );
               })()}
+              {hasNoEcuNodes ? (
+                <div
+                  className="dbc-findings dbc-findings-error"
+                  role="alert"
+                  data-testid="dbc-no-nodes-diagnostic"
+                >
+                  <p data-copy-role="diagnostic" data-copy-key="editor.dbc.noEcuNodesDiagnostic">
+                    {t('editor.dbc.noEcuNodesDiagnostic')}
+                  </p>
+                </div>
+              ) : null}
               {dbcFindings && dbcFindings.blocking.length ? (
                 <div
                   className="dbc-findings dbc-findings-error"
@@ -434,48 +537,53 @@ export function SourceEntry({
                       count: dbcFindings.blocking.length,
                     })}
                   </h3>
-                  <ul className="dbc-findings-list" data-testid="dbc-blocking-conflicts-list">
-                    {dbcFindings.blocking.map((item, idx) => (
-                      <li key={`${item.code}:${item.channel}:${idx}`}>
-                        {formatDbcFindingLine(item, text)}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {dbcFindings && dbcFindings.advisory.length ? (
-                <div
-                  className="dbc-findings dbc-findings-warning dbc-findings-collapsible"
-                  data-testid="dbc-unsupported-findings"
-                >
-                  <Disclosure
-                    defaultOpen={false}
-                    testId="dbc-unsupported-disclosure"
-                    className="dbc-findings-disclosure"
-                    panelClassName="dbc-findings-disclosure-panel"
-                    label={t('editor.dbc.unsupportedHeading', {
-                      count: dbcFindings.advisory.length,
+                  <div
+                    className="dbc-findings-scroll"
+                    role="region"
+                    tabIndex={0}
+                    aria-label={t('editor.dbc.conflictsHeading', {
+                      count: dbcFindings.blocking.length,
                     })}
-                    meta={advisoryBreakdown}
+                    data-testid="dbc-blocking-conflicts-scroll"
                   >
-                    <ul className="dbc-findings-list" data-testid="dbc-unsupported-list">
-                      {dbcFindings.advisory.map((item, idx) => (
+                    <ul className="dbc-findings-list" data-testid="dbc-blocking-conflicts-list">
+                      {dbcFindings.blocking.map((item, idx) => (
                         <li key={`${item.code}:${item.channel}:${idx}`}>
                           {formatDbcFindingLine(item, text)}
                         </li>
                       ))}
                     </ul>
-                  </Disclosure>
+                  </div>
                 </div>
               ) : null}
+              {dbcFindings && dbcFindings.advisory.length ? (
+                <DbcAdvisoryFindings
+                  items={dbcFindings.advisory}
+                  heading={t('editor.dbc.unsupportedHeading', {
+                    count: dbcFindings.advisory.length,
+                  })}
+                  meta={advisoryBreakdown}
+                  text={text}
+                />
+              ) : null}
               {dbcInspection.canImport ? (
-                <p
-                  className="field-help"
-                  data-copy-role="standing"
-                  data-copy-key="editor.dbc.readyHint"
-                >
-                  {t('editor.dbc.readyHint')}
-                </p>
+                canPreviewDbc ? (
+                  <p
+                    className="field-help"
+                    data-copy-role="standing"
+                    data-copy-key="editor.dbc.readyHint"
+                  >
+                    {t('editor.dbc.readyHint')}
+                  </p>
+                ) : (
+                  <p
+                    className="field-help"
+                    data-copy-role="standing"
+                    data-copy-key="editor.dbc.precheckPassedHint"
+                  >
+                    {t('editor.dbc.precheckPassedHint')}
+                  </p>
+                )
               ) : null}
             </div>
           ) : null}
@@ -494,7 +602,8 @@ export function SourceEntry({
             browseLabel={t('action.browse')}
             disabled={directoryPickerDisabled}
             disabledReason={directoryPickerDisabledReason}
-            onPick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
+            pickingReason={t('workflow.dialog.chooseDirectory')}
+            onPick={() => c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
           />
           <div className="start-form-submit">
             <Button
@@ -537,7 +646,8 @@ export function SourceEntry({
             browseLabel={t('action.browse')}
             disabled={directoryPickerDisabled}
             disabledReason={directoryPickerDisabledReason}
-            onPick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
+            pickingReason={t('workflow.dialog.chooseDirectory')}
+            onPick={() => c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
           />
           {!saveAs ? (
             <div className="new-project-scaffold-option">
