@@ -6,6 +6,8 @@ export type PageHeaderProps = {
   meta?: ReactNode;
   className?: string;
   subtitle?: string;
+  subtitleRole?: 'standing' | 'data' | 'detail' | 'diagnostic';
+  subtitleKey?: string;
   actions?: ReactNode;
 };
 
@@ -15,6 +17,8 @@ export function PageHeader({
   meta,
   className = '',
   subtitle,
+  subtitleRole,
+  subtitleKey,
   actions,
 }: PageHeaderProps) {
   return (
@@ -24,7 +28,11 @@ export function PageHeader({
           <Heading>{title}</Heading>
           {meta}
         </div>
-        {subtitle && <p title={subtitle}>{subtitle}</p>}
+        {subtitle && (
+          <p title={subtitle} data-copy-role={subtitleRole} data-copy-key={subtitleKey}>
+            {subtitle}
+          </p>
+        )}
       </div>
       {actions && <div className="autra-page-actions">{actions}</div>}
     </header>

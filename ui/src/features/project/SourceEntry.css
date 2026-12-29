@@ -657,34 +657,107 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border-radius: 4px;
-  font-size: 12px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-sm);
+  min-width: 0;
 }
 .dbc-findings h3 {
   margin: 0 0 2px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
 }
-.dbc-findings ul {
+.dbc-findings p {
+  margin: 0;
+  line-height: 1.45;
+}
+.dbc-findings-scroll {
+  min-width: 0;
+  max-width: 100%;
+  max-height: 180px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 6px 2px 2px;
+  border-radius: var(--radius-control);
+}
+.dbc-findings-scroll:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: -2px;
+}
+.dbc-findings ul,
+.dbc-findings-list {
   margin: 0;
   padding-left: 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  max-width: 100%;
 }
 .dbc-findings li {
+  min-width: 0;
   overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.directory-picker-field {
+  min-width: 0;
+}
+.dbc-findings-collapsible {
+  padding: 2px 8px;
+}
+.dbc-findings-disclosure {
+  border-bottom: 0;
+}
+.dbc-findings-disclosure > .autra-btn.disclosure-trigger {
+  min-height: 28px;
+  padding: 4px 0;
+  color: var(--text);
+  font-weight: var(--font-weight-semibold);
+}
+.dbc-findings-disclosure > .autra-btn.disclosure-trigger .autra-btn-label {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.dbc-findings-disclosure > .autra-btn.disclosure-trigger .disclosure-meta {
+  color: var(--secondary);
+  font-weight: var(--font-weight-regular);
+  white-space: nowrap;
+}
+.dbc-findings-disclosure-panel {
+  padding: 4px 0 6px;
 }
 .dbc-findings-error {
-  border: 1px solid var(--error);
+  border: var(--border-width) solid var(--error);
   background: var(--error-bg);
   color: var(--text);
 }
 .dbc-findings-warning {
-  border: 1px solid var(--warning);
+  border: var(--border-width) solid var(--warning);
   background: var(--warning-bg);
   color: var(--text);
+}
+.path-picker > input.path-picker-readonly {
+  background: var(--raised);
+  border: var(--border-width) solid var(--line);
+  color: var(--text);
+  caret-color: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.path-picker > input.path-picker-readonly::placeholder {
+  color: var(--muted);
+}
+.path-picker > input.path-picker-readonly:not([data-picker-disabled='true']):hover {
+  background: var(--hover);
+  border-color: var(--border-control);
+}
+.path-picker > input.path-picker-readonly:focus {
+  border-color: var(--border-control);
+}
+.path-picker > input.path-picker-readonly[data-picker-disabled='true'] {
+  background: var(--shell);
+  color: var(--secondary);
+  cursor: not-allowed;
 }
 .dbc-export-dir {
   flex: none;

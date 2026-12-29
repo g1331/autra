@@ -1696,9 +1696,211 @@ export function buildBasicViewFixtures() {
   const multiSwcAssembly = buildMultiSwcAssemblyProjection({ readOnly: false });
   const multiSwcErrorAssembly = buildMultiSwcAssemblyProjection({ readOnly: true });
 
+  function buildBms38DbcInspectionFixture(selectedEcuNode = 'BMS') {
+    const normalizedNode =
+      typeof selectedEcuNode === 'string' && selectedEcuNode.trim() ? selectedEcuNode.trim() : null;
+    if (!normalizedNode) {
+      return {
+        nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+        selectedEcuNode: null,
+        ecuTxPeriodMs: 10,
+        channels: [
+          {
+            channelName: 'vehicle_bms_24frames',
+            sourceId: 'dbc:channel:vehicle_bms_24frames',
+            fileName: 'vehicle-bms-24frames.dbc',
+            detectedEncoding: 'utf-8',
+            nominalBitrate: 500000,
+            fdEnabled: false,
+            dataBitrate: null,
+            nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+            totalMessages: 24,
+            rxMessages: 0,
+            txMessages: 0,
+            rxSignals: 0,
+            txSignals: 0,
+            messages: [],
+          },
+        ],
+        totalMessages: 24,
+        totalSignals: 104,
+        importedSignalCount: 0,
+        skippedSignalCount: 0,
+        rxMessages: 0,
+        txMessages: 0,
+        rxSignals: 0,
+        txSignals: 0,
+        unsupportedItems: [],
+        conflicts: [],
+        canImport: false,
+      };
+    }
+
+    const scalingItems = [
+      ['BMS_HighVoltagePackStatus_01', 'BMS_PackTotalVoltage', '0.1', '0'],
+      ['BMS_HighVoltagePackStatus_01', 'BMS_PackTotalCurrent', '0.1', '0'],
+      ['BMS_HighVoltagePackStatus_01', 'BMS_PackStateOfCharge', '0.1', '0'],
+      ['BMS_CellVoltageExtremeStats_02', 'BMS_MaxCellVoltIndex', '1', '1'],
+      ['BMS_CellVoltageExtremeStats_02', 'BMS_MinCellVoltIndex', '1', '1'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_MaxCellTemp', '1', '-40'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_MinCellTemp', '1', '-40'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_AvgCellTemp', '1', '-40'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_MaxTempProbeId', '1', '1'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_MinTempProbeId', '1', '1'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_CoolantInletTemp', '1', '-40'],
+      ['BMS_CellTemperatureDistribution_03', 'BMS_CoolantOutletTemp', '1', '-40'],
+      ['BMS_ChargeDischargePowerLimit_04', 'BMS_MaxDischargePowerCont', '0.1', '0'],
+      ['BMS_ChargeDischargePowerLimit_04', 'BMS_MaxDischargePowerPeak', '0.1', '0'],
+      ['BMS_ChargeDischargePowerLimit_04', 'BMS_MaxChargePowerCont', '0.1', '0'],
+      ['BMS_ChargeDischargePowerLimit_04', 'BMS_MaxChargePowerPeak', '0.1', '0'],
+      ['BMS_InsulationResistanceMonitor_05', 'BMS_StateOfHealth', '0.1', '0'],
+      ['BMS_ThermalManagementCooling_06', 'BMS_TargetCoolantTemp', '0.5', '-40'],
+      ['BMS_ThermalManagementCooling_06', 'BMS_TargetPumpFlowRate', '0.1', '0'],
+      ['BMS_ThermalManagementCooling_06', 'BMS_HeaterPowerReq', '0.1', '0'],
+      ['BMS_FaultDiagnosticStatus_07', 'BMS_DerateFactorPct', '0.5', '0'],
+      ['BMS_ContactorRelayFeedback_08', 'BMS_DcLinkVoltage', '0.1', '0'],
+      ['BMS_ContactorRelayFeedback_08', 'BMS_PrechargeProgressPct', '0.5', '0'],
+      ['BMS_ExtendedPackTelemetry_09', 'BMS_RemainingEnergyKwh', '0.01', '0'],
+      ['BMS_ExtendedPackTelemetry_09', 'BMS_FullChargeCapacityAh', '0.1', '0'],
+      ['VCU_PowertrainDriveCommand_01', 'VCU_TorqueRequest', '0.1', '0'],
+      ['VCU_ThermalLoopTargetCmd_03', 'VCU_CoolantTargetTemp', '0.5', '-40'],
+      ['MCU_InverterTorqueFeedback_01', 'MCU_ActualTorque', '0.1', '0'],
+      ['DCDC_OutputVoltageCurrent_01', 'DCDC_LvOutputVoltage', '0.05', '0'],
+    ].map(([messageName, signalName, factor, offset]) => ({
+      severity: 'warning',
+      code: 'linearScalingMetadataOnly',
+      channel: 'vehicle_bms_24frames',
+      messageName,
+      signalName,
+      message: {
+        key: 'backend.dbc.finding.linear_scaling_metadata_only',
+        params: { message: messageName, signal: signalName, factor, offset },
+      },
+    }));
+
+    const cycleItems = [
+      ['BMS_CellVoltageExtremeStats_02', 50],
+      ['BMS_CellTemperatureDistribution_03', 100],
+      ['BMS_ChargeDischargePowerLimit_04', 50],
+      ['BMS_InsulationResistanceMonitor_05', 200],
+      ['BMS_ThermalManagementCooling_06', 100],
+      ['BMS_ContactorRelayFeedback_08', 20],
+      ['BMS_ExtendedPackTelemetry_09', 500],
+    ].map(([messageName, declared_ms]) => ({
+      severity: 'warning',
+      code: 'mixedTxCycleTime',
+      channel: 'vehicle_bms_24frames',
+      messageName,
+      signalName: null,
+      message: {
+        key: 'backend.dbc.finding.mixed_tx_cycle_time',
+        params: { message: messageName, declared_ms, effective_ms: 10 },
+      },
+    }));
+
+    const otherItems = [
+      {
+        severity: 'warning',
+        code: 'mixedRxFrameTimeout',
+        channel: 'vehicle_bms_24frames',
+        messageName: 'VCU_HighVoltagePowerRequest_02',
+        signalName: 'VCU_HvPowerOnReq',
+        message: {
+          key: 'backend.dbc.finding.mixed_rx_frame_timeout',
+          params: {
+            message: 'VCU_HighVoltagePowerRequest_02',
+            signal: 'VCU_HvPowerOnReq',
+            declared_ms: 250,
+            effective_ms: 100,
+          },
+        },
+      },
+      {
+        severity: 'info',
+        code: 'multipleTransmitters',
+        channel: 'vehicle_bms_24frames',
+        messageName: 'VCU_ExtendedFleetModeCtrl_05',
+        signalName: null,
+        message: {
+          key: 'backend.dbc.finding.multiple_transmitters',
+          params: { message: 'VCU_ExtendedFleetModeCtrl_05', transmitters: 'CGW' },
+        },
+      },
+    ];
+
+    return {
+      nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+      selectedEcuNode: 'BMS',
+      ecuTxPeriodMs: 10,
+      channels: [
+        {
+          channelName: 'vehicle_bms_24frames',
+          sourceId: 'dbc:channel:vehicle_bms_24frames',
+          fileName: 'vehicle-bms-24frames.dbc',
+          detectedEncoding: 'utf-8',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          dataBitrate: null,
+          nodes: ['BMS', 'VCU', 'MCU', 'DCDC', 'CGW'],
+          totalMessages: 24,
+          rxMessages: 11,
+          txMessages: 9,
+          rxSignals: 32,
+          txSignals: 48,
+          messages: [
+            {
+              name: 'BMS_HighVoltagePackStatus_01',
+              sourceId: 'dbc:frame:vehicle_bms_24frames:std:0x101',
+              canId: 257,
+              extended: false,
+              fd: false,
+              dlc: 8,
+              transmitter: 'BMS',
+              direction: 'tx',
+              cycleTimeMs: 10,
+              mappedSignalCount: 7,
+              totalSignalCount: 7,
+              comment: '高压电池包总压、总流、SOC 与工作模式主状态报文',
+              signals: [
+                {
+                  name: 'BMS_PackTotalVoltage',
+                  sourceId: 'dbc:signal:vehicle_bms_24frames:std:0x101:BMS_PackTotalVoltage',
+                  direction: 'tx',
+                  startBit: 7,
+                  bitLength: 16,
+                  bigEndian: true,
+                  signed: false,
+                  nativeType: 'uint16',
+                  factor: 0.1,
+                  offset: 0,
+                  unit: 'V',
+                  timeoutMs: null,
+                  supported: true,
+                  comment: '电池包总电压（Motorola 大端）',
+                  valueDescriptions: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+      totalMessages: 24,
+      totalSignals: 104,
+      importedSignalCount: 80,
+      skippedSignalCount: 0,
+      rxMessages: 11,
+      txMessages: 9,
+      rxSignals: 32,
+      txSignals: 48,
+      unsupportedItems: [...scalingItems, ...cycleItems, ...otherItems],
+      conflicts: [],
+      canImport: true,
+    };
+  }
+
   return [
     // ============================================================
-    // View 1: SourceEntry (欢迎页) — 3 states
+    // View 1: SourceEntry (欢迎页) — 5 states
     // ============================================================
     {
       id: 'source-entry/empty',
@@ -1759,6 +1961,114 @@ export function buildBasicViewFixtures() {
           'Failed to open /workspace/broken-project/CorruptedManifest.autra: ARXML schema mismatch in ecuc.arxml (line 418).',
       }),
       readySelector: '.notice.error, [role="alert"]',
+    },
+    {
+      id: 'source-entry/dbc-bms-warnings',
+      view: 'source-entry',
+      state: 'dbc-bms-warnings',
+      kind: 'view',
+      title: 'Welcome · 24-Frame BMS DBC (38 Collapsed Notices + Read-Only Directory Picker)',
+      flagship: false,
+      en1080: true,
+      buildSession: ({ theme, language }) => ({
+        capabilities: makeCapabilities({
+          appearance: theme,
+          language,
+          hasWorkspace: false,
+          recentProjects: [],
+        }),
+        pendingExternalOpen: {
+          kind: 'dbc',
+          paths: ['/workspace/inputs/vehicle-bms-24frames.dbc'],
+        },
+        handlers: {
+          inspect_dbc_import: ({ args, inputFp, reply }) =>
+            reply(inputFp, buildBms38DbcInspectionFixture(args?.ecuNode ?? null)),
+        },
+      }),
+      readySelector: '[data-select-name="dbcEcuNode"]',
+      navigate: async (page) => {
+        // Reproduce real user flow: start from unselected multi-ECU report, select BMS via
+        // the real SelectField, and preserve the natural post-selection scroll position.
+        const ecuSelect = page.locator('[data-select-name="dbcEcuNode"]');
+        await ecuSelect.waitFor({ state: 'visible', timeout: 8000 });
+        await ecuSelect.click();
+        const bmsOption = page.locator('[data-select-option-value="BMS"]');
+        await bmsOption.waitFor({ state: 'visible', timeout: 5000 });
+        await bmsOption.click();
+        await page.waitForSelector('[data-testid="dbc-unsupported-disclosure"]', { timeout: 8000 });
+      },
+    },
+    {
+      id: 'source-entry/dbc-blocking-conflicts',
+      view: 'source-entry',
+      state: 'dbc-blocking-conflicts',
+      kind: 'view',
+      title: 'Welcome · Overflowing Blocking DBC Conflicts (Always Visible + Keyboard Scrollable)',
+      flagship: false,
+      buildSession: ({ theme, language }) => {
+        const base = buildBms38DbcInspectionFixture('BMS');
+        const blockingConflicts = Array.from({ length: 12 }, (_, idx) => ({
+          severity: 'error',
+          code: 'duplicateCanId',
+          channel: 'vehicle_bms_24frames',
+          messageName: `BMS_LongDiagnosticConflictFrame_${idx + 1}`,
+          signalName: null,
+          message: {
+            key: 'backend.dbc.finding.duplicate_can_id',
+            params: {
+              channel: 'vehicle_bms_24frames',
+              message: `BMS_LongDiagnosticConflictFrame_${idx + 1}`,
+              id: `0x${(0x200 + idx).toString(16).toUpperCase()}`,
+            },
+          },
+        }));
+        return {
+          capabilities: makeCapabilities({
+            appearance: theme,
+            language,
+            hasWorkspace: false,
+            recentProjects: [],
+          }),
+          pendingExternalOpen: {
+            kind: 'dbc',
+            paths: ['/workspace/inputs/vehicle-bms-24frames.dbc'],
+          },
+          handlers: {
+            inspect_dbc_import: ({ inputFp, reply }) =>
+              reply(inputFp, {
+                ...base,
+                conflicts: blockingConflicts,
+                canImport: false,
+              }),
+          },
+        };
+      },
+      readySelector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+    },
+    {
+      id: 'source-entry/in-tab',
+      view: 'source-entry',
+      state: 'in-tab',
+      kind: 'view',
+      title: 'Project Source Tab · Standing Retained Copy & Read-Only Directory Picker',
+      flagship: false,
+      en1080: true,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: canFdScenario.workspace,
+          projection: buildCanFdStressScenario({ withOverlap: false }).projection,
+          assemblyProjection: multiSwcAssembly,
+        }),
+      readySelector: '.tool-rail .nav-rail-item',
+      navigate: async (page) => {
+        await page.locator('[role="menubar"] [role="menuitem"]').first().click();
+        await page.locator('[role="menu"] [role="menuitem"]').first().click();
+        await page.waitForSelector(
+          '.start-page > header > p[data-copy-key="editor.source.retained"]',
+        );
+      },
     },
 
     // ============================================================

@@ -97,6 +97,7 @@ export function auditDomHardAssertions(options = {}) {
     checkMonitor = false,
     fixtureId = null,
     requireCommMatrixAudit = false,
+    requireDbcOnboardingAudit = false,
     standingKeys = null,
     nonStandingRoles = null,
     validCopyRoles = null,
@@ -742,6 +743,10 @@ export function auditDomHardAssertions(options = {}) {
       '.dbc-mode-hint',
       '.comm-nm-passive-note',
       '.preview-banner-note',
+      '.start-page > header > p',
+      '.welcome-hero p',
+      '.welcome-demo-copy > p',
+      '.boundary-sim-note > p',
     ].join(',');
 
     for (const el of doc.querySelectorAll(standingSlotSelector)) {
@@ -1228,6 +1233,193 @@ export function auditDomHardAssertions(options = {}) {
             detail: { tabText, activeCrumbText },
           });
         }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // 10. DBC onboarding default collapse, keyboard-scrollable findings (W3C ACT 0ssw9k),
+    //     read-only directory picker & G6 retained copy (#1281)
+    // ------------------------------------------------------------------
+    for (const scrollBox of doc.querySelectorAll('.dbc-findings-scroll')) {
+      if (!isVisible(scrollBox)) continue;
+      if (activeDialog && !activeDialog.contains(scrollBox)) continue;
+      if (scrollBox.getAttribute('tabindex') !== '0') {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: describeEl(scrollBox),
+          message:
+            'Visible scrollable DBC findings container must carry tabindex="0" for keyboard scrolling (W3C ACT 0ssw9k)',
+        });
+      }
+      if (scrollBox.getAttribute('role') !== 'region') {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: describeEl(scrollBox),
+          message: 'Visible scrollable DBC findings container must carry role="region"',
+        });
+      }
+      if (!(scrollBox.getAttribute('aria-label') || '').trim()) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: describeEl(scrollBox),
+          message: 'Visible scrollable DBC findings container must carry a non-empty aria-label',
+        });
+      }
+      const boxRect = scrollBox.getBoundingClientRect();
+      if (boxRect.height > 180.5) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: describeEl(scrollBox),
+          message: `Scrollable DBC findings container height (${Math.round(boxRect.height)}px) exceeds 180px cap`,
+        });
+      }
+    }
+
+    const strictDbcOnboardingAudit =
+      requireDbcOnboardingAudit || fixtureId === 'source-entry/dbc-bms-warnings';
+    if (strictDbcOnboardingAudit && !activeDialog) {
+      const card = doc.querySelector('.dbc-inspection-card');
+      const disclosure = doc.querySelector('[data-testid="dbc-unsupported-disclosure"]');
+      const trigger = disclosure?.querySelector('.disclosure-trigger');
+      const collapsible = disclosure?.querySelector('.collapsible-grid');
+      const advisoryScroll = doc.querySelector('[data-testid="dbc-unsupported-scroll"]');
+      const nameInput = doc.querySelector(
+        '.start-form-section input:not([readonly]):not(.dbc-channel-input)',
+      );
+      const dirInput = doc.querySelector('.path-picker > input.path-picker-readonly');
+      const submitBtn = doc.querySelector('.start-form-submit button');
+
+      if (!card || !isVisible(card)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.dbc-inspection-card',
+          message: 'Strict DBC onboarding audit requires visible .dbc-inspection-card',
+        });
+      }
+      if (!disclosure || !trigger || !isVisible(trigger)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-disclosure"]',
+          message: 'Non-blocking DBC unsupported items must render inside collapsible Disclosure',
+        });
+      } else {
+        const isOpen =
+          disclosure.getAttribute('data-open') === 'true' ||
+          trigger.getAttribute('aria-expanded') === 'true';
+        if (isOpen) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-unsupported-disclosure"]',
+            message: 'Non-blocking DBC unsupported Disclosure must be collapsed by default',
+          });
+        }
+        if (collapsible) {
+          const cRect = collapsible.getBoundingClientRect();
+          if (cRect.height > 1) {
+            violations.push({
+              category: 'dbc-onboarding-layout',
+              selector: '[data-testid="dbc-unsupported-disclosure"] .collapsible-grid',
+              message: `Collapsed DBC warnings panel height (${Math.round(cRect.height)}px) must converge to <= 1px`,
+            });
+          }
+        }
+        if (advisoryScroll) {
+          const collapsedTabIndex = Number.parseInt(
+            advisoryScroll.getAttribute('tabindex') ?? '',
+            10,
+          );
+          if (!isOpen && (collapsedTabIndex >= 0 || !advisoryScroll.closest('[inert]'))) {
+            violations.push({
+              category: 'dbc-onboarding-layout',
+              selector: '[data-testid="dbc-unsupported-scroll"]',
+              message:
+                'Collapsed DBC warnings scroll container must stay out of Tab order (tabindex="-1" inside inert panel)',
+            });
+          }
+        }
+      }
+      if (!dirInput || !isVisible(dirInput) || !dirInput.readOnly) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.path-picker > input.path-picker-readonly',
+          message:
+            'Project directory picker must render visible readOnly .path-picker-readonly input',
+        });
+      } else if (!(dirInput.getAttribute('placeholder') || '').trim()) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.path-picker > input.path-picker-readonly',
+          message: 'Project directory read-only picker must carry a clear placeholder prompt',
+        });
+      }
+      if (!submitBtn || !isVisible(submitBtn)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.start-form-submit button',
+          message: 'DBC preview primary button must be visible',
+        });
+      } else if (card && isVisible(card)) {
+        const cardRect = card.getBoundingClientRect();
+        const submitRect = submitBtn.getBoundingClientRect();
+        const spanHeight = submitRect.bottom - cardRect.top;
+        if (spanHeight > vh) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '.dbc-inspection-card',
+            message: `DBC inspection card through preview button spans ${Math.round(spanHeight)}px (> viewport ${vh}px); warnings must stay collapsed`,
+            detail: { spanHeight: Math.round(spanHeight), vh },
+          });
+        }
+        const welcomeScroll = card.closest('.welcome-scroll');
+        if (welcomeScroll && isVisible(welcomeScroll)) {
+          const scRect = welcomeScroll.getBoundingClientRect();
+          const nameRect =
+            nameInput && isVisible(nameInput) ? nameInput.getBoundingClientRect() : null;
+          const dirRect = dirInput && isVisible(dirInput) ? dirInput.getBoundingClientRect() : null;
+          const nameScrollDelta = nameRect ? Math.max(0, nameRect.bottom - scRect.bottom) : null;
+          const dirScrollDelta = dirRect ? Math.max(0, dirRect.bottom - scRect.bottom) : null;
+          const naturalScrollDelta = Math.max(0, submitRect.bottom - scRect.bottom);
+          const maxShortScroll = Math.round(scRect.height * 0.85);
+          if (
+            naturalScrollDelta > maxShortScroll ||
+            (nameScrollDelta !== null && nameScrollDelta > maxShortScroll) ||
+            (dirScrollDelta !== null && dirScrollDelta > maxShortScroll)
+          ) {
+            violations.push({
+              category: 'dbc-onboarding-layout',
+              selector: '.start-form-submit button',
+              message: `From natural post-selection scroll position, preview button requires ${Math.round(naturalScrollDelta)}px scroll (> ${maxShortScroll}px single-step budget)`,
+              detail: {
+                nameScrollDelta: nameScrollDelta !== null ? Math.round(nameScrollDelta) : null,
+                dirScrollDelta: dirScrollDelta !== null ? Math.round(dirScrollDelta) : null,
+                naturalScrollDelta: Math.round(naturalScrollDelta),
+                maxShortScroll,
+                scrollerHeight: Math.round(scRect.height),
+              },
+            });
+          }
+        } else if (submitRect.bottom > vh + 1 || submitRect.top < -1) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '.start-form-submit button',
+            message: `DBC preview button [${Math.round(submitRect.top)}, ${Math.round(submitRect.bottom)}] is pushed outside ${vh}px viewport`,
+            detail: { top: Math.round(submitRect.top), bottom: Math.round(submitRect.bottom), vh },
+          });
+        }
+      }
+    }
+
+    if (fixtureId === 'source-entry/in-tab' && !activeDialog) {
+      const retainedEl = doc.querySelector(
+        '.start-page > header > p[data-copy-role="standing"][data-copy-key="editor.source.retained"]',
+      );
+      if (!retainedEl || !isVisible(retainedEl)) {
+        violations.push({
+          category: 'unclassified-copy-slot',
+          selector: '.start-page > header > p',
+          message:
+            'In-tab SourceEntry retained note must render visibly with data-copy-role="standing" and data-copy-key="editor.source.retained"',
+        });
       }
     }
   }
@@ -2208,6 +2400,392 @@ export async function runDomHardAssertions(
       if (cdp) {
         await cdp.detach().catch(() => {});
       }
+    }
+  }
+
+  // Real Chromium interactive check for DBC onboarding expanded geometry + W3C ACT 0ssw9k keyboard scrolling (#1281 R2).
+  if (
+    fixtureId === 'source-entry/dbc-bms-warnings' &&
+    typeof page?.keyboard?.press === 'function'
+  ) {
+    const savedScrollTop = await page.evaluate(
+      () => document.querySelector('.welcome-scroll')?.scrollTop ?? 0,
+    );
+    const triggerSelector = '[data-testid="dbc-unsupported-disclosure"] > .disclosure-trigger';
+    try {
+      // 1. Collapsed state must NOT admit the scroll box into Tab order.
+      await page.focus(triggerSelector);
+      await page.keyboard.press('Tab');
+      const collapsedTabTarget = await page.evaluate(() => ({
+        testId: document.activeElement?.getAttribute('data-testid') ?? null,
+        insideCollapsedPanel: Boolean(
+          document.activeElement?.closest(
+            '[data-testid="dbc-unsupported-disclosure"] .collapsible-grid',
+          ),
+        ),
+      }));
+      if (
+        collapsedTabTarget.testId === 'dbc-unsupported-scroll' ||
+        collapsedTabTarget.insideCollapsedPanel
+      ) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: 'Tab entered collapsed DBC warnings panel despite inert state',
+        });
+      }
+
+      // 2. Expand disclosure and assert real DOM geometry (38 items, height <= 180px, scrollable, zero hscroll).
+      await page.click(triggerSelector);
+      await page.evaluate(
+        () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+      );
+
+      const expandedGeom = await page.evaluate(() => {
+        const disc = document.querySelector('[data-testid="dbc-unsupported-disclosure"]');
+        const scrollEl = document.querySelector('[data-testid="dbc-unsupported-scroll"]');
+        const items = document.querySelectorAll('[data-testid="dbc-unsupported-list"] > li');
+        const rect = scrollEl?.getBoundingClientRect();
+        return {
+          open: disc?.getAttribute('data-open') === 'true',
+          itemCount: items.length,
+          height: rect ? rect.height : null,
+          clientHeight: scrollEl?.clientHeight ?? 0,
+          scrollHeight: scrollEl?.scrollHeight ?? 0,
+          clientWidth: scrollEl?.clientWidth ?? 0,
+          scrollWidth: scrollEl?.scrollWidth ?? 0,
+          tabIndex: scrollEl?.getAttribute('tabindex') ?? null,
+          role: scrollEl?.getAttribute('role') ?? null,
+          ariaLabel: (scrollEl?.getAttribute('aria-label') || '').trim(),
+          inertAncestor: Boolean(scrollEl?.closest('[inert]')),
+        };
+      });
+
+      if (!expandedGeom.open) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-disclosure"]',
+          message: 'Clicking DBC warnings disclosure trigger failed to expand panel',
+        });
+      }
+      if (expandedGeom.itemCount !== 38) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-list"]',
+          message: `Expected 38 expanded DBC notice items in browser DOM, found ${expandedGeom.itemCount}`,
+        });
+      }
+      if (expandedGeom.height === null || expandedGeom.height > 180.5) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: `Expanded DBC warnings scroll box height (${expandedGeom.height}) exceeds 180px cap`,
+        });
+      }
+      if (expandedGeom.scrollHeight <= expandedGeom.clientHeight + 20) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: `Expanded 38-item DBC warnings box must overflow vertically (scrollHeight=${expandedGeom.scrollHeight}, clientHeight=${expandedGeom.clientHeight})`,
+        });
+      }
+      if (expandedGeom.scrollWidth > expandedGeom.clientWidth + 1) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: `Expanded DBC warnings box overflows horizontally (scrollWidth=${expandedGeom.scrollWidth}, clientWidth=${expandedGeom.clientWidth})`,
+        });
+      }
+      if (
+        expandedGeom.tabIndex !== '0' ||
+        expandedGeom.role !== 'region' ||
+        !expandedGeom.ariaLabel ||
+        expandedGeom.inertAncestor
+      ) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: `Expanded DBC warnings scroll box missing W3C ACT 0ssw9k accessibility contract: ${JSON.stringify(expandedGeom)}`,
+        });
+      }
+
+      // 3. Keyboard Tab into scroll region -> PageDown & End reveal last item -> Tab out.
+      await page.focus(triggerSelector);
+      await page.keyboard.press('Tab');
+      const focusedScrollTestId = await page.evaluate(
+        () => document.activeElement?.getAttribute('data-testid') ?? null,
+      );
+      if (focusedScrollTestId !== 'dbc-unsupported-scroll') {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-scroll"]',
+          message: `Expected Tab from expanded disclosure trigger to focus dbc-unsupported-scroll, got "${focusedScrollTestId}"`,
+        });
+      } else {
+        await page.keyboard.press('PageDown');
+        await page
+          .waitForFunction(
+            (sel) => {
+              const el = document.querySelector(sel);
+              return Boolean(el && el.scrollTop > 0);
+            },
+            '[data-testid="dbc-unsupported-scroll"]',
+            { timeout: 1500 },
+          )
+          .catch(() => {});
+        const afterPageDown = await page.evaluate(
+          () => document.querySelector('[data-testid="dbc-unsupported-scroll"]')?.scrollTop ?? 0,
+        );
+        if (afterPageDown <= 0) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-unsupported-scroll"]',
+            message: `Pressing PageDown on focused DBC warnings scroll box did not scroll (scrollTop=${afterPageDown})`,
+          });
+        }
+        await page.keyboard.press('End');
+        await page
+          .waitForFunction(
+            ([scrollSel, lastSel]) => {
+              const scrollEl = document.querySelector(scrollSel);
+              const lastItem = document.querySelector(lastSel);
+              if (!scrollEl || !lastItem) return false;
+              const sRect = scrollEl.getBoundingClientRect();
+              const lRect = lastItem.getBoundingClientRect();
+              return (
+                scrollEl.scrollTop > 0 &&
+                lRect.bottom <= sRect.bottom + 2 &&
+                lRect.top >= sRect.top - 2
+              );
+            },
+            [
+              '[data-testid="dbc-unsupported-scroll"]',
+              '[data-testid="dbc-unsupported-list"] > li:last-child',
+            ],
+            { timeout: 1500 },
+          )
+          .catch(() => {});
+        const endState = await page.evaluate(() => {
+          const scrollEl = document.querySelector('[data-testid="dbc-unsupported-scroll"]');
+          const lastItem = document.querySelector(
+            '[data-testid="dbc-unsupported-list"] > li:last-child',
+          );
+          if (!scrollEl || !lastItem) return null;
+          const sRect = scrollEl.getBoundingClientRect();
+          const lRect = lastItem.getBoundingClientRect();
+          return {
+            scrollTop: scrollEl.scrollTop,
+            lastVisible: lRect.bottom <= sRect.bottom + 2 && lRect.top >= sRect.top - 2,
+          };
+        });
+        if (!endState || endState.scrollTop <= 0 || !endState.lastVisible) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-unsupported-scroll"]',
+            message: `Pressing End on focused DBC warnings scroll box failed to reveal last item: ${JSON.stringify(endState)}`,
+          });
+        }
+        await page.keyboard.press('Tab');
+        const exitedScroll = await page.evaluate(
+          () =>
+            document.activeElement?.getAttribute('data-testid') !== 'dbc-unsupported-scroll' &&
+            !document.activeElement?.closest('[data-testid="dbc-unsupported-scroll"]'),
+        );
+        if (!exitedScroll) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-unsupported-scroll"]',
+            message: 'Pressing Tab did not exit dbc-unsupported-scroll',
+          });
+        }
+      }
+    } finally {
+      // Restore default collapsed state & original natural scroll position before screenshot capture.
+      const stillOpen = await page
+        .evaluate(
+          () =>
+            document
+              .querySelector('[data-testid="dbc-unsupported-disclosure"]')
+              ?.getAttribute('data-open') === 'true',
+        )
+        .catch(() => false);
+      if (stillOpen) {
+        await page.click(triggerSelector).catch(() => {});
+        await page
+          .evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+          .catch(() => {});
+      }
+      await page
+        .evaluate((top) => {
+          const scroller = document.querySelector('.welcome-scroll');
+          if (scroller) scroller.scrollTop = top;
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        }, savedScrollTop)
+        .catch(() => {});
+    }
+  }
+
+  // Real Chromium keyboard scrolling check (W3C ACT 0ssw9k) for overflowing blocking conflicts (#1281 R2).
+  if (
+    fixtureId === 'source-entry/dbc-blocking-conflicts' &&
+    typeof page?.keyboard?.press === 'function'
+  ) {
+    const savedScrollTop = await page.evaluate(
+      () => document.querySelector('.welcome-scroll')?.scrollTop ?? 0,
+    );
+    try {
+      const geom = await page.evaluate(() => {
+        const alertEl = document.querySelector('[data-testid="dbc-blocking-conflicts"]');
+        const scrollEl = document.querySelector('[data-testid="dbc-blocking-conflicts-scroll"]');
+        const items = document.querySelectorAll('[data-testid="dbc-blocking-conflicts-list"] > li');
+        const rect = scrollEl?.getBoundingClientRect();
+        return {
+          roleAlert: alertEl?.getAttribute('role') === 'alert',
+          insideDisclosure: Boolean(alertEl?.closest('.disclosure, [inert]')),
+          itemCount: items.length,
+          height: rect ? rect.height : null,
+          clientHeight: scrollEl?.clientHeight ?? 0,
+          scrollHeight: scrollEl?.scrollHeight ?? 0,
+          clientWidth: scrollEl?.clientWidth ?? 0,
+          scrollWidth: scrollEl?.scrollWidth ?? 0,
+          tabIndex: scrollEl?.getAttribute('tabindex') ?? null,
+          role: scrollEl?.getAttribute('role') ?? null,
+          ariaLabel: (scrollEl?.getAttribute('aria-label') || '').trim(),
+        };
+      });
+      if (!geom.roleAlert || geom.insideDisclosure) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-blocking-conflicts"]',
+          message:
+            'Blocking DBC conflicts must stay visibly rendered in role="alert" outside Disclosure',
+        });
+      }
+      if (geom.height === null || geom.height > 180.5) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+          message: `Blocking DBC conflicts scroll box height (${geom.height}) exceeds 180px cap`,
+        });
+      }
+      if (geom.scrollHeight <= geom.clientHeight + 20) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+          message: `Overflowing blocking conflicts box must scroll vertically (scrollHeight=${geom.scrollHeight}, clientHeight=${geom.clientHeight})`,
+        });
+      }
+      if (geom.scrollWidth > geom.clientWidth + 1) {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+          message: `Blocking conflicts box overflows horizontally (scrollWidth=${geom.scrollWidth}, clientWidth=${geom.clientWidth})`,
+        });
+      }
+      await page.focus('[data-select-name="dbcEcuNode"]');
+      await page.keyboard.press('Tab');
+      const entered = await page.evaluate(
+        () => document.activeElement?.getAttribute('data-testid') ?? null,
+      );
+      if (entered !== 'dbc-blocking-conflicts-scroll') {
+        domAudit.violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+          message: `Expected Tab from ECU select to enter dbc-blocking-conflicts-scroll, got "${entered}"`,
+        });
+      } else {
+        await page.keyboard.press('PageDown');
+        await page
+          .waitForFunction(
+            (sel) => {
+              const el = document.querySelector(sel);
+              return Boolean(el && el.scrollTop > 0);
+            },
+            '[data-testid="dbc-blocking-conflicts-scroll"]',
+            { timeout: 1500 },
+          )
+          .catch(() => {});
+        const afterPageDown = await page.evaluate(
+          () =>
+            document.querySelector('[data-testid="dbc-blocking-conflicts-scroll"]')?.scrollTop ?? 0,
+        );
+        if (afterPageDown <= 0) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+            message: `Pressing PageDown on blocking conflicts scroll box did not scroll (scrollTop=${afterPageDown})`,
+          });
+        }
+        await page.keyboard.press('End');
+        await page
+          .waitForFunction(
+            ([scrollSel, lastSel]) => {
+              const scrollEl = document.querySelector(scrollSel);
+              const lastItem = document.querySelector(lastSel);
+              if (!scrollEl || !lastItem) return false;
+              const sRect = scrollEl.getBoundingClientRect();
+              const lRect = lastItem.getBoundingClientRect();
+              return (
+                scrollEl.scrollTop > 0 &&
+                lRect.bottom <= sRect.bottom + 2 &&
+                lRect.top >= sRect.top - 2
+              );
+            },
+            [
+              '[data-testid="dbc-blocking-conflicts-scroll"]',
+              '[data-testid="dbc-blocking-conflicts-list"] > li:last-child',
+            ],
+            { timeout: 1500 },
+          )
+          .catch(() => {});
+        const endState = await page.evaluate(() => {
+          const scrollEl = document.querySelector('[data-testid="dbc-blocking-conflicts-scroll"]');
+          const lastItem = document.querySelector(
+            '[data-testid="dbc-blocking-conflicts-list"] > li:last-child',
+          );
+          if (!scrollEl || !lastItem) return null;
+          const sRect = scrollEl.getBoundingClientRect();
+          const lRect = lastItem.getBoundingClientRect();
+          return {
+            scrollTop: scrollEl.scrollTop,
+            lastVisible: lRect.bottom <= sRect.bottom + 2 && lRect.top >= sRect.top - 2,
+          };
+        });
+        if (!endState || endState.scrollTop <= 0 || !endState.lastVisible) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+            message: `Pressing End on blocking conflicts scroll box failed to reveal last conflict: ${JSON.stringify(endState)}`,
+          });
+        }
+        await page.keyboard.press('Tab');
+        const exitedToTrigger = await page.evaluate(() =>
+          Boolean(
+            document.activeElement?.closest('[data-testid="dbc-unsupported-disclosure"]') &&
+            document.activeElement?.classList.contains('disclosure-trigger'),
+          ),
+        );
+        if (!exitedToTrigger) {
+          domAudit.violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-blocking-conflicts-scroll"]',
+            message:
+              'Pressing Tab did not move from blocking conflicts scroll box to advisory disclosure trigger',
+          });
+        }
+      }
+    } finally {
+      await page
+        .evaluate((top) => {
+          const conflictScroll = document.querySelector(
+            '[data-testid="dbc-blocking-conflicts-scroll"]',
+          );
+          if (conflictScroll) conflictScroll.scrollTop = 0;
+          const scroller = document.querySelector('.welcome-scroll');
+          if (scroller) scroller.scrollTop = top;
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        }, savedScrollTop)
+        .catch(() => {});
     }
   }
 

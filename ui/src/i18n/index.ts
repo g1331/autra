@@ -161,6 +161,14 @@ void i18n.use(initReactI18next).init({
  * the punctuation (or bracket) that follows, so the result has exactly one whatever the backend wrote.
  */
 i18n.services.formatter?.add('bare', (value) => String(value).replace(/\s*[。.！!？?；;]+$/, ''));
+/**
+ * `{{name, zhSpaceAfter}}` inserts a trailing space after an ASCII alphanumeric token in Chinese
+ * templates (e.g. `预检 DBC` -> `预检 DBC 失败`) while leaving CJK-ending labels unchanged.
+ */
+i18n.services.formatter?.add('zhSpaceAfter', (value) => {
+  const text = String(value);
+  return /[A-Za-z0-9]$/.test(text) ? `${text} ` : text;
+});
 export function translate(key: string, params: Message['params'] = {}): string {
   const displayParams = { ...params };
   for (const name of ['path', 'file', 'directory', 'backup']) {
