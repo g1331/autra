@@ -1409,13 +1409,15 @@ test('B6 (#1275): CommunicationGateway.css removes inset 2px left accent shadows
     )?.value,
   ).toBe('var(--error)');
 
-  // Clear keyboard focus-visible outline + full-path expansion on keyboard focus
+  // Clear keyboard focus-visible outline + full-path expansion strictly on :focus-visible
+  // (never on :focus-within, which shifts card action buttons during mousedown)
   expect(gwCss).toMatch(
     /\.gw-pane-list\s+:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring-width\)\s+solid\s+var\(--focus\)/,
   );
   expect(gwCss).toMatch(
     /gw-item-select:focus-visible\s+\.gw-item-path[\s\S]*?white-space:\s*normal[\s\S]*?overflow-wrap:\s*anywhere/,
   );
+  expect(gwCss).not.toMatch(/:focus-within\s+\.gw-item-path/);
 
   // Wrapping and anywhere overflow-wrap for 1080px bridge/endpoint readability
   expect(gwCss).toMatch(/\.gw-bridge-head\s*\{[^}]*flex-wrap:\s*wrap/);
@@ -1591,6 +1593,44 @@ test.each(['light', 'dark'])(
     }
   },
 );
+
+test('B6 R2 (#1275 P2-1): clicking Locate in matrix or ECUC tree from outside a gateway card fires once without :focus-within path expansion', () => {
+  const gw = makeThreeChannelGatewayProjection();
+  const { objects, fields, references } = makeThreeChannelProjection();
+  const selectObject = vi.fn().mockResolvedValue(undefined);
+  const controller = mockController({
+    workspace: mockWorkspace({ name: 'GwClickEcu' }),
+    capabilities: mockCapabilities({ hasWorkspace: true }),
+    projection: mockProjection({ objects, fields, references }),
+    gatewayProjection: gw,
+    selectObject,
+  });
+
+  const view = render(React.createElement(CommunicationView, { controller }));
+  fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+  // Start with focus outside the card, then click the card's ECUC tree action
+  const outsideBtn = view.getByTestId('gw-mode-pdur');
+  act(() => outsideBtn.focus());
+  const srcCard = view.getByTestId('gw-pdur-source-Gw_A_to_B');
+  const treeBtn = within(srcCard).getByRole('button', {
+    name: translate('editor.comm.gw.locateTree'),
+  });
+  fireEvent.mouseDown(treeBtn);
+  act(() => treeBtn.focus());
+  fireEvent.click(treeBtn);
+  expect(selectObject).toHaveBeenCalledTimes(1);
+  expect(selectObject).toHaveBeenCalledWith('rx-a-123');
+
+  // Move focus outside the card again, then click Locate in matrix once
+  act(() => outsideBtn.focus());
+  const locateBtn = view.getByTestId('gw-locate-matrix-source-Gw_A_to_B');
+  fireEvent.mouseDown(locateBtn);
+  act(() => locateBtn.focus());
+  fireEvent.click(locateBtn);
+  expect(view.queryByTestId('comm-gateway-panel')).toBeNull();
+  expect(view.getByTestId('comm-channel-tab-CAN_A').getAttribute('aria-selected')).toBe('true');
+});
 
 test.each(['zh-CN', 'en'])(
   'B6 (#1275) %s: GatewayCreateDialog uses compact footer continue-adding copy and retains source channel context for both PduR and Com',

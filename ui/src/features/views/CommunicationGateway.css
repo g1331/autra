@@ -442,8 +442,7 @@
   white-space: nowrap;
 }
 
-.comm-stage button.autra-btn.autra-btn-ghost.gw-item-select:focus-visible .gw-item-path,
-.autra-card.gw-item-card:focus-within .gw-item-path {
+.comm-stage button.autra-btn.autra-btn-ghost.gw-item-select:focus-visible .gw-item-path {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
