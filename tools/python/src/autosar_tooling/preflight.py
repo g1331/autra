@@ -14,12 +14,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from autosar_tooling import ROOT
-from autosar_tooling.ci_selection import (
-    DESKTOP_FILES,
-    DESKTOP_RUST_PREFIXES,
-    is_documentation,
-    select_changes,
-)
+from autosar_tooling.ci_selection import is_desktop_rust_input, select_changes
 from autosar_tooling.ci_ui_screenshots import has_visual_ui_changes
 
 C_BUILD = "<temp-build-dir>"
@@ -91,11 +86,7 @@ def plan(files: set[str], base: str, with_ui_review: bool = False) -> list[Check
             ]
         )
     # UI and desktop harness changes also select desktop CI, but need no local Rust build.
-    desktop_rust = any(
-        path in DESKTOP_FILES
-        or (path.startswith(DESKTOP_RUST_PREFIXES) and not is_documentation(path))
-        for path in files
-    )
+    desktop_rust = any(is_desktop_rust_input(path) for path in files)
     if areas["core"] or desktop_rust:
         checks.append(Check("rust", "cargo fmt", ("cargo", "fmt", "--all", "--", "--check")))
         # Match CI's package-specific Clippy features and test profiles.

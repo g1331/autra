@@ -101,7 +101,7 @@ class RoutingTests(unittest.TestCase):
         return {c.name: c for c in plan(set(paths), "main", review)}
 
     def test_empty_and_docs_only(self):
-        for paths in ((), ("docs/guide.md", "README.md")):
+        for paths in ((), ("docs/guide.md", "README.md", "core/src/integration/README.md")):
             checks = self.checks(*paths)
             self.assertEqual(list(checks), ["quality"])
             self.assertEqual(
@@ -115,9 +115,9 @@ class RoutingTests(unittest.TestCase):
         self.assertIn("tests/python/test_preflight.py", command)
         self.assertFalse(any("/native/" in p or "/process/" in p for p in command))
 
-    def test_core_and_cli_do_not_build_desktop(self):
+    def test_core_tests_assets_and_cli_do_not_build_desktop(self):
         for path, package in (
-            ("core/src/lib.rs", "autosar-config-core"),
+            ("core/tests/it/workspace.rs", "autosar-config-core"),
             ("cli/src/main.rs", "autra-cli"),
             ("core-assets/src/lib.rs", "autosar-config-assets"),
         ):
@@ -139,8 +139,13 @@ class RoutingTests(unittest.TestCase):
             for path in (
                 "src-tauri/src/delivery.rs",
                 "core/src/prepared.rs",
-                "core/src/ipc.rs",
-                "core/src/ipc/types.rs",
+                "core/Cargo.toml",
+                "core/build.rs",
+                "core/src/lib.rs",
+                "core/src/arxml/diagnostics.rs",
+                "core/src/dbc.rs",
+                "core/src/integration/testbench.rs",
+                "core/src/integration/external_sdk.rs",
             ):
                 with self.subTest(path=path):
                     checks = self.checks(path)
@@ -169,6 +174,31 @@ class RoutingTests(unittest.TestCase):
                         checks["ipc:check"].command, ("npm", "run", "ipc:check", "--prefix", "ui")
                     )
                     self.assertFalse(checks["ipc:check"].skip)
+
+    def test_all_core_rust_sources_plan_desktop_checks(self):
+        # Public contracts can change through re-exports or private dependencies.
+        with patch.object(Path, "is_dir", return_value=True):
+            for source in (preflight.ROOT / "core/src").rglob("*.rs"):
+                path = source.relative_to(preflight.ROOT).as_posix()
+                with self.subTest(path=path):
+                    checks = self.checks(path)
+                    for name in (
+                        "clippy autosar-config-desktop",
+                        "test autosar-config-desktop",
+                        "ipc:check",
+                    ):
+                        self.assertFalse(checks[name].skip)
+
+    def test_core_ipc_reports_missing_ui_dependencies(self):
+        with (
+            patch.object(Path, "is_dir", return_value=False),
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            checks = plan({"core/src/arxml/diagnostics.rs"}, "main")
+            self.assertEqual(execute(checks, dry_run=True), 0)
+        self.assertIn("[PLAN] clippy autosar-config-desktop", output.getvalue())
+        self.assertIn("[PLAN] test autosar-config-desktop", output.getvalue())
+        self.assertIn("[SKIP] ipc:check (missing ui/node_modules)", output.getvalue())
 
     def test_core_and_desktop_share_one_format_check(self):
         checks = plan({"core/src/lib.rs", "src-tauri/src/workbench.rs"}, "main")
