@@ -72,6 +72,53 @@ pub(crate) struct FieldEdit {
     pub value: String,
 }
 
+pub(super) fn field(
+    object: &str,
+    name: &str,
+    parameter: bool,
+    value: impl Into<String>,
+) -> FieldEdit {
+    FieldEdit {
+        object: object.into(),
+        field: name.into(),
+        parameter,
+        value: value.into(),
+    }
+}
+
+pub(super) fn addressing_mode(extended: bool) -> &'static str {
+    if extended { "EXTENDED" } else { "STANDARD" }
+}
+
+pub(super) fn can_id_type(
+    pdu: &str,
+    receive: bool,
+    extended: bool,
+    fd: bool,
+    accepts_fd: bool,
+) -> FieldEdit {
+    let name = if receive {
+        "CanIfRxPduCanIdType"
+    } else {
+        "CanIfTxPduCanIdType"
+    };
+    let suffix = if accepts_fd {
+        "CAN"
+    } else if fd {
+        "FD_CAN"
+    } else if receive {
+        "NO_FD_CAN"
+    } else {
+        "CAN"
+    };
+    field(
+        pdu,
+        name,
+        true,
+        format!("{}_{suffix}", addressing_mode(extended)),
+    )
+}
+
 pub(crate) fn issue(
     plan: &ValidatedIntegrationPlan,
     code: &str,

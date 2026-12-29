@@ -1796,6 +1796,12 @@ fn boolean_signal_constraints_and_request_merge() {
     assert_eq!(decoded[1].raw_value, 0);
     assert_eq!(decoded[1].display_value, "FALSE");
 
+    // Wire bits survive in hex even when the logical value normalizes to true.
+    let noncanonical = decode_frame_signals(&frame, &[0xA0], 56);
+    assert_eq!(noncanonical[0].raw_value, 1);
+    assert_eq!(noncanonical[0].hex_value, "0xA0");
+    assert_eq!(noncanonical[0].updated_epoch_ms, 56);
+
     // Out-of-range integer values (e.g. 2 or -1) MUST be rejected for 8-bit boolean
     assert!(encode_frame_signals(&frame, &BTreeMap::from([("/Com/Bool8".into(), 2)])).is_err());
     assert!(encode_frame_signals(&frame, &BTreeMap::from([("/Com/Bool8".into(), -1)])).is_err());

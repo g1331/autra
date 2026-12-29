@@ -1,5 +1,8 @@
 //! Linked representations of one signal setting in the System Template and ECUC.
-use super::{SignalChannel, editor::FieldEdit};
+use super::{
+    SignalChannel,
+    editor::{FieldEdit, addressing_mode, can_id_type, field},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]
@@ -83,78 +86,39 @@ impl SignalSetting {
     }
 
     pub(crate) fn fields(self, s: &SignalChannel) -> Vec<FieldEdit> {
-        let leaf = |object: &str, field: &str, parameter: bool, value: String| FieldEdit {
-            object: object.into(),
-            field: field.into(),
-            parameter,
-            value,
-        };
         match self {
-            Self::Extended(extended) => {
-                let format = if extended { "EXTENDED" } else { "STANDARD" };
-                let suffix = if s.accepts_fd {
-                    "CAN"
-                } else if s.fd {
-                    "FD_CAN"
-                } else if s.receive {
-                    "NO_FD_CAN"
-                } else {
-                    "CAN"
-                };
-                vec![
-                    leaf(&s.trigger, "CAN-ADDRESSING-MODE", false, format.into()),
-                    leaf(
-                        &s.can_if_pdu,
-                        if s.receive {
-                            "CanIfRxPduCanIdType"
-                        } else {
-                            "CanIfTxPduCanIdType"
-                        },
-                        true,
-                        format!("{format}_{suffix}"),
-                    ),
-                ]
-            }
+            Self::Extended(extended) => vec![
+                field(
+                    &s.trigger,
+                    "CAN-ADDRESSING-MODE",
+                    false,
+                    addressing_mode(extended),
+                ),
+                can_id_type(&s.can_if_pdu, s.receive, extended, s.fd, s.accepts_fd),
+            ],
             Self::Fd(fd) => {
-                let mut fields = vec![leaf(
+                let mut fields = vec![field(
                     &s.trigger,
                     "CAN-FD-FRAME-SUPPORT",
                     false,
                     fd.to_string(),
                 )];
                 if !s.accepts_fd {
-                    let prefix = if s.extended { "EXTENDED" } else { "STANDARD" };
-                    let suffix = if fd {
-                        "FD_CAN"
-                    } else if s.receive {
-                        "NO_FD_CAN"
-                    } else {
-                        "CAN"
-                    };
-                    fields.push(leaf(
-                        &s.can_if_pdu,
-                        if s.receive {
-                            "CanIfRxPduCanIdType"
-                        } else {
-                            "CanIfTxPduCanIdType"
-                        },
-                        true,
-                        format!("{prefix}_{suffix}"),
-                    ));
+                    fields.push(can_id_type(&s.can_if_pdu, s.receive, s.extended, fd, false));
                 }
                 fields
             }
             Self::BitLength(bits) => vec![
-                leaf(&s.signal, "LENGTH", false, bits.to_string()),
-                leaf(&s.com_signal, "ComBitSize", true, bits.to_string()),
+                field(&s.signal, "LENGTH", false, bits.to_string()),
+                field(&s.com_signal, "ComBitSize", true, bits.to_string()),
             ],
             Self::Dual(_) => Self::Extended(s.extended).fields(s),
             Self::StartBit(bit) => vec![
-                leaf(&s.signal_mapping, "START-POSITION", false, bit.to_string()),
-                leaf(&s.com_signal, "ComBitPosition", true, bit.to_string()),
+                field(&s.signal_mapping, "START-POSITION", false, bit.to_string()),
+                field(&s.com_signal, "ComBitPosition", true, bit.to_string()),
             ],
             Self::BigEndian(big) => vec![
-                leaf(
+                field(
                     &s.signal_mapping,
                     "PACKING-BYTE-ORDER",
                     false,
@@ -162,26 +126,25 @@ impl SignalSetting {
                         "MOST-SIGNIFICANT-BYTE-FIRST"
                     } else {
                         "MOST-SIGNIFICANT-BYTE-LAST"
-                    }
-                    .into(),
+                    },
                 ),
-                leaf(
+                field(
                     &s.com_signal,
                     "ComSignalEndianness",
                     true,
-                    if big { "BIG_ENDIAN" } else { "LITTLE_ENDIAN" }.into(),
+                    if big { "BIG_ENDIAN" } else { "LITTLE_ENDIAN" },
                 ),
             ],
             Self::FrameLength(length) => {
-                vec![leaf(&s.frame, "FRAME-LENGTH", false, length.to_string())]
+                vec![field(&s.frame, "FRAME-LENGTH", false, length.to_string())]
             }
             Self::PduLength(length) => {
                 let mut fields = vec![
-                    leaf(&s.system_pdu, "LENGTH", false, length.to_string()),
-                    leaf(&s.global_pdu, "PduLength", true, length.to_string()),
+                    field(&s.system_pdu, "LENGTH", false, length.to_string()),
+                    field(&s.global_pdu, "PduLength", true, length.to_string()),
                 ];
                 if s.receive {
-                    fields.push(leaf(
+                    fields.push(field(
                         &s.can_if_pdu,
                         "CanIfRxPduDataLength",
                         true,

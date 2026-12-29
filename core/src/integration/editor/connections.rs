@@ -1,5 +1,8 @@
 //! Choices for existing channel bindings and PduR forwarding entries.
-use super::{PlanDescription, editor::FieldEdit};
+use super::{
+    PlanDescription,
+    editor::{FieldEdit, can_id_type, field},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -169,12 +172,6 @@ impl ConnectionEdit {
                 && self.definition == choice.definition
                 && choice.options.contains(&self.target)
         })?;
-        let field = |object: &str, name: &str, parameter: bool, value: &str| FieldEdit {
-            object: object.into(),
-            field: name.into(),
-            parameter,
-            value: value.into(),
-        };
         let mut signals = plan
             .signals
             .iter()
@@ -205,7 +202,7 @@ impl ConnectionEdit {
                     &signal.com_signal,
                     "ComSignalType",
                     true,
-                    &ty.native_type.to_ascii_uppercase(),
+                    ty.native_type.to_ascii_uppercase(),
                 ));
                 let explicit_width = settings.get(&signal.port).is_some_and(|settings| {
                     settings
@@ -251,31 +248,9 @@ impl ConnectionEdit {
         match self.definition.as_str() {
             "frameFormat" => {
                 let fd = self.target == "FD";
-                let format = if extended { "EXTENDED" } else { "STANDARD" };
-                let suffix = if fd {
-                    "FD_CAN"
-                } else if receive {
-                    "NO_FD_CAN"
-                } else {
-                    "CAN"
-                };
                 Some(vec![
-                    field(
-                        trigger,
-                        "CAN-FD-FRAME-SUPPORT",
-                        false,
-                        if fd { "true" } else { "false" },
-                    ),
-                    field(
-                        can_if,
-                        if receive {
-                            "CanIfRxPduCanIdType"
-                        } else {
-                            "CanIfTxPduCanIdType"
-                        },
-                        true,
-                        &format!("{format}_{suffix}"),
-                    ),
+                    field(trigger, "CAN-FD-FRAME-SUPPORT", false, fd.to_string()),
+                    can_id_type(can_if, receive, extended, fd, false),
                 ])
             }
             "wireLength" => Some(vec![
