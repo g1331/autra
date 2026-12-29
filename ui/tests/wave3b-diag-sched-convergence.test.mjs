@@ -251,7 +251,7 @@ function assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss }) {
       `Dialog toggle chip active (${pseudo ? `:${pseudo}` : 'resting'}) border > (0,5,0)`,
       chipSpec,
       'border-color',
-      'var(--primary)',
+      'var(--accent-fg)',
       BUTTON_HOVER_FLOOR,
       Boolean(pseudo),
     );
@@ -286,7 +286,7 @@ function assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss }) {
         attrs: { 'aria-pressed': 'true' },
         ancestors: schedStageAnc,
       },
-      expectedBorder: 'var(--primary)',
+      expectedBorder: 'var(--accent-fg)',
     },
     {
       name: 'Scheduling master rail active (.is-active)',
@@ -342,7 +342,7 @@ function assertWave3bCssContracts({ domainCss, authoringCss, schedulingCss }) {
         classes: ['autra-btn', 'autra-btn-secondary', 'asm-origin-chip', 'is-locked'],
         ancestors: schedStageAnc,
       },
-      expectedBorder: 'var(--primary)',
+      expectedBorder: 'var(--accent-fg)',
     },
   ];
 

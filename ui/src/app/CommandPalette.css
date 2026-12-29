@@ -6,6 +6,7 @@
 .workbench-dialog.command-palette {
   width: min(600px, 96vw);
   max-height: 66vh;
+  background: var(--quick-input);
 }
 .command-palette [cmdk-root] {
   display: flex;
@@ -63,7 +64,7 @@
   overflow: auto;
   scrollbar-gutter: stable;
   padding: 0 5px 5px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--widget-line);
 }
 .command-results [cmdk-list-sizer] {
   padding-top: 5px;
@@ -152,7 +153,7 @@
 }
 .palette-footer {
   padding: 6px 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--widget-line);
   font-size: 11px;
   color: var(--muted);
   background: var(--surface);

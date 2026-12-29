@@ -196,7 +196,7 @@
     [aria-disabled='true']
   ):active {
   background-color: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
   font-weight: var(--font-weight-semibold);
 }

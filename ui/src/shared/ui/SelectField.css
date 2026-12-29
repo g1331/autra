@@ -31,7 +31,7 @@ label > .select-trigger {
   background: var(--input);
 }
 .select-trigger[data-state='open'] {
-  border-color: var(--primary);
+  border-color: var(--input-focus-border);
   background: var(--input);
 }
 .select-trigger:focus-visible {
@@ -79,7 +79,8 @@ label > .select-trigger {
   white-space: nowrap;
 }
 .select-trigger-value[data-placeholder] {
-  color: var(--muted);
+  color: var(--placeholder);
+  opacity: 1;
 }
 .select-trigger-icon {
   display: inline-flex;
@@ -177,7 +178,7 @@ label > .select-trigger {
 .select-item-check {
   display: inline-flex;
   align-items: center;
-  color: var(--primary);
+  color: var(--accent-fg);
   flex: none;
 }
 .kv-val > .select-trigger {

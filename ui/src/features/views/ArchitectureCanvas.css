@@ -41,7 +41,7 @@
 }
 .arch-stage .arch-guide-head .arch-scope-toggle .autra-btn.autra-btn-ghost[aria-pressed='true'] {
   background: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
 }
 .arch-guide-steps {
@@ -75,7 +75,7 @@
 }
 .arch-stage .arch-guide-panel .arch-guide-steps .autra-btn.autra-btn-ghost.is-recommended {
   background: var(--primary-soft);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
 }
 .arch-guide-step-sub {
   font-size: 11px;
@@ -110,7 +110,7 @@
   color: var(--muted);
 }
 .arch-flow-icon.is-active {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .arch-flow-text.is-active {
   font-weight: 600;
@@ -369,11 +369,11 @@
 }
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost:hover {
   background: var(--hover);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
 }
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.is-selected {
   background: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
 }
 .mod-card .autra-btn-content,
 .mod-card .autra-btn-label {
@@ -424,13 +424,13 @@
 }
 .arch-stage .arch-canvas-wrap.has-hover .mod-card.autra-btn.autra-btn-ghost.path-active {
   opacity: 1;
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   background: var(--primary-soft);
 }
 .arch-stage .arch-canvas-wrap.has-hover .mod-card.autra-btn.autra-btn-ghost.path-origin {
   opacity: 1;
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
+  border-color: var(--accent-fg);
+  box-shadow: 0 0 0 1px var(--accent-fg);
   background: var(--card);
 }
 
@@ -438,6 +438,7 @@
   .arch-canvas-wrap.has-hover
   .mod-card.autra-btn.autra-btn-ghost.is-selected.path-origin {
   background: var(--selection);
+  border-color: var(--accent-fg);
 }
 
 .mod-head {

@@ -29,6 +29,6 @@
   color: var(--success);
 }
 .stage.running .stage-pill {
-  color: var(--primary);
+  color: var(--accent-fg);
   background: var(--primary-soft);
 }

@@ -903,7 +903,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               data-edge={conn.id}
               d={conn.d}
               fill="none"
-              stroke="var(--primary)"
+              stroke="var(--accent-fg)"
               strokeWidth="2"
               strokeOpacity="0.65"
               strokeLinejoin="round"

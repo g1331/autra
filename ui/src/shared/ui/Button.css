@@ -85,13 +85,13 @@
 }
 
 .autra-btn.autra-btn-secondary {
-  background-color: var(--control);
+  background-color: var(--button-secondary);
   color: var(--text);
   border-color: var(--border-control);
 }
 
 .autra-btn.autra-btn-secondary:not(:disabled):not([aria-disabled='true']):hover {
-  background-color: var(--hover);
+  background-color: var(--button-secondary-hover);
   border-color: var(--border-strong);
 }
 
@@ -174,7 +174,7 @@ button.autra-btn.autra-btn-danger[aria-disabled='true'] {
 
 button.autra-btn.autra-btn-secondary.is-busy,
 button.autra-btn.autra-btn-secondary[aria-disabled='true'] {
-  background-color: var(--control);
+  background-color: var(--button-secondary);
   color: var(--text);
   border-color: var(--border-control);
 }

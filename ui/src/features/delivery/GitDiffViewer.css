@@ -262,14 +262,24 @@
 .git-diff-table td.ln {
   width: 56px;
   text-align: right;
-  color: var(--muted);
+  color: var(--code-line-number);
   user-select: none;
   border-right: 1px solid var(--line);
   padding-right: 7px;
-  background: var(--surface);
+  background: var(--canvas);
   white-space: nowrap;
   word-break: normal;
   font-variant-numeric: tabular-nums;
+}
+.git-diff-table td.code::selection,
+.git-diff-table td.code *::selection {
+  background: var(--code-selection);
+  color: var(--code-selection-text);
+}
+.diff-file-card:not(:focus-within) .git-diff-table td.code::selection,
+.diff-file-card:not(:focus-within) .git-diff-table td.code *::selection {
+  background: var(--code-selection-inactive);
+  color: var(--text);
 }
 .git-diff-table td.sigil {
   width: 22px;

@@ -28,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra in Harbor with the project tree collapsed and all five Classic AUTOSAR layers visible">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra in Modern with the project tree collapsed and all five Classic AUTOSAR layers visible">
 </picture>
 
 <br>
@@ -52,7 +52,7 @@
 
 ## Feature Gallery
 
-Harbor is the default of four built-in presets. The workbench follows the system color scheme by default. These 1440 × 900 Chromium captures use sample project data and switch between Harbor Light and Dark with your GitHub theme.
+Modern is the default of five built-in presets. The workbench follows the system color scheme by default. These 1440 × 900 Chromium captures use sample project data and switch between Modern Light and Dark with your GitHub theme.
 
 ### 38-Module Layered Architecture Canvas
 

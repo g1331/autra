@@ -78,7 +78,7 @@
   button.autra-btn.autra-btn-ghost.table-link:not(:disabled):not([aria-disabled='true']):active {
   background-color: transparent;
   border-color: transparent;
-  color: var(--info-fg);
+  color: var(--link-fg);
   padding: 0;
   height: auto;
   min-height: var(--control-height-sm);

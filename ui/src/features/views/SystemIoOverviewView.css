@@ -52,7 +52,7 @@
 }
 .sysio-stage .sysio-group .sysio-pill-rail .autra-btn.autra-btn-ghost[aria-selected='true'] {
   background: var(--selection);
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   color: var(--selection-text);
 }
 .sysio-card-grid {

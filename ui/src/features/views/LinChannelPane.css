@@ -323,8 +323,8 @@ button.autra-btn.autra-btn-ghost.lin-picker-item :is(.autra-btn-content, .autra-
     [aria-disabled='true']
   ):hover {
   background: var(--selection);
-  border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  border-color: var(--accent-fg);
+  box-shadow: inset 0 0 0 1px var(--accent-fg);
   color: var(--selection-text);
 }
 

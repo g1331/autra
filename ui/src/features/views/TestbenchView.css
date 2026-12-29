@@ -619,7 +619,7 @@
   flex-wrap: wrap;
 }
 .testbench-stage .tb-pane .autra-btn.autra-btn-secondary.tb-uds-btn.is-active {
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   background: var(--selection);
 }
 .tb-uds-subbox {
@@ -773,7 +773,7 @@
   color: var(--secondary);
 }
 .testbench-stage .tb-pane .autra-btn.autra-btn-secondary.tb-mini-chip.active {
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   background: var(--selection);
   color: var(--text);
   font-weight: 600;
@@ -838,7 +838,7 @@
   gap: 8px;
 }
 .testbench-stage .tb-pane .autra-btn.autra-btn-secondary.tb-dtc-toggle-btn.is-active {
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   background: var(--selection);
   color: var(--text);
   font-weight: 600;
@@ -1115,9 +1115,9 @@
 }
 .tb-signal-byte-tag {
   font-size: 11px;
-  color: var(--primary);
+  color: var(--accent-fg);
   background: var(--surface);
-  border: 1px solid var(--primary);
+  border: 1px solid var(--accent-fg);
   border-radius: 4px;
   padding: 0 5px;
   white-space: nowrap;
@@ -1161,9 +1161,9 @@
   white-space: nowrap;
 }
 .tb-byte-chip.is-highlighted {
-  border-color: var(--primary);
+  border-color: var(--accent-fg);
   background: var(--hover);
-  color: var(--primary);
+  color: var(--accent-fg);
   font-weight: 700;
 }
 .tb-byte-more {
@@ -2493,7 +2493,7 @@
 }
 .tb-readings > div:last-child strong,
 .tb-reference {
-  color: var(--primary);
+  color: var(--accent-fg);
 }
 .tb-instrument svg {
   display: block;
@@ -2521,7 +2521,7 @@
 }
 
 .tb-trace-table tr[data-reference] .tb-pin:not(:focus-visible) {
-  outline: 1px dashed var(--primary);
+  outline: 1px dashed var(--accent-fg);
 }
 .tb-trace-table .tb-col-payload {
   overflow-wrap: anywhere;

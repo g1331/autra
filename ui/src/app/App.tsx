@@ -34,6 +34,7 @@ import {
   FolderTree,
   GitCompareArrows,
   Hammer,
+  Info,
   Layers,
   LayoutGrid,
   MonitorPlay,
@@ -68,7 +69,13 @@ import type { PaletteMode } from './CommandPalette';
 import { buildQuickOpenItems, type QuickOpenItem } from './quickOpen';
 import { readPersistedToolsHeight, readPersistedTreeWidth } from './layoutPersistence';
 import { matchUiZoomShortcut } from './uiZoom';
-import { appearanceStore, useResolvedThemeMode } from './useAppearance';
+import {
+  appearanceStore,
+  useAppearanceStorageStatus,
+  useDefaultThemeUpdatedNotice,
+  useResolvedThemeMode,
+  useSwitchBackWriteFailed,
+} from './useAppearance';
 import { ToolWindows } from './ToolWindows';
 import { WindowControls } from './WindowControls';
 import { PanelResizeHandle } from '../shared/ui/PanelResizeHandle';
@@ -307,6 +314,9 @@ export default function App() {
   const [help, setHelp] = useState(false);
   const [dragHovering, setDragHovering] = useState(false);
   const effectiveTheme = useResolvedThemeMode();
+  const defaultThemeUpdatedNotice = useDefaultThemeUpdatedNotice();
+  const switchBackWriteFailed = useSwitchBackWriteFailed();
+  const appearanceStorageStatus = useAppearanceStorageStatus();
   const shellRef = useRef<HTMLDivElement>(null);
   const documentTabsRef = useRef<HTMLDivElement>(null);
   const inspectorRef = useRef<HTMLElement>(null);
@@ -2274,6 +2284,81 @@ export default function App() {
               onFocusExternalSdkInput={c.focusExternalSdkInput}
               onDetails={floatingNotice.rejected && c.rejection ? openRejectionDetails : undefined}
             />
+          ) : defaultThemeUpdatedNotice || switchBackWriteFailed ? (
+            <aside
+              className={`notice-toast ${switchBackWriteFailed ? 'toast-warning' : 'toast-info'}`}
+              data-testid="appearance-migration-notice"
+              data-tone={switchBackWriteFailed ? 'warning' : 'info'}
+              data-state={switchBackWriteFailed ? 'write-failed' : 'migrated'}
+              role="status"
+              aria-live="polite"
+            >
+              <div className="notice-toast-head">
+                <span className="notice-toast-title">
+                  {switchBackWriteFailed ? (
+                    <TriangleAlert
+                      size={iconSize.control}
+                      className="notice-toast-icon"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Info
+                      size={iconSize.control}
+                      className="notice-toast-icon"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <strong>
+                    {switchBackWriteFailed
+                      ? t('shell.settings.switchBackWriteFailedTitle')
+                      : t('shell.settings.defaultThemeUpdated')}
+                  </strong>
+                </span>
+                <span className="notice-toast-head-actions">
+                  <Tooltip side="top" label={t('editor.dialog.dismiss')}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="notice-toast-close"
+                      data-testid="appearance-migration-dismiss"
+                      aria-label={t('editor.dialog.dismiss')}
+                      icon={<X size={iconSize.inline} aria-hidden="true" />}
+                      onClick={() => appearanceStore.dismissDefaultThemeNotice()}
+                    />
+                  </Tooltip>
+                </span>
+              </div>
+              <div className="notice-toast-body">
+                <p className="notice-toast-message">
+                  {switchBackWriteFailed
+                    ? appearanceStorageStatus === 'corrupt'
+                      ? t('shell.settings.themeStorageCorruptSessionOnly')
+                      : t('shell.settings.switchBackWriteFailedMessage')
+                    : t('shell.settings.defaultThemeUpdatedMessage')}
+                </p>
+              </div>
+              <div className="notice-toast-actions">
+                {switchBackWriteFailed ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="appearance-retry-save"
+                    onClick={() => appearanceStore.retrySaveAppearance()}
+                  >
+                    {t('shell.settings.switchBackRetrySave')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="appearance-switch-back-harbor"
+                    onClick={() => appearanceStore.switchBackToHarbor()}
+                  >
+                    {t('shell.settings.switchBackToHarbor')}
+                  </Button>
+                )}
+              </div>
+            </aside>
           ) : null}
           {c.settingsOpen ? (
             <Suspense fallback={modalLoadingShield}>

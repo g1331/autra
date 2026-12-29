@@ -511,7 +511,8 @@ export function CommSignalBitGrid({
                       data-testid="bit-ruler-conflict-group"
                       data-conflict-group={group.key}
                     >
-                      {formatBitRanges(group.bits)} · {group.signals.map((s) => s.name).join(' × ')}
+                      {t('editor.comm.conflictBadge')} · {formatBitRanges(group.bits)} ·{' '}
+                      {group.signals.map((s) => s.name).join(' × ')}
                     </Badge>
                   ))}
                 </div>
@@ -580,6 +581,12 @@ export function CommSignalBitGrid({
                       data-bit-index={absBit}
                       data-ruler-bit={bit}
                       data-bit-overlap="true"
+                      aria-label={t('editor.comm.overlapBitTitle', {
+                        byte: activeByte,
+                        bit,
+                        absBit,
+                        names,
+                      })}
                       title={t('editor.comm.overlapBitTitle', {
                         byte: activeByte,
                         bit,

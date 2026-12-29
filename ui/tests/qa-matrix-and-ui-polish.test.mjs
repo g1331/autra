@@ -900,7 +900,7 @@ test('P1-06: CommunicationView loads DBC scaling metadata read-only from extract
 test('P2-04: IntegrationDelivery uses semantic green done styles, shows Open Interactive Testbench CTA after build/verify, and rail ECU status separates viewing delivery from ECU running', () => {
   const stagesCss = readFileSync('src/features/delivery/Stages.css', 'utf8');
   expect(stagesCss).toMatch(/\.stage\.done\s+\.stage-pill\s*\{[^}]*color:\s*var\(--success\)/);
-  expect(stagesCss).toMatch(/\.stage\.running\s+\.stage-pill\s*\{[^}]*color:\s*var\(--primary\)/);
+  expect(stagesCss).toMatch(/\.stage\.running\s+\.stage-pill\s*\{[^}]*color:\s*var\(--accent-fg\)/);
 
   const openDocument = vi.fn();
   const baseDelivery = withCommands({

@@ -1614,6 +1614,142 @@ export function auditDomHardAssertions(options = {}) {
         });
       }
     }
+
+    // ------------------------------------------------------------------
+    // 10. Theme computed-style hygiene (#1296):
+    //     - Visible input/textarea ::placeholder must stay opaque (opacity === 1)
+    //       so narrowest WCAG AA pairs (#989898/#313131, #767676/#FFFFFF) never fade.
+    //     - Modern dark `:root` must keep --accent-fg distinct from --primary and
+    //       expose non-empty --border-control.
+    //     - Settings -> Appearance preset card labels must never truncate.
+    // ------------------------------------------------------------------
+    const parseCssColor = (raw) => {
+      const value = (raw || '').trim().toLowerCase();
+      if (/^#[0-9a-f]{6}$/.test(value)) {
+        return [
+          Number.parseInt(value.slice(1, 3), 16),
+          Number.parseInt(value.slice(3, 5), 16),
+          Number.parseInt(value.slice(5, 7), 16),
+        ];
+      }
+      if (/^#[0-9a-f]{3}$/.test(value)) {
+        return [
+          Number.parseInt(value[1] + value[1], 16),
+          Number.parseInt(value[2] + value[2], 16),
+          Number.parseInt(value[3] + value[3], 16),
+        ];
+      }
+      const rgbMatch = value.match(/^rgba?\(\s*(\d+)\s*[,\s]\s*(\d+)\s*[,\s]\s*(\d+)/);
+      if (rgbMatch) {
+        return [Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3])];
+      }
+      return null;
+    };
+    const contrastRgb = (a, b) => {
+      const lum = (rgb) => {
+        const c = rgb.map((v) => {
+          const s = v / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      };
+      const la = lum(a);
+      const lb = lum(b);
+      return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    };
+
+    const themeRootStyle = win.getComputedStyle(doc.documentElement);
+    const rootAccentFg = (themeRootStyle.getPropertyValue('--accent-fg') || '')
+      .trim()
+      .toLowerCase();
+    const rootPrimary = (themeRootStyle.getPropertyValue('--primary') || '').trim().toLowerCase();
+    const rootBorderControl = (themeRootStyle.getPropertyValue('--border-control') || '').trim();
+    const rootCanvas = (themeRootStyle.getPropertyValue('--canvas') || '').trim().toLowerCase();
+    const rootSelection = (themeRootStyle.getPropertyValue('--selection') || '')
+      .trim()
+      .toLowerCase();
+    const hasThemeContext = Boolean(
+      doc.documentElement.dataset.theme ||
+      doc.documentElement.dataset.themePreset ||
+      rootAccentFg ||
+      rootPrimary ||
+      rootBorderControl,
+    );
+    if (hasThemeContext) {
+      const missingTokens = [];
+      if (!rootAccentFg) missingTokens.push('--accent-fg');
+      if (!rootPrimary) missingTokens.push('--primary');
+      if (!rootBorderControl) missingTokens.push('--border-control');
+      if (missingTokens.length > 0) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: ':root',
+          message: `Missing computed theme token(s) on :root: ${missingTokens.join(', ')}`,
+        });
+      } else {
+        const activePreset = doc.documentElement.dataset.themePreset || 'modern';
+        const activeTheme = doc.documentElement.dataset.theme || 'light';
+        if (activePreset === 'modern' && activeTheme === 'dark') {
+          const primaryRgb = parseCssColor(rootPrimary);
+          const accentRgb = parseCssColor(rootAccentFg);
+          const isDefaultBlue =
+            primaryRgb && primaryRgb[0] === 0 && primaryRgb[1] === 120 && primaryRgb[2] === 212;
+          const isOfficialSky =
+            accentRgb && accentRgb[0] === 77 && accentRgb[1] === 170 && accentRgb[2] === 252;
+          if (isDefaultBlue) {
+            if (!isOfficialSky) {
+              violations.push({
+                category: 'theme-computed-style',
+                selector: ':root',
+                message: `Default Modern dark --primary (#0078d4) must pair with official --accent-fg (#4daafc), got ${rootAccentFg}`,
+              });
+            }
+          } else if (accentRgb) {
+            const canvasRgb = parseCssColor(rootCanvas) || [31, 31, 31];
+            const selectionRgb = parseCssColor(rootSelection) || [4, 57, 94];
+            const minAccentContrast = Math.min(
+              contrastRgb(accentRgb, canvasRgb),
+              contrastRgb(accentRgb, selectionRgb),
+            );
+            if (minAccentContrast < 4.5) {
+              violations.push({
+                category: 'theme-computed-style',
+                selector: ':root',
+                message: `Modern dark custom --accent-fg (${rootAccentFg}) fails WCAG AA contrast (${minAccentContrast.toFixed(2)}:1 < 4.5:1)`,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    for (const inputEl of doc.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+      if (!isVisible(inputEl)) continue;
+      if (activeDialog && !activeDialog.contains(inputEl)) continue;
+      if (inputEl.disabled) continue;
+      const phStyle = win.getComputedStyle(inputEl, '::placeholder');
+      const phOpacity = Number.parseFloat(phStyle?.opacity || '');
+      if (Number.isFinite(phOpacity) && phOpacity < 0.99) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: `${describeEl(inputEl)}::placeholder`,
+          message: `Placeholder opacity (${phOpacity}) must be 1 to preserve WCAG AA contrast`,
+          detail: { opacity: phOpacity },
+        });
+      }
+    }
+
+    for (const nameEl of doc.querySelectorAll('.appearance-preset-grid .appearance-preset-name')) {
+      if (!isVisible(nameEl)) continue;
+      if (activeDialog && !activeDialog.contains(nameEl)) continue;
+      if (nameEl.clientWidth > 0 && nameEl.scrollWidth > nameEl.clientWidth + 1) {
+        violations.push({
+          category: 'theme-computed-style',
+          selector: describeEl(nameEl),
+          message: `Appearance preset name truncated: "${(nameEl.textContent || '').trim()}" (scrollWidth=${nameEl.scrollWidth} > clientWidth=${nameEl.clientWidth})`,
+        });
+      }
+    }
   }
 
   // ------------------------------------------------------------------

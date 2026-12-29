@@ -311,7 +311,7 @@ label.checkbox-field > input[type='checkbox'] {
   color: var(--text);
 }
 .delivery-boundary-card.is-included .delivery-boundary-head > svg {
-  color: var(--primary);
+  color: var(--accent-fg);
   flex: none;
 }
 .delivery-boundary-card.is-excluded .delivery-boundary-head > svg {
@@ -389,7 +389,7 @@ label.checkbox-field > input[type='checkbox'] {
   color: var(--text);
 }
 .sdk-release-badge.is-override {
-  color: var(--primary);
+  color: var(--accent-fg);
   background: var(--primary-soft);
 }
 .sdk-unprobed-hint {
