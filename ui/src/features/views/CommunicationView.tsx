@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import { ArrowLeft, Download, FileUp, FolderTree, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
 import { invoke } from '../../ipc';
+import type { CommFocusRequest } from '../../app/shellState';
 import type { Workbench } from '../../app/useWorkbench';
+import {
+  useViewNavigationMemory,
+  type CommBitByteSelection,
+  type CommGatewaySourcePduFilter,
+  type CommMatrixSavedFilters,
+} from '../../app/viewNavigationMemory';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -77,19 +84,102 @@ function isCandidateExtractSource(path: string): boolean {
   return lower.endsWith('.arxml') && (lower.includes('extract') || lower.includes('system'));
 }
 
+function resolveFocusChannelTab(focus: CommFocusRequest | null | undefined): string {
+  if (!focus) return '';
+  if (focus.linChannelPath) return `lin:${focus.linChannelPath}`;
+  return focus.channel ?? '';
+}
+
 export function CommunicationView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
-  const [channelTab, setChannelTab] = useState<string>('');
-  const [channelSubTab, setChannelSubTab] = useState<'matrix' | 'nm'>(
-    () => c.commFocus?.subTab ?? 'matrix',
+  const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
+  const [initialNav] = useState(() => {
+    const saved = navMemory.getCommunication(navProjectKey);
+    const hasFreshFocus = Boolean(
+      c.commFocus && c.commFocus !== navMemory.getLastConsumedCommFocus(navProjectKey),
+    );
+    return { saved, hasFreshFocus, focus: hasFreshFocus ? c.commFocus : null };
+  });
+  const [channelTab, setChannelTab] = useState<string>(() =>
+    initialNav.focus
+      ? resolveFocusChannelTab(initialNav.focus) || (initialNav.saved?.channelTab ?? '')
+      : (initialNav.saved?.channelTab ?? ''),
+  );
+  const [channelSubTab, setChannelSubTab] = useState<'matrix' | 'nm'>(() =>
+    initialNav.focus
+      ? (initialNav.focus.subTab ??
+        (initialNav.focus.frameId || initialNav.focus.signalId
+          ? 'matrix'
+          : (initialNav.saved?.channelSubTab ?? 'matrix')))
+      : (initialNav.saved?.channelSubTab ?? 'matrix'),
   );
   const [appliedCommFocus, setAppliedCommFocus] = useState(c.commFocus);
-  const [search, setSearch] = useState('');
-  const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>('ALL');
-  const [idRadix, setIdRadix] = useState<IdentifierRadix>('hex');
-  const [framesCollapsed, setFramesCollapsed] = useState(false);
-  const [selectedFrameId, setSelectedFrameId] = useState<string | null>(null);
-  const [selectedSignalId, setSelectedSignalId] = useState<string | null>(null);
+  const [search, setSearch] = useState(() =>
+    initialNav.focus &&
+    (initialNav.focus.frameId ||
+      initialNav.focus.signalId ||
+      (initialNav.focus.channel && !initialNav.focus.frameId))
+      ? ''
+      : (initialNav.saved?.search ?? ''),
+  );
+  const [dirFilter, setDirFilter] = useState<'ALL' | 'TX' | 'RX'>(() =>
+    initialNav.focus &&
+    (initialNav.focus.frameId ||
+      initialNav.focus.signalId ||
+      (initialNav.focus.channel && !initialNav.focus.frameId))
+      ? 'ALL'
+      : (initialNav.saved?.dirFilter ?? 'ALL'),
+  );
+  const [idRadix, setIdRadix] = useState<IdentifierRadix>(() => initialNav.saved?.idRadix ?? 'hex');
+  const [framesCollapsed, setFramesCollapsed] = useState(() =>
+    initialNav.focus && (initialNav.focus.frameId || initialNav.focus.signalId)
+      ? false
+      : (initialNav.saved?.framesCollapsed ?? false),
+  );
+  const [selectedFrameId, setSelectedFrameId] = useState<string | null>(() =>
+    initialNav.focus
+      ? (initialNav.focus.frameId ??
+        (initialNav.focus.channel ? null : (initialNav.saved?.selectedFrameId ?? null)))
+      : (initialNav.saved?.selectedFrameId ?? null),
+  );
+  const [selectedSignalId, setSelectedSignalId] = useState<string | null>(() =>
+    initialNav.focus
+      ? (initialNav.focus.signalId ??
+        (initialNav.focus.frameId || initialNav.focus.channel
+          ? null
+          : (initialNav.saved?.selectedSignalId ?? null)))
+      : (initialNav.saved?.selectedSignalId ?? null),
+  );
+  const [detailTab, setDetailTab] = useState<'signals' | 'bitgrid'>(() =>
+    initialNav.focus && (initialNav.focus.frameId || initialNav.focus.signalId)
+      ? 'signals'
+      : (initialNav.saved?.detailTab ?? 'signals'),
+  );
+  const [selectedBitByte, setSelectedBitByte] = useState<CommBitByteSelection | null>(() =>
+    initialNav.focus ? null : (initialNav.saved?.selectedBitByte ?? null),
+  );
+  const [scrollTargetState, setScrollTargetState] = useState<{
+    seq: number;
+    request: { frameId: string; seq: number } | null;
+  }>(() =>
+    initialNav.focus?.frameId
+      ? { seq: 1, request: { frameId: initialNav.focus.frameId, seq: 1 } }
+      : { seq: 0, request: null },
+  );
+  const scrollTargetRequest = scrollTargetState.request;
+  const requestFrameScroll = useCallback((frameId: string) => {
+    setScrollTargetState((prev) => {
+      const nextSeq = prev.seq + 1;
+      return { seq: nextSeq, request: { frameId, seq: nextSeq } };
+    });
+  }, []);
+  const clearFrameScroll = useCallback(() => {
+    setScrollTargetState((prev) => (prev.request ? { seq: prev.seq, request: null } : prev));
+  }, []);
+  const initialFrameListScrollTop = initialNav.focus
+    ? 0
+    : (initialNav.saved?.frameListScrollTop ?? 0);
+  const frameListScrollTopRef = useRef<number>(initialFrameListScrollTop);
   const [masterWidth, setMasterWidth] = useState<number>(readPersistedMasterWidth);
   const [resizingMaster, setResizingMaster] = useState(false);
   const masterDragRef = useRef<{ pointerId: number; startX: number; startWidth: number } | null>(
@@ -97,6 +187,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   );
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
+  const [stageMeasured, setStageMeasured] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 0,
   );
@@ -106,25 +197,51 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       : windowWidth > 0
         ? windowWidth < 1200
         : false;
-  const [gwMode, setGwMode] = useState<GatewaySubMode>('pdur');
-  const [gwSourceChannel, setGwSourceChannel] = useState<string>('ALL');
-  const [gwTargetChannel, setGwTargetChannel] = useState<string>('ALL');
-  const [gwSourcePduFilter, setGwSourcePduFilter] = useState<{
-    canIfPduPath: string;
-    frameName: string;
-    channelId: string;
-  } | null>(null);
-  const [gwSelectedRouteId, setGwSelectedRouteId] = useState<string | null>(null);
-  const [gwReturnContext, setGwReturnContext] = useState<GatewayLocateContext | null>(null);
-  const [matrixSavedFilters, setMatrixSavedFilters] = useState<{
+  const [gwMode, setGwMode] = useState<GatewaySubMode>(
+    () => initialNav.focus?.gwMode ?? initialNav.saved?.gwMode ?? 'pdur',
+  );
+  const [gwSourceChannel, setGwSourceChannel] = useState<string>(() =>
+    initialNav.focus?.gwRouteId
+      ? (initialNav.focus.gwSourceChannel ?? 'ALL')
+      : (initialNav.focus?.gwSourceChannel ?? initialNav.saved?.gwSourceChannel ?? 'ALL'),
+  );
+  const [gwTargetChannel, setGwTargetChannel] = useState<string>(() =>
+    initialNav.focus?.gwRouteId
+      ? (initialNav.focus.gwTargetChannel ?? 'ALL')
+      : (initialNav.focus?.gwTargetChannel ?? initialNav.saved?.gwTargetChannel ?? 'ALL'),
+  );
+  const [gwSourcePduFilter, setGwSourcePduFilter] = useState<CommGatewaySourcePduFilter | null>(
+    () => (initialNav.focus ? null : (initialNav.saved?.gwSourcePduFilter ?? null)),
+  );
+  const [gwSelectedRouteId, setGwSelectedRouteId] = useState<string | null>(
+    () => initialNav.focus?.gwRouteId ?? initialNav.saved?.gwSelectedRouteId ?? null,
+  );
+  const [gwReturnContext, setGwReturnContext] = useState<GatewayLocateContext | null>(() =>
+    initialNav.focus ? null : (initialNav.saved?.gwReturnContext ?? null),
+  );
+  const [matrixSavedFilters, setMatrixSavedFilters] = useState<CommMatrixSavedFilters | null>(() =>
+    initialNav.focus ? null : (initialNav.saved?.matrixSavedFilters ?? null),
+  );
+  const [pendingRestoreFilterCheck, setPendingRestoreFilterCheck] = useState<{
+    frameId: string;
     search: string;
     dirFilter: 'ALL' | 'TX' | 'RX';
-    targetLabel: string;
-  } | null>(null);
+  } | null>(() =>
+    !initialNav.focus &&
+    initialNav.saved?.matchedFrameId &&
+    (Boolean(initialNav.saved.search.trim()) || initialNav.saved.dirFilter !== 'ALL')
+      ? {
+          frameId: initialNav.saved.matchedFrameId,
+          search: initialNav.saved.search,
+          dirFilter: initialNav.saved.dirFilter,
+        }
+      : null,
+  );
   const equivDrafts = useEquivalentFieldDrafts();
   const [loadedExtractMeta, setLoadedExtractMeta] = useState<Record<string, ParsedDbcExtractMeta>>(
     {},
   );
+  const hasProjection = Boolean(c.projection);
 
   useEffect(() => {
     const syncViewport = () => {
@@ -134,18 +251,20 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return () => window.removeEventListener('resize', syncViewport);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const measure = () => {
       const w = el.clientWidth;
       if (w > 0) setStageWidth(w);
+      setStageMeasured(true);
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hasProjection]);
 
   const extractSources = useMemo(() => {
     const sources = c.projection?.sources ?? [];
@@ -261,40 +380,74 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   if (c.commFocus !== appliedCommFocus) {
     setAppliedCommFocus(c.commFocus);
-    if (c.commFocus?.subTab) {
-      setChannelSubTab(c.commFocus.subTab);
-    } else if (c.commFocus?.frameId || c.commFocus?.signalId) {
-      setChannelSubTab('matrix');
-    }
-    if (c.commFocus?.gwMode) {
-      setGwMode(c.commFocus.gwMode);
-    }
-    if (c.commFocus?.gwSourceChannel) {
-      setGwSourceChannel(c.commFocus.gwSourceChannel);
-    }
-    if (c.commFocus?.gwTargetChannel) {
-      setGwTargetChannel(c.commFocus.gwTargetChannel);
-    }
-    if (c.commFocus?.gwRouteId) {
-      setGwSelectedRouteId(c.commFocus.gwRouteId);
-    }
-    if (c.commFocus?.channel && !c.commFocus.frameId) {
-      setSearch('');
-      setDirFilter('ALL');
-      setSelectedFrameId(null);
-      setSelectedSignalId(null);
+    const focus = c.commFocus;
+    if (focus) {
+      setPendingRestoreFilterCheck(null);
+      setGwReturnContext(null);
+      setMatrixSavedFilters(null);
+      setGwSourcePduFilter(null);
+      const explicitChannel = resolveFocusChannelTab(focus);
+      if (explicitChannel) {
+        setChannelTab(explicitChannel);
+      } else if (focus.frameId) {
+        const matched = comm.frames.find((f) => f.id === focus.frameId);
+        if (matched) setChannelTab(matched.channelId);
+      }
+      if (focus.subTab) {
+        setChannelSubTab(focus.subTab);
+      } else if (focus.frameId || focus.signalId) {
+        setChannelSubTab('matrix');
+      }
+      if (focus.gwMode) {
+        setGwMode(focus.gwMode);
+      }
+      if (focus.gwRouteId) {
+        setGwSourceChannel(focus.gwSourceChannel ?? 'ALL');
+        setGwTargetChannel(focus.gwTargetChannel ?? 'ALL');
+        setGwSelectedRouteId(focus.gwRouteId);
+      } else {
+        if (focus.gwSourceChannel) {
+          setGwSourceChannel(focus.gwSourceChannel);
+        }
+        if (focus.gwTargetChannel) {
+          setGwTargetChannel(focus.gwTargetChannel);
+        }
+      }
+      if (focus.frameId) {
+        setSearch('');
+        setDirFilter('ALL');
+        setFramesCollapsed(false);
+        setSelectedFrameId(focus.frameId);
+        setSelectedSignalId(focus.signalId ?? null);
+        setDetailTab('signals');
+        setSelectedBitByte(null);
+        requestFrameScroll(focus.frameId);
+      } else if (focus.signalId) {
+        setSearch('');
+        setDirFilter('ALL');
+        setFramesCollapsed(false);
+        setSelectedSignalId(focus.signalId);
+        setDetailTab('signals');
+        setSelectedBitByte(null);
+        clearFrameScroll();
+      } else if (focus.channel) {
+        setSearch('');
+        setDirFilter('ALL');
+        setSelectedFrameId(null);
+        setSelectedSignalId(null);
+        setSelectedBitByte(null);
+        clearFrameScroll();
+      }
     }
   }
 
   const linChannels = useMemo(() => c.linProjection?.channels ?? [], [c.linProjection]);
-  const requestedLinPath = c.commFocus?.linChannelPath ?? null;
-  const requestedChannel = c.commFocus?.channel ?? channelTab;
-  const requestedFrameId = c.commFocus?.frameId ?? selectedFrameId;
-  const requestedSignalId = c.commFocus?.signalId ?? selectedSignalId;
+  const requestedLinPath = channelTab.startsWith('lin:') ? channelTab.slice(4) : null;
+  const requestedChannel = channelTab;
+  const requestedFrameId = selectedFrameId;
+  const requestedSignalId = selectedSignalId;
 
-  const explicitLinRequestPath =
-    requestedLinPath ??
-    (c.commFocus?.channel?.startsWith('lin:') ? c.commFocus.channel.slice(4) : null);
+  const explicitLinRequestPath = requestedLinPath;
   const explicitLinRequest = Boolean(explicitLinRequestPath);
 
   const resolvedRequestedLinTab = requestedLinPath
@@ -309,7 +462,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const explicitLinUnmatched = explicitLinRequest && !resolvedRequestedLinTab;
   const explicitLinLoading = explicitLinUnmatched && c.linProjectionStatus === 'loading';
 
-  const resolvedRequestedChannel = explicitLinUnmatched
+  const resolvedDirectChannel = explicitLinUnmatched
     ? null
     : resolvedRequestedLinTab
       ? `lin:${resolvedRequestedLinTab}`
@@ -320,6 +473,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           comm.channels.find((ch) => ch.name.toLowerCase() === requestedChannel.toLowerCase())
             ?.id ??
           null);
+
+  const resolvedRequestedChannel =
+    resolvedDirectChannel ??
+    (!explicitLinUnmatched && requestedFrameId
+      ? (comm.frames.find((f) => f.id === requestedFrameId)?.channelId ?? null)
+      : null);
 
   const activeChannelTab = explicitLinUnmatched
     ? ''
@@ -337,7 +496,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     ? null
     : (comm.channels.find((ch) => ch.id === activeChannelTab) ?? null);
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
-  const effectiveSubTab: 'matrix' | 'nm' = c.commFocus?.subTab ?? channelSubTab;
+  const effectiveSubTab: 'matrix' | 'nm' = channelSubTab;
 
   const frameSearchIndex = useMemo(
     () =>
@@ -376,11 +535,101 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return out;
   }, [frameSearchIndex, activeChannelTab, dirFilter, search]);
 
+  if (c.projection && pendingRestoreFilterCheck) {
+    setPendingRestoreFilterCheck(null);
+    if (
+      activeChannelTab !== 'GW' &&
+      !activeLinChannel &&
+      filteredFrames.length === 0 &&
+      !comm.frames.some((f) => f.id === pendingRestoreFilterCheck.frameId) &&
+      comm.frames.some((f) => f.channelId === activeChannelTab)
+    ) {
+      setMatrixSavedFilters({
+        search: pendingRestoreFilterCheck.search,
+        dirFilter: pendingRestoreFilterCheck.dirFilter,
+        targetLabel: pendingRestoreFilterCheck.search.trim() || pendingRestoreFilterCheck.dirFilter,
+      });
+      setSearch('');
+      setDirFilter('ALL');
+      setSelectedFrameId(null);
+      clearFrameScroll();
+    }
+  }
+
+  const effectiveGwSourceChannel =
+    gwSourceChannel === 'ALL' || comm.channels.some((ch) => ch.id === gwSourceChannel)
+      ? gwSourceChannel
+      : 'ALL';
+  const effectiveGwTargetChannel =
+    gwTargetChannel === 'ALL' || comm.channels.some((ch) => ch.id === gwTargetChannel)
+      ? gwTargetChannel
+      : 'ALL';
+  const effectiveGwSourcePduFilter = useMemo(() => {
+    if (!gwSourcePduFilter) return null;
+    if (!comm.channels.some((ch) => ch.id === gwSourcePduFilter.channelId)) return null;
+    const frameExists = comm.frames.some((f) => {
+      if (f.channelId !== gwSourcePduFilter.channelId) return false;
+      const canIfPath = (f.objectId ? objectPathById.get(f.objectId) : null) ?? f.id;
+      return canIfPath === gwSourcePduFilter.canIfPduPath;
+    });
+    if (frameExists) return gwSourcePduFilter;
+    if (gatewayModel.projected) {
+      const routeMatches =
+        gatewayModel.pdurRoutes.some(
+          (r) => r.sourceEndpoint?.canIfPduPath === gwSourcePduFilter.canIfPduPath,
+        ) ||
+        gatewayModel.comMappings.some(
+          (m) => m.sourceSignal?.canIfPduPath === gwSourcePduFilter.canIfPduPath,
+        );
+      if (routeMatches) return gwSourcePduFilter;
+    }
+    return null;
+  }, [gwSourcePduFilter, comm.channels, comm.frames, objectPathById, gatewayModel]);
+
+  const effectiveGwSelectedRouteId = useMemo(() => {
+    if (!gwSelectedRouteId) return null;
+    if (!gatewayModel.projected) return gwSelectedRouteId;
+    if (gwMode === 'pdur') {
+      return gatewayModel.pdurRoutes.some((r) => r.path === gwSelectedRouteId)
+        ? gwSelectedRouteId
+        : null;
+    }
+    if (gwMode === 'com') {
+      return gatewayModel.comMappings.some((m) => m.path === gwSelectedRouteId)
+        ? gwSelectedRouteId
+        : null;
+    }
+    return null;
+  }, [gwSelectedRouteId, gatewayModel, gwMode]);
+
+  const effectiveGwReturnContext = useMemo(() => {
+    if (!gwReturnContext) return null;
+    const srcValid =
+      gwReturnContext.sourceChannel === 'ALL' ||
+      comm.channels.some((ch) => ch.id === gwReturnContext.sourceChannel);
+    const dstValid =
+      gwReturnContext.targetChannel === 'ALL' ||
+      comm.channels.some((ch) => ch.id === gwReturnContext.targetChannel);
+    if (!srcValid || !dstValid) return null;
+    if (gwReturnContext.selectedId && gatewayModel.projected) {
+      const routeExists =
+        gwReturnContext.gwMode === 'pdur'
+          ? gatewayModel.pdurRoutes.some((r) => r.path === gwReturnContext.selectedId)
+          : gwReturnContext.gwMode === 'com'
+            ? gatewayModel.comMappings.some((m) => m.path === gwReturnContext.selectedId)
+            : true;
+      if (!routeExists) return null;
+    }
+    return gwReturnContext;
+  }, [gwReturnContext, comm.channels, gatewayModel]);
+
   const activeFrame: CommFrameView | null =
     filteredFrames.find((f) => f.id === requestedFrameId) ??
     (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
     filteredFrames[0] ??
     null;
+
+  const matchedFrameId = filteredFrames.length > 0 ? (activeFrame?.id ?? null) : null;
 
   const explicitSignalSelected = Boolean(
     activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
@@ -392,16 +641,96 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       null)
     : null;
 
+  useEffect(() => {
+    if (!c.projection) return;
+    navMemory.markCommFocusConsumed(navProjectKey, c.commFocus);
+    navMemory.setCommunication(navProjectKey, {
+      channelTab: activeChannelTab || channelTab,
+      channelSubTab,
+      selectedFrameId: activeFrame?.id ?? selectedFrameId,
+      matchedFrameId,
+      selectedSignalId,
+      detailTab,
+      selectedBitByte,
+      frameListScrollTop: frameListScrollTopRef.current,
+      search,
+      dirFilter,
+      idRadix,
+      framesCollapsed,
+      gwMode,
+      gwSourceChannel: effectiveGwSourceChannel,
+      gwTargetChannel: effectiveGwTargetChannel,
+      gwSourcePduFilter: effectiveGwSourcePduFilter,
+      gwSelectedRouteId: effectiveGwSelectedRouteId,
+      matrixSavedFilters,
+      gwReturnContext: effectiveGwReturnContext,
+    });
+  }, [
+    c.projection,
+    c.commFocus,
+    navMemory,
+    navProjectKey,
+    activeChannelTab,
+    channelTab,
+    channelSubTab,
+    activeFrame?.id,
+    selectedFrameId,
+    matchedFrameId,
+    selectedSignalId,
+    detailTab,
+    selectedBitByte,
+    search,
+    dirFilter,
+    idRadix,
+    framesCollapsed,
+    gwMode,
+    effectiveGwSourceChannel,
+    effectiveGwTargetChannel,
+    effectiveGwSourcePduFilter,
+    effectiveGwSelectedRouteId,
+    matrixSavedFilters,
+    effectiveGwReturnContext,
+  ]);
+
+  const getInitialFrameListScrollTop = useCallback(() => frameListScrollTopRef.current, []);
+
+  const handleScrollTargetConsumed = useCallback((seq: number) => {
+    setScrollTargetState((prev) =>
+      prev.request && prev.request.seq === seq ? { seq: prev.seq, request: null } : prev,
+    );
+  }, []);
+
+  const handleFrameListScrollTopChange = useCallback(
+    (nextScrollTop: number) => {
+      frameListScrollTopRef.current = nextScrollTop;
+      if (c.projection) {
+        navMemory.patchCommunication(navProjectKey, {
+          frameListScrollTop: nextScrollTop,
+        });
+      }
+    },
+    [c.projection, navMemory, navProjectKey],
+  );
+
   const chooseChannelTab = (tab: string) => {
     if (c.commFocus) c.setCommFocus(null);
-    setChannelTab(tab);
-    if (tab === 'GW') {
+    clearFrameScroll();
+    if (tab !== activeChannelTab) {
+      setSelectedFrameId(null);
+      setSelectedSignalId(null);
+      setSelectedBitByte(null);
+      setGwReturnContext(null);
       setMatrixSavedFilters(null);
+      if (tab !== 'GW') {
+        frameListScrollTopRef.current = 0;
+      }
     }
+    setChannelTab(tab);
   };
 
   const openGatewayForRxFrame = (frame: CommFrameView) => {
     if (c.commFocus) c.setCommFocus(null);
+    clearFrameScroll();
     const canIfPath = (frame.objectId ? objectPathById.get(frame.objectId) : null) ?? frame.id;
     const hasPduR = gatewayModel.pdurRoutes.some(
       (r) => r.sourceEndpoint?.canIfPduPath === canIfPath,
@@ -422,6 +751,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     });
     setGwSelectedRouteId(null);
     setGwReturnContext(null);
+    setMatrixSavedFilters(null);
     setChannelTab('GW');
   };
 
@@ -464,6 +794,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     setFramesCollapsed(false);
     if (matchedFrame) {
       setSelectedFrameId(matchedFrame.id);
+      setDetailTab('signals');
+      setSelectedBitByte(null);
+      requestFrameScroll(matchedFrame.id);
       if (target.signalPath) {
         const matchedSig = matchedFrame.signals.find((s) => s.comSignalPath === target.signalPath);
         setSelectedSignalId(matchedSig ? matchedSig.id : null);
@@ -474,16 +807,17 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
 
   const returnToGatewayFromMatrix = () => {
-    if (!gwReturnContext) return;
+    if (!effectiveGwReturnContext) return;
+    clearFrameScroll();
     if (matrixSavedFilters) {
       setSearch(matrixSavedFilters.search);
       setDirFilter(matrixSavedFilters.dirFilter);
       setMatrixSavedFilters(null);
     }
-    setGwMode(gwReturnContext.gwMode);
-    setGwSourceChannel(gwReturnContext.sourceChannel);
-    setGwTargetChannel(gwReturnContext.targetChannel);
-    setGwSelectedRouteId(gwReturnContext.selectedId);
+    setGwMode(effectiveGwReturnContext.gwMode);
+    setGwSourceChannel(effectiveGwReturnContext.sourceChannel);
+    setGwTargetChannel(effectiveGwReturnContext.targetChannel);
+    setGwSelectedRouteId(effectiveGwReturnContext.selectedId);
     setGwReturnContext(null);
     setChannelTab('GW');
   };
@@ -495,6 +829,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
 
   const chooseFrame = (frame: CommFrameView) => {
+    clearFrameScroll();
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
@@ -839,19 +1174,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             setGwMode(next);
             setGwSelectedRouteId(null);
           }}
-          sourceChannelFilter={gwSourceChannel}
+          sourceChannelFilter={effectiveGwSourceChannel}
           onChangeSourceChannel={(ch) => {
             setGwSourceChannel(ch);
             setGwSelectedRouteId(null);
           }}
-          targetChannelFilter={gwTargetChannel}
+          targetChannelFilter={effectiveGwTargetChannel}
           onChangeTargetChannel={(ch) => {
             setGwTargetChannel(ch);
             setGwSelectedRouteId(null);
           }}
-          sourcePduFilter={gwSourcePduFilter}
+          sourcePduFilter={effectiveGwSourcePduFilter}
           onClearSourcePduFilter={() => setGwSourcePduFilter(null)}
-          selectedRouteId={gwSelectedRouteId}
+          selectedRouteId={effectiveGwSelectedRouteId}
           onSelectRouteId={setGwSelectedRouteId}
           onLocateMatrix={locateMatrixFromGateway}
           onOpenAddChannel={openAddChannelDialog}
@@ -872,7 +1207,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               variant="primary"
               className="comm-zero-add-btn"
               data-testid="comm-lin-reset-focus"
-              onClick={() => c.setCommFocus(null)}
+              onClick={() => {
+                setChannelTab('');
+                c.setCommFocus(null);
+              }}
             >
               {t('editor.comm.linChooseOther')}
             </Button>
@@ -1020,7 +1358,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           ) : (
             <>
               {/* Temporary Locate Banner / Return to GW Context */}
-              {gwReturnContext || matrixSavedFilters ? (
+              {effectiveGwReturnContext || matrixSavedFilters ? (
                 <Banner
                   tone="info"
                   className="gw-notice-strip is-info"
@@ -1050,6 +1388,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                         className="gw-mini-btn"
                         data-testid="comm-matrix-restore-filter-btn"
                         onClick={() => {
+                          clearFrameScroll();
                           setSearch(matrixSavedFilters.search);
                           setDirFilter(matrixSavedFilters.dirFilter);
                           setMatrixSavedFilters(null);
@@ -1058,7 +1397,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                         {t('editor.comm.gw.clearTempFilter')}
                       </Button>
                     ) : null}
-                    {gwReturnContext ? (
+                    {effectiveGwReturnContext ? (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -1088,11 +1427,15 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   search={search}
                   onSearchChange={(val) => {
                     if (c.commFocus) c.setCommFocus(null);
+                    clearFrameScroll();
+                    setMatrixSavedFilters(null);
                     setSearch(val);
                   }}
                   dirFilter={dirFilter}
                   onDirFilterChange={(dir) => {
                     if (c.commFocus) c.setCommFocus(null);
+                    clearFrameScroll();
+                    setMatrixSavedFilters(null);
                     setDirFilter(dir);
                   }}
                   idRadix={idRadix}
@@ -1100,6 +1443,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   framesCollapsed={framesCollapsed}
                   onToggleFramesCollapsed={() => setFramesCollapsed((prev) => !prev)}
                   onChooseFrame={chooseFrame}
+                  initialScrollTop={initialFrameListScrollTop}
+                  getInitialScrollTop={getInitialFrameListScrollTop}
+                  onScrollTopChange={handleFrameListScrollTopChange}
+                  scrollTargetRequest={scrollTargetRequest}
+                  onScrollTargetConsumed={handleScrollTargetConsumed}
+                  layoutReady={stageMeasured}
                   editBlocked={editBlocked}
                   handleFieldKeyDown={handleFieldKeyDown}
                   equivDrafts={equivDrafts}
@@ -1192,6 +1541,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                     selectedSignal={activeSignal}
                     hasExplicitSignalSelection={explicitSignalSelected}
                     onSelectSignal={chooseSignal}
+                    detailTab={detailTab}
+                    onDetailTabChange={setDetailTab}
+                    selectedBitByte={selectedBitByte}
+                    onSelectedBitByteChange={setSelectedBitByte}
                     editBlocked={editBlocked}
                     handleFieldKeyDown={handleFieldKeyDown}
                     equivDrafts={equivDrafts}

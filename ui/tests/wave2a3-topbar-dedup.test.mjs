@@ -700,80 +700,81 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
   });
 
   test('App renders running ECU status dot/tooltip on Testbench rail button, removes StagePipeline & duplicate left-rail tree toggle, and preserves Ctrl+B & narrow overlay', async () => {
-    previewLanguage('zh-CN');
-    localStorage.setItem('autra.language', 'zh-CN');
-    setupAppMocks({
-      testbenchSnapshot: makeTestbenchSnapshot({ state: 'running', freshness: 'fresh' }),
-    });
-
-    const view = render(React.createElement(App));
-    await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
-    fireEvent.click(view.getByTestId('welcome-demo-btn'));
-
-    await waitFor(() => expect(view.getByTestId('nav-rail-testbench')).toBeTruthy());
-
-    // 1. Topbar has zero StagePipeline and exposes single wide drag spacer.
-    expect(view.queryByTestId('stage-pipeline')).toBeNull();
-    expect(view.getByTestId('topbar-drag-spacer').hasAttribute('data-tauri-drag-region')).toBe(
-      true,
-    );
-
-    // 2. Activity bar Testbench entry surfaces live running ECU status, tooltip, accessible label, and navigates directly.
-    const tbRailBtn = view.getByTestId('nav-rail-testbench');
-    await waitFor(() => expect(tbRailBtn.getAttribute('data-ecu-state')).toBe('running'));
-    expect(tbRailBtn.getAttribute('data-ecu-running')).toBe('true');
-    expect(tbRailBtn.getAttribute('data-tooltip-label')).toBe(
-      `${translate('shell.app.testbenchShortcut')} · ${translate('shell.app.testbenchEcuRunning')}`,
-    );
-    expect(tbRailBtn.getAttribute('aria-label')).toBe(
-      `${translate('shell.document.testbench')} · ${translate('shell.app.testbenchEcuRunning')}`,
-    );
-    const ecuDot = within(tbRailBtn).getByTestId('nav-rail-ecu-status');
-    expect(ecuDot.className).toContain('is-running');
-
-    // Expanding the rail keeps status accessible via visually-hidden text without dropping the dot.
-    fireEvent.click(
-      within(view.container.querySelector('.tool-rail')).getByRole('button', {
-        name: translate('shell.app.expandRail'),
-      }),
-    );
-    expect(tbRailBtn.getAttribute('aria-label')).toBeNull();
-    expect(tbRailBtn.textContent).toContain(translate('shell.document.testbench'));
-    expect(tbRailBtn.textContent).toContain(translate('shell.app.testbenchEcuRunning'));
-
-    // Clicking Testbench rail button jumps directly to Testbench view and syncs topbar breadcrumb.
-    fireEvent.click(tbRailBtn);
-    await waitFor(() => expect(tbRailBtn.getAttribute('aria-pressed')).toBe('true'));
-    expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-active')?.textContent).toBe(
-      translate('shell.document.testbench'),
-    );
-
-    // 3. Single project-tree toggle: topbar layout-toggle-left only; zero duplicate tree toggle in .tool-rail.
-    const rail = view.container.querySelector('.tool-rail');
-    expect(
-      within(rail).queryByRole('button', { name: translate('shell.command.tree') }),
-    ).toBeNull();
-    expect(view.getAllByTestId('layout-toggle-left')).toHaveLength(1);
-
-    const leftToggle = view.getByTestId('layout-toggle-left');
-    // Testbench is a domain view -> tree starts collapsed by Wave 2A-1 default.
-    expect(leftToggle.getAttribute('aria-pressed')).toBe('false');
-
-    // Ctrl+B toggles the tree open and closed via the single shared command.
-    fireEvent.keyDown(window, { code: 'KeyB', ctrlKey: true });
-    await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('true'));
-    fireEvent.keyDown(window, { code: 'KeyB', ctrlKey: true });
-    await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('false'));
-
-    // Alt+1 also routes to the single shared tree command.
-    fireEvent.keyDown(window, { code: 'Digit1', altKey: true });
-    await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('true'));
-    fireEvent.keyDown(window, { code: 'Digit1', altKey: true });
-    await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('false'));
-
-    // Narrow viewport (<= 960px) opens overlay drawer via the single toggle and closes via Escape.
-    const originalWidth = window.innerWidth;
+    const initialInnerWidth = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     try {
+      previewLanguage('zh-CN');
+      localStorage.setItem('autra.language', 'zh-CN');
+      setupAppMocks({
+        testbenchSnapshot: makeTestbenchSnapshot({ state: 'running', freshness: 'fresh' }),
+      });
+
+      const view = render(React.createElement(App));
+      await waitFor(() => expect(view.getByTestId('welcome-demo-btn').disabled).toBe(false));
+      fireEvent.click(view.getByTestId('welcome-demo-btn'));
+
+      await waitFor(() => expect(view.getByTestId('nav-rail-testbench')).toBeTruthy());
+
+      // 1. Topbar has zero StagePipeline and exposes single wide drag spacer.
+      expect(view.queryByTestId('stage-pipeline')).toBeNull();
+      expect(view.getByTestId('topbar-drag-spacer').hasAttribute('data-tauri-drag-region')).toBe(
+        true,
+      );
+
+      // 2. Activity bar Testbench entry surfaces live running ECU status, tooltip, accessible label, and navigates directly.
+      const tbRailBtn = view.getByTestId('nav-rail-testbench');
+      await waitFor(() => expect(tbRailBtn.getAttribute('data-ecu-state')).toBe('running'));
+      expect(tbRailBtn.getAttribute('data-ecu-running')).toBe('true');
+      expect(tbRailBtn.getAttribute('data-tooltip-label')).toBe(
+        `${translate('shell.app.testbenchShortcut')} · ${translate('shell.app.testbenchEcuRunning')}`,
+      );
+      expect(tbRailBtn.getAttribute('aria-label')).toBe(
+        `${translate('shell.document.testbench')} · ${translate('shell.app.testbenchEcuRunning')}`,
+      );
+      const ecuDot = within(tbRailBtn).getByTestId('nav-rail-ecu-status');
+      expect(ecuDot.className).toContain('is-running');
+
+      // Expanding the rail keeps status accessible via visually-hidden text without dropping the dot.
+      fireEvent.click(
+        within(view.container.querySelector('.tool-rail')).getByRole('button', {
+          name: translate('shell.app.expandRail'),
+        }),
+      );
+      expect(tbRailBtn.getAttribute('aria-label')).toBeNull();
+      expect(tbRailBtn.textContent).toContain(translate('shell.document.testbench'));
+      expect(tbRailBtn.textContent).toContain(translate('shell.app.testbenchEcuRunning'));
+
+      // Clicking Testbench rail button jumps directly to Testbench view and syncs topbar breadcrumb.
+      fireEvent.click(tbRailBtn);
+      await waitFor(() => expect(tbRailBtn.getAttribute('aria-pressed')).toBe('true'));
+      expect(view.getByTestId('breadcrumb-bar').querySelector('.crumb-active')?.textContent).toBe(
+        translate('shell.document.testbench'),
+      );
+
+      // 3. Single project-tree toggle: topbar layout-toggle-left only; zero duplicate tree toggle in .tool-rail.
+      const rail = view.container.querySelector('.tool-rail');
+      expect(
+        within(rail).queryByRole('button', { name: translate('shell.command.tree') }),
+      ).toBeNull();
+      expect(view.getAllByTestId('layout-toggle-left')).toHaveLength(1);
+
+      const leftToggle = view.getByTestId('layout-toggle-left');
+      // Testbench is a domain view -> tree starts collapsed by Wave 2A-1 default.
+      expect(leftToggle.getAttribute('aria-pressed')).toBe('false');
+
+      // Ctrl+B toggles the tree open and closed via the single shared command.
+      fireEvent.keyDown(window, { code: 'KeyB', ctrlKey: true });
+      await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('true'));
+      fireEvent.keyDown(window, { code: 'KeyB', ctrlKey: true });
+      await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('false'));
+
+      // Alt+1 also routes to the single shared tree command.
+      fireEvent.keyDown(window, { code: 'Digit1', altKey: true });
+      await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('true'));
+      fireEvent.keyDown(window, { code: 'Digit1', altKey: true });
+      await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('false'));
+
+      // Narrow viewport (<= 960px) opens overlay drawer via the single toggle and closes via Escape.
       Object.defineProperty(window, 'innerWidth', { configurable: true, value: 860 });
       act(() => {
         window.dispatchEvent(new Event('resize'));
@@ -788,7 +789,7 @@ describe('Wave 2A-3: topbar StagePipeline removal, ECU rail status, breadcrumb l
       fireEvent.keyDown(window, { key: 'Escape' });
       await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('false'));
     } finally {
-      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalWidth });
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: initialInnerWidth });
       act(() => {
         window.dispatchEvent(new Event('resize'));
       });

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import { useViewNavigationMemory } from '../../app/viewNavigationMemory';
 import type {
   AssemblyCandidate,
   AssemblyChange,
@@ -79,6 +80,8 @@ export function PortAssemblyPanel({
   onChangeComposition,
   selectedInstancePath,
   onSelectInstancePath,
+  explicitInstanceScrollRequest = null,
+  onExplicitInstanceScrollConsumed,
   initialLockEndpoint,
   initialHighlightConnector,
   initialInstanceFilter,
@@ -98,6 +101,8 @@ export function PortAssemblyPanel({
   onChangeComposition: (comp: string) => void;
   selectedInstancePath: string | null;
   onSelectInstancePath: (instancePath: string) => void;
+  explicitInstanceScrollRequest?: { instancePath: string; seq: number } | null;
+  onExplicitInstanceScrollConsumed?: (seq: number) => void;
   initialLockEndpoint: PortEndpoint | null;
   initialHighlightConnector: string | null;
   initialInstanceFilter: string | null;
@@ -107,9 +112,21 @@ export function PortAssemblyPanel({
   onLocateLegacyPort: (row: SwcPortMappingRow) => void;
 }) {
   const { t, text } = useLocale();
+  const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
   const shellRef = useRef<HTMLDivElement | null>(null);
   const railRef = useRef<HTMLElement | null>(null);
+  const railScrollRef = useRef<HTMLDivElement | null>(null);
   const rightBodyRef = useRef<HTMLDivElement | null>(null);
+  const [savedAssemblyNav] = useState(() => navMemory.getScheduling(navProjectKey));
+  const [rememberedInstancePath, setRememberedInstancePath] = useState<string | null>(
+    () => savedAssemblyNav?.selectedInstancePath ?? null,
+  );
+  const didRestoreRailScrollRef = useRef(false);
+  const lastHandledInstanceScrollSeqRef = useRef(0);
+  const onExplicitScrollConsumedRef = useRef(onExplicitInstanceScrollConsumed);
+  useLayoutEffect(() => {
+    onExplicitScrollConsumedRef.current = onExplicitInstanceScrollConsumed;
+  }, [onExplicitInstanceScrollConsumed]);
 
   const [narrowLayout, setNarrowLayout] = useState(false);
   const [railSearch, setRailSearch] = useState('');
@@ -172,6 +189,25 @@ export function PortAssemblyPanel({
     setAppliedHighlightProp(initialHighlightConnector);
     if (initialHighlightConnector) {
       setHighlightedConnectorPath(initialHighlightConnector);
+    }
+  }
+  const [appliedExplicitScrollSeq, setAppliedExplicitScrollSeq] = useState<number>(
+    explicitInstanceScrollRequest?.seq ?? 0,
+  );
+  if ((explicitInstanceScrollRequest?.seq ?? 0) !== appliedExplicitScrollSeq) {
+    const nextSeq = explicitInstanceScrollRequest?.seq ?? 0;
+    setAppliedExplicitScrollSeq(nextSeq);
+    if (explicitInstanceScrollRequest) {
+      setRailSearch('');
+      setConnectorScope('instance');
+    }
+  }
+  const [appliedInstanceFilter, setAppliedInstanceFilter] = useState(initialInstanceFilter);
+  if (initialInstanceFilter !== appliedInstanceFilter) {
+    setAppliedInstanceFilter(initialInstanceFilter);
+    if (initialInstanceFilter) {
+      setRailSearch('');
+      setConnectorScope('instance');
     }
   }
 
@@ -246,6 +282,10 @@ export function PortAssemblyPanel({
       const hit = model.instances.find((inst) => inst.instance.path === initialInstanceFilter);
       if (hit) return hit;
     }
+    if (rememberedInstancePath) {
+      const hit = model.instances.find((inst) => inst.instance.path === rememberedInstancePath);
+      if (hit) return hit;
+    }
     // Prefer the instance with the most connections (tie-break: sorted order)
     let best = model.instances[0];
     let bestCount = connectorCountByInstance.get(best.instance.path) ?? 0;
@@ -257,7 +297,13 @@ export function PortAssemblyPanel({
       }
     }
     return best;
-  }, [model.instances, selectedInstancePath, initialInstanceFilter, connectorCountByInstance]);
+  }, [
+    model.instances,
+    selectedInstancePath,
+    initialInstanceFilter,
+    rememberedInstancePath,
+    connectorCountByInstance,
+  ]);
 
   // Active boundary port in Delegation mode
   const activeBoundaryPort = useMemo(() => {
@@ -453,6 +499,67 @@ export function PortAssemblyPanel({
       return hay.includes(railQuery);
     });
   }, [model.instances, initialInstanceFilter, railQuery]);
+
+  useLayoutEffect(() => {
+    const scroller = railScrollRef.current;
+    if (!scroller || !model.available) return;
+    if (
+      explicitInstanceScrollRequest &&
+      explicitInstanceScrollRequest.seq !== lastHandledInstanceScrollSeqRef.current
+    ) {
+      const targetPath = explicitInstanceScrollRequest.instancePath;
+      if (!delegationMode) {
+        const targetRow = Array.from(
+          scroller.querySelectorAll<HTMLElement>('[data-instance-group]'),
+        ).find((el) => el.dataset.instanceGroup === targetPath);
+        if (targetRow) {
+          lastHandledInstanceScrollSeqRef.current = explicitInstanceScrollRequest.seq;
+          didRestoreRailScrollRef.current = true;
+          const scrollerRect = scroller.getBoundingClientRect();
+          const rowRect = targetRow.getBoundingClientRect();
+          if (scrollerRect.height > 0 && rowRect.height > 0) {
+            if (rowRect.top < scrollerRect.top) {
+              scroller.scrollTop = Math.max(
+                0,
+                scroller.scrollTop - (scrollerRect.top - rowRect.top) - 4,
+              );
+            } else if (rowRect.bottom > scrollerRect.bottom) {
+              scroller.scrollTop += rowRect.bottom - scrollerRect.bottom + 4;
+            }
+          }
+          targetRow.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          navMemory.patchScheduling(navProjectKey, { assemblyRailScrollTop: scroller.scrollTop });
+          onExplicitScrollConsumedRef.current?.(explicitInstanceScrollRequest.seq);
+          return;
+        }
+      }
+      // Only discard the scroll request without a DOM row if the target truly does not exist
+      // in the full assembly projection (stale reference); otherwise wait for composition/filter sync.
+      const existsInProjection = Boolean(
+        c.assemblyProjection?.instances.some((inst) => inst.path === targetPath),
+      );
+      if (!existsInProjection) {
+        lastHandledInstanceScrollSeqRef.current = explicitInstanceScrollRequest.seq;
+        onExplicitScrollConsumedRef.current?.(explicitInstanceScrollRequest.seq);
+      }
+      return;
+    }
+    if (!didRestoreRailScrollRef.current) {
+      didRestoreRailScrollRef.current = true;
+      const latestSavedTop = navMemory.getScheduling(navProjectKey)?.assemblyRailScrollTop ?? 0;
+      if (latestSavedTop > 0) {
+        scroller.scrollTop = latestSavedTop;
+      }
+    }
+  }, [
+    model.available,
+    c.assemblyProjection,
+    delegationMode,
+    explicitInstanceScrollRequest,
+    filteredRailInstances,
+    navMemory,
+    navProjectKey,
+  ]);
 
   const filteredBoundaryPorts = useMemo(() => {
     if (!railQuery) return model.boundaryPorts;
@@ -999,7 +1106,15 @@ export function PortAssemblyPanel({
           </Button>
         </div>
 
-        <div className="sched-rail-scroll">
+        <div
+          ref={railScrollRef}
+          className="sched-rail-scroll"
+          onScroll={(event) => {
+            navMemory.patchScheduling(navProjectKey, {
+              assemblyRailScrollTop: event.currentTarget.scrollTop,
+            });
+          }}
+        >
           <div className="sched-rail-section">
             {delegationMode
               ? t('editor.sched.assembly.boundarySection')
@@ -1062,6 +1177,10 @@ export function PortAssemblyPanel({
                   className={`sched-rail-item is-icon-purple${isActive ? ' is-active' : ''}`}
                   onKeyDown={handleRailKeyDown}
                   onClick={() => {
+                    setRememberedInstancePath(inst.instance.path);
+                    navMemory.patchScheduling(navProjectKey, {
+                      selectedInstancePath: inst.instance.path,
+                    });
                     onSelectInstancePath(inst.instance.path);
                     setConnectorScope('instance');
                     setSelectedTargetKey(null);
@@ -1116,6 +1235,7 @@ export function PortAssemblyPanel({
                     label: comp,
                   }))}
                   onValueChange={(next) => {
+                    setRememberedInstancePath(null);
                     onChangeComposition(next);
                     setLockedSourceKey(null);
                     setSelectedTargetKey(null);

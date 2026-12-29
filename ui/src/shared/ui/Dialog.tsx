@@ -7,6 +7,7 @@ import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from 'lucide-react';
 import { Button } from './Button';
 import { Disclosure } from './Collapsible';
 import { CopyText } from './CopyText';
+import { focusWithoutTooltip } from './Tooltip';
 import { iconSize } from './icons';
 import type { Notice } from './forms';
 import { VirtualCodeViewer } from './VirtualCodeViewer';
@@ -133,7 +134,7 @@ export function useFocusReturn() {
       )
     )
       return;
-    if (opener?.isConnected) opener.focus();
+    if (opener?.isConnected) focusWithoutTooltip(opener);
   };
 }
 
