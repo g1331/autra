@@ -1,10 +1,18 @@
 import { Button, Badge, Banner, Section } from '../../shared/ui';
 import { useState } from 'react';
-import { AlertTriangle, FileDiff, Info, ListTree, ShieldCheck, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  FileDiff,
+  Info,
+  ListTree,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import type { I18nKey, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { DbcFinding, DbcNoticeSeverity } from '../../ipc/types';
-import { Dialog } from '../../shared/ui/Dialog';
+import { Dialog, NoticeBanner } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
 import { GitDiffViewer } from '../delivery/GitDiffViewer';
@@ -27,7 +35,8 @@ export type CanChannelRemovalController = Pick<
   | 'integrationUnapplied'
   | 'notice'
   | 'setCanChannelRemovalDiffPath'
->;
+> &
+  Partial<Pick<Workbench, 'canChannelRemovalError' | 'openCanChannelRemoval'>>;
 
 const DBC_REMOVE_FINDING_SEVERITY_KEY: Record<DbcNoticeSeverity, I18nKey> = {
   error: 'workflow.dbc.removeFindingSeverity.error',
@@ -55,9 +64,12 @@ export function CanChannelRemovalDialog({
   if (!c.canChannelRemovalOpen) return null;
 
   const preview = c.canChannelRemovalPreview;
-  const targetName = preview?.channelName || c.canChannelRemovalTarget?.channelName || '';
+  const target = c.canChannelRemovalTarget;
+  const targetName = preview?.channelName || target?.channelName || '';
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const isLayered = Boolean(c.integrationInspection?.layers);
+  const inlineError = c.canChannelRemovalError ?? (c.notice?.tone === 'error' ? c.notice : null);
+  const isPreflightFailed = !preview && !c.busy;
 
   const blockingRefs = preview?.referenceImpacts.filter((item) => item.blocking) ?? [];
   const errorFindings = preview?.findings.filter((item) => item.severity === 'error') ?? [];
@@ -80,6 +92,27 @@ export function CanChannelRemovalDialog({
   const canConfirm = Boolean(
     !c.busy && preview && preview.canApply && blockingCount === 0 && !hasDraftChanges && !isLayered,
   );
+  const canRetry = Boolean(target && c.openCanChannelRemoval);
+  const retryDisabled = Boolean(c.busy || !canRetry || hasDraftChanges || isLayered);
+  const retryDisabledReason =
+    busyReason ??
+    (hasDraftChanges
+      ? t('controller.error.batchDraft')
+      : isLayered
+        ? t('shell.reason.layeredDbc')
+        : !canRetry
+          ? t('workflow.dbc.removeFailedEmpty')
+          : undefined);
+  const handleRetry = () => {
+    if (!target || !c.openCanChannelRemoval || retryDisabled) return;
+    void c.openCanChannelRemoval({
+      id: target.id,
+      name: target.channelName,
+      clusterPath: target.clusterPath || null,
+      physicalChannelPath: target.physicalChannelPath ?? null,
+      adjacentChannel: target.adjacentChannel,
+    });
+  };
 
   const blockingBannerText =
     blockingRefs.length > 0 && errorFindings.length > 0
@@ -92,7 +125,9 @@ export function CanChannelRemovalDialog({
         : t('workflow.dbc.removeBlockingBannerErrors', { count: Math.max(1, blockingCount) });
 
   const footerText = !preview
-    ? ''
+    ? isPreflightFailed
+      ? t('workflow.dbc.removeFooterFailed')
+      : ''
     : !preview.canApply || blockingCount > 0
       ? t('workflow.dbc.removeFooterBlocked', { count: Math.max(1, blockingCount) })
       : preview.remainingChannels === 0
@@ -105,7 +140,9 @@ export function CanChannelRemovalDialog({
             files: changedFileCount,
           });
 
-  const footerBlocked = Boolean(preview && (!preview.canApply || blockingCount > 0));
+  const footerBlocked = Boolean(
+    isPreflightFailed || (preview && (!preview.canApply || blockingCount > 0)),
+  );
 
   return (
     <Dialog
@@ -113,7 +150,7 @@ export function CanChannelRemovalDialog({
       className="preview-split-dialog can-remove-dialog"
       busy={c.busy}
       onCancelBusy={c.cancelOperation}
-      notice={c.notice}
+      notice={isPreflightFailed ? null : c.notice}
       title={t('workflow.dbc.removeTitle', { channel: targetName || '—' })}
       onClose={c.closeCanChannelRemoval}
       footer={
@@ -146,7 +183,9 @@ export function CanChannelRemovalDialog({
                 ? t('controller.error.batchDraft')
                 : isLayered
                   ? t('shell.reason.layeredDbc')
-                  : footerText || t('workflow.dbc.removeFailedEmpty'))
+                  : isPreflightFailed
+                    ? t('workflow.dbc.removeFailedEmpty')
+                    : footerText || t('workflow.dbc.removeFailedEmpty'))
             }
             onClick={() => void c.confirmCanChannelRemoval()}
           >
@@ -156,13 +195,49 @@ export function CanChannelRemovalDialog({
       }
     >
       {!preview ? (
-        <div
-          className="dbc-delta-empty-state"
-          role="status"
-          data-testid={c.busy ? 'can-remove-loading' : 'can-remove-error-empty'}
-        >
-          <p>{c.busy ? t('workflow.dbc.removeScanning') : t('workflow.dbc.removeFailedEmpty')}</p>
-        </div>
+        c.busy ? (
+          <div className="dbc-delta-empty-state" role="status" data-testid="can-remove-loading">
+            <p>{t('workflow.dbc.removeScanning')}</p>
+          </div>
+        ) : (
+          <div
+            className="dbc-delta-empty-state can-remove-error-state"
+            role="alert"
+            data-testid="can-remove-error-empty"
+          >
+            <div className="can-remove-error-card">
+              <div className="can-remove-error-head">
+                <AlertTriangle size={iconSize.control} aria-hidden="true" />
+                <strong>{t('workflow.dbc.removeFailedEmpty')}</strong>
+              </div>
+              <div className="can-remove-error-reason" data-testid="can-remove-error-reason">
+                {inlineError ? (
+                  <NoticeBanner notice={inlineError} />
+                ) : (
+                  <p className="can-remove-error-fallback">
+                    {t('workflow.dbc.removeFailedFallback')}
+                  </p>
+                )}
+              </div>
+              <p className="can-remove-error-safe">{t('workflow.dbc.removeFailedNoMutation')}</p>
+              {canRetry ? (
+                <div className="can-remove-error-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
+                    data-testid="can-remove-retry-btn"
+                    disabled={retryDisabled}
+                    disabledReason={retryDisabledReason}
+                    onClick={handleRetry}
+                  >
+                    {t('workflow.dbc.removeRetry')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        )
       ) : (
         <div className="dbc-delta-preview-body" data-testid="can-remove-preview">
           <div className="can-remove-target-strip" data-testid="can-remove-target-strip">

@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { chooseSelectOption } from './support/select.mjs';
+import { parseStylesheetRules, resolveCascade } from './support/css-cascade.mjs';
+import { auditDomHardAssertions } from './ui-review/assertions.mjs';
 import React from 'react';
 import {
   act,
@@ -1338,3 +1342,377 @@ test('fallback gateway preserves standard and extended hex CAN identifiers', () 
   const model = buildGatewayViewModel(null, null, null, [], frames);
   expect(model.pdurEndpoints.map((pdu) => pdu.canId)).toEqual([0x123, 0x18fef100, null]);
 });
+
+test('B6 (#1275): CommunicationGateway.css removes inset 2px left accent shadows (any token order), preserves selected error route cue, expands focused path, and allows wrapping on 1080px bridge/endpoint cards', () => {
+  const gwCss = readFileSync(
+    join(import.meta.dirname, '../src/features/views/CommunicationGateway.css'),
+    'utf8',
+  );
+  const parsed = parseStylesheetRules(gwCss);
+  // Zero left-side inset accent shadow in ANY CSS token order (inset-first OR color-first)
+  const leftInsetDecls = parsed.allDeclarations.filter((d) => {
+    if (d.prop !== 'box-shadow' || !/\binset\b/i.test(d.val)) return false;
+    const stripped = d.val.replace(/[a-zA-Z_-]+\([^)]*\)/g, ' ').replace(/\binset\b/gi, ' ');
+    const lengths = stripped
+      .split(/\s+/)
+      .filter((t) => /^(?:-?\d+(?:\.\d+)?px|0)$/.test(t))
+      .map((t) => Number.parseFloat(t));
+    return lengths.length >= 2 && lengths[0] >= 2 && lengths[1] === 0 && (lengths[2] ?? 0) === 0;
+  });
+  expect(leftInsetDecls).toEqual([]);
+
+  // Cascade verification: unselected error vs selected source/target error must stay visually distinct
+  const unselectedErrCard = { classes: ['autra-card', 'gw-item-card', 'has-error'] };
+  const selectedErrSourceCard = {
+    classes: ['autra-card', 'gw-item-card', 'is-selected', 'has-error'],
+  };
+  const selectedErrTargetCard = {
+    classes: ['autra-card', 'gw-item-card', 'is-selected-target', 'has-error'],
+  };
+  expect(resolveCascade(parsed.rules, unselectedErrCard, 'background')?.value).toBe(
+    'var(--error-bg)',
+  );
+  expect(resolveCascade(parsed.rules, unselectedErrCard, 'box-shadow')?.value).toBeUndefined();
+  expect(resolveCascade(parsed.rules, selectedErrSourceCard, 'background')?.value).toBe(
+    'var(--selection)',
+  );
+  expect(resolveCascade(parsed.rules, selectedErrSourceCard, 'box-shadow')?.value).toBe(
+    'inset 0 0 0 var(--border-width) var(--error)',
+  );
+  expect(resolveCascade(parsed.rules, selectedErrTargetCard, 'background')?.value).toBe(
+    'var(--data-teal-bg)',
+  );
+  expect(resolveCascade(parsed.rules, selectedErrTargetCard, 'box-shadow')?.value).toBe(
+    'inset 0 0 0 var(--border-width) var(--error)',
+  );
+
+  // Selected error name stays semibold while unselected error stays medium weight
+  expect(
+    resolveCascade(
+      parsed.rules,
+      { classes: ['gw-item-name'], ancestors: [unselectedErrCard] },
+      'font-weight',
+    )?.value,
+  ).toBe('var(--font-weight-medium)');
+  expect(
+    resolveCascade(
+      parsed.rules,
+      { classes: ['gw-item-name'], ancestors: [selectedErrSourceCard] },
+      'font-weight',
+    )?.value,
+  ).toBe('var(--font-weight-semibold)');
+  expect(
+    resolveCascade(
+      parsed.rules,
+      { classes: ['gw-item-name'], ancestors: [selectedErrSourceCard] },
+      'color',
+    )?.value,
+  ).toBe('var(--error)');
+
+  // Clear keyboard focus-visible outline + full-path expansion strictly on :focus-visible
+  // (never on :focus-within, which shifts card action buttons during mousedown)
+  expect(gwCss).toMatch(
+    /\.gw-pane-list\s+:focus-visible\s*\{[^}]*outline:\s*var\(--focus-ring-width\)\s+solid\s+var\(--focus\)/,
+  );
+  expect(gwCss).toMatch(
+    /gw-item-select:focus-visible\s+\.gw-item-path[\s\S]*?white-space:\s*normal[\s\S]*?overflow-wrap:\s*anywhere/,
+  );
+  expect(gwCss).not.toMatch(/:focus-within\s+\.gw-item-path/);
+
+  // Wrapping and anywhere overflow-wrap for 1080px bridge/endpoint readability
+  expect(gwCss).toMatch(/\.gw-bridge-head\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-bridge-rail\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-item-top\s*\{[^}]*flex-wrap:\s*wrap/);
+  expect(gwCss).toMatch(/\.gw-bridge-kv\s+dd\s*\{[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test.each(['light', 'dark'])(
+  'B6 R2 (#1275 P1) %s theme: swapping selection between two conflicting same-prefix PduR routes keeps both endpoints visually distinct from unselected error rows after keyboard focus leaves the list',
+  (theme) => {
+    document.documentElement.dataset.theme = theme;
+    const baseCss = readFileSync(join(import.meta.dirname, '../src/shared/ui/base.css'), 'utf8');
+    const gwCss = readFileSync(
+      join(import.meta.dirname, '../src/features/views/CommunicationGateway.css'),
+      'utf8',
+    );
+    const styleEl = document.createElement('style');
+    styleEl.textContent = `${baseCss}\n${gwCss}`;
+    document.head.appendChild(styleEl);
+
+    try {
+      const gw = makeThreeChannelGatewayProjection();
+      const baseRoute = gw.pdurRoutes[0];
+      const epSrcB = {
+        ...baseRoute.sourceEndpoint,
+        canIfPduPath: '/Configuration/CanIf/Init/CanIfRx_A_124_ExtendedPathTail',
+        canIfPduName: 'CanIfRx_A_124',
+        canId: 0x124,
+      };
+      const epDstB = {
+        ...baseRoute.destEndpoint,
+        canIfPduPath: '/Configuration/CanIf/Init/CanIfTx_B_322_ExtendedPathTail',
+        canIfPduName: 'CanIfTx_B_322',
+        canId: 0x322,
+      };
+      const conflictGw = {
+        ...gw,
+        pdurRoutes: [
+          {
+            ...baseRoute,
+            shortName: 'Gw_BodyToPt_Alpha',
+            path: '/Configuration/PduR/Routes/Gw_BodyToPt_Alpha',
+            generationSupported: false,
+            issues: [{ severity: 'error', code: 'lengthMismatch', message: 'Length mismatch A' }],
+          },
+          {
+            ...baseRoute,
+            shortName: 'Gw_BodyToPt_Beta',
+            path: '/Configuration/PduR/Routes/Gw_BodyToPt_Beta',
+            objectId: 'gw-rt-2',
+            sourceEndpoint: epSrcB,
+            destEndpoint: epDstB,
+            generationSupported: false,
+            issues: [{ severity: 'error', code: 'fdMismatch', message: 'FD mismatch B' }],
+          },
+        ],
+      };
+
+      const { objects, fields, references } = makeThreeChannelProjection();
+      const controller = mockController({
+        workspace: mockWorkspace({ name: 'GwConflictEcu' }),
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+        projection: mockProjection({ objects, fields, references }),
+        gatewayProjection: conflictGw,
+      });
+
+      const view = render(React.createElement(CommunicationView, { controller }));
+      fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+      const srcAlpha = view.getByTestId('gw-pdur-source-Gw_BodyToPt_Alpha');
+      const srcBeta = view.getByTestId('gw-pdur-source-Gw_BodyToPt_Beta');
+      const dstAlpha = view.getByTestId('gw-pdur-target-Gw_BodyToPt_Alpha');
+      const dstBeta = view.getByTestId('gw-pdur-target-Gw_BodyToPt_Beta');
+
+      // Select second conflicting route, then move keyboard focus away to the center bridge delete button
+      fireEvent.click(within(srcBeta).getByRole('button', { pressed: false }));
+      const bridgeDeleteBtn = view.getByTestId('gw-delete-pdur-Gw_BodyToPt_Beta');
+      act(() => bridgeDeleteBtn.focus());
+      expect(document.activeElement).toBe(bridgeDeleteBtn);
+
+      // Center bridge & both endpoint panes agree on Gw_BodyToPt_Beta
+      expect(view.getByTestId('gw-pdur-strategy-bridge').textContent).toContain('Gw_BodyToPt_Beta');
+      expect(srcBeta.className).toContain('is-selected');
+      expect(srcBeta.className).toContain('has-error');
+      expect(srcAlpha.className).not.toContain('is-selected');
+      expect(srcAlpha.className).toContain('has-error');
+      expect(dstBeta.className).toContain('is-selected-target');
+      expect(dstBeta.className).toContain('has-error');
+      expect(dstAlpha.className).not.toContain('is-selected-target');
+      expect(dstAlpha.className).toContain('has-error');
+
+      // Explicit non-color selection cues appear ONLY on the selected endpoints
+      expect(view.getByTestId('gw-pdur-source-selected-cue-Gw_BodyToPt_Beta')).toBeTruthy();
+      expect(view.getByTestId('gw-pdur-target-selected-cue-Gw_BodyToPt_Beta')).toBeTruthy();
+      expect(view.queryByTestId('gw-pdur-source-selected-cue-Gw_BodyToPt_Alpha')).toBeNull();
+      expect(view.queryByTestId('gw-pdur-target-selected-cue-Gw_BodyToPt_Alpha')).toBeNull();
+
+      // Resolve the actual theme tokens from base.css + CommunicationGateway.css cascade
+      // for the rendered DOM elements' live classes (both light and dark Harbor themes)
+      const parsedGw = parseStylesheetRules(gwCss);
+      const rootTokens = Object.fromEntries(
+        [
+          ...(/:root\s*\{([\s\S]*?)\n\}/.exec(baseCss)?.[1] ?? '').matchAll(
+            /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi,
+          ),
+        ].map(([, k, v]) => [k, v.trim()]),
+      );
+      const darkTokens = Object.fromEntries(
+        [
+          ...(/:root\[data-theme='dark'\]\s*\{([\s\S]*?)\n\}/.exec(baseCss)?.[1] ?? '').matchAll(
+            /(--[a-z0-9-]+)\s*:\s*([^;]+);/gi,
+          ),
+        ].map(([, k, v]) => [k, v.trim()]),
+      );
+      const themeTokens = theme === 'dark' ? { ...rootTokens, ...darkTokens } : rootTokens;
+      const resolveThemeVal = (val) =>
+        val?.replace(/var\((--[a-z0-9-]+)\)/gi, (_, name) => themeTokens[name] ?? `var(${name})`);
+      const resolvedCardStyle = (el) => {
+        const target = { classes: [...el.classList] };
+        const bg = resolveThemeVal(resolveCascade(parsedGw.rules, target, 'background')?.value);
+        const shadow = resolveThemeVal(resolveCascade(parsedGw.rules, target, 'box-shadow')?.value);
+        return { bg, shadow };
+      };
+      const srcAlphaStyle = resolvedCardStyle(srcAlpha);
+      const srcBetaStyle = resolvedCardStyle(srcBeta);
+      const dstAlphaStyle = resolvedCardStyle(dstAlpha);
+      const dstBetaStyle = resolvedCardStyle(dstBeta);
+      expect(srcAlphaStyle.bg).toBe(themeTokens['--error-bg']);
+      expect(srcAlphaStyle.shadow).toBeUndefined();
+      expect(srcBetaStyle.bg).toBe(themeTokens['--selection']);
+      expect(srcBetaStyle.bg).not.toBe(srcAlphaStyle.bg);
+      expect(srcBetaStyle.shadow).toBe(`inset 0 0 0 1px ${themeTokens['--error']}`);
+      expect(dstAlphaStyle.bg).toBe(themeTokens['--error-bg']);
+      expect(dstAlphaStyle.shadow).toBeUndefined();
+      expect(dstBetaStyle.bg).toBe(themeTokens['--data-teal-bg']);
+      expect(dstBetaStyle.bg).not.toBe(dstAlphaStyle.bg);
+      expect(dstBetaStyle.shadow).toBe(`inset 0 0 0 1px ${themeTokens['--error']}`);
+
+      // Mock bounding boxes and confirm G2 reports 0 left-accent-stripe violations
+      for (const el of [srcAlpha, srcBeta, dstAlpha, dstBeta]) {
+        el.getBoundingClientRect = () => ({
+          left: 10,
+          top: 10,
+          right: 320,
+          bottom: 90,
+          width: 310,
+          height: 80,
+          x: 10,
+          y: 10,
+          toJSON: () => ({}),
+        });
+      }
+      const g2Violations = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        onlyG2LeftAccent: true,
+      }).violations.filter((v) => v.category === 'left-accent-stripe');
+      expect(g2Violations).toEqual([]);
+
+      // Swap back to first conflicting route -> selection cues & classes swap cleanly
+      fireEvent.click(within(dstAlpha).getByRole('button', { pressed: false }));
+      expect(view.getByTestId('gw-pdur-strategy-bridge').textContent).toContain(
+        'Gw_BodyToPt_Alpha',
+      );
+      expect(srcAlpha.className).toContain('is-selected');
+      expect(dstAlpha.className).toContain('is-selected-target');
+      expect(view.getByTestId('gw-pdur-source-selected-cue-Gw_BodyToPt_Alpha')).toBeTruthy();
+      expect(view.queryByTestId('gw-pdur-source-selected-cue-Gw_BodyToPt_Beta')).toBeNull();
+    } finally {
+      styleEl.remove();
+      delete document.documentElement.dataset.theme;
+    }
+  },
+);
+
+test('B6 R2 (#1275 P2-1): clicking Locate in matrix or ECUC tree from outside a gateway card fires once without :focus-within path expansion', () => {
+  const gw = makeThreeChannelGatewayProjection();
+  const { objects, fields, references } = makeThreeChannelProjection();
+  const selectObject = vi.fn().mockResolvedValue(undefined);
+  const controller = mockController({
+    workspace: mockWorkspace({ name: 'GwClickEcu' }),
+    capabilities: mockCapabilities({ hasWorkspace: true }),
+    projection: mockProjection({ objects, fields, references }),
+    gatewayProjection: gw,
+    selectObject,
+  });
+
+  const view = render(React.createElement(CommunicationView, { controller }));
+  fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+  // Start with focus outside the card, then click the card's ECUC tree action
+  const outsideBtn = view.getByTestId('gw-mode-pdur');
+  act(() => outsideBtn.focus());
+  const srcCard = view.getByTestId('gw-pdur-source-Gw_A_to_B');
+  const treeBtn = within(srcCard).getByRole('button', {
+    name: translate('editor.comm.gw.locateTree'),
+  });
+  fireEvent.mouseDown(treeBtn);
+  act(() => treeBtn.focus());
+  fireEvent.click(treeBtn);
+  expect(selectObject).toHaveBeenCalledTimes(1);
+  expect(selectObject).toHaveBeenCalledWith('rx-a-123');
+
+  // Move focus outside the card again, then click Locate in matrix once
+  act(() => outsideBtn.focus());
+  const locateBtn = view.getByTestId('gw-locate-matrix-source-Gw_A_to_B');
+  fireEvent.mouseDown(locateBtn);
+  act(() => locateBtn.focus());
+  fireEvent.click(locateBtn);
+  expect(view.queryByTestId('comm-gateway-panel')).toBeNull();
+  expect(view.getByTestId('comm-channel-tab-CAN_A').getAttribute('aria-selected')).toBe('true');
+});
+
+test.each(['zh-CN', 'en'])(
+  'B6 (#1275) %s: GatewayCreateDialog uses compact footer continue-adding copy and retains source channel context for both PduR and Com',
+  async (language) => {
+    previewLanguage(language);
+    const gw = makeThreeChannelGatewayProjection();
+    const { objects, fields, references } = makeThreeChannelProjection();
+    const applyGatewayChange = vi.fn().mockResolvedValue({
+      result: { path: '/Configuration/PduR/Routes/Created', revision: 'gw-v2' },
+    });
+    const controller = mockController({
+      workspace: mockWorkspace({ name: 'GwEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({ objects, fields, references }),
+      gatewayProjection: gw,
+      applyGatewayChange,
+      previewGatewayChange: vi.fn(),
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+    const expectedCheckboxText = language === 'zh-CN' ? '应用后继续新增' : 'Add another';
+
+    // 1. PduR dialog: short checkbox copy + preserves source channel & source PDU after apply
+    fireEvent.click(view.getByTestId('gw-add-pdur-btn'));
+    const pdurDialog = document.querySelector('[role="dialog"]');
+    expect(pdurDialog).not.toBeNull();
+    const pdurContinue = within(pdurDialog).getByTestId('gw-create-continue-checkbox');
+    expect(pdurContinue.closest('label')?.textContent?.trim()).toBe(expectedCheckboxText);
+
+    const pdurSrcChannelTrigger = within(pdurDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceChannel'),
+    );
+    const pdurSrcPduTrigger = within(pdurDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourcePdu'),
+    );
+    const initialPdurSrcChannelText = pdurSrcChannelTrigger.textContent;
+    const initialPdurSrcPduText = pdurSrcPduTrigger.textContent;
+
+    fireEvent.click(within(pdurDialog).getByRole('radio', { name: 'CanIfTx_C_123' }));
+    fireEvent.click(pdurContinue);
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-submit-btn'));
+    await waitFor(() =>
+      expect(within(pdurDialog).getByRole('radio', { name: 'CanIfTx_C_123' }).checked).toBe(false),
+    );
+    // Dialog remains open and retains exact source channel & source PDU context
+    expect(within(pdurDialog).getByTestId('gw-create-form-pdur')).toBeTruthy();
+    expect(
+      within(pdurDialog).getByLabelText(translate('editor.comm.gw.fieldSourceChannel')).textContent,
+    ).toBe(initialPdurSrcChannelText);
+    expect(
+      within(pdurDialog).getByLabelText(translate('editor.comm.gw.fieldSourcePdu')).textContent,
+    ).toBe(initialPdurSrcPduText);
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-cancel-btn'));
+
+    // 2. Com dialog: short checkbox copy + preserves source channel & source signal after apply
+    fireEvent.click(view.getByTestId('gw-mode-com'));
+    fireEvent.click(view.getByTestId('gw-add-com-btn'));
+    const comDialog = document.querySelector('[role="dialog"]');
+    expect(comDialog).not.toBeNull();
+    const comContinue = within(comDialog).getByTestId('gw-create-continue-checkbox');
+    expect(comContinue.closest('label')?.textContent?.trim()).toBe(expectedCheckboxText);
+
+    const initialComSrcChannelText = within(comDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceChannel'),
+    ).textContent;
+    const initialComSrcSigText = within(comDialog).getByLabelText(
+      translate('editor.comm.gw.fieldSourceSignal'),
+    ).textContent;
+
+    fireEvent.click(within(comDialog).getByRole('checkbox', { name: 'ClusterSpeed' }));
+    fireEvent.click(comContinue);
+    fireEvent.click(within(comDialog).getByTestId('gw-create-submit-btn'));
+    await waitFor(() =>
+      expect(within(comDialog).getByRole('checkbox', { name: 'ClusterSpeed' }).checked).toBe(false),
+    );
+    expect(within(comDialog).getByTestId('gw-create-form-com')).toBeTruthy();
+    expect(
+      within(comDialog).getByLabelText(translate('editor.comm.gw.fieldSourceChannel')).textContent,
+    ).toBe(initialComSrcChannelText);
+    expect(
+      within(comDialog).getByLabelText(translate('editor.comm.gw.fieldSourceSignal')).textContent,
+    ).toBe(initialComSrcSigText);
+  },
+);

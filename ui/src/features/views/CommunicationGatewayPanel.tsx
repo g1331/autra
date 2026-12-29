@@ -4,6 +4,7 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  Check,
   GitFork,
   Info,
   MapPin,
@@ -305,6 +306,14 @@ export function CommunicationGatewayPanel({
               <span className="mono gw-item-name" title={ep?.canIfPduPath ?? route.path}>
                 {ep?.canIfPduName ?? route.shortName}
               </span>
+              {isSelected ? (
+                <Check
+                  size={12}
+                  className={`gw-item-selected-icon ${role === 'source' ? 'is-source' : 'is-target'}`}
+                  aria-hidden="true"
+                  data-testid={`gw-pdur-${role}-selected-cue-${route.shortName}`}
+                />
+              ) : null}
             </span>
             <span className="gw-item-badges">
               <Badge tone={role === 'source' ? 'info' : 'teal'}>{chLabel}</Badge>
@@ -903,7 +912,7 @@ export function CommunicationGatewayPanel({
 
                 <dl className="gw-bridge-kv">
                   <dt>{t('editor.comm.routeCanIds')}</dt>
-                  <dd className="mono">
+                  <dd className="mono" data-testid="gw-bridge-can-ids">
                     {formatGatewayCanId(
                       activePduRRoute.sourceEndpoint?.canId,
                       activePduRRoute.sourceEndpoint?.idFormat ?? 'unknown',
@@ -1079,6 +1088,14 @@ export function CommunicationGatewayPanel({
                             >
                               {src?.signalName ?? mapping.shortName}
                             </span>
+                            {isSel ? (
+                              <Check
+                                size={12}
+                                className="gw-item-selected-icon is-source"
+                                aria-hidden="true"
+                                data-testid={`gw-com-source-selected-cue-${mapping.shortName}`}
+                              />
+                            ) : null}
                           </span>
                           <span className="gw-item-badges">
                             <Badge tone="info">{chLabel}</Badge>

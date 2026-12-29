@@ -211,7 +211,7 @@
 /* Main Dual-Pane + Center Strategy Bridge Workspace */
 .gw-workspace-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(240px, 0.72fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 1.05fr) minmax(280px, 0.9fr) minmax(0, 1.05fr);
   gap: var(--space-3);
   align-items: start;
   min-width: 0;
@@ -267,6 +267,7 @@
 }
 
 .gw-pane-list :focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
   outline-offset: -2px;
 }
 
@@ -282,7 +283,9 @@
   background: transparent;
   text-align: left;
   min-width: 0;
-  transition: background-color var(--motion-instant) var(--motion-ease-out);
+  transition:
+    background-color var(--motion-instant) var(--motion-ease-out),
+    box-shadow var(--motion-instant) var(--motion-ease-out);
 }
 
 .autra-card.gw-item-card:last-child {
@@ -293,18 +296,53 @@
   background: var(--hover);
 }
 
+.autra-card.gw-item-card.has-error:not(.is-selected):not(.is-selected-target) {
+  background: var(--error-bg);
+}
+
+.autra-card.gw-item-card.has-error:not(.is-selected):not(.is-selected-target):hover {
+  background: var(--error-bg);
+  box-shadow: inset 0 0 0 var(--border-width) var(--border-control);
+}
+
 .autra-card.gw-item-card.is-selected {
   background: var(--selection);
-  box-shadow: inset 2px 0 0 var(--primary);
+  box-shadow: inset 0 0 0 var(--border-width) var(--primary);
 }
 
 .autra-card.gw-item-card.is-selected-target {
   background: var(--data-teal-bg);
-  box-shadow: inset 2px 0 0 var(--teal);
+  box-shadow: inset 0 0 0 var(--border-width) var(--teal);
 }
 
-.autra-card.gw-item-card.has-error {
-  box-shadow: inset 2px 0 0 var(--error);
+.autra-card.gw-item-card.is-selected.has-error,
+.autra-card.gw-item-card.is-selected-target.has-error {
+  box-shadow: inset 0 0 0 var(--border-width) var(--error);
+}
+
+.autra-card.gw-item-card.is-selected .gw-item-name {
+  color: var(--selection-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.autra-card.gw-item-card.is-selected-target .gw-item-name {
+  font-weight: var(--font-weight-semibold);
+}
+
+.autra-card.gw-item-card.has-error .gw-item-name {
+  color: var(--error);
+}
+
+.gw-item-selected-icon {
+  flex-shrink: 0;
+}
+
+.gw-item-selected-icon.is-source {
+  color: var(--primary);
+}
+
+.gw-item-selected-icon.is-target {
+  color: var(--teal);
 }
 
 .comm-stage button.autra-btn.autra-btn-ghost.gw-item-select,
@@ -346,9 +384,10 @@
 
 .gw-item-top {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 
@@ -357,25 +396,24 @@
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 180px;
 }
 
 .gw-item-name {
   font-size: var(--font-size-md);
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   color: var(--text);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gw-item-badges {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-1);
-  flex-shrink: 0;
-  white-space: nowrap;
+  max-width: 100%;
 }
 
 .gw-item-meta {
@@ -389,8 +427,10 @@
 }
 
 .gw-meta-token {
-  white-space: nowrap;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gw-item-path {
@@ -400,6 +440,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.comm-stage button.autra-btn.autra-btn-ghost.gw-item-select:focus-visible .gw-item-path {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
 }
 
 .gw-item-actions {
@@ -443,9 +491,10 @@
 
 .gw-bridge-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   min-width: 0;
 }
 
@@ -454,16 +503,17 @@
   font-weight: var(--font-weight-semibold);
   color: var(--text);
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 150px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gw-bridge-rail {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-control);
   background: var(--canvas);
@@ -474,6 +524,10 @@
   min-width: 0;
 }
 
+.gw-bridge-rail > svg {
+  flex-shrink: 0;
+}
+
 .gw-bridge-rail.has-error {
   border-color: var(--error);
   background: var(--error-bg);
@@ -482,14 +536,14 @@
 
 .gw-rail-channel {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gw-bridge-kv {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--space-1) var(--space-2);
   font-size: var(--font-size-sm);
   margin: 0;
@@ -497,6 +551,7 @@
 
 .gw-bridge-kv dt {
   color: var(--muted);
+  min-width: 0;
   white-space: nowrap;
 }
 
@@ -506,9 +561,8 @@
   font-weight: var(--font-weight-regular);
   text-align: right;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .gw-bridge-status-row {
@@ -726,7 +780,7 @@
 /* Tighten columns at comm-stage widths up to 1080px. Stack filters and columns at 820px or narrower. */
 @container comm-stage (max-width: 1080px) {
   .gw-workspace-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(210px, 0.72fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(276px, 0.96fr) minmax(0, 1fr);
     gap: var(--space-2);
   }
 }

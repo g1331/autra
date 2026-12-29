@@ -458,7 +458,7 @@ export const editorResources = {
     'editor.comm.gw.hideDiff': '收起差异',
     'editor.comm.gw.applyNow': '直接应用',
     'editor.comm.gw.confirmApply': '确认应用',
-    'editor.comm.gw.continueAdding': '应用后继续新增（保留来源通道上下文）',
+    'editor.comm.gw.continueAdding': '应用后继续新增',
     'editor.comm.gw.createdToast': '已应用网关映射 {{name}}',
     'editor.comm.gw.deletedToast': '已删除网关映射 {{name}}',
     'editor.comm.gw.appliedReloadNeeded': '变更已应用，但视图刷新失败，请点击重新加载视图。',
@@ -2541,7 +2541,7 @@ export const editorResources = {
     'editor.comm.gw.hideDiff': 'Hide diff',
     'editor.comm.gw.applyNow': 'Apply now',
     'editor.comm.gw.confirmApply': 'Confirm apply',
-    'editor.comm.gw.continueAdding': 'Keep adding (retain source channel context)',
+    'editor.comm.gw.continueAdding': 'Add another',
     'editor.comm.gw.createdToast': 'Applied gateway mapping {{name}}',
     'editor.comm.gw.deletedToast': 'Deleted gateway mapping {{name}}',
     'editor.comm.gw.appliedReloadNeeded':

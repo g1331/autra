@@ -577,6 +577,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         canChannelRemovalOpen: false,
         canChannelRemovalTarget: null,
         canChannelRemovalPreview: null,
+        canChannelRemovalError: null,
         canChannelRemovalDiffPath: '',
         activeObjectId: nextActiveObjectId,
         activeFieldId: nextActiveFieldId,
