@@ -4,43 +4,15 @@ import { useLocale } from '../../i18n';
 import { Badge, Banner, Button, Section } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { findNextFreeStartBit, formatBitRanges, groupByteConflicts } from './bitLayout';
+import { disambiguateSignalLabels, formatLegendSignalName } from './signalLabelDisambiguation';
 import type { CommFrameView, CommSignalView } from './model';
+
+export { disambiguateSignalLabels, formatLegendSignalName };
 
 const BITS_DESC = [7, 6, 5, 4, 3, 2, 1, 0] as const;
 const COLS_PER_ROW = 8;
 const COL_OFFSETS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const LEGEND_MAX_NAME_CHARS = 28;
-
-/**
- * Formats a signal name for the bit-grid legend so sibling signals sharing a long
- * prefix retain their distinguishing suffix when truncation is necessary.
- */
-export function formatLegendSignalName(
-  name: string,
-  allNames: readonly string[],
-  maxChars = LEGEND_MAX_NAME_CHARS,
-): string {
-  if (name.length <= maxChars || maxChars < 9) return name;
-  let maxSharedPrefix = 0;
-  for (const other of allNames) {
-    if (other === name) continue;
-    const limit = Math.min(name.length, other.length);
-    let idx = 0;
-    while (idx < limit && name.charCodeAt(idx) === other.charCodeAt(idx)) {
-      idx += 1;
-    }
-    if (idx > maxSharedPrefix) maxSharedPrefix = idx;
-  }
-  const diffTailLen = name.length - maxSharedPrefix;
-  const minTail = Math.min(10, maxChars - 5);
-  const maxTail = maxChars - 5;
-  const tailLen =
-    maxSharedPrefix >= 6
-      ? Math.max(minTail, Math.min(maxTail, diffTailLen))
-      : Math.max(8, Math.min(maxTail, Math.floor(maxChars / 2)));
-  const headLen = maxChars - 1 - tailLen;
-  return `${name.slice(0, headLen)}…${name.slice(-tailLen)}`;
-}
 
 export function CommSignalBitGrid({
   frame,
@@ -185,7 +157,14 @@ export function CommSignalBitGrid({
       ? findNextFreeStartBit(frame.dlc, frame.signals, primaryOverlapTarget.id)
       : null;
 
-  const allSignalNames = useMemo(() => frame.signals.map((sig) => sig.name), [frame.signals]);
+  const legendLabels = useMemo(
+    () =>
+      disambiguateSignalLabels(
+        frame.signals.map((sig) => sig.name),
+        LEGEND_MAX_NAME_CHARS,
+      ),
+    [frame.signals],
+  );
 
   return (
     <Section
@@ -286,7 +265,7 @@ export function CommSignalBitGrid({
                 onClick={() => onSelectSignal(sig.id)}
               >
                 <span className="mono legend-sig-name" title={sig.name} data-signal-name={sig.name}>
-                  {formatLegendSignalName(sig.name, allSignalNames)}
+                  {legendLabels[idx] ?? sig.name}
                 </span>
                 {sig.signalGroupName ? (
                   <Badge

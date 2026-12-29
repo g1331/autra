@@ -310,6 +310,7 @@ async function runScenario(browser, baseUrl, scenario, { screenshotsDir, diffsDi
 
     const domAudit = await runDomHardAssertions(page, {
       checkTestbenchMonitor: fixture.view === 'testbench',
+      fixtureId: fixture.id,
     });
     const assertions = buildAssertionVerdict(domAudit, { consoleErrors, pageErrors });
 

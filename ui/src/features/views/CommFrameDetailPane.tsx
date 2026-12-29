@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import {
   ArrowDownLeft,
@@ -24,6 +24,7 @@ import {
 import type { CommFrameView, CommSignalView } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import { CommSignalBitGrid } from './CommSignalBitGrid';
+import { disambiguateSignalLabels } from './signalLabelDisambiguation';
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
@@ -33,6 +34,11 @@ const MAX_SIGNAL_RATIO = 0.72;
 const LONG_FRAME_COMMENT_LEN = 48;
 const LONG_SIGNAL_COMMENT_LEN = 48;
 const DEFAULT_VISIBLE_VAL_CHIPS = 4;
+const COMPACT_DETAIL_MAX_WIDTH = 740;
+const FIXED_COLS_WITH_FIRST_TIMEOUT_PX = 582;
+const FIXED_COLS_BASE_PX = 560;
+const NAME_CELL_CHROME_PX = 22;
+const MONO_CHAR_WIDTH_PX = 7.6;
 
 function endianOptionLabel(lexeme: string): string {
   const upper = lexeme.toUpperCase();
@@ -88,8 +94,11 @@ export function CommFrameDetailPane({
 }) {
   const { t } = useLocale();
   const analysis = frame.analysis;
+  const detailPaneRef = useRef<HTMLElement>(null);
   const splitBodyRef = useRef<HTMLDivElement>(null);
   const tableWrapRef = useRef<HTMLDivElement>(null);
+  const [detailWidth, setDetailWidth] = useState<number | null>(null);
+  const [nameColWidth, setNameColWidth] = useState<number | null>(null);
   const [signalRatio, setSignalRatio] = useState(DEFAULT_SIGNAL_RATIO);
   const [resizingSplit, setResizingSplit] = useState(false);
   const [narrowTab, setNarrowTab] = useState<'signals' | 'bitgrid'>('signals');
@@ -192,6 +201,41 @@ export function CommFrameDetailPane({
     isRxFrame &&
     frame.signals.some((sig) => Boolean(sig.firstTimeoutField) || sig.firstTimeoutMs !== null);
 
+  useLayoutEffect(() => {
+    const pane = detailPaneRef.current;
+    if (!pane) return;
+    const measure = (entryWidth?: number) => {
+      const nextWidth = entryWidth ?? pane.clientWidth;
+      if (nextWidth > 0) setDetailWidth(nextWidth);
+      const th = tableWrapRef.current?.querySelector<HTMLElement>('th.col-sig-name');
+      const nextNameCol = th ? th.clientWidth : 0;
+      setNameColWidth(nextNameCol > 0 ? nextNameCol : null);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect?.width;
+      measure(width && width > 0 ? width : undefined);
+    });
+    observer.observe(pane);
+    return () => observer.disconnect();
+  }, [frame.id, showFirstTimeoutColumn]);
+
+  const compactTable = detailWidth !== null && detailWidth <= COMPACT_DETAIL_MAX_WIDTH;
+  const signalNameLabels = useMemo(() => {
+    const rawNames = frame.signals.map((sig) => sig.name);
+    if (detailWidth === null || detailWidth <= 0) return rawNames;
+    const availableNamePx = compactTable
+      ? detailWidth * 0.72 - NAME_CELL_CHROME_PX
+      : (nameColWidth ??
+          detailWidth -
+            (showFirstTimeoutColumn ? FIXED_COLS_WITH_FIRST_TIMEOUT_PX : FIXED_COLS_BASE_PX)) -
+        NAME_CELL_CHROME_PX;
+    if (availableNamePx <= 0) return rawNames;
+    const maxChars = Math.max(12, Math.floor(availableNamePx / MONO_CHAR_WIDTH_PX));
+    return disambiguateSignalLabels(rawNames, maxChars);
+  }, [compactTable, detailWidth, frame.signals, nameColWidth, showFirstTimeoutColumn]);
+
   const moveSignalToBit = (signal: CommSignalView, absBit: number) => {
     if (!signal.startBitField || !signal.startBitField.writable || editBlocked) return;
     const targetBit = signal.isByteArray ? Math.floor(absBit / 8) * 8 : absBit;
@@ -275,6 +319,7 @@ export function CommFrameDetailPane({
 
   return (
     <section
+      ref={detailPaneRef}
       className={`comm-detail-pane${resizingSplit ? ' is-resizing' : ''}${narrowDetail ? ' is-narrow' : ''}`}
       data-testid="comm-detail-pane"
     >
@@ -456,6 +501,13 @@ export function CommFrameDetailPane({
               <span data-copy-role="standing" data-copy-key="editor.comm.firstTimeoutGuidance">
                 {t('editor.comm.firstTimeoutGuidance')}
               </span>
+              {compactTable ? (
+                <HelpHint
+                  label={t('editor.comm.firstTimeoutHelpLabel')}
+                  content={t('editor.comm.firstTimeoutHelp')}
+                  testId="comm-first-timeout-help"
+                />
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -519,14 +571,18 @@ export function CommFrameDetailPane({
                   </th>
                   {showFirstTimeoutColumn ? (
                     <th scope="col" className="col-sig-first-timeout">
-                      <span className="comm-th-with-help">
-                        <span>{t('editor.comm.firstTimeout')}</span>
-                        <HelpHint
-                          label={t('editor.comm.firstTimeoutHelpLabel')}
-                          content={t('editor.comm.firstTimeoutHelp')}
-                          testId="comm-first-timeout-help"
-                        />
-                      </span>
+                      {compactTable ? (
+                        t('editor.comm.firstTimeout')
+                      ) : (
+                        <span className="comm-th-with-help">
+                          <span>{t('editor.comm.firstTimeout')}</span>
+                          <HelpHint
+                            label={t('editor.comm.firstTimeoutHelpLabel')}
+                            content={t('editor.comm.firstTimeoutHelp')}
+                            testId="comm-first-timeout-help"
+                          />
+                        </span>
+                      )}
                     </th>
                   ) : null}
                   <th
@@ -639,7 +695,13 @@ export function CommFrameDetailPane({
                             />
                             <div className="sig-name-stack">
                               <div className="sig-name-primary-row">
-                                <span className="mono cell-ellipsis">{sig.name}</span>
+                                <span
+                                  className="mono cell-ellipsis"
+                                  title={sig.name}
+                                  data-signal-name={sig.name}
+                                >
+                                  {signalNameLabels[idx] ?? sig.name}
+                                </span>
                                 {sig.valueDescriptions.length > 0 ? (
                                   <Badge
                                     tone="neutral"

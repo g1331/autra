@@ -3,7 +3,7 @@ import React from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { generate, parse, walk } from 'css-tree';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { previewLanguage, translate } from '../src/i18n';
 import {
@@ -12,7 +12,12 @@ import {
   groupByteConflicts,
 } from '../src/features/views/bitLayout';
 import { CommunicationView } from '../src/features/views/CommunicationView';
-import { CommSignalBitGrid, formatLegendSignalName } from '../src/features/views/CommSignalBitGrid';
+import {
+  CommSignalBitGrid,
+  disambiguateSignalLabels,
+  formatLegendSignalName,
+} from '../src/features/views/CommSignalBitGrid';
+import { CommFrameDetailPane } from '../src/features/views/CommFrameDetailPane';
 import { TooltipProvider } from '../src/shared/ui';
 import { TestbenchView } from '../src/features/views/TestbenchView';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
@@ -848,32 +853,63 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     );
   });
 
-  test('renders ComFirstTimeout as single-line right-aligned input without dashed tag, accurate COM §7.3.6 copy, and focusable ? help', () => {
+  test('renders ComFirstTimeout cleanly across ComTimeout=0/unset/positive with qualified AUTOSAR COM §7.3.6 help copy in en & zh-CN', () => {
     const scenario = buildCanFdStressScenario({ withOverlap: false });
     const comSignals = scenario.projection.objects.filter((o) =>
       o.definitionId?.endsWith('/ComSignal'),
     );
-    expect(comSignals.length).toBeGreaterThan(0);
-    const rxFields = comSignals.map((sig, idx) => ({
-      fieldId: `f-wave2c-first-timeout-${idx}`,
-      objectId: sig.objectId,
-      definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout',
-      label: 'ComFirstTimeout',
-      kind: 'float',
-      writable: true,
-      lowerMultiplicity: 0,
-      upperMultiplicity: 1,
-      enumeration: [],
-      current: { state: 'explicit', value: { kind: 'float', lexeme: '0' } },
-      default: null,
-      reason: null,
-    }));
+    expect(comSignals.length).toBeGreaterThanOrEqual(3);
+    // Build three ComTimeout states on the same RX frame: positive (0.15), explicit 0, and unset (absent)
+    const baseFields = scenario.projection.fields.filter(
+      (f) =>
+        !f.definitionId?.endsWith('/ComTimeout') && !f.definitionId?.endsWith('/ComFirstTimeout'),
+    );
+    const timeoutStates = [
+      { to: '0.15', fto: '0' },
+      { to: '0', fto: '0.25' },
+      { to: null, fto: '0.30' },
+    ];
+    const extraFields = [];
+    comSignals.forEach((sig, idx) => {
+      const cfg = timeoutStates[idx % timeoutStates.length];
+      if (cfg.to !== null) {
+        extraFields.push({
+          fieldId: `f-wave2c-timeout-${idx}`,
+          objectId: sig.objectId,
+          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComTimeout',
+          label: 'ComTimeout',
+          kind: 'float',
+          writable: true,
+          lowerMultiplicity: 0,
+          upperMultiplicity: 1,
+          enumeration: [],
+          current: { state: 'explicit', value: { kind: 'float', lexeme: cfg.to } },
+          default: null,
+          reason: null,
+        });
+      }
+      extraFields.push({
+        fieldId: `f-wave2c-first-timeout-${idx}`,
+        objectId: sig.objectId,
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComFirstTimeout',
+        label: 'ComFirstTimeout',
+        kind: 'float',
+        writable: true,
+        lowerMultiplicity: 0,
+        upperMultiplicity: 1,
+        enumeration: [],
+        current: { state: 'explicit', value: { kind: 'float', lexeme: cfg.fto } },
+        default: null,
+        reason: null,
+      });
+    });
+
     const controller = mockController({
       capabilities: mockCapabilities({ hasWorkspace: true }),
       workspace: scenario.workspace,
       projection: {
         ...scenario.projection,
-        fields: [...scenario.projection.fields, ...rxFields],
+        fields: [...baseFields, ...extraFields],
       },
       integrationInspection: scenario.integrationInspection,
     });
@@ -891,19 +927,32 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     expect(rxRow).toBeTruthy();
     fireEvent.click(rxRow);
 
-    // Zero redundant dashed blue tags; single-line right-aligned input displays "0" verbatim
+    // Zero redundant dashed blue tags; single-line right-aligned inputs display raw numeric values for all 3 ComTimeout states
     expect(view.container.querySelector('.comm-first-timeout-tag')).toBeNull();
     expect(view.container.querySelector('[data-testid^="comm-first-timeout-zero-"]')).toBeNull();
-    const guidance = view.getByTestId('comm-first-timeout-guidance').textContent || '';
-    expect(guidance).toContain('0 disables the first-timeout deadline for this entry');
-    expect(guidance).not.toMatch(/0\s*=\s*wait|0\s*=\s*等首帧/i);
+    const firstTimeoutInputs = Array.from(
+      view.container.querySelectorAll('input.comm-first-timeout-input'),
+    ).map((el) => el.value);
+    expect(firstTimeoutInputs).toEqual(expect.arrayContaining(['0', '0.25', '0.30']));
 
-    const helpBtn = view.getByTestId('comm-first-timeout-help');
-    expect(helpBtn).toBeTruthy();
-    expect(helpBtn.disabled).toBe(false);
-    expect(helpBtn.tabIndex).toBeGreaterThanOrEqual(0);
+    const guidanceEn = view.getByTestId('comm-first-timeout-guidance').textContent || '';
+    expect(guidanceEn).toBe('0 disables the first-timeout deadline for this entry');
+    expect(guidanceEn).not.toMatch(/0\s*=\s*wait|0\s*=\s*等首帧/i);
 
-    // Also verify zh-CN standing copy wording
+    const helpBtnEn = view.getByTestId('comm-first-timeout-help');
+    expect(helpBtnEn.disabled).toBe(false);
+    expect(helpBtnEn.tabIndex).toBeGreaterThanOrEqual(0);
+    const helpTextEn = helpBtnEn.getAttribute('data-tooltip-label') || '';
+    // SWS_Com_00333 / 00291 / 00716: must explicitly qualify inactive monitoring when periodic timeout is unset or 0
+    expect(helpTextEn).toContain('Monitoring is inactive when the periodic timeout is unset or 0.');
+    expect(helpTextEn).toContain(
+      'Once enabled, a positive first timeout applies until the first reception, then the periodic timeout applies.',
+    );
+    expect(helpTextEn).toContain(
+      'Signals in the same frame without update bits share one timer using the smallest positive value for each deadline.',
+    );
+
+    // Also verify zh-CN standing copy & qualified SWS_Com_00333 help text
     previewLanguage('zh-CN');
     view.rerender(
       React.createElement(
@@ -915,6 +964,102 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     expect(view.getByTestId('comm-first-timeout-guidance').textContent).toBe(
       '0 表示本项不设首帧期限',
     );
+    const helpTextZh =
+      view.getByTestId('comm-first-timeout-help').getAttribute('data-tooltip-label') || '';
+    expect(helpTextZh).toBe(
+      '周期超时未设或为 0 时，本项不监控。启用后，首次接收前按非零首帧期限，之后按周期超时。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
+    );
+  });
+
+  test('#1261 P1-2: CommFrameDetailPane keeps exactly 1 keyboard-focusable ? help trigger at both 740px (compact) and 741px (table) with Esc dismiss', () => {
+    const observers = [];
+    const PrevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb) {
+        this.cb = cb;
+        this.targets = [];
+        observers.push(this);
+      }
+      observe(el) {
+        this.targets.push(el);
+      }
+      disconnect() {}
+    };
+
+    try {
+      const frame = makeSyntheticFrame(8, [
+        { id: 'sig-1', name: 'BMS_Max_CellVolt_Value', startBit: 0, bitLength: 16 },
+        { id: 'sig-2', name: 'BMS_Max_CellVolt_Valid', startBit: 16, bitLength: 1 },
+      ]);
+      frame.signals[0].firstTimeoutMs = 0;
+      frame.signals[1].firstTimeoutMs = 250;
+      const controller = mockController({
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+      });
+
+      const view = render(
+        React.createElement(
+          TooltipProvider,
+          { delayDuration: 0 },
+          React.createElement(CommFrameDetailPane, {
+            controller,
+            frame,
+            selectedSignal: frame.signals[0],
+            onSelectSignal: vi.fn(),
+            editBlocked: false,
+            handleFieldKeyDown: () => () => {},
+            equivDrafts: {
+              displayValue: () => '0',
+              displayIdentifierValue: () => '0x123',
+              stage: vi.fn(),
+              stageIdentifier: vi.fn(),
+              clear: vi.fn(),
+            },
+            idRadix: 'hex',
+            narrowDetail: false,
+            onOpenGatewayForRxFrame: vi.fn(),
+          }),
+        ),
+      );
+
+      const pane = view.getByTestId('comm-detail-pane');
+      const fireWidth = (width) => {
+        Object.defineProperty(pane, 'clientWidth', { configurable: true, value: width });
+        act(() => {
+          for (const obs of observers) {
+            if (obs.targets.includes(pane)) {
+              obs.cb([{ target: pane, contentRect: { width } }]);
+            }
+          }
+        });
+      };
+
+      // At 741px (table mode): exactly 1 help button inside thead, 0 inside guidance bar
+      fireWidth(741);
+      const helpAt741 = view.getAllByTestId('comm-first-timeout-help');
+      expect(helpAt741).toHaveLength(1);
+      expect(helpAt741[0].closest('thead')).not.toBeNull();
+      expect(helpAt741[0].closest('[data-testid="comm-first-timeout-guidance"]')).toBeNull();
+      act(() => helpAt741[0].focus());
+      expect(document.activeElement).toBe(helpAt741[0]);
+      fireEvent.keyDown(helpAt741[0], { key: 'Escape' });
+      expect(helpAt741[0].getAttribute('data-state')).toBe('closed');
+
+      // At 740px (compact card mode): exactly 1 help button moved into guidance bar, 0 trapped inside clipped thead
+      fireWidth(740);
+      const helpAt740 = view.getAllByTestId('comm-first-timeout-help');
+      expect(helpAt740).toHaveLength(1);
+      expect(helpAt740[0].closest('thead')).toBeNull();
+      expect(helpAt740[0].closest('[data-testid="comm-first-timeout-guidance"]')).not.toBeNull();
+      expect(helpAt740[0].disabled).toBe(false);
+      expect(helpAt740[0].tabIndex).toBeGreaterThanOrEqual(0);
+      act(() => helpAt740[0].focus());
+      expect(document.activeElement).toBe(helpAt740[0]);
+      fireEvent.keyDown(helpAt740[0], { key: 'Escape' });
+      expect(helpAt740[0].getAttribute('data-state')).toBe('closed');
+    } finally {
+      globalThis.ResizeObserver = PrevRO;
+    }
   });
 
   test('#1261 CSS cascade & column width AST contract prevents .cell-input width overwrite and Motorola truncation (with negative mutations)', () => {
@@ -955,6 +1100,12 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
         (r) => r.selector === '.cell-input' && r.decls.get('width') === '100%',
       );
       if (baseCellInputIdx < 0) throw new Error('Missing base .cell-input { width: 100% }');
+
+      const compoundNum = topRules.find((r) => r.selector === '.cell-input.cell-num');
+      const compoundHex = topRules.find((r) => r.selector === '.cell-input.cell-hex');
+      if (!compoundNum || !compoundHex) {
+        throw new Error('Missing compound .cell-input.cell-num / .cell-input.cell-hex rules');
+      }
 
       const masterStd = topRules.find((r) => r.selector === '.cell-input.comm-master-id-input');
       const masterExt = topRules.find(
@@ -1017,26 +1168,129 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     );
   });
 
-  test('#1261 formatLegendSignalName preserves full <=28-char BMS names and retains distinguishing suffixes on ultra-long same-prefix signals', () => {
+  test('#1261 P1-3: disambiguateSignalLabels prevents mid-segment A/B, three-sibling, and Value/Valid collisions in legend and narrow signal table', () => {
+    // 1. Short names (<= 28 chars) display verbatim
     const bmsNames = [
       'BMS_Max_CellVolt_CSCNo',
       'BMS_Max_CellVolt_Position',
       'BMS_Max_CellVolt_Value',
       'BMS_Max_CellVolt_Valid',
     ];
+    expect(disambiguateSignalLabels(bmsNames, 28)).toEqual(bmsNames);
     for (const name of bmsNames) {
       expect(formatLegendSignalName(name, bmsNames)).toBe(name);
     }
 
-    const ultraLongNames = [
-      'BMS_BatteryPack_MaxCellVoltage_CSCNo',
-      'BMS_BatteryPack_MaxCellVoltage_Position',
+    // 2. Narrow table column budget (e.g. 20 chars at 1080x720): Value vs Valid stay 100% distinct
+    const narrowBms = disambiguateSignalLabels(bmsNames, 20);
+    expect(new Set(narrowBms).size).toBe(4);
+    for (const label of narrowBms) expect(label.length).toBeLessThanOrEqual(20);
+    expect(narrowBms[2]).toContain('Value');
+    expect(narrowBms[3]).toContain('Valid');
+
+    // 3. Mid-segment A/B pair 1 (32 chars -> 28 chars): A vs B preserved without colliding
+    const hvPair = ['BMS_HV_A_CellVoltageSensor_Valid', 'BMS_HV_B_CellVoltageSensor_Valid'];
+    const hvLabels = disambiguateSignalLabels(hvPair, 28);
+    expect(hvLabels[0]).not.toBe(hvLabels[1]);
+    expect(hvLabels[0]).toContain('A');
+    expect(hvLabels[1]).toContain('B');
+    expect(hvLabels[0].length).toBeLessThanOrEqual(28);
+    expect(hvLabels[1].length).toBeLessThanOrEqual(28);
+
+    // 4. Deep mid-segment A/B pair 2 (48 chars -> 28 chars): A vs B preserved cleanly
+    const packPair = [
+      'BMS_BatteryPack_A_CellVoltage_Measurement_Status',
+      'BMS_BatteryPack_B_CellVoltage_Measurement_Status',
     ];
-    const formatted = ultraLongNames.map((n) => formatLegendSignalName(n, ultraLongNames));
-    expect(formatted[0]).not.toBe(formatted[1]);
-    expect(formatted[0]).toContain('CSCNo');
-    expect(formatted[1]).toContain('Position');
-    expect(formatted[0].length).toBeLessThanOrEqual(28);
-    expect(formatted[1].length).toBeLessThanOrEqual(28);
+    const packLabels = disambiguateSignalLabels(packPair, 28);
+    expect(packLabels[0]).not.toBe(packLabels[1]);
+    expect(packLabels[0]).toContain('_A_');
+    expect(packLabels[1]).toContain('_B_');
+    expect(packLabels[0].length).toBeLessThanOrEqual(28);
+    expect(packLabels[1].length).toBeLessThanOrEqual(28);
+
+    // 5. Three-sibling mixed middle (A/B) + tail (Max/Min) differences -> all 3 unique
+    const threeSiblings = [
+      'BMS_BatteryPack_A_CellVoltage_Max',
+      'BMS_BatteryPack_A_CellVoltage_Min',
+      'BMS_BatteryPack_B_CellVoltage_Max',
+    ];
+    const threeLabels = disambiguateSignalLabels(threeSiblings, 24);
+    expect(new Set(threeLabels).size).toBe(3);
+    for (const label of threeLabels) expect(label.length).toBeLessThanOrEqual(24);
+    expect(threeLabels[0]).toContain('A');
+    expect(threeLabels[0]).toContain('Max');
+    expect(threeLabels[1]).toContain('A');
+    expect(threeLabels[1]).toContain('Min');
+    expect(threeLabels[2]).toContain('B');
+    expect(threeLabels[2]).toContain('Max');
+
+    // 6. Narrow CommFrameDetailPane table renders distinct labels for Value vs Valid with full title tooltip
+    const observers = [];
+    const PrevRO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb) {
+        this.cb = cb;
+        this.targets = [];
+        observers.push(this);
+      }
+      observe(el) {
+        this.targets.push(el);
+      }
+      disconnect() {}
+    };
+    try {
+      const frame = makeSyntheticFrame(8, [
+        { id: 's-csc', name: 'BMS_Max_CellVolt_CSCNo', startBit: 0, bitLength: 8 },
+        { id: 's-pos', name: 'BMS_Max_CellVolt_Position', startBit: 8, bitLength: 8 },
+        { id: 's-val', name: 'BMS_Max_CellVolt_Value', startBit: 16, bitLength: 16 },
+        { id: 's-vld', name: 'BMS_Max_CellVolt_Valid', startBit: 32, bitLength: 1 },
+      ]);
+      frame.signals[0].firstTimeoutMs = 0;
+      const view = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(CommFrameDetailPane, {
+            controller: mockController({ capabilities: mockCapabilities({ hasWorkspace: true }) }),
+            frame,
+            selectedSignal: frame.signals[0],
+            onSelectSignal: vi.fn(),
+            editBlocked: false,
+            handleFieldKeyDown: () => () => {},
+            equivDrafts: {
+              displayValue: () => '0',
+              displayIdentifierValue: () => '0x123',
+              stage: vi.fn(),
+              stageIdentifier: vi.fn(),
+              clear: vi.fn(),
+            },
+            idRadix: 'hex',
+            narrowDetail: false,
+            onOpenGatewayForRxFrame: vi.fn(),
+          }),
+        ),
+      );
+      const pane = view.getByTestId('comm-detail-pane');
+      Object.defineProperty(pane, 'clientWidth', { configurable: true, value: 752 });
+      act(() => {
+        for (const obs of observers) {
+          if (obs.targets.includes(pane)) {
+            obs.cb([{ target: pane, contentRect: { width: 752 } }]);
+          }
+        }
+      });
+      const renderedCells = Array.from(
+        view.container.querySelectorAll('.comm-sig-name-td [data-signal-name]'),
+      );
+      const texts = renderedCells.map((el) => el.textContent?.trim());
+      expect(new Set(texts).size).toBe(4);
+      expect(texts[2]).toContain('Value');
+      expect(texts[3]).toContain('Valid');
+      expect(renderedCells[2].getAttribute('title')).toBe('BMS_Max_CellVolt_Value');
+      expect(renderedCells[3].getAttribute('title')).toBe('BMS_Max_CellVolt_Valid');
+    } finally {
+      globalThis.ResizeObserver = PrevRO;
+    }
   });
 });

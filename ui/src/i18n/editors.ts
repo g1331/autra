@@ -672,7 +672,7 @@ export const editorResources: {
     'editor.comm.firstTimeoutGuidance': '0 表示本项不设首帧期限',
     'editor.comm.firstTimeoutHelpLabel': '首帧超时规则说明',
     'editor.comm.firstTimeoutHelp':
-      'AUTOSAR COM §7.3.6：首帧到达前按非零首帧超时监控，之后按 ComTimeout 周期监控；0 仅表示本项不设首帧期限，共享 I-PDU 计时器仍可能受同帧其它信号影响。',
+      '周期超时未设或为 0 时，本项不监控。启用后，首次接收前按非零首帧期限，之后按周期超时。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
     'editor.comm.frameCommentLabel': '报文说明',
@@ -2765,7 +2765,7 @@ export const editorResources: {
     'editor.comm.firstTimeoutGuidance': '0 disables the first-timeout deadline for this entry',
     'editor.comm.firstTimeoutHelpLabel': 'First-timeout rule details',
     'editor.comm.firstTimeoutHelp':
-      'AUTOSAR COM §7.3.6: a non-zero value monitors before the first frame arrives, then ComTimeout takes over; 0 only omits this entry’s first-timeout deadline and does not override sibling signals sharing an I-PDU timer.',
+      'Monitoring is inactive when the periodic timeout is unset or 0. Once enabled, a positive first timeout applies until the first reception, then the periodic timeout applies. Signals in the same frame without update bits share one timer using the smallest positive value for each deadline.',
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
     'editor.comm.frameCommentLabel': 'Frame comment',

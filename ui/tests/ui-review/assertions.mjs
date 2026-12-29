@@ -48,6 +48,8 @@ import {
 export function auditDomHardAssertions(options = {}) {
   const {
     checkMonitor = false,
+    fixtureId = null,
+    requireCommMatrixAudit = false,
     standingKeys = null,
     nonStandingRoles = null,
     validCopyRoles = null,
@@ -916,27 +918,36 @@ export function auditDomHardAssertions(options = {}) {
   // ------------------------------------------------------------------
   // 8. Communication Matrix geometry & topbar breadcrumb sync (#1261)
   // ------------------------------------------------------------------
+  const strictCommAudit =
+    requireCommMatrixAudit || fixtureId === 'communication/bms-prefix-first-timeout';
+  let visibleStdIdCount = 0;
+  let visibleExtIdCount = 0;
+  let visibleEndianTriggerCount = 0;
+  let visiblePosCellCount = 0;
+
   for (const row of doc.querySelectorAll('.comm-master-row')) {
     if (!isVisible(row)) continue;
     if (activeDialog && !activeDialog.contains(row)) continue;
     const idInput = row.querySelector('.comm-master-id-input');
     if (idInput && isVisible(idInput)) {
       const isExt = idInput.classList.contains('is-ext');
+      if (isExt) visibleExtIdCount += 1;
+      else visibleStdIdCount += 1;
       const maxWidth = isExt ? 96 : 72;
-      const actualWidth = Math.round(idInput.getBoundingClientRect().width);
+      const actualWidth = idInput.getBoundingClientRect().width;
       if (actualWidth > maxWidth) {
         violations.push({
           category: 'comm-frame-id-width',
           selector: describeEl(idInput),
-          message: `Editable CAN ID input width (${actualWidth}px) exceeds ${isExt ? 'extended' : 'standard'} limit (${maxWidth}px)`,
+          message: `Editable CAN ID input width (${actualWidth.toFixed(1)}px) exceeds ${isExt ? 'extended' : 'standard'} limit (${maxWidth}px)`,
           detail: { actualWidth, maxWidth, isExt },
         });
       }
       const nameEl = row.querySelector('.comm-master-row-top > .cell-ellipsis');
       if (nameEl && isVisible(nameEl)) {
         const nameText = (nameEl.textContent || '').trim();
-        const cw = Math.round(nameEl.clientWidth || nameEl.getBoundingClientRect().width);
-        const sw = Math.round(nameEl.scrollWidth);
+        const cw = nameEl.clientWidth || Math.floor(nameEl.getBoundingClientRect().width);
+        const sw = nameEl.scrollWidth;
         if (cw < 100) {
           violations.push({
             category: 'comm-frame-name-crushed',
@@ -944,7 +955,7 @@ export function auditDomHardAssertions(options = {}) {
             message: `Frame name "${nameText}" squeezed to ${cw}px (< 100px minimum readable width)`,
             detail: { nameText, clientWidth: cw, scrollWidth: sw },
           });
-        } else if (nameText.length <= 12 && sw > cw + CLIP_TOLERANCE_PX) {
+        } else if (nameText.length <= 12 && sw > cw) {
           violations.push({
             category: 'comm-frame-name-crushed',
             selector: describeEl(nameEl),
@@ -961,9 +972,10 @@ export function auditDomHardAssertions(options = {}) {
   )) {
     if (!isVisible(valEl)) continue;
     if (activeDialog && !activeDialog.contains(valEl)) continue;
-    const cw = Math.round(valEl.clientWidth || valEl.getBoundingClientRect().width);
-    const sw = Math.round(valEl.scrollWidth);
-    if (cw > 0 && sw > cw + CLIP_TOLERANCE_PX) {
+    visibleEndianTriggerCount += 1;
+    const cw = valEl.clientWidth || Math.floor(valEl.getBoundingClientRect().width);
+    const sw = valEl.scrollWidth;
+    if (cw > 0 && sw > cw) {
       violations.push({
         category: 'comm-endian-truncated',
         selector: describeEl(valEl),
@@ -983,17 +995,76 @@ export function auditDomHardAssertions(options = {}) {
     });
   }
 
+  const signalsTableWrap = doc.querySelector('.comm-signals-table-wrap');
+  const signalsTableWrapVisible = Boolean(
+    signalsTableWrap && isVisible(signalsTableWrap) && !activeDialog,
+  );
+  if (signalsTableWrapVisible) {
+    if (
+      signalsTableWrap.clientWidth > 0 &&
+      signalsTableWrap.scrollWidth > signalsTableWrap.clientWidth
+    ) {
+      violations.push({
+        category: 'comm-table-hscroll',
+        selector: describeEl(signalsTableWrap),
+        message: `Signal table scroll container overflows horizontally (scrollWidth ${signalsTableWrap.scrollWidth} > clientWidth ${signalsTableWrap.clientWidth})`,
+        detail: {
+          scrollWidth: signalsTableWrap.scrollWidth,
+          clientWidth: signalsTableWrap.clientWidth,
+        },
+      });
+    }
+    const wrapRect = signalsTableWrap.getBoundingClientRect();
+    for (const posCell of signalsTableWrap.querySelectorAll('.comm-sig-pos-cell')) {
+      if (!isVisible(posCell)) continue;
+      visiblePosCellCount += 1;
+      const cellRect = posCell.getBoundingClientRect();
+      const clippedWrap =
+        wrapRect.width > 0 &&
+        (cellRect.right > wrapRect.right || cellRect.left < wrapRect.left - 0.5);
+      const clippedSelf = posCell.clientWidth > 0 && posCell.scrollWidth > posCell.clientWidth;
+      if (clippedWrap || clippedSelf) {
+        violations.push({
+          category: 'comm-pos-cell-clipped',
+          selector: describeEl(posCell),
+          message: `Signal table position/status cell clipped (cellRight=${cellRect.right.toFixed(1)}, wrapRight=${wrapRect.right.toFixed(1)}, scrollWidth=${posCell.scrollWidth}, clientWidth=${posCell.clientWidth})`,
+          detail: {
+            cellRight: cellRect.right,
+            wrapRight: wrapRect.right,
+            scrollWidth: posCell.scrollWidth,
+            clientWidth: posCell.clientWidth,
+          },
+        });
+      }
+    }
+  }
+
   const firstTimeoutTable = doc.querySelector('.comm-signals-table.has-first-timeout');
-  if (firstTimeoutTable && isVisible(firstTimeoutTable) && !activeDialog) {
-    const helpBtn = firstTimeoutTable.querySelector('[data-testid="comm-first-timeout-help"]');
+  const firstTimeoutTableVisible = Boolean(
+    firstTimeoutTable && isVisible(firstTimeoutTable) && !activeDialog,
+  );
+  if (firstTimeoutTableVisible) {
+    const detailRoot = firstTimeoutTable.closest('[data-testid="comm-detail-pane"]') || doc;
+    const helpButtons = [...detailRoot.querySelectorAll('[data-testid="comm-first-timeout-help"]')];
     const tableStyle = win.getComputedStyle(firstTimeoutTable);
     const headerHidden = tableStyle.display === 'block';
-    if (!headerHidden) {
-      if (!helpBtn || !isVisible(helpBtn)) {
+    if (helpButtons.length !== 1) {
+      violations.push({
+        category: 'comm-first-timeout-help-missing',
+        selector: '.comm-signals-table.has-first-timeout',
+        message: `Expected exactly 1 first-timeout "?" help trigger in detail pane, found ${helpButtons.length}`,
+        detail: { count: helpButtons.length, compact: headerHidden },
+      });
+    } else {
+      const helpBtn = helpButtons[0];
+      const rect = helpBtn.getBoundingClientRect();
+      const trappedInHiddenThead = headerHidden && Boolean(helpBtn.closest('thead'));
+      if (!isVisible(helpBtn) || trappedInHiddenThead || rect.width < 16 || rect.height < 16) {
         violations.push({
           category: 'comm-first-timeout-help-missing',
-          selector: '.comm-signals-table.has-first-timeout',
-          message: 'First-timeout column header is missing visible focusable "?" help trigger',
+          selector: describeEl(helpBtn),
+          message: `First-timeout "?" help trigger must be visibly sized (>=16px) outside clipped thead (width=${rect.width.toFixed(1)}, height=${rect.height.toFixed(1)}, compact=${headerHidden})`,
+          detail: { width: rect.width, height: rect.height, trappedInHiddenThead },
         });
       } else if (helpBtn.disabled || helpBtn.tabIndex < 0) {
         violations.push({
@@ -1005,6 +1076,47 @@ export function auditDomHardAssertions(options = {}) {
     }
   }
 
+  if (strictCommAudit && !activeDialog) {
+    const masterDetail = doc.querySelector('.comm-master-detail');
+    const isNarrowStacked = Boolean(masterDetail?.classList.contains('is-narrow'));
+    if (visibleStdIdCount === 0) {
+      violations.push({
+        category: 'comm-matrix-selector-missing',
+        selector: '.comm-master-id-input:not(.is-ext)',
+        message: 'Strict BMS audit requires at least 1 visible standard editable CAN ID input',
+      });
+    }
+    if (!isNarrowStacked && visibleExtIdCount === 0) {
+      violations.push({
+        category: 'comm-matrix-selector-missing',
+        selector: '.comm-master-id-input.is-ext',
+        message:
+          'Strict BMS audit requires at least 1 visible extended editable CAN ID input in side-by-side layout',
+      });
+    }
+    if (!firstTimeoutTableVisible) {
+      violations.push({
+        category: 'comm-matrix-selector-missing',
+        selector: '.comm-signals-table.has-first-timeout',
+        message: 'Strict BMS audit requires visible first-timeout signals table',
+      });
+    }
+    if (visibleEndianTriggerCount === 0) {
+      violations.push({
+        category: 'comm-matrix-selector-missing',
+        selector: '.comm-signals-table .comm-select-endian .select-trigger-value',
+        message: 'Strict BMS audit requires at least 1 visible editable byte-order select trigger',
+      });
+    }
+    if (!signalsTableWrapVisible || visiblePosCellCount === 0) {
+      violations.push({
+        category: 'comm-matrix-selector-missing',
+        selector: '.comm-signals-table-wrap .comm-sig-pos-cell',
+        message: 'Strict BMS audit requires visible signal table wrap and position/status cells',
+      });
+    }
+  }
+
   if (vw > 960 && !activeDialog) {
     const breadcrumb = doc.querySelector('[data-testid="breadcrumb-bar"]');
     const activeTab = doc.querySelector('.document-tabs [role="tab"][aria-selected="true"]');
@@ -1013,7 +1125,11 @@ export function auditDomHardAssertions(options = {}) {
       const activeCrumb = breadcrumb.querySelector('.crumb-active');
       const activeCrumbText =
         activeCrumb && isVisible(activeCrumb) ? (activeCrumb.textContent || '').trim() : '';
-      const isConfigTab = activeTab.id === 'documents-tab-configuration';
+      const tabDocKind = activeTab.getAttribute('data-doc-kind');
+      const isConfigTab =
+        tabDocKind === 'configuration' ||
+        activeTab.id === 'documents-tab-configuration' ||
+        activeTab.id.startsWith('documents-tab-configuration-');
       if (!activeCrumbText) {
         violations.push({
           category: 'breadcrumb-tab-sync',
@@ -1022,18 +1138,24 @@ export function auditDomHardAssertions(options = {}) {
           detail: { tabText },
         });
       } else if (isConfigTab) {
-        const crumbLabels = [
-          activeCrumbText,
-          ...[...breadcrumb.querySelectorAll('.crumb-btn')].map((el) =>
-            (el.textContent || '').trim(),
-          ),
-        ];
-        if (!crumbLabels.includes(tabText)) {
+        const crumbBtns = [...breadcrumb.querySelectorAll('.crumb-btn')]
+          .filter((el) => isVisible(el))
+          .map((el) => (el.textContent || '').trim());
+        if (crumbBtns.length === 0) {
+          if (activeCrumbText !== tabText) {
+            violations.push({
+              category: 'breadcrumb-tab-sync',
+              selector: '[data-testid="breadcrumb-bar"]',
+              message: `Configuration tab without selected object expected active crumb "${tabText}", got "${activeCrumbText}"`,
+              detail: { tabText, activeCrumbText },
+            });
+          }
+        } else if (crumbBtns[0] !== tabText || activeCrumbText === tabText) {
           violations.push({
             category: 'breadcrumb-tab-sync',
             selector: '[data-testid="breadcrumb-bar"]',
-            message: `Topbar breadcrumb [${crumbLabels.join(' > ')}] does not reflect active Configuration tab "${tabText}"`,
-            detail: { tabText, crumbLabels },
+            message: `Configuration breadcrumb [${[...crumbBtns, activeCrumbText].join(' > ')}] must start with "${tabText}" and end with the selected object`,
+            detail: { tabText, crumbBtns, activeCrumbText },
           });
         }
       } else if (activeCrumbText !== tabText) {
@@ -1057,9 +1179,14 @@ export function auditDomHardAssertions(options = {}) {
 /**
  * Evaluates all DOM-based hard assertions inside the browser context.
  */
-export async function runDomHardAssertions(page, { checkTestbenchMonitor = false } = {}) {
+export async function runDomHardAssertions(
+  page,
+  { checkTestbenchMonitor = false, fixtureId = null, requireCommMatrixAudit = false } = {},
+) {
   return await page.evaluate(auditDomHardAssertions, {
     checkMonitor: checkTestbenchMonitor,
+    fixtureId,
+    requireCommMatrixAudit,
     standingKeys: STANDING_COPY_KEYS,
     nonStandingRoles: NON_STANDING_SLOT_CLASSIFICATION,
     validCopyRoles: VALID_COPY_ROLES,
