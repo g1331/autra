@@ -30,6 +30,7 @@ pub(in crate::dbc) struct ReferenceOccurrence {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(test, derive(Default))]
 pub(in crate::dbc) struct ExistingSignal {
     pub(in crate::dbc) dbc_name: String,
     pub(super) source_id: Option<String>,
@@ -83,6 +84,7 @@ pub(in crate::dbc) struct ExistingSignalGroup {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(test, derive(Default))]
 pub(in crate::dbc) struct ExistingFrame {
     pub(in crate::dbc) short_name: String,
     pub(in crate::dbc) raw_frame_short_name: String,
@@ -310,9 +312,9 @@ pub(in crate::dbc) fn inspect_workspace_comm(
 pub(in crate::dbc) fn inspect_with_documents(
     workspace: &Workspace,
 ) -> Result<(WorkspaceCommModel, Vec<Document<'_>>), LocalizedText> {
-    let files = workspace.source_files_with_paths();
-    let mut parsed_docs = Vec::with_capacity(files.len());
-    for (path, xml) in workspace.source_files_for_report() {
+    let sources = workspace.source_files_for_report();
+    let mut parsed_docs = Vec::with_capacity(sources.len());
+    for (path, xml) in sources {
         let doc = Document::parse(xml).map_err(|err| {
             crate::product_message!(
                 "backend.dbc.export_xml_parse_failed",
@@ -323,6 +325,7 @@ pub(in crate::dbc) fn inspect_with_documents(
         parsed_docs.push(doc);
     }
 
+    let files = workspace.source_files_with_paths();
     let index = index_documents(&files, &parsed_docs);
     Ok((resolve_index(index, files), parsed_docs))
 }

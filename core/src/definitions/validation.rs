@@ -354,8 +354,8 @@ fn validate_trees(
             .descendants()
             .filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS))
         {
-            if names.name(node).is_some() && node.tag_name().name() != "AR-PACKAGE" {
-                let path = names.path(node);
+            if names.is_named(node) && node.tag_name().name() != "AR-PACKAGE" {
+                let path = names.path(node).to_owned();
                 if objects.insert(path.clone(), node).is_some() {
                     result.diagnostics.push(diagnostic(
                         (Some(file.display().to_string()), Some(path.clone())),
@@ -383,54 +383,51 @@ fn validate_trees(
     for (source_index, (document, (file, _))) in documents.iter().zip(files).enumerate() {
         // Precompute document-wide structural facts in a single O(N) pass so
         // descendant/ancestor checks never degrade to O(N^2) on large modules.
-        let mut def_ref_by_node: HashMap<NodeId, Node<'_, '_>> = HashMap::new();
-        let mut has_variation_point_child: HashSet<NodeId> = HashSet::new();
-        let mut has_variation_point_ancestor: HashSet<NodeId> = HashSet::new();
-        let mut has_unsupported_edition: HashSet<NodeId> = HashSet::new();
-        let mut owner_def_node: HashMap<NodeId, NodeId> = HashMap::new();
+        #[derive(Default, Clone, Copy)]
+        struct Structure {
+            definition: Option<NodeId>,
+            owner: Option<NodeId>,
+            variation_child: bool,
+            variation_ancestor: bool,
+            unsupported_edition: bool,
+        }
+        let mut structure = vec![Structure::default(); document.descendants().len()];
         let mut direct_ecuc_children: HashMap<NodeId, Vec<NodeId>> = HashMap::new();
-        let mut nodes_by_id: HashMap<NodeId, Node<'_, '_>> = HashMap::new();
 
         for node in document.descendants().filter(Node::is_element) {
             let ns_ok = node.tag_name().namespace() == Some(NS);
             let tag = node.tag_name().name();
             if let Some(parent_elem) = node.parent_element() {
-                let parent_id = parent_elem.id();
+                let parent = &mut structure[parent_elem.id().get_usize()];
                 if tag == "DEFINITION-REF" && ns_ok {
-                    def_ref_by_node.entry(parent_id).or_insert(node);
+                    parent.definition.get_or_insert(node.id());
                 } else if tag == "VARIATION-POINT" {
-                    has_variation_point_child.insert(parent_id);
+                    parent.variation_child = true;
                 } else if tag == "ECUC-DEF-EDITION"
                     && ns_ok
                     && super::xml_text_trimmed(node).as_ref() != "4.10.0"
                 {
-                    has_unsupported_edition.insert(parent_id);
+                    parent.unsupported_edition = true;
                 }
             }
         }
         for node in document.descendants().filter(Node::is_element) {
             let id = node.id();
-            nodes_by_id.insert(id, node);
-            if let Some(parent_elem) = node.parent_element() {
-                let parent_id = parent_elem.id();
-                if has_variation_point_child.contains(&parent_id)
-                    || has_variation_point_ancestor.contains(&parent_id)
-                {
-                    has_variation_point_ancestor.insert(id);
-                }
-                if has_unsupported_edition.contains(&parent_id) {
-                    has_unsupported_edition.insert(id);
-                }
-                let inherited_owner = if def_ref_by_node.contains_key(&parent_id) {
-                    Some(parent_id)
+            if let Some(parent) = node.parent_element() {
+                let inherited = structure[parent.id().get_usize()];
+                let current = &mut structure[id.get_usize()];
+                current.variation_ancestor =
+                    inherited.variation_child || inherited.variation_ancestor;
+                current.unsupported_edition |= inherited.unsupported_edition;
+                current.owner = if inherited.definition.is_some() {
+                    Some(parent.id())
                 } else {
-                    owner_def_node.get(&parent_id).copied()
+                    inherited.owner
                 };
-                if let Some(owner) = inherited_owner {
-                    owner_def_node.insert(id, owner);
-                    if def_ref_by_node.contains_key(&id) {
-                        direct_ecuc_children.entry(owner).or_default().push(id);
-                    }
+                if let Some(owner) = current.owner
+                    && current.definition.is_some()
+                {
+                    direct_ecuc_children.entry(owner).or_default().push(id);
                 }
             }
         }
@@ -440,20 +437,22 @@ fn validate_trees(
             .descendants()
             .filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS))
         {
-            let Some(&def_ref) = def_ref_by_node.get(&node.id()) else {
+            let facts = structure[node.id().get_usize()];
+            let Some(def_ref) = facts.definition.and_then(|id| document.get_node(id)) else {
                 continue;
             };
             let definition_text = super::xml_text_trimmed(def_ref);
             let id = definition_text.as_ref();
-            let file = Some(file_string.clone());
-            let path = Some(named_paths[source_index].path(node));
             let mut issue = |code: &str,
                              severity,
                              message: crate::message::LocalizedText,
                              constraint: crate::message::LocalizedText,
                              example: crate::message::LocalizedText| {
                 let mut issue = diagnostic(
-                    (file.clone(), path.clone()),
+                    (
+                        Some(file_string.clone()),
+                        Some(named_paths[source_index].path(node).to_owned()),
+                    ),
                     code,
                     severity,
                     message,
@@ -599,9 +598,9 @@ fn validate_trees(
                 );
             }
             if !definition.writable
-                || has_variation_point_child.contains(&node.id())
-                || has_variation_point_ancestor.contains(&node.id())
-                || has_unsupported_edition.contains(&node.id())
+                || facts.variation_child
+                || facts.variation_ancestor
+                || facts.unsupported_edition
                 || node.children().any(|n| {
                     n.tag_name().name() == "VALUE-EXPR"
                         || (n.tag_name().name() == "VALUE-IREF"
@@ -655,10 +654,11 @@ fn validate_trees(
                     );
                 }
             }
-            if let Some(&owner_id_node) = owner_def_node.get(&node.id()) {
-                let owner_text = def_ref_by_node
-                    .get(&owner_id_node)
-                    .map(|ref_node| super::xml_text_trimmed(*ref_node))
+            if let Some(owner) = facts.owner {
+                let owner_text = structure[owner.get_usize()]
+                    .definition
+                    .and_then(|id| document.get_node(id))
+                    .map(super::xml_text_trimmed)
                     .unwrap_or_default();
                 let owner_id = owner_text.as_ref();
                 let mut expected_parent = parent(id);
@@ -763,9 +763,9 @@ fn validate_trees(
                     };
                     let target_text = super::xml_text_trimmed(reference);
                     let dest = reference.attribute("DEST").unwrap_or("");
-                    let owner = owner_def_node
-                        .get(&node.id())
-                        .and_then(|owner_id| nodes_by_id.get(owner_id))
+                    let owner = facts
+                        .owner
+                        .and_then(|id| document.get_node(id))
                         .map(|owner| owner.range().start)
                         .unwrap_or(node.range().start);
                     let key = (
@@ -883,10 +883,13 @@ fn validate_trees(
                 let mut opaque_entries = BTreeSet::new();
                 if let Some(children) = direct_ecuc_children.get(&node.id()) {
                     for &descendant_id in children {
-                        if let Some(&child_def_ref) = def_ref_by_node.get(&descendant_id) {
+                        let child = structure[descendant_id.get_usize()];
+                        if let Some(child_def_ref) =
+                            child.definition.and_then(|id| document.get_node(id))
+                        {
                             let id = super::xml_text_trimmed(child_def_ref);
                             *counts.entry(id.clone()).or_default() += 1;
-                            if has_variation_point_child.contains(&descendant_id) {
+                            if child.variation_child {
                                 opaque_entries.insert(id.clone());
                             }
                             if let Some(choice) = parent(&id)

@@ -414,12 +414,14 @@ impl Workspace {
             #[cfg(feature = "verification-metrics")]
             crate::verification::before(crate::verification::Phase::SourceScan);
             let document = Document::parse(&file.text).map_err(|error| error.to_string())?;
-            for node in document.descendants().filter(|node| node.is_element()) {
-                let opaque = node.ancestors().any(|ancestor| {
-                    ancestor.is_element()
-                        && (ancestor.tag_name().namespace() != Some(NS)
-                            || ancestor.has_tag_name((NS, "SDG")))
-                });
+            // Elements are visited in source order. A foreign or SDG subtree
+            // stays opaque through its closing tag, including nested AUTOSAR nodes.
+            let mut opaque_end = 0;
+            for node in document.descendants().filter(Node::is_element) {
+                if node.tag_name().namespace() != Some(NS) || node.has_tag_name((NS, "SDG")) {
+                    opaque_end = opaque_end.max(node.range().end);
+                }
+                let opaque = node.range().start < opaque_end;
                 if opaque
                     && (!is_product_sd_reference(node)
                         || node.tag_name().namespace() != Some(NS)
@@ -488,9 +490,9 @@ impl Workspace {
             for node in document.descendants().filter(|node| {
                 node.is_element()
                     && node.tag_name().namespace() == Some(NS)
-                    && short_names.name(*node).is_some()
+                    && short_names.is_named(*node)
             }) {
-                let path = short_names.path(node);
+                let path = short_names.path(node).to_owned();
                 let kind = node.tag_name().name().to_owned();
                 let Some(short_name_node) = node
                     .children()
@@ -1134,12 +1136,14 @@ impl Workspace {
             diagnostics: target_diagnostics,
         });
         self.annotate_fields(&mut snapshot, semantics.as_ref());
-        let bind_index = DiagnosticBindIndex::build(
-            &snapshot.sources,
-            &snapshot.objects,
-            &snapshot.fields,
-            &snapshot.paths,
-        );
+        let bind_index = std::cell::LazyCell::new(|| {
+            DiagnosticBindIndex::build(
+                &snapshot.sources,
+                &snapshot.objects,
+                &snapshot.fields,
+                &snapshot.paths,
+            )
+        });
         for scope in &mut snapshot.validation {
             for diagnostic in &mut scope.diagnostics {
                 bind_diagnostic(diagnostic, &bind_index, &snapshot.objects, &snapshot.fields);

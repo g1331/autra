@@ -203,13 +203,13 @@ fn unique(graph: &Graph, context: usize, found: &[usize]) -> Result<usize, Vec<P
 
 fn nsdu_for(graph: &Graph, sdu: usize, direction: &str) -> Result<usize, Vec<PlanDiagnostic>> {
     let kind = format!("CanTp{direction}NSdu");
+    let reference = format!("{kind}Ref");
     let found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
+        .containers(&kind)
+        .iter()
+        .copied()
         .filter(|index| {
-            definition_is(graph, *index, &kind)
-                && value(graph, *index, &format!("{kind}Ref"), true)
-                    == Some(graph.elements[sdu].object.as_str())
+            value(graph, *index, &reference, true) == Some(graph.elements[sdu].object.as_str())
         })
         .collect();
     unique(graph, sdu, &found)
@@ -291,13 +291,13 @@ fn can_link(
     physical_channel: Option<usize>,
 ) -> Result<DiagnosticCanLink, Vec<PlanDiagnostic>> {
     let prefix = if receive { "CanIfRxPdu" } else { "CanIfTxPdu" };
+    let reference = format!("{prefix}Ref");
     let found: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
+        .containers(&format!("{prefix}Cfg"))
+        .iter()
+        .copied()
         .filter(|index| {
-            definition_is(graph, *index, &format!("{prefix}Cfg"))
-                && value(graph, *index, &format!("{prefix}Ref"), true)
-                    == Some(graph.elements[pdu].object.as_str())
+            value(graph, *index, &reference, true) == Some(graph.elements[pdu].object.as_str())
         })
         .collect();
     if found.len() != 1 {
@@ -681,11 +681,7 @@ pub(in crate::integration) fn inspect_transport(
     // SWS_Dcm_00482/01197 and the Dem interfaces in SWS_Dcm_91002 are
     // interpreted together for this no-OBD ECU. Do not silently admit an
     // OBD-relevant Dem declaration while generating only the UDS data path.
-    for general in graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "DemGeneral"))
-    {
+    for general in graph.containers("DemGeneral").iter().copied() {
         // Fail closed: an absent or repeated value is not a declared no-OBD ECU.
         if value(graph, general, "DemOBDSupport", false) != Some("DEM_OBD_NO_OBD_SUPPORT") {
             return Err(reject(
@@ -700,11 +696,7 @@ pub(in crate::integration) fn inspect_transport(
     }
     let mut sessions = BTreeSet::new();
     let mut timing = None;
-    for session in graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "DcmDspSessionRow"))
-    {
+    for session in graph.containers("DcmDspSessionRow").iter().copied() {
         let level = identifier(graph, session, "DcmDspSessionLevel")?;
         let pair = (
             timer(graph, session, "DcmDspSessionP2ServerMax")?,
@@ -976,12 +968,10 @@ pub(super) fn validate_connections(
             }));
         }
         if let Some(unbound) = graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .find(|index| {
-                definition_is(graph, *index, direction)
-                    && !used.contains(graph.elements[*index].object.as_str())
-            })
+            .containers(direction)
+            .iter()
+            .copied()
+            .find(|index| !used.contains(graph.elements[*index].object.as_str()))
         {
             return Err(reject(
                 graph,
@@ -1256,9 +1246,9 @@ fn inspect_connection(
     tp.p2_ms = p2_ms;
     tp.p2_star_ms = p2_star_ms;
     tp.max_did_to_read = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "DcmDsp"))
+        .containers("DcmDsp")
+        .iter()
+        .copied()
         .find_map(|dsp| value(graph, dsp, "DcmDspMaxDidToRead", false))
         .map(|limit| {
             limit

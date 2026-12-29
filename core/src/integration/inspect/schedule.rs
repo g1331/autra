@@ -241,20 +241,28 @@ pub(in crate::integration) fn values<'a>(
     name: &str,
     reference: bool,
 ) -> Vec<&'a str> {
-    graph
-        .children(
-            container,
-            if reference {
-                "REFERENCE-VALUES"
-            } else {
-                "PARAMETER-VALUES"
-            },
-        )
-        .into_iter()
-        .flat_map(|group| graph.elements[group].children.iter().copied())
-        .filter(|index| definition_is(graph, *index, name))
-        .filter_map(|index| graph.text(index, if reference { "VALUE-REF" } else { "VALUE" }))
-        .collect()
+    matching_values(graph, container, name, reference).collect()
+}
+
+fn matching_values<'a>(
+    graph: &'a Graph,
+    container: usize,
+    name: &str,
+    reference: bool,
+) -> impl Iterator<Item = &'a str> {
+    let tag = if reference {
+        "REFERENCE-VALUES"
+    } else {
+        "PARAMETER-VALUES"
+    };
+    graph.elements[container]
+        .children
+        .iter()
+        .copied()
+        .filter(move |index| graph.elements[*index].tag == tag)
+        .flat_map(move |group| graph.elements[group].children.iter().copied())
+        .filter(move |index| definition_is(graph, *index, name))
+        .filter_map(move |index| graph.text(index, if reference { "VALUE-REF" } else { "VALUE" }))
 }
 
 pub(in crate::integration) fn value<'a>(
@@ -263,12 +271,9 @@ pub(in crate::integration) fn value<'a>(
     name: &str,
     reference: bool,
 ) -> Option<&'a str> {
-    let found = values(graph, container, name, reference);
-    if found.len() == 1 {
-        Some(found[0])
-    } else {
-        None
-    }
+    let mut found = matching_values(graph, container, name, reference);
+    let first = found.next()?;
+    found.next().is_none().then_some(first)
 }
 
 fn enclosing(graph: &Graph, mut index: usize, kind: &str) -> Option<usize> {

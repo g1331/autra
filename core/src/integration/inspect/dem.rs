@@ -268,14 +268,8 @@ pub(super) fn configured(graph: &Graph) -> bool {
     graph
         .objects
         .contains_key("/AUTOSAR_Dem/BswModuleEntrys/Dem_MainFunction")
-        || graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .any(|index| {
-                ["DemNvRamBlockId", "DemDTC"]
-                    .iter()
-                    .any(|kind| definition_is(graph, index, kind))
-            })
+        || !graph.containers("DemNvRamBlockId").is_empty()
+        || !graph.containers("DemDTC").is_empty()
 }
 
 fn number(graph: &Graph, index: usize, field: &str) -> Option<u32> {
