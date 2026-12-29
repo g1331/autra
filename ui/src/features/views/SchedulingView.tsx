@@ -206,8 +206,9 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     projFp !== capFp &&
     !isStrictlyOlderFingerprint(capFp, projFp),
   );
+  const projectionTransitionInFlight = c.projectionStatus === 'loading' || Boolean(c.busy);
   const mainProjectionFailed =
-    c.projectionStatus === 'error' || (mainProjectionMismatch && c.projectionStatus !== 'loading');
+    c.projectionStatus === 'error' || (mainProjectionMismatch && !projectionTransitionInFlight);
   const assemblyRevisionStale = Boolean(
     (c.assemblyProjectionFingerprint &&
       currentTargetFp &&

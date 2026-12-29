@@ -156,6 +156,22 @@ export function activeSessionFingerprint(session: WorkbenchSession): string | nu
   );
 }
 
+/**
+ * Returns true strictly when `lane` already has an in-flight read matching both the
+ * active session epoch and target fingerprint. Older in-flight reads from a previous
+ * revision (e.g. R still pending when Ctrl+S advances to R+1) MUST NOT block R+1 (R4 #3).
+ */
+export function isLaneInFlightForCurrent(
+  session: WorkbenchSession,
+  lane: RefreshLane,
+  fingerprint: string | null,
+): boolean {
+  const existing = getRefreshCoordinator(session).inFlight[lane];
+  return Boolean(
+    existing && existing.epoch === session.epoch.current && existing.fingerprint === fingerprint,
+  );
+}
+
 export function isMainProjectionMismatched(session: WorkbenchSession): boolean {
   const capFp = session.capabilitiesRef.current?.fingerprint ?? null;
   const projFp = session.stateRef.current.projection?.inputFingerprint ?? null;

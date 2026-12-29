@@ -180,9 +180,10 @@ export function CommunicationGatewayPanel({
       currentTargetFp &&
       c.gatewayProjectionFingerprint !== currentTargetFp),
   );
+  const projectionTransitionInFlight = c.projectionStatus === 'loading' || Boolean(c.busy);
   const effectiveLoadFailed = Boolean(
-    loadFailed ||
     c.projectionStatus === 'error' ||
+    (loadFailed && !projectionTransitionInFlight) ||
     (c.gatewayProjectionStatus === 'error' && !selfMismatch),
   );
   const effectiveLoading = Boolean(

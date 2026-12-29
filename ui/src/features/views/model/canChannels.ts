@@ -200,7 +200,11 @@ export function collectCanChannels(
           .get(obj.objectId)
           ?.get(isTx ? 'CanIfTxPduRef' : 'CanIfRxPduRef') ?? [];
       for (const globalPduId of globalPduIds) {
-        const rawPaths: string[] = [];
+        // Count explicit trigger references per single PDU by field identity BEFORE
+        // cluster matching. Edges for the same fieldId only supplement the path without
+        // double-counting; any single PDU with > 1 explicit trigger ref (even if all
+        // paths are stale/unmatched) permanently locks the controller as conflicted (R4 #1).
+        const fieldPathsById = new Map<string, string>();
         for (const f of lookup.byObjectIdList.get(globalPduId) ?? []) {
           if (!TRIGGER_REF_NAMES.has(shortDefName(f.definitionId))) continue;
           if (f.reference?.state !== 'explicit') continue;
@@ -209,38 +213,38 @@ export function collectCanChannels(
             (f.reference.target?.kind === 'existing'
               ? (lookup.objectById.get(f.reference.target.objectId)?.path ?? '')
               : '');
-          if (resolvedPath) rawPaths.push(resolvedPath);
+          fieldPathsById.set(f.fieldId, resolvedPath);
         }
         for (const edge of lookup.referencesByNodeId.get(globalPduId) ?? []) {
           if (edge.objectId !== globalPduId) continue;
           const field = lookup.byFieldId.get(edge.fieldId);
           if (!field || !TRIGGER_REF_NAMES.has(shortDefName(field.definitionId))) continue;
+          if (field.reference && field.reference.state !== 'explicit') continue;
           const edgePath =
             (edge.targetId ? lookup.objectById.get(edge.targetId)?.path : null) ??
             (field.reference?.state === 'explicit' ? field.reference.rawPath : null) ??
             '';
-          if (edgePath && !rawPaths.includes(edgePath)) rawPaths.push(edgePath);
+          if (!fieldPathsById.has(edge.fieldId)) {
+            if (edgePath) fieldPathsById.set(edge.fieldId, edgePath);
+          } else if (!fieldPathsById.get(edge.fieldId) && edgePath) {
+            fieldPathsById.set(edge.fieldId, edgePath);
+          }
         }
-        if (rawPaths.length === 0) continue;
+        if (fieldPathsById.size === 0) continue;
+        if (fieldPathsById.size > 1) {
+          conflictedControllers.add(ctrlName);
+          continue;
+        }
 
-        const pduMatchedKeys = new Set<string>();
-        let unmatchedCount = 0;
+        const [onlyPath] = fieldPathsById.values();
+        if (!onlyPath) continue;
+        const matched = matchExtractChannelFromRefPath(onlyPath);
+        if (!matched) continue;
+        const identityKey =
+          matched.clusterPath ?? matched.physicalChannelPath ?? matched.displayName;
         let bucket = candidatesByController.get(ctrlName);
         if (!bucket) candidatesByController.set(ctrlName, (bucket = new Map()));
-        for (const rawPath of rawPaths) {
-          const matched = matchExtractChannelFromRefPath(rawPath);
-          if (!matched) {
-            unmatchedCount += 1;
-            continue;
-          }
-          const identityKey =
-            matched.clusterPath ?? matched.physicalChannelPath ?? matched.displayName;
-          pduMatchedKeys.add(identityKey);
-          if (!bucket.has(identityKey)) bucket.set(identityKey, matched);
-        }
-        if (pduMatchedKeys.size > 1 || (unmatchedCount > 0 && pduMatchedKeys.size > 0)) {
-          conflictedControllers.add(ctrlName);
-        }
+        if (!bucket.has(identityKey)) bucket.set(identityKey, matched);
       }
     }
   }

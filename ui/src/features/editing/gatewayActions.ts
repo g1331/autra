@@ -15,6 +15,7 @@ import {
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
   isMainProjectionMismatched,
   isStaleSupersededError,
   isStrictlyOlderFingerprint,
@@ -384,7 +385,12 @@ export function useSyncGatewayProjection(
       return;
     if (!onCommunication) return;
     const coordinator = getRefreshCoordinator(session);
-    if (coordinator.resyncingMain.has('gateway') || coordinator.inFlight.gateway) return;
+    if (
+      coordinator.resyncingMain.has('gateway') ||
+      isLaneInFlightForCurrent(session, 'gateway', fingerprint)
+    ) {
+      return;
+    }
     if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
       return;
     }

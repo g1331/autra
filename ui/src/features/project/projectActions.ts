@@ -632,6 +632,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       return;
     }
     const trimmedPrefArg = preferredChannel?.trim() ?? '';
+    let resolvedPreferredChannel = trimmedPrefArg;
     if (preferredMode !== 'add' && trimmedPrefArg) {
       const liveChannel = resolveActionChannelInfo(current, {
         id: trimmedPrefArg,
@@ -642,6 +643,19 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
         return;
       }
+      if (liveChannel?.clusterPath) {
+        if (
+          trimmedPrefArg.startsWith('/') &&
+          trimmedPrefArg !== liveChannel.clusterPath &&
+          !trimmedPrefArg.startsWith(`${liveChannel.clusterPath}/`)
+        ) {
+          setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
+          return;
+        }
+        // Prefer the authoritative clusterPath over raw controller ID/shortName so a controller
+        // named e.g. "ClusterB" mapped to "/Extract/ClusterA" always selects ClusterA (R4 #2).
+        resolvedPreferredChannel = liveChannel.clusterPath;
+      }
     }
     await guardContext(message('activity.previewDbcDelta'), async () => {
       rememberDialogOpener();
@@ -651,7 +665,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         (channels) => {
           const hasChannels = channels.length > 0;
           const mode: DbcDialogMode = !hasChannels ? 'add' : (preferredMode ?? 'delta');
-          const trimmedPref = preferredChannel?.trim() ?? '';
+          const trimmedPref = resolvedPreferredChannel;
           const matched =
             hasChannels && trimmedPref
               ? (channels.find(
@@ -1289,14 +1303,29 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const current = stateRef.current;
     if (!native || running.current) return;
     if (!current.workspace) return;
-    const hasExplicitClusterPath = Boolean(target.clusterPath?.trim());
+    const requestedClusterPath = target.clusterPath?.trim() ?? '';
     const liveChannel = resolveActionChannelInfo(current, {
       id: target.id,
       name: target.name,
-      clusterPath: target.clusterPath,
+      clusterPath: requestedClusterPath || null,
       physicalChannelPath: target.physicalChannelPath,
     });
-    if (target.identityUnresolved || (!hasExplicitClusterPath && liveChannel?.identityUnresolved)) {
+    // Reject immediately (0 IPC calls) whenever the channel identity is unresolved—even if the
+    // caller supplied a stale non-empty clusterPath—or when the supplied clusterPath conflicts
+    // with the authoritative liveChannel.clusterPath (R4 #2).
+    const clusterPathConflictsWithAuthoritative = Boolean(
+      requestedClusterPath &&
+      liveChannel &&
+      !liveChannel.identityUnresolved &&
+      liveChannel.clusterPath &&
+      requestedClusterPath !== liveChannel.clusterPath &&
+      !requestedClusterPath.startsWith(`${liveChannel.clusterPath}/`),
+    );
+    if (
+      target.identityUnresolved ||
+      liveChannel?.identityUnresolved ||
+      clusterPathConflictsWithAuthoritative
+    ) {
       setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
       return;
     }
@@ -1327,8 +1356,19 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const label = message('activity.previewCanChannelRemoval');
     const generation = epoch.current;
     running.current = true;
-    let resolvedClusterPath = target.clusterPath?.trim() ?? '';
-    const physicalChannelPath = target.physicalChannelPath?.trim() ?? null;
+    // Prefer authoritative liveChannel.clusterPath / physicalChannelPath / displayName over raw
+    // controller shortName when liveChannel identity is confirmed (R4 #2).
+    const authoritativeClusterPath =
+      liveChannel && !liveChannel.identityUnresolved ? (liveChannel.clusterPath?.trim() ?? '') : '';
+    let resolvedClusterPath = authoritativeClusterPath || requestedClusterPath;
+    const physicalChannelPath =
+      (liveChannel && !liveChannel.identityUnresolved
+        ? liveChannel.physicalChannelPath?.trim()
+        : null) ||
+      target.physicalChannelPath?.trim() ||
+      null;
+    const effectiveChannelName =
+      (liveChannel && !liveChannel.identityUnresolved ? liveChannel.name : null) || target.name;
     const adjacentChannel = target.adjacentChannel ?? null;
 
     patchState({
@@ -1338,7 +1378,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalTarget: {
         id: target.id,
         clusterPath: resolvedClusterPath,
-        channelName: target.name,
+        channelName: effectiveChannelName,
         physicalChannelPath,
         adjacentChannel,
       },

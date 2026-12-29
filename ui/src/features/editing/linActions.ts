@@ -20,6 +20,7 @@ import {
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
   isMainProjectionMismatched,
   isStaleSupersededError,
   isStrictlyOlderFingerprint,
@@ -717,7 +718,12 @@ export function useSyncLinProjection(
     }
     if (!needsLin) return;
     const coordinator = getRefreshCoordinator(session);
-    if (coordinator.resyncingMain.has('lin') || coordinator.inFlight.lin) return;
+    if (
+      coordinator.resyncingMain.has('lin') ||
+      isLaneInFlightForCurrent(session, 'lin', fingerprint)
+    ) {
+      return;
+    }
     if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
       return;
     }

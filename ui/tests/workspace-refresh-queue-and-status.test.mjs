@@ -4481,3 +4481,932 @@ test('R3 P2-6 (F8): extract ARXML read failure is scoped by projection fingerpri
   });
   expect(readCallsRev2).toBe(1);
 });
+
+test('R4 #1: single PDU with multiple stale unmatched explicit trigger refs permanently locks controller despite a second clean PDU, while same-field edge never double-counts', async () => {
+  const objects = [
+    {
+      objectId: 'cluster-b',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Extract/ClusterB',
+      shortName: 'ClusterB',
+      kind: 'CAN-CLUSTER',
+      definitionId: null,
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'phys-b',
+      parentId: 'cluster-b',
+      sourceId: 's1',
+      path: '/Extract/ClusterB/Channel',
+      shortName: 'Channel',
+      kind: 'CAN-PHYSICAL-CHANNEL',
+      definitionId: null,
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'cluster-a',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Extract/ClusterA',
+      shortName: 'ClusterA',
+      kind: 'CAN-CLUSTER',
+      definitionId: null,
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'phys-a',
+      parentId: 'cluster-a',
+      sourceId: 's1',
+      path: '/Extract/ClusterA/Channel',
+      shortName: 'Channel',
+      kind: 'CAN-PHYSICAL-CHANNEL',
+      definitionId: null,
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ft-a-clean',
+      parentId: 'phys-a',
+      sourceId: 's1',
+      path: '/Extract/ClusterA/Channel/Ft_AClean',
+      shortName: 'Ft_AClean',
+      kind: 'CAN-FRAME-TRIGGERING',
+      definitionId: null,
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ctrl-0',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/Can/CanConfigSet/Controller0',
+      shortName: 'Controller0',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ctrl-1',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/Can/CanConfigSet/Controller1',
+      shortName: 'Controller1',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-ctrl-0',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/Ctrl0',
+      shortName: 'Ctrl0',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-hrh-0',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/Hrh0',
+      shortName: 'Hrh0',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ecuc-pdu-a',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/EcuC/PduA',
+      shortName: 'PduA',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-rx-a',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/RxA',
+      shortName: 'RxA',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-ctrl-1',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/Ctrl1',
+      shortName: 'Ctrl1',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-hrh-1',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/Hrh1',
+      shortName: 'Hrh1',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ecuc-pdu-b-stale-dual',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/EcuC/PduBStaleDual',
+      shortName: 'PduBStaleDual',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-rx-b-stale-dual',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/RxBStaleDual',
+      shortName: 'RxBStaleDual',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'ecuc-pdu-b-clean',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/EcuC/PduBClean',
+      shortName: 'PduBClean',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+      writable: true,
+      reason: null,
+    },
+    {
+      objectId: 'canif-rx-b-clean',
+      parentId: null,
+      sourceId: 's1',
+      path: '/Ecuc/CanIf/RxBClean',
+      shortName: 'RxBClean',
+      kind: 'ECUC-CONTAINER-VALUE',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+      writable: true,
+      reason: null,
+    },
+  ];
+  const makeRefField = (fieldId, objectId, definitionId, rawPath, targetId = null) => ({
+    fieldId,
+    objectId,
+    definitionId,
+    kind: 'reference',
+    writable: true,
+    lowerMultiplicity: 0,
+    upperMultiplicity: 1,
+    current: { state: 'absent' },
+    defaultValue: null,
+    enumeration: [],
+    minimum: null,
+    maximum: null,
+    reference: {
+      state: 'explicit',
+      rawPath,
+      dest: 'ECUC-CONTAINER-VALUE',
+      target: targetId ? { kind: 'existing', objectId: targetId } : null,
+    },
+  });
+  const fields = [
+    // Controller0 has ONE single explicit trigger ref + matching projection edge for SAME fieldId -> resolves cleanly to ClusterA!
+    makeRefField(
+      'f-c0-ref',
+      'canif-ctrl-0',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
+      '/Ecuc/Can/CanConfigSet/Controller0',
+      'ctrl-0',
+    ),
+    makeRefField(
+      'f-h0-ref',
+      'canif-hrh-0',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg/CanIfHrhCanCtrlIdRef',
+      '/Ecuc/CanIf/Ctrl0',
+      'canif-ctrl-0',
+    ),
+    makeRefField(
+      'f-rxa-hrh',
+      'canif-rx-a',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+      '/Ecuc/CanIf/Hrh0',
+      'canif-hrh-0',
+    ),
+    makeRefField(
+      'f-rxa-pdu',
+      'canif-rx-a',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
+      '/Ecuc/EcuC/PduA',
+      'ecuc-pdu-a',
+    ),
+    makeRefField(
+      'f-pdua-trig',
+      'ecuc-pdu-a',
+      '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef',
+      '/Extract/ClusterA/Channel/Ft_AClean',
+      'ft-a-clean',
+    ),
+    // Controller1 PDU #1 has TWO stale unmatched explicit trigger refs -> MUST permanently lock Controller1!
+    makeRefField(
+      'f-c1-ref',
+      'canif-ctrl-1',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
+      '/Ecuc/Can/CanConfigSet/Controller1',
+      'ctrl-1',
+    ),
+    makeRefField(
+      'f-h1-ref',
+      'canif-hrh-1',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg/CanIfHrhCanCtrlIdRef',
+      '/Ecuc/CanIf/Ctrl1',
+      'canif-ctrl-1',
+    ),
+    makeRefField(
+      'f-rxb1-hrh',
+      'canif-rx-b-stale-dual',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+      '/Ecuc/CanIf/Hrh1',
+      'canif-hrh-1',
+    ),
+    makeRefField(
+      'f-rxb1-pdu',
+      'canif-rx-b-stale-dual',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
+      '/Ecuc/EcuC/PduBStaleDual',
+      'ecuc-pdu-b-stale-dual',
+    ),
+    makeRefField(
+      'f-pdub1-frame-stale',
+      'ecuc-pdu-b-stale-dual',
+      '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef',
+      '/Old/ClusterB/Channel/Ft_B',
+    ),
+    makeRefField(
+      'f-pdub1-pdu-stale',
+      'ecuc-pdu-b-stale-dual',
+      '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToPduTriggeringRef',
+      '/Old/ClusterA/Channel/Pt_A',
+    ),
+    // Controller1 PDU #2 points cleanly to ClusterB -> MUST NOT unlock Controller1!
+    makeRefField(
+      'f-rxb2-hrh',
+      'canif-rx-b-clean',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+      '/Ecuc/CanIf/Hrh1',
+      'canif-hrh-1',
+    ),
+    makeRefField(
+      'f-rxb2-pdu',
+      'canif-rx-b-clean',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
+      '/Ecuc/EcuC/PduBClean',
+      'ecuc-pdu-b-clean',
+    ),
+    makeRefField(
+      'f-pdub2-frame-clean',
+      'ecuc-pdu-b-clean',
+      '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef',
+      '/Extract/ClusterB/Channel/Ft_BClean',
+    ),
+  ];
+
+  const proj = mockProjection({
+    inputFingerprint: 'inst-r4-1:1',
+    sources: [
+      { sourceId: 's1', path: 'config/Ecuc.arxml', role: 'ecuc', readonly: false, sha256: 's1' },
+    ],
+    objects,
+    fields,
+    references: [
+      {
+        objectId: 'ecuc-pdu-a',
+        fieldId: 'f-pdua-trig',
+        targetId: 'ft-a-clean',
+        dest: 'CAN-FRAME-TRIGGERING',
+      },
+    ],
+  });
+
+  const lookup = indexProjection(proj);
+  const { channelMap } = collectCanChannels(proj, null, lookup, []);
+  const ctrl0 = channelMap.get('Controller0');
+  const ctrl1 = channelMap.get('Controller1');
+
+  // Same-field edge on Controller0 did NOT double-count -> cleanly resolves to ClusterA
+  expect(ctrl0?.clusterPath).toBe('/Extract/ClusterA');
+  expect(ctrl0?.identityUnresolved).toBe(false);
+  // Dual stale unmatched trigger refs on Controller1 PDU #1 locked Controller1 despite clean PDU #2
+  expect(ctrl1?.clusterPath).toBeNull();
+  expect(ctrl1?.identityUnresolved).toBe(true);
+
+  // UI toolbar + context menu disabled on Controller1
+  const view = render(
+    React.createElement(CommunicationView, {
+      controller: mockController({
+        native: false,
+        workspace: mockWorkspace({ name: 'DualStaleRefEcu' }),
+        projection: proj,
+        integrationInspection: null,
+      }),
+    }),
+  );
+  const ctrl1Tab = view.container.querySelector('[data-channel-id="Controller1"]');
+  expect(ctrl1Tab).toBeTruthy();
+  fireEvent.click(ctrl1Tab);
+  expect(view.getByTestId('comm-dbc-delta-btn').hasAttribute('disabled')).toBe(true);
+  expect(view.getByTestId('comm-remove-channel-btn').hasAttribute('disabled')).toBe(true);
+  fireEvent.contextMenu(ctrl1Tab);
+  const menuDelta = document.querySelector(
+    `[data-testid="comm-channel-menu-delta-${ctrl1?.name}"]`,
+  );
+  const menuRemove = document.querySelector(
+    `[data-testid="comm-channel-menu-remove-${ctrl1?.name}"]`,
+  );
+  expect(menuDelta?.getAttribute('aria-disabled')).toBe('true');
+  expect(menuRemove?.getAttribute('aria-disabled')).toBe('true');
+  view.unmount();
+
+  // Action-layer blocking: 0 removal preflight calls & 0 erroneous ClusterB preselection
+  let removalPreviewCalls = 0;
+  let listChannelsCalls = 0;
+  const currentCaps = () =>
+    mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: 'inst-r4-1:1' });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? 'inst-r4-1:1',
+    capabilities: currentCaps(),
+    value,
+  });
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      return reply(args, mockWorkspace({ name: 'DualStaleRefEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') return reply(args, proj);
+    if (command === 'inspect_integration') return new Promise(() => {});
+    if (command === 'list_dbc_channels') {
+      listChannelsCalls += 1;
+      return reply(args, [
+        {
+          channelName: 'ClusterB',
+          clusterShortName: 'ClusterB',
+          clusterPath: '/Extract/ClusterB',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuB',
+        },
+        {
+          channelName: 'ClusterA',
+          clusterShortName: 'ClusterA',
+          clusterPath: '/Extract/ClusterA',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuA',
+        },
+      ]);
+    }
+    if (command === 'preview_can_channel_removal') {
+      removalPreviewCalls += 1;
+      return reply(args, null);
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/r4-1.autra');
+  });
+  await waitFor(() => expect(result.current.projection?.inputFingerprint).toBe('inst-r4-1:1'));
+
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'Controller1',
+      name: 'Controller1',
+      clusterPath: null,
+    });
+    await result.current.openDbcDeltaUpdate('Controller1', 'delta');
+  });
+  expect(removalPreviewCalls).toBe(0);
+  expect(listChannelsCalls).toBe(0);
+  expect(result.current.dbcDeltaTargetChannel).not.toBe('/Extract/ClusterB');
+});
+
+test('R4 #2: action layer prefers authoritative liveChannel.clusterPath on verbatim replay and rejects conflicting or unresolved stale clusterPath with zero IPC calls', async () => {
+  const proj = mockProjection({
+    inputFingerprint: 'inst-r4-2:1',
+    sources: [
+      { sourceId: 's1', path: 'config/Ecuc.arxml', role: 'ecuc', readonly: false, sha256: 's1' },
+    ],
+    objects: [
+      {
+        objectId: 'cluster-b',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Extract/ClusterB',
+        shortName: 'ClusterB',
+        kind: 'CAN-CLUSTER',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'phys-b',
+        parentId: 'cluster-b',
+        sourceId: 's1',
+        path: '/Extract/ClusterB/Channel',
+        shortName: 'Channel',
+        kind: 'CAN-PHYSICAL-CHANNEL',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'cluster-a',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Extract/ClusterA',
+        shortName: 'ClusterA',
+        kind: 'CAN-CLUSTER',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'phys-a',
+        parentId: 'cluster-a',
+        sourceId: 's1',
+        path: '/Extract/ClusterA/Channel',
+        shortName: 'Channel',
+        kind: 'CAN-PHYSICAL-CHANNEL',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'ctrl-0',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/Can/CanConfigSet/ClusterB',
+        shortName: 'ClusterB',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'ctrl-1',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/Can/CanConfigSet/Controller1',
+        shortName: 'Controller1',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        writable: true,
+        reason: null,
+      },
+    ],
+    fields: [],
+  });
+
+  const inspectDeferred = Promise.withResolvers();
+  const removalPreviewTargets = [];
+  let listChannelsCalls = 0;
+
+  const currentCaps = () =>
+    mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: 'inst-r4-2:1' });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? 'inst-r4-2:1',
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      return reply(args, mockWorkspace({ name: 'AuthActionPathEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') return reply(args, proj);
+    if (command === 'inspect_integration') return inspectDeferred.promise;
+    if (command === 'list_dbc_channels') {
+      listChannelsCalls += 1;
+      return reply(args, [
+        {
+          channelName: 'ClusterB',
+          clusterShortName: 'ClusterB',
+          clusterPath: '/Extract/ClusterB',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuB',
+        },
+        {
+          channelName: 'ClusterA',
+          clusterShortName: 'ClusterA',
+          clusterPath: '/Extract/ClusterA',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuA',
+        },
+      ]);
+    }
+    if (command === 'preview_can_channel_removal') {
+      removalPreviewTargets.push(args.request?.clusterPath);
+      return reply(args, {
+        channelName: args.request?.clusterPath?.split('/').at(-1) ?? '',
+        clusterPath: args.request?.clusterPath ?? '',
+        revision: 'rem-r4-2',
+        remainingChannels: 1,
+        canApply: true,
+        summary: { removedFrames: 1, removedSignals: 2, removedSignalGroups: 0, removedObjects: 4 },
+        preserved: { otherChannels: ['ClusterB'], gatewayRoutesRemoved: 0 },
+        files: [],
+        diagnostics: [],
+      });
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/r4-2.autra');
+  });
+  await waitFor(() => expect(result.current.projection?.inputFingerprint).toBe('inst-r4-2:1'));
+
+  // 1) While unresolved, passing a stale non-empty clusterPath MUST NOT bypass blocking (0 IPC calls!)
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'ClusterB',
+      name: 'ClusterB',
+      clusterPath: '/Extract/ClusterB',
+    });
+    await result.current.openDbcDeltaUpdate('ClusterB', 'delta');
+  });
+  expect(removalPreviewTargets).toHaveLength(0);
+  expect(listChannelsCalls).toBe(0);
+
+  // 2) Authoritative mapping arrives: controller "ClusterB" -> /Extract/ClusterA, "Controller1" -> /Extract/ClusterB
+  await act(async () => {
+    inspectDeferred.resolve(
+      reply(
+        { fingerprint: 'inst-r4-2:1' },
+        {
+          diagnostics: [],
+          description: {
+            signals: [],
+            communicationRuntime: {
+              channels: [
+                {
+                  controller: '/Ecuc/Can/CanConfigSet/ClusterB',
+                  physicalChannel: '/Extract/ClusterA/Channel',
+                  network: '/Extract/ClusterA',
+                  nominalBitrate: 500000,
+                  dataBitrate: null,
+                },
+                {
+                  controller: '/Ecuc/Can/CanConfigSet/Controller1',
+                  physicalChannel: '/Extract/ClusterB/Channel',
+                  network: '/Extract/ClusterB',
+                  nominalBitrate: 500000,
+                  dataBitrate: null,
+                },
+              ],
+            },
+            schedule: { entities: [] },
+          },
+        },
+      ),
+    );
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(result.current.integrationInspection).not.toBeNull());
+
+  // 3) Verbatim replay of controller-id calls MUST resolve strictly to /Extract/ClusterA (never ClusterB)
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('ClusterB', 'delta');
+  });
+  expect(result.current.dbcDeltaTargetChannel).toBe('/Extract/ClusterA');
+
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'ClusterB',
+      name: 'ClusterB',
+      clusterPath: null,
+    });
+  });
+  expect(removalPreviewTargets).toEqual(['/Extract/ClusterA']);
+
+  // 4) Passing a conflicting clusterPath (/Extract/ClusterB for id "ClusterB") MUST be rejected with 0 IPC calls
+  const listCallsBeforeConflict = listChannelsCalls;
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'ClusterB',
+      name: 'ClusterB',
+      clusterPath: '/Extract/ClusterB',
+    });
+  });
+  expect(removalPreviewTargets).toEqual(['/Extract/ClusterA']);
+  expect(listChannelsCalls).toBe(listCallsBeforeConflict);
+
+  // 5) Legitimate explicit full clusterPath (/Extract/ClusterB) and add-channel flow remain intact
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('/Extract/ClusterB', 'delta');
+  });
+  expect(result.current.dbcDeltaTargetChannel).toBe('/Extract/ClusterB');
+
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate(undefined, 'add');
+  });
+  expect(result.current.dbcDialogMode).toBe('add');
+});
+
+test('R4 #3: held revision-R gateway_projection never blocks revision-(R+1) gateway_projection after Ctrl+S save, and late R response never overwrites R+1', async () => {
+  let rev = 1;
+  const heldGwRev1 = Promise.withResolvers();
+  let gwRev1Calls = 0;
+  let gwRev2Calls = 0;
+
+  const currentCaps = () =>
+    mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: `inst-r4-3:${rev}` });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? `inst-r4-3:${rev}`,
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      rev = 1;
+      return reply(args, mockWorkspace({ name: 'SaveInFlightEcu', dirty: true }));
+    }
+    if (command === 'project_projection') {
+      return reply(
+        args,
+        makeDbcLikeProjection({ fingerprint: `inst-r4-3:${rev}`, dirty: rev === 1 }),
+      );
+    }
+    if (command === 'gateway_projection') {
+      if (args.fingerprint === 'inst-r4-3:1') {
+        gwRev1Calls += 1;
+        return heldGwRev1.promise;
+      }
+      gwRev2Calls += 1;
+      return reply(
+        args,
+        makeGatewayProjection({
+          revision: 'inst-r4-3:2',
+          pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Save_1' }, { path: '/Ecuc/PduR/Gw_Save_2' }],
+        }),
+      );
+    }
+    if (command === 'preview_save_project') {
+      return reply(args, {
+        revision: 'save-rev-1',
+        files: [
+          {
+            path: 'config/CanIf.arxml',
+            changed: true,
+            before: '<OLD/>',
+            after: '<NEW/>',
+          },
+        ],
+      });
+    }
+    if (command === 'save_project') {
+      rev = 2;
+      return reply(args, {
+        workspace: mockWorkspace({ name: 'SaveInFlightEcu', dirty: false }),
+        error: null,
+      });
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/r4-3.autra');
+  });
+  act(() => {
+    result.current.openDocument({ kind: 'communication' });
+  });
+
+  // Confirm revision-1 gateway_projection started and is held in flight
+  await waitFor(() => expect(gwRev1Calls).toBe(1));
+  expect(result.current.gatewayProjectionStatus).toBe('loading');
+
+  // Execute Ctrl+S save advancing revision 1 -> 2 while rev-1 gateway_projection is STILL HELD!
+  await act(async () => {
+    await result.current.directSaveProject();
+  });
+
+  // BEFORE releasing rev-1, rev-2 main projection AND rev-2 gateway_projection MUST independently complete!
+  await waitFor(() => {
+    expect(result.current.projection?.inputFingerprint).toBe('inst-r4-3:2');
+    expect(gwRev2Calls).toBe(1);
+    expect(result.current.gatewayProjectionStatus).toBe('ready');
+    expect(result.current.gatewayProjection?.revision).toBe('inst-r4-3:2');
+    expect(result.current.gatewayProjection?.pdurRoutes).toHaveLength(2);
+  });
+
+  // Now release late rev-1 response -> MUST NEVER overwrite rev-2!
+  await act(async () => {
+    heldGwRev1.resolve(
+      reply(
+        { fingerprint: 'inst-r4-3:1' },
+        makeGatewayProjection({
+          revision: 'inst-r4-3:1',
+          pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Stale_1' }],
+        }),
+      ),
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(result.current.gatewayProjectionStatus).toBe('ready');
+  expect(result.current.gatewayProjection?.revision).toBe('inst-r4-3:2');
+  expect(result.current.gatewayProjection?.pdurRoutes).toHaveLength(2);
+});
+
+test('R4 #4: capabilities advancing to R+1 before held write reply keeps CommunicationView and SchedulingView in loading (zero error banners, + Add disabled), while real projection error stays visible', async () => {
+  let rev = 1;
+  const oldGwGate = Promise.withResolvers();
+  const writeReplyGate = Promise.withResolvers();
+
+  const currentCaps = () =>
+    mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: `inst-r4-4:${rev}` });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? `inst-r4-4:${rev}`,
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      rev = 1;
+      return reply(
+        args,
+        mockWorkspace({ name: 'InFlightCapsRaceEcu', integrationCandidate: true }),
+      );
+    }
+    if (command === 'workspace_view') {
+      return reply(
+        args,
+        mockWorkspace({ name: 'InFlightCapsRaceEcu', dirty: rev > 1, integrationCandidate: true }),
+      );
+    }
+    if (command === 'project_projection') {
+      return reply(
+        args,
+        makeDbcLikeProjection({ fingerprint: `inst-r4-4:${rev}`, dirty: rev > 1 }),
+      );
+    }
+    if (command === 'gateway_projection') {
+      if (args.fingerprint === 'inst-r4-4:1') return oldGwGate.promise;
+      return reply(
+        args,
+        makeGatewayProjection({
+          revision: `inst-r4-4:${rev}`,
+          pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Ready_1' }, { path: '/Ecuc/PduR/Gw_Ready_2' }],
+        }),
+      );
+    }
+    if (command === 'assembly_projection') {
+      return reply(args, makeAssemblyProjection({ revision: `inst-r4-4:${rev}`, bound: rev > 1 }));
+    }
+    if (command === 'inspect_integration') {
+      return reply(args, makeInspection());
+    }
+    if (command === 'prepare_configuration_change') {
+      return reply(args, { changeRevision: `chg-${rev}`, files: [] });
+    }
+    if (command === 'apply_configuration_change') {
+      // Backend commits rev 2 immediately while holding the write reply so busy stays active!
+      rev = 2;
+      const writeOutcome = reply(args, {
+        projection: makeDbcLikeProjection({
+          fingerprint: 'inst-r4-4:2',
+          canId: '512',
+          dirty: true,
+        }),
+        createdIds: [],
+        selectionId: 'canif-rx-1',
+      });
+      return writeReplyGate.promise.then(() => writeOutcome);
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/r4-4.autra');
+  });
+  act(() => {
+    result.current.openDocument({ kind: 'communication' });
+  });
+  await waitFor(() => expect(result.current.projection?.inputFingerprint).toBe('inst-r4-4:1'));
+
+  // Start write (busy becomes truthy, backend commits rev 2, write reply held)
+  act(() => {
+    result.current.stageChange({
+      op: 'set-value',
+      changeId: 'f-rx-canid',
+      field: { kind: 'existing', fieldId: 'f-rx-canid' },
+      expected: { state: 'explicit', value: { kind: 'integer', lexeme: '256' } },
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '512' } },
+    });
+  });
+  let writePromise;
+  act(() => {
+    writePromise = result.current.applyField('f-rx-canid');
+  });
+  await waitFor(() => {
+    expect(rev).toBe(2);
+    expect(result.current.busy).not.toBeNull();
+  });
+
+  // Old read fails with stale_delivery -> capabilities lookup advances capabilities.fingerprint to R+1
+  // BEFORE write reply arrives!
+  await act(async () => {
+    oldGwGate.reject(message('backend.workbench.stale_delivery'));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(result.current.capabilities?.fingerprint).toBe('inst-r4-4:2'));
+  expect(result.current.projection?.inputFingerprint).toBe('inst-r4-4:1');
+  expect(result.current.projectionStatus).toBe('ready');
+  expect(result.current.busy).not.toBeNull();
+
+  // BEFORE releasing write reply: render CommunicationView (channel + GW) and SchedulingView ->
+  // MUST show loading, ZERO error banners, and + Add button disabled!
+  const commView = render(React.createElement(CommunicationView, { controller: result.current }));
+  expect(commView.queryByTestId('comm-projection-error-banner')).toBeNull();
+  fireEvent.click(commView.getByTestId('comm-channel-tab-GW'));
+  expect(commView.queryByTestId('gw-load-error-banner')).toBeNull();
+  expect(commView.getByTestId('gw-loading-banner')).toBeTruthy();
+  expect(commView.getByTestId('gw-add-pdur-btn').hasAttribute('disabled')).toBe(true);
+  commView.unmount();
+
+  const schedView = render(React.createElement(SchedulingView, { controller: result.current }));
+  expect(schedView.queryByTestId('sched-assembly-error-banner')).toBeNull();
+  schedView.unmount();
+
+  // Real projectionStatus === 'error' retains highest priority even while busy is non-null
+  const realErrorComm = render(
+    React.createElement(CommunicationView, {
+      controller: {
+        ...result.current,
+        projectionStatus: 'error',
+        projectionError: 'Real main projection read failure',
+      },
+    }),
+  );
+  expect(realErrorComm.getByTestId('comm-projection-error-banner')).toBeTruthy();
+  realErrorComm.unmount();
+
+  // Release write reply -> cleanly transitions to ready on R+1!
+  await act(async () => {
+    writeReplyGate.resolve();
+    await writePromise;
+  });
+  await waitFor(() => {
+    expect(result.current.projectionStatus).toBe('ready');
+    expect(result.current.projection?.inputFingerprint).toBe('inst-r4-4:2');
+    expect(result.current.gatewayProjectionStatus).toBe('ready');
+    expect(result.current.gatewayProjection?.revision).toBe('inst-r4-4:2');
+    expect(result.current.busy).toBeNull();
+  });
+});

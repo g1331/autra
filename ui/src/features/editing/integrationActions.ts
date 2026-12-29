@@ -9,6 +9,7 @@ import {
   activeSessionFingerprint,
   getRefreshCoordinator,
   invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
   isStaleSupersededError,
   runLaneRefresh,
 } from '../../app/refreshQueue';
@@ -296,7 +297,7 @@ export function useInspectIntegration(session: WorkbenchSession, inspectIntegrat
       return;
     const coordinator = getRefreshCoordinator(session);
     if (currentFp && coordinator.autoInspectedFingerprint === currentFp) return;
-    if (coordinator.inFlight.integration) return;
+    if (isLaneInFlightForCurrent(session, 'integration', currentFp)) return;
     if (!running.current) inspectCurrentIntegration();
   }, [
     session,

@@ -17,6 +17,7 @@ import {
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
   isMainProjectionMismatched,
   isStaleSupersededError,
   isStrictlyOlderFingerprint,
@@ -430,7 +431,12 @@ export function useSyncAssemblyProjection(
       return;
     if (!needsAssembly) return;
     const coordinator = getRefreshCoordinator(session);
-    if (coordinator.resyncingMain.has('assembly') || coordinator.inFlight.assembly) return;
+    if (
+      coordinator.resyncingMain.has('assembly') ||
+      isLaneInFlightForCurrent(session, 'assembly', fingerprint)
+    ) {
+      return;
+    }
     if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
       return;
     }
