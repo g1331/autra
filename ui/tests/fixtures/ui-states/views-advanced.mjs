@@ -254,6 +254,41 @@ export function buildDiagnosticsStressProjection() {
       'Event_CanControllerBusOffRecoveryTimeout',
       '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter',
     ),
+    makeObject(
+      'dem-deb-cls-1',
+      'dem-cfg',
+      '/Configuration/Dem/DemConfigSet/DebounceCntStd',
+      'DebounceCntStd',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDebounceCounterBasedClass',
+    ),
+    makeObject(
+      'dem-ev1-deb',
+      'dem-ev-1',
+      '/Configuration/Dem/DemConfigSet/Event_PowertrainInverterOverTemperatureFault/Debounce',
+      'Debounce',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass/DemDebounceCounterBased',
+    ),
+    makeObject(
+      'dem-ev2-deb',
+      'dem-ev-2',
+      '/Configuration/Dem/DemConfigSet/Event_CanControllerBusOffRecoveryTimeout/Debounce',
+      'Debounce',
+      '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter/DemDebounceAlgorithmClass/DemDebounceCounterBased',
+    ),
+    makeObject(
+      'dem-ff-rec-item-1',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemFFRecItem_01',
+      'DemFFRecItem_01',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemFreezeFrameRecordClass',
+    ),
+    makeObject(
+      'dem-de-soc',
+      'mod-dem',
+      '/Configuration/Dem/DemGeneral/DemDataElem_Soc',
+      'DemDataElem_Soc',
+      '/AUTOSAR/EcucDefs/Dem/DemGeneral/DemDataElementClass/DemExternalCSDataElementClass',
+    ),
     // NvM Common + Multi-Long-Name Blocks
     makeObject(
       'nvm-common',
@@ -513,6 +548,167 @@ export function buildDiagnosticsStressProjection() {
       '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventFailureCycleCounterThreshold',
       'integer',
       '1',
+    ),
+    makeField(
+      'f-dem-ev1-conf',
+      'dem-ev-1',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventConfirmationThreshold',
+      'integer',
+      '3',
+    ),
+    makeField(
+      'f-dem-ev2-conf',
+      'dem-ev-2',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventConfirmationThreshold',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-dem-dtc1-st',
+      'dem-dtc-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTC/DemNvStorageStrategy',
+      'enumeration',
+      'IMMEDIATE_AT_FIRST_OCCURRENCE',
+    ),
+    makeField(
+      'f-dem-dtc2-st',
+      'dem-dtc-2',
+      '/AUTOSAR/EcucDefs/Dem/DemDTC/DemNvStorageStrategy',
+      'enumeration',
+      'DURING_SHUTDOWN',
+    ),
+    makeField(
+      'f-dem-deb-f',
+      'dem-deb-cls-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBasedClass/DemDebounceCounterFailedThreshold',
+      'integer',
+      '127',
+    ),
+    makeField(
+      'f-dem-deb-p',
+      'dem-deb-cls-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBasedClass/DemDebounceCounterPassedThreshold',
+      'integer',
+      '-128',
+    ),
+    makeField(
+      'f-dem-deb-inc',
+      'dem-deb-cls-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBasedClass/DemDebounceCounterIncrementStepSize',
+      'integer',
+      '32',
+    ),
+    makeField(
+      'f-dem-deb-dec',
+      'dem-deb-cls-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBasedClass/DemDebounceCounterDecrementStepSize',
+      'integer',
+      '16',
+    ),
+    makeField(
+      'f-dem-ff-rec1-num',
+      'dem-ff-rec-item-1',
+      '/AUTOSAR/EcucDefs/Dem/DemFreezeFrameRecordClass/DemFreezeFrameRecordNumber',
+      'integer',
+      '1',
+    ),
+    makeField(
+      'f-dem-de-soc-sz',
+      'dem-de-soc',
+      '/AUTOSAR/EcucDefs/Dem/DemExternalCSDataElementClass/DemDataElementArraySize',
+      'integer',
+      '2',
+    ),
+    makeField(
+      'f-dem-ff-did-id',
+      'dem-ff-did',
+      '/AUTOSAR/EcucDefs/Dem/DemDidClass/DemDidIdentifier',
+      'integer',
+      '8705',
+    ),
+    makeRefField(
+      'rf-dem-ev1-dtc',
+      'dem-ev-1',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemDTCRef',
+      'dem-dtc-1',
+      '/Configuration/Dem/DemConfigSet/DTC_PowertrainInverterOverTemp',
+    ),
+    makeRefField(
+      'rf-dem-ev2-dtc',
+      'dem-ev-2',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemDTCRef',
+      'dem-dtc-2',
+      '/Configuration/Dem/DemConfigSet/DTC_CanBusOffChassisChannel',
+    ),
+    makeRefField(
+      'rf-dem-dtc1-attr',
+      'dem-dtc-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTC/DemDTCAttributesRef',
+      'dem-dtc-attr-1',
+      '/Configuration/Dem/DemConfigSet/DTCAttr_PowertrainInverterOverTemp',
+    ),
+    makeRefField(
+      'rf-dem-ev1-cyc',
+      'dem-ev-1',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemOperationCycleRef',
+      'dem-cyc-ign',
+      '/Configuration/Dem/DemGeneral/DemOpCycle_IgnitionCycle',
+    ),
+    makeRefField(
+      'rf-dem-ev2-cyc',
+      'dem-ev-2',
+      '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemOperationCycleRef',
+      'dem-cyc-ign',
+      '/Configuration/Dem/DemGeneral/DemOpCycle_IgnitionCycle',
+    ),
+    makeRefField(
+      'rf-dem-ev1-deb',
+      'dem-ev1-deb',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBased/DemDebounceCounterBasedClassRef',
+      'dem-deb-cls-1',
+      '/Configuration/Dem/DemConfigSet/DebounceCntStd',
+    ),
+    makeRefField(
+      'rf-dem-ev2-deb',
+      'dem-ev2-deb',
+      '/AUTOSAR/EcucDefs/Dem/DemDebounceCounterBased/DemDebounceCounterBasedClassRef',
+      'dem-deb-cls-1',
+      '/Configuration/Dem/DemConfigSet/DebounceCntStd',
+    ),
+    makeRefField(
+      'rf-dem-attr-recnum',
+      'dem-dtc-attr-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTCAttributes/DemFreezeFrameRecNumClassRef',
+      'dem-ff-rec',
+      '/Configuration/Dem/DemGeneral/DemFFRecNum_01',
+    ),
+    makeRefField(
+      'rf-dem-attr-ffcls',
+      'dem-dtc-attr-1',
+      '/AUTOSAR/EcucDefs/Dem/DemDTCAttributes/DemFreezeFrameClassRef',
+      'dem-ff-cls',
+      '/Configuration/Dem/DemGeneral/DemFreezeFrameClass_Powertrain',
+    ),
+    makeRefField(
+      'rf-dem-recnum-item',
+      'dem-ff-rec',
+      '/AUTOSAR/EcucDefs/Dem/DemFreezeFrameRecNumClass/DemFreezeFrameRecordClassRef',
+      'dem-ff-rec-item-1',
+      '/Configuration/Dem/DemGeneral/DemFFRecItem_01',
+    ),
+    makeRefField(
+      'rf-dem-ffcls-did',
+      'dem-ff-cls',
+      '/AUTOSAR/EcucDefs/Dem/DemFreezeFrameClass/DemDidClassRef',
+      'dem-ff-did',
+      '/Configuration/Dem/DemGeneral/DemDidClass_SnapshotSpeedTemp',
+    ),
+    makeRefField(
+      'rf-dem-did-de',
+      'dem-ff-did',
+      '/AUTOSAR/EcucDefs/Dem/DemDidClass/DemDidDataElementClassRef',
+      'dem-de-soc',
+      '/Configuration/Dem/DemGeneral/DemDataElem_Soc',
     ),
     // NvM fields
     makeField(
@@ -2456,6 +2652,7 @@ export function buildAdvancedViewAndModalFixtures() {
       kind: 'view',
       title: 'Diagnostics · Dem Freeze-Frame & Aging Tab',
       flagship: false,
+      en1080: true,
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -3367,10 +3564,116 @@ export function buildAdvancedViewAndModalFixtures() {
         }
       },
     },
+    {
+      id: 'testbench/exited-abnormal',
+      view: 'testbench',
+      state: 'exited-abnormal',
+      kind: 'view',
+      title: 'Testbench · Abnormal Process Exit & Dem Stopped State (#1283)',
+      flagship: false,
+      en1080: true,
+      localStorage: {
+        'autra.testbench.runtime.expanded.v1': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const exitedSnapshot = structuredClone(runningTbSnapshot);
+        exitedSnapshot.state = 'stopped';
+        exitedSnapshot.freshness = 'fresh';
+        exitedSnapshot.runtimeObservation = null;
+        exitedSnapshot.sessionGeneration = 1;
+        exitedSnapshot.unexpectedExit = {
+          generation: 1,
+          sessionId: exitedSnapshot.sessionId,
+          error: {
+            key: 'backend.testbench.process_exited',
+            params: { detail: 'exit_code=7; stdout: lifecycle=Closed state=Failed reason=13' },
+          },
+        };
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'ExitedVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: exitedSnapshot,
+          handlers: buildTestbenchHandlers(),
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-process-exited-box"]', { timeout: 8000 });
+        await page.waitForSelector('[data-testid="tb-rt-dtc-summary"]', { timeout: 8000 });
+      },
+    },
+    {
+      id: 'testbench/dem-no-0x19',
+      view: 'testbench',
+      state: 'dem-no-0x19',
+      kind: 'view',
+      title: 'Testbench · Running ECU with Dem Configured but UDS 0x19 Disabled (#1283)',
+      flagship: false,
+      localStorage: {
+        'autra.testbench.runtime.expanded.v1': 'true',
+      },
+      buildSession: ({ theme, language }) => {
+        const no0x19Snapshot = structuredClone(runningTbSnapshot);
+        no0x19Snapshot.catalog.diagnostic.supportedServices = [0x10, 0x22, 0x2e, 0x3e];
+        no0x19Snapshot.runtimeObservation.dtcSummary = {
+          available: false,
+          queriedEpochMs: null,
+          confirmedCount: 0,
+          pendingCount: 0,
+          totalConfigured: 1,
+          activeDtcs: [],
+        };
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'DemNo0x19Ecu' }),
+          projection: diagProjection,
+          testbenchSnapshot: no0x19Snapshot,
+          handlers: buildTestbenchHandlers(),
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-rt-dtc-no-0x19-badge"]', { timeout: 8000 });
+      },
+    },
 
     // ============================================================
-    // 3 Heavy Modal Sub-States (Real Chromium Layout & Font Wrapping)
+    // 4 Heavy Modal Sub-States (Real Chromium Layout & Font Wrapping)
     // ============================================================
+    {
+      id: 'modal/external-unsaved-conflict',
+      view: 'modal',
+      state: 'external-unsaved-conflict',
+      kind: 'modal',
+      title: 'Modal · 478px External Source Unsaved Conflict Long Paths (#1283)',
+      flagship: false,
+      en1080: true,
+      buildSession: ({ theme, language }) => {
+        const conflictSnapshot = structuredClone(runningTbSnapshot);
+        conflictSnapshot.state = 'stopped';
+        conflictSnapshot.freshness = 'stale';
+        conflictSnapshot.staleReason = 'external_changes';
+        conflictSnapshot.externalChanges = [
+          'workspace/projects/powertrain/controller_v2/delivery/generated/src/CanIf_Cfg.c',
+          'workspace/projects/powertrain/controller_v2/delivery/generated/src/CanIf_PBcfg.c',
+        ];
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'ConflictLongPathEcu', dirty: true }),
+          projection: diagProjection,
+          testbenchSnapshot: conflictSnapshot,
+        });
+      },
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-external-reload-rebuild-btn"]', {
+          timeout: 8000,
+        });
+        await page.locator('[data-testid="tb-external-reload-rebuild-btn"]').click();
+        await page.waitForSelector('[data-testid="tb-external-unsaved-dialog"]', { timeout: 8000 });
+      },
+    },
     {
       id: 'modal/dbc-delta',
       view: 'modal',

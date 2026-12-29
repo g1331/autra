@@ -36,8 +36,20 @@ use settings::{
     upsert_project_preference,
 };
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
+use tauri::Emitter;
+
+pub(crate) const TESTBENCH_SESSION_EXITED_EVENT: &str = "autra://testbench-session-exited";
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct TestbenchUnexpectedExit {
+    pub generation: u64,
+    pub session_id: Option<String>,
+    pub error: autosar_config_core::LocalizedText,
+}
 
 pub(crate) struct TestbenchArtifact {
     pub binary_path: PathBuf,
@@ -60,13 +72,37 @@ impl Drop for TestbenchArtifact {
 #[derive(Default)]
 pub(crate) struct TestbenchRuntime {
     pub session: Option<Arc<Mutex<VirtualEcuSession>>>,
+    pub session_generation: u64,
     pub bridge: Option<VirtualBusBridgeHandle>,
     pub artifact: Option<TestbenchArtifact>,
     pub last_stopped: Option<TestbenchSessionSnapshot>,
+    pub last_unexpected_exit: Option<TestbenchUnexpectedExit>,
     pub nv_store_dir: Option<PathBuf>,
 }
 
+fn sanitize_stopped_snapshot(snapshot: &mut TestbenchSessionSnapshot) {
+    snapshot.state = TestbenchSessionState::Stopped;
+    snapshot.s3_remaining_ms = None;
+    snapshot.active_security_level = 0;
+    snapshot.security_attempt_count = 0;
+    snapshot.security_delay_remaining_ms = 0;
+    snapshot.security_level_states.clear();
+    snapshot.bridge_status = None;
+}
+
 impl TestbenchRuntime {
+    pub fn install_session(
+        &mut self,
+        session: VirtualEcuSession,
+    ) -> (u64, Arc<Mutex<VirtualEcuSession>>) {
+        self.session_generation = self.session_generation.saturating_add(1);
+        self.last_stopped = None;
+        self.last_unexpected_exit = None;
+        let arc = Arc::new(Mutex::new(session));
+        self.session = Some(Arc::clone(&arc));
+        (self.session_generation, arc)
+    }
+
     pub fn stop_bridge(&mut self) {
         if let Some(mut bridge) = self.bridge.take() {
             let _ = bridge.stop();
@@ -75,6 +111,8 @@ impl TestbenchRuntime {
 
     pub fn stop_session(&mut self) {
         self.stop_bridge();
+        self.session_generation = self.session_generation.saturating_add(1);
+        self.last_unexpected_exit = None;
         if let Some(session) = self.session.take() {
             let _ = session.lock().stop();
         }
@@ -86,13 +124,42 @@ impl TestbenchRuntime {
         stale_reason: Option<TestbenchStaleReason>,
     ) {
         self.stop_bridge();
+        self.session_generation = self.session_generation.saturating_add(1);
+        self.last_unexpected_exit = None;
         if let Some(session) = self.session.take() {
             let mut guard = session.lock();
             let _ = guard.stop();
             let mut snapshot = guard.snapshot(freshness, stale_reason);
-            snapshot.state = TestbenchSessionState::Stopped;
+            sanitize_stopped_snapshot(&mut snapshot);
             self.last_stopped = Some(snapshot);
         }
+    }
+
+    pub fn retire_unexpected_exit(
+        &mut self,
+        expected_generation: u64,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+        error: autosar_config_core::LocalizedText,
+    ) -> Option<TestbenchUnexpectedExit> {
+        if self.session_generation != expected_generation {
+            return None;
+        }
+        self.stop_bridge();
+        let session = self.session.take()?;
+        let mut guard = session.lock();
+        let _ = guard.stop();
+        let mut snapshot = guard.snapshot(freshness, stale_reason);
+        let session_id = snapshot.session_id.clone();
+        sanitize_stopped_snapshot(&mut snapshot);
+        self.last_stopped = Some(snapshot);
+        let exit = TestbenchUnexpectedExit {
+            generation: expected_generation,
+            session_id,
+            error,
+        };
+        self.last_unexpected_exit = Some(exit.clone());
+        Some(exit)
     }
 
     pub fn clear_nv_store(&mut self) {
@@ -107,6 +174,7 @@ impl TestbenchRuntime {
         self.clear_nv_store();
         self.artifact = None;
         self.last_stopped = None;
+        self.last_unexpected_exit = None;
     }
 }
 
@@ -289,6 +357,7 @@ pub(super) struct AppState {
     doctor_owner: Mutex<OwnedProcessSlot>,
     smoke_owner: Mutex<OwnedProcessSlot>,
     pending_external_open: Mutex<Option<ExternalOpenRequest>>,
+    app_handle: OnceLock<tauri::AppHandle>,
     settings_file: PathBuf,
     instance: u64,
     rule_set_identity: Option<RuleSetIdentity>,
@@ -345,6 +414,7 @@ impl AppState {
             doctor_owner: Mutex::new(OwnedProcessSlot::default()),
             smoke_owner: Mutex::new(OwnedProcessSlot::default()),
             pending_external_open: Mutex::new(None),
+            app_handle: OnceLock::new(),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
             rule_set_identity,
@@ -697,6 +767,16 @@ impl AppState {
             capabilities: self.capabilities_locked(&session),
             input_fingerprint: fingerprint.into(),
         })
+    }
+
+    pub(crate) fn attach_app_handle(&self, handle: tauri::AppHandle) {
+        let _ = self.app_handle.set(handle);
+    }
+
+    pub(crate) fn emit_testbench_unexpected_exit(&self, payload: &TestbenchUnexpectedExit) {
+        if let Some(app) = self.app_handle.get() {
+            let _ = app.emit(TESTBENCH_SESSION_EXITED_EVENT, payload);
+        }
     }
 
     pub(crate) fn testbench_lock(&self) -> MutexGuard<'_, TestbenchRuntime> {

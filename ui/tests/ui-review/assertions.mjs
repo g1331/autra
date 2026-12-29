@@ -765,15 +765,24 @@ export function auditDomHardAssertions(options = {}) {
     }
 
     // ------------------------------------------------------------------
-    // 6. DID table last-column action button full-visibility hard check (#1171 P1-3)
+    // 6. DID & Dem DTC table last-column action button full-visibility hard check (#1171, #1283)
     //    Never skipped by data-allow-hscroll so narrow 1080×720 zh/en tree-open
-    //    regressions cannot clip the Locate / 定位 button.
+    //    regressions cannot clip Locate / 定位 or Delete / 删除 buttons.
     // ------------------------------------------------------------------
-    for (const table of doc.querySelectorAll('.diag-did-table')) {
+    for (const table of doc.querySelectorAll('.diag-did-table, .diag-dem-table')) {
       if (!isVisible(table)) continue;
       if (activeDialog && !activeDialog.contains(table)) continue;
+      const isDemTable = table.classList.contains('diag-dem-table');
       const wrap = table.closest('.eng-table-wrap') || table.parentElement;
       const wrapRect = wrap ? wrap.getBoundingClientRect() : null;
+      if (isDemTable && wrap && wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth) {
+        violations.push({
+          category: 'dem-table-overflow',
+          selector: describeEl(wrap),
+          message: `Dem DTC table wrapper overflows horizontally (scrollWidth=${wrap.scrollWidth} > clientWidth=${wrap.clientWidth})`,
+          detail: { scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth, vw },
+        });
+      }
       for (const btn of table.querySelectorAll('tbody tr td:last-child button')) {
         if (!isVisible(btn)) continue;
         const btnRect = btn.getBoundingClientRect();
@@ -788,15 +797,103 @@ export function auditDomHardAssertions(options = {}) {
           btn.clientWidth > 0 && btn.scrollWidth > btn.clientWidth + CLIP_TOLERANCE_PX;
         if (clippedViewport || clippedWrap || clippedSelf) {
           violations.push({
-            category: 'did-action-clipped',
+            category: isDemTable ? 'dem-action-clipped' : 'did-action-clipped',
             selector: describeEl(btn),
-            message: `DID table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
+            message: `${isDemTable ? 'Dem DTC' : 'DID'} table last-column action button "${(btn.textContent || '').trim()}" is clipped (btnRight=${Math.round(btnRect.right)}, wrapRight=${wrapRect ? Math.round(wrapRect.right) : 'n/a'}, vw=${vw})`,
             detail: {
               btnRight: Math.round(btnRect.right),
               wrapRight: wrapRect ? Math.round(wrapRect.right) : null,
               vw,
               scrollWidth: btn.scrollWidth,
               clientWidth: btn.clientWidth,
+            },
+          });
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // 6b. Testbench abnormal exit honesty, Dem 4-state honesty, & 478px conflict paths (#1283)
+    // ------------------------------------------------------------------
+    const exitedBox = doc.querySelector('[data-testid="tb-process-exited-box"]');
+    if (exitedBox && isVisible(exitedBox)) {
+      const boxText = exitedBox.textContent || '';
+      if (/虚拟\s*ECU\s*正在运行|virtual\s+ECU\s+session\s+is\s+running/i.test(boxText)) {
+        violations.push({
+          category: 'testbench-exited-contradiction',
+          selector: describeEl(exitedBox),
+          message: 'Abnormal exit alert must not claim the virtual ECU is still running',
+        });
+      }
+      const restartBtn = exitedBox.querySelector('[data-testid="tb-process-exited-restart-btn"]');
+      if (!restartBtn || !isVisible(restartBtn)) {
+        violations.push({
+          category: 'testbench-exited-missing-restart',
+          selector: describeEl(exitedBox),
+          message: 'Abnormal exit alert must render a visible one-click restart button',
+        });
+      }
+      const railItem = doc.querySelector('[data-testid="nav-rail-testbench"]');
+      if (railItem && railItem.getAttribute('data-ecu-running') === 'true') {
+        violations.push({
+          category: 'testbench-exited-stale-rail',
+          selector: describeEl(railItem),
+          message: 'Nav rail must not report data-ecu-running="true" after abnormal exit',
+        });
+      }
+    }
+
+    const dtcSummary = doc.querySelector('[data-testid="tb-rt-dtc-summary"]');
+    if (dtcSummary && isVisible(dtcSummary)) {
+      const demState = dtcSummary.getAttribute('data-dem-state');
+      if (demState && demState !== 'not-configured') {
+        const cardText =
+          (dtcSummary.closest('[data-testid="tb-rt-dtc-card"]') || dtcSummary).textContent || '';
+        if (/未启用\s*Dem|Dem\s+not\s+configured|Dem\s+disabled/i.test(cardText)) {
+          violations.push({
+            category: 'testbench-dem-false-unconfigured',
+            selector: describeEl(dtcSummary),
+            message: `Dem state "${demState}" must not display "未启用 Dem" / "Dem not configured"`,
+            detail: { demState },
+          });
+        }
+      }
+    }
+
+    const conflictDialog = doc.querySelector('[data-testid="tb-external-unsaved-dialog"]');
+    if (conflictDialog && isVisible(conflictDialog)) {
+      const dialogRoot =
+        conflictDialog.closest('[role="dialog"], [role="alertdialog"]') || conflictDialog;
+      const dialogRect = dialogRoot.getBoundingClientRect();
+      for (const chip of conflictDialog.querySelectorAll('.tb-external-file-chip')) {
+        if (!isVisible(chip)) continue;
+        const leaf = chip.querySelector('.tb-external-file-leaf');
+        if (!leaf || !isVisible(leaf)) {
+          violations.push({
+            category: 'conflict-path-leaf-missing',
+            selector: describeEl(chip),
+            message:
+              'Unsaved conflict path chip must render an unclipped .tb-external-file-leaf tail',
+          });
+          continue;
+        }
+        const chipRect = chip.getBoundingClientRect();
+        const leafRect = leaf.getBoundingClientRect();
+        const clippedChip = leafRect.right > chipRect.right + CLIP_TOLERANCE_PX;
+        const clippedDialog = leafRect.right > dialogRect.right + CLIP_TOLERANCE_PX;
+        const clippedSelf =
+          leaf.clientWidth > 0 && leaf.scrollWidth > leaf.clientWidth + CLIP_TOLERANCE_PX;
+        if (clippedChip || clippedDialog || clippedSelf) {
+          violations.push({
+            category: 'conflict-path-leaf-clipped',
+            selector: describeEl(leaf),
+            message: `Unsaved conflict path leaf "${(leaf.textContent || '').trim()}" is clipped`,
+            detail: {
+              leafRight: Math.round(leafRect.right),
+              chipRight: Math.round(chipRect.right),
+              dialogRight: Math.round(dialogRect.right),
+              scrollWidth: leaf.scrollWidth,
+              clientWidth: leaf.clientWidth,
             },
           });
         }

@@ -47,6 +47,17 @@ export function parseSingleDidReadRequest(requestHex: string | null | undefined)
   return ((bytes[1]! << 8) | bytes[2]!) & 0xffff;
 }
 
+export type TestbenchUnexpectedExitView = {
+  generation: number;
+  sessionId: string | null;
+  error: Text;
+};
+
+export type WorkbenchTestbenchSnapshot = TestbenchSessionSnapshot & {
+  sessionGeneration?: number | null;
+  unexpectedExit?: TestbenchUnexpectedExitView | null;
+};
+
 export type TestbenchDidTargetContext = {
   didHex: string;
   didNumeric: number | null;
@@ -86,7 +97,7 @@ export type DeliveryState = {
   applicationPreview: ApplicationInitializationPreview | null;
   applicationWarnings: Text[];
   applicationRecoveryFiles: string[];
-  testbenchSnapshot: TestbenchSessionSnapshot | null;
+  testbenchSnapshot: WorkbenchTestbenchSnapshot | null;
   testbenchBuildLog: string;
   testbenchBuildGeneration: number;
   testbenchBuildFingerprint: string | null;

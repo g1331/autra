@@ -41,6 +41,7 @@ import { targetLabel } from '../../shared/ui/labels';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Dialog, OwnedLog } from '../../shared/ui/Dialog';
 import { CollapsiblePanel, EmptyState } from '../../shared/ui/Primitives';
+import { errorText } from '../../shared/ui/forms';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
@@ -99,7 +100,6 @@ const RUNTIME_TESTBENCH_ERROR_KEYS = new Set([
   'backend.testbench.nm_rmr_unsupported',
   'backend.testbench.nm_sustained_bus_off_unsupported',
   'backend.testbench.frame_not_found',
-  'backend.testbench.process_exited',
   'backend.testbench.response_timeout',
   'backend.testbench.replay_empty',
   'backend.testbench.replay_parse_failed',
@@ -168,10 +168,56 @@ export function parseCanIdHex(raw: string, extended: boolean): number | null {
   return parsed;
 }
 
+const PROCESS_EXITED_TESTBENCH_ERROR_KEYS = new Set([
+  'backend.testbench.process_exited',
+  'backend.execution.already_completed',
+]);
+
+export function isProcessExitedTestbenchError(err: Text | null): boolean {
+  return Boolean(err && isMessage(err) && PROCESS_EXITED_TESTBENCH_ERROR_KEYS.has(err.key));
+}
+
 export function isRuntimeTestbenchError(err: Text | null, isRunning: boolean): boolean {
   if (!err) return false;
+  if (isProcessExitedTestbenchError(err)) return false;
   if (isMessage(err) && RUNTIME_TESTBENCH_ERROR_KEYS.has(err.key)) return true;
   return isRunning;
+}
+
+export function splitExternalPathDisplay(filePath: string): {
+  dirPrefix: string;
+  leaf: string;
+} {
+  const lastSlash = Math.max(filePath.lastIndexOf('/'), filePath.lastIndexOf('\\'));
+  if (lastSlash <= 0) {
+    return { dirPrefix: '', leaf: filePath };
+  }
+  const prevSlash = Math.max(
+    filePath.lastIndexOf('/', lastSlash - 1),
+    filePath.lastIndexOf('\\', lastSlash - 1),
+  );
+  const includeParent = prevSlash > 0 && filePath.length - prevSlash <= 42;
+  const splitIdx = includeParent ? prevSlash : lastSlash;
+  return {
+    dirPrefix: filePath.slice(0, splitIdx),
+    leaf: filePath.slice(splitIdx),
+  };
+}
+
+function ExternalPathChip({ filePath }: { filePath: string }) {
+  const { dirPrefix, leaf } = splitExternalPathDisplay(filePath);
+  return (
+    <span
+      className="tb-external-file-chip mono"
+      title={filePath}
+      tabIndex={0}
+      data-testid="tb-external-file-item"
+      data-full-path={filePath}
+    >
+      {dirPrefix ? <span className="tb-external-file-dir">{dirPrefix}</span> : null}
+      <span className="tb-external-file-leaf">{leaf}</span>
+    </span>
+  );
 }
 
 function comBitPos(startBit: number, bigEndian: boolean, ordinal: number): number {
@@ -729,6 +775,24 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       })),
     [c.testbenchExternalDiff],
   );
+  const processExitedError: Text | null =
+    !isRunning && snapshot?.unexpectedExit
+      ? errorText(snapshot.unexpectedExit.error)
+      : isProcessExitedTestbenchError(c.testbenchError)
+        ? c.testbenchError
+        : null;
+  const processExitedActive = Boolean(processExitedError && !isRunning && !hasExternalChanges);
+  const interactDisabledReason = canInteract
+    ? undefined
+    : c.busy
+      ? busyReason
+      : processExitedActive
+        ? t('editor.testbench.processExitedTitle')
+        : !isRunning
+          ? t('editor.testbench.didReadDisabledNotRunning')
+          : hasExternalChanges
+            ? t('editor.testbench.externalChangesStartBlocked')
+            : t('editor.testbench.bannerStale');
   const runtimeErrorActive = isRuntimeTestbenchError(c.testbenchError, isRunning);
 
   const unfilteredTraces = useMemo(
@@ -1018,7 +1082,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     ? 'is-stale'
     : isRunning
       ? 'is-running'
-      : c.testbenchError && !runtimeErrorActive && !hasExternalChanges
+      : processExitedActive || (c.testbenchError && !runtimeErrorActive && !hasExternalChanges)
         ? 'is-error'
         : '';
 
@@ -1034,9 +1098,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           ? t('editor.testbench.bannerStale')
           : isRunning
             ? t('editor.testbench.bannerRunning')
-            : isFresh
-              ? t('editor.testbench.bannerReady')
-              : t('editor.testbench.bannerNotBuilt');
+            : processExitedActive
+              ? t('editor.testbench.bannerExited')
+              : isFresh
+                ? t('editor.testbench.bannerReady')
+                : t('editor.testbench.bannerNotBuilt');
 
   const defaultStepMs = catalog?.defaultStepMs ?? 10;
   const nmCatalog = catalog?.networkManagement ?? null;
@@ -1356,9 +1422,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             {externalChangedFiles.length > 0 ? (
               <div className="tb-external-file-list">
                 {externalChangedFiles.map((filePath) => (
-                  <span key={filePath} className="tb-external-file-chip mono" title={filePath}>
-                    {filePath}
-                  </span>
+                  <ExternalPathChip key={filePath} filePath={filePath} />
                 ))}
               </div>
             ) : null}
@@ -1577,17 +1641,39 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           {externalChangedFiles.length > 0 ? (
             <div className="tb-external-file-list" data-testid="tb-external-file-list">
               {externalChangedFiles.map((filePath) => (
-                <span key={filePath} className="tb-external-file-chip mono" title={filePath}>
-                  {filePath}
-                </span>
+                <ExternalPathChip key={filePath} filePath={filePath} />
               ))}
             </div>
           ) : null}
         </Section>
       ) : null}
 
-      {c.testbenchError && !hasExternalChanges ? (
-        runtimeErrorActive ? (
+      {!hasExternalChanges && (processExitedError || c.testbenchError) ? (
+        processExitedError ? (
+          <div className="tb-alert-box" role="alert" data-testid="tb-process-exited-box">
+            <div className="tb-alert-head">
+              <span className="tb-alert-title">
+                <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                {t('editor.testbench.processExitedTitle')}
+              </span>
+              <Button
+                icon={<RotateCcw size={iconSize.inline} aria-hidden="true" />}
+                disabled={!canStart}
+                disabledReason={startDisabledReason}
+                onClick={() => c.startVirtualEcu()}
+                data-testid="tb-process-exited-restart-btn"
+              >
+                {t('editor.testbench.restartAfterExit')}
+              </Button>
+            </div>
+            <p className="tb-alert-text" data-testid="tb-process-exited-hint">
+              {t('editor.testbench.processExitedHint')}
+            </p>
+            <p className="tb-alert-text mono" data-testid="tb-process-exited-detail">
+              {text(processExitedError)}
+            </p>
+          </div>
+        ) : runtimeErrorActive && c.testbenchError ? (
           <div className="tb-alert-box is-warning" role="alert" data-testid="tb-runtime-error-box">
             <div className="tb-alert-head">
               <span className="tb-alert-title">
@@ -1598,7 +1684,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <p className="tb-alert-text">{text(c.testbenchError)}</p>
             <p className="tb-alert-hint">{t('editor.testbench.runtimeErrorHint')}</p>
           </div>
-        ) : (
+        ) : c.testbenchError ? (
           <div className="tb-alert-box" role="alert" data-testid="tb-error-box">
             <div className="tb-alert-head">
               <span className="tb-alert-title">
@@ -1618,7 +1704,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <p className="tb-alert-text">{t('editor.testbench.buildFailureHint')}</p>
             <OwnedLog text={text(c.testbenchError)} label={t('editor.dialog.details')} />
           </div>
-        )
+        ) : null
       ) : null}
 
       {c.testbenchRejection ? (
@@ -2228,6 +2314,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         <Button
                           icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canSendConfigured}
+                          disabledReason={interactDisabledReason}
                           onClick={handleSendConfiguredFrame}
                           data-testid="tb-send-can-btn"
                         >
@@ -2236,12 +2323,17 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         <Button
                           icon={<StepForward size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract}
+                          disabledReason={interactDisabledReason}
                           onClick={() => c.stepVirtualEcu(defaultStepMs)}
                           data-testid="tb-step-btn"
                         >
                           {t('editor.testbench.stepBtn', { ms: defaultStepMs })}
                         </Button>
-                        <Button disabled={!canInteract} onClick={() => c.stepVirtualEcu(100)}>
+                        <Button
+                          disabled={!canInteract}
+                          disabledReason={interactDisabledReason}
+                          onClick={() => c.stepVirtualEcu(100)}
+                        >
                           {t('editor.testbench.stepBtn', { ms: 100 })}
                         </Button>
                       </div>
@@ -2362,6 +2454,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       <Button
                         icon={<Send size={iconSize.inline} aria-hidden="true" />}
                         disabled={!canSendRaw}
+                        disabledReason={interactDisabledReason}
                         onClick={handleSendRawFrame}
                         data-testid="tb-send-raw-btn"
                       >
@@ -2434,6 +2527,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               c.setTestbenchSelectedDid?.(next);
             }}
             canInteract={canInteract}
+            interactDisabledReason={interactDisabledReason}
             activeTab={udsConsoleTab}
             onTabChange={setUdsConsoleTab}
             onSendUds={handleSendUds}
@@ -3008,6 +3102,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
           <TestbenchRuntimePanel
             observation={snapshot?.runtimeObservation ?? null}
+            diagnostic={diag}
+            isRunning={isRunning}
             channels={channels}
             channelModes={snapshot?.channelModes ?? {}}
             nmChannels={nmChannelStates}

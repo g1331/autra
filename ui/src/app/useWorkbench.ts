@@ -142,7 +142,11 @@ function useWorkbenchController() {
   useSyncAssemblyProjection(session, assembly.loadAssemblyProjection);
   useSyncGatewayProjection(session, gateway.loadGatewayProjection);
   useSyncLinProjection(session, lin.loadLinProjection);
-  useSyncTestbenchStatus(session, testbench.refreshTestbenchStatus);
+  useSyncTestbenchStatus(
+    session,
+    testbench.refreshTestbenchStatus,
+    testbench.handleSessionExitedEvent,
+  );
 
   function actionReason(action: string) {
     if (!native) return message('controller.error.desktopRequired');

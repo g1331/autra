@@ -7,6 +7,9 @@ import type {
   AssemblyProjection,
   TestbenchChannel,
   TestbenchChannelMode,
+  TestbenchDemEvent,
+  TestbenchDiagnosticInfo,
+  TestbenchDtcRecord,
   TestbenchNmChannelState,
   TestbenchRuntimeObservation,
 } from '../../ipc/types';
@@ -62,8 +65,102 @@ function collectConfiguredQueuedReceivers(
   return out;
 }
 
+export type TestbenchDemState =
+  | { kind: 'not-configured' }
+  | {
+      kind: 'stopped';
+      configuredCount: number;
+      events: readonly TestbenchDemEvent[];
+      supportsReadDtc: boolean;
+    }
+  | {
+      kind: 'missing-read-service';
+      configuredCount: number;
+      events: readonly TestbenchDemEvent[];
+    }
+  | {
+      kind: 'running-unqueried';
+      configuredCount: number;
+    }
+  | {
+      kind: 'running-queried';
+      configuredCount: number;
+      confirmedCount: number;
+      pendingCount: number;
+      activeDtcs: readonly TestbenchDtcRecord[];
+      queriedEpochMs: number;
+    };
+
+export function resolveTestbenchDemState({
+  diagnostic,
+  observation,
+  isRunning,
+}: {
+  diagnostic?: TestbenchDiagnosticInfo | null;
+  observation: TestbenchRuntimeObservation | null;
+  isRunning?: boolean;
+}): TestbenchDemState {
+  const dem = diagnostic?.dem ?? null;
+  const dtc = observation?.dtcSummary ?? null;
+  const hasDem = dem !== null || Boolean(dtc && (dtc.available || dtc.totalConfigured > 0));
+  if (!hasDem) {
+    return { kind: 'not-configured' };
+  }
+  const events = dem?.events ?? [];
+  const configuredCount = dem ? dem.events.length : (dtc?.totalConfigured ?? 0);
+  const supportsReadDtc = diagnostic
+    ? diagnostic.supportedServices.includes(0x19) || Boolean(dtc?.available)
+    : Boolean(dtc?.available);
+  const running = isRunning ?? Boolean(observation !== null);
+
+  if (!running) {
+    return {
+      kind: 'stopped',
+      configuredCount,
+      events,
+      supportsReadDtc,
+    };
+  }
+  if (!supportsReadDtc) {
+    return {
+      kind: 'missing-read-service',
+      configuredCount,
+      events,
+    };
+  }
+  if (dtc && dtc.queriedEpochMs != null) {
+    return {
+      kind: 'running-queried',
+      configuredCount,
+      confirmedCount: dtc.confirmedCount,
+      pendingCount: dtc.pendingCount,
+      activeDtcs: dtc.activeDtcs,
+      queriedEpochMs: dtc.queriedEpochMs,
+    };
+  }
+  return {
+    kind: 'running-unqueried',
+    configuredCount,
+  };
+}
+
+function formatConfiguredEventsPreview(events: readonly TestbenchDemEvent[]): {
+  shortText: string;
+  fullText: string;
+} {
+  const formatted = events.map((ev) => `${ev.name} ${ev.dtcHex}`);
+  const fullText = formatted.join(', ');
+  const shortText =
+    formatted.length > 2
+      ? `${formatted.slice(0, 2).join(', ')} +${formatted.length - 2}`
+      : fullText;
+  return { shortText, fullText };
+}
+
 export function TestbenchRuntimePanel({
   observation,
+  diagnostic = null,
+  isRunning,
   channels,
   channelModes,
   nmChannels,
@@ -74,6 +171,8 @@ export function TestbenchRuntimePanel({
   bridgeDroppedFrames = null,
 }: {
   observation: TestbenchRuntimeObservation | null;
+  diagnostic?: TestbenchDiagnosticInfo | null;
+  isRunning?: boolean;
   channels: readonly TestbenchChannel[];
   channelModes: Record<number, TestbenchChannelMode | undefined>;
   nmChannels: readonly TestbenchNmChannelState[];
@@ -95,8 +194,22 @@ export function TestbenchRuntimePanel({
   const tickCount = observation?.tickCount ?? epochMs;
   const osTasks = observation?.osTasks ?? [];
   const rxTimeouts = observation?.rxTimeouts ?? [];
-  const dtc = observation?.dtcSummary ?? null;
-  const canRefreshDtc = canInteract && Boolean(dtc?.available);
+  const demState = resolveTestbenchDemState({ diagnostic, observation, isRunning });
+  const canRefreshDtc =
+    canInteract && (demState.kind === 'running-unqueried' || demState.kind === 'running-queried');
+  const refreshDisabledReason = canRefreshDtc
+    ? undefined
+    : demState.kind === 'missing-read-service'
+      ? t('editor.testbench.rt.dtcNoReadServiceReason')
+      : demState.kind === 'stopped'
+        ? demState.supportsReadDtc
+          ? t('editor.testbench.rt.dtcStoppedHint')
+          : t('editor.testbench.rt.dtcNoReadServiceReason')
+        : t('editor.testbench.rt.dtcStoppedHint');
+  const configuredEventsPreview =
+    demState.kind === 'stopped' || demState.kind === 'missing-read-service'
+      ? formatConfiguredEventsPreview(demState.events)
+      : null;
 
   return (
     <Section
@@ -205,13 +318,14 @@ export function TestbenchRuntimePanel({
             <div className="tb-rt-card" data-testid="tb-rt-dtc-card">
               <div className="tb-rt-card-head">
                 <span className="tb-rt-card-title">{t('editor.testbench.rt.dtcCardTitle')}</span>
-                {dtc?.available ? (
+                {demState.kind !== 'not-configured' ? (
                   <Button
                     variant="ghost"
                     size="sm"
                     icon={<RefreshCw size={11} aria-hidden="true" />}
                     className="tb-mini-action"
                     disabled={!canRefreshDtc}
+                    disabledReason={refreshDisabledReason}
                     onClick={onRefreshDtcs}
                     data-testid="tb-rt-refresh-dtc-btn"
                   >
@@ -219,19 +333,51 @@ export function TestbenchRuntimePanel({
                   </Button>
                 ) : null}
               </div>
-              <div className="tb-rt-dtc-strip mono" data-testid="tb-rt-dtc-summary">
-                {dtc?.available ? (
-                  dtc.queriedEpochMs != null ? (
-                    <>
-                      <span
-                        className={`tb-rt-badge${dtc.confirmedCount > 0 ? ' is-err' : ' is-ok'}`}
-                      >
-                        {t('editor.testbench.rt.dtcConfirmed', { count: dtc.confirmedCount })}
+              <div
+                className="tb-rt-dtc-strip mono"
+                data-testid="tb-rt-dtc-summary"
+                data-dem-state={demState.kind}
+              >
+                {demState.kind === 'not-configured' ? (
+                  <span className="tb-rt-tag" data-testid="tb-rt-dtc-state-label">
+                    {t('editor.testbench.rt.dtcNotConfigured')}
+                  </span>
+                ) : demState.kind === 'stopped' ? (
+                  <>
+                    <span className="tb-rt-badge" data-testid="tb-rt-dtc-configured-badge">
+                      {t('editor.testbench.rt.dtcConfiguredCount', {
+                        count: demState.configuredCount,
+                      })}
+                    </span>
+                    {!demState.supportsReadDtc ? (
+                      <span className="tb-rt-badge is-warn" data-testid="tb-rt-dtc-no-0x19-badge">
+                        {t('editor.testbench.rt.dtcNoReadServiceBadge')}
                       </span>
-                      <span className={`tb-rt-badge${dtc.pendingCount > 0 ? ' is-warn' : ''}`}>
-                        {t('editor.testbench.rt.dtcPending', { count: dtc.pendingCount })}
-                      </span>
-                      {dtc.activeDtcs.slice(0, 2).map((rec) => (
+                    ) : null}
+                  </>
+                ) : demState.kind === 'missing-read-service' ? (
+                  <>
+                    <span className="tb-rt-badge" data-testid="tb-rt-dtc-configured-badge">
+                      {t('editor.testbench.rt.dtcConfiguredCount', {
+                        count: demState.configuredCount,
+                      })}
+                    </span>
+                    <span className="tb-rt-badge is-warn" data-testid="tb-rt-dtc-no-0x19-badge">
+                      {t('editor.testbench.rt.dtcNoReadServiceBadge')}
+                    </span>
+                  </>
+                ) : demState.kind === 'running-queried' ? (
+                  <>
+                    <span
+                      className={`tb-rt-badge${demState.confirmedCount > 0 ? ' is-err' : ' is-ok'}`}
+                    >
+                      {t('editor.testbench.rt.dtcConfirmed', { count: demState.confirmedCount })}
+                    </span>
+                    <span className={`tb-rt-badge${demState.pendingCount > 0 ? ' is-warn' : ''}`}>
+                      {t('editor.testbench.rt.dtcPending', { count: demState.pendingCount })}
+                    </span>
+                    {demState.activeDtcs.length > 0 ? (
+                      demState.activeDtcs.slice(0, 2).map((rec) => (
                         <span
                           key={rec.dtcHex}
                           className="tb-rt-badge is-err"
@@ -239,15 +385,54 @@ export function TestbenchRuntimePanel({
                         >
                           {rec.dtcHex}
                         </span>
-                      ))}
-                    </>
-                  ) : (
-                    <span className="tb-rt-tag">{t('editor.testbench.rt.dtcUnqueried')}</span>
-                  )
+                      ))
+                    ) : (
+                      <span className="tb-rt-tag" data-testid="tb-rt-dtc-live-empty">
+                        {t('editor.testbench.rt.dtcLiveEmpty', {
+                          count: demState.configuredCount,
+                        })}
+                      </span>
+                    )}
+                  </>
                 ) : (
-                  <span className="tb-rt-tag">{t('editor.testbench.rt.dtcNotConfigured')}</span>
+                  <>
+                    <span className="tb-rt-badge" data-testid="tb-rt-dtc-configured-badge">
+                      {t('editor.testbench.rt.dtcConfiguredCount', {
+                        count: demState.configuredCount,
+                      })}
+                    </span>
+                    <span className="tb-rt-tag">{t('editor.testbench.rt.dtcUnqueried')}</span>
+                  </>
                 )}
               </div>
+              {configuredEventsPreview && configuredEventsPreview.shortText ? (
+                <p
+                  className="tb-rt-dtc-overview mono"
+                  title={configuredEventsPreview.fullText}
+                  data-testid="tb-rt-dtc-configured-overview"
+                >
+                  {t('editor.testbench.rt.dtcConfiguredOverview', {
+                    events: configuredEventsPreview.shortText,
+                  })}
+                </p>
+              ) : null}
+              {demState.kind === 'stopped' ? (
+                <p className="tb-rt-dtc-note" data-testid="tb-rt-dtc-status-note">
+                  {demState.supportsReadDtc
+                    ? t('editor.testbench.rt.dtcStoppedHint')
+                    : t('editor.testbench.rt.dtcStoppedNoReadServiceHint')}
+                </p>
+              ) : demState.kind === 'missing-read-service' ? (
+                <p className="tb-rt-dtc-note" data-testid="tb-rt-dtc-status-note">
+                  {t('editor.testbench.rt.dtcNoReadServiceHint', {
+                    count: demState.configuredCount,
+                  })}
+                </p>
+              ) : demState.kind === 'running-unqueried' || demState.kind === 'running-queried' ? (
+                <p className="tb-rt-dtc-note" data-testid="tb-rt-dtc-capability-note">
+                  {t('editor.testbench.rt.dtcCapabilityNote')}
+                </p>
+              ) : null}
               {rxTimeouts.length > 0 ? (
                 <div className="tb-rt-list">
                   {rxTimeouts.slice(0, 3).map((item) => {

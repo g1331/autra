@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent } from 'react';
-import { message } from '../../i18n';
+import { listen } from '@tauri-apps/api/event';
+import { isMessage, message } from '../../i18n';
 import type {
   ExternalReloadMode,
   TestbenchChannelMode,
-  TestbenchSessionSnapshot,
   TestbenchTurnResult,
   UdsResponseView,
   VirtualEcuBridgeStartRequest,
@@ -24,15 +24,74 @@ import type { CapturedUdsEntryMeta, WorkbenchSession } from '../../app/session';
 import { projectNeedsSave } from '../project/state';
 import { errorText } from '../../shared/ui/forms';
 import { native } from '../../ipc/native';
-import { parseSingleDidReadRequest } from './state';
+import {
+  parseSingleDidReadRequest,
+  type TestbenchUnexpectedExitView,
+  type WorkbenchTestbenchSnapshot,
+} from './state';
+
+export const TESTBENCH_SESSION_EXITED_EVENT = 'autra://testbench-session-exited';
 
 interface Dependencies {
   run: RunOperation;
 }
 
+type SessionGuardBox = {
+  seq: number;
+  backendGen: number;
+};
+
+const fallbackGuardBySession = new WeakMap<WorkbenchSession, SessionGuardBox>();
+
+function getSessionGuard(session: WorkbenchSession): SessionGuardBox {
+  if (session.testbenchSessionSeq && session.testbenchBackendGeneration) {
+    const seqRef = session.testbenchSessionSeq;
+    const genRef = session.testbenchBackendGeneration;
+    return {
+      get seq() {
+        return seqRef.current;
+      },
+      set seq(value: number) {
+        seqRef.current = value;
+      },
+      get backendGen() {
+        return genRef.current;
+      },
+      set backendGen(value: number) {
+        genRef.current = value;
+      },
+    };
+  }
+  let box = fallbackGuardBySession.get(session);
+  if (!box) {
+    box = { seq: 0, backendGen: 0 };
+    fallbackGuardBySession.set(session, box);
+  }
+  return box;
+}
+
+function isProcessExitErrorKey(key: string): boolean {
+  return (
+    key === 'backend.testbench.process_exited' || key === 'backend.execution.already_completed'
+  );
+}
+
+function isTestbenchUnexpectedExitPayload(value: unknown): value is TestbenchUnexpectedExitView {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.generation === 'number' &&
+    (candidate.sessionId === null ||
+      candidate.sessionId === undefined ||
+      typeof candidate.sessionId === 'string') &&
+    candidate.error !== undefined &&
+    candidate.error !== null
+  );
+}
+
 function resolveCatalogExpectedBytes(
   response: UdsResponseView,
-  snapshot: TestbenchSessionSnapshot | null,
+  snapshot: WorkbenchTestbenchSnapshot | null,
 ): number | null {
   const singleDid = parseSingleDidReadRequest(response.requestHex);
   if (singleDid === null) return null;
@@ -43,6 +102,7 @@ function resolveCatalogExpectedBytes(
 export function createTestbenchActions(session: WorkbenchSession, dependencies: Dependencies) {
   const { run } = dependencies;
   const { call, stateRef, patchState } = session;
+  const guard = getSessionGuard(session);
   const liveUdsMetaRef = session.liveUdsMeta ?? {
     current: new WeakMap<UdsResponseView, CapturedUdsEntryMeta>(),
   };
@@ -54,23 +114,117 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     return liveUdsMetaRef.current;
   }
 
+  function advanceSessionEpoch(): number {
+    guard.seq += 1;
+    return guard.seq;
+  }
+
+  function acceptSnapshotGeneration(snapshot: WorkbenchTestbenchSnapshot): boolean {
+    const gen = snapshot.sessionGeneration;
+    if (typeof gen === 'number') {
+      if (gen < guard.backendGen) return false;
+      if (gen > guard.backendGen) guard.backendGen = gen;
+    }
+    return true;
+  }
+
+  function withActiveGeneration(snapshot: WorkbenchTestbenchSnapshot): WorkbenchTestbenchSnapshot {
+    if (typeof snapshot.sessionGeneration === 'number') {
+      return snapshot;
+    }
+    if (guard.backendGen > 0) {
+      return { ...snapshot, sessionGeneration: guard.backendGen };
+    }
+    return snapshot;
+  }
+
   async function refreshTestbenchStatus() {
     if (!native || !stateRef.current.workspace || !session.capabilitiesRef.current?.hasWorkspace)
       return;
+    const reqSeq = guard.seq;
+    const reqGen = guard.backendGen;
     try {
-      const snapshot = await call('testbench_status');
+      const snapshot = (await call('testbench_status')) as WorkbenchTestbenchSnapshot;
+      if (!snapshot || typeof snapshot !== 'object') return;
+      if (reqSeq !== guard.seq) return;
+      if (typeof snapshot.sessionGeneration === 'number' && snapshot.sessionGeneration < reqGen) {
+        return;
+      }
+      if (!acceptSnapshotGeneration(snapshot)) return;
       const hasExternal =
         snapshot.staleReason === 'external_changes' || (snapshot.externalChanges?.length ?? 0) > 0;
+      const unexpectedError =
+        !hasExternal && snapshot.state !== 'running' && snapshot.unexpectedExit
+          ? errorText(snapshot.unexpectedExit.error)
+          : null;
+      const currentError = stateRef.current.testbenchError;
+      const shouldClearStaleExitError =
+        !hasExternal &&
+        !unexpectedError &&
+        isMessage(currentError) &&
+        isProcessExitErrorKey(currentError.key);
       patchState({
         testbenchSnapshot: snapshot,
-        ...(hasExternal ? { testbenchError: null } : {}),
+        ...(hasExternal
+          ? { testbenchError: null }
+          : unexpectedError
+            ? { testbenchError: unexpectedError }
+            : shouldClearStaleExitError
+              ? { testbenchError: null }
+              : {}),
       });
     } catch {
       // Status refresh is opportunistic; explicit operations surface actionable errors.
     }
   }
 
+  function handleSessionExitedEvent(payload: unknown) {
+    if (!isTestbenchUnexpectedExitPayload(payload)) return;
+    if (payload.generation < guard.backendGen) return;
+    const currentSnap = stateRef.current.testbenchSnapshot;
+    if (
+      currentSnap?.state === 'running' &&
+      currentSnap.sessionId &&
+      payload.sessionId &&
+      currentSnap.sessionId !== payload.sessionId
+    ) {
+      return;
+    }
+    guard.backendGen = Math.max(guard.backendGen, payload.generation);
+    const normalizedExit: TestbenchUnexpectedExitView = {
+      generation: payload.generation,
+      sessionId: payload.sessionId ?? null,
+      error: errorText(payload.error),
+    };
+    const hasExternal = Boolean(
+      currentSnap &&
+      (currentSnap.staleReason === 'external_changes' ||
+        (currentSnap.externalChanges?.length ?? 0) > 0),
+    );
+    if (currentSnap) {
+      patchState({
+        testbenchSnapshot: {
+          ...currentSnap,
+          state: 'stopped',
+          s3RemainingMs: null,
+          activeSecurityLevel: 0,
+          securityAttemptCount: 0,
+          securityDelayRemainingMs: 0,
+          securityLevelStates: [],
+          bridgeStatus: null,
+          sessionGeneration: payload.generation,
+          unexpectedExit: normalizedExit,
+        },
+        ...(hasExternal ? {} : { testbenchError: normalizedExit.error }),
+      });
+    } else if (!hasExternal) {
+      patchState({ testbenchError: normalizedExit.error });
+    }
+    void refreshTestbenchStatus();
+  }
+
   function buildTestbenchEcu() {
+    const opSeq = advanceSessionEpoch();
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.buildTestbench') },
@@ -83,6 +237,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
             buildDirectory: null,
           });
         } catch (error) {
+          if (opSeq !== guard.seq) throw error;
           if (isExternalSourceChangedError(error)) {
             const currentIssues = stateRef.current.integrationIssues ?? [];
             const cleanedIssues = currentIssues.filter((issue) => issue.code !== 'SOURCE_CHANGED');
@@ -101,7 +256,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (report) => {
-        if (!report) return;
+        if (!report || opSeq !== guard.seq) return;
         const current = stateRef.current;
         const currentIssues = current.integrationIssues ?? [];
         const remainingConfigIssues = currentIssues.filter(
@@ -195,11 +350,13 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     mode: ExternalReloadMode,
     rebuildAfter: boolean,
   ) {
+    const opSeq = advanceSessionEpoch();
     let shouldRebuild = false;
     await run(
       { kind: 'action', label: message('activity.reloadExternalSources') },
       async () => call('reload_external_sources', { mode }),
       (outcome) => {
+        if (opSeq !== guard.seq) return;
         const currentIssues = stateRef.current.integrationIssues ?? [];
         const remainingIssues = currentIssues.filter((issue) => issue.code !== 'SOURCE_CHANGED');
         patchState({
@@ -261,13 +418,15 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function startVirtualEcu() {
+    const opSeq = advanceSessionEpoch();
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.startVirtualEcu') },
       async () => {
         try {
-          return await call('start_virtual_ecu');
+          return (await call('start_virtual_ecu')) as WorkbenchTestbenchSnapshot;
         } catch (error) {
+          if (opSeq !== guard.seq) throw error;
           if (isExternalSourceChangedError(error)) {
             patchState({ testbenchError: null });
             await refreshTestbenchStatus();
@@ -279,7 +438,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (snapshot) => {
-        if (!snapshot) return;
+        if (!snapshot || opSeq !== guard.seq || !acceptSnapshotGeneration(snapshot)) return;
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
@@ -292,13 +451,17 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function restartVirtualEcu(preserveNvStore: boolean) {
+    const opSeq = advanceSessionEpoch();
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.restartVirtualEcu') },
       async () => {
         try {
-          return await call('restart_virtual_ecu', { preserveNvStore });
+          return (await call('restart_virtual_ecu', {
+            preserveNvStore,
+          })) as WorkbenchTestbenchSnapshot;
         } catch (error) {
+          if (opSeq !== guard.seq) throw error;
           if (isExternalSourceChangedError(error)) {
             patchState({ testbenchError: null });
             await refreshTestbenchStatus();
@@ -310,7 +473,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         }
       },
       (snapshot) => {
-        if (!snapshot) return;
+        if (!snapshot || opSeq !== guard.seq || !acceptSnapshotGeneration(snapshot)) return;
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
@@ -322,18 +485,23 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function stopVirtualEcu() {
+    const opSeq = advanceSessionEpoch();
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.stopVirtualEcu') },
       async () => {
         try {
-          return await call('stop_virtual_ecu');
+          return (await call('stop_virtual_ecu')) as WorkbenchTestbenchSnapshot;
         } catch (error) {
-          patchState({ testbenchError: errorText(error) });
+          if (opSeq === guard.seq) {
+            patchState({ testbenchError: errorText(error) });
+            void refreshTestbenchStatus();
+          }
           throw error;
         }
       },
       (snapshot) => {
+        if (opSeq !== guard.seq || !acceptSnapshotGeneration(snapshot)) return;
         patchState({
           testbenchSnapshot: snapshot,
           testbenchError: null,
@@ -344,6 +512,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function runTurnCommand(labelKey: string, invoke: () => Promise<TestbenchTurnResult>) {
+    const turnSeq = guard.seq;
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message(labelKey) },
@@ -351,13 +520,17 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         try {
           return await invoke();
         } catch (error) {
-          patchState({ testbenchError: errorText(error) });
+          if (turnSeq === guard.seq) {
+            patchState({ testbenchError: errorText(error) });
+            void refreshTestbenchStatus();
+          }
           throw error;
         }
       },
       (result) => {
+        if (turnSeq !== guard.seq) return;
         patchState({
-          testbenchSnapshot: result.snapshot,
+          testbenchSnapshot: withActiveGeneration(result.snapshot),
           testbenchRejection: result.rejection,
           testbenchError: null,
         });
@@ -365,23 +538,24 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
   }
 
-  function sendVirtualEcuCan(request: VirtualEcuCanRequest) {
-    runTurnCommand('activity.sendCanFrame', () => call('virtual_ecu_send_can', { request }));
-  }
-
-  function sendVirtualEcuUds(request: VirtualEcuUdsRequest) {
+  function runUdsTurnCommand(labelKey: string, invoke: () => Promise<TestbenchTurnResult>) {
+    const turnSeq = guard.seq;
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
-      { kind: 'action', label: message('activity.sendUdsRequest') },
+      { kind: 'action', label: message(labelKey) },
       async () => {
         try {
-          return await call('virtual_ecu_send_uds', { request });
+          return await invoke();
         } catch (error) {
-          patchState({ testbenchError: errorText(error) });
+          if (turnSeq === guard.seq) {
+            patchState({ testbenchError: errorText(error) });
+            void refreshTestbenchStatus();
+          }
           throw error;
         }
       },
       (result) => {
+        if (turnSeq !== guard.seq) return;
         const current = stateRef.current;
         if (result.udsResponse) {
           getLiveUdsMeta().set(result.udsResponse, {
@@ -400,13 +574,21 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         const prev = current.testbenchUdsHistory;
         const nextHistory = result.udsResponse ? [result.udsResponse, ...prev].slice(0, 30) : prev;
         patchState({
-          testbenchSnapshot: result.snapshot,
+          testbenchSnapshot: withActiveGeneration(result.snapshot),
           testbenchRejection: result.rejection,
           testbenchError: null,
           testbenchUdsHistory: nextHistory,
         });
       },
     );
+  }
+
+  function sendVirtualEcuCan(request: VirtualEcuCanRequest) {
+    runTurnCommand('activity.sendCanFrame', () => call('virtual_ecu_send_can', { request }));
+  }
+
+  function sendVirtualEcuUds(request: VirtualEcuUdsRequest) {
+    runUdsTurnCommand('activity.sendUdsRequest', () => call('virtual_ecu_send_uds', { request }));
   }
 
   function stepVirtualEcu(advanceMs: number) {
@@ -440,43 +622,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function refreshVirtualEcuDtcs() {
-    patchState({ testbenchError: null, testbenchRejection: null });
-    void run(
-      { kind: 'action', label: message('activity.refreshDtcs') },
-      async () => {
-        try {
-          return await call('virtual_ecu_refresh_dtcs');
-        } catch (error) {
-          patchState({ testbenchError: errorText(error) });
-          throw error;
-        }
-      },
-      (result) => {
-        const current = stateRef.current;
-        if (result.udsResponse) {
-          getLiveUdsMeta().set(result.udsResponse, {
-            expectedBytes: resolveCatalogExpectedBytes(
-              result.udsResponse,
-              result.snapshot ?? current.testbenchSnapshot,
-            ),
-            buildGeneration: current.testbenchBuildGeneration ?? 0,
-            buildFingerprint:
-              current.testbenchBuildFingerprint ??
-              result.snapshot?.sessionId ??
-              current.testbenchSnapshot?.sessionId ??
-              null,
-          });
-        }
-        const prev = current.testbenchUdsHistory;
-        const nextHistory = result.udsResponse ? [result.udsResponse, ...prev].slice(0, 30) : prev;
-        patchState({
-          testbenchSnapshot: result.snapshot,
-          testbenchRejection: result.rejection,
-          testbenchError: null,
-          testbenchUdsHistory: nextHistory,
-        });
-      },
-    );
+    runUdsTurnCommand('activity.refreshDtcs', () => call('virtual_ecu_refresh_dtcs'));
   }
 
   function replayVirtualEcuTrace(request: VirtualEcuTraceReplayRequest) {
@@ -484,6 +630,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function startVirtualEcuBridge(request: VirtualEcuBridgeStartRequest) {
+    const turnSeq = guard.seq;
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.startBridge') },
@@ -491,13 +638,17 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         try {
           return await call('virtual_ecu_start_bridge', { request });
         } catch (error) {
-          patchState({ testbenchError: errorText(error) });
+          if (turnSeq === guard.seq) {
+            patchState({ testbenchError: errorText(error) });
+            void refreshTestbenchStatus();
+          }
           throw error;
         }
       },
       (snapshot) => {
+        if (turnSeq !== guard.seq) return;
         patchState({
-          testbenchSnapshot: snapshot,
+          testbenchSnapshot: withActiveGeneration(snapshot),
           testbenchError: null,
           testbenchRejection: null,
         });
@@ -506,6 +657,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
   }
 
   function stopVirtualEcuBridge() {
+    const turnSeq = guard.seq;
     patchState({ testbenchError: null, testbenchRejection: null });
     void run(
       { kind: 'action', label: message('activity.stopBridge') },
@@ -513,13 +665,17 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
         try {
           return await call('virtual_ecu_stop_bridge');
         } catch (error) {
-          patchState({ testbenchError: errorText(error) });
+          if (turnSeq === guard.seq) {
+            patchState({ testbenchError: errorText(error) });
+            void refreshTestbenchStatus();
+          }
           throw error;
         }
       },
       (snapshot) => {
+        if (turnSeq !== guard.seq) return;
         patchState({
-          testbenchSnapshot: snapshot,
+          testbenchSnapshot: withActiveGeneration(snapshot),
           testbenchError: null,
           testbenchRejection: null,
         });
@@ -559,6 +715,7 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
 
   return {
     refreshTestbenchStatus,
+    handleSessionExitedEvent,
     buildTestbenchEcu,
     inspectExternalSourceChanges,
     closeExternalSourceDiff,
@@ -592,11 +749,14 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
 export function useSyncTestbenchStatus(
   session: WorkbenchSession,
   refreshTestbenchStatus: () => Promise<void>,
+  onSessionExited?: (payload: unknown) => void,
 ) {
   const { workspace, activeDocument, capabilities, testbenchSnapshot } = session.state;
   const fingerprint = capabilities?.fingerprint ?? '';
   const dirty = workspace?.dirty ?? false;
+  const ecuRunning = testbenchSnapshot?.state === 'running';
   const bridgeRunning = Boolean(testbenchSnapshot?.bridgeStatus?.running);
+  const shouldPoll = (activeDocument.kind === 'testbench' && bridgeRunning) || ecuRunning;
   const syncOnTestbench = useEffectEvent(() => {
     if (!native || !workspace) return;
     void refreshTestbenchStatus();
@@ -624,6 +784,13 @@ export function useSyncTestbenchStatus(
       void refreshTestbenchStatus();
     }
   });
+  const handleExitedEvent = useEffectEvent((payload: unknown) => {
+    if (onSessionExited) {
+      onSessionExited(payload);
+    } else {
+      void refreshTestbenchStatus();
+    }
+  });
   useEffect(() => {
     if (!native || !workspace || activeDocument.kind !== 'testbench') return;
     const onFocusOrVisible = () => {
@@ -637,10 +804,33 @@ export function useSyncTestbenchStatus(
     };
   }, [workspace, activeDocument.kind]);
   useEffect(() => {
-    if (!native || !workspace || activeDocument.kind !== 'testbench' || !bridgeRunning) return;
+    if (!native || !workspace || !shouldPoll) return;
     const timer = window.setInterval(() => {
       pollBridgeStatus();
     }, 600);
     return () => window.clearInterval(timer);
-  }, [workspace, activeDocument.kind, bridgeRunning]);
+  }, [workspace, shouldPoll]);
+  useEffect(() => {
+    if (!native || !workspace) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void Promise.resolve()
+      .then(() =>
+        listen(TESTBENCH_SESSION_EXITED_EVENT, (event) => {
+          if (!active) return;
+          handleExitedEvent(event.payload);
+        }),
+      )
+      .then((dispose) => {
+        if (!active) dispose();
+        else unlisten = dispose;
+      })
+      .catch(() => {
+        // Ignore in mocked test environments without a Tauri event bridge.
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [workspace]);
 }

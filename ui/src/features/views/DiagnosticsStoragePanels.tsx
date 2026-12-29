@@ -143,7 +143,7 @@ export function DemFaultPanel({
             </div>
           </div>
 
-          <div className="eng-table-wrap" data-allow-hscroll="true">
+          <div className="eng-table-wrap">
             <table className="eng-table diag-dem-table">
               <thead>
                 <tr>
@@ -289,7 +289,7 @@ export function DemFaultPanel({
                             <span className="secondary">—</span>
                           )}
                         </td>
-                        <td className="mono secondary cell-nowrap">
+                        <td className="mono secondary col-dem-cycle">
                           {ev.cycleLabel}
                           {ev.conditionLabel ? ` · ${ev.conditionLabel}` : ''}
                         </td>
@@ -342,10 +342,7 @@ export function DemFaultPanel({
                             </span>
                           )}
                         </td>
-                        <td
-                          className="mono cell-nowrap col-dem-aging"
-                          data-testid={`dem-event-aging-${ev.id}`}
-                        >
+                        <td className="mono col-dem-aging" data-testid={`dem-event-aging-${ev.id}`}>
                           {ev.agingThreshold !== null ? (
                             <span
                               className="dem-aging-val"

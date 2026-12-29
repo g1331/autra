@@ -81,6 +81,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
   });
   const commFocusSeq = useRef(0);
   const testbenchFocusSeq = useRef(0);
+  const testbenchSessionSeq = useRef(0);
+  const testbenchBackendGeneration = useRef(0);
   const ldfPreviewSeq = useRef(0);
   const ldfPickerSeq = useRef(0);
   const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
@@ -474,6 +476,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
     preferencePersistQueue,
     commFocusSeq,
     testbenchFocusSeq,
+    testbenchSessionSeq,
+    testbenchBackendGeneration,
     ldfPreviewSeq,
     ldfPickerSeq,
     liveUdsMeta,

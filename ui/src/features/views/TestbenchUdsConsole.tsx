@@ -168,6 +168,7 @@ export function TestbenchUdsConsole({
   selectedDidTarget = null,
   onSelectDid,
   canInteract,
+  interactDisabledReason,
   activeTab,
   onTabChange,
   onSendUds,
@@ -182,12 +183,16 @@ export function TestbenchUdsConsole({
   selectedDidTarget?: TestbenchDidTargetContext | null;
   onSelectDid?: (next: TestbenchDidTargetContext) => void;
   canInteract: boolean;
+  interactDisabledReason?: string;
   activeTab: UdsConsoleTab;
   onTabChange: (tab: UdsConsoleTab) => void;
   onSendUds: (hex: string, label?: string) => void;
   onStepMs: (ms: number) => void;
 }) {
   const { t, language } = useLocale();
+  const effectiveInteractDisabledReason = canInteract
+    ? undefined
+    : (interactDisabledReason ?? t('editor.testbench.didReadDisabledNotRunning'));
   const [sprmib, setSprmib] = useState(false);
   const [selectedSecLevel, setSelectedSecLevel] = useState<string>('');
   const [keyHexInput, setKeyHexInput] = useState<string>('');
@@ -753,6 +758,7 @@ export function TestbenchUdsConsole({
                   <Button
                     className={`tb-uds-btn${activeSession === 0x01 ? ' is-active' : ''}`}
                     disabled={!canInteract}
+                    disabledReason={effectiveInteractDisabledReason}
                     onClick={() => sendSessionCmd('10', 0x01, 'Default Session')}
                     data-testid="tb-uds-10-01"
                   >
@@ -764,6 +770,7 @@ export function TestbenchUdsConsole({
                   <Button
                     className={`tb-uds-btn${activeSession === 0x03 ? ' is-active' : ''}`}
                     disabled={!canInteract}
+                    disabledReason={effectiveInteractDisabledReason}
                     onClick={() => sendSessionCmd('10', 0x03, 'Extended Session')}
                     data-testid="tb-uds-10-03"
                   >
@@ -775,6 +782,11 @@ export function TestbenchUdsConsole({
                   <Button
                     className={`tb-uds-btn${activeSession === 0x02 ? ' is-active' : ''}`}
                     disabled={!canInteract || !programmingEnabled}
+                    disabledReason={
+                      !programmingEnabled
+                        ? t('editor.testbench.progNotConfigured')
+                        : effectiveInteractDisabledReason
+                    }
                     onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
                     data-testid="tb-uds-10-02"
                   >
@@ -788,6 +800,7 @@ export function TestbenchUdsConsole({
                   <Button
                     className="tb-uds-btn"
                     disabled={!canInteract}
+                    disabledReason={effectiveInteractDisabledReason}
                     onClick={() => sendSessionCmd('3E', 0x00, 'TesterPresent')}
                     data-testid="tb-uds-3e-00"
                   >
@@ -813,16 +826,23 @@ export function TestbenchUdsConsole({
                       icon={<StepForward size={iconSize.inline} aria-hidden="true" />}
                       className="mono"
                       disabled={!canInteract}
+                      disabledReason={effectiveInteractDisabledReason}
                       onClick={() => onStepMs(10)}
                     >
                       +10 ms
                     </Button>
-                    <Button className="mono" disabled={!canInteract} onClick={() => onStepMs(1000)}>
+                    <Button
+                      className="mono"
+                      disabled={!canInteract}
+                      disabledReason={effectiveInteractDisabledReason}
+                      onClick={() => onStepMs(1000)}
+                    >
                       +1000 ms
                     </Button>
                     <Button
                       className="mono"
                       disabled={!canInteract}
+                      disabledReason={effectiveInteractDisabledReason}
                       onClick={() => onStepMs(5000)}
                       data-testid="tb-uds-step-5000"
                     >
@@ -944,6 +964,13 @@ export function TestbenchUdsConsole({
                         <Button
                           icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract || !commControlReqHex}
+                          disabledReason={
+                            !canInteract
+                              ? effectiveInteractDisabledReason
+                              : !commControlReqHex
+                                ? t('editor.testbench.ccNotConfigured')
+                                : undefined
+                          }
                           onClick={() => {
                             if (!commControlReqHex) return;
                             onSendUds(
@@ -974,6 +1001,7 @@ export function TestbenchUdsConsole({
                       <Button
                         icon={<Send size={iconSize.inline} aria-hidden="true" />}
                         disabled
+                        disabledReason={t('editor.testbench.ccNotConfigured')}
                         data-testid="tb-uds-28-send"
                       >
                         {t('editor.testbench.ccSendBtn', { hex: '28' })}
@@ -1042,6 +1070,7 @@ export function TestbenchUdsConsole({
                       </div>
                       <Button
                         disabled={!canInteract}
+                        disabledReason={effectiveInteractDisabledReason}
                         onClick={() => sendSessionCmd('10', 0x02, 'Programming Session')}
                         data-testid="tb-uds-boot-10-02"
                       >
@@ -1053,7 +1082,11 @@ export function TestbenchUdsConsole({
                       <p className="tb-uds-disabled-note" data-testid="tb-prog-not-configured">
                         {t('editor.testbench.progNotConfigured')}
                       </p>
-                      <Button disabled data-testid="tb-uds-boot-10-02">
+                      <Button
+                        disabled
+                        disabledReason={t('editor.testbench.progNotConfigured')}
+                        data-testid="tb-uds-boot-10-02"
+                      >
                         {t('editor.testbench.bootEnterProgBtn', { hex: '10 02' })}
                       </Button>
                     </div>
@@ -1081,6 +1114,13 @@ export function TestbenchUdsConsole({
                         <Button
                           icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canInteract || !ecuResetReqHex}
+                          disabledReason={
+                            !canInteract
+                              ? effectiveInteractDisabledReason
+                              : !ecuResetReqHex
+                                ? t('editor.testbench.resetNotConfigured')
+                                : undefined
+                          }
                           onClick={() => {
                             if (!ecuResetReqHex) return;
                             onSendUds(ecuResetReqHex, `ECUReset ${activeResetCfg.name}`);
@@ -1099,6 +1139,7 @@ export function TestbenchUdsConsole({
                       <Button
                         icon={<Send size={iconSize.inline} aria-hidden="true" />}
                         disabled
+                        disabledReason={t('editor.testbench.resetNotConfigured')}
                         data-testid="tb-uds-11-send"
                       >
                         {t('editor.testbench.resetSendBtn', { hex: '11' })}
@@ -1264,6 +1305,7 @@ export function TestbenchUdsConsole({
                                 ) : null}
                                 <Button
                                   disabled={!canInteract}
+                                  disabledReason={effectiveInteractDisabledReason}
                                   onClick={() =>
                                     onSendUds(seedReq, `Request Seed L${activeSec.level}`)
                                   }

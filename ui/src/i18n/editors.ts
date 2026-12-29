@@ -847,7 +847,7 @@ export const editorResources = {
     'editor.diag.implementCallbackUnresolvedTitle': '未解析到唯一的回调源文件，无法直接定位',
     'editor.diag.implementCallbackUnavailable': '当前环境无法打开回调源文件',
     'editor.diag.nativeFileAccessUnavailable': '当前环境不支持本地文件访问',
-    'editor.diag.readInTestbench': '在试验台读取',
+    'editor.diag.readInTestbench': '在测试台读取',
     'editor.diag.readInTestbenchTitle': '携带 {{did}} 与长度进入测试台读取',
     'editor.diag.readInTestbenchWriteOnly': '该 DID 仅支持写入 (0x2E)，不支持 0x22 读取',
     'editor.diag.exportOdxDisabled': '当前工程未配置 Dcm 或 Dem 诊断模块，无法导出 ODX-D。',
@@ -955,6 +955,7 @@ export const editorResources = {
     'editor.testbench.bannerNotBuilt': '尚未为当前配置构建虚拟 ECU，请先重新生成并构建',
     'editor.testbench.bannerReady': '虚拟 ECU 二进制已就绪 · 与当前配置一致',
     'editor.testbench.bannerRunning': '虚拟 ECU 运行中 · 当前配置与二进制一致',
+    'editor.testbench.bannerExited': '虚拟 ECU 进程已异常退出 · 请查看诊断信息并重新启动',
     'editor.testbench.sessionDefault': '默认会话 (0x01)',
     'editor.testbench.sessionProgramming': '编程会话 (0x02)',
     'editor.testbench.sessionExtended': '扩展会话 (0x03)',
@@ -989,6 +990,10 @@ export const editorResources = {
     'editor.testbench.runtimeErrorTitle': '发帧参数或运行期请求错误',
     'editor.testbench.runtimeErrorHint':
       '虚拟 ECU 正在运行，无需修改执行工具配置；请按下方说明修正参数后重新发送。',
+    'editor.testbench.processExitedTitle': '虚拟 ECU 进程已异常退出',
+    'editor.testbench.processExitedHint':
+      '虚拟 ECU 进程已终止，当前无法发送报文或 UDS 请求；请排查下方诊断信息后重新启动。',
+    'editor.testbench.restartAfterExit': '重新启动虚拟 ECU',
     'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
     'editor.testbench.rawPayloadInvalidHex':
       '无效的十六进制片段「{{token}}」：每字节需为两位十六进制数（如 0A 或 0x0A），可用空格、逗号、冒号或连字符分隔。',
@@ -1106,8 +1111,21 @@ export const editorResources = {
     'editor.testbench.rt.dtcRefreshBtn': '刷新 DTC',
     'editor.testbench.rt.dtcConfirmed': '确认 {{count}}',
     'editor.testbench.rt.dtcPending': '挂起 {{count}}',
-    'editor.testbench.rt.dtcUnqueried': '未查询 (0x19 02)',
+    'editor.testbench.rt.dtcUnqueried': '尚未读取实时 DTC 快照 (0x19 02)',
     'editor.testbench.rt.dtcNotConfigured': '未启用 Dem',
+    'editor.testbench.rt.dtcConfiguredCount': '已配置 {{count}} 个 Dem 事件',
+    'editor.testbench.rt.dtcConfiguredOverview': '配置概览：{{events}}',
+    'editor.testbench.rt.dtcStoppedHint': '虚拟 ECU 未运行，启动后可读取实时 DTC 状态',
+    'editor.testbench.rt.dtcStoppedNoReadServiceHint':
+      '虚拟 ECU 未运行，且当前工程未启用 UDS 0x19 读码服务',
+    'editor.testbench.rt.dtcNoReadServiceBadge': 'UDS 0x19 未启用',
+    'editor.testbench.rt.dtcNoReadServiceHint':
+      '已配置 Dem（{{count}} 个事件），但当前工程未启用 UDS 0x19 读码服务',
+    'editor.testbench.rt.dtcNoReadServiceReason':
+      '当前工程未启用 UDS 0x19 读码服务，无法读取实时 DTC',
+    'editor.testbench.rt.dtcLiveEmpty': '当前无激活 DTC（已配置 {{count}} 个事件）',
+    'editor.testbench.rt.dtcCapabilityNote':
+      '当前宿主暂不支持直接注入 Dem_SetEventStatus 故障事件；仅展示 UDS 0x19 实时读取结果（Passed 恢复不等于 0x14 清码）。',
     'editor.testbench.rt.rxTimeoutNone': '无 ComTimeout 监控项',
     'editor.testbench.rt.rxTimeoutTimedOut': '超时 {{elapsed}}/{{limit}} ms',
     'editor.testbench.rt.rxTimeoutMuted': '已静默',
@@ -3079,6 +3097,8 @@ export const editorResources = {
       'Virtual ECU has not been built for the current configuration yet',
     'editor.testbench.bannerReady': 'Virtual ECU binary is up to date with current configuration',
     'editor.testbench.bannerRunning': 'Virtual ECU running · binary matches current configuration',
+    'editor.testbench.bannerExited':
+      'Virtual ECU exited unexpectedly · inspect diagnostics and restart',
     'editor.testbench.sessionDefault': 'Default (0x01)',
     'editor.testbench.sessionProgramming': 'Programming (0x02)',
     'editor.testbench.sessionExtended': 'Extended (0x03)',
@@ -3117,6 +3137,10 @@ export const editorResources = {
     'editor.testbench.runtimeErrorTitle': 'Frame parameter or runtime request error',
     'editor.testbench.runtimeErrorHint':
       'The virtual ECU session is running; no toolchain changes are needed. Fix the frame parameters below and resend.',
+    'editor.testbench.processExitedTitle': 'Virtual ECU process exited unexpectedly',
+    'editor.testbench.processExitedHint':
+      'The virtual ECU process terminated and cannot accept frames or UDS requests. Inspect the diagnostics below and restart.',
+    'editor.testbench.restartAfterExit': 'Restart Virtual ECU',
     'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
     'editor.testbench.rawPayloadInvalidHex':
       'Invalid hex token "{{token}}": each byte must be 2 hex digits (e.g. 0A or 0x0A), separated by spaces, commas, colons, or hyphens.',
@@ -3235,8 +3259,22 @@ export const editorResources = {
     'editor.testbench.rt.dtcRefreshBtn': 'Refresh DTC',
     'editor.testbench.rt.dtcConfirmed': 'Confirmed {{count}}',
     'editor.testbench.rt.dtcPending': 'Pending {{count}}',
-    'editor.testbench.rt.dtcUnqueried': 'Not queried (0x19 02)',
-    'editor.testbench.rt.dtcNotConfigured': 'Dem disabled',
+    'editor.testbench.rt.dtcUnqueried': 'Live DTC snapshot not read yet (0x19 02)',
+    'editor.testbench.rt.dtcNotConfigured': 'Dem not configured',
+    'editor.testbench.rt.dtcConfiguredCount': '{{count}} Dem event(s) configured',
+    'editor.testbench.rt.dtcConfiguredOverview': 'Configured: {{events}}',
+    'editor.testbench.rt.dtcStoppedHint':
+      'Virtual ECU is not running; start it to read live DTC status.',
+    'editor.testbench.rt.dtcStoppedNoReadServiceHint':
+      'Virtual ECU is not running and UDS 0x19 ReadDTCInformation is not enabled.',
+    'editor.testbench.rt.dtcNoReadServiceBadge': 'UDS 0x19 disabled',
+    'editor.testbench.rt.dtcNoReadServiceHint':
+      'Dem is configured ({{count}} event(s)), but UDS 0x19 ReadDTCInformation is not enabled in this project.',
+    'editor.testbench.rt.dtcNoReadServiceReason':
+      'UDS 0x19 ReadDTCInformation is not enabled in this project.',
+    'editor.testbench.rt.dtcLiveEmpty': 'No active DTCs ({{count}} configured)',
+    'editor.testbench.rt.dtcCapabilityNote':
+      'Direct Dem_SetEventStatus fault injection is not yet supported on host; shows live UDS 0x19 reads only (reporting Passed differs from 0x14 ClearDTC).',
     'editor.testbench.rt.rxTimeoutNone': 'No ComTimeout monitors',
     'editor.testbench.rt.rxTimeoutTimedOut': 'TIMEOUT {{elapsed}}/{{limit}} ms',
     'editor.testbench.rt.rxTimeoutMuted': 'Muted',
