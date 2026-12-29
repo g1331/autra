@@ -1,9 +1,12 @@
 //! Pre-compile configuration contracts for the R24-11 LIN stack (Lin, LinTrcv, LinIf, LinSM).
+use super::PlanDiagnostic;
 use super::component::milliseconds;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, single_container, single_module,
+};
 use super::ecum::EcuMContract;
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -198,76 +201,6 @@ pub(crate) fn compute_lin_pid(frame_id: u8) -> u8 {
     let p0 = (b0 ^ b1 ^ b2 ^ b4) & 1;
     let p1 = ((b1 ^ b3 ^ b4 ^ b5) ^ 1) & 1;
     id | (p0 << 6) | (p1 << 7)
-}
-
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-    code: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, code)),
-        [] => Err(reject(graph, parent, code)),
-    }
-}
-
-fn optional_bool_default(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    default: bool,
-    code: &str,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(default),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, code)),
-    }
-}
-
-fn single_module(
-    graph: &Graph,
-    name: &str,
-    cap_code: &str,
-) -> Result<Option<usize>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, name))
-        .collect();
-    match modules.as_slice() {
-        [] => Ok(None),
-        [only] => Ok(Some(*only)),
-        [_, second, ..] => Err(reject(graph, *second, cap_code)),
-    }
 }
 
 fn inspect_lin(

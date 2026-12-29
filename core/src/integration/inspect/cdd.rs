@@ -1,8 +1,9 @@
 //! CAN interface routes to the configured upper communication-interface CDD.
+use super::PlanDiagnostic;
 use super::can_id::{self, EXTENDED, EXTENDED_MAX, FD};
 use super::graph::Graph;
+use super::mode::fail;
 use super::schedule::{definition_is, value};
-use super::{DiagnosticCategory, PlanDiagnostic};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -23,16 +24,6 @@ pub(in crate::integration) struct CddRoute {
     pub filter: Filter,
 }
 
-fn fail(graph: &Graph, object: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        object,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
-    )]
-}
-
 fn enabled(graph: &Graph, object: usize, parameter: &str) -> bool {
     matches!(value(graph, object, parameter, false), Some("true" | "1"))
 }
@@ -43,10 +34,6 @@ fn integer(graph: &Graph, object: usize, parameter: &str) -> Option<u32> {
 
 fn reference(graph: &Graph, object: usize, parameter: &str) -> Option<usize> {
     value(graph, object, parameter, true).and_then(|path| graph.objects.get(path).copied())
-}
-
-fn containers<'a>(graph: &'a Graph, kind: &'a str) -> impl Iterator<Item = usize> + 'a {
-    graph.containers(kind).iter().copied()
 }
 
 #[derive(Clone, Debug)]
@@ -68,7 +55,7 @@ impl Cdd {
         graph: &Graph,
         catalog: &crate::definitions::DefinitionCatalog,
     ) -> Result<Option<Self>, Vec<PlanDiagnostic>> {
-        let mut modules = containers(graph, "PduRBswModules");
+        let mut modules = graph.containers("PduRBswModules").iter().copied();
         let Some(module) = modules.next() else {
             return Ok(None);
         };
@@ -156,7 +143,10 @@ impl Cdd {
         ]
         .into_iter()
         .flat_map(|(receive, kind, param)| {
-            containers(graph, kind)
+            graph
+                .containers(kind)
+                .iter()
+                .copied()
                 .filter(move |index| reference(graph, *index, param) == Some(pdu))
                 .map(move |index| (receive, index))
         })
@@ -230,19 +220,29 @@ pub(super) fn check_can_id_32_metadata(
 ) -> Result<(), Vec<PlanDiagnostic>> {
     let metadata =
         reference(graph, pdu, "MetaDataTypeRef").ok_or_else(|| fail(graph, pdu, "CDD_METADATA"))?;
-    let items: Vec<_> = containers(graph, "MetaDataItem")
+    let items: Vec<_> = graph
+        .containers("MetaDataItem")
+        .iter()
+        .copied()
         .filter(|item| graph.within(*item, metadata))
         .collect();
     let can_if_ok = if require_can_if_explicit {
-        containers(graph, "CanIfPublicCfg")
+        graph
+            .containers("CanIfPublicCfg")
+            .iter()
+            .copied()
             .any(|index| enabled(graph, index, "CanIfMetaDataSupport"))
     } else {
-        !containers(graph, "CanIfPublicCfg").any(|index| {
-            matches!(
-                value(graph, index, "CanIfMetaDataSupport", false),
-                Some("false" | "0")
-            )
-        })
+        !graph
+            .containers("CanIfPublicCfg")
+            .iter()
+            .copied()
+            .any(|index| {
+                matches!(
+                    value(graph, index, "CanIfMetaDataSupport", false),
+                    Some("false" | "0")
+                )
+            })
     };
     if !matches!(items.as_slice(), [item]
         if value(graph, *item, "MetaDataItemType", false) == Some("CAN_ID_32") &&
@@ -258,7 +258,12 @@ fn check_metadata(graph: &Graph, pdu: usize) -> Result<(), Vec<PlanDiagnostic>> 
     check_can_id_32_metadata(graph, pdu, false)?;
     let metadata =
         reference(graph, pdu, "MetaDataTypeRef").ok_or_else(|| fail(graph, pdu, "CDD_METADATA"))?;
-    if !containers(graph, "PduRGeneral").any(|index| enabled(graph, index, "PduRMetaDataSupport")) {
+    if !graph
+        .containers("PduRGeneral")
+        .iter()
+        .copied()
+        .any(|index| enabled(graph, index, "PduRMetaDataSupport"))
+    {
         return Err(fail(graph, metadata, "CDD_METADATA"));
     }
     Ok(())
@@ -269,7 +274,11 @@ pub(super) fn inspect_filter(
     rx: usize,
     id: u32,
 ) -> Result<Filter, Vec<PlanDiagnostic>> {
-    let range = containers(graph, "CanIfRxPduCanIdRange").find(|range| graph.within(*range, rx));
+    let range = graph
+        .containers("CanIfRxPduCanIdRange")
+        .iter()
+        .copied()
+        .find(|range| graph.within(*range, rx));
     let mask = integer(graph, rx, "CanIfRxPduCanIdMask");
     let max = if id & EXTENDED != 0 {
         EXTENDED_MAX
@@ -296,7 +305,12 @@ pub(super) fn inspect_filter(
         "STANDARD"
     };
     let mut contained = false;
-    for entry in containers(graph, "CanIfHrhRangeCfg").filter(|entry| graph.within(*entry, hrh)) {
+    for entry in graph
+        .containers("CanIfHrhRangeCfg")
+        .iter()
+        .copied()
+        .filter(|entry| graph.within(*entry, hrh))
+    {
         let (filter_base, hrh_filter) = hrh_range(graph, entry)?;
         if value(graph, entry, "CanIfHrhRangeRxPduRangeCanIdType", false) == Some(format) {
             contained |= match (hrh_filter, filter) {
@@ -419,7 +433,7 @@ pub(super) fn validate_receives(
     for nm in osek_nm {
         metadata_pdus.insert(nm.rx_pdu.as_str());
     }
-    for pdu in containers(graph, "Pdu") {
+    for pdu in graph.containers("Pdu").iter().copied() {
         if value(graph, pdu, "MetaDataTypeRef", true).is_some()
             && !metadata_pdus.contains(graph.elements[pdu].object.as_str())
         {
@@ -450,16 +464,19 @@ pub(super) fn validate_receives(
         }
         siblings.push((hrh, route));
     }
-    for index in containers(graph, "CanIfRxPduCfg") {
+    for index in graph.containers("CanIfRxPduCfg").iter().copied() {
         if !configured.contains(&index)
             && (value(graph, index, "CanIfRxPduCanIdMask", false).is_some()
-                || containers(graph, "CanIfRxPduCanIdRange")
+                || graph
+                    .containers("CanIfRxPduCanIdRange")
+                    .iter()
+                    .copied()
                     .any(|entry| graph.within(entry, index)))
         {
             return Err(fail(graph, index, "CANIF_RX_FILTER"));
         }
     }
-    for entry in containers(graph, "CanIfHrhRangeCfg") {
+    for entry in graph.containers("CanIfHrhRangeCfg").iter().copied() {
         hrh_range(graph, entry)?;
     }
     Ok(())

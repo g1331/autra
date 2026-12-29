@@ -1,5 +1,6 @@
 //! Validate the Dem primary event memory and its permanent NvM image.
 use super::graph::Graph;
+use super::mode::fail as reject;
 use super::persistence::PersistenceContract;
 use super::schedule::{definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic};
@@ -275,16 +276,6 @@ pub(super) fn configured(graph: &Graph) -> bool {
                     .iter()
                     .any(|kind| definition_is(graph, index, kind))
             })
-}
-
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
-    )]
 }
 
 fn number(graph: &Graph, index: usize, field: &str) -> Option<u32> {

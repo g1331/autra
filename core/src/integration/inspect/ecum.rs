@@ -1,10 +1,16 @@
 //! Pre-compile configuration contract for the ECU State Manager (EcuM).
+use super::PlanDiagnostic;
 use super::component::decimal_scaled;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, required_bool, single_container,
+    single_module,
+};
 use super::graph::Graph;
 use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+
+const CONFIG: &str = "ECUM_CONFIGURATION";
 
 /// Capacity limits matching `EcuM.h`.
 const MAX_USERS: usize = 32;
@@ -69,43 +75,6 @@ pub struct EcuMWakeupSource {
     pub comm_channel: Option<u8>,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "ECUM_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "ECUM_CONFIGURATION")),
-    }
-}
-
 fn optional_container(
     graph: &Graph,
     parent: usize,
@@ -115,28 +84,7 @@ fn optional_container(
     match direct_containers(graph, parent, tag, kind).as_slice() {
         [] => Ok(None),
         [only] => Ok(Some(*only)),
-        [_, second, ..] => Err(reject(graph, *second, "ECUM_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default_false(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(false),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "ECUM_CONFIGURATION")),
-    }
-}
-
-fn required_bool(graph: &Graph, index: usize, name: &str) -> Result<bool, Vec<PlanDiagnostic>> {
-    match value(graph, index, name, false) {
-        Some("true" | "1") => Ok(true),
-        Some("false" | "0") => Ok(false),
-        _ => Err(reject(graph, index, "ECUM_CONFIGURATION")),
+        [_, second, ..] => Err(reject(graph, *second, CONFIG)),
     }
 }
 
@@ -144,56 +92,68 @@ fn parse_u8(graph: &Graph, index: usize, name: &str) -> Result<u8, Vec<PlanDiagn
     value(graph, index, name, false)
         .and_then(crate::definitions::unsigned_integer)
         .and_then(|v| u8::try_from(v).ok())
-        .ok_or_else(|| reject(graph, index, "ECUM_CONFIGURATION"))
+        .ok_or_else(|| reject(graph, index, CONFIG))
 }
 
 pub(in crate::integration) fn inspect(
     graph: &Graph,
 ) -> Result<Option<EcuMContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "EcuM"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "ECUM_CONFIGURATION")),
+    let Some(module) = single_module(graph, "EcuM", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(graph, module, "CONTAINERS", "EcuMGeneral")?;
-    let dev_error_detect = optional_bool_default_false(graph, general, "EcuMDevErrorDetect")?;
-    let version_info_api = optional_bool_default_false(graph, general, "EcuMVersionInfoApi")?;
+    let general = single_container(graph, module, "CONTAINERS", "EcuMGeneral", CONFIG)?;
+    let dev_error_detect =
+        optional_bool_default(graph, general, "EcuMDevErrorDetect", false, CONFIG)?;
+    let version_info_api =
+        optional_bool_default(graph, general, "EcuMVersionInfoApi", false, CONFIG)?;
     let main_period_us = value(graph, general, "EcuMMainFunctionPeriod", false)
         .and_then(|raw| decimal_scaled(raw, 6))
         .filter(|us| *us > 0)
-        .ok_or_else(|| reject(graph, general, "ECUM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, general, CONFIG))?;
     let main_function_period_ms = u32::try_from(main_period_us.div_ceil(1_000))
         .ok()
         .filter(|ms| *ms > 0)
-        .ok_or_else(|| reject(graph, general, "ECUM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, general, CONFIG))?;
 
     if let Some(flex_general) = optional_container(graph, module, "CONTAINERS", "EcuMFlexGeneral")?
-        && (required_bool(graph, flex_general, "EcuMAlarmClockPresent")?
-            || optional_bool_default_false(graph, flex_general, "EcuMResetLoopDetection")?
-            || optional_bool_default_false(graph, flex_general, "EcuMSetProgrammableInterrupts")?)
+        && (required_bool(graph, flex_general, "EcuMAlarmClockPresent", CONFIG)?
+            || optional_bool_default(graph, flex_general, "EcuMResetLoopDetection", false, CONFIG)?
+            || optional_bool_default(
+                graph,
+                flex_general,
+                "EcuMSetProgrammableInterrupts",
+                false,
+                CONFIG,
+            )?)
     {
         return Err(reject(graph, flex_general, "TARGET_PARAMETER_UNSUPPORTED"));
     }
 
-    let cfg = single_container(graph, module, "CONTAINERS", "EcuMConfiguration")?;
-    let common = single_container(graph, cfg, "SUB-CONTAINERS", "EcuMCommonConfiguration")?;
-    let ignore_wakeup_val_off_pre_os =
-        optional_bool_default_false(graph, common, "EcuMIgnoreWakeupEvValOffPreOS")?;
+    let cfg = single_container(graph, module, "CONTAINERS", "EcuMConfiguration", CONFIG)?;
+    let common = single_container(
+        graph,
+        cfg,
+        "SUB-CONTAINERS",
+        "EcuMCommonConfiguration",
+        CONFIG,
+    )?;
+    let ignore_wakeup_val_off_pre_os = optional_bool_default(
+        graph,
+        common,
+        "EcuMIgnoreWakeupEvValOffPreOS",
+        false,
+        CONFIG,
+    )?;
 
     let app_mode_ref = value(graph, common, "EcuMDefaultAppMode", true)
-        .ok_or_else(|| reject(graph, common, "ECUM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, common, CONFIG))?;
     if !graph
         .objects
         .get(app_mode_ref)
         .is_some_and(|idx| definition_is(graph, *idx, "OsAppMode"))
     {
-        return Err(reject(graph, common, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, common, CONFIG));
     }
     let os_resources = values(graph, common, "EcuMOSResource", true);
     if os_resources.is_empty()
@@ -204,7 +164,7 @@ pub(in crate::integration) fn inspect(
                 .is_some_and(|idx| definition_is(graph, *idx, "OsResource"))
         })
     {
-        return Err(reject(graph, common, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, common, CONFIG));
     }
 
     let wakeup_sources = inspect_wakeup_sources(graph, common, main_period_us)?;
@@ -221,8 +181,13 @@ pub(in crate::integration) fn inspect(
         .map(|mode| (mode.path.as_str(), mode.id))
         .collect();
 
-    let target_node =
-        single_container(graph, common, "SUB-CONTAINERS", "EcuMDefaultShutdownTarget")?;
+    let target_node = single_container(
+        graph,
+        common,
+        "SUB-CONTAINERS",
+        "EcuMDefaultShutdownTarget",
+        CONFIG,
+    )?;
     let (default_shutdown_target, default_shutdown_mode) =
         inspect_default_target(graph, target_node, &sleep_map, &reset_map)?;
 
@@ -248,7 +213,7 @@ fn inspect_wakeup_sources(
     let mut nodes = direct_containers(graph, common, "SUB-CONTAINERS", "EcuMWakeupSource");
     nodes.sort_by_key(|index| &graph.elements[*index].object);
     if nodes.is_empty() {
-        return Err(reject(graph, common, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, common, CONFIG));
     }
     if let Some(overflow) = nodes.get(MAX_WAKEUP_SOURCES) {
         return Err(reject(graph, *overflow, "ECUM_WAKEUP_CAPACITY"));
@@ -260,31 +225,30 @@ fn inspect_wakeup_sources(
         if !(5..=31).contains(&id) || !seen_ids.insert(id) {
             return Err(reject(graph, node, "ECUM_WAKEUP_SOURCE_ID"));
         }
-        let polling = required_bool(graph, node, "EcuMWakeupSourcePolling")?;
+        let polling = required_bool(graph, node, "EcuMWakeupSourcePolling", CONFIG)?;
         let validation_timeout_cycles =
             match values(graph, node, "EcuMValidationTimeout", false).as_slice() {
                 [] => 0,
                 [raw] => {
-                    let us = decimal_scaled(raw, 6)
-                        .ok_or_else(|| reject(graph, node, "ECUM_CONFIGURATION"))?;
+                    let us = decimal_scaled(raw, 6).ok_or_else(|| reject(graph, node, CONFIG))?;
                     if us == 0 {
                         0
                     } else {
                         u16::try_from(us.div_ceil(main_period_us))
-                            .map_err(|_| reject(graph, node, "ECUM_CONFIGURATION"))?
+                            .map_err(|_| reject(graph, node, CONFIG))?
                     }
                 }
-                _ => return Err(reject(graph, node, "ECUM_CONFIGURATION")),
+                _ => return Err(reject(graph, node, CONFIG)),
             };
         let comm_refs = values(graph, node, "EcuMComMChannelRef", true);
         let comm_channel = match comm_refs.as_slice() {
             [] => None,
             [target] => {
                 let Some(idx) = graph.objects.get(*target).copied() else {
-                    return Err(reject(graph, node, "ECUM_CONFIGURATION"));
+                    return Err(reject(graph, node, CONFIG));
                 };
                 if !definition_is(graph, idx, "ComMChannel") {
-                    return Err(reject(graph, node, "ECUM_CONFIGURATION"));
+                    return Err(reject(graph, node, CONFIG));
                 }
                 Some(parse_u8(graph, idx, "ComMChannelId")?)
             }
@@ -310,7 +274,7 @@ fn inspect_sleep_modes(
     let mut nodes = direct_containers(graph, common, "SUB-CONTAINERS", "EcuMSleepMode");
     nodes.sort_by_key(|index| &graph.elements[*index].object);
     if nodes.is_empty() {
-        return Err(reject(graph, common, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, common, CONFIG));
     }
     if let Some(overflow) = nodes.get(MAX_SLEEP_MODES) {
         return Err(reject(graph, *overflow, "ECUM_SLEEP_MODE_CAPACITY"));
@@ -322,19 +286,19 @@ fn inspect_sleep_modes(
         if !seen_ids.insert(id) {
             return Err(reject(graph, node, "ECUM_SLEEP_MODE_ID"));
         }
-        let suspend = required_bool(graph, node, "EcuMSleepModeSuspend")?;
+        let suspend = required_bool(graph, node, "EcuMSleepModeSuspend", CONFIG)?;
         let mcu_ref = value(graph, node, "EcuMSleepModeMcuModeRef", true)
-            .ok_or_else(|| reject(graph, node, "ECUM_CONFIGURATION"))?;
+            .ok_or_else(|| reject(graph, node, CONFIG))?;
         if !graph
             .objects
             .get(mcu_ref)
             .is_some_and(|idx| definition_is(graph, *idx, "McuModeSettingConf"))
         {
-            return Err(reject(graph, node, "ECUM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         }
         let masks = values(graph, node, "EcuMWakeupSourceMask", true);
         if masks.is_empty() || !masks.iter().all(|path| wakeup_paths.contains(*path)) {
-            return Err(reject(graph, node, "ECUM_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         }
         modes.push(EcuMSleepMode {
             path: graph.elements[node].object.clone(),
@@ -355,13 +319,13 @@ fn inspect_flex_config(
         return Ok((Vec::new(), Vec::new()));
     };
     let normal_mcu = value(graph, flex, "EcuMNormalMcuModeRef", true)
-        .ok_or_else(|| reject(graph, flex, "ECUM_CONFIGURATION"))?;
+        .ok_or_else(|| reject(graph, flex, CONFIG))?;
     if !graph
         .objects
         .get(normal_mcu)
         .is_some_and(|idx| definition_is(graph, *idx, "McuModeSettingConf"))
     {
-        return Err(reject(graph, flex, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, flex, CONFIG));
     }
 
     let allowed_set =
@@ -369,7 +333,7 @@ fn inspect_flex_config(
             Some(node) => {
                 let refs = values(graph, node, "EcuMGoDownAllowedUserRef", true);
                 if refs.is_empty() {
-                    return Err(reject(graph, node, "ECUM_CONFIGURATION"));
+                    return Err(reject(graph, node, CONFIG));
                 }
                 Some(refs.into_iter().collect::<BTreeSet<_>>())
             }
@@ -379,7 +343,7 @@ fn inspect_flex_config(
     let mut user_nodes = direct_containers(graph, flex, "SUB-CONTAINERS", "EcuMFlexUserConfig");
     user_nodes.sort_by_key(|index| &graph.elements[*index].object);
     if user_nodes.is_empty() {
-        return Err(reject(graph, flex, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, flex, CONFIG));
     }
     if let Some(overflow) = user_nodes.get(MAX_USERS) {
         return Err(reject(graph, *overflow, "ECUM_USER_CAPACITY"));
@@ -406,7 +370,7 @@ fn inspect_flex_config(
     let mut reset_nodes = direct_containers(graph, flex, "SUB-CONTAINERS", "EcuMResetMode");
     reset_nodes.sort_by_key(|index| &graph.elements[*index].object);
     if reset_nodes.is_empty() {
-        return Err(reject(graph, flex, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, flex, CONFIG));
     }
     if let Some(overflow) = reset_nodes.get(MAX_RESET_MODES) {
         return Err(reject(graph, *overflow, "ECUM_RESET_MODE_CAPACITY"));
@@ -428,7 +392,7 @@ fn inspect_flex_config(
 
     let cause_nodes = direct_containers(graph, flex, "SUB-CONTAINERS", "EcuMShutdownCause");
     if cause_nodes.is_empty() {
-        return Err(reject(graph, flex, "ECUM_CONFIGURATION"));
+        return Err(reject(graph, flex, CONFIG));
     }
     let mut seen_causes = BTreeSet::new();
     for node in cause_nodes {
@@ -451,9 +415,9 @@ fn inspect_default_target(
         Some("EcuMShutdownTargetOff") => EcuMShutdownTarget::Off,
         Some("EcuMShutdownTargetReset") => EcuMShutdownTarget::Reset,
         Some("EcuMShutdownTargetSleep") => EcuMShutdownTarget::Sleep,
-        _ => return Err(reject(graph, target_node, "ECUM_CONFIGURATION")),
+        _ => return Err(reject(graph, target_node, CONFIG)),
     };
-    let invalid = || reject(graph, target_node, "ECUM_CONFIGURATION");
+    let invalid = || reject(graph, target_node, CONFIG);
     let resolve =
         |name: &str, modes: &BTreeMap<&str, u16>| match values(graph, target_node, name, true)
             .as_slice()

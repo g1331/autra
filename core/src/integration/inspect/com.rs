@@ -1,8 +1,9 @@
 //! Source-backed COM group, timebase and RTE notification configuration.
 use super::component::milliseconds;
 use super::graph::Graph;
+use super::mode::{containers, fail};
 use super::schedule::{ScheduleContract, definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic, SignalChannel};
+use super::{PlanDiagnostic, SignalChannel};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -80,15 +81,6 @@ pub struct ComRuntimeContract {
     pub(in crate::integration) deferred: std::collections::BTreeMap<String, u16>,
 }
 
-fn fail(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!("backend.integration.composition.contract_invalid", "code" => code),
-        crate::product_message!("backend.integration.composition.repair_contract"),
-    )]
-}
 fn callback_target(signal: &SignalChannel) -> &str {
     signal
         .group_member
@@ -96,9 +88,6 @@ fn callback_target(signal: &SignalChannel) -> &str {
         .map_or(&signal.com_signal, |group| &group.group)
 }
 
-fn containers(graph: &Graph, kind: &str) -> Vec<usize> {
-    graph.containers(kind).to_vec()
-}
 fn unique(
     graph: &Graph,
     context: usize,

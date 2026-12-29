@@ -2,12 +2,17 @@
 use super::adc::AdcContract;
 use super::composition::{CompositionContract, data_symbol};
 use super::dio::DioContract;
+use super::ecuc_helpers::{
+    direct_containers, optional_bool_default, reject, single_container, single_module,
+};
 use super::graph::Graph;
 use super::pwm::PwmContract;
-use super::schedule::{definition_is, value, values};
-use super::{DiagnosticCategory, PlanDiagnostic, short_name};
+use super::schedule::value;
+use super::{PlanDiagnostic, short_name};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+
+const CONFIG: &str = "IOHWAB_CONFIGURATION";
 
 /// Fixed per-category signal capacity matching `IOHWAB_MAX_SIGNALS` in `IoHwAb.h`.
 pub(in crate::integration) const MAX_IOHWAB_SIGNALS: usize = 64;
@@ -57,57 +62,6 @@ pub struct IoHwAbPwmSignal {
     pub rte_api_symbol: Option<String>,
 }
 
-fn reject(graph: &Graph, index: usize, code: &str) -> Vec<PlanDiagnostic> {
-    vec![graph.diagnostic(
-        index,
-        DiagnosticCategory::Input,
-        code,
-        crate::product_message!(
-            "backend.integration.composition.contract_invalid",
-            "code" => code
-        ),
-        crate::product_message!(
-            "backend.integration.configuration.fixed_target_implementation_contract_required"
-        ),
-    )]
-}
-
-fn direct_containers(graph: &Graph, parent: usize, tag: &str, kind: &str) -> Vec<usize> {
-    graph
-        .children(parent, tag)
-        .into_iter()
-        .flat_map(|group| graph.children(group, "ECUC-CONTAINER-VALUE"))
-        .filter(|index| definition_is(graph, *index, kind))
-        .collect()
-}
-
-fn single_container(
-    graph: &Graph,
-    parent: usize,
-    tag: &str,
-    kind: &str,
-) -> Result<usize, Vec<PlanDiagnostic>> {
-    match direct_containers(graph, parent, tag, kind).as_slice() {
-        [only] => Ok(*only),
-        [_, second, ..] => Err(reject(graph, *second, "IOHWAB_CONFIGURATION")),
-        [] => Err(reject(graph, parent, "IOHWAB_CONFIGURATION")),
-    }
-}
-
-fn optional_bool_default(
-    graph: &Graph,
-    index: usize,
-    name: &str,
-    default: bool,
-) -> Result<bool, Vec<PlanDiagnostic>> {
-    match values(graph, index, name, false).as_slice() {
-        [] => Ok(default),
-        ["true" | "1"] => Ok(true),
-        ["false" | "0"] => Ok(false),
-        _ => Err(reject(graph, index, "IOHWAB_CONFIGURATION")),
-    }
-}
-
 fn resolve_sr_port(
     graph: &Graph,
     index: usize,
@@ -154,22 +108,17 @@ pub(in crate::integration) fn inspect(
     adc: Option<&AdcContract>,
     pwm: Option<&PwmContract>,
 ) -> Result<Option<IoHwAbContract>, Vec<PlanDiagnostic>> {
-    let modules: Vec<_> = graph
-        .of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "IoHwAb"))
-        .collect();
-    let module = match modules.as_slice() {
-        [] => return Ok(None),
-        [only] => *only,
-        [_, second, ..] => return Err(reject(graph, *second, "IOHWAB_CONFIGURATION")),
+    let Some(module) = single_module(graph, "IoHwAb", CONFIG)? else {
+        return Ok(None);
     };
 
-    let general = single_container(graph, module, "CONTAINERS", "IoHwAbGeneral")?;
-    let dev_error_detect = optional_bool_default(graph, general, "IoHwAbDevErrorDetect", false)?;
-    let version_info_api = optional_bool_default(graph, general, "IoHwAbVersionInfoApi", false)?;
+    let general = single_container(graph, module, "CONTAINERS", "IoHwAbGeneral", CONFIG)?;
+    let dev_error_detect =
+        optional_bool_default(graph, general, "IoHwAbDevErrorDetect", false, CONFIG)?;
+    let version_info_api =
+        optional_bool_default(graph, general, "IoHwAbVersionInfoApi", false, CONFIG)?;
 
-    let cfg_set = single_container(graph, module, "CONTAINERS", "IoHwAbConfigSet")?;
+    let cfg_set = single_container(graph, module, "CONTAINERS", "IoHwAbConfigSet", CONFIG)?;
 
     let dio_channels: BTreeMap<&str, u32> = dio
         .map(|c| {
@@ -210,7 +159,7 @@ pub(in crate::integration) fn inspect(
             .and_then(crate::definitions::unsigned_integer)
             .and_then(|v| u16::try_from(v).ok())
         else {
-            return Err(reject(graph, node, "IOHWAB_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         if !seen_dig.insert(signal_id) {
             return Err(reject(graph, node, "IOHWAB_SIGNAL_ID_DUPLICATE"));
@@ -224,9 +173,9 @@ pub(in crate::integration) fn inspect(
         let output = match value(graph, node, "IoHwAbDirection", false) {
             Some("IOHWAB_INPUT") => false,
             Some("IOHWAB_OUTPUT") => true,
-            _ => return Err(reject(graph, node, "IOHWAB_CONFIGURATION")),
+            _ => return Err(reject(graph, node, CONFIG)),
         };
-        let active_low = optional_bool_default(graph, node, "IoHwAbActiveLow", false)?;
+        let active_low = optional_bool_default(graph, node, "IoHwAbActiveLow", false, CONFIG)?;
         let rte_api_symbol = match value(graph, node, "IoHwAbRtePortName", false) {
             Some(port_name) => {
                 has_sr_bridge = true;
@@ -264,7 +213,7 @@ pub(in crate::integration) fn inspect(
             .and_then(crate::definitions::unsigned_integer)
             .and_then(|v| u16::try_from(v).ok())
         else {
-            return Err(reject(graph, node, "IOHWAB_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         if !seen_ana.insert(signal_id) {
             return Err(reject(graph, node, "IOHWAB_SIGNAL_ID_DUPLICATE"));
@@ -319,7 +268,7 @@ pub(in crate::integration) fn inspect(
             .and_then(crate::definitions::unsigned_integer)
             .and_then(|v| u16::try_from(v).ok())
         else {
-            return Err(reject(graph, node, "IOHWAB_CONFIGURATION"));
+            return Err(reject(graph, node, CONFIG));
         };
         if !seen_pwm.insert(signal_id) {
             return Err(reject(graph, node, "IOHWAB_SIGNAL_ID_DUPLICATE"));
