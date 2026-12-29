@@ -354,47 +354,13 @@ fn snapshot_reader_rejects_the_proxy_signature() {
 #[test]
 fn snapshot_records_reject_unsupported_r24_11_options() {
     use autosar_config_core::integration::InputSource;
-    use autosar_config_core::model::Severity;
-    use autosar_config_core::project_model::ValidationScope;
-
     let sources = crate::support::uds::snapshot_records(crate::support::uds::sources(), "1");
     let assert_rejected = |label: &str, invalid: &[InputSource]| {
-        let validation = normal_validation(invalid);
-        let def_errors: Vec<_> = validation
-            .diagnostics
-            .iter()
-            .filter(|d| {
-                matches!(d.scope, ValidationScope::Definition)
-                    && matches!(d.severity, Severity::Error)
-            })
-            .collect();
-        assert!(
-            def_errors.is_empty(),
-            "{label}: expected R24-11 definition validation to accept value, got {def_errors:?}"
-        );
-        assert!(
-            validation.diagnostics.iter().any(|d| {
-                matches!(d.scope, ValidationScope::TargetGeneration)
-                    && d.code == "DEM_FREEZE_FRAME_CONFIGURATION"
-                    && d.path
-                        .as_deref()
-                        .is_some_and(|path| path.ends_with("/Dem/Config/SnapshotAttributes"))
-            }),
-            "{label}: expected target-generation rejection, got {:?}",
-            validation.diagnostics
-        );
-        let issues = build(invalid)
-            .err()
-            .unwrap_or_else(|| panic!("{label}: expected inspect rejection"));
-        assert!(
-            issues.iter().any(|issue| {
-                issue.code == "DEM_FREEZE_FRAME_CONFIGURATION"
-                    && issue
-                        .object
-                        .as_deref()
-                        .is_some_and(|path| path.ends_with("/Dem/Config/SnapshotAttributes"))
-            }),
-            "{label}: {issues:?}"
+        assert_profile_rejected(
+            label,
+            invalid,
+            "DEM_FREEZE_FRAME_CONFIGURATION",
+            "/Dem/Config/SnapshotAttributes",
         );
     };
 
@@ -429,15 +395,7 @@ fn snapshot_records_reject_unsupported_r24_11_options() {
         xml_edit(
             &mut invalid,
             "ecuc.arxml",
-            |node| {
-                node.tag_name().name() == tag
-                    && node.children().any(|child| {
-                        child.has_tag_name("DEFINITION-REF")
-                            && child
-                                .text()
-                                .is_some_and(|text| text.ends_with(&format!("/{field}")))
-                    })
-            },
+            |node| node.tag_name().name() == tag && has_definition(node, field),
             |_| String::new(),
         );
         assert_rejected(&format!("omitted {field}"), &invalid);

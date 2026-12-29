@@ -60,3 +60,57 @@ pub(super) fn collapse_c_ws(text: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+fn has_definition(node: roxmltree::Node<'_, '_>, definition: &str) -> bool {
+    node.children().any(|child| {
+        child.has_tag_name("DEFINITION-REF")
+            && child
+                .text()
+                .is_some_and(|text| text.ends_with(&format!("/{definition}")))
+    })
+}
+
+fn assert_profile_rejected(
+    label: &str,
+    invalid: &[autosar_config_core::integration::InputSource],
+    code: &str,
+    suffix: &str,
+) {
+    use autosar_config_core::model::Severity;
+    use autosar_config_core::project_model::ValidationScope;
+
+    let validation = normal_validation(invalid);
+    let def_errors: Vec<_> = validation
+        .diagnostics
+        .iter()
+        .filter(|d| {
+            matches!(d.scope, ValidationScope::Definition) && matches!(d.severity, Severity::Error)
+        })
+        .collect();
+    assert!(
+        def_errors.is_empty(),
+        "{label}: expected R24-11 definition validation to accept value, got {def_errors:?}"
+    );
+    assert!(
+        validation.diagnostics.iter().any(|d| {
+            matches!(d.scope, ValidationScope::TargetGeneration)
+                && d.code == code
+                && d.path.as_deref().is_some_and(|path| path.ends_with(suffix))
+        }),
+        "{label}: expected target-generation rejection {code} at {suffix}, got {:?}",
+        validation.diagnostics
+    );
+    let issues = build(invalid)
+        .err()
+        .unwrap_or_else(|| panic!("{label}: expected inspect rejection"));
+    assert!(
+        issues.iter().any(|issue| {
+            issue.code == code
+                && issue
+                    .object
+                    .as_deref()
+                    .is_some_and(|path| path.ends_with(suffix))
+        }),
+        "{label}: {issues:?}"
+    );
+}

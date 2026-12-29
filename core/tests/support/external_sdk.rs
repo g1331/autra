@@ -3,14 +3,19 @@
 use std::fs;
 use std::path::Path;
 
-pub(crate) const MOCK_PLATFORM_TYPES_H: &str = r#"/** @file Minimal external vendor Platform_Types.h stub for seam verification. */
-#ifndef PLATFORM_TYPES_H
+fn documented_header(name: &str, body: String) -> String {
+    format!("/** @file Minimal external vendor {name} stub for seam verification. */\n{body}")
+}
+
+pub(crate) fn platform_types_header(major: u32, minor: u32) -> String {
+    format!(
+        r#"#ifndef PLATFORM_TYPES_H
 #define PLATFORM_TYPES_H
 #include <stdbool.h>
 #include <stdint.h>
 
-#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
-#define PLATFORM_AR_RELEASE_MINOR_VERSION 10U
+#define PLATFORM_AR_RELEASE_MAJOR_VERSION {major}U
+#define PLATFORM_AR_RELEASE_MINOR_VERSION {minor}U
 #define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
 
 #define CPU_TYPE_8 8u
@@ -50,13 +55,16 @@ typedef uint_least32_t uint32_least;
 typedef float float32;
 typedef double float64;
 #endif
-"#;
+"#
+    )
+}
 
-pub(crate) const MOCK_COMPILER_H: &str = r#"/** @file Minimal external vendor Compiler.h stub for seam verification. */
-#ifndef COMPILER_H
+pub(crate) fn compiler_header(major: u32, minor: u32, includes: &str, extra: &str) -> String {
+    format!(
+        r#"#ifndef COMPILER_H
 #define COMPILER_H
-#define COMPILER_AR_RELEASE_MAJOR_VERSION 4U
-#define COMPILER_AR_RELEASE_MINOR_VERSION 10U
+{includes}#define COMPILER_AR_RELEASE_MAJOR_VERSION {major}U
+#define COMPILER_AR_RELEASE_MINOR_VERSION {minor}U
 #define AUTOMATIC
 #define TYPEDEF
 #define STATIC static
@@ -69,28 +77,29 @@ pub(crate) const MOCK_COMPILER_H: &str = r#"/** @file Minimal external vendor Co
 #define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
 #define CONST(consttype, memclass) const consttype
 #define VAR(vartype, memclass) vartype
-#endif
-"#;
+{extra}#endif
+"#
+    )
+}
 
-pub(crate) const MOCK_CAN_H: &str = r#"/** @file Minimal external vendor Can.h MCAL stub for seam verification. */
+pub(crate) fn mock_compiler_header(extra: &str) -> String {
+    documented_header("Compiler.h", compiler_header(4, 10, "", extra))
+}
+
+pub(crate) fn can_header(version_include: &str, version_defaults: &str) -> String {
+    format!(
+        r#"/** @file Minimal external vendor Can.h MCAL stub for seam verification. */
 #ifndef CAN_H
 #define CAN_H
-#include "Can_GeneralTypes.h"
+{version_include}#include "Can_GeneralTypes.h"
 #include "Std_Types.h"
 #include "MemMap_Version.h"
 
-#ifndef CAN_AR_RELEASE_MAJOR_VERSION
-#define CAN_AR_RELEASE_MAJOR_VERSION 4U
-#endif
-#ifndef CAN_AR_RELEASE_MINOR_VERSION
-#define CAN_AR_RELEASE_MINOR_VERSION 10U
-#endif
+{version_defaults}#define CAN_SID_MAIN_FUNCTION_READ 0x08u
 
-#define CAN_SID_MAIN_FUNCTION_READ 0x08u
-
-typedef struct {
+typedef struct {{
     uint8 controller_count;
-} Can_ConfigType;
+}} Can_ConfigType;
 
 #define CAN_START_SEC_CODE
 #include "Can_MemMap.h"
@@ -107,6 +116,17 @@ CAN_SEC_CODE void Can_MainFunction_Mode(void);
 #define CAN_STOP_SEC_CODE
 #include "Can_MemMap.h"
 #endif
+"#
+    )
+}
+
+const CAN_VERSION_DEFAULTS: &str = r#"#ifndef CAN_AR_RELEASE_MAJOR_VERSION
+#define CAN_AR_RELEASE_MAJOR_VERSION 4U
+#endif
+#ifndef CAN_AR_RELEASE_MINOR_VERSION
+#define CAN_AR_RELEASE_MINOR_VERSION 10U
+#endif
+
 "#;
 
 pub(crate) const MOCK_FLS_H: &str = r#"/** @file Minimal external vendor Fls.h MCAL stub for seam verification. */
@@ -530,18 +550,11 @@ typedef enum {
 #endif
 "#;
 
-/// Populate a full vendor-neutral mock external chip SDK containing all R24-11 MCAL headers.
-pub(crate) fn populate_full_mcal_mock_sdk(sdk_root: &Path) {
+pub(crate) fn populate_base_sdk(sdk_root: &Path) {
     for rel_dir in [
         "include",
         "mcal/Can/include",
-        "mcal/Fls/include",
-        "mcal/Gpt/include",
-        "mcal/Wdg/include",
         "mcal/Dio/include",
-        "mcal/Adc/include",
-        "mcal/Pwm/include",
-        "mcal/Lin/include",
         "startup",
         "linker",
         "cmake",
@@ -550,16 +563,10 @@ pub(crate) fn populate_full_mcal_mock_sdk(sdk_root: &Path) {
     }
 
     for (rel_path, content) in [
-        ("include/Platform_Types.h", MOCK_PLATFORM_TYPES_H),
-        ("include/Compiler.h", MOCK_COMPILER_H),
-        ("mcal/Can/include/Can.h", MOCK_CAN_H),
-        ("mcal/Fls/include/Fls.h", MOCK_FLS_H),
-        ("mcal/Gpt/include/Gpt.h", MOCK_GPT_H),
-        ("mcal/Wdg/include/Wdg.h", MOCK_WDG_H),
-        ("mcal/Dio/include/Dio.h", MOCK_DIO_H),
-        ("mcal/Adc/include/Adc.h", MOCK_ADC_H),
-        ("mcal/Pwm/include/Pwm.h", MOCK_PWM_H),
-        ("mcal/Lin/include/Lin.h", MOCK_LIN_H),
+        (
+            "include/Platform_Types.h",
+            documented_header("Platform_Types.h", platform_types_header(4, 10)).as_str(),
+        ),
         ("startup/startup_mock.c", "void Reset_Handler(void) {}\n"),
         ("startup/irq_vectors.S", "/* mock vector table */\n"),
         (
@@ -570,6 +577,38 @@ pub(crate) fn populate_full_mcal_mock_sdk(sdk_root: &Path) {
             "cmake/chip_toolchain.cmake",
             "# Mock chip toolchain fragment\n",
         ),
+    ] {
+        fs::write(sdk_root.join(rel_path), content).unwrap();
+    }
+}
+
+/// Populate a full vendor-neutral mock external chip SDK containing all R24-11 MCAL headers.
+pub(crate) fn populate_full_mcal_mock_sdk(sdk_root: &Path) {
+    populate_base_sdk(sdk_root);
+    for rel_dir in [
+        "mcal/Fls/include",
+        "mcal/Gpt/include",
+        "mcal/Wdg/include",
+        "mcal/Adc/include",
+        "mcal/Pwm/include",
+        "mcal/Lin/include",
+    ] {
+        fs::create_dir_all(sdk_root.join(rel_dir)).unwrap();
+    }
+
+    for (rel_path, content) in [
+        ("include/Compiler.h", mock_compiler_header("").as_str()),
+        (
+            "mcal/Can/include/Can.h",
+            can_header("", CAN_VERSION_DEFAULTS).as_str(),
+        ),
+        ("mcal/Fls/include/Fls.h", MOCK_FLS_H),
+        ("mcal/Gpt/include/Gpt.h", MOCK_GPT_H),
+        ("mcal/Wdg/include/Wdg.h", MOCK_WDG_H),
+        ("mcal/Dio/include/Dio.h", MOCK_DIO_H),
+        ("mcal/Adc/include/Adc.h", MOCK_ADC_H),
+        ("mcal/Pwm/include/Pwm.h", MOCK_PWM_H),
+        ("mcal/Lin/include/Lin.h", MOCK_LIN_H),
     ] {
         fs::write(sdk_root.join(rel_path), content).unwrap();
     }
