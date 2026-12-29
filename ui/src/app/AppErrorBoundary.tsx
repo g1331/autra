@@ -2,7 +2,7 @@ import { Component, Fragment } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Check, Copy, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
 import { i18n, translate, type I18nKey } from '../i18n';
-import { Badge, Button, Disclosure, iconSize } from '../shared/ui';
+import { Badge, Banner, Button, Disclosure, iconSize } from '../shared/ui';
 
 export interface AppErrorBoundaryProps {
   children: ReactNode;
@@ -10,17 +10,32 @@ export interface AppErrorBoundaryProps {
   variant?: 'fullscreen' | 'panel';
   /** Automatically clears an active error when this key changes (e.g. tab switch). */
   resetKey?: string | number | null;
-  /** Invoked before clearing the error boundary on "Return to workbench". */
+  /**
+   * Whether the active workspace has unsaved edits or unapplied drafts.
+   * When `true` or `undefined` (unknown, e.g. at the application root), clicking Reload
+   * asks for inline confirmation before invoking reload.
+   */
+  hasUnsavedChanges?: boolean;
+  /** Invoked before clearing the error boundary on primary recovery (e.g. back to architecture). */
   onReset?: () => void;
   /** Optional reload handler (defaults to `window.location.reload()`). */
   onReload?: () => void;
 }
 
+export interface SafeErrorSnapshot {
+  /** Pre-formatted headline string, or `null` when unavailable so render falls back to unknown copy. */
+  summary: string | null;
+  /** Pre-formatted stack trace string (empty when unavailable). */
+  stack: string;
+}
+
 interface AppErrorBoundaryState {
   hasError: boolean;
-  error: unknown;
+  errorSummary: string | null;
+  errorStack: string;
   componentStack: string;
   detailsOpen: boolean;
+  reloadConfirmOpen: boolean;
   copyState: 'idle' | 'copied' | 'failed';
   resetNonce: number;
   capturedAt: string;
@@ -52,35 +67,101 @@ function safeTranslate(key: I18nKey, fallbackZh: string, fallbackEn: string): st
   return isZhLanguage() ? fallbackZh : fallbackEn;
 }
 
-function formatErrorHeadline(error: unknown, fallbackUnknown: string): string {
-  if (error instanceof Error) {
-    const name = error.name?.trim() || 'Error';
-    const msg = error.message?.trim();
-    return msg ? `${name}: ${msg}` : name;
+function safeIsError(value: unknown): boolean {
+  try {
+    return value instanceof Error;
+  } catch {
+    return false;
   }
-  if (typeof error === 'string' && error.trim()) {
-    return error.trim();
+}
+
+function safeReadScalarProp(obj: unknown, key: string): string {
+  try {
+    if (obj === null || (typeof obj !== 'object' && typeof obj !== 'function')) return '';
+    const value = (obj as Record<string, unknown>)[key];
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
+      return String(value);
+    }
+  } catch {
+    // Hostile getter or Proxy trap — ignore safely.
   }
-  if (error != null) {
+  return '';
+}
+
+function safeReadStringProp(obj: unknown, key: string): string {
+  try {
+    if (obj === null || (typeof obj !== 'object' && typeof obj !== 'function')) return '';
+    const value = (obj as Record<string, unknown>)[key];
+    if (typeof value === 'string') return value.trim();
+  } catch {
+    // Hostile getter or Proxy trap — ignore safely.
+  }
+  return '';
+}
+
+/**
+ * Safely extracts an immutable `{ summary, stack }` snapshot from any thrown value —
+ * including `Object.create(null)`, non-string `Error.message`, throwing getters, Symbols,
+ * and circular structures — so rendering and diagnostics copy can never throw a second time.
+ */
+export function extractSafeErrorSnapshot(error: unknown): SafeErrorSnapshot {
+  try {
+    if (typeof error === 'string') {
+      const trimmed = error.trim();
+      return { summary: trimmed || null, stack: '' };
+    }
+    if (typeof error === 'number' || typeof error === 'boolean' || typeof error === 'bigint') {
+      return { summary: String(error), stack: '' };
+    }
+    if (typeof error === 'symbol') {
+      try {
+        return { summary: String(error), stack: '' };
+      } catch {
+        return { summary: null, stack: '' };
+      }
+    }
+    if (error === null || error === undefined) {
+      return { summary: null, stack: '' };
+    }
+
+    const stack = safeReadStringProp(error, 'stack');
+    const name = safeReadScalarProp(error, 'name');
+    const msg = safeReadScalarProp(error, 'message');
+    if (safeIsError(error) || name || msg) {
+      const effectiveName = name || 'Error';
+      const summary = msg ? `${effectiveName}: ${msg}` : effectiveName;
+      return { summary, stack };
+    }
+
     try {
       const serialized = JSON.stringify(error);
-      if (serialized && serialized !== '{}') return serialized;
+      if (serialized && serialized !== '{}' && serialized !== '[]') {
+        return { summary: serialized, stack };
+      }
     } catch {
-      // Ignore non-serializable values.
+      // Ignore circular or throwing JSON serialization.
     }
-    const text = String(error).trim();
-    if (text) return text;
+
+    try {
+      const text = String(error).trim();
+      if (text && text !== '[object Object]') {
+        return { summary: text, stack };
+      }
+    } catch {
+      // Ignore objects without a usable toPrimitive / toString (e.g. Object.create(null)).
+    }
+
+    return { summary: null, stack };
+  } catch {
+    return { summary: null, stack: '' };
   }
-  return fallbackUnknown;
 }
 
 function formatDiagnosticsReport(state: AppErrorBoundaryState, unknownFallback: string): string {
-  const headline = formatErrorHeadline(state.error, unknownFallback);
-  const stack =
-    state.error instanceof Error && typeof state.error.stack === 'string'
-      ? state.error.stack.trim()
-      : '';
-  const hierarchy = state.componentStack.trim();
+  const headline = state.errorSummary ?? unknownFallback;
+  const stack = state.errorStack;
+  const hierarchy = state.componentStack;
   const language = (() => {
     try {
       return i18n.language || 'unknown';
@@ -111,9 +192,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     super(props);
     this.state = {
       hasError: false,
-      error: null,
+      errorSummary: null,
+      errorStack: '',
       componentStack: '',
       detailsOpen: false,
+      reloadConfirmOpen: false,
       copyState: 'idle',
       resetNonce: 0,
       capturedAt: '',
@@ -121,19 +204,42 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
   }
 
   static getDerivedStateFromError(error: unknown): Partial<AppErrorBoundaryState> {
+    const snapshot = extractSafeErrorSnapshot(error);
+    let capturedAt = '';
+    try {
+      capturedAt = new Date().toISOString();
+    } catch {
+      capturedAt = '';
+    }
     return {
       hasError: true,
-      error,
+      errorSummary: snapshot.summary,
+      errorStack: snapshot.stack,
+      componentStack: '',
       detailsOpen: false,
+      reloadConfirmOpen: false,
       copyState: 'idle',
-      capturedAt: new Date().toISOString(),
+      capturedAt,
     };
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    const componentStack = (errorInfo.componentStack ?? '').trim();
-    this.setState({ componentStack });
-    console.error('[AppErrorBoundary]', error, errorInfo);
+    let componentStack = '';
+    try {
+      if (typeof errorInfo?.componentStack === 'string') {
+        componentStack = errorInfo.componentStack.trim();
+      }
+    } catch {
+      componentStack = '';
+    }
+    if (componentStack) {
+      this.setState({ componentStack });
+    }
+    try {
+      console.error('[AppErrorBoundary]', error, errorInfo);
+    } catch {
+      // Never let console formatting crash error handling.
+    }
   }
 
   componentDidMount(): void {
@@ -145,9 +251,11 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
       this.clearCopyTimer();
       this.setState({
         hasError: false,
-        error: null,
+        errorSummary: null,
+        errorStack: '',
         componentStack: '',
         detailsOpen: false,
+        reloadConfirmOpen: false,
         copyState: 'idle',
         capturedAt: '',
       });
@@ -172,7 +280,7 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
   };
 
-  private handleReturnToWorkbench = (): void => {
+  private handlePrimaryRecovery = (): void => {
     this.clearCopyTimer();
     try {
       this.props.onReset?.();
@@ -181,16 +289,20 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
     this.setState((prev) => ({
       hasError: false,
-      error: null,
+      errorSummary: null,
+      errorStack: '',
       componentStack: '',
       detailsOpen: false,
+      reloadConfirmOpen: false,
       copyState: 'idle',
       capturedAt: '',
       resetNonce: prev.resetNonce + 1,
     }));
   };
 
-  private handleReloadInterface = (): void => {
+  private executeReload = (): void => {
+    this.clearCopyTimer();
+    this.setState({ reloadConfirmOpen: false });
     if (this.props.onReload) {
       this.props.onReload();
       return;
@@ -200,6 +312,24 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
   };
 
+  private handleReloadClick = (): void => {
+    // Only skip confirmation when caller explicitly guarantees zero unsaved changes.
+    if (this.props.hasUnsavedChanges === false) {
+      this.executeReload();
+      return;
+    }
+    this.setState({ reloadConfirmOpen: true });
+  };
+
+  private handleCancelReload = (): void => {
+    this.setState({ reloadConfirmOpen: false });
+  };
+
+  private markCopyFailed = (): void => {
+    this.clearCopyTimer();
+    this.setState({ copyState: 'failed', detailsOpen: true });
+  };
+
   private handleCopyDiagnostics = (): void => {
     const unknownFallback = safeTranslate(
       'shell.errorBoundary.unknownError',
@@ -207,27 +337,30 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
       'An unexpected interface error occurred',
     );
     const report = formatDiagnosticsReport(this.state, unknownFallback);
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (!clipboard || typeof clipboard.writeText !== 'function') {
-      this.setState({ copyState: 'failed' });
-      return;
+    try {
+      const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+      if (!clipboard || typeof clipboard.writeText !== 'function') {
+        this.markCopyFailed();
+        return;
+      }
+      const writeResult = clipboard.writeText(report);
+      void Promise.resolve(writeResult)
+        .then(() => {
+          this.clearCopyTimer();
+          this.setState({ copyState: 'copied' });
+          if (typeof window !== 'undefined') {
+            this.copyResetTimer = window.setTimeout(() => {
+              this.copyResetTimer = null;
+              this.setState({ copyState: 'idle' });
+            }, 2000);
+          }
+        })
+        .catch(() => {
+          this.markCopyFailed();
+        });
+    } catch {
+      this.markCopyFailed();
     }
-    void clipboard
-      .writeText(report)
-      .then(() => {
-        this.clearCopyTimer();
-        this.setState({ copyState: 'copied' });
-        if (typeof window !== 'undefined') {
-          this.copyResetTimer = window.setTimeout(() => {
-            this.copyResetTimer = null;
-            this.setState({ copyState: 'idle' });
-          }, 2000);
-        }
-      })
-      .catch(() => {
-        this.clearCopyTimer();
-        this.setState({ copyState: 'failed' });
-      });
   };
 
   render(): ReactNode {
@@ -236,17 +369,24 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     }
 
     const variant = this.props.variant ?? 'fullscreen';
+    const hasReturnTarget = Boolean(this.props.onReset);
     const badgeLabel = safeTranslate('shell.errorBoundary.badge', '界面异常', 'Display error');
     const title = safeTranslate(
       'shell.errorBoundary.title',
       '当前视图未能正常显示',
       'This view could not be displayed',
     );
-    const summary = safeTranslate(
-      'shell.errorBoundary.summary',
-      '工作台已安全拦截此次异常，可返回工作台继续操作或重新加载界面。',
-      'The workbench intercepted this error; return to the workbench or reload the interface to continue.',
-    );
+    const summary = hasReturnTarget
+      ? safeTranslate(
+          'shell.errorBoundary.panelSummary',
+          '当前视图渲染中断。可返回架构全景、复制诊断信息或重新加载界面。',
+          'This view failed to render. Return to architecture, copy diagnostics, or reload the interface.',
+        )
+      : safeTranslate(
+          'shell.errorBoundary.summary',
+          '当前视图渲染中断。可重试当前界面、复制诊断信息或重新加载。',
+          'This view failed to render. You can retry, copy diagnostics, or reload the interface.',
+        );
     const detailsTitle = safeTranslate(
       'shell.errorBoundary.detailsTitle',
       '技术报错摘要',
@@ -268,15 +408,28 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
       '发生未预期界面错误',
       'An unexpected interface error occurred',
     );
-    const returnLabel = safeTranslate(
-      'shell.errorBoundary.returnToWorkbench',
-      '返回工作台',
-      'Return to workbench',
-    );
+    const primaryLabel = hasReturnTarget
+      ? safeTranslate(
+          'shell.errorBoundary.backToArchitecture',
+          '返回架构全景',
+          'Back to architecture',
+        )
+      : safeTranslate('shell.errorBoundary.retry', '重试', 'Retry');
     const reloadLabel = safeTranslate(
       'shell.errorBoundary.reloadInterface',
       '重新加载界面',
       'Reload interface',
+    );
+    const reloadWarning = safeTranslate(
+      'shell.errorBoundary.reloadWarning',
+      '重新加载可能丢失未保存的更改。',
+      'Reloading may discard unsaved changes.',
+    );
+    const cancelLabel = safeTranslate('action.cancel', '取消', 'Cancel');
+    const confirmReloadLabel = safeTranslate(
+      'shell.errorBoundary.confirmReload',
+      '确认重新加载',
+      'Confirm reload',
     );
     const copyLabel =
       this.state.copyState === 'copied'
@@ -284,16 +437,13 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
         : safeTranslate('shell.errorBoundary.copyDiagnostics', '复制诊断信息', 'Copy diagnostics');
     const copyFailedText = safeTranslate(
       'shell.errorBoundary.copyFailed',
-      '复制失败，请展开上方摘要手动复制',
-      'Copy failed. Expand the summary above to copy manually.',
+      '复制失败，请手动复制诊断信息。',
+      'Copy failed. Please copy the diagnostic details manually.',
     );
 
-    const errorHeadline = formatErrorHeadline(this.state.error, unknownFallback);
-    const errorStack =
-      this.state.error instanceof Error && typeof this.state.error.stack === 'string'
-        ? this.state.error.stack.trim()
-        : '';
-    const componentStack = this.state.componentStack.trim();
+    const errorHeadline = this.state.errorSummary ?? unknownFallback;
+    const errorStack = this.state.errorStack;
+    const componentStack = this.state.componentStack;
     const HeadingTag = variant === 'panel' ? 'h2' : 'h1';
 
     return (
@@ -321,13 +471,13 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
 
           <div className="app-error-actions">
             <Button
-              variant="primary"
+              variant={this.state.reloadConfirmOpen ? 'secondary' : 'primary'}
               size="md"
               icon={<RotateCcw size={iconSize.inline} />}
               data-testid="error-boundary-return-btn"
-              onClick={this.handleReturnToWorkbench}
+              onClick={this.handlePrimaryRecovery}
             >
-              {returnLabel}
+              {primaryLabel}
             </Button>
             <Button
               variant="secondary"
@@ -348,12 +498,43 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
               variant="secondary"
               size="md"
               icon={<RefreshCw size={iconSize.inline} />}
+              aria-expanded={this.state.reloadConfirmOpen || undefined}
               data-testid="error-boundary-reload-btn"
-              onClick={this.handleReloadInterface}
+              onClick={this.handleReloadClick}
             >
               {reloadLabel}
             </Button>
           </div>
+
+          {this.state.reloadConfirmOpen ? (
+            <Banner
+              tone="warning"
+              className="app-error-reload-confirm"
+              data-testid="error-boundary-reload-confirm"
+            >
+              <span className="app-error-reload-warning" data-copy-role="risk-confirmation">
+                {reloadWarning}
+              </span>
+              <div className="app-error-reload-confirm-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  data-testid="error-boundary-reload-cancel-btn"
+                  onClick={this.handleCancelReload}
+                >
+                  {cancelLabel}
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  data-testid="error-boundary-reload-confirm-btn"
+                  onClick={this.executeReload}
+                >
+                  {confirmReloadLabel}
+                </Button>
+              </div>
+            </Banner>
+          ) : null}
 
           <p
             role="status"

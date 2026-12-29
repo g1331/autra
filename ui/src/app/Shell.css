@@ -1382,8 +1382,8 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 .app-error-boundary {
   box-sizing: border-box;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
   width: 100%;
   min-width: 0;
   padding: var(--space-6);
@@ -1391,7 +1391,9 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 }
 
 .app-error-boundary.is-fullscreen {
-  min-height: 100vh;
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
   background-color: var(--shell);
 }
 
@@ -1408,6 +1410,8 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   width: 100%;
   max-width: 640px;
   min-width: 0;
+  margin-block: auto;
+  flex-shrink: 0;
   padding: var(--space-6);
   background-color: var(--canvas);
   border: var(--border-width) solid var(--line);
@@ -1449,6 +1453,29 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.app-error-reload-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.app-error-reload-warning {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.app-error-reload-confirm-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-shrink: 0;
 }
 
 .app-error-copy-status {

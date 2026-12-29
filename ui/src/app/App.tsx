@@ -1908,6 +1908,7 @@ export default function App() {
                     <AppErrorBoundary
                       variant="panel"
                       resetKey={tabKey(activeDocument)}
+                      hasUnsavedChanges={hasUnsavedOrDrafts}
                       onReset={() => c.openDocument({ kind: 'architecture' })}
                     >
                       <Suspense
