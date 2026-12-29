@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 import { composedMessage, message } from '../i18n';
 import { native } from '../ipc/native';
 import { createBatchEditing } from '../features/editing/batchEditing';
@@ -51,12 +51,41 @@ import {
   type UiZoomPercent,
 } from './uiZoom';
 import { createOperationRunner } from './operationRunner';
+import type { WorkbenchPatch, WorkbenchState } from './state';
 import { useWorkbenchSession } from './useWorkbenchSession';
+
+const DBC_DELTA_PREVIEW_RESET: WorkbenchPatch = {
+  dbcDeltaPreview: null,
+  dbcDeltaPreviewInputs: null,
+  dbcDeltaDiffPath: '',
+};
+
+const DBC_ADD_PREVIEW_RESET: WorkbenchPatch = {
+  dbcAddPreview: null,
+  dbcAddPreviewInputs: null,
+  dbcAddPreviewRequest: null,
+  dbcAddDiffPath: '',
+};
 
 function useWorkbenchController() {
   const session = useWorkbenchSession();
   const { state, field, call, invalidateOperation, cancelOperation } = session;
   const treeRevealSeqRef = useRef(0);
+
+  function resettingSetter<K extends keyof WorkbenchState>(
+    key: K,
+    reset: WorkbenchPatch,
+  ): Dispatch<SetStateAction<WorkbenchState[K]>> {
+    return (next) => {
+      const resolved =
+        typeof next === 'function'
+          ? (next as (previous: WorkbenchState[K]) => WorkbenchState[K])(
+              session.stateRef.current[key],
+            )
+          : next;
+      session.patchState({ ...reset, [key]: resolved } as WorkbenchPatch);
+    };
+  }
 
   const { acceptView, refreshProjection } = createProjectProjection(session);
   const { invalidateAfterEdit, markStage } = createStageActions(session);
@@ -242,119 +271,28 @@ function useWorkbenchController() {
     setDbcProjectPreview: field('dbcProjectPreview'),
     setDbcExportPreview: field('dbcExportPreview'),
     setDbcExportDirectory: field('dbcExportDirectory'),
-    setDbcDeltaTargetChannel: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaTargetChannel) : next;
-      session.patchState({
-        dbcDeltaTargetChannel: resolved,
-        dbcDeltaPreview: null,
-        dbcDeltaPreviewInputs: null,
-        dbcDeltaDiffPath: '',
-      });
-    },
-    setDbcDeltaPath: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaPath) : next;
-      session.patchState({
-        dbcDeltaPath: resolved,
-        dbcDeltaPreview: null,
-        dbcDeltaPreviewInputs: null,
-        dbcDeltaDiffPath: '',
-      });
-    },
-    setDbcDeltaEcuNode: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcDeltaEcuNode) : next;
-      session.patchState({
-        dbcDeltaEcuNode: resolved,
-        dbcDeltaPreview: null,
-        dbcDeltaPreviewInputs: null,
-        dbcDeltaDiffPath: '',
-      });
-    },
-    setDbcDeltaEncoding: (next: import('../ipc/types').NetworkTextEncoding) => {
-      session.patchState({
-        dbcDeltaEncoding: next,
-        dbcDeltaPreview: null,
-        dbcDeltaPreviewInputs: null,
-        dbcDeltaDiffPath: '',
-      });
-    },
+    setDbcDeltaTargetChannel: resettingSetter('dbcDeltaTargetChannel', DBC_DELTA_PREVIEW_RESET),
+    setDbcDeltaPath: resettingSetter('dbcDeltaPath', DBC_DELTA_PREVIEW_RESET),
+    setDbcDeltaEcuNode: resettingSetter('dbcDeltaEcuNode', DBC_DELTA_PREVIEW_RESET),
+    setDbcDeltaEncoding: resettingSetter('dbcDeltaEncoding', DBC_DELTA_PREVIEW_RESET),
     setDbcDeltaDiffPath: field('dbcDeltaDiffPath'),
     setDbcDialogMode: (next: DbcDialogMode) => {
       if (next === 'delta' && session.stateRef.current.dbcDeltaChannels.length === 0) return;
       session.patchState({ dbcDialogMode: next, notice: null });
     },
-    setDbcAddPath: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcAddPath) : next;
-      session.patchState({
-        dbcAddPath: resolved,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
-    setDbcAddChannelName: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcAddChannelName) : next;
-      session.patchState({
-        dbcAddChannelName: resolved,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
-    setDbcAddEcuNode: (next: string | ((previous: string) => string)) => {
-      const resolved =
-        typeof next === 'function' ? next(session.stateRef.current.dbcAddEcuNode) : next;
-      session.patchState({
-        dbcAddEcuNode: resolved,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
+    setDbcAddPath: resettingSetter('dbcAddPath', DBC_ADD_PREVIEW_RESET),
+    setDbcAddChannelName: resettingSetter('dbcAddChannelName', DBC_ADD_PREVIEW_RESET),
+    setDbcAddEcuNode: resettingSetter('dbcAddEcuNode', DBC_ADD_PREVIEW_RESET),
     setDbcAddFdMode: (next: DbcAddFdMode) => {
       session.patchState({
+        ...DBC_ADD_PREVIEW_RESET,
         dbcAddFdMode: next,
         ...(next === 'classic' ? { dbcAddDataBitrate: '' } : {}),
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
       });
     },
-    setDbcAddNominalBitrate: (next: string) => {
-      session.patchState({
-        dbcAddNominalBitrate: next,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
-    setDbcAddDataBitrate: (next: string) => {
-      session.patchState({
-        dbcAddDataBitrate: next,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
-    setDbcAddEncoding: (next: import('../ipc/types').NetworkTextEncoding) => {
-      session.patchState({
-        dbcAddEncoding: next,
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-      });
-    },
+    setDbcAddNominalBitrate: resettingSetter('dbcAddNominalBitrate', DBC_ADD_PREVIEW_RESET),
+    setDbcAddDataBitrate: resettingSetter('dbcAddDataBitrate', DBC_ADD_PREVIEW_RESET),
+    setDbcAddEncoding: resettingSetter('dbcAddEncoding', DBC_ADD_PREVIEW_RESET),
     setDbcAddDiffPath: field('dbcAddDiffPath'),
     setCanChannelRemovalDiffPath: field('canChannelRemovalDiffPath'),
     setToolWindow: field('toolWindow'),
