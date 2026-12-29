@@ -501,6 +501,11 @@
   color: var(--text);
 }
 
+.gen-degraded-body p.gen-status-banner-detail {
+  color: var(--secondary);
+  font-size: var(--font-size-sm);
+}
+
 .gen-footer-summary {
   flex: 1 1 280px;
   min-width: 0;

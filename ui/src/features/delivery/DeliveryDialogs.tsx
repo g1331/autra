@@ -12,7 +12,6 @@ import { targetLabel } from '../../shared/ui/labels';
 import {
   extractStalePreviewMessage,
   GenerationPreviewViewer,
-  isStalePreviewError,
   summarizeGenerationPreviewFiles,
 } from './GenerationPreviewViewer';
 import { GitDiffViewer, hasSaveFileContentChange } from './GitDiffViewer';
@@ -38,8 +37,9 @@ function classifyStaleNoticeForPreview(
   if (!notice || notice.tone !== 'error') {
     return { matches: false, foreign: false, detail: null };
   }
-  const stale = isStalePreviewError(notice.text) || isStalePreviewError(notice.detail);
-  if (!stale) {
+  const detail =
+    extractStalePreviewMessage(notice.detail) ?? extractStalePreviewMessage(notice.text);
+  if (!detail) {
     return { matches: false, foreign: false, detail: null };
   }
   const owner = staleNoticeOwners.get(notice);
@@ -49,8 +49,6 @@ function classifyStaleNoticeForPreview(
   if (!owner) {
     staleNoticeOwners.set(notice, preview);
   }
-  const detail =
-    extractStalePreviewMessage(notice.detail) ?? extractStalePreviewMessage(notice.text);
   return { matches: true, foreign: false, detail };
 }
 
@@ -460,9 +458,15 @@ function GenerationPreviewDialog({
         focusedFilePath={focusedFilePath}
         onFocusedFilePathChange={(path) => setFocusedState(path ? { preview, path } : null)}
         onLoadFileContent={c.readGenerationPreviewFile}
-        onPreviewInvalidated={(reason) => {
-          const detail = reason === 'stale' ? message('backend.generation.preview_stale') : null;
-          setLocalInvalidation({ preview, reason, detail });
+        onPreviewInvalidated={(reason, _path, staleDetail) => {
+          const detail =
+            staleDetail ??
+            (reason === 'stale' ? message('backend.generation.preview_stale') : null);
+          setLocalInvalidation((prev) =>
+            prev?.preview === preview
+              ? { preview, reason: prev.reason, detail: detail ?? prev.detail ?? null }
+              : { preview, reason, detail },
+          );
           c.invalidateGenerationPreview?.(preview, reason, detail);
         }}
       />

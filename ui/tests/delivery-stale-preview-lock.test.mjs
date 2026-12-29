@@ -298,20 +298,36 @@ describe('BUG-13 (#1302) structured stale preview lock on direct confirm rejecti
     );
 
     // 3. Backward-compatible detection if a stale key arrives under WORKBENCH_CONTEXT
+    //    or inside a JSON-serialized IPC error envelope
     const legacyStale = makeStaleDiagnostic(
       'backend.generation.preview_stale',
       'WORKBENCH_CONTEXT',
     );
     expect(isStalePreviewError(errorText(legacyStale))).toBe(true);
+    expect(isStalePreviewError(JSON.stringify(staleDiags))).toBe(true);
+    expect(extractStalePreviewMessage(JSON.stringify(confirmStaleDiags))).toEqual(
+      message('backend.generation.confirmation_stale'),
+    );
+    expect(isStalePreviewError(new Error(JSON.stringify(legacyStale)))).toBe(true);
 
-    // 4. Ordinary non-stale errors MUST NOT be misclassified as stale preview!
+    // 4. Ordinary non-stale errors MUST NOT be misclassified as stale preview,
+    //    including raw permission/IO paths containing exact stale message key substrings!
     const nonStaleCases = [
       makeNonStaleDiagnostic('Permission denied writing output directory', 'WORKBENCH_CONTEXT'),
-      // Path spoofing containing code literal inside raw IO message must NOT trigger stale lock!
+      // Path spoofing containing code or full stale key literals inside raw IO message must NOT trigger stale lock!
       makeNonStaleDiagnostic(
         'Permission denied: /tmp/GENERATION_PREVIEW_STALE/out/autra_gendata.cmake',
         'WORKBENCH_CONTEXT',
       ),
+      makeNonStaleDiagnostic(
+        'Permission denied: /tmp/backend.generation.preview_stale/out',
+        'WORKBENCH_CONTEXT',
+      ),
+      makeNonStaleDiagnostic(
+        'Permission denied: /tmp/backend.generation.confirmation_stale/out',
+        'WORKBENCH_CONTEXT',
+      ),
+      makeNonStaleDiagnostic('{"key":"backend.generation.preview_stale"}', 'WORKBENCH_CONTEXT'),
       makeNonStaleDiagnostic(
         { key: 'backend.generation.output_changed_type', params: { path: '/tmp/out' } },
         'WORKBENCH_CONTEXT',
@@ -344,6 +360,19 @@ describe('BUG-13 (#1302) structured stale preview lock on direct confirm rejecti
       expect(isStalePreviewError(wrappedText)).toBe(false);
       expect(isStalePreviewError(wrappedDetail)).toBe(false);
       expect(extractStalePreviewMessage(wrappedText)).toBeNull();
+    }
+
+    // Raw free-text strings and Error instances containing stale key substrings must also return false.
+    for (const rawFreeText of [
+      'backend.generation.preview_stale',
+      'backend.generation.confirmation_stale',
+      'Permission denied: /tmp/backend.generation.preview_stale/out',
+      'Permission denied: /tmp/backend.generation.confirmation_stale/out',
+      new Error('Permission denied: /tmp/backend.generation.preview_stale/out'),
+      new Error('Permission denied: /tmp/backend.generation.confirmation_stale/out'),
+    ]) {
+      expect(isStalePreviewError(rawFreeText)).toBe(false);
+      expect(extractStalePreviewMessage(rawFreeText)).toBeNull();
     }
   });
 
@@ -755,5 +784,221 @@ describe('BUG-13 (#1302) structured stale preview lock on direct confirm rejecti
     expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
     expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
     expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+  });
+
+  test('R2 ① permission errors whose path contains stale key literals never mis-lock preview on readGenerationPreviewFile or direct generateEcu, and recover on retry', async () => {
+    previewLanguage('en');
+    const previewPathErr = 'Permission denied: /tmp/backend.generation.preview_stale/out';
+    const confirmPathErr = 'Permission denied: /tmp/backend.generation.confirmation_stale/out';
+    let readAttempts = 0;
+    let confirmAttempts = 0;
+    const initialPreview = makeConfigOnlyPreview({
+      outputDirectory: '/tmp/backend.generation.preview_stale/out',
+    });
+
+    nativeMock.invoke.mockImplementation(async (command, args) => {
+      if (command === 'read_generation_preview_file') {
+        readAttempts += 1;
+        if (readAttempts === 1) {
+          throw makeNonStaleDiagnostic(previewPathErr, 'WORKBENCH_CONTEXT');
+        }
+        if (readAttempts === 2) {
+          throw new Error(confirmPathErr);
+        }
+        return {
+          value: {
+            path: args.relativePath,
+            status: 'text',
+            byteSize: 28,
+            content: '/* preserved user code */\n',
+          },
+        };
+      }
+      if (command === 'generate_ecu_project') {
+        confirmAttempts += 1;
+        if (confirmAttempts === 1) {
+          throw makeNonStaleDiagnostic(previewPathErr, 'WORKBENCH_CONTEXT');
+        }
+        if (confirmAttempts === 2) {
+          throw makeNonStaleDiagnostic(confirmPathErr, 'WORKBENCH_CONTEXT');
+        }
+        if (confirmAttempts === 3) {
+          throw new Error(previewPathErr);
+        }
+        return {
+          value: {
+            outputDirectory: args.outputDirectory,
+            target: 'linux-x64-controlled-v1',
+            deliveryMode: 'config-only',
+            files: [],
+            issues: [],
+          },
+        };
+      }
+      return { value: null };
+    });
+
+    const view = render(
+      createElement(WiredGenerationPreviewHarness, {
+        initialPreview,
+        initialPath: 'autra_gendata.cmake',
+      }),
+    );
+
+    const dialog = view.getByRole('dialog');
+
+    // A. readGenerationPreviewFile path: wrapped diagnostic containing `backend.generation.preview_stale`
+    //    must surface retryable lazy error without locking preview as stale.
+    fireEvent.click(
+      dialog.querySelector('button[data-file-path="app/EchoApplication/EchoApplication.c"]'),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-lazy-error')).toBeTruthy());
+    expect(view.getByTestId('gen-lazy-error').textContent).toContain(previewPathErr);
+    expect(view.queryByTestId('gen-preview-stale-read')).toBeNull();
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    // Retry hits direct Error containing `backend.generation.confirmation_stale` -> still retryable, NOT stale!
+    fireEvent.click(view.getByTestId('gen-lazy-retry'));
+    await waitFor(() => expect(readAttempts).toBe(2));
+    await waitFor(() =>
+      expect(view.getByTestId('gen-lazy-error').textContent).toContain(confirmPathErr),
+    );
+    expect(view.queryByTestId('gen-preview-stale-read')).toBeNull();
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    // Permissions restored -> retry reads preserved file cleanly!
+    fireEvent.click(view.getByTestId('gen-lazy-retry'));
+    await waitFor(() => expect(readAttempts).toBe(3));
+    await waitFor(() => expect(view.getByTestId('gen-preserved-banner')).toBeTruthy());
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    // B. generateEcu direct confirm path: wrapped diagnostic & direct Error with stale key paths
+    //    must preserve real permission error in dialog without locking confirm!
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    await waitFor(() => expect(confirmAttempts).toBe(1));
+    await waitFor(() =>
+      expect(dialog.querySelector('.notice.error')?.textContent).toContain(previewPathErr),
+    );
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    await waitFor(() => expect(confirmAttempts).toBe(2));
+    await waitFor(() =>
+      expect(dialog.querySelector('.notice.error')?.textContent).toContain(confirmPathErr),
+    );
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    await waitFor(() => expect(confirmAttempts).toBe(3));
+    await waitFor(() =>
+      expect(dialog.querySelector('.notice.error')?.textContent).toContain(previewPathErr),
+    );
+    expect(view.queryByTestId('gen-preview-outdated-banner')).toBeNull();
+    expect(view.queryByTestId('gen-preview-repreview')).toBeNull();
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(false);
+
+    // Permissions restored -> in-place retry on the same preview succeeds cleanly!
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    await waitFor(() => expect(confirmAttempts).toBe(4));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+  });
+
+  test('R2 ② direct confirm stale -> select missing CanIf.h -> failed re-preview keeps BOTH new IO error and original stale reason visible while staying locked at 1 confirm call', async () => {
+    previewLanguage('zh-CN');
+    let confirmCalls = 0;
+    let repreviewAttempts = 0;
+    const initialPreview = makeConfigOnlyPreview();
+
+    nativeMock.invoke.mockImplementation(async (command, args) => {
+      if (command === 'generate_ecu_project') {
+        confirmCalls += 1;
+        throw makeStaleDiagnostic('backend.generation.preview_stale', 'GENERATION_PREVIEW_STALE');
+      }
+      if (command === 'read_generation_preview_file') {
+        return {
+          value: { path: args.relativePath, status: 'missing', byteSize: 0, content: null },
+        };
+      }
+      if (command === 'inspect_integration') {
+        return {
+          value: {
+            description: { ecuName: 'VirtualEcuDidDtc' },
+            diagnostics: [],
+            hostVerification: null,
+          },
+        };
+      }
+      if (command === 'preview_ecu_project') {
+        repreviewAttempts += 1;
+        throw makeNonStaleDiagnostic('Temporary IO error reading output directory');
+      }
+      return { value: null };
+    });
+
+    let api = null;
+    const view = render(
+      createElement(WiredGenerationPreviewHarness, {
+        initialPreview,
+        initialPath: 'autra_gendata.cmake',
+        onReady: (handle) => {
+          api = handle;
+        },
+      }),
+    );
+
+    const dialog = view.getByRole('dialog');
+
+    // 1. Direct confirm triggers structured stale rejection.
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    await waitFor(() => expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true));
+    expect(confirmCalls).toBe(1);
+    expect(dialog.querySelector('.notice.error')?.textContent).toContain('生成预览已失效');
+
+    // 2. Select missing CanIf.h -> wait for lazy read returning `missing`.
+    fireEvent.click(
+      dialog.querySelector('button[data-file-path="bsw/comm/CanIf/include/CanIf.h"]'),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-removed-missing')).toBeTruthy());
+    // While bottom notice still shows the matching stale error, no duplicate reason inside card.
+    expect(view.queryByTestId('gen-preview-outdated-reason')).toBeNull();
+
+    // 3. Stay on missing CanIf.h and click Re-preview -> fails with ordinary IO error.
+    fireEvent.click(view.getByTestId('gen-preview-repreview'));
+    await waitFor(() => expect(repreviewAttempts).toBe(1));
+    await waitFor(() =>
+      expect(dialog.querySelector('.notice.error')?.textContent).toContain(
+        'Temporary IO error reading output directory',
+      ),
+    );
+
+    // 4. Both the new IO error AND the original whole-preview expiry reason MUST be visible inside the dialog!
+    expect(view.getByTestId('gen-removed-missing')).toBeTruthy();
+    expect(view.getByTestId('gen-preview-outdated-reason').textContent).toContain('生成预览已失效');
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+    expect(view.getByTestId('gen-preview-repreview')).toBeTruthy();
+
+    // Attempting to confirm via UI click or direct action MUST stay at 1 total call!
+    fireEvent.click(view.getByTestId('gen-preview-confirm'));
+    act(() => {
+      api.generateEcu();
+    });
+    expect(confirmCalls).toBe(1);
+
+    // 5. Also verify preserved/missing branch retains original expiry reason under replaced notice!
+    fireEvent.click(
+      dialog.querySelector('button[data-file-path="app/EchoApplication/EchoApplication.c"]'),
+    );
+    await waitFor(() => expect(view.getByTestId('gen-preserved-missing')).toBeTruthy());
+    expect(view.getByTestId('gen-preview-outdated-reason').textContent).toContain('生成预览已失效');
+    expect(view.getByTestId('gen-preview-confirm').disabled).toBe(true);
+    expect(confirmCalls).toBe(1);
   });
 });

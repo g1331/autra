@@ -24,7 +24,7 @@ import type { PreferencePersistQueue, WorkbenchSession } from '../../app/session
 import { stageDefaults } from './stages';
 import { projectNeedsSave } from '../project/state';
 import { hasSaveFileContentChange } from './GitDiffViewer';
-import { extractStalePreviewMessage, isStalePreviewError } from './GenerationPreviewViewer';
+import { extractStalePreviewMessage } from './GenerationPreviewViewer';
 import type { GenerationPreviewInvalidationReason } from './state';
 import {
   buildExternalSdkProbeFailure,
@@ -845,12 +845,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
       }
       return result;
     } catch (error) {
-      if (isStalePreviewError(error)) {
-        invalidateGenerationPreview(
-          preview,
-          'stale',
-          extractStalePreviewMessage(error) ?? message('backend.generation.preview_stale'),
-        );
+      const staleMessage = extractStalePreviewMessage(error);
+      if (staleMessage) {
+        invalidateGenerationPreview(preview, 'stale', staleMessage);
       }
       throw error;
     }
@@ -891,12 +888,9 @@ export function createDeliveryActions(session: WorkbenchSession, dependencies: D
             revision,
           });
         } catch (error) {
-          if (isStalePreviewError(error)) {
-            invalidateGenerationPreview(
-              preview,
-              'confirm-stale',
-              extractStalePreviewMessage(error) ?? message('backend.generation.preview_stale'),
-            );
+          const staleMessage = extractStalePreviewMessage(error);
+          if (staleMessage) {
+            invalidateGenerationPreview(preview, 'confirm-stale', staleMessage);
           }
           throw error;
         }
