@@ -27,7 +27,7 @@ import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
-import type { DocumentTab } from './projectTypes';
+import type { DocumentTab, DraftGuardIntent } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
 import type {
@@ -1381,6 +1381,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       integrationPeriod: '',
       integrationPreview: null,
       integrationPreviewPath: '',
+      saveErrorNotice: null,
+      saveErrorNoticeId: null,
       integrationNotice: message('controller.integration.notInspected'),
       ecuOutputDirectory: resolvedPaths?.ecuOutputDirectory ?? '',
       ecuImportDirectory: '',
@@ -1491,126 +1493,132 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   async function startProject(nextSource: 'empty' | 'import' = 'empty') {
     if (integrationProcessing) return;
-    await replaceProject(message('activity.switchProject'), async () => {
-      try {
-        await call('close_project');
-        invalidateOperation();
-        if (session.ldfPreviewSeq) session.ldfPreviewSeq.current += 1;
-        if (session.ldfPickerSeq) session.ldfPickerSeq.current += 1;
-      } catch (error) {
-        setNotice({ tone: 'error', text: errorText(error) });
-        return;
-      }
-      patchState({
-        workspace: null,
-        integrationSavePending: false,
-        savePreview: null,
-        previewPath: '',
-        generationPreview: null,
-        generationPreviewPath: '',
-        generated: null,
-        built: null,
-        virtualResult: null,
-        testbenchSnapshot: null,
-        testbenchBuildLog: '',
-        testbenchBuildGeneration: 0,
-        testbenchBuildFingerprint: null,
-        testbenchError: null,
-        testbenchRejection: null,
-        testbenchUdsHistory: [],
-        testbenchHistoricalUdsHistory: [],
-        testbenchSelectedDid: null,
-        testbenchClearedBeforeId: 0,
-        testbenchFocus: null,
-        stages: { ...stageDefaults },
-        operationIssues: [],
-        integrationInspection: null,
-        integrationIssues: [],
-        connectionDrafts: [],
-        variantSelection: null,
-        signalDrafts: {},
-        integrationIds: {},
-        integrationPeriod: '',
-        integrationPreview: null,
-        integrationPreviewPath: '',
-        integrationNotice: message('controller.integration.notInspected'),
-        ecuOutputDirectory: '',
-        ecuImportDirectory: '',
-        buildDirectory: '',
-        externalSdkDirectory: '',
-        externalMcalArMinor: null,
-        externalSdkProbe: null,
-        externalSdkProbeError: null,
-        externalSdkProbing: false,
-        externalSdkBuild: null,
-        externalSdkFocusRequestId: null,
-        projection: null,
-        assemblyProjection: null,
-        gatewayProjection: null,
-        applicationPreview: null,
-        applicationWarnings: [],
-        applicationRecoveryFiles: [],
-        activeObjectId: null,
-        activeFieldId: null,
-        objectSelection: [],
-        changes: [],
-        sourceText: null,
-        activeSourceId: null,
-        memberProjectPath: null,
-        commFocus: null,
-        diagFocus: null,
-        schedFocus: null,
-        systemIoFocus: null,
-        ldfImportOpen: false,
-        ldfImportRequest: emptyLdfImportRequest(),
-        ldfImportPreview: null,
-        ldfImportPreviewKey: '',
-        ldfImportDiffPath: '',
-        ldfImportReloadNeeded: false,
-        navigationHistory: emptyNavigationHistory(),
-        dbcChannels: [],
-        dbcPathText: '',
-        dbcEcuNode: '',
-        dbcEncoding: 'auto',
-        dbcInspection: null,
-        dbcProjectPreview: null,
-        dbcExportPreview: null,
-        dbcExportDirectory: '',
-        dbcDeltaOpen: false,
-        dbcDialogMode: 'delta',
-        dbcDeltaChannels: [],
-        dbcDeltaTargetChannel: '',
-        dbcDeltaPath: '',
-        dbcDeltaEcuNode: '',
-        dbcDeltaEncoding: 'auto',
-        dbcDeltaPreview: null,
-        dbcDeltaPreviewInputs: null,
-        dbcDeltaDiffPath: '',
-        dbcAddPath: '',
-        dbcAddChannelName: '',
-        dbcAddEcuNode: '',
-        dbcAddFdMode: 'auto',
-        dbcAddNominalBitrate: '',
-        dbcAddDataBitrate: '',
-        dbcAddEncoding: 'auto',
-        dbcAddPreview: null,
-        dbcAddPreviewInputs: null,
-        dbcAddPreviewRequest: null,
-        dbcAddDiffPath: '',
-        canChannelRemovalOpen: false,
-        canChannelRemovalTarget: null,
-        canChannelRemovalPreview: null,
-        canChannelRemovalError: null,
-        canChannelRemovalDiffPath: '',
-      });
-      setIntegrationUnapplied(false);
-      setSource(nextSource);
-      setProjectName('');
-      setProjectDirectory('');
-      setImportPaths([]);
-      setImportPathText('');
-      setNotice(null);
-    });
+    await replaceProject(
+      message('activity.closeProject'),
+      async () => {
+        try {
+          await call('close_project');
+          invalidateOperation();
+          if (session.ldfPreviewSeq) session.ldfPreviewSeq.current += 1;
+          if (session.ldfPickerSeq) session.ldfPickerSeq.current += 1;
+        } catch (error) {
+          setNotice({ tone: 'error', text: errorText(error) });
+          return;
+        }
+        patchState({
+          workspace: null,
+          integrationSavePending: false,
+          savePreview: null,
+          previewPath: '',
+          saveErrorNotice: null,
+          saveErrorNoticeId: null,
+          generationPreview: null,
+          generationPreviewPath: '',
+          generated: null,
+          built: null,
+          virtualResult: null,
+          testbenchSnapshot: null,
+          testbenchBuildLog: '',
+          testbenchBuildGeneration: 0,
+          testbenchBuildFingerprint: null,
+          testbenchError: null,
+          testbenchRejection: null,
+          testbenchUdsHistory: [],
+          testbenchHistoricalUdsHistory: [],
+          testbenchSelectedDid: null,
+          testbenchClearedBeforeId: 0,
+          testbenchFocus: null,
+          stages: { ...stageDefaults },
+          operationIssues: [],
+          integrationInspection: null,
+          integrationIssues: [],
+          connectionDrafts: [],
+          variantSelection: null,
+          signalDrafts: {},
+          integrationIds: {},
+          integrationPeriod: '',
+          integrationPreview: null,
+          integrationPreviewPath: '',
+          integrationNotice: message('controller.integration.notInspected'),
+          ecuOutputDirectory: '',
+          ecuImportDirectory: '',
+          buildDirectory: '',
+          externalSdkDirectory: '',
+          externalMcalArMinor: null,
+          externalSdkProbe: null,
+          externalSdkProbeError: null,
+          externalSdkProbing: false,
+          externalSdkBuild: null,
+          externalSdkFocusRequestId: null,
+          projection: null,
+          assemblyProjection: null,
+          gatewayProjection: null,
+          applicationPreview: null,
+          applicationWarnings: [],
+          applicationRecoveryFiles: [],
+          activeObjectId: null,
+          activeFieldId: null,
+          objectSelection: [],
+          changes: [],
+          sourceText: null,
+          activeSourceId: null,
+          memberProjectPath: null,
+          commFocus: null,
+          diagFocus: null,
+          schedFocus: null,
+          systemIoFocus: null,
+          ldfImportOpen: false,
+          ldfImportRequest: emptyLdfImportRequest(),
+          ldfImportPreview: null,
+          ldfImportPreviewKey: '',
+          ldfImportDiffPath: '',
+          ldfImportReloadNeeded: false,
+          navigationHistory: emptyNavigationHistory(),
+          dbcChannels: [],
+          dbcPathText: '',
+          dbcEcuNode: '',
+          dbcEncoding: 'auto',
+          dbcInspection: null,
+          dbcProjectPreview: null,
+          dbcExportPreview: null,
+          dbcExportDirectory: '',
+          dbcDeltaOpen: false,
+          dbcDialogMode: 'delta',
+          dbcDeltaChannels: [],
+          dbcDeltaTargetChannel: '',
+          dbcDeltaPath: '',
+          dbcDeltaEcuNode: '',
+          dbcDeltaEncoding: 'auto',
+          dbcDeltaPreview: null,
+          dbcDeltaPreviewInputs: null,
+          dbcDeltaDiffPath: '',
+          dbcAddPath: '',
+          dbcAddChannelName: '',
+          dbcAddEcuNode: '',
+          dbcAddFdMode: 'auto',
+          dbcAddNominalBitrate: '',
+          dbcAddDataBitrate: '',
+          dbcAddEncoding: 'auto',
+          dbcAddPreview: null,
+          dbcAddPreviewInputs: null,
+          dbcAddPreviewRequest: null,
+          dbcAddDiffPath: '',
+          canChannelRemovalOpen: false,
+          canChannelRemovalTarget: null,
+          canChannelRemovalPreview: null,
+          canChannelRemovalError: null,
+          canChannelRemovalDiffPath: '',
+        });
+        setIntegrationUnapplied(false);
+        setSource(nextSource);
+        setProjectName('');
+        setProjectDirectory('');
+        setImportPaths([]);
+        setImportPathText('');
+        setNotice(null);
+      },
+      { intent: 'close' },
+    );
   }
 
   function resolveStandardProjectInputs() {
@@ -2177,7 +2185,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     patchState({ guard: { kind: 'context', title } });
   }
 
-  async function replaceProject(title: Text, action: () => void | Promise<void>) {
+  async function replaceProject(
+    title: Text,
+    action: () => void | Promise<void>,
+    options?: { intent?: DraftGuardIntent },
+  ) {
     if (running.current || stateRef.current.guard) return;
     rememberDialogOpener();
     if (!hasDrafts() && !projectNeedsSave(stateRef.current)) {
@@ -2185,7 +2197,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       return;
     }
     pendingGuard.current = action;
-    patchState({ guard: { kind: 'project', title } });
+    patchState({
+      guard: { kind: 'project', title, ...(options?.intent ? { intent: options.intent } : {}) },
+    });
   }
 
   async function applyDrafts(): Promise<boolean> {
@@ -2283,7 +2297,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function continueReplacement(saved: WorkspaceView, error: Text | null) {
-    if (error || saved.dirty || !pendingReplacement.current) return;
+    if (error || saved.dirty) {
+      if (pendingReplacement.current || stateRef.current.savingForReplacement) {
+        pendingReplacement.current = null;
+        patchState({ savingForReplacement: false, replacementReady: false });
+      }
+      return;
+    }
+    if (!pendingReplacement.current) return;
     patchState({ replacementReady: true });
   }
 
@@ -2292,7 +2313,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     pendingReplacement.current = null;
     patchState({
       savePreview: null,
+      previewPath: '',
       integrationPreview: null,
+      integrationPreviewPath: '',
       savingForReplacement: false,
       replacementReady: false,
     });

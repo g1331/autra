@@ -3720,3 +3720,336 @@ fn skipped_count_includes_signals_in_omitted_independent_messages() {
         );
     }
 }
+
+fn line_diff_summary(before: &str, after: &str) -> (Vec<String>, Vec<String>) {
+    let old_lines: Vec<&str> = before.lines().collect();
+    let new_lines: Vec<&str> = after.lines().collect();
+    let prefix = old_lines
+        .iter()
+        .zip(&new_lines)
+        .take_while(|(a, b)| a == b)
+        .count();
+    let suffix = old_lines[prefix..]
+        .iter()
+        .rev()
+        .zip(new_lines[prefix..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let old_mid = &old_lines[prefix..old_lines.len() - suffix];
+    let new_mid = &new_lines[prefix..new_lines.len() - suffix];
+    let mut removed = Vec::new();
+    let mut added = Vec::new();
+    if old_mid.len() == new_mid.len() {
+        for (o, n) in old_mid.iter().zip(new_mid) {
+            if o != n {
+                removed.push((*o).to_owned());
+                added.push((*n).to_owned());
+            }
+        }
+    } else {
+        removed.extend(old_mid.iter().map(|line| (*line).to_owned()));
+        added.extend(new_mid.iter().map(|line| (*line).to_owned()));
+    }
+    (removed, added)
+}
+
+#[test]
+fn save_preview_reflects_real_disk_vs_memory_diff_for_can_id_and_first_timeout_edits() {
+    use autosar_config_core::project_model::{
+        ChangeSet, ConfigurationChange, FieldRef, TypedValue, ValueKind, ValueState,
+    };
+
+    let scratch = Scratch::new();
+    let dbc_path = scratch.0.join("ev_powertrain.dbc");
+    let dbc_content = r#"VERSION ""
+
+NS_ :
+    CM_
+    BA_DEF_
+    BA_
+    BA_DEF_DEF_
+
+BS_:
+
+BU_: VcuEcu DcdcNode
+
+BO_ 260 DcdcStatus: 8 DcdcNode
+ SG_ DCDC_OperatingMode : 0|8@1+ (1,0) [0|15] "" VcuEcu
+ SG_ DCDC_OutputVoltage : 8|16@1+ (0.1,0) [0|600] "V" VcuEcu
+
+BO_ 288 VcuCommand: 8 VcuEcu
+ SG_ VCU_EnableRequest : 0|8@1+ (1,0) [0|1] "" DcdcNode
+
+BA_DEF_ "BusType" STRING ;
+BA_DEF_ "Baudrate" INT 0 10000000;
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ SG_ "GenSigTimeoutTime" INT 0 65535;
+BA_DEF_DEF_ "BusType" "CAN";
+BA_DEF_DEF_ "Baudrate" 500000;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "GenSigTimeoutTime" 0;
+BA_ "BusType" "CAN";
+BA_ "Baudrate" 500000;
+BA_ "GenMsgCycleTime" BO_ 288 20;
+BA_ "GenSigTimeoutTime" SG_ 260 DCDC_OperatingMode 500;
+BA_ "GenSigTimeoutTime" SG_ 260 DCDC_OutputVoltage 500;
+"#;
+    fs::write(&dbc_path, dbc_content).unwrap();
+    let original_dbc_bytes = fs::read(&dbc_path).unwrap();
+
+    let project_dir = scratch.0.join("EvVcuProject");
+    let creation = Workspace::preview_dbc_project_creation(&DbcProjectCreationRequest {
+        directory: project_dir.to_string_lossy().into_owned(),
+        name: "EvVcuProject".into(),
+        ecu_node: "VcuEcu".into(),
+        channels: vec![DbcChannelInput {
+            channel_name: "PowertrainCan".into(),
+            path: dbc_path.to_string_lossy().into_owned(),
+        }],
+        encoding: None,
+    })
+    .unwrap();
+    Workspace::create_dbc_project_previewed(&creation).unwrap();
+
+    let cache_dir = scratch.0.join("def-cache");
+    fs::create_dir_all(&cache_dir).unwrap();
+    let mut workspace = Workspace::open_project_manifest(&project_dir, &cache_dir).unwrap();
+
+    let initial_disk_bytes: std::collections::BTreeMap<String, String> = workspace
+        .view()
+        .files
+        .iter()
+        .map(|f| (f.path.clone(), fs::read_to_string(&f.path).unwrap()))
+        .collect();
+
+    // Case 1: Edit CAN frame ID 0x104 (260) -> 0x124 (292) and apply in memory.
+    let fp1 = workspace.input_fingerprint().unwrap();
+    let proj1 = workspace.project_projection(&fp1).unwrap();
+    let can_id_field = proj1
+        .fields
+        .iter()
+        .find(|f| {
+            f.definition.definition_id.ends_with("/CanIfRxPduCanId")
+                && matches!(
+                    &f.current,
+                    ValueState::Explicit { value } if value.lexeme == "260"
+                )
+        })
+        .expect("expected CanIfRxPduCanId=260 field");
+    let can_id_change = ChangeSet {
+        workspace_epoch: proj1.workspace_epoch.clone(),
+        input_fingerprint: proj1.input_fingerprint.clone(),
+        definition_fingerprint: proj1.definition_fingerprint.clone(),
+        changes: vec![ConfigurationChange::SetValue {
+            change_id: "chg-can-id".into(),
+            field: FieldRef::Existing {
+                field_id: can_id_field.field_id.clone(),
+            },
+            expected: can_id_field.current.clone(),
+            value: ValueState::Explicit {
+                value: TypedValue {
+                    kind: ValueKind::Integer,
+                    lexeme: "292".into(),
+                },
+            },
+        }],
+    };
+    let can_id_prepared = workspace.prepare_change(&can_id_change).unwrap();
+    workspace
+        .apply_change(&can_id_change, &can_id_prepared.change_revision)
+        .unwrap();
+
+    for preview in [
+        workspace.preview_save().unwrap(),
+        workspace.preview_integration_save().unwrap(),
+    ] {
+        let changed: Vec<_> = preview.files.iter().filter(|f| f.changed).collect();
+        assert!(
+            changed.iter().any(|f| f.path.ends_with("ecuc.arxml")),
+            "ecuc.arxml must be listed as changed"
+        );
+        assert!(
+            changed.iter().any(|f| f.path.ends_with("extract.arxml")),
+            "extract.arxml must be listed as changed"
+        );
+        for file in &changed {
+            let before = file
+                .before
+                .as_deref()
+                .expect("changed file must carry disk before");
+            let after = file
+                .after
+                .as_deref()
+                .expect("changed file must carry pending after");
+            assert_eq!(
+                before, initial_disk_bytes[&file.path],
+                "before must match exact disk bytes for {}",
+                file.path
+            );
+            assert_ne!(
+                before, after,
+                "changed file must not have identical before/after"
+            );
+            let (removed, added) = line_diff_summary(before, after);
+            assert!(
+                !removed.is_empty() && !added.is_empty(),
+                "changed file {} must have non-zero removed/added lines",
+                file.path
+            );
+            assert!(
+                removed.iter().any(|line| line.contains("260"))
+                    && added.iter().any(|line| line.contains("292")),
+                "diff for {} must show 260 -> 292, got removed={removed:?} added={added:?}",
+                file.path
+            );
+        }
+        let app_file = preview
+            .files
+            .iter()
+            .find(|f| f.path.ends_with("application.arxml"))
+            .expect("application.arxml must exist in preview");
+        assert!(
+            !app_file.changed,
+            "unchanged application.arxml must not be marked changed"
+        );
+        assert!(app_file.before.is_none() && app_file.after.is_none());
+    }
+
+    // Cancelling save preview writes zero bytes to disk.
+    for (path, expected) in &initial_disk_bytes {
+        assert_eq!(&fs::read_to_string(path).unwrap(), expected);
+    }
+
+    // Case 2: Also edit DCDC_OperatingMode ComFirstTimeout 0 -> 0.75 and apply in memory.
+    let fp2 = workspace.input_fingerprint().unwrap();
+    let proj2 = workspace.project_projection(&fp2).unwrap();
+    let dcdc_obj = proj2
+        .objects
+        .iter()
+        .find(|o| {
+            o.short_name == "DCDC_OperatingMode"
+                && o.definition_id
+                    .as_deref()
+                    .is_some_and(|d| d.ends_with("/ComSignal"))
+        })
+        .expect("expected DCDC_OperatingMode ComSignal object");
+    let first_timeout_field = proj2
+        .fields
+        .iter()
+        .find(|f| {
+            f.object_id == dcdc_obj.object_id
+                && f.definition.definition_id.ends_with("/ComFirstTimeout")
+        })
+        .expect("expected DCDC_OperatingMode ComFirstTimeout field");
+    let timeout_change = ChangeSet {
+        workspace_epoch: proj2.workspace_epoch.clone(),
+        input_fingerprint: proj2.input_fingerprint.clone(),
+        definition_fingerprint: proj2.definition_fingerprint.clone(),
+        changes: vec![ConfigurationChange::SetValue {
+            change_id: "chg-first-timeout".into(),
+            field: FieldRef::Existing {
+                field_id: first_timeout_field.field_id.clone(),
+            },
+            expected: first_timeout_field.current.clone(),
+            value: ValueState::Explicit {
+                value: TypedValue {
+                    kind: ValueKind::Float,
+                    lexeme: "0.75".into(),
+                },
+            },
+        }],
+    };
+    let timeout_prepared = workspace.prepare_change(&timeout_change).unwrap();
+    workspace
+        .apply_change(&timeout_change, &timeout_prepared.change_revision)
+        .unwrap();
+
+    let combined_save_preview = workspace.preview_save().unwrap();
+    let combined_preview = workspace.preview_integration_save().unwrap();
+    for preview in [&combined_save_preview, &combined_preview] {
+        let changed_combined: Vec<_> = preview.files.iter().filter(|f| f.changed).collect();
+        let mut saw_ecuc = false;
+        let mut saw_extract = false;
+        for file in &changed_combined {
+            let before = file
+                .before
+                .as_deref()
+                .expect("changed file must carry disk before");
+            let after = file
+                .after
+                .as_deref()
+                .expect("changed file must carry pending after");
+            assert_eq!(before, initial_disk_bytes[&file.path]);
+            assert_ne!(before, after);
+            let (removed, added) = line_diff_summary(before, after);
+            assert!(!removed.is_empty() && !added.is_empty());
+            if file.path.ends_with("ecuc.arxml") {
+                saw_ecuc = true;
+                assert!(
+                    removed.iter().any(|l| l.contains("260"))
+                        && added.iter().any(|l| l.contains("292")),
+                    "ecuc.arxml diff must include CAN ID 260 -> 292"
+                );
+                assert!(
+                    removed.iter().any(|l| l.contains("<VALUE>0</VALUE>"))
+                        && added.iter().any(|l| l.contains("<VALUE>0.75</VALUE>")),
+                    "ecuc.arxml diff must include ComFirstTimeout 0 -> 0.75"
+                );
+            } else if file.path.ends_with("extract.arxml") {
+                saw_extract = true;
+                assert!(
+                    removed.iter().any(|l| l.contains("260"))
+                        && added.iter().any(|l| l.contains("292")),
+                    "extract.arxml diff must include IDENTIFIER 260 -> 292"
+                );
+            }
+        }
+        assert!(
+            saw_ecuc,
+            "combined preview must include changed ecuc.arxml with both CAN ID and ComFirstTimeout edits"
+        );
+        assert!(
+            saw_extract,
+            "combined preview must include changed extract.arxml with CAN ID edit"
+        );
+        let app_file = preview
+            .files
+            .iter()
+            .find(|f| f.path.ends_with("application.arxml"))
+            .expect("application.arxml must exist in combined preview");
+        assert!(!app_file.changed);
+        assert!(app_file.before.is_none() && app_file.after.is_none());
+    }
+
+    // Confirm save writes exact previewed contents to disk and preserves the source DBC file.
+    workspace
+        .save_previewed(&combined_preview.revision)
+        .unwrap();
+    for file in &combined_preview.files {
+        let on_disk = fs::read_to_string(&file.path).unwrap();
+        if file.changed {
+            assert_eq!(on_disk, file.after.as_deref().unwrap());
+        } else if let Some(initial) = initial_disk_bytes.get(&file.path) {
+            assert_eq!(&on_disk, initial);
+        }
+    }
+    assert_eq!(
+        fs::read(&dbc_path).unwrap(),
+        original_dbc_bytes,
+        "original imported DBC file must remain untouched"
+    );
+
+    // Reopen from disk and confirm persistence.
+    let reopened = Workspace::open_project_manifest(&project_dir, &cache_dir).unwrap();
+    assert!(!reopened.view().dirty);
+    let reopened_fp = reopened.input_fingerprint().unwrap();
+    let reopened_proj = reopened.project_projection(&reopened_fp).unwrap();
+    assert!(reopened_proj.fields.iter().any(|f| {
+        f.definition.definition_id.ends_with("/CanIfRxPduCanId")
+            && matches!(&f.current, ValueState::Explicit { value } if value.lexeme == "292")
+    }));
+    assert!(reopened_proj.fields.iter().any(|f| {
+        f.definition.definition_id.ends_with("/ComFirstTimeout")
+            && matches!(&f.current, ValueState::Explicit { value } if value.lexeme == "0.75")
+    }));
+}

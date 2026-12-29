@@ -487,6 +487,19 @@ function useWorkbenchController() {
     },
     dismissActiveNotice: () => {
       const current = session.stateRef.current;
+      if (current.saveErrorNotice || current.saveErrorNoticeId) {
+        session.patchState({
+          saveErrorNotice: null,
+          saveErrorNoticeId: null,
+          notice: null,
+          activeNoticeId: null,
+          notifications: markNotificationReadById(
+            current.notifications,
+            current.saveErrorNoticeId ?? current.activeNoticeId,
+          ),
+        });
+        return;
+      }
       if (!current.notice && !current.activeNoticeId) return;
       session.patchState({
         notice: null,
@@ -524,6 +537,9 @@ function useWorkbenchController() {
       session.patchState({
         notifications: next,
         ...(current.activeNoticeId === id ? { notice: null, activeNoticeId: null } : {}),
+        ...(current.saveErrorNoticeId === id
+          ? { saveErrorNotice: null, saveErrorNoticeId: null }
+          : {}),
         ...(current.rejectionNoticeId === id ? { rejectionNoticeId: null } : {}),
       });
     },
@@ -533,6 +549,8 @@ function useWorkbenchController() {
         current.notifications.length === 0 &&
         !current.notice &&
         !current.activeNoticeId &&
+        !current.saveErrorNotice &&
+        !current.saveErrorNoticeId &&
         !current.rejectionNoticeId
       ) {
         return;
@@ -541,6 +559,8 @@ function useWorkbenchController() {
         notifications: [],
         notice: null,
         activeNoticeId: null,
+        saveErrorNotice: null,
+        saveErrorNoticeId: null,
         rejectionNoticeId: null,
       });
     },

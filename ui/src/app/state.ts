@@ -66,6 +66,8 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
   const centerOpen = patch.notificationCenterOpen ?? state.shell.notificationCenterOpen;
   const muted = patch.notificationsMuted ?? state.shell.notificationsMuted;
   let recordedRejectionNoticeId: string | null = null;
+  let workingNotifications = state.shell.notifications;
+  let workingSeq = state.shell.activeNoticeSeq;
 
   if (Object.hasOwn(patch, 'notice') && patch.notice !== undefined) {
     if (patch.notice === null) {
@@ -77,8 +79,13 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
       !Object.is(state.shell.notice, patch.notice) &&
       !Object.hasOwn(patch, 'notifications')
     ) {
-      const recorded = recordNotification(state.shell, patch.notice);
+      const recorded = recordNotification(
+        { notifications: workingNotifications, activeNoticeSeq: workingSeq },
+        patch.notice,
+      );
       const suppressFloating = centerOpen || (muted && patch.notice.tone !== 'error');
+      workingNotifications = recorded.notifications;
+      workingSeq = recorded.activeNoticeSeq;
       notificationPatch.notifications = recorded.notifications;
       notificationPatch.activeNoticeSeq = recorded.activeNoticeSeq;
       notificationPatch.activeNoticeId = suppressFloating ? null : recorded.activeNoticeId;
@@ -86,6 +93,30 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
         recordedRejectionNoticeId = recorded.activeNoticeId;
         notificationPatch.rejectionNoticeId = recorded.activeNoticeId;
       }
+      hasNotificationPatch = true;
+    }
+  }
+
+  if (Object.hasOwn(patch, 'saveErrorNotice') && patch.saveErrorNotice !== undefined) {
+    if (patch.saveErrorNotice === null) {
+      if (!Object.hasOwn(patch, 'saveErrorNoticeId')) {
+        notificationPatch.saveErrorNoticeId = null;
+        hasNotificationPatch = true;
+      }
+    } else if (
+      !Object.is(state.shell.saveErrorNotice, patch.saveErrorNotice) &&
+      !Object.hasOwn(patch, 'notifications')
+    ) {
+      const recorded = recordNotification(
+        { notifications: workingNotifications, activeNoticeSeq: workingSeq },
+        patch.saveErrorNotice,
+      );
+      workingNotifications = recorded.notifications;
+      workingSeq = recorded.activeNoticeSeq;
+      notificationPatch.notifications = recorded.notifications;
+      notificationPatch.activeNoticeSeq = recorded.activeNoticeSeq;
+      notificationPatch.saveErrorNoticeId = recorded.activeNoticeId;
+      notificationPatch.saveErrorNoticeSeq = recorded.activeNoticeSeq;
       hasNotificationPatch = true;
     }
   }
@@ -140,6 +171,30 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
   );
   const workspaceBoundaryChanged =
     Boolean(prevWorkspace) !== Boolean(nextWorkspace) || nextProjectKey !== prevProjectKey;
+
+  const prevKeyKind = prevProjectKey.split(':', 1)[0];
+  const nextKeyKind = nextProjectKey.split(':', 1)[0];
+  const sameProjectHydration =
+    Boolean(prevWorkspace) &&
+    Boolean(nextWorkspace) &&
+    prevProjection === null &&
+    nextProjection !== null &&
+    prevKeyKind !== nextKeyKind &&
+    prevWorkspace?.name === nextWorkspace?.name;
+  const leaveProjectBoundary =
+    !nextWorkspace ||
+    Boolean(prevWorkspace) !== Boolean(nextWorkspace) ||
+    (nextProjectKey !== prevProjectKey && !sameProjectHydration);
+
+  if (
+    leaveProjectBoundary &&
+    !Object.hasOwn(patch, 'saveErrorNotice') &&
+    (state.shell.saveErrorNotice !== null || state.shell.saveErrorNoticeId !== null)
+  ) {
+    notificationPatch.saveErrorNotice = null;
+    notificationPatch.saveErrorNoticeId = null;
+    hasNotificationPatch = true;
+  }
 
   const prevNarrowViewport = state.shell.treeNarrowViewport;
   const nextNarrowViewport = Object.hasOwn(patch, 'treeNarrowViewport')
@@ -233,10 +288,23 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
     }
   }
 
+  const nextSavePreview = Object.hasOwn(patch, 'savePreview')
+    ? (patch.savePreview ?? null)
+    : state.delivery.savePreview;
+  const nextIntegrationPreview = Object.hasOwn(patch, 'integrationPreview')
+    ? (patch.integrationPreview ?? null)
+    : state.editing.integrationPreview;
+  const clearSavePreviewError =
+    !nextSavePreview &&
+    !nextIntegrationPreview &&
+    state.delivery.savePreviewError !== null &&
+    !Object.hasOwn(patch, 'savePreviewError');
+
   return {
     ...patch,
     ...(hasNotificationPatch ? notificationPatch : {}),
     ...(hasTreePatch ? treePatch : {}),
+    ...(clearSavePreviewError ? { savePreviewError: null } : {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null
