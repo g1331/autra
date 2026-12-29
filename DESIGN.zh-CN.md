@@ -203,7 +203,7 @@ components:
 | 深色 | `#8CB6FF` / `#70DDDA` | `#FFADBC` / `#96DFAF` / `#FFD080` | `#F1CA7E` / `#CEB7FF` / `#EDB996` / `#B8C7D5` |
 | 浅色 | `#164CA9` / `#005D59` | `#A71F48` / `#12633F` / `#855000` | `#815300` / `#634397` / `#80442B` / `#48596A` |
 
-- **颜色混合边界**：所有 10% 信号底、12% 语义底、14% 故障斜纹、30% 色标填充仅在 `ui/src/shared/ui/base.css` 集中按 sRGB 预混；新文件与已迁移目录严禁使用裸 hex/rgb/hsl 或 `color-mix()`。
+- **颜色混合边界**：所有 10% 信号底、12% 语义底、14% 故障斜纹、30% 色标填充仅在 `ui/src/shared/ui/base.css` 集中按 sRGB 预混；其余所有业务样式严禁使用裸 hex/rgb/hsl 或 `color-mix()`。
 
 ## 设置 → 外观、自定义强调色与 JSON v1
 
@@ -239,11 +239,14 @@ components:
 
 ## 共享原语索引与防漂移门禁
 
+- **Direction A 语义令牌**：从 [base.css](ui/src/shared/ui/base.css) 按用途取值。主操作、选中态和键盘焦点分别使用 `--primary`、`--selection` 和 `--focus`。通信矩阵与测试台共用 `--direction-rx-*` 和 `--direction-tx-*`，工程色随明暗模式切换，不随自定义强调色改变。
+- **工作台布局**：顶栏高 40 px，标签栏最小高度 35 px，底部工具与状态栏合并停靠，高 30 px。宽屏下项目树按上下文记忆选择，领域视图默认收起，配置视图默认显示对象树，源码视图默认显示文件树。
+- **冻结的共享 API**：Wave 3 沿用 `shared/ui` 的七个原语 `Button`、`PageHeader`、`Section`、`Card`、`Badge`、`Banner` 和 `FilterBar`。新增界面直接复用这些原语。
 - **单一短索引**：[ui/src/shared/ui/INDEX.md](ui/src/shared/ui/INDEX.md)（严格 `< 60` 行）与 [ui/src/shared/ui/index.ts](ui/src/shared/ui/index.ts) 实际 TS 导出同步，由 `tsc` 消费测试校验，不维护独立 JSON 生成器。核心按钮原语 `<Button>` 为纯 `<button>` 实现，支持 `primary / secondary / ghost / danger`、`sm / md / lg`、默认 `type="button"`、`icon`、`busy`（`opacity: 0` 保宽且保留可访问名称、`--motion-spin` 转圈）、`disabledReason`（`aria-describedby` + 可聚焦提示）与 `ref` 透传。
-- **80/20 机械门禁**：
-  1. 单一 CSS AST 门禁（`ui/tests/css-tokens.test.mjs`）：校验全部 `var()` 供给、8 套内置主题块对称子集、分主题（浅/深及各预设有效图）别名无环、禁止业务层重定义全局 Token；严格规则默认覆盖全部 `ui/src/**/*.css`（含任何新文件，仅受控遗留清单暂豁免旧页），拦截裸色、`color-mix()`、越界圆角（含逻辑圆角与变量解析）、越界字号（含 `font` 简写、百分比与变量解析）及 `disable` 注释；
-  2. 单一 ESLint 配置（`ui/eslint.config.mjs`）：全局覆盖全部 `ui/src/**/*.{ts,tsx}`（含 `src/main.tsx`）禁裸 `<select>`；严格规则默认覆盖全部 `ui/src/**/*.{ts,tsx}`（仅受控遗留清单暂豁免旧页，`Button.tsx` 仅豁免自身 `<button>`），禁止裸 `<button>`、仿按钮 `role="button"`、视觉内联 `style={{...}}`（含静态对象展开、引号键与未登记 CSS 变量，仅允许白名单布局变量）及禁用门禁注释；
-  3. 渲染门禁（`npm --prefix ui run ui:review`）：在真实 Chromium 中校验溢出、视口裁剪、按钮重叠、禁用原因、常驻单行文案与核心 E2E 闭环。
+- **永久零遗留门禁（0 / 0）**：`LEGACY_UI_PRIMITIVE_ALLOWLIST.length` 和 `LEGACY_CSS_STRICT_ALLOWLIST.size` 必须始终为 0。由 `eslint-guardrails.test.mjs` 和 `css-tokens.test.mjs` 分别锁定，禁止新增页面豁免。
+  1. 单一 CSS AST 门禁（`ui/tests/css-tokens.test.mjs`）：校验全部 `var()` 供给、8 套内置主题块对称子集、分主题（浅/深及各预设有效图）别名无环、禁止业务层重定义全局 Token；严格规则默认覆盖全部 `ui/src/**/*.css`（含新文件），拦截裸色、`color-mix()`、越界圆角（含逻辑圆角与变量解析）、越界字号（含 `font` 简写、百分比与变量解析）及 `disable` 注释；
+  2. 单一 ESLint 配置（`ui/eslint.config.mjs`）：全局覆盖全部 `ui/src/**/*.{ts,tsx}`（含 `src/main.tsx`）禁裸 `<select>`；严格规则默认覆盖全部 `ui/src/**/*.{ts,tsx}`（`Button.tsx` 仅豁免自身 `<button>`），禁止裸 `<button>`、仿按钮 `role="button"`、视觉内联 `style={{...}}`（含静态对象展开、引号键与未登记 CSS 变量，仅允许白名单布局变量）及禁用门禁注释；
+  3. 渲染门禁（`npm --prefix ui run ui:review`）：在真实 Chromium 中校验溢出、视口裁剪、按钮重叠、禁用原因和常驻单行文案。Wave 3 基线覆盖 102/102 个截图场景的硬断言，另验收 3 条核心 E2E 流程。
 
 ## Motion
 

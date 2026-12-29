@@ -28,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 交互式分层架构全景画布：展示应用层 SWC、RTE + BSW 调度器、全部 38 个 Classic AUTOSAR BSW/MCAL 模块与虚拟主机运行时">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="雾港主题下的 Autra 工作台，项目树收起，Classic AUTOSAR 五层架构完整可见">
 </picture>
 
 <br>
@@ -52,46 +52,46 @@
 
 ## 界面与功能画廊
 
-以下全部界面图均由 `v0.5.0` 工作台的浅色／深色双主题实拍导出，并随您的 GitHub 外观主题自动切换。
+工作台内置 4 套主题预设，默认使用雾港（Harbor）并跟随系统明暗模式。以下截图使用示例工程数据，在 Chromium 中以 1440 × 900 实拍，随 GitHub 外观切换雾港浅色与深色。
 
 ### 38 模块交互式分层架构全景
 
-完整展示应用层 SWC、RTE + BSW 调度器、系统栏（`Os`、`EcuM`、`BswM`、`Det`、`Dem`、`FiM`、`Xcp`、`WdgM`、`WdgIf`）、存储栏（`NvM`、`MemIf`、`Fee`、`MemAcc`、`Crc`）、通信与诊断栏（`Com`、`E2E`、`Dcm`、`PduR`、`LSduR`、`ComM`、`Nm`、`CanSM`、`CanNm`、`CanTp`、`CanIf`、`CanTrcv`、`LinSM`、`LinIf`、`LinTrcv`）、I/O 栏（`IoHwAb`，旁附归属应用侧、不计入 38 个已交付模块的 `CDD` 占位入口）及 MCAL 驱动层（`Wdg`、`Gpt`、`Fls`、`Can`、`Lin`、`Dio`、`Adc`、`Pwm`），支持悬停链路高亮与一键跳转。
+架构画布默认收起项目树，配置和源码视图默认展开。40 px 顶栏、35 px 标签栏和 30 px 底部工具与状态栏之间可完整显示五层架构。悬停在模块上即可查看关联路径。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra 38 模块分层架构全景画布：展示应用层 SWC、RTE + BSW 调度器、全部 38 个 Classic AUTOSAR BSW/MCAL 模块、CDD 占位入口与虚拟主机运行时">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="VehicleEcu 画布中的应用层 SWC、RTE、BSW、MCAL 和虚拟主机运行时">
 </picture>
 
 ### 可视化通信矩阵与 8／64 字节信号位图
 
-支持多通道 Classical CAN、CAN FD（最高 64 字节）与 LIN 通信工作台：11／29 位混合 ID、Intel／Motorola 字节序标记、`ComSignalGroup` 与超时监控、尾部空闲字节折叠、跨通道 `PduR` 网关查看、无损 DBC 差量合入与按通道导出 DBC。
+选择 RX 或 TX 报文即可查看信号。64 字节 CAN FD 报文的 512 位可以一屏看全。选中字节后，按局部位尺上的 `b7` 至 `b0` 读取对应的绝对位号。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-communication-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-communication-light.png">
-  <img src="docs/images/autra-communication-light.png" width="100%" alt="Autra 通信矩阵与 64 字节信号位图：展示 CAN FD 与 Classical CAN 报文列表、行内信号编辑表以及多字节彩色信号位图网格">
+  <img src="docs/images/autra-communication-light.png" width="100%" alt="RX 和 TX 报文、64 字节 CAN FD 位图与第 0 字节的 b7 至 b0 位尺">
 </picture>
 
 ### 交互式虚拟 ECU 运行与 UDS 诊断测试台
 
-在工作台内直接编译并运行生成的 C99 + FreeRTOS SC1 确定性虚拟 ECU——在毫秒级确定性逻辑时钟下执行真实协议栈，并启用严格 `SchM` 独占区违规检测与任务栈监测。支持 CAN／LIN 信号激励与实时编码预览、虚拟时间步进与快进、`SocketCAN`／`python-can` 外部总线桥接、跨通道网关转发观测、5 页签 UDS 控制台（`0x10`–`0x85`、`0x28`、`0x19 04` 冻结帧、`0x10 02 / 0x11`）及基于虚拟 NOR 镜像的热重启／冷复位持久化验证。
+左侧导航轨的绿点表示虚拟 ECU 正在运行。在总线监视器中固定参考帧，再选择当前帧，双游标按离散事件显示有符号时间差（当前时间减去参考时间，±Δt）。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-testbench-light.png">
-  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra 交互式虚拟 ECU 测试台：展示运行中状态、OS／CAN／DTC 实时遥测、信号滑块与编码预览以及实时 XCP 与 UDS 报文追踪">
+  <img src="docs/images/autra-testbench-light.png" width="100%" alt="运行中的虚拟 ECU，双游标标出固定的参考帧、选中的当前帧及有符号时间差">
 </picture>
 
-### 交接包导出预览与可折叠源码差异
+### 源码交付与 Git 风格差异预览
 
-每次导出 ECU 交接包均经由非破坏性预览窗口：提供树形／列表文件浏览器、虚拟滚动完整源码查看器、未变更差异上下文折叠以及 Unified／Split 双视图与行内词级高亮。配置保存则另行提供非破坏性 ARXML Git 差异预览与业务语义摘要，未修改文件保持原字节不变。
+导出前可在文件树中核对新增（`A`）、修改（`M`）、删除（`D`）和保留（`P`）的文件。统一视图用红色标出删除行，用绿色标出新增行。可展开未改动的上下文，或切换到左右对照视图。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-diff-light.png">
-  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra ECU 交接包导出预览窗口：展示生成文件树、Com_Cfg.c 行内变更高亮与可折叠的未变更差异上下文">
+  <img src="docs/images/autra-diff-light.png" width="100%" alt="交付预览中的 A、M、D、P 文件标记与 Com_PBcfg.c 红绿差异">
 </picture>
 
 ---
