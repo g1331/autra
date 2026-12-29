@@ -193,6 +193,15 @@ struct BatchExecutionResult {
     reject: Option<HostBatchReject>,
 }
 
+fn nm_extra_ticks(advance_ms: Option<u32>, repeat_msg_ms: u32, waking: bool) -> u64 {
+    match advance_ms {
+        Some(ms) => u64::from(ms.saturating_sub(1)),
+        None if waking && repeat_msg_ms == 0 => 4,
+        None if waking => u64::from((repeat_msg_ms / 2).clamp(1, 4)),
+        None => 0,
+    }
+}
+
 fn lin_status_name(raw: u8) -> &'static str {
     match raw {
         0 => "LIN_NOT_OK",
@@ -1654,6 +1663,29 @@ impl VirtualEcuSession {
         (0, 0)
     }
 
+    fn diagnostic_response_key(&self) -> Option<(u8, u32, bool)> {
+        self.catalog
+            .diagnostic
+            .as_ref()
+            .map(|d| (d.channel_id, d.response_can_id, d.response_extended))
+    }
+
+    fn turn_result(
+        &self,
+        freshness: TestbenchFreshness,
+        stale_reason: Option<TestbenchStaleReason>,
+        new_traces: Vec<TestbenchTraceEntry>,
+        rejection: Option<String>,
+        uds_response: Option<UdsResponseView>,
+    ) -> TestbenchTurnResult {
+        TestbenchTurnResult {
+            snapshot: self.snapshot(freshness, stale_reason),
+            new_traces,
+            uds_response,
+            rejection,
+        }
+    }
+
     /// Account for the command batch, then settle the clock without replaying
     /// the command. Stop at the first rejection, keeping every committed trace.
     fn finish_advance(
@@ -1663,11 +1695,7 @@ impl VirtualEcuSession {
         mut rejection: Option<String>,
         traces: &mut Vec<TestbenchTraceEntry>,
     ) -> Result<Option<String>, LocalizedText> {
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         loop {
             if let Some(timeout) =
                 self.advance_diagnostic_timers(self.current_epoch.saturating_sub(previous), true)
@@ -1701,12 +1729,7 @@ impl VirtualEcuSession {
             None,
             &mut new_traces,
         )?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     /// Toggles Rx frame silence/muting fault injection for a configured ECU Rx frame.
@@ -1783,12 +1806,7 @@ impl VirtualEcuSession {
             rejection = stepped.rejection;
         }
 
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     /// Queries the live ECU via real UDS `0x19 0x02 0xFF` to refresh the DTC status summary.
@@ -1827,11 +1845,7 @@ impl VirtualEcuSession {
         let segments = plan_replay_segments(&parsed.frames, options);
         let start_epoch = self.current_epoch;
         let base_epoch = self.current_epoch.saturating_add(1);
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
 
         let mut new_traces = Vec::new();
         let mut all_tx_records = Vec::new();
@@ -1970,12 +1984,7 @@ impl VirtualEcuSession {
             signals: Vec::new(),
         }));
 
-        let turn = TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection: first_rejection,
-        };
+        let turn = self.turn_result(freshness, stale_reason, new_traces, first_rejection, None);
         let output = ReplayExecutionOutput {
             summary,
             tx_records: all_tx_records,
@@ -2091,11 +2100,7 @@ impl VirtualEcuSession {
             (active_inbound.len() as u32, 0u32)
         };
 
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         let _ = self.record_output_records(&outs, diag_rsp);
         let _ = self.apply_nm_states(&nm_states);
         let _ = self.advance_diagnostic_timers(self.current_epoch.saturating_sub(prev_epoch), true);
@@ -2183,12 +2188,7 @@ impl VirtualEcuSession {
         {
             new_traces.push(s3_trace);
         }
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn send_can(
@@ -2260,11 +2260,7 @@ impl VirtualEcuSession {
             .is_some_and(|frame| self.muted_rx_frames.contains(&frame.id));
         if is_muted {
             let mut new_traces = Vec::new();
-            let diag_rsp = self
-                .catalog
-                .diagnostic
-                .as_ref()
-                .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+            let diag_rsp = self.diagnostic_response_key();
             let BatchExecutionResult {
                 outs,
                 nm_states,
@@ -2301,12 +2297,7 @@ impl VirtualEcuSession {
             new_traces.extend(lin_traces);
             let rejection =
                 self.finish_advance(prev_epoch, advance - first, rejection, &mut new_traces)?;
-            return Ok(TestbenchTurnResult {
-                snapshot: self.snapshot(freshness, stale_reason),
-                new_traces,
-                uds_response: None,
-                rejection,
-            });
+            return Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None));
         }
 
         let rx_line = format!(
@@ -2393,23 +2384,14 @@ impl VirtualEcuSession {
             signals: rx_signals,
         }));
 
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
         let rejection =
             self.finish_advance(prev_epoch, advance - first, rejection, &mut new_traces)?;
 
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn send_uds(
@@ -2818,12 +2800,13 @@ impl VirtualEcuSession {
         }
         self.last_uds = Some(uds_view.clone());
 
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
+        Ok(self.turn_result(
+            freshness,
+            stale_reason,
             new_traces,
-            uds_response: Some(uds_view),
             rejection,
-        })
+            Some(uds_view),
+        ))
     }
 
     fn resolve_nm_channel(
@@ -2907,36 +2890,20 @@ impl VirtualEcuSession {
                 signals: Vec::new(),
             }));
         }
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
 
         // When requesting FULL_COM with default advance, step a few ticks so CanSM completes
         // SLEEP -> STOPPED -> STARTED -> ONLINE and CanNm enters Repeat Message cleanly.
-        let extra_ticks = match request.advance_ms {
-            Some(ms) => u64::from(ms.saturating_sub(1)),
-            None if request.requested && rejection.is_none() => {
-                let half_repeat = if ch.repeat_msg_ms > 0 {
-                    (ch.repeat_msg_ms / 2).max(1)
-                } else {
-                    4
-                };
-                u64::from(4u32.min(half_repeat))
-            }
-            None => 0,
-        };
+        let extra_ticks = nm_extra_ticks(
+            request.advance_ms,
+            ch.repeat_msg_ms,
+            request.requested && rejection.is_none(),
+        );
         let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn inject_nm_frame(
@@ -3051,34 +3018,18 @@ impl VirtualEcuSession {
             summary,
             signals: Vec::new(),
         }));
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
 
-        let extra_ticks = match request.advance_ms {
-            Some(ms) => u64::from(ms.saturating_sub(1)),
-            None if was_bus_sleep && rejection.is_none() => {
-                let half_repeat = if ch.repeat_msg_ms > 0 {
-                    (ch.repeat_msg_ms / 2).max(1)
-                } else {
-                    4
-                };
-                u64::from(4u32.min(half_repeat))
-            }
-            None => 0,
-        };
+        let extra_ticks = nm_extra_ticks(
+            request.advance_ms,
+            ch.repeat_msg_ms,
+            was_bus_sleep && rejection.is_none(),
+        );
         let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn inject_bus_off(
@@ -3159,23 +3110,38 @@ impl VirtualEcuSession {
                 signals: Vec::new(),
             }));
         }
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         new_traces.extend(self.record_output_records(&outs, diag_rsp));
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
 
         let extra_ticks = u64::from(request.advance_ms.unwrap_or(0).saturating_sub(1));
         let rejection = self.finish_advance(prev_epoch, extra_ticks, rejection, &mut new_traces)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
+    }
+
+    fn resolve_lin_channel(
+        &self,
+        key: &str,
+        frame_id: Option<u8>,
+        matches_id: impl Fn(&super::TestbenchLinChannelCatalog) -> bool,
+    ) -> Result<super::TestbenchLinChannelCatalog, LocalizedText> {
+        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
+            return Err(crate::product_message!(
+                "backend.testbench.lin.protocol_unsupported"
+            ));
+        }
+        if frame_id.is_some_and(|id| id > 0x3F) {
+            return Err(crate::product_message!(
+                "backend.testbench.lin.invalid_frame_id"
+            ));
+        }
+        self.catalog
+            .lin_channels
+            .iter()
+            .find(|c| matches_id(c) && (key.is_empty() || c.channel_key == key))
+            .cloned()
+            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))
     }
 
     fn lin_command(
@@ -3193,11 +3159,7 @@ impl VirtualEcuSession {
             receipt,
             reject,
         } = self.execute_batch(previous.saturating_add(first), &[cmd])?;
-        let diag_rsp = self
-            .catalog
-            .diagnostic
-            .as_ref()
-            .map(|d| (d.channel_id, d.response_can_id, d.response_extended));
+        let diag_rsp = self.diagnostic_response_key();
         let mut new_traces = self.record_output_records(&outs, diag_rsp);
         new_traces.extend(self.apply_nm_states(&nm_states));
         new_traces.extend(lin_traces);
@@ -3213,26 +3175,9 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.protocol_unsupported"
-            ));
-        }
-        if request.frame_id > 0x3F {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.invalid_frame_id"
-            ));
-        }
-        let ch = self
-            .catalog
-            .lin_channels
-            .iter()
-            .find(|c| {
-                c.lin_channel_id == request.lin_channel_id
-                    && (request.channel_key.is_empty() || c.channel_key == request.channel_key)
-            })
-            .cloned()
-            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
+        let ch = self.resolve_lin_channel(&request.channel_key, Some(request.frame_id), |c| {
+            c.lin_channel_id == request.lin_channel_id
+        })?;
         let frame = ch
             .frames
             .iter()
@@ -3276,12 +3221,7 @@ impl VirtualEcuSession {
                 .insert((ch.lin_channel_id, request.frame_id), staged);
             self.sync_lin_staged_responses_into_states(ch.lin_channel_id);
         }
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn lin_clear_slave_response(
@@ -3290,26 +3230,9 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.protocol_unsupported"
-            ));
-        }
-        if request.frame_id > 0x3F {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.invalid_frame_id"
-            ));
-        }
-        let ch = self
-            .catalog
-            .lin_channels
-            .iter()
-            .find(|c| {
-                c.lin_channel_id == request.lin_channel_id
-                    && (request.channel_key.is_empty() || c.channel_key == request.channel_key)
-            })
-            .cloned()
-            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
+        let ch = self.resolve_lin_channel(&request.channel_key, Some(request.frame_id), |c| {
+            c.lin_channel_id == request.lin_channel_id
+        })?;
         let cmd = format!("LIN_CLEAR {} {}", ch.lin_channel_id, request.frame_id);
         let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
         if rejection.is_none() {
@@ -3317,12 +3240,7 @@ impl VirtualEcuSession {
                 .remove(&(ch.lin_channel_id, request.frame_id));
             self.sync_lin_staged_responses_into_states(ch.lin_channel_id);
         }
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn lin_trigger_wakeup(
@@ -3331,21 +3249,9 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.protocol_unsupported"
-            ));
-        }
-        let ch = self
-            .catalog
-            .lin_channels
-            .iter()
-            .find(|c| {
-                c.lin_channel_id == request.lin_channel_id
-                    && (request.channel_key.is_empty() || c.channel_key == request.channel_key)
-            })
-            .cloned()
-            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
+        let ch = self.resolve_lin_channel(&request.channel_key, None, |c| {
+            c.lin_channel_id == request.lin_channel_id
+        })?;
         if !ch.wakeup_support {
             return Err(crate::product_message!(
                 "backend.testbench.lin.wakeup_disabled"
@@ -3353,12 +3259,7 @@ impl VirtualEcuSession {
         }
         let cmd = format!("LIN_WAKEUP {}", ch.lin_channel_id);
         let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn lin_request_schedule(
@@ -3367,21 +3268,9 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.protocol_unsupported"
-            ));
-        }
-        let ch = self
-            .catalog
-            .lin_channels
-            .iter()
-            .find(|c| {
-                c.comm_channel_id == request.comm_channel_id
-                    && (request.channel_key.is_empty() || c.channel_key == request.channel_key)
-            })
-            .cloned()
-            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
+        let ch = self.resolve_lin_channel(&request.channel_key, None, |c| {
+            c.comm_channel_id == request.comm_channel_id
+        })?;
         if request.schedule_handle != 0
             && !ch
                 .schedules
@@ -3397,12 +3286,7 @@ impl VirtualEcuSession {
             ch.comm_channel_id, request.schedule_handle
         );
         let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     pub fn lin_request_mode(
@@ -3411,30 +3295,13 @@ impl VirtualEcuSession {
         freshness: TestbenchFreshness,
         stale_reason: Option<TestbenchStaleReason>,
     ) -> Result<TestbenchTurnResult, LocalizedText> {
-        if self.negotiated_protocol != HostBatchProtocolVersion::V3 {
-            return Err(crate::product_message!(
-                "backend.testbench.lin.protocol_unsupported"
-            ));
-        }
-        let ch = self
-            .catalog
-            .lin_channels
-            .iter()
-            .find(|c| {
-                c.comm_channel_id == request.comm_channel_id
-                    && (request.channel_key.is_empty() || c.channel_key == request.channel_key)
-            })
-            .cloned()
-            .ok_or_else(|| crate::product_message!("backend.testbench.lin.unknown_channel"))?;
+        let ch = self.resolve_lin_channel(&request.channel_key, None, |c| {
+            c.comm_channel_id == request.comm_channel_id
+        })?;
         let mode_token = if request.full_com { "FULL" } else { "NO" };
         let cmd = format!("LIN_MODE {} {mode_token}", ch.comm_channel_id);
         let (new_traces, rejection) = self.lin_command(cmd, request.advance_ms)?;
-        Ok(TestbenchTurnResult {
-            snapshot: self.snapshot(freshness, stale_reason),
-            new_traces,
-            uds_response: None,
-            rejection,
-        })
+        Ok(self.turn_result(freshness, stale_reason, new_traces, rejection, None))
     }
 
     fn sync_lin_staged_responses_into_states(&mut self, lin_channel_id: u8) {

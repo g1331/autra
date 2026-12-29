@@ -602,6 +602,13 @@ pub(in crate::integration) fn verification_files(
     )]))
 }
 
+fn expected_file<'a>(expected: &'a [(String, Vec<u8>)], name: &str) -> Option<&'a [u8]> {
+    expected
+        .iter()
+        .find(|(path, _)| path == name)
+        .map(|(_, bytes)| bytes.as_slice())
+}
+
 fn checked_project(
     expected: &[(String, Vec<u8>)],
     project: &Path,
@@ -624,10 +631,8 @@ fn checked_project(
             "backend.integration.handoff.integration_format_unsupported"
         ));
     }
-    let selected = expected
-        .iter()
-        .find(|(path, _)| path == super::outputs::INTEGRATION_PATH)
-        .map(|(_, bytes)| integration(bytes))
+    let selected = expected_file(expected, super::outputs::INTEGRATION_PATH)
+        .map(integration)
         .transpose()?;
     if selected.is_none_or(|selected| data["plan"]["profile"] != selected["plan"]["profile"]) {
         return Err(crate::product_message!(
@@ -1487,10 +1492,8 @@ pub fn verify_ecu_project(
 ) -> Result<RunReport, crate::message::LocalizedText> {
     let project = strip_windows_verbatim_prefix(project);
     let target = checked_project(expected, &project)?;
-    let inputs: Value = expected
-        .iter()
-        .find(|(path, _)| path == super::outputs::VERIFICATION_INPUTS_PATH)
-        .and_then(|(_, bytes)| serde_json::from_slice(bytes).ok())
+    let inputs: Value = expected_file(expected, super::outputs::VERIFICATION_INPUTS_PATH)
+        .and_then(|bytes| serde_json::from_slice(bytes).ok())
         .filter(|value: &Value| value["endpoints"].is_object())
         .ok_or_else(|| {
             crate::product_message!(
@@ -1503,6 +1506,15 @@ pub fn verify_ecu_project(
         OsStr::new("private"),
     )?);
     let output = scratch.join("build");
+    let retain_diagnostics = |error| {
+        crate::message::LocalizedText::messages([
+            error,
+            crate::product_message!(
+                "backend.integration.handoff.verification_diagnostics_retained",
+                "path" => scratch.display()
+            ),
+        ])
+    };
     let mut log = run_cmake_build(
         &project,
         &output,
@@ -1511,50 +1523,18 @@ pub fn verify_ecu_project(
         &scratch,
         owner,
     )
-    .map_err(|error| {
-        crate::message::LocalizedText::messages([
-            error,
-            crate::product_message!(
-                "backend.integration.handoff.verification_diagnostics_retained",
-                "path" => scratch.display()
-            ),
-        ])
-    })?;
-    log.push_str(
-        &run_ctest(&output, settings, &scratch, owner).map_err(|error| {
-            crate::message::LocalizedText::messages([
-                error,
-                crate::product_message!(
-                    "backend.integration.handoff.verification_diagnostics_retained",
-                    "path" => scratch.display()
-                ),
-            ])
-        })?,
-    );
+    .map_err(retain_diagnostics)?;
+    log.push_str(&run_ctest(&output, settings, &scratch, owner).map_err(retain_diagnostics)?);
     let preferred_config = is_multi_config_build_dir(&output).then_some(MULTI_CONFIG_BUILD_CONFIG);
     let binary = resolve_built_binary_path(&output, target.spec().binary_name, preferred_config)
         .ok_or_else(|| {
-            crate::message::LocalizedText::messages([
-                crate::product_message!(
-                    "backend.integration.handoff.declared_native_binary_missing"
-                ),
-                crate::product_message!(
-                    "backend.integration.handoff.verification_diagnostics_retained",
-                    "path" => scratch.display()
-                ),
-            ])
+            retain_diagnostics(crate::product_message!(
+                "backend.integration.handoff.declared_native_binary_missing"
+            ))
         })?;
     let logs = private_logs(&scratch, "verify-logs")?;
     let protocol_log =
-        verify_reference_host_batch(&binary, &inputs, &logs, owner).map_err(|error| {
-            crate::message::LocalizedText::messages([
-                error,
-                crate::product_message!(
-                    "backend.integration.handoff.verification_diagnostics_retained",
-                    "path" => scratch.display()
-                ),
-            ])
-        })?;
+        verify_reference_host_batch(&binary, &inputs, &logs, owner).map_err(retain_diagnostics)?;
     log.push_str(&protocol_log);
     fs::remove_dir_all(scratch).map_err(|error| error.to_string())?;
     Ok(RunReport {

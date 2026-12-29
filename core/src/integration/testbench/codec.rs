@@ -156,115 +156,104 @@ fn resolve_initial_uint8_n(sig: &TestbenchSignal) -> Vec<u8> {
     vec![0u8; byte_len]
 }
 
+fn integer_mask(bit_length: u16) -> u32 {
+    u32::MAX >> (32 - bit_length.clamp(1, 32))
+}
+
+fn scalar_hex(raw: u32, bit_length: u16) -> String {
+    let width = usize::from(bit_length).div_ceil(4).max(2);
+    format!("0x{raw:0width$X}")
+}
+
+fn initial_float(sig: &TestbenchSignal) -> f32 {
+    sig.initial_float
+        .unwrap_or_else(|| f32::from_bits(sig.initial_value as u32))
+}
+
+enum SignalReading {
+    Float32(f32),
+    Bytes(String),
+    Boolean { raw: u32, bit_length: u16 },
+    Integer(i64),
+}
+
+fn decoded_signal(
+    frame: &TestbenchFrame,
+    sig: &TestbenchSignal,
+    reading: SignalReading,
+    epoch_ms: u64,
+) -> DecodedSignalValue {
+    let mut decoded = DecodedSignalValue {
+        signal_id: sig.id.clone(),
+        signal_name: sig.name.clone(),
+        frame_id: frame.id.clone(),
+        frame_name: frame.name.clone(),
+        channel_id: frame.channel_id,
+        channel_name: frame.channel_name.clone(),
+        direction: frame.direction,
+        signal_kind: match reading {
+            SignalReading::Float32(_) => TestbenchSignalKind::Float32,
+            SignalReading::Bytes(_) => TestbenchSignalKind::Uint8N,
+            SignalReading::Boolean { .. } => TestbenchSignalKind::Boolean,
+            SignalReading::Integer(_) => TestbenchSignalKind::Integer,
+        },
+        signal_group: sig.signal_group.clone(),
+        raw_value: 0,
+        float_value: None,
+        bytes_hex: None,
+        bool_value: None,
+        display_value: String::new(),
+        hex_value: String::new(),
+        native_type: sig.native_type.clone(),
+        updated_epoch_ms: epoch_ms,
+    };
+    match reading {
+        SignalReading::Float32(value) => {
+            let bits = value.to_bits();
+            decoded.raw_value = i64::from(bits);
+            decoded.float_value = value.is_finite().then_some(value);
+            decoded.display_value = format_f32_display(value);
+            decoded.hex_value = format!("0x{bits:08X}");
+        }
+        SignalReading::Bytes(hex) => {
+            decoded.bytes_hex = Some(hex.clone());
+            decoded.display_value = hex.clone();
+            decoded.hex_value = hex;
+        }
+        SignalReading::Boolean { raw, bit_length } => {
+            let flag = raw != 0;
+            decoded.raw_value = i64::from(flag);
+            decoded.bool_value = Some(flag);
+            decoded.display_value = if flag { "TRUE" } else { "FALSE" }.into();
+            decoded.hex_value = scalar_hex(raw, bit_length);
+        }
+        SignalReading::Integer(value) => {
+            decoded.raw_value = value;
+            decoded.display_value = value.to_string();
+            decoded.hex_value =
+                scalar_hex(value as u32 & integer_mask(sig.bit_length), sig.bit_length);
+        }
+    }
+    decoded
+}
+
 /// Builds the initial `DecodedSignalValue` for a configured signal at epoch 0.
 pub fn initial_decoded_signal_value(
     frame: &TestbenchFrame,
     sig: &TestbenchSignal,
 ) -> DecodedSignalValue {
-    let kind = effective_signal_kind(sig);
-    match kind {
-        TestbenchSignalKind::Float32 => {
-            let f = sig
-                .initial_float
-                .unwrap_or_else(|| f32::from_bits(sig.initial_value as u32));
-            let bits = f.to_bits();
-            DecodedSignalValue {
-                signal_id: sig.id.clone(),
-                signal_name: sig.name.clone(),
-                frame_id: frame.id.clone(),
-                frame_name: frame.name.clone(),
-                channel_id: frame.channel_id,
-                channel_name: frame.channel_name.clone(),
-                direction: frame.direction,
-                signal_kind: kind,
-                signal_group: sig.signal_group.clone(),
-                raw_value: i64::from(bits),
-                float_value: f.is_finite().then_some(f),
-                bytes_hex: None,
-                bool_value: None,
-                display_value: format_f32_display(f),
-                hex_value: format!("0x{bits:08X}"),
-                native_type: sig.native_type.clone(),
-                updated_epoch_ms: 0,
-            }
-        }
+    let reading = match effective_signal_kind(sig) {
+        TestbenchSignalKind::Float32 => SignalReading::Float32(initial_float(sig)),
         TestbenchSignalKind::Uint8N => {
-            let bytes = resolve_initial_uint8_n(sig);
-            let hex = format_hex_spaced(&bytes);
-            DecodedSignalValue {
-                signal_id: sig.id.clone(),
-                signal_name: sig.name.clone(),
-                frame_id: frame.id.clone(),
-                frame_name: frame.name.clone(),
-                channel_id: frame.channel_id,
-                channel_name: frame.channel_name.clone(),
-                direction: frame.direction,
-                signal_kind: kind,
-                signal_group: sig.signal_group.clone(),
-                raw_value: 0,
-                float_value: None,
-                bytes_hex: Some(hex.clone()),
-                bool_value: None,
-                display_value: hex.clone(),
-                hex_value: hex,
-                native_type: sig.native_type.clone(),
-                updated_epoch_ms: 0,
-            }
+            SignalReading::Bytes(format_hex_spaced(&resolve_initial_uint8_n(sig)))
         }
-        TestbenchSignalKind::Boolean => {
-            let flag = sig.initial_value != 0;
-            let raw_u8 = u8::from(flag);
-            let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
-            DecodedSignalValue {
-                signal_id: sig.id.clone(),
-                signal_name: sig.name.clone(),
-                frame_id: frame.id.clone(),
-                frame_name: frame.name.clone(),
-                channel_id: frame.channel_id,
-                channel_name: frame.channel_name.clone(),
-                direction: frame.direction,
-                signal_kind: kind,
-                signal_group: sig.signal_group.clone(),
-                raw_value: i64::from(flag),
-                float_value: None,
-                bytes_hex: None,
-                bool_value: Some(flag),
-                display_value: if flag { "TRUE" } else { "FALSE" }.into(),
-                hex_value: format!("0x{raw_u8:0width$X}", width = hex_digits),
-                native_type: sig.native_type.clone(),
-                updated_epoch_ms: 0,
-            }
-        }
-        TestbenchSignalKind::Integer => {
-            let width = u32::from(sig.bit_length.clamp(1, 32));
-            let mask: u64 = if width == 32 {
-                u64::from(u32::MAX)
-            } else {
-                (1u64 << width) - 1
-            };
-            let raw_masked = (sig.initial_value as u64) & mask;
-            let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
-            DecodedSignalValue {
-                signal_id: sig.id.clone(),
-                signal_name: sig.name.clone(),
-                frame_id: frame.id.clone(),
-                frame_name: frame.name.clone(),
-                channel_id: frame.channel_id,
-                channel_name: frame.channel_name.clone(),
-                direction: frame.direction,
-                signal_kind: kind,
-                signal_group: sig.signal_group.clone(),
-                raw_value: sig.initial_value,
-                float_value: None,
-                bytes_hex: None,
-                bool_value: None,
-                display_value: sig.initial_value.to_string(),
-                hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
-                native_type: sig.native_type.clone(),
-                updated_epoch_ms: 0,
-            }
-        }
-    }
+        TestbenchSignalKind::Boolean => SignalReading::Boolean {
+            raw: u32::from(sig.initial_value != 0),
+            bit_length: sig.bit_length,
+        },
+        TestbenchSignalKind::Integer => SignalReading::Integer(sig.initial_value),
+    };
+    decoded_signal(frame, sig, reading, 0)
 }
 
 /// Packs configured integer signal values into a CAN / CAN FD wire payload matching
@@ -273,11 +262,7 @@ pub fn encode_frame_signals(
     frame: &TestbenchFrame,
     overrides: &BTreeMap<String, i64>,
 ) -> Result<Vec<u8>, LocalizedText> {
-    let typed: BTreeMap<String, TestbenchSignalValue> = overrides
-        .iter()
-        .map(|(key, &value)| (key.clone(), TestbenchSignalValue::Integer(value)))
-        .collect();
-    encode_frame_typed_signals(frame, &typed)
+    encode_frame_request_signals(frame, overrides, &BTreeMap::new())
 }
 
 /// Merges legacy integer `signal_values` with explicit `typed_signal_values` (with
@@ -321,9 +306,7 @@ pub fn encode_frame_typed_signals(
             TestbenchSignalKind::Float32 => {
                 let float_val = match override_val {
                     None => {
-                        let initial = sig
-                            .initial_float
-                            .unwrap_or_else(|| f32::from_bits(sig.initial_value as u32));
+                        let initial = initial_float(sig);
                         if !initial.is_finite() {
                             return Err(crate::product_message!(
                                 "backend.testbench.signal_invalid_float",
@@ -334,13 +317,6 @@ pub fn encode_frame_typed_signals(
                         initial
                     }
                     Some(TestbenchSignalValue::Float32(v)) => {
-                        if !v.is_finite() {
-                            return Err(crate::product_message!(
-                                "backend.testbench.signal_invalid_float",
-                                "signal" => &sig.name,
-                                "value" => v.to_string()
-                            ));
-                        }
                         let f = *v as f32;
                         if !f.is_finite() {
                             return Err(crate::product_message!(
@@ -465,13 +441,7 @@ pub fn encode_frame_typed_signals(
                         "max" => sig.max_value
                     ));
                 }
-                let width = u32::from(sig.bit_length.clamp(1, 32));
-                let mask: u64 = if width == 32 {
-                    u64::from(u32::MAX)
-                } else {
-                    (1u64 << width) - 1
-                };
-                let encoded = (value as u64) & mask;
+                let encoded = u64::from(value as u32 & integer_mask(sig.bit_length));
                 pack_scalar_bits(
                     &mut payload,
                     pdu_start,
@@ -496,155 +466,55 @@ pub fn decode_frame_signals(
     let pdu_start = usize::from(frame.frame_offset);
     let mut decoded = Vec::with_capacity(frame.signals.len());
     for sig in &frame.signals {
-        let kind = effective_signal_kind(sig);
-        match kind {
+        let unpack =
+            |length| unpack_scalar_bits(payload, pdu_start, sig.start_bit, length, sig.big_endian);
+        let reading = match effective_signal_kind(sig) {
             TestbenchSignalKind::Uint8N => {
-                if !sig.bit_length.is_multiple_of(8) || !sig.start_bit.is_multiple_of(8) {
+                if !sig.bit_length.is_multiple_of(8)
+                    || !sig.start_bit.is_multiple_of(8)
+                    || sig.bit_length == 0
+                {
                     continue;
                 }
                 let byte_len = usize::from(sig.bit_length / 8);
-                if byte_len == 0 {
-                    continue;
-                }
                 let byte_offset = pdu_start + usize::from(sig.start_bit / 8);
                 let Some(slice) = payload.get(byte_offset..byte_offset + byte_len) else {
                     continue;
                 };
-                let hex = format_hex_spaced(slice);
-                decoded.push(DecodedSignalValue {
-                    signal_id: sig.id.clone(),
-                    signal_name: sig.name.clone(),
-                    frame_id: frame.id.clone(),
-                    frame_name: frame.name.clone(),
-                    channel_id: frame.channel_id,
-                    channel_name: frame.channel_name.clone(),
-                    direction: frame.direction,
-                    signal_kind: kind,
-                    signal_group: sig.signal_group.clone(),
-                    raw_value: 0,
-                    float_value: None,
-                    bytes_hex: Some(hex.clone()),
-                    bool_value: None,
-                    display_value: hex.clone(),
-                    hex_value: hex,
-                    native_type: sig.native_type.clone(),
-                    updated_epoch_ms: epoch_ms,
-                });
+                SignalReading::Bytes(format_hex_spaced(slice))
             }
             TestbenchSignalKind::Float32 => {
-                let Some(raw) =
-                    unpack_scalar_bits(payload, pdu_start, sig.start_bit, 32, sig.big_endian)
-                else {
-                    continue;
-                };
-                let float_val = f32::from_bits(raw);
-                decoded.push(DecodedSignalValue {
-                    signal_id: sig.id.clone(),
-                    signal_name: sig.name.clone(),
-                    frame_id: frame.id.clone(),
-                    frame_name: frame.name.clone(),
-                    channel_id: frame.channel_id,
-                    channel_name: frame.channel_name.clone(),
-                    direction: frame.direction,
-                    signal_kind: kind,
-                    signal_group: sig.signal_group.clone(),
-                    raw_value: i64::from(raw),
-                    float_value: float_val.is_finite().then_some(float_val),
-                    bytes_hex: None,
-                    bool_value: None,
-                    display_value: format_f32_display(float_val),
-                    hex_value: format!("0x{raw:08X}"),
-                    native_type: sig.native_type.clone(),
-                    updated_epoch_ms: epoch_ms,
-                });
+                let Some(raw) = unpack(32) else { continue };
+                SignalReading::Float32(f32::from_bits(raw))
             }
             TestbenchSignalKind::Boolean => {
                 let bit_length = sig.bit_length.clamp(1, 32);
-                let Some(raw) = unpack_scalar_bits(
-                    payload,
-                    pdu_start,
-                    sig.start_bit,
-                    bit_length,
-                    sig.big_endian,
-                ) else {
+                let Some(raw) = unpack(bit_length) else {
                     continue;
                 };
-                let width = u32::from(bit_length);
-                let mask: u32 = if width == 32 {
-                    u32::MAX
-                } else {
-                    (1u32 << width) - 1
-                };
-                let raw_masked = raw & mask;
-                let flag = raw_masked != 0;
-                let hex_digits = (usize::from(bit_length).div_ceil(4)).max(2);
-                decoded.push(DecodedSignalValue {
-                    signal_id: sig.id.clone(),
-                    signal_name: sig.name.clone(),
-                    frame_id: frame.id.clone(),
-                    frame_name: frame.name.clone(),
-                    channel_id: frame.channel_id,
-                    channel_name: frame.channel_name.clone(),
-                    direction: frame.direction,
-                    signal_kind: kind,
-                    signal_group: sig.signal_group.clone(),
-                    raw_value: i64::from(flag),
-                    float_value: None,
-                    bytes_hex: None,
-                    bool_value: Some(flag),
-                    display_value: if flag { "TRUE" } else { "FALSE" }.into(),
-                    hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
-                    native_type: sig.native_type.clone(),
-                    updated_epoch_ms: epoch_ms,
-                });
+                SignalReading::Boolean { raw, bit_length }
             }
             TestbenchSignalKind::Integer => {
-                let Some(raw) = unpack_scalar_bits(
-                    payload,
-                    pdu_start,
-                    sig.start_bit,
-                    sig.bit_length,
-                    sig.big_endian,
-                ) else {
+                let Some(raw) = unpack(sig.bit_length) else {
                     continue;
                 };
-                let width = u32::from(sig.bit_length.clamp(1, 32));
-                let mask: u32 = if width == 32 {
-                    u32::MAX
+                let mask = integer_mask(sig.bit_length);
+                let raw = raw & mask;
+                let value = if sig.signed && raw > (mask >> 1) {
+                    i64::from((raw | !mask) as i32)
                 } else {
-                    (1u32 << width) - 1
+                    i64::from(raw)
                 };
-                let raw_masked = raw & mask;
-                let value = if sig.signed && raw_masked > (mask >> 1) {
-                    let extended = raw_masked | !mask;
-                    i64::from(extended as i32)
-                } else {
-                    i64::from(raw_masked)
-                };
-                let hex_digits = (usize::from(sig.bit_length).div_ceil(4)).max(2);
-                decoded.push(DecodedSignalValue {
-                    signal_id: sig.id.clone(),
-                    signal_name: sig.name.clone(),
-                    frame_id: frame.id.clone(),
-                    frame_name: frame.name.clone(),
-                    channel_id: frame.channel_id,
-                    channel_name: frame.channel_name.clone(),
-                    direction: frame.direction,
-                    signal_kind: kind,
-                    signal_group: sig.signal_group.clone(),
-                    raw_value: value,
-                    float_value: None,
-                    bytes_hex: None,
-                    bool_value: None,
-                    display_value: value.to_string(),
-                    hex_value: format!("0x{raw_masked:0width$X}", width = hex_digits),
-                    native_type: sig.native_type.clone(),
-                    updated_epoch_ms: epoch_ms,
-                });
+                SignalReading::Integer(value)
             }
-        }
+        };
+        decoded.push(decoded_signal(frame, sig, reading, epoch_ms));
     }
     decoded
+}
+
+fn invalid_hex(detail: &str) -> LocalizedText {
+    crate::product_message!("backend.testbench.invalid_hex", "detail" => detail)
 }
 
 pub fn parse_hex_bytes(input: &str) -> Result<Vec<u8>, LocalizedText> {
@@ -662,24 +532,14 @@ pub fn parse_hex_bytes(input: &str) -> Result<Vec<u8>, LocalizedText> {
             .or_else(|| token.strip_prefix("0X"))
             .unwrap_or(token);
         if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Err(crate::product_message!(
-                "backend.testbench.invalid_hex",
-                "detail" => token
-            ));
+            return Err(invalid_hex(token));
         }
         if !hex_part.len().is_multiple_of(2) {
-            return Err(crate::product_message!(
-                "backend.testbench.invalid_hex",
-                "detail" => format!("{token} (odd number of hex digits)")
-            ));
+            return Err(invalid_hex(&format!("{token} (odd number of hex digits)")));
         }
         for pair in hex_part.as_bytes().as_chunks::<2>().0 {
-            let s = std::str::from_utf8(pair).map_err(|error| {
-                crate::product_message!("backend.testbench.invalid_hex", "detail" => error.to_string())
-            })?;
-            let val = u8::from_str_radix(s, 16).map_err(
-                |_| crate::product_message!("backend.testbench.invalid_hex", "detail" => s),
-            )?;
+            let s = std::str::from_utf8(pair).map_err(|error| invalid_hex(&error.to_string()))?;
+            let val = u8::from_str_radix(s, 16).map_err(|_| invalid_hex(s))?;
             out.push(val);
         }
     }
@@ -687,28 +547,32 @@ pub fn parse_hex_bytes(input: &str) -> Result<Vec<u8>, LocalizedText> {
 }
 
 pub fn format_hex_spaced(bytes: &[u8]) -> String {
-    if bytes.is_empty() {
-        return "-".into();
-    }
-    let mut out = String::with_capacity(bytes.len() * 3 - 1);
-    for (idx, b) in bytes.iter().enumerate() {
-        if idx > 0 {
-            out.push(' ');
-        }
-        use std::fmt::Write;
-        let _ = write!(&mut out, "{b:02X}");
-    }
-    out
+    format_hex(bytes, true)
 }
 
 pub fn format_hex_lower(bytes: &[u8]) -> String {
+    format_hex(bytes, false)
+}
+
+fn format_hex(bytes: &[u8], spaced_uppercase: bool) -> String {
+    use std::fmt::Write;
     if bytes.is_empty() {
         return "-".into();
     }
-    let mut out = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
-        use std::fmt::Write;
-        let _ = write!(&mut out, "{b:02x}");
+    let mut out = String::with_capacity(if spaced_uppercase {
+        bytes.len() * 3 - 1
+    } else {
+        bytes.len() * 2
+    });
+    for (idx, b) in bytes.iter().enumerate() {
+        if spaced_uppercase {
+            if idx > 0 {
+                out.push(' ');
+            }
+            let _ = write!(&mut out, "{b:02X}");
+        } else {
+            let _ = write!(&mut out, "{b:02x}");
+        }
     }
     out
 }
