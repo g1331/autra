@@ -525,21 +525,85 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     mode: ExternalReloadMode,
     rebuildAfter: boolean,
   ) {
-    const { opSeq, projectKey: opProjectKey } = advanceSessionEpoch();
+    const isKeepInMemory = mode === 'keep_in_memory_edits';
+    const opProjectKey = syncProjectGuard();
+    // KeepInMemoryEdits does NOT stop/start/rebuild the virtual ECU session; avoid bumping
+    // guard.seq so concurrent status refreshes and exit events are never discarded.
+    const opSeq = isKeepInMemory ? guard.seq : advanceSessionEpoch().opSeq;
+    const reqGen = stateRef.current.testbenchSnapshot?.sessionGeneration ?? guard.backendGen;
+    const reqSessionId = stateRef.current.testbenchSnapshot?.sessionId ?? null;
     let shouldRebuild = false;
+    let shouldRefreshStatus = false;
     await run(
       { kind: 'action', label: message('activity.reloadExternalSources') },
       async () => call('reload_external_sources', { mode }),
       (outcome) => {
-        if (!isSameProjectKey(opProjectKey, computeProjectKey(session)) || opSeq !== guard.seq)
-          return;
-        const currentIssues = stateRef.current.integrationIssues ?? [];
+        if (!isSameProjectKey(opProjectKey, computeProjectKey(session))) return;
+        if (!isKeepInMemory && opSeq !== guard.seq) return;
+        const current = stateRef.current;
+        const currentSnap = current.testbenchSnapshot;
+        const currentError = current.testbenchError;
+        const currentIssues = current.integrationIssues ?? [];
         const remainingIssues = currentIssues.filter((issue) => issue.code !== 'SOURCE_CHANGED');
+        const hasConfirmedExit = Boolean(
+          currentSnap?.unexpectedExit ||
+          (isMessage(currentError) && isProcessExitErrorKey(currentError.key)),
+        );
+        const sessionWasRetired = Boolean(
+          (reqGen > 0 && guard.retiredGenerations.has(reqGen)) ||
+          (reqSessionId && guard.retiredSessionIds.has(reqSessionId)) ||
+          (outcome.snapshot.sessionId && guard.retiredSessionIds.has(outcome.snapshot.sessionId)),
+        );
+
+        // Decouple workspace/projection/external-conflict updates from virtual ECU session
+        // lifecycle: un-generationed ExternalReloadOutcome.snapshot must NEVER overwrite an
+        // existing session state or wipe confirmed abnormal-exit diagnostics.
+        const preserveSessionState =
+          isKeepInMemory ||
+          outcome.keptUnsavedEdits ||
+          hasConfirmedExit ||
+          sessionWasRetired ||
+          !rebuildAfter;
+
+        let nextSnapshot: WorkbenchTestbenchSnapshot | null = currentSnap;
+        let nextErrorPatch: { testbenchError?: typeof currentError } = {};
+
+        if (preserveSessionState) {
+          if (currentSnap) {
+            nextSnapshot = {
+              ...currentSnap,
+              freshness: outcome.snapshot.freshness,
+              staleReason: outcome.snapshot.staleReason,
+              externalChanges: outcome.snapshot.externalChanges,
+              catalog: outcome.snapshot.catalog ?? currentSnap.catalog,
+            };
+          } else if (
+            acceptSnapshot(outcome.snapshot, {
+              minGeneration: reqGen,
+              requestGeneration: reqGen,
+              requestSessionId: reqSessionId,
+            })
+          ) {
+            nextSnapshot = outcome.snapshot;
+          }
+          // Preserve confirmed abnormal-exit error (and any error during KeepInMemoryEdits);
+          // let the authoritative generation-guarded refresh reconcile session state.
+          if (!hasConfirmedExit && !isKeepInMemory && !outcome.keptUnsavedEdits) {
+            nextErrorPatch = { testbenchError: null };
+          }
+          shouldRefreshStatus = true;
+        } else {
+          // ReloadAll followed immediately by buildTestbenchEcu() with no confirmed exit:
+          // accept stopped reload snapshot cleanly before launching managed rebuild.
+          nextSnapshot = outcome.snapshot;
+          nextErrorPatch = { testbenchError: null };
+        }
+
         patchState({
           workspace: outcome.workspace,
           projection: outcome.projection,
-          testbenchSnapshot: outcome.snapshot,
-          testbenchError: null,
+          ...(nextSnapshot !== currentSnap ? { testbenchSnapshot: nextSnapshot } : {}),
+          ...nextErrorPatch,
           testbenchRejection: null,
           testbenchExternalDiff: null,
           testbenchExternalDiffPath: '',
@@ -571,6 +635,8 @@ export function createTestbenchActions(session: WorkbenchSession, dependencies: 
     );
     if (shouldRebuild) {
       buildTestbenchEcu();
+    } else if (shouldRefreshStatus) {
+      void refreshTestbenchStatus();
     }
   }
 

@@ -67,7 +67,11 @@ import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
 import { TestbenchLinStimulus, type LinPrefillRequest } from './TestbenchLinStimulus';
-import { deriveDtcReadContextFromHistory, type TestbenchDidTargetContext } from '../delivery/state';
+import {
+  deriveDtcReadContextFromHistory,
+  resolveTestbenchChannelLifecycle,
+  type TestbenchDidTargetContext,
+} from '../delivery/state';
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
@@ -2489,52 +2493,83 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
                 {!activeLinChannel && channels.length > 0 ? (
                   <div className="tb-channel-modes">
-                    <span className="tb-field-label">
-                      {t('editor.testbench.channelModesTitle')}
-                    </span>
-                    <div className="tb-channel-mode-list">
-                      {channels.map((ch) => {
-                        const rawMode = snapshot?.channelModes[ch.controllerId];
-                        const hasObservation = Boolean(snapshot?.runtimeObservation);
-                        const selectValue = isRunning
-                          ? (rawMode ?? 'STARTED')
-                          : hasObservation && rawMode
-                            ? rawMode
-                            : '';
-                        const selectPlaceholder = isRunning
-                          ? 'STARTED'
-                          : t('editor.testbench.rt.channelNotRunning');
-                        const selectTitle =
-                          !isRunning && hasObservation && rawMode
-                            ? `${t('editor.testbench.rt.lastSnapshotTag')}: ${rawMode}`
-                            : !isRunning
-                              ? t('editor.testbench.rt.channelNotRunning')
-                              : !canInteract
-                                ? interactDisabledReason
-                                : undefined;
-                        return (
-                          <div key={ch.controllerId} className="tb-channel-mode-item mono">
-                            <span>{ch.name}</span>
-                            <SelectField
-                              variant="cell"
-                              className="tb-compact-select"
-                              ariaLabel={`${ch.name} mode`}
-                              value={selectValue}
-                              placeholder={selectPlaceholder}
-                              title={selectTitle}
-                              disabled={!canInteract}
-                              onValueChange={(next) =>
-                                c.setVirtualEcuChannelMode(
-                                  ch.controllerId,
-                                  next as TestbenchChannelMode,
-                                )
-                              }
-                              options={CHANNEL_MODE_OPTIONS}
-                            />
+                    {(() => {
+                      const hasHistoricalObservation = Boolean(
+                        !isRunning && snapshot?.runtimeObservation,
+                      );
+                      const channelLifecycle = resolveTestbenchChannelLifecycle(
+                        isRunning,
+                        hasHistoricalObservation,
+                      );
+                      const modeOptions =
+                        channelLifecycle === 'stopped-historical'
+                          ? CHANNEL_MODE_OPTIONS.map((opt) => ({
+                              ...opt,
+                              triggerLabel: `${t('editor.testbench.rt.lastSnapshotTag')} · ${opt.label}`,
+                            }))
+                          : CHANNEL_MODE_OPTIONS;
+                      return (
+                        <>
+                          <div className="tb-uds-inline">
+                            <span className="tb-field-label">
+                              {t('editor.testbench.channelModesTitle')}
+                            </span>
+                            {channelLifecycle === 'stopped-historical' ? (
+                              <span
+                                className="tb-rt-tag"
+                                data-testid="tb-channel-modes-snapshot-tag"
+                              >
+                                {t('editor.testbench.rt.lastSnapshotTag')}
+                              </span>
+                            ) : null}
                           </div>
-                        );
-                      })}
-                    </div>
+                          <div className="tb-channel-mode-list">
+                            {channels.map((ch) => {
+                              const rawMode = snapshot?.channelModes[ch.controllerId];
+                              const selectValue =
+                                channelLifecycle === 'running'
+                                  ? (rawMode ?? 'STARTED')
+                                  : channelLifecycle === 'stopped-historical' && rawMode
+                                    ? rawMode
+                                    : '';
+                              const selectPlaceholder =
+                                channelLifecycle === 'running'
+                                  ? 'STARTED'
+                                  : t('editor.testbench.rt.channelNotRunning');
+                              const selectTitle =
+                                channelLifecycle === 'stopped-historical' && rawMode
+                                  ? `${t('editor.testbench.rt.lastSnapshotTag')}: ${rawMode}`
+                                  : channelLifecycle !== 'running'
+                                    ? t('editor.testbench.rt.channelNotRunning')
+                                    : !canInteract
+                                      ? interactDisabledReason
+                                      : undefined;
+                              return (
+                                <div key={ch.controllerId} className="tb-channel-mode-item mono">
+                                  <span>{ch.name}</span>
+                                  <SelectField
+                                    variant="cell"
+                                    className="tb-compact-select"
+                                    ariaLabel={`${ch.name} mode`}
+                                    value={selectValue}
+                                    placeholder={selectPlaceholder}
+                                    title={selectTitle}
+                                    disabled={!canInteract}
+                                    onValueChange={(next) =>
+                                      c.setVirtualEcuChannelMode(
+                                        ch.controllerId,
+                                        next as TestbenchChannelMode,
+                                      )
+                                    }
+                                    options={modeOptions}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ) : null}
               </div>
@@ -3175,7 +3210,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             channelModes={snapshot?.channelModes ?? {}}
             rxFrames={rxFrames}
             mutedRxFrames={snapshot?.runtimeObservation?.mutedRxFrames ?? []}
+            isRunning={isRunning}
+            hasHistoricalObservation={Boolean(!isRunning && snapshot?.runtimeObservation)}
             canInteract={canInteract}
+            interactDisabledReason={interactDisabledReason}
             onSetRxMute={(req) => c.setVirtualEcuRxMute(req)}
             onSetChannelMode={(chId, mode) => c.setVirtualEcuChannelMode(chId, mode)}
           />

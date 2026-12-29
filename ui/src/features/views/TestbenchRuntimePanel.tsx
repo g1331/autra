@@ -16,7 +16,7 @@ import type {
 import { iconSize } from '../../shared/ui/icons';
 import { CollapsiblePanel, HelpHint } from '../../shared/ui/Primitives';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
-import type { TestbenchDtcReadContext } from '../delivery/state';
+import { resolveTestbenchChannelLifecycle, type TestbenchDtcReadContext } from '../delivery/state';
 import { formatHexIdentifier } from './bitLayout';
 import { TESTBENCH_RUNTIME_PANEL_EXPANDED_KEY } from './testbenchPanelPersistence';
 
@@ -257,6 +257,7 @@ export function TestbenchRuntimePanel({
 
   const ecuRunning = isRunning ?? Boolean(observation !== null);
   const hasHistoricalObservation = !ecuRunning && observation !== null;
+  const channelLifecycle = resolveTestbenchChannelLifecycle(ecuRunning, hasHistoricalObservation);
   const epochMs = observation?.epochMs ?? 0;
   const tickCount = observation?.tickCount ?? epochMs;
   const osTasks = observation?.osTasks ?? [];
@@ -403,14 +404,16 @@ export function TestbenchRuntimePanel({
                       const snapshotLabel = `${t('editor.testbench.rt.lastSnapshotTag')} · ${modeSummary}`;
                       return (
                         <div key={ch.controllerId} className="tb-rt-row mono">
-                          <span className="tb-rt-name">{ch.name}</span>
+                          <span className="tb-rt-name" title={ch.name}>
+                            {ch.name}
+                          </span>
                           <span
                             className="tb-rt-badge"
                             data-testid={`tb-rt-ch-badge-${ch.controllerId}`}
                             data-channel-state="snapshot"
                             title={snapshotLabel}
                           >
-                            {snapshotLabel}
+                            {modeSummary}
                           </span>
                         </div>
                       );
@@ -532,7 +535,7 @@ export function TestbenchRuntimePanel({
                   </>
                 ) : demState.kind === 'running-queried' ? (
                   <>
-                    {demState.activeDtcs.length > 0 || demState.provenanceVerified ? (
+                    {demState.provenanceVerified ? (
                       <>
                         <span
                           className={`tb-rt-badge${demState.confirmedCount > 0 ? ' is-err' : ' is-ok'}`}
@@ -563,6 +566,26 @@ export function TestbenchRuntimePanel({
                             })}
                           </span>
                         )}
+                      </>
+                    ) : demState.activeDtcs.length > 0 ? (
+                      <>
+                        <span className="tb-rt-badge" data-testid="tb-rt-dtc-returned-count">
+                          {t('editor.testbench.rt.dtcReturnedOnly', {
+                            count: demState.activeDtcs.length,
+                          })}
+                        </span>
+                        {demState.activeDtcs.slice(0, 2).map((rec) => (
+                          <span
+                            key={rec.dtcHex}
+                            className="tb-rt-badge is-err"
+                            title={rec.eventName ?? rec.dtcHex}
+                          >
+                            {rec.dtcHex}
+                          </span>
+                        ))}
+                        <span className="tb-rt-badge is-warn" data-testid="tb-rt-dtc-unknown-scope">
+                          {t('editor.testbench.rt.dtcProvenanceUnknown')}
+                        </span>
                       </>
                     ) : (
                       <>
@@ -736,12 +759,44 @@ export function TestbenchRuntimePanel({
               </div>
 
               <div className="tb-rt-subblock is-divider" data-testid="tb-rt-live-drops">
-                <span className="tb-rt-sublabel">{t('editor.testbench.rt.liveDropSection')}</span>
+                <div className="tb-rt-card-head">
+                  <span className="tb-rt-sublabel">{t('editor.testbench.rt.liveDropSection')}</span>
+                  {channelLifecycle === 'stopped-historical' ? (
+                    <span className="tb-rt-card-hint" data-testid="tb-rt-drops-snapshot-hint">
+                      {t('editor.testbench.rt.lastSnapshotTag')}
+                    </span>
+                  ) : null}
+                </div>
                 <div className="tb-rt-list">
                   <div className="tb-rt-row mono" data-testid="tb-rt-lin-drops">
-                    <span className="tb-rt-name">{t('editor.testbench.rt.linDrops')}</span>
-                    <span className={`tb-rt-badge${linDroppedEvents > 0 ? ' is-err' : ' is-ok'}`}>
-                      {linDroppedEvents}
+                    <span className="tb-rt-name" title={t('editor.testbench.rt.linDrops')}>
+                      {t('editor.testbench.rt.linDrops')}
+                    </span>
+                    <span
+                      className={`tb-rt-badge${
+                        channelLifecycle === 'running'
+                          ? linDroppedEvents > 0
+                            ? ' is-err'
+                            : ' is-ok'
+                          : ''
+                      }`}
+                      data-testid="tb-rt-lin-drops-badge"
+                      data-channel-state={
+                        channelLifecycle === 'running'
+                          ? 'live'
+                          : channelLifecycle === 'stopped-historical'
+                            ? 'snapshot'
+                            : 'not-running'
+                      }
+                      title={
+                        channelLifecycle === 'stopped-historical'
+                          ? `${t('editor.testbench.rt.lastSnapshotTag')}: ${linDroppedEvents}`
+                          : channelLifecycle === 'stopped-idle'
+                            ? t('editor.testbench.rt.channelNotRunning')
+                            : undefined
+                      }
+                    >
+                      {channelLifecycle === 'stopped-idle' ? '—' : linDroppedEvents}
                     </span>
                   </div>
                   <div className="tb-rt-row mono" data-testid="tb-rt-bridge-drops">

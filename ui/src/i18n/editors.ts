@@ -1143,8 +1143,9 @@ export const editorResources = {
     'editor.testbench.rt.dtcFilteredEmpty':
       '掩码 0x{{mask}} 无匹配 DTC（非全量，请用 19 02 FF 读取）',
     'editor.testbench.rt.dtcClearedUnverified': '已清码（0x14），待刷新确认',
+    'editor.testbench.rt.dtcReturnedOnly': '仅本次返回 {{count}} 条',
     'editor.testbench.rt.dtcProvenanceUnknown': '读码范围未确认，请点击「刷新 DTC」(19 02 FF)',
-    'editor.testbench.rt.dtcCapabilityNote': '仅支持读码，暂不支持故障注入',
+    'editor.testbench.rt.dtcCapabilityNote': '此处显示读码结果，暂不支持直接注入 Dem 事件',
     'editor.testbench.rt.dtcCapabilityHelpLabel': 'Dem 能力说明',
     'editor.testbench.rt.dtcCapabilityHelp':
       '当前宿主暂不支持直接注入 Dem_SetEventStatus 故障事件，仅展示 UDS 0x19 实时读取结果。依据 AUTOSAR CP R24-11 Dem §8.3.3.29 / §8.3.3.1，报告事件恢复 (PASSED) 不会清除已记录的 DTC，需显式执行 UDS 0x14 清码。',
@@ -3320,10 +3321,11 @@ export const editorResources = {
     'editor.testbench.rt.dtcFilteredEmpty':
       'No DTCs matched mask 0x{{mask}} (filtered; use 19 02 FF for full read)',
     'editor.testbench.rt.dtcClearedUnverified': 'Cleared (0x14), refresh to verify',
+    'editor.testbench.rt.dtcReturnedOnly': 'Returned {{count}}',
     'editor.testbench.rt.dtcProvenanceUnknown':
       'Read scope unverified — click Refresh DTC (19 02 FF)',
     'editor.testbench.rt.dtcCapabilityNote':
-      'Read-only DTC status; fault injection is not yet supported',
+      'Shows readback results here; direct Dem event injection is not supported yet.',
     'editor.testbench.rt.dtcCapabilityHelpLabel': 'Dem capability details',
     'editor.testbench.rt.dtcCapabilityHelp':
       'Direct Dem_SetEventStatus fault injection is not yet supported on host; only live UDS 0x19 reads are shown. Per AUTOSAR CP R24-11 Dem §8.3.3.29 / §8.3.3.1, reporting recovery (PASSED) does not clear stored DTCs; explicit UDS 0x14 ClearDTC is required.',

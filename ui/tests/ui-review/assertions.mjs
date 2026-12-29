@@ -784,6 +784,32 @@ export function auditDomHardAssertions(options = {}) {
         });
       }
       if (isDemTable) {
+        const confHeader = table.querySelector('thead th.col-dem-conf');
+        if (confHeader && isVisible(confHeader)) {
+          const range = doc.createRange();
+          range.selectNodeContents(confHeader);
+          const textRects = Array.from(range.getClientRects()).filter(
+            (r) => r.width > 0.5 && r.height > 0.5,
+          );
+          const distinctLines = new Set(textRects.map((r) => Math.round(r.top / 4))).size;
+          // Single-line header ("Confirm" / "确认阈值"): never wrap an orphan letter onto line 2.
+          if (
+            distinctLines > 1 ||
+            (confHeader.clientWidth > 0 && confHeader.scrollWidth > confHeader.clientWidth)
+          ) {
+            violations.push({
+              category: 'dem-confirm-header-wrapped',
+              selector: describeEl(confHeader),
+              message: `Dem DTC Confirm header "${(confHeader.textContent || '').trim()}" wrapped or overflowed (lines=${distinctLines}, sw=${confHeader.scrollWidth}, cw=${confHeader.clientWidth})`,
+              detail: {
+                lines: distinctLines,
+                scrollWidth: confHeader.scrollWidth,
+                clientWidth: confHeader.clientWidth,
+                vw,
+              },
+            });
+          }
+        }
         for (const triggerVal of table.querySelectorAll(
           'tbody tr td .select-trigger.is-cell .select-trigger-value',
         )) {
@@ -869,6 +895,22 @@ export function auditDomHardAssertions(options = {}) {
             message: 'CAN channel badge must not show live green (.is-ok) after abnormal exit',
           });
         }
+      }
+      const linDropsBadge = doc.querySelector('[data-testid="tb-rt-lin-drops-badge"]');
+      if (linDropsBadge && isVisible(linDropsBadge) && linDropsBadge.classList.contains('is-ok')) {
+        violations.push({
+          category: 'testbench-exited-green-lin-drops',
+          selector: describeEl(linDropsBadge),
+          message: 'LIN drops counter badge must not show live green (.is-ok) after abnormal exit',
+        });
+      }
+      const faultBadge = doc.querySelector('[data-testid="tb-fault-active-badge"]');
+      if (faultBadge && isVisible(faultBadge) && faultBadge.classList.contains('is-err')) {
+        violations.push({
+          category: 'testbench-exited-active-fault-badge',
+          selector: describeEl(faultBadge),
+          message: 'Fault injection panel must not count historical faults as active after exit',
+        });
       }
     }
 

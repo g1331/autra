@@ -53,6 +53,16 @@ export type TestbenchUnexpectedExitView = {
   error: Text;
 };
 
+export type TestbenchChannelLifecycle = 'running' | 'stopped-idle' | 'stopped-historical';
+
+export function resolveTestbenchChannelLifecycle(
+  isRunning: boolean,
+  hasHistoricalObservation: boolean,
+): TestbenchChannelLifecycle {
+  if (isRunning) return 'running';
+  return hasHistoricalObservation ? 'stopped-historical' : 'stopped-idle';
+}
+
 export type TestbenchDtcReadContext =
   | {
       kind: 'full-read';

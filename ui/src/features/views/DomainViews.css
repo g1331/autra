@@ -517,7 +517,10 @@
   width: 92px;
 }
 .diag-dem-table .col-dem-conf {
-  width: 52px;
+  width: 68px;
+}
+.diag-dem-table th.col-dem-conf {
+  white-space: nowrap;
 }
 .diag-dem-table .col-dem-deb {
   width: 12%;
@@ -741,10 +744,10 @@
     width: 14%;
   }
   .diag-dem-table .col-dem-dtc {
-    width: 78px;
+    width: 74px;
   }
   .diag-dem-table .col-dem-conf {
-    width: 44px;
+    width: 60px;
   }
   .diag-dem-table .col-dem-deb {
     width: 11%;

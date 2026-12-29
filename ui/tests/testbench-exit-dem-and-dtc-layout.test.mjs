@@ -623,11 +623,11 @@ describe('BUG-12: TestbenchRuntimePanel honest 4-state Dem presentation', () => 
         'running-unqueried',
       );
       expect(card4aText).not.toMatch(forbiddenUnconfiguredRe);
-      // P2-4: concise standing caption + keyboard-focusable HelpHint holding technical AUTOSAR/Dem details.
+      // P2-4 / R3 P2-2: unambiguous standing caption + keyboard-focusable HelpHint with technical details.
       expect(state4a.getByTestId('tb-rt-dtc-capability-note').textContent).toBe(
         language === 'zh-CN'
-          ? '仅支持读码，暂不支持故障注入'
-          : 'Read-only DTC status; fault injection is not yet supported',
+          ? '此处显示读码结果，暂不支持直接注入 Dem 事件'
+          : 'Shows readback results here; direct Dem event injection is not supported yet.',
       );
       const helpBtn4a = state4a.getByTestId('tb-rt-dtc-capability-help');
       expect(helpBtn4a.getAttribute('data-tooltip-label')).toContain('Dem_SetEventStatus');
@@ -1155,8 +1155,13 @@ describe('PR #1291 R2 regression gates (P1-1..P1-5 & P2-1..P2-6)', () => {
       const badgeStop = normalStop.getByTestId('tb-rt-ch-badge-0');
       expect(badgeStop.getAttribute('data-channel-state')).toBe('snapshot');
       expect(badgeStop.className).not.toContain('is-ok');
-      expect(badgeStop.textContent).toContain(language === 'zh-CN' ? '上次快照' : 'Last snapshot');
-      expect(normalStop.getByTestId('tb-rt-nm-snapshot-hint')).toBeTruthy();
+      expect(badgeStop.textContent).toBe('STARTED');
+      expect(badgeStop.getAttribute('title')).toContain(
+        language === 'zh-CN' ? '上次快照' : 'Last snapshot',
+      );
+      expect(normalStop.getByTestId('tb-rt-nm-snapshot-hint').textContent).toBe(
+        language === 'zh-CN' ? '上次快照' : 'Last snapshot',
+      );
       normalStop.unmount();
 
       // 3. Abnormal exit in full TestbenchView -> channel badge neutral snapshot + no green STARTED
@@ -1792,5 +1797,419 @@ describe('PR #1291 R2 regression gates (P1-1..P1-5 & P2-1..P2-6)', () => {
     vi.advanceTimersByTime(5000);
     expect(refresh).toHaveBeenCalledTimes(0);
     hook.unmount();
+  });
+});
+
+describe('PR #1291 R3 final closure gates (P1-1..P1-3 & P2-1..P2-3)', () => {
+  test('R3 P1-1: late KeepInMemoryEdits reload_external_sources response cannot revert confirmed abnormal exit or wipe exit diagnostics before status refresh resolves', async () => {
+    const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+    const runningG3 = makeSnapshot({
+      state: 'running',
+      freshness: 'stale',
+      staleReason: 'external_changes',
+      externalChanges: ['application/EchoApplication.c'],
+      sessionId: 'sess-g3',
+      sessionGeneration: 3,
+      unexpectedExit: null,
+    });
+    const staleRunningOutcomeSnap = makeSnapshot({
+      state: 'running',
+      freshness: 'stale',
+      staleReason: 'unsaved_changes',
+      externalChanges: [],
+      sessionId: 'sess-g3',
+      sessionGeneration: undefined,
+      unexpectedExit: undefined,
+    });
+
+    let resolveReload;
+    let resolveAuthoritativeStatus;
+    let statusCalls = 0;
+    const call = vi.fn(async (cmd) => {
+      if (cmd === 'reload_external_sources') {
+        return await new Promise((resolve) => {
+          resolveReload = resolve;
+        });
+      }
+      if (cmd === 'testbench_status') {
+        statusCalls += 1;
+        return await new Promise((resolve) => {
+          resolveAuthoritativeStatus = resolve;
+        });
+      }
+      throw new Error(`unexpected command ${cmd}`);
+    });
+
+    const { session, state } = createSessionHarness({
+      workspace: mockWorkspace({ name: 'DemoEcu', dirty: true }),
+      projection: mockProjection({ projectPath: '/projects/demo-ecu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      testbenchSnapshot: runningG3,
+      testbenchError: null,
+    });
+    session.call = call;
+    session.testbenchBackendGeneration.current = 3;
+    const run = async (_spec, work, done) => {
+      const res = await work();
+      done?.(res);
+    };
+    const actions = createTestbenchActions(session, { run });
+
+    // 1. User triggers KeepInMemoryEdits while ECU is running (returns plain snapshot without generation).
+    actions.keepInMemoryEditsAndSyncExternalSources();
+    await vi.waitFor(() => expect(typeof resolveReload).toBe('function'));
+
+    // 2. Process exits abnormally BEFORE reload_external_sources resolves.
+    actions.handleSessionExitedEvent({
+      generation: 4,
+      sessionId: 'sess-g3',
+      error: exitError,
+    });
+    expect(state.testbenchSnapshot.state).toBe('stopped');
+    expect(state.testbenchSnapshot.unexpectedExit?.error).toEqual(exitError);
+    expect(state.testbenchError).toEqual(exitError);
+    const statusCallsBeforeReloadResolve = statusCalls;
+
+    // 3. Delayed reload_external_sources response arrives carrying stale `running` snapshot.
+    const syncedWorkspace = mockWorkspace({ name: 'DemoEcu', dirty: true });
+    const syncedProjection = mockProjection({ projectPath: '/projects/demo-ecu' });
+    resolveReload({
+      workspace: syncedWorkspace,
+      projection: syncedProjection,
+      snapshot: staleRunningOutcomeSnap,
+      reloadedFiles: ['application/EchoApplication.c'],
+      keptUnsavedEdits: true,
+    });
+    await vi.waitFor(() => expect(state.workspace).toBe(syncedWorkspace));
+
+    // BEFORE authoritative testbench_status even resolves:
+    // - Exit state, exit diagnostics, and red rail MUST remain completely intact!
+    expect(state.testbenchSnapshot.state).toBe('stopped');
+    expect(state.testbenchSnapshot.sessionGeneration).toBe(4);
+    expect(state.testbenchSnapshot.unexpectedExit?.error).toEqual(exitError);
+    expect(state.testbenchError).toEqual(exitError);
+    expect(computeTestbenchRailStatus(state)).toEqual({
+      state: 'error',
+      ecuRunning: false,
+      statusKey: 'shell.app.testbenchEcuError',
+    });
+    // - Workspace sync, cleared externalChanges, staleReason, and user notice MUST all be committed!
+    expect(state.projection).toBe(syncedProjection);
+    expect(state.testbenchSnapshot.externalChanges).toEqual([]);
+    expect(state.testbenchSnapshot.staleReason).toBe('unsaved_changes');
+    expect(state.notice?.text).toEqual(message('editor.testbench.externalKeptNotice'));
+    // - Authoritative status refresh was queued for reconciliation.
+    await vi.waitFor(() => expect(statusCalls).toBeGreaterThan(statusCallsBeforeReloadResolve));
+
+    // Clean up deferred status promise.
+    resolveAuthoritativeStatus?.(
+      makeSnapshot({
+        state: 'stopped',
+        freshness: 'stale',
+        staleReason: 'unsaved_changes',
+        externalChanges: [],
+        sessionId: 'sess-g3',
+        sessionGeneration: 4,
+        unexpectedExit: { generation: 4, sessionId: 'sess-g3', error: exitError },
+      }),
+    );
+  });
+
+  test.each(['zh-CN', 'en'])(
+    'R3 P1-2 & P2-1 (%s): full TestbenchView keeps CAN selector, fault panel, and LIN drops honest across empty, retained STARTED, and retained BUS_OFF stopped/exited states',
+    (language) => {
+      previewLanguage(language);
+      localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+      localStorage.setItem('autra.testbench.can.expanded.v1', 'true');
+      const notRunningText = language === 'zh-CN' ? '未运行' : 'Not running';
+      const lastSnapshotText = language === 'zh-CN' ? '上次快照' : 'Last snapshot';
+      const rxFrame = {
+        id: '/CanIf/RxPdu',
+        name: 'IngressRxFrame',
+        framePath: '/Frames/IngressRxFrame',
+        canIfPdu: '/CanIf/RxPdu',
+        channelId: 0,
+        channelName: 'CAN0',
+        direction: 'rx',
+        canId: 0x320,
+        extended: false,
+        fd: false,
+        acceptsFd: false,
+        dlc: 4,
+        pduLength: 4,
+        frameOffset: 0,
+        unusedByte: 0,
+        periodMs: 10,
+        timeoutMs: 100,
+        firstTimeoutMs: 100,
+        gatewayTargetChannel: null,
+        gatewayTargetCanId: null,
+        signals: [],
+      };
+      const catalogWithRx = { ...makeCatalog(), frames: [rxFrame] };
+
+      // Case 1: Never started (empty channelModes, runtimeObservation === null)
+      const idleView = render(
+        React.createElement(TestbenchView, {
+          controller: mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+            projection: mockProjection(),
+            testbenchSnapshot: makeSnapshot({
+              state: 'stopped',
+              channelModes: {},
+              catalog: catalogWithRx,
+              runtimeObservation: null,
+              linDroppedEvents: 0,
+            }),
+          }),
+        }),
+      );
+      const idleModeSelect = idleView.getByLabelText('CAN0 mode');
+      expect(idleModeSelect.textContent).toContain(notRunningText);
+      expect(idleModeSelect.textContent).not.toContain('STARTED');
+      expect(idleView.queryByTestId('tb-channel-modes-snapshot-tag')).toBeNull();
+
+      // Expand fault injection panel
+      fireEvent.click(idleView.getByTestId('tb-fault-toggle'));
+      const idleFaultBadge = idleView.getByTestId('tb-fault-active-badge');
+      expect(idleFaultBadge.textContent).toBe(notRunningText);
+      expect(idleFaultBadge.className).not.toContain('is-err');
+      const idleFaultCh = idleView.getByTestId('tb-fault-busoff-CAN0');
+      expect(idleFaultCh.textContent).toContain(notRunningText);
+      expect(idleFaultCh.textContent).not.toContain('STARTED');
+      expect(idleView.getByTestId('tb-fault-busoff-btn-CAN0').disabled).toBe(true);
+      // R3 P2-1: LIN drops shows neutral "—" (zero live green)
+      const idleLinBadge = idleView.getByTestId('tb-rt-lin-drops-badge');
+      expect(idleLinBadge.textContent).toBe('—');
+      expect(idleLinBadge.className).not.toContain('is-ok');
+      idleView.unmount();
+
+      // Case 2: Stopped retaining STARTED historical observation
+      const startedHistView = render(
+        React.createElement(TestbenchView, {
+          controller: mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+            projection: mockProjection(),
+            testbenchSnapshot: makeSnapshot({
+              state: 'stopped',
+              channelModes: { 0: 'STARTED' },
+              catalog: catalogWithRx,
+              linDroppedEvents: 0,
+            }),
+          }),
+        }),
+      );
+      expect(startedHistView.getByTestId('tb-channel-modes-snapshot-tag').textContent).toBe(
+        lastSnapshotText,
+      );
+      const startedHistSelect = startedHistView.getByLabelText('CAN0 mode');
+      expect(startedHistSelect.textContent).toContain(lastSnapshotText);
+      expect(startedHistSelect.textContent).toContain('STARTED');
+
+      fireEvent.click(startedHistView.getByTestId('tb-fault-toggle'));
+      expect(startedHistView.getByTestId('tb-fault-active-badge').textContent).toBe(
+        lastSnapshotText,
+      );
+      const startedHistFaultCh = startedHistView.getByTestId('tb-fault-busoff-CAN0');
+      expect(startedHistFaultCh.getAttribute('data-channel-state')).toBe('snapshot');
+      expect(startedHistFaultCh.textContent).toContain('STARTED');
+      expect(startedHistView.getByTestId('tb-fault-busoff-btn-CAN0').disabled).toBe(true);
+      // R3 P2-1: LIN drops shows Last snapshot header + neutral value without live green
+      expect(startedHistView.getByTestId('tb-rt-drops-snapshot-hint').textContent).toBe(
+        lastSnapshotText,
+      );
+      const histLinBadge = startedHistView.getByTestId('tb-rt-lin-drops-badge');
+      expect(histLinBadge.getAttribute('data-channel-state')).toBe('snapshot');
+      expect(histLinBadge.textContent).toBe('0');
+      expect(histLinBadge.className).not.toContain('is-ok');
+      startedHistView.unmount();
+
+      // Case 3: Abnormal exit retaining BUS_OFF + mutedRxFrames observation
+      const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+      const busOffExitView = render(
+        React.createElement(TestbenchView, {
+          controller: mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+            projection: mockProjection(),
+            testbenchError: exitError,
+            testbenchSnapshot: makeSnapshot({
+              state: 'stopped',
+              channelModes: { 0: 'BUS_OFF' },
+              catalog: catalogWithRx,
+              unexpectedExit: { generation: 2, sessionId: 'sess-gen-1', error: exitError },
+              runtimeObservation: {
+                ...makeSnapshot().runtimeObservation,
+                mutedRxFrames: ['/CanIf/RxPdu'],
+              },
+              linDroppedEvents: 2,
+            }),
+          }),
+        }),
+      );
+      const busOffSelect = busOffExitView.getByLabelText('CAN0 mode');
+      expect(busOffSelect.textContent).toContain(lastSnapshotText);
+      expect(busOffSelect.textContent).toContain('BUS_OFF');
+
+      fireEvent.click(busOffExitView.getByTestId('tb-fault-toggle'));
+      // Historical BUS_OFF & muted Rx must NOT be counted as currently active faults!
+      expect(busOffExitView.queryByTestId('tb-fault-busoff-summary')).toBeNull();
+      expect(busOffExitView.queryByTestId('tb-fault-muted-summary')).toBeNull();
+      const busOffActiveBadge = busOffExitView.getByTestId('tb-fault-active-badge');
+      expect(busOffActiveBadge.textContent).toBe(lastSnapshotText);
+      expect(busOffActiveBadge.className).not.toContain('is-err');
+      const busOffFaultRow = busOffExitView.getByTestId('tb-fault-busoff-CAN0');
+      expect(busOffFaultRow.className).not.toContain('is-active');
+      expect(busOffFaultRow.getAttribute('data-channel-state')).toBe('snapshot');
+      expect(busOffFaultRow.textContent).toContain('BUS_OFF');
+      expect(busOffExitView.getByTestId('tb-fault-busoff-btn-CAN0').disabled).toBe(true);
+      expect(busOffExitView.getByTestId('tb-fault-mute-btn-IngressRxFrame').disabled).toBe(true);
+      expect(busOffExitView.getByTestId('tb-rt-drops-snapshot-hint').textContent).toBe(
+        lastSnapshotText,
+      );
+      const exitLinBadge = busOffExitView.getByTestId('tb-rt-lin-drops-badge');
+      expect(exitLinBadge.textContent).toBe('2');
+      expect(exitLinBadge.className).not.toContain('is-ok');
+      busOffExitView.unmount();
+    },
+  );
+
+  test.each(['zh-CN', 'en'])(
+    'R3 P1-3 (%s): unknown DTC provenance with non-empty activeDtcs always displays unverified-scope warning without misleading green full-scope zero badges',
+    (language) => {
+      previewLanguage(language);
+      localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+      const nonEmptyObs = {
+        epochMs: 350,
+        tickCount: 350,
+        osTasks: [],
+        rxTimeouts: [],
+        dtcSummary: {
+          available: true,
+          queriedEpochMs: 350,
+          confirmedCount: 0,
+          pendingCount: 1,
+          totalConfigured: 2,
+          activeDtcs: [
+            {
+              dtc: 0x001234,
+              dtcHex: '0x001234',
+              statusByte: 0x04,
+              eventName: 'DemoFault',
+            },
+          ],
+        },
+        mutedRxFrames: [],
+      };
+
+      // 1. Full 19 02 FF read -> full scope verified, no unknown-scope warning
+      const fullView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: nonEmptyObs,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: {
+            kind: 'full-read',
+            maskHex: 'FF',
+            epochMs: 350,
+            sessionId: 'sess-1',
+          },
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(fullView.queryByTestId('tb-rt-dtc-unknown-scope')).toBeNull();
+      expect(fullView.getByTestId('tb-rt-dtc-summary').textContent).toContain('0x001234');
+      fullView.unmount();
+
+      // 2. Filtered read (19 02 04) -> mask badge shown, zero green .is-ok badge
+      const filteredView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: nonEmptyObs,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: {
+            kind: 'filtered-read',
+            maskHex: '04',
+            epochMs: 350,
+            sessionId: 'sess-1',
+          },
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(filteredView.getByTestId('tb-rt-dtc-filter-mask-badge').textContent).toContain('0x04');
+      expect(filteredView.getByTestId('tb-rt-dtc-summary').querySelector('.is-ok')).toBeNull();
+      filteredView.unmount();
+
+      // 3. Unknown provenance: dtcReadContext === null with non-empty activeDtcs
+      const nullCtxView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: nonEmptyObs,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: null,
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      const nullSummary = nullCtxView.getByTestId('tb-rt-dtc-summary');
+      expect(nullCtxView.getByTestId('tb-rt-dtc-unknown-scope')).toBeTruthy();
+      expect(nullCtxView.getByTestId('tb-rt-dtc-returned-count')).toBeTruthy();
+      expect(nullSummary.textContent).toContain('0x001234');
+      expect(nullSummary.querySelector('.is-ok')).toBeNull();
+      nullCtxView.unmount();
+
+      // 4. Unknown provenance: epoch mismatch (context epoch 200 !== queriedEpochMs 350) with non-empty activeDtcs
+      const mismatchView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: nonEmptyObs,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: {
+            kind: 'full-read',
+            maskHex: 'FF',
+            epochMs: 200,
+            sessionId: 'sess-1',
+          },
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      const mismatchSummary = mismatchView.getByTestId('tb-rt-dtc-summary');
+      expect(mismatchView.getByTestId('tb-rt-dtc-unknown-scope')).toBeTruthy();
+      expect(mismatchView.getByTestId('tb-rt-dtc-returned-count')).toBeTruthy();
+      expect(mismatchSummary.textContent).toContain('0x001234');
+      expect(mismatchSummary.querySelector('.is-ok')).toBeNull();
+      mismatchView.unmount();
+    },
+  );
+
+  test('R3 P2-3: Dem DTC Confirm column header keeps single-line nowrap CSS', () => {
+    const domainCss = readFileSync(
+      path.resolve(process.cwd(), 'src/features/views/DomainViews.css'),
+      'utf8',
+    );
+    expect(domainCss).toMatch(
+      /\.diag-dem-table\s+th\.col-dem-conf\s*\{[^}]*white-space:\s*nowrap/s,
+    );
   });
 });

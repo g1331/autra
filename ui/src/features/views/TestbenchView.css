@@ -2144,6 +2144,10 @@
   font-size: 11px;
   min-width: 0;
 }
+.tb-rt-row > .tb-rt-badge {
+  flex-shrink: 0;
+  max-width: 65%;
+}
 .tb-rt-name {
   color: var(--text);
   font-weight: 500;
