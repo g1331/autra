@@ -26,7 +26,14 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
-import { makeField, makeObj, makeRef } from './support/projection-fixtures.mjs';
+import { makeField, makeObj, makeRef as makeBaseRef } from './support/projection-fixtures.mjs';
+
+function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId) {
+  return {
+    ...makeBaseRef(fieldId, objectId, definitionId, targetPath, targetObjectId),
+    current: { state: 'absent' },
+  };
+}
 
 afterEach(() => {
   cleanup();
@@ -698,6 +705,9 @@ describe('DiagnosticsView Dem freeze-frame and aging display', () => {
       ),
     ];
 
+    expect(fields.find((field) => field.fieldId === 'r-ev-1-dtc')?.current).toEqual({
+      state: 'absent',
+    });
     const projection = mockProjection({ objects, fields });
     const model = buildDiagnosticsModel(projection, null, []);
     expect(model.dem.snapshotServiceEnabled).toBe(true);

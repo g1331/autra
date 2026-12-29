@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { DiagnosticsView } from '../src/features/views/DiagnosticsView';
+import { indexProjection } from '../src/features/views/model';
 import { TestbenchView } from '../src/features/views/TestbenchView';
 import {
   decodeIso14229DtcStatusBits,
@@ -15,7 +16,7 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
-import { makeField, makeObj, makeRef } from './support/projection-fixtures.mjs';
+import { makeField, makeObj, makeRef as makeBaseRef } from './support/projection-fixtures.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
 
@@ -27,6 +28,21 @@ globalThis.ResizeObserver ??= class {
 afterEach(() => {
   cleanup();
 });
+
+function makeRef(fieldId, objectId, definitionId, targetPath, targetObjectId = null) {
+  const base = makeBaseRef(fieldId, objectId, definitionId, targetPath, targetObjectId);
+  return {
+    ...base,
+    reference: targetPath
+      ? {
+          targetPath,
+          targetObjectId,
+          targetKind: 'ECUC-CONTAINER-VALUE',
+          resolved: Boolean(targetObjectId),
+        }
+      : null,
+  };
+}
 
 function makeFullDiagnosticProjection({
   includeDem = true,
@@ -1437,5 +1453,24 @@ describe('Issue #773 PR-3b — 13 Counterexamples & Full Diagnostics/Testbench U
     expect(dialog.className).toContain('workbench-dialog');
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  test('edge-only reference fixture resolves r-did-info strictly via projection.references', () => {
+    const projection = makeFullDiagnosticProjection();
+    const didInfoField = projection.fields.find((field) => field.fieldId === 'r-did-info');
+    expect(didInfoField?.reference?.state).toBeUndefined();
+    expect(didInfoField?.reference?.target).toBeUndefined();
+
+    const resolved = indexProjection(projection);
+    expect(resolved.referencesByObject.get('o-did-vin')?.get('DcmDspDidInfoRef')).toEqual([
+      'o-did-vin-info',
+    ]);
+
+    const withoutEdge = mockProjection({
+      ...projection,
+      references: projection.references.filter((edge) => edge.fieldId !== 'r-did-info'),
+    });
+    const unresolved = indexProjection(withoutEdge);
+    expect(unresolved.referencesByObject.get('o-did-vin')?.get('DcmDspDidInfoRef')).toBeUndefined();
   });
 });
