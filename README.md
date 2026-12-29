@@ -56,7 +56,7 @@ Harbor is the default of four built-in presets. The workbench follows the system
 
 ### 38-Module Layered Architecture Canvas
 
-The project tree starts collapsed on the architecture canvas and opens by default in configuration and source views. All five layers fit between the 40 px title bar, 35 px tab strip and 30 px docked tool and status bar. Hover over a module to highlight its connections.
+The architecture canvas opens with the project tree collapsed so you can see all five Classic AUTOSAR R24-11 layers at once, from application SWCs down to the virtual host runtime, including the RTE and BSW scheduler, BSW stack and MCAL drivers. Hover over a module to highlight its connections. The 38 BSW/MCAL modules are grouped by function across System (`Os`, `EcuM`, `BswM`, `Det`, `Dem`, `FiM`, `Xcp`, `WdgM`, `WdgIf`), Memory (`NvM`, `MemIf`, `Fee`, `MemAcc`, `Crc`), Communication & Diagnostics (`Com`, `E2E`, `Dcm`, `PduR`, `LSduR`, `ComM`, `Nm`, `CanSM`, `CanNm`, `CanTp`, `CanIf`, `CanTrcv`, `LinSM`, `LinIf`, `LinTrcv`), I/O (`IoHwAb`, alongside an application-owned `CDD` placeholder outside the 38 delivered BSW/MCAL modules), and MCAL drivers (`Wdg`, `Gpt`, `Fls`, `Can`, `Lin`, `Dio`, `Adc`, `Pwm`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
@@ -66,7 +66,7 @@ The project tree starts collapsed on the architecture canvas and opens by defaul
 
 ### Communication Matrix & 8/64-Byte Signal Bit Grid
 
-Select an RX or TX frame to inspect its signals. For a 64-byte CAN FD frame, the grid shows all 512 bits at once. Select a byte to read its absolute bit positions under the `b7` to `b0` ruler.
+Configure multiple Classical CAN, CAN FD and LIN channels, inspect cross-channel `PduR` routes, merge DBC changes losslessly and export a DBC per channel. Select an RX or TX frame to edit signals inline, check 11/29-bit CAN IDs and Intel/Motorola byte order, or configure `ComSignalGroup` and deadline monitoring. The 64-byte CAN FD grid shows all 512 bits at once. Select a byte to map `b7` through `b0` to absolute bit positions, or fold unused trailing bytes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-communication-dark.png">
@@ -76,7 +76,7 @@ Select an RX or TX frame to inspect its signals. For a 64-byte CAN FD frame, the
 
 ### Interactive Virtual ECU & UDS Diagnostic Testbench
 
-A green dot on the navigation rail indicates a running virtual ECU. Pin a reference frame and select a current frame in the bus monitor. The two cursors snap to recorded events and show the signed time difference (current minus reference, ±Δt).
+Build and run a C99 + FreeRTOS SC1 virtual ECU in the workbench. The compiled BSW/MCAL stack runs on a deterministic millisecond clock with `SchM` exclusive-area guards and task stack monitoring. A green dot on the left rail shows when the ECU is running. Stimulate CAN/LIN signals, preview encoded payloads, step or fast-forward virtual time, inspect cross-channel gateway traffic and bridge to external buses via `SocketCAN` or `python-can`. Pin a reference frame and select a current frame. The two cursors snap to discrete bus events and show the signed time difference (±Δt). Use the five-tab UDS console (`0x10`–`0x85`, including `0x28`, `0x19 04` freeze frames and `0x10 02 / 0x11`) and compare virtual NOR persistence after a warm restart or a simulated power loss.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
@@ -86,7 +86,7 @@ A green dot on the navigation rail indicates a running virtual ECU. Pin a refere
 
 ### Source Delivery & Git-Style Diff
 
-Review the export before writing files. The tree marks added (`A`), modified (`M`), deleted (`D`) and preserved (`P`) files. The unified diff highlights removed and added lines in red and green. Expand unchanged lines for context or switch to a split view.
+Preview each ECU handoff before writing files. Switch between tree and list views to review added (`A`), modified (`M`), deleted (`D`) and preserved (`P`) files. Browse full source with virtual scrolling or compare unified and split diffs with red deletions, green additions, inline word highlights and collapsible unchanged context. Before saving configuration, review a separate non-destructive Git-style ARXML diff and a summary of what changed in the ECU configuration. Untouched files remain byte-for-byte identical.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
