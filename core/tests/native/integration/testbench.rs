@@ -925,3 +925,151 @@ fn virtual_ecu_external_did_c_edit_reload_and_rebuild_returns_updated_did_withou
     );
     session_v2.stop().expect("stop v2 session cleanly");
 }
+
+#[test]
+fn virtual_ecu_session_survives_long_idle_gaps_for_uds_and_can() {
+    let scratch = Scratch::new();
+    let plan = mainline::build(&mainline::single_component_sources())
+        .unwrap_or_else(|issues| panic!("{issues:?}"));
+    let (project, _) =
+        mainline::single_component_project_from(&scratch.0, tooling::native_target(), &plan);
+    let build_dir = scratch.0.join("host-batch-long-idle-build");
+    let binary = sealed_builds::host_batch(&project, &build_dir);
+    let catalog = TestbenchCatalog::from_plan(plan.description());
+
+    let rx_frame = catalog
+        .frames
+        .iter()
+        .find(|f| f.direction == TestbenchDirection::Rx)
+        .expect("configured Rx frame")
+        .clone();
+    let rx_signal = rx_frame
+        .signals
+        .first()
+        .expect("configured Rx signal")
+        .clone();
+    let app_did = catalog
+        .diagnostic
+        .as_ref()
+        .expect("diagnostic catalog")
+        .dids
+        .iter()
+        .find(|d| !d.built_in)
+        .expect("configured application DID")
+        .did;
+    let did_request_hex = format!("22 {:02X} {:02X}", app_did >> 8, app_did & 0xFF);
+
+    let mut session = VirtualEcuSession::start(
+        binary,
+        project,
+        build_dir,
+        "long-idle-fp".into(),
+        catalog,
+        None,
+    )
+    .expect("start virtual ECU session");
+    assert!(session.is_alive());
+
+    // Idle > 2000 ms after startup before sending UDS and CAN turns.
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+
+    let tp_turn = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: "3E 00".into(),
+                label: Some("TesterPresent after first long idle".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("UDS 3E 00 must succeed after 2500 ms idle");
+    assert_eq!(
+        tp_turn.uds_response.as_ref().map(|r| r.status),
+        Some(UdsResponseStatus::Positive)
+    );
+    assert!(session.is_alive());
+
+    let did_turn_1 = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: did_request_hex.clone(),
+                label: Some("Read DID after first long idle".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("UDS 22 must succeed after 2500 ms idle");
+    let did_rsp_1 = did_turn_1.uds_response.expect("first DID UDS response");
+    assert_eq!(did_rsp_1.status, UdsResponseStatus::Positive);
+    assert_eq!(did_rsp_1.did, Some(app_did));
+    assert!(session.is_alive());
+
+    let mut signal_values = BTreeMap::new();
+    signal_values.insert(rx_signal.id.clone(), 0x1234_5678);
+    let can_turn = session
+        .send_can(
+            &VirtualEcuCanRequest {
+                channel_id: rx_frame.channel_id,
+                can_id: rx_frame.can_id,
+                extended: rx_frame.extended,
+                fd: rx_frame.fd,
+                frame_id: Some(rx_frame.id.clone()),
+                signal_values,
+                typed_signal_values: BTreeMap::new(),
+                raw_payload_hex: None,
+                advance_ms: Some(1200),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("CAN stimulus must succeed after 2500 ms idle");
+    assert!(can_turn.rejection.is_none(), "{:?}", can_turn.rejection);
+    assert!(
+        can_turn.new_traces.iter().any(|tr| {
+            tr.direction == "Tx" && tr.signals.iter().any(|sig| sig.raw_value == 0x1234_5678)
+        }),
+        "expected echoed Tx signal 0x12345678 in {:?}",
+        can_turn.new_traces
+    );
+    assert!(session.is_alive());
+
+    // Second idle > 2000 ms followed by another UDS read + keep-alive.
+    std::thread::sleep(std::time::Duration::from_millis(2500));
+
+    let did_turn_2 = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: did_request_hex,
+                label: Some("Read DID after second long idle".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("second UDS 22 must succeed after second 2500 ms idle");
+    let did_rsp_2 = did_turn_2.uds_response.expect("second DID UDS response");
+    assert_eq!(did_rsp_2.status, UdsResponseStatus::Positive);
+    assert_eq!(did_rsp_2.did, Some(app_did));
+    assert_eq!(did_rsp_2.did_decoded_u32, Some(0x1234_5678));
+    assert!(session.is_alive());
+
+    let tp_turn_2 = session
+        .send_uds(
+            &VirtualEcuUdsRequest {
+                request_hex: "3E 00".into(),
+                label: Some("TesterPresent after second long idle".into()),
+            },
+            TestbenchFreshness::Fresh,
+            None,
+        )
+        .expect("second UDS 3E 00 must succeed after second 2500 ms idle");
+    assert_eq!(
+        tp_turn_2.uds_response.as_ref().map(|r| r.status),
+        Some(UdsResponseStatus::Positive)
+    );
+    assert!(session.is_alive());
+
+    session
+        .stop_gracefully_for_nv()
+        .expect("clean virtual ECU shutdown must exit with code 0");
+    assert!(!session.is_alive());
+}

@@ -33,7 +33,7 @@ use super::{
     describe_can_rejection,
 };
 use crate::LocalizedText;
-use crate::execution::{OwnedProcess, ProcessOwner, ProcessSpec, ProcessStatus};
+use crate::execution::{OwnedProcess, ProcessOwner, ProcessResult, ProcessSpec, ProcessStatus};
 use crate::generator::output::{remove_dir_all_best_effort, reserve_directory};
 use crate::target::strip_windows_verbatim_prefix;
 use sha2::{Digest, Sha256};
@@ -46,10 +46,113 @@ use std::time::{Duration, Instant};
 
 const MAX_TRACES: usize = 200;
 const MAX_RAW_LOGS: usize = 300;
+const MAX_EXIT_STDOUT_DIAGNOSTIC_LINES: usize = 8;
+const MAX_EXIT_STDOUT_SUMMARY_BYTES: usize = 512;
 const SESSION_LIFETIME: Duration = Duration::from_secs(2 * 60 * 60);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
+
+fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn truncate_utf8_suffix(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut start = text.len() - max_bytes;
+    while start < text.len() && !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
+}
+
+fn push_bounded_line(buffer: &mut VecDeque<String>, line: String) {
+    if buffer.len() >= MAX_EXIT_STDOUT_DIAGNOSTIC_LINES {
+        buffer.pop_front();
+    }
+    buffer.push_back(line);
+}
+
+fn summarize_exit_stdout(lines: &[String]) -> Option<String> {
+    let non_empty: Vec<&str> = lines
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty())
+        .collect();
+    if non_empty.is_empty() {
+        return None;
+    }
+
+    let mut chosen: Vec<&str> = Vec::new();
+    if let Some(fault) = non_empty
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("FAULT "))
+    {
+        chosen.push(fault);
+    }
+    if let Some(lifecycle) = non_empty
+        .iter()
+        .rev()
+        .find(|line| line.starts_with("lifecycle="))
+    {
+        chosen.push(lifecycle);
+    }
+    if chosen.is_empty() {
+        let non_stack: Vec<&str> = non_empty
+            .iter()
+            .copied()
+            .filter(|line| !line.starts_with("STACK "))
+            .collect();
+        let pool = if non_stack.is_empty() {
+            &non_empty
+        } else {
+            &non_stack
+        };
+        let start = pool.len().saturating_sub(2);
+        chosen.extend_from_slice(&pool[start..]);
+    }
+
+    let joined = chosen.join(" | ");
+    let summary = truncate_utf8_prefix(&joined, MAX_EXIT_STDOUT_SUMMARY_BYTES);
+    (!summary.is_empty()).then(|| summary.to_owned())
+}
+
+pub(super) fn format_exit_diagnostic_detail(
+    exit_result: Option<&ProcessResult>,
+    stdout_lines: &[String],
+    stderr_tail: &str,
+) -> String {
+    let mut parts = Vec::new();
+    if let Some(result) = exit_result {
+        match (result.exit_code, &result.status) {
+            (Some(code), ProcessStatus::Exited) => parts.push(format!("exit_code={code}")),
+            (Some(code), status) => parts.push(format!("exit_code={code}, status={status:?}")),
+            (None, status) => parts.push(format!("status={status:?}")),
+        }
+    }
+    if let Some(stdout_summary) = summarize_exit_stdout(stdout_lines) {
+        parts.push(format!("stdout: {stdout_summary}"));
+    }
+    let stderr_trimmed = stderr_tail.trim();
+    if !stderr_trimmed.is_empty() {
+        parts.push(format!("stderr: {stderr_trimmed}"));
+    }
+    if parts.is_empty() {
+        "process terminated".to_owned()
+    } else {
+        parts.join("; ")
+    }
+}
 
 /// Reserves a private managed staging directory for one-click testbench builds.
 pub fn reserve_testbench_work_directory() -> Result<PathBuf, LocalizedText> {
@@ -700,15 +803,33 @@ impl VirtualEcuSession {
 
     fn read_stderr_tail(&self) -> String {
         fs::read_to_string(self.process.stderr_path())
-            .map(|text| {
-                let trimmed = text.trim();
-                if trimmed.len() > 2048 {
-                    trimmed[trimmed.len() - 2048..].to_owned()
-                } else {
-                    trimmed.to_owned()
-                }
-            })
+            .map(|text| truncate_utf8_suffix(text.trim(), 2048).to_owned())
             .unwrap_or_default()
+    }
+
+    fn drain_remaining_stdout_after_exit(&mut self) -> Vec<String> {
+        let mut drained = self.drain_stdout_lines().unwrap_or_default();
+        let remainder = self.pending_line.trim().to_owned();
+        self.pending_line.clear();
+        if !remainder.is_empty() {
+            self.push_raw_log(format!("<< {remainder}"));
+            drained.push(remainder);
+        }
+        drained
+    }
+
+    fn unexpected_exit_error(&mut self, observed_stdout: &[String]) -> LocalizedText {
+        let exit_result = self.process.wait().ok();
+        let mut stdout_lines = observed_stdout.to_vec();
+        stdout_lines.extend(self.drain_remaining_stdout_after_exit());
+        let stderr_tail = self.read_stderr_tail();
+        let detail =
+            format_exit_diagnostic_detail(exit_result.as_ref(), &stdout_lines, &stderr_tail);
+        self.stopped = true;
+        crate::product_message!(
+            "backend.testbench.process_exited",
+            "detail" => detail
+        )
     }
 
     fn drain_stdout_lines(&mut self) -> Result<Vec<String>, LocalizedText> {
@@ -746,25 +867,18 @@ impl VirtualEcuSession {
         mut matcher: impl FnMut(&HostBatchLine) -> bool,
     ) -> Result<HostBatchLine, LocalizedText> {
         let deadline = Instant::now() + timeout;
+        let mut diagnostic_stdout = VecDeque::new();
         loop {
             for raw in self.drain_stdout_lines()? {
                 let parsed = parse_host_batch_line(&raw);
                 if matcher(&parsed) {
                     return Ok(parsed);
                 }
+                push_bounded_line(&mut diagnostic_stdout, raw);
             }
             if !self.process.is_running()? {
-                let tail = self.read_stderr_tail();
-                let detail = if tail.is_empty() {
-                    "exit without response".to_owned()
-                } else {
-                    tail
-                };
-                self.stopped = true;
-                return Err(crate::product_message!(
-                    "backend.testbench.process_exited",
-                    "detail" => detail
-                ));
+                let observed: Vec<String> = diagnostic_stdout.into_iter().collect();
+                return Err(self.unexpected_exit_error(&observed));
             }
             if Instant::now() >= deadline {
                 return Err(crate::product_message!(
@@ -781,6 +895,9 @@ impl VirtualEcuSession {
         target_epoch: u64,
         commands: &[String],
     ) -> Result<BatchExecutionResult, LocalizedText> {
+        if !self.process.is_running()? {
+            return Err(self.unexpected_exit_error(&[]));
+        }
         let mut script = format!("BEGIN {target_epoch}\n");
         for cmd in commands {
             script.push_str(cmd);
@@ -789,13 +906,19 @@ impl VirtualEcuSession {
             }
         }
         script.push_str("COMMIT\n");
-        self.write_protocol(&script)?;
+        if let Err(error) = self.write_protocol(&script) {
+            if !self.process.is_running().unwrap_or(true) {
+                return Err(self.unexpected_exit_error(&[]));
+            }
+            return Err(error);
+        }
 
         let deadline = Instant::now() + COMMAND_TIMEOUT;
         let mut outs = Vec::new();
         let mut nm_states = Vec::new();
         let mut lin_frames = Vec::new();
         let mut lin_states = Vec::new();
+        let mut diagnostic_stdout = VecDeque::new();
         let mut reject = None;
 
         loop {
@@ -820,9 +943,10 @@ impl VirtualEcuSession {
                     HostBatchLine::Reject(rej) => {
                         reject = Some(rej);
                     }
-                    HostBatchLine::Ready(_)
-                    | HostBatchLine::ProtocolOk(_)
-                    | HostBatchLine::Other(_) => {}
+                    HostBatchLine::Other(line) => {
+                        push_bounded_line(&mut diagnostic_stdout, line);
+                    }
+                    HostBatchLine::Ready(_) | HostBatchLine::ProtocolOk(_) => {}
                 }
             }
             if let Some(rej) = reject.clone() {
@@ -861,12 +985,8 @@ impl VirtualEcuSession {
                 });
             }
             if !self.process.is_running()? {
-                let tail = self.read_stderr_tail();
-                self.stopped = true;
-                return Err(crate::product_message!(
-                    "backend.testbench.process_exited",
-                    "detail" => if tail.is_empty() { "process terminated".to_owned() } else { tail }
-                ));
+                let observed: Vec<String> = diagnostic_stdout.into_iter().collect();
+                return Err(self.unexpected_exit_error(&observed));
             }
             if Instant::now() >= deadline {
                 return Err(crate::product_message!(
