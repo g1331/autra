@@ -64,7 +64,8 @@ type ParsedDbcExtractMeta = {
 };
 
 type ExtractSourceLoadEntry =
-  { status: 'loaded'; meta: ParsedDbcExtractMeta } | { status: 'error'; error: Text };
+  | { status: 'loaded'; meta: ParsedDbcExtractMeta }
+  | { status: 'error'; error: Text; fingerprint: string };
 
 const dbcExtractMetaCache = new Map<string, ParsedDbcExtractMeta>();
 
@@ -297,12 +298,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   useEffect(() => {
     const projection = c.projection;
     if (!c.native || !projection || !extractSources.length) return;
+    const projectionFp = projection.inputFingerprint;
     const currentState = extractSourceStateRef.current;
     const pendingSources = extractSources.filter((src) => {
       const cacheKey = `${src.sourceId}:${src.sha256}`;
       if (dbcExtractMetaCache.has(cacheKey)) return false;
       const existing = currentState[cacheKey];
-      return !existing;
+      if (!existing) return true;
+      if (existing.status === 'loaded') return false;
+      // Scope failure records to the projection fingerprint so a newer revision (R+1)
+      // automatically retries once even if the ARXML sha256 is unchanged, while same-revision
+      // genuine failures stay manual-retry-only with no loop (P2-6 / F8).
+      return existing.fingerprint !== projectionFp;
     });
     if (!pendingSources.length) return;
 
@@ -313,7 +320,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         const cacheKey = `${src.sourceId}:${src.sha256}`;
         try {
           const reply = await invoke('read_project_source', {
-            fingerprint: projection.inputFingerprint,
+            fingerprint: projectionFp,
             sourceId: src.sourceId,
           });
           if (cancelled) return;
@@ -326,7 +333,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
           updates[cacheKey] = { status: 'loaded', meta: parsed };
         } catch (error) {
           if (cancelled) return;
-          updates[cacheKey] = { status: 'error', error: errorText(error) };
+          updates[cacheKey] = {
+            status: 'error',
+            error: errorText(error),
+            fingerprint: projectionFp,
+          };
         }
       }
       if (!cancelled && Object.keys(updates).length) {
@@ -357,23 +368,29 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     setExtractRetryNonce((n) => n + 1);
   };
 
+  const currentProjectionFpForExtract = c.projection?.inputFingerprint ?? '';
   const extractMetaError = useMemo<Text | null>(() => {
     if (!c.native || !c.projection) return null;
     for (const src of extractSources) {
       const cacheKey = `${src.sourceId}:${src.sha256}`;
       if (dbcExtractMetaCache.has(cacheKey)) continue;
       const entry = extractSourceState[cacheKey];
-      if (entry?.status === 'error') return entry.error;
+      if (entry?.status === 'error' && entry.fingerprint === currentProjectionFpForExtract) {
+        return entry.error;
+      }
     }
     return null;
-  }, [c.native, c.projection, extractSources, extractSourceState]);
+  }, [c.native, c.projection, currentProjectionFpForExtract, extractSources, extractSourceState]);
 
   const extractMetaPending = Boolean(
     c.native &&
     c.projection &&
     extractSources.some((src) => {
       const cacheKey = `${src.sourceId}:${src.sha256}`;
-      return !dbcExtractMetaCache.has(cacheKey) && !extractSourceState[cacheKey];
+      if (dbcExtractMetaCache.has(cacheKey)) return false;
+      const entry = extractSourceState[cacheKey];
+      if (!entry) return true;
+      return entry.status === 'error' && entry.fingerprint !== currentProjectionFpForExtract;
     }),
   );
 
@@ -1071,6 +1088,42 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   );
 
   if (!c.projection) {
+    if (c.projectionStatus === 'error') {
+      return (
+        <div className="document-page stage-fluid comm-stage" data-testid="communication-view">
+          <PageHeader as="h1" className="comm-page-header" title={t('editor.comm.title')} />
+          <Banner
+            tone="error"
+            className="gw-notice-strip is-error"
+            data-testid="comm-projection-error-banner"
+          >
+            <div className="gw-notice-main">
+              <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+              <div className="gw-notice-copy">
+                <span className="gw-notice-title">{t('editor.arch.loadErrorState')}</span>
+                {c.projectionError ? (
+                  <span className="gw-notice-desc" data-copy-role="diagnostic">
+                    {text(c.projectionError)}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="gw-notice-actions">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw size={iconSize.inline - 2} />}
+                disabled={Boolean(c.busy)}
+                data-testid="comm-projection-retry-btn"
+                onClick={() => void c.loadGatewayProjection({ force: true })}
+              >
+                {t('action.retryRead')}
+              </Button>
+            </div>
+          </Banner>
+        </div>
+      );
+    }
     return (
       <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>

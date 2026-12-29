@@ -92,6 +92,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const refreshCoordinator = useRef<WorkspaceRefreshCoordinator>(
     createWorkspaceRefreshCoordinator(),
   );
+  const cancelSyncSeq = useRef(0);
   const commFocusSeq = useRef(0);
   const testbenchFocusSeq = useRef(0);
   const testbenchSessionSeq = useRef(0);
@@ -353,6 +354,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   function invalidateOperation() {
     epoch.current++;
     capabilitiesVersion.current++;
+    cancelSyncSeq.current++;
     resetRefreshCoordinator(refreshCoordinator.current);
     running.current = false;
     changeConfirmation.current?.(false);
@@ -384,10 +386,27 @@ export function useWorkbenchSession(): WorkbenchSession & {
 
   async function syncWorkspaceAfterCancel(
     cancelGen: number,
+    targetFp: string,
     preservedNotice: NonNullable<WorkbenchState['notice']>,
     cancelFailed: boolean,
   ) {
     resetRefreshCoordinator(refreshCoordinator.current);
+    const coordinator = refreshCoordinator.current;
+    const syncSeq = ++cancelSyncSeq.current;
+    const projSeq = ++coordinator.seq.projection;
+    const isSyncOwnerCurrent = () => {
+      if (cancelGen !== epoch.current) return false;
+      if (syncSeq !== cancelSyncSeq.current) return false;
+      if (coordinator.seq.projection !== projSeq) return false;
+      const nowFp = capabilitiesRef.current?.fingerprint ?? null;
+      if (nowFp && nowFp !== targetFp) return false;
+      const nowProjFp = stateRef.current.projection?.inputFingerprint ?? null;
+      if (nowProjFp && nowProjFp !== targetFp && !isStrictlyOlderFingerprint(nowProjFp, targetFp)) {
+        return false;
+      }
+      return true;
+    };
+
     const activeDocKind = stateRef.current.activeDocument.kind;
     patchState({
       projectionStatus: 'loading',
@@ -413,7 +432,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     });
     try {
       const view = await call('workspace_view');
-      if (cancelGen !== epoch.current) return;
+      if (!isSyncOwnerCurrent()) return;
       patchState({
         workspace: view,
         integrationSavePending: false,
@@ -432,7 +451,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
         notice: preservedNotice,
       });
       const projection = await call('project_projection');
-      if (cancelGen !== epoch.current) return;
+      if (!isSyncOwnerCurrent()) return;
       const reconciled = reconcileProjectionSelection(stateRef.current, projection);
       const nextActiveDocument = reconciled.activeDocument ?? stateRef.current.activeDocument;
       patchState({
@@ -443,13 +462,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
         const sourceText = await call('read_project_source', {
           sourceId: nextActiveDocument.sourceId,
         });
-        if (cancelGen !== epoch.current) return;
+        if (!isSyncOwnerCurrent()) return;
         patchState({ sourceText, activeSourceId: nextActiveDocument.sourceId });
       }
     } catch (syncError) {
-      if (cancelGen !== epoch.current) return;
+      if (isStaleSupersededError(syncError) || !isSyncOwnerCurrent()) return;
       const detail = errorText(syncError);
-      const currentFp = capabilitiesRef.current?.fingerprint ?? null;
       const currentKind = stateRef.current.activeDocument.kind;
       patchState({
         projectionStatus: 'error',
@@ -458,7 +476,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
           ? {
               gatewayProjectionStatus: 'error',
               gatewayProjectionError: detail,
-              gatewayProjectionFingerprint: currentFp,
+              gatewayProjectionFingerprint: targetFp,
             }
           : {}),
         ...(currentKind === 'scheduling' ||
@@ -467,7 +485,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
           ? {
               assemblyProjectionStatus: 'error',
               assemblyProjectionError: detail,
-              assemblyProjectionFingerprint: currentFp,
+              assemblyProjectionFingerprint: targetFp,
             }
           : {}),
         ...(cancelFailed && !stateRef.current.workspace?.dirty
@@ -507,9 +525,15 @@ export function useWorkbenchSession(): WorkbenchSession & {
     if (
       cancelGen === epoch.current &&
       currentCaps?.hasWorkspace &&
+      currentCaps.fingerprint &&
       currentCaps.fingerprint !== previousFingerprint
     ) {
-      await syncWorkspaceAfterCancel(cancelGen, cancelNotice, cancelFailed);
+      await syncWorkspaceAfterCancel(
+        cancelGen,
+        currentCaps.fingerprint,
+        cancelNotice,
+        cancelFailed,
+      );
     }
   }
 

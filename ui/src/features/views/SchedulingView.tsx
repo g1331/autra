@@ -498,6 +498,44 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   };
 
   if (!c.projection) {
+    if (c.projectionStatus === 'error') {
+      return (
+        <div className="document-page stage-fluid sched-stage" data-testid="scheduling-view">
+          <PageHeader as="h1" className="sched-header-bar" title={t('editor.sched.title')} />
+          <div className="sched-top-alert">
+            <Banner
+              tone="error"
+              className="gw-notice-strip is-error"
+              data-testid="sched-assembly-error-banner"
+            >
+              <div className="gw-notice-main">
+                <AlertTriangle size={14} className="gw-notice-icon" aria-hidden="true" />
+                <div className="gw-notice-copy">
+                  <span className="gw-notice-title">{t('editor.arch.loadErrorState')}</span>
+                  {c.projectionError ? (
+                    <span className="gw-notice-desc" data-copy-role="diagnostic">
+                      {text(c.projectionError)}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="gw-notice-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon={<RefreshCw size={12} aria-hidden="true" />}
+                  disabled={Boolean(c.busy)}
+                  data-testid="sched-assembly-retry-btn"
+                  onClick={() => void c.loadAssemblyProjection({ force: true })}
+                >
+                  {t('action.retryRead')}
+                </Button>
+              </div>
+            </Banner>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="document-page stage-fluid">
         <p className="empty-state">{t('editor.tree.loading')}</p>

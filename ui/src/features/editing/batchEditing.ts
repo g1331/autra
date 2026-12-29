@@ -595,7 +595,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
           tab.sourceId === current.activeDocument.sourceId,
       );
       const nextActiveDocument = activeStillOpen ? current.activeDocument : nextTabs[0];
-      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
       const coordinator = getRefreshCoordinator(session);
       const nextFp = result.projection.inputFingerprint || activeSessionFingerprint(session);
       if (nextFp) {

@@ -673,7 +673,7 @@ export const editorResources = {
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
     'editor.comm.extractMetaLoadFailed': '无法读取标定元数据',
-    'editor.comm.channelUnresolvedReason': '通道映射解析中，暂不可更新或删除',
+    'editor.comm.channelUnresolvedReason': '尚未确认通道映射，无法更新或删除',
     'editor.comm.frameCommentLabel': '报文说明',
     'editor.comm.valueTableLabel': '枚举值',
     'editor.comm.valueTableCount': '{{count}} 枚举值',
@@ -2825,7 +2825,7 @@ export const editorResources = {
     'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
     'editor.comm.extractMetaLoadFailed': 'Could not read scaling metadata',
     'editor.comm.channelUnresolvedReason':
-      'Channel mapping is resolving; update and removal are temporarily disabled',
+      'Channel mapping is not yet confirmed; updates and removal are disabled.',
     'editor.comm.frameCommentLabel': 'Frame comment',
     'editor.comm.valueTableLabel': 'Values',
     'editor.comm.valueTableCount': '{{count}} values',

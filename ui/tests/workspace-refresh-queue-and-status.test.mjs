@@ -5,9 +5,10 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { CommunicationView } from '../src/features/views/CommunicationView';
+import { SchedulingView } from '../src/features/views/SchedulingView';
 import { formatSignalScaling, indexProjection } from '../src/features/views/model';
 import { collectCanChannels } from '../src/features/views/model/canChannels';
-import { message, previewLanguage } from '../src/i18n';
+import { message, previewLanguage, translate } from '../src/i18n';
 import {
   mockCapabilities,
   mockController,
@@ -3114,4 +3115,1369 @@ test('P2-4: malformed assembly_projection payload missing compositions enters er
     expect(view.queryByTestId('sched-assembly-error-banner')).toBeNull();
     expect(view.getByTestId('scheduling-view').textContent).toContain('ServerTransform');
   });
+});
+
+test('R3 P1-A (F1): previewEcu claims integration-lane seq so delayed same-revision auto inspect_integration never overwrites SOURCE_CHANGED red state in either arrival order', async () => {
+  for (const arrivalOrder of ['preview-first', 'auto-first']) {
+    cleanup();
+    native.invoke.mockReset();
+
+    let inspectCallIndex = 0;
+    const autoInspectDeferred = Promise.withResolvers();
+    const previewInspectDeferred = Promise.withResolvers();
+    let previewCalls = 0;
+
+    const currentCaps = () =>
+      mockCapabilities({
+        language: 'zh-CN',
+        hasWorkspace: true,
+        fingerprint: 'inst-r3p1a:1',
+        projectPaths: {
+          projectRoot: '/workspace/r3p1a',
+          ecuOutputDirectory: '/workspace/r3p1a/generated',
+          buildDirectory: '/workspace/r3p1a/build',
+          dbcExportDirectory: '/workspace/r3p1a/dbc',
+          externalSdkDirectory: '',
+          defaultEcuOutputDirectory: '/workspace/r3p1a/generated',
+          defaultBuildDirectory: '/workspace/r3p1a/build',
+          defaultDbcExportDirectory: '/workspace/r3p1a/dbc',
+          defaultExternalSdkDirectory: '',
+          hasLocalOverride: false,
+        },
+      });
+    const reply = (args, value) => ({
+      inputFingerprint: args?.fingerprint ?? 'inst-r3p1a:1',
+      capabilities: currentCaps(),
+      value,
+    });
+
+    native.invoke.mockImplementation(async (command, args = {}) => {
+      if (command === 'workbench_capabilities') return currentCaps();
+      if (command === 'open_member_project') {
+        return reply(args, mockWorkspace({ name: 'PreviewSeqEcu', integrationCandidate: true }));
+      }
+      if (command === 'project_projection') {
+        return reply(args, makeDbcLikeProjection({ fingerprint: 'inst-r3p1a:1' }));
+      }
+      if (command === 'inspect_integration') {
+        inspectCallIndex += 1;
+        if (inspectCallIndex === 1) return autoInspectDeferred.promise;
+        return previewInspectDeferred.promise;
+      }
+      if (command === 'preview_ecu_project') {
+        previewCalls += 1;
+        return reply(args, {
+          revision: 'prev-r3',
+          outputDirectory: '/workspace/r3p1a/generated',
+          files: [{ path: 'src/main.c', status: 'created', before: null, after: 'int main(){}\n' }],
+        });
+      }
+      return reply(args, null);
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+
+    await act(async () => {
+      await result.current.openMemberProjectPath('/workspace/r3p1a.autra');
+    });
+    // Wait until auto inspect_integration (A) has been launched and is in flight
+    await waitFor(() => expect(inspectCallIndex).toBe(1));
+    expect(result.current.stages.validate.state).toBe('running');
+
+    // Launch previewEcu (B) while A is still in flight on the exact same revision
+    act(() => {
+      result.current.previewEcu();
+    });
+    await waitFor(() => expect(inspectCallIndex).toBe(2));
+
+    const sourceChangedReport = {
+      diagnostics: [
+        {
+          category: 'input',
+          code: 'SOURCE_CHANGED',
+          file: 'config/Ecuc.arxml',
+          object: null,
+          message: 'ARXML changed on disk before preview',
+          remedy: 'Reload project',
+        },
+      ],
+      description: null,
+    };
+
+    if (arrivalOrder === 'preview-first') {
+      // B resolves first with SOURCE_CHANGED failure -> turns validation red, skips preview_ecu_project
+      await act(async () => {
+        previewInspectDeferred.resolve(reply({ fingerprint: 'inst-r3p1a:1' }, sourceChangedReport));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(result.current.stages.validate.state).toBe('failed'));
+      expect(result.current.integrationIssues[0]?.code).toBe('SOURCE_CHANGED');
+      expect(previewCalls).toBe(0);
+
+      // Delayed older auto-check A now resolves with green success -> MUST be ignored!
+      await act(async () => {
+        autoInspectDeferred.resolve(reply({ fingerprint: 'inst-r3p1a:1' }, makeInspection()));
+        await Promise.resolve();
+      });
+      expect(result.current.stages.validate.state).toBe('failed');
+      expect(result.current.integrationIssues[0]?.code).toBe('SOURCE_CHANGED');
+      expect(previewCalls).toBe(0);
+    } else {
+      // A resolves first while B is still in flight -> A MUST be discarded (superseded by B's seq)!
+      await act(async () => {
+        autoInspectDeferred.resolve(reply({ fingerprint: 'inst-r3p1a:1' }, makeInspection()));
+        await Promise.resolve();
+      });
+      expect(result.current.stages.validate.state).not.toBe('done');
+
+      // B resolves next with SOURCE_CHANGED failure -> turns validation red, keeps B diagnostics, 0 preview calls
+      await act(async () => {
+        previewInspectDeferred.resolve(reply({ fingerprint: 'inst-r3p1a:1' }, sourceChangedReport));
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(result.current.stages.validate.state).toBe('failed'));
+      expect(result.current.integrationIssues[0]?.code).toBe('SOURCE_CHANGED');
+      expect(previewCalls).toBe(0);
+    }
+  }
+});
+
+test('R3 P1-B: isolates display name from clusterPath across ClusterB-named, BodyCAN-named, and same-PDU dual-conflict controllers at UI + context-menu + action layers', async () => {
+  // Verify exact zh-CN and EN copy for channelUnresolvedReason
+  previewLanguage('zh-CN');
+  expect(translate('editor.comm.channelUnresolvedReason')).toBe('尚未确认通道映射，无法更新或删除');
+  previewLanguage('en');
+  expect(translate('editor.comm.channelUnresolvedReason')).toBe(
+    'Channel mapping is not yet confirmed; updates and removal are disabled.',
+  );
+  previewLanguage('zh-CN');
+
+  const makeMultiClusterBase = ({ ctrl0Name, samePduConflictOnCtrl1 = false }) => {
+    const objects = [
+      {
+        objectId: 'cluster-b',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Extract/ClusterB',
+        shortName: 'ClusterB',
+        kind: 'CAN-CLUSTER',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'phys-b',
+        parentId: 'cluster-b',
+        sourceId: 's1',
+        path: '/Extract/ClusterB/Channel',
+        shortName: 'Channel',
+        kind: 'CAN-PHYSICAL-CHANNEL',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'cluster-a',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Extract/ClusterA',
+        shortName: 'ClusterA',
+        kind: 'CAN-CLUSTER',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'phys-a',
+        parentId: 'cluster-a',
+        sourceId: 's1',
+        path: '/Extract/ClusterA/Channel',
+        shortName: 'Channel',
+        kind: 'CAN-PHYSICAL-CHANNEL',
+        definitionId: null,
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'ctrl-0',
+        parentId: null,
+        sourceId: 's1',
+        path: `/Ecuc/Can/CanConfigSet/${ctrl0Name}`,
+        shortName: ctrl0Name,
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'ctrl-1',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/Can/CanConfigSet/Controller1',
+        shortName: 'Controller1',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'canif-ctrl-1',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/CanIf/Ctrl1',
+        shortName: 'Ctrl1',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'canif-hrh-1',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/CanIf/Hrh1',
+        shortName: 'Hrh1',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'ecuc-pdu-b',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/EcuC/PduB',
+        shortName: 'PduB',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: 'canif-rx-b',
+        parentId: null,
+        sourceId: 's1',
+        path: '/Ecuc/CanIf/RxB',
+        shortName: 'RxB',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+        writable: true,
+        reason: null,
+      },
+    ];
+    const fields = [
+      {
+        fieldId: 'f-c1-ref',
+        objectId: 'canif-ctrl-1',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 1,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Ecuc/Can/CanConfigSet/Controller1',
+          dest: 'ECUC-CONTAINER-VALUE',
+          target: { kind: 'existing', objectId: 'ctrl-1' },
+        },
+      },
+      {
+        fieldId: 'f-h1-ref',
+        objectId: 'canif-hrh-1',
+        definitionId:
+          '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg/CanIfHrhCanCtrlIdRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 1,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Ecuc/CanIf/Ctrl1',
+          dest: 'ECUC-CONTAINER-VALUE',
+          target: { kind: 'existing', objectId: 'canif-ctrl-1' },
+        },
+      },
+      {
+        fieldId: 'f-rxb-hrh',
+        objectId: 'canif-rx-b',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 1,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Ecuc/CanIf/Hrh1',
+          dest: 'ECUC-CONTAINER-VALUE',
+          target: { kind: 'existing', objectId: 'canif-hrh-1' },
+        },
+      },
+      {
+        fieldId: 'f-rxb-pdu',
+        objectId: 'canif-rx-b',
+        definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 1,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Ecuc/EcuC/PduB',
+          dest: 'ECUC-CONTAINER-VALUE',
+          target: { kind: 'existing', objectId: 'ecuc-pdu-b' },
+        },
+      },
+      {
+        fieldId: 'f-pdub-frame-trig',
+        objectId: 'ecuc-pdu-b',
+        definitionId:
+          '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 0,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Extract/ClusterB/Channel/Ft_B',
+          dest: 'CAN-FRAME-TRIGGERING',
+          target: null,
+        },
+      },
+    ];
+    if (samePduConflictOnCtrl1) {
+      // Same global PDU also carries conflicting SysTPduToPduTriggeringRef -> ClusterA,
+      // PLUS a second clean PDU on Controller1 pointing solely to ClusterB (must NOT unlock!).
+      fields.push({
+        fieldId: 'f-pdub-pdu-trig-conflict',
+        objectId: 'ecuc-pdu-b',
+        definitionId:
+          '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToPduTriggeringRef',
+        kind: 'reference',
+        writable: true,
+        lowerMultiplicity: 0,
+        upperMultiplicity: 1,
+        current: { state: 'absent' },
+        defaultValue: null,
+        enumeration: [],
+        minimum: null,
+        maximum: null,
+        reference: {
+          state: 'explicit',
+          rawPath: '/Extract/ClusterA/Channel/Pt_A',
+          dest: 'PDU-TRIGGERING',
+          target: null,
+        },
+      });
+      objects.push(
+        {
+          objectId: 'ecuc-pdu-b-clean',
+          parentId: null,
+          sourceId: 's1',
+          path: '/Ecuc/EcuC/PduBClean',
+          shortName: 'PduBClean',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu',
+          writable: true,
+          reason: null,
+        },
+        {
+          objectId: 'canif-rx-b-clean',
+          parentId: null,
+          sourceId: 's1',
+          path: '/Ecuc/CanIf/RxBClean',
+          shortName: 'RxBClean',
+          kind: 'ECUC-CONTAINER-VALUE',
+          definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg',
+          writable: true,
+          reason: null,
+        },
+      );
+      fields.push(
+        {
+          fieldId: 'f-rxb2-hrh',
+          objectId: 'canif-rx-b-clean',
+          definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
+          kind: 'reference',
+          writable: true,
+          lowerMultiplicity: 1,
+          upperMultiplicity: 1,
+          current: { state: 'absent' },
+          defaultValue: null,
+          enumeration: [],
+          minimum: null,
+          maximum: null,
+          reference: {
+            state: 'explicit',
+            rawPath: '/Ecuc/CanIf/Hrh1',
+            dest: 'ECUC-CONTAINER-VALUE',
+            target: { kind: 'existing', objectId: 'canif-hrh-1' },
+          },
+        },
+        {
+          fieldId: 'f-rxb2-pdu',
+          objectId: 'canif-rx-b-clean',
+          definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
+          kind: 'reference',
+          writable: true,
+          lowerMultiplicity: 1,
+          upperMultiplicity: 1,
+          current: { state: 'absent' },
+          defaultValue: null,
+          enumeration: [],
+          minimum: null,
+          maximum: null,
+          reference: {
+            state: 'explicit',
+            rawPath: '/Ecuc/EcuC/PduBClean',
+            dest: 'ECUC-CONTAINER-VALUE',
+            target: { kind: 'existing', objectId: 'ecuc-pdu-b-clean' },
+          },
+        },
+        {
+          fieldId: 'f-pdub2-trig',
+          objectId: 'ecuc-pdu-b-clean',
+          definitionId:
+            '/AUTOSAR/EcucDefs/EcuC/EcucConfigSet/EcucPduCollection/Pdu/SysTPduToFrameTriggeringRef',
+          kind: 'reference',
+          writable: true,
+          lowerMultiplicity: 0,
+          upperMultiplicity: 1,
+          current: { state: 'absent' },
+          defaultValue: null,
+          enumeration: [],
+          minimum: null,
+          maximum: null,
+          reference: {
+            state: 'explicit',
+            rawPath: '/Extract/ClusterB/Channel/Ft_BClean',
+            dest: 'CAN-FRAME-TRIGGERING',
+            target: null,
+          },
+        },
+      );
+    }
+    return mockProjection({
+      inputFingerprint: 'inst-r3p1b:1',
+      sources: [
+        { sourceId: 's1', path: 'config/Ecuc.arxml', role: 'ecuc', readonly: false, sha256: 's1' },
+      ],
+      objects,
+      fields,
+    });
+  };
+
+  // Variant 1 & 2: ctrl-0 named "ClusterB" and ctrl-0 named "BodyCAN"
+  for (const ctrl0Name of ['ClusterB', 'BodyCAN']) {
+    const proj = makeMultiClusterBase({ ctrl0Name, samePduConflictOnCtrl1: false });
+    const lookup = indexProjection(proj);
+    const { channelMap } = collectCanChannels(proj, null, lookup, []);
+    const ctrl0 = channelMap.get(ctrl0Name);
+    expect(ctrl0?.clusterPath).toBeNull();
+    expect(ctrl0?.identityUnresolved).toBe(true);
+    if (ctrl0Name === 'ClusterB') {
+      expect(ctrl0?.name).not.toBe('ClusterB');
+    }
+
+    // UI toolbar + context menu disabled before inspection
+    const openDbcDeltaUpdate = vi.fn();
+    const openCanChannelRemoval = vi.fn();
+    const view = render(
+      React.createElement(CommunicationView, {
+        controller: mockController({
+          native: false,
+          workspace: mockWorkspace({ name: 'MultiClusterEcu' }),
+          projection: proj,
+          integrationInspection: null,
+          openDbcDeltaUpdate,
+          openCanChannelRemoval,
+        }),
+      }),
+    );
+    expect(view.getByTestId('comm-dbc-delta-btn').hasAttribute('disabled')).toBe(true);
+    expect(view.getByTestId('comm-remove-channel-btn').hasAttribute('disabled')).toBe(true);
+    expect(view.getByTestId('comm-remove-channel-btn').getAttribute('title')).toBe(
+      '尚未确认通道映射，无法更新或删除',
+    );
+    const tabEl = view.container.querySelector(`[data-channel-id="${ctrl0Name}"]`);
+    expect(tabEl).toBeTruthy();
+    fireEvent.contextMenu(tabEl);
+    const menuDelta = document.querySelector(
+      `[data-testid="comm-channel-menu-delta-${ctrl0?.name}"]`,
+    );
+    const menuRemove = document.querySelector(
+      `[data-testid="comm-channel-menu-remove-${ctrl0?.name}"]`,
+    );
+    expect(menuDelta?.getAttribute('aria-disabled')).toBe('true');
+    expect(menuRemove?.getAttribute('aria-disabled')).toBe('true');
+    view.unmount();
+  }
+
+  // Variant 3: same-PDU dual conflicting Frame (ClusterB) + PDU (ClusterA) trigger refs on Controller1
+  const conflictProj = makeMultiClusterBase({ ctrl0Name: 'BodyCAN', samePduConflictOnCtrl1: true });
+  const conflictLookup = indexProjection(conflictProj);
+  const { channelMap: conflictMap } = collectCanChannels(conflictProj, null, conflictLookup, []);
+  const ctrl1Conflict = conflictMap.get('Controller1');
+  expect(ctrl1Conflict?.clusterPath).toBeNull();
+  expect(ctrl1Conflict?.identityUnresolved).toBe(true);
+
+  // Action-layer independent blocking + no fallback to channels[0] (ClusterB) + unlock to ClusterA once authoritative mapping arrives!
+  const inspectDeferred = Promise.withResolvers();
+  const removalPreviewTargets = [];
+  const currentCaps = () =>
+    mockCapabilities({
+      language: 'zh-CN',
+      hasWorkspace: true,
+      fingerprint: 'inst-r3p1b:1',
+    });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? 'inst-r3p1b:1',
+    capabilities: currentCaps(),
+    value,
+  });
+
+  const actionProj = makeMultiClusterBase({ ctrl0Name: 'ClusterB', samePduConflictOnCtrl1: false });
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      return reply(args, mockWorkspace({ name: 'ActionGuardEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') return reply(args, actionProj);
+    if (command === 'inspect_integration') return inspectDeferred.promise;
+    if (command === 'list_dbc_channels') {
+      return reply(args, [
+        {
+          channelName: 'ClusterB',
+          clusterShortName: 'ClusterB',
+          clusterPath: '/Extract/ClusterB',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuB',
+        },
+        {
+          channelName: 'ClusterA',
+          clusterShortName: 'ClusterA',
+          clusterPath: '/Extract/ClusterA',
+          nominalBitrate: 500000,
+          fdEnabled: false,
+          frameCount: 1,
+          signalCount: 2,
+          defaultEcuNode: 'EcuA',
+        },
+      ]);
+    }
+    if (command === 'preview_can_channel_removal') {
+      removalPreviewTargets.push(args.request?.clusterPath);
+      return reply(args, {
+        channelName: args.request?.clusterPath?.split('/').at(-1) ?? '',
+        clusterPath: args.request?.clusterPath ?? '',
+        revision: 'rem-rev-1',
+        remainingChannels: 1,
+        canApply: true,
+        summary: { removedFrames: 1, removedSignals: 2, removedSignalGroups: 0, removedObjects: 5 },
+        preserved: { otherChannels: ['ClusterB'], gatewayRoutesRemoved: 0 },
+        files: [],
+        diagnostics: [],
+      });
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/r3p1b.autra');
+  });
+  await waitFor(() => expect(result.current.projection?.inputFingerprint).toBe('inst-r3p1b:1'));
+
+  // Direct action-layer calls BEFORE authoritative inspection arrives MUST block ctrl-0 (named ClusterB)
+  // even when caller omits identityUnresolved flag!
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'ClusterB',
+      name: 'ClusterB',
+      clusterPath: null,
+      physicalChannelPath: null,
+      adjacentChannel: null,
+    });
+  });
+  expect(removalPreviewTargets).toHaveLength(0);
+
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('ClusterB', 'delta');
+  });
+  expect(result.current.dbcDeltaTargetChannel).not.toBe('/Extract/ClusterB');
+
+  // Unmatched explicit target name in delta mode MUST NEVER fall back to channels[0] (/Extract/ClusterB)
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('BodyCAN', 'delta');
+  });
+  expect(result.current.dbcDeltaTargetChannel).toBe('');
+
+  // Authoritative inspection arrives mapping ctrl-0 (/Ecuc/Can/CanConfigSet/ClusterB) -> /Extract/ClusterA
+  await act(async () => {
+    inspectDeferred.resolve(
+      reply(
+        { fingerprint: 'inst-r3p1b:1' },
+        {
+          diagnostics: [],
+          description: {
+            signals: [],
+            communicationRuntime: {
+              channels: [
+                {
+                  controller: '/Ecuc/Can/CanConfigSet/ClusterB',
+                  physicalChannel: '/Extract/ClusterA/Channel',
+                  network: '/Extract/ClusterA',
+                  nominalBitrate: 500000,
+                  dataBitrate: null,
+                },
+                {
+                  controller: '/Ecuc/Can/CanConfigSet/Controller1',
+                  physicalChannel: '/Extract/ClusterB/Channel',
+                  network: '/Extract/ClusterB',
+                  nominalBitrate: 500000,
+                  dataBitrate: null,
+                },
+              ],
+            },
+            schedule: { entities: [] },
+          },
+        },
+      ),
+    );
+    await Promise.resolve();
+  });
+  await waitFor(() => expect(result.current.integrationInspection).not.toBeNull());
+
+  // Now both actions for ctrl-0 precisely target /Extract/ClusterA
+  await act(async () => {
+    await result.current.openDbcDeltaUpdate('/Extract/ClusterA', 'delta');
+  });
+  expect(result.current.dbcDeltaTargetChannel).toBe('/Extract/ClusterA');
+
+  await act(async () => {
+    await result.current.openCanChannelRemoval({
+      id: 'ClusterB',
+      name: 'ClusterA',
+      clusterPath: '/Extract/ClusterA',
+      physicalChannelPath: '/Extract/ClusterA/Channel',
+      adjacentChannel: 'ClusterB',
+    });
+  });
+  expect(removalPreviewTargets).toEqual(['/Extract/ClusterA']);
+});
+
+test('R3 P2-1 (F3): late R+1 project_projection failure from syncWorkspaceAfterCancel never clobbers completed R+2 undo state or notice', async () => {
+  let rev = 1;
+  const heldCancelProjection = Promise.withResolvers();
+
+  const currentCaps = () =>
+    mockCapabilities({
+      language: 'zh-CN',
+      hasWorkspace: true,
+      canUndo: rev >= 2,
+      fingerprint: `inst-p21:${rev}`,
+    });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? `inst-p21:${rev}`,
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      rev = 1;
+      return reply(args, mockWorkspace({ name: 'CancelUndoRaceEcu', integrationCandidate: true }));
+    }
+    if (command === 'workspace_view') {
+      return reply(args, mockWorkspace({ name: 'CancelUndoRaceEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') {
+      if (args.fingerprint === 'inst-p21:2') return heldCancelProjection.promise;
+      return reply(args, makeDbcLikeProjection({ fingerprint: `inst-p21:${rev}` }));
+    }
+    if (command === 'cancel_operation') {
+      rev = 2;
+      return reply(args, null);
+    }
+    if (command === 'undo_workspace') {
+      rev = 3;
+      return reply(args, {
+        label: 'Undo Bind',
+        workspace: mockWorkspace({
+          name: 'CancelUndoRaceEcu',
+          dirty: false,
+          integrationCandidate: true,
+        }),
+        projection: makeDbcLikeProjection({ fingerprint: 'inst-p21:3', dirty: false }),
+      });
+    }
+    if (command === 'gateway_projection') {
+      return reply(args, makeGatewayProjection({ revision: `inst-p21:${rev}` }));
+    }
+    if (command === 'inspect_integration') {
+      return reply(args, makeInspection());
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/p21.autra');
+  });
+  act(() => {
+    result.current.openDocument({ kind: 'communication' });
+  });
+  await waitFor(() => expect(result.current.gatewayProjection?.revision).toBe('inst-p21:1'));
+
+  // Start cancel (advances rev 1 -> 2), hold R+1 project_projection
+  let cancelPromise;
+  act(() => {
+    cancelPromise = result.current.cancelOperation();
+  });
+  await waitFor(() => expect(result.current.capabilities?.fingerprint).toBe('inst-p21:2'));
+
+  // User immediately runs Undo (Ctrl+Z) advancing rev 2 -> 3 with ready projections & Undo notice
+  await act(async () => {
+    await result.current.undoWorkspace();
+  });
+  await waitFor(() => {
+    expect(result.current.capabilities?.fingerprint).toBe('inst-p21:3');
+    expect(result.current.projection?.inputFingerprint).toBe('inst-p21:3');
+    expect(result.current.projectionStatus).toBe('ready');
+    expect(result.current.gatewayProjection?.revision).toBe('inst-p21:3');
+    expect(result.current.gatewayProjectionStatus).toBe('ready');
+    expect(result.current.notice?.tone).toBe('success');
+  });
+  const undoNoticeSnapshot = result.current.notice;
+
+  // Now release the late R+1 project_projection with a rejection -> MUST be discarded!
+  await act(async () => {
+    heldCancelProjection.reject(new Error('Late R+1 cancel projection read failed'));
+    await cancelPromise;
+    await Promise.resolve();
+  });
+
+  expect(result.current.capabilities?.fingerprint).toBe('inst-p21:3');
+  expect(result.current.projection?.inputFingerprint).toBe('inst-p21:3');
+  expect(result.current.projectionStatus).toBe('ready');
+  expect(result.current.gatewayProjectionStatus).toBe('ready');
+  expect(result.current.gatewayProjection?.revision).toBe('inst-p21:3');
+  expect(result.current.notice).toEqual(undoNoticeSnapshot);
+});
+
+test('R3 P2-2 (F4): after DBC add + main projection failure, two consecutive retries (retry 1 main ok/gw fail, retry 2 gw ok) still run R+1 validation with write count = 1 and no loop', async () => {
+  let rev = 1;
+  let dbcAddWrites = 0;
+  let failNextMainProj = false;
+  let failNextGateway = false;
+  const inspectFingerprints = [];
+
+  const currentCaps = () =>
+    mockCapabilities({
+      language: 'zh-CN',
+      hasWorkspace: true,
+      fingerprint: `inst-p22:${rev}`,
+    });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? `inst-p22:${rev}`,
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      rev = 1;
+      return reply(args, mockWorkspace({ name: 'TwoRetryEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') {
+      if (failNextMainProj) {
+        failNextMainProj = false;
+        throw new Error('Main projection failed after DBC add');
+      }
+      return reply(args, makeDbcLikeProjection({ fingerprint: `inst-p22:${rev}`, dirty: rev > 1 }));
+    }
+    if (command === 'gateway_projection') {
+      if (failNextGateway) {
+        failNextGateway = false;
+        throw new Error('Transient gateway failure on retry 1');
+      }
+      return reply(args, makeGatewayProjection({ revision: `inst-p22:${rev}` }));
+    }
+    if (command === 'inspect_integration') {
+      inspectFingerprints.push(args.fingerprint);
+      return reply(args, makeInspection());
+    }
+    if (command === 'preview_dbc_channel_addition') {
+      return reply(args, {
+        suggestedChannelName: 'AuxBus',
+        selectedEcuNode: 'ActuatorEcu',
+        effectiveFdEnabled: false,
+        effectiveNominalBitrate: 500000,
+        effectiveDataBitrate: null,
+        revision: `inst-p22:${rev}`,
+        canApply: true,
+        files: [{ path: 'extract/SystemExtract.arxml', changed: true, before: '', after: '' }],
+      });
+    }
+    if (command === 'apply_dbc_channel_addition') {
+      dbcAddWrites += 1;
+      rev += 1;
+      return reply(args, {
+        workspace: mockWorkspace({ name: 'TwoRetryEcu', dirty: true, integrationCandidate: true }),
+        stats: { channelName: 'AuxBus', addedFrames: 2, addedSignals: 4, remappedCount: 0 },
+      });
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/p22.autra');
+  });
+  await waitFor(() => expect(result.current.stages.validate.state).toBe('done'));
+
+  await act(async () => {
+    await result.current.previewDbcChannelAddition({
+      dbcPath: '/dbc/aux.dbc',
+      channelName: 'AuxBus',
+      ecuNode: 'ActuatorEcu',
+      fdMode: 'classic',
+      nominalBitrate: '500',
+      dataBitrate: '',
+      encoding: 'auto',
+    });
+  });
+
+  // DBC add commits (rev 1 -> 2), main project_projection fails
+  failNextMainProj = true;
+  await act(async () => {
+    await result.current.confirmDbcChannelAddition();
+  });
+  expect(dbcAddWrites).toBe(1);
+  expect(result.current.projectionStatus).toBe('error');
+  expect(result.current.stages.validate.state).toBe('failed');
+
+  // Retry #1: main projection succeeds (R+1), gateway_projection fails -> R+1 validation MUST STILL RUN!
+  failNextGateway = true;
+  await act(async () => {
+    await result.current.loadGatewayProjection({ force: true });
+  });
+  expect(dbcAddWrites).toBe(1);
+  expect(result.current.projection?.inputFingerprint).toBe('inst-p22:2');
+  expect(result.current.projectionStatus).toBe('ready');
+  expect(result.current.gatewayProjectionStatus).toBe('error');
+  await waitFor(() => {
+    expect(inspectFingerprints).toContain('inst-p22:2');
+    expect(result.current.stages.validate.state).toBe('done');
+  });
+
+  // Retry #2: gateway_projection succeeds -> everything ready, write count still 1, no auto-loop!
+  await act(async () => {
+    await result.current.loadGatewayProjection({ force: true });
+  });
+  expect(dbcAddWrites).toBe(1);
+  expect(result.current.gatewayProjectionStatus).toBe('ready');
+  expect(result.current.stages.validate.state).toBe('done');
+  const inspectCountAtEnd = inspectFingerprints.filter((fp) => fp === 'inst-p22:2').length;
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  expect(inspectFingerprints.filter((fp) => fp === 'inst-p22:2').length).toBe(inspectCountAtEnd);
+  expect(inspectCountAtEnd).toBe(1);
+});
+
+test('R3 P2-3 (F5): DBC add and channel removal commit followed by validation failure (null description OR reject) never show standalone green success toast', async () => {
+  for (const failureMode of ['null-description', 'reject']) {
+    cleanup();
+    native.invoke.mockReset();
+
+    let rev = 1;
+    let addWriteCalls = 0;
+    let removeWriteCalls = 0;
+    let failValidationOnNext = false;
+
+    const currentCaps = () =>
+      mockCapabilities({
+        language: 'zh-CN',
+        hasWorkspace: true,
+        fingerprint: `inst-p23f5:${rev}`,
+      });
+    const reply = (args, value) => ({
+      inputFingerprint: args?.fingerprint ?? `inst-p23f5:${rev}`,
+      capabilities: currentCaps(),
+      value,
+    });
+
+    native.invoke.mockImplementation(async (command, args = {}) => {
+      if (command === 'workbench_capabilities') return currentCaps();
+      if (command === 'open_member_project') {
+        rev = 1;
+        return reply(args, mockWorkspace({ name: 'DbcValFailEcu', integrationCandidate: true }));
+      }
+      if (command === 'project_projection') {
+        return reply(
+          args,
+          makeDbcLikeProjection({ fingerprint: `inst-p23f5:${rev}`, dirty: rev > 1 }),
+        );
+      }
+      if (command === 'inspect_integration') {
+        if (failValidationOnNext) {
+          failValidationOnNext = false;
+          if (failureMode === 'reject') {
+            throw new Error('Integration check IPC rejected');
+          }
+          return reply(args, {
+            diagnostics: [
+              {
+                category: 'input',
+                code: 'CAN_ID_COLLISION',
+                file: 'config/CanIf.arxml',
+                object: null,
+                message: 'Duplicate CAN ID detected after channel edit',
+                remedy: 'Resolve colliding CAN IDs',
+              },
+            ],
+            description: null,
+          });
+        }
+        return reply(args, makeInspection());
+      }
+      if (command === 'preview_dbc_channel_addition') {
+        return reply(args, {
+          suggestedChannelName: 'AuxCan',
+          selectedEcuNode: 'ActuatorEcu',
+          effectiveFdEnabled: false,
+          effectiveNominalBitrate: 500000,
+          effectiveDataBitrate: null,
+          revision: `inst-p23f5:${rev}`,
+          canApply: true,
+          files: [{ path: 'extract/SystemExtract.arxml', changed: true, before: '', after: '' }],
+        });
+      }
+      if (command === 'apply_dbc_channel_addition') {
+        addWriteCalls += 1;
+        rev += 1;
+        return reply(args, {
+          workspace: mockWorkspace({
+            name: 'DbcValFailEcu',
+            dirty: true,
+            integrationCandidate: true,
+          }),
+          stats: { channelName: 'AuxCan', addedFrames: 2, addedSignals: 4, remappedCount: 0 },
+        });
+      }
+      if (command === 'preview_can_channel_removal') {
+        return reply(args, {
+          channelName: 'AuxCan',
+          clusterPath: '/Extract/AuxCan',
+          revision: `rem-${rev}`,
+          remainingChannels: 1,
+          canApply: true,
+          summary: {
+            removedFrames: 2,
+            removedSignals: 4,
+            removedSignalGroups: 0,
+            removedObjects: 6,
+          },
+          preserved: { otherChannels: ['rivian_primary_actuator'], gatewayRoutesRemoved: 0 },
+          files: [],
+          diagnostics: [],
+        });
+      }
+      if (command === 'apply_can_channel_removal') {
+        removeWriteCalls += 1;
+        rev += 1;
+        return reply(args, {
+          workspace: mockWorkspace({
+            name: 'DbcValFailEcu',
+            dirty: true,
+            integrationCandidate: true,
+          }),
+          projection: makeDbcLikeProjection({ fingerprint: `inst-p23f5:${rev}`, dirty: true }),
+          stats: {
+            channelName: 'AuxCan',
+            clusterPath: '/Extract/AuxCan',
+            removedFrames: 2,
+            removedSignals: 4,
+            removedSignalGroups: 0,
+            removedObjects: 6,
+            remainingChannels: 1,
+            changedFiles: 1,
+          },
+          historyDepth: 2,
+        });
+      }
+      return reply(args, null);
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+    await act(async () => {
+      await result.current.openMemberProjectPath('/workspace/p23f5.autra');
+    });
+    await waitFor(() => expect(result.current.stages.validate.state).toBe('done'));
+
+    // 1) DBC channel addition commits, validation fails -> error notice (NOT green success!), validate = failed
+    await act(async () => {
+      await result.current.previewDbcChannelAddition({
+        dbcPath: '/dbc/aux.dbc',
+        channelName: 'AuxCan',
+        ecuNode: 'ActuatorEcu',
+        fdMode: 'classic',
+        nominalBitrate: '500',
+        dataBitrate: '',
+        encoding: 'auto',
+      });
+    });
+    failValidationOnNext = true;
+    await act(async () => {
+      await result.current.confirmDbcChannelAddition();
+    });
+    expect(addWriteCalls).toBe(1);
+    expect(result.current.stages.validate.state).toBe('failed');
+    expect(result.current.notice?.tone).toBe('error');
+    expect(result.current.notice?.text?.key).toBe('workflow.dbc.channelAddedValidationFailed');
+    if (failureMode === 'null-description') {
+      expect(result.current.integrationIssues[0]?.code).toBe('CAN_ID_COLLISION');
+    }
+
+    // 2) Channel removal commits, validation fails -> error notice (NOT green success!), validate = failed
+    await act(async () => {
+      await result.current.openCanChannelRemoval({
+        id: 'AuxCan',
+        name: 'AuxCan',
+        clusterPath: '/Extract/AuxCan',
+        physicalChannelPath: '/Extract/AuxCan/Channel',
+        adjacentChannel: 'rivian_primary_actuator',
+      });
+    });
+    failValidationOnNext = true;
+    await act(async () => {
+      await result.current.confirmCanChannelRemoval();
+    });
+    expect(removeWriteCalls).toBe(1);
+    expect(result.current.stages.validate.state).toBe('failed');
+    expect(result.current.notice?.tone).toBe('error');
+    expect(result.current.notice?.text?.key).toBe('workflow.dbc.channelRemovedValidationFailed');
+    if (failureMode === 'null-description') {
+      expect(result.current.integrationIssues[0]?.code).toBe('CAN_ID_COLLISION');
+    }
+  }
+});
+
+test('R3 P2-4 (F6): waiting for delayed-succeeding project_projection after normal gateway and assembly edits shows loading state with zero error banner', async () => {
+  let rev = 1;
+  let heldMainProjRev2 = Promise.withResolvers();
+  let heldMainProjRev3 = Promise.withResolvers();
+
+  const currentCaps = () =>
+    mockCapabilities({
+      language: 'zh-CN',
+      hasWorkspace: true,
+      fingerprint: `inst-p24f6:${rev}`,
+    });
+  const reply = (args, value) => ({
+    inputFingerprint: args?.fingerprint ?? `inst-p24f6:${rev}`,
+    capabilities: currentCaps(),
+    value,
+  });
+
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'workbench_capabilities') return currentCaps();
+    if (command === 'open_member_project') {
+      rev = 1;
+      return reply(args, mockWorkspace({ name: 'DelayedMainProjEcu', integrationCandidate: true }));
+    }
+    if (command === 'project_projection') {
+      if (args.fingerprint === 'inst-p24f6:2') return heldMainProjRev2.promise;
+      if (args.fingerprint === 'inst-p24f6:3') return heldMainProjRev3.promise;
+      return reply(args, makeDbcLikeProjection({ fingerprint: `inst-p24f6:${rev}` }));
+    }
+    if (command === 'gateway_projection') {
+      return reply(args, makeGatewayProjection({ revision: `inst-p24f6:${rev}` }));
+    }
+    if (command === 'assembly_projection') {
+      return reply(
+        args,
+        makeAssemblyProjection({ revision: `inst-p24f6:${rev}`, bound: rev >= 3 }),
+      );
+    }
+    if (command === 'inspect_integration') {
+      return reply(args, makeInspection());
+    }
+    if (command === 'apply_gateway_change') {
+      rev = 2;
+      return reply(args, {
+        workspace: mockWorkspace({
+          name: 'DelayedMainProjEcu',
+          dirty: true,
+          integrationCandidate: true,
+        }),
+        historyDepth: 1,
+        path: '/Ecuc/PduR/Gw_A_to_B',
+      });
+    }
+    if (command === 'apply_assembly_change') {
+      rev = 3;
+      return reply(args, {
+        workspace: mockWorkspace({
+          name: 'DelayedMainProjEcu',
+          dirty: true,
+          integrationCandidate: true,
+        }),
+        historyDepth: 2,
+        path: '/Ecuc/Rte/ServerLeft/RteEventToTaskMapping_0',
+      });
+    }
+    return reply(args, null);
+  });
+
+  const { result } = renderHook(() => useWorkbench());
+  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+  await act(async () => {
+    await result.current.openMemberProjectPath('/workspace/p24f6.autra');
+  });
+  act(() => {
+    result.current.openDocument({ kind: 'communication' });
+  });
+  await waitFor(() => expect(result.current.gatewayProjection?.revision).toBe('inst-p24f6:1'));
+
+  // 1) Gateway edit commits (rev 1 -> 2), project_projection delayed -> CommunicationView MUST show loading, ZERO error banner!
+  let gwApplyPromise;
+  act(() => {
+    gwApplyPromise = result.current.applyGatewayChange(
+      { deletePduR: { path: '/Ecuc/PduR/Gw_A_to_B' } },
+      { revision: 'inst-p24f6:1' },
+    );
+  });
+  await waitFor(() => expect(result.current.projectionStatus).toBe('loading'));
+
+  const commView = render(React.createElement(CommunicationView, { controller: result.current }));
+  expect(commView.queryByTestId('comm-projection-error-banner')).toBeNull();
+  fireEvent.click(commView.getByTestId('comm-channel-tab-GW'));
+  expect(commView.queryByTestId('gw-load-error-banner')).toBeNull();
+  expect(commView.getByTestId('gw-loading-banner')).toBeTruthy();
+  expect(commView.getByTestId('gw-add-pdur-btn').hasAttribute('disabled')).toBe(true);
+
+  await act(async () => {
+    heldMainProjRev2.resolve(
+      reply(
+        { fingerprint: 'inst-p24f6:2' },
+        makeDbcLikeProjection({ fingerprint: 'inst-p24f6:2', dirty: true }),
+      ),
+    );
+    await gwApplyPromise;
+  });
+  expect(result.current.projectionStatus).toBe('ready');
+  expect(result.current.gatewayProjectionStatus).toBe('ready');
+  commView.unmount();
+
+  // 2) Assembly edit commits (rev 2 -> 3), project_projection delayed -> SchedulingView MUST show loading, ZERO error banner!
+  act(() => {
+    result.current.openDocument({ kind: 'scheduling' });
+  });
+  await waitFor(() => expect(result.current.assemblyProjection?.revision).toBe('inst-p24f6:2'));
+
+  let asmApplyPromise;
+  act(() => {
+    asmApplyPromise = result.current.applyAssemblyChange(
+      {
+        bind: {
+          instance: '/Pipeline/TopComposition/ServerLeft',
+          event: '/Types/ServerSwc/InternalBehavior/Ev_ServerTransform',
+          task: '/Ecuc/Os/Task_ServerTransform',
+          osEvent: '/Ecuc/Os/Ev_ServerTransform',
+        },
+      },
+      { revision: 'inst-p24f6:2' },
+    );
+  });
+  await waitFor(() => expect(result.current.projectionStatus).toBe('loading'));
+
+  const schedView = render(React.createElement(SchedulingView, { controller: result.current }));
+  expect(schedView.queryByTestId('sched-assembly-error-banner')).toBeNull();
+
+  await act(async () => {
+    heldMainProjRev3.resolve(
+      reply(
+        { fingerprint: 'inst-p24f6:3' },
+        makeDbcLikeProjection({ fingerprint: 'inst-p24f6:3', dirty: true }),
+      ),
+    );
+    await asmApplyPromise;
+  });
+  expect(result.current.projectionStatus).toBe('ready');
+  expect(result.current.assemblyProjectionStatus).toBe('ready');
+  schedView.unmount();
+});
+
+test('R3 P2-5 (F7): initial project_projection failure (projection === null) shows reachable error and Retry on both CommunicationView and SchedulingView without reopening project', async () => {
+  for (const targetNav of ['communication', 'scheduling']) {
+    cleanup();
+    native.invoke.mockReset();
+
+    let failFirstMainProj = true;
+    let pendingExternalConsumed = false;
+    const currentCaps = () =>
+      mockCapabilities({
+        language: 'zh-CN',
+        hasWorkspace: true,
+        fingerprint: 'inst-p25f7:1',
+        hasPendingExternalOpen: !pendingExternalConsumed,
+      });
+    const reply = (args, value) => ({
+      inputFingerprint: args?.fingerprint ?? 'inst-p25f7:1',
+      capabilities: currentCaps(),
+      value,
+    });
+
+    native.invoke.mockImplementation(async (command, args = {}) => {
+      if (command === 'workbench_capabilities') return currentCaps();
+      if (command === 'take_pending_external_open') {
+        if (pendingExternalConsumed) return null;
+        pendingExternalConsumed = true;
+        return { kind: 'project', paths: ['/workspace/p25f7.autra'] };
+      }
+      if (command === 'open_member_project') {
+        return reply(args, mockWorkspace({ name: 'InitProjFailEcu', integrationCandidate: true }));
+      }
+      if (command === 'project_projection') {
+        if (failFirstMainProj) {
+          failFirstMainProj = false;
+          throw new Error('Initial main project_projection I/O failure');
+        }
+        return reply(args, makeDbcLikeProjection({ fingerprint: 'inst-p25f7:1' }));
+      }
+      if (command === 'gateway_projection') {
+        return reply(args, makeGatewayProjection({ revision: 'inst-p25f7:1' }));
+      }
+      if (command === 'assembly_projection') {
+        return reply(args, makeAssemblyProjection({ revision: 'inst-p25f7:1', bound: false }));
+      }
+      if (command === 'inspect_integration') {
+        return reply(args, makeInspection());
+      }
+      if (command === 'read_project_source') {
+        return reply(args, EXTRACT_SCALING_ARXML);
+      }
+      return reply(args, null);
+    });
+
+    const view = render(React.createElement(App));
+    await waitFor(() =>
+      expect(view.getByTestId('workspace-name').textContent).toBe('InitProjFailEcu'),
+    );
+
+    if (targetNav === 'communication') {
+      fireEvent.click(view.getByRole('button', { name: '通信与路由' }));
+      await waitFor(() => {
+        const banner = view.getByTestId('comm-projection-error-banner');
+        expect(banner.textContent).toContain('Initial main project_projection I/O failure');
+      });
+      fireEvent.click(view.getByTestId('comm-projection-retry-btn'));
+      await waitFor(() => {
+        expect(view.queryByTestId('comm-projection-error-banner')).toBeNull();
+        expect(view.getByTestId('comm-channel-tab-GW')).toBeTruthy();
+      });
+    } else {
+      fireEvent.click(view.getByRole('button', { name: '组件与调度' }));
+      await waitFor(() => {
+        const banner = view.getByTestId('sched-assembly-error-banner');
+        expect(banner.textContent).toContain('Initial main project_projection I/O failure');
+      });
+      fireEvent.click(view.getByTestId('sched-assembly-retry-btn'));
+      await waitFor(() => {
+        expect(view.queryByTestId('sched-assembly-error-banner')).toBeNull();
+        expect(view.getByTestId('scheduling-view').textContent).toContain('ServerTransform');
+      });
+    }
+  }
+});
+
+test('R3 P2-6 (F8): extract ARXML read failure is scoped by projection fingerprint so same-sha256 R+1 revision auto-recovers real scaling while same-revision failure never loops', async () => {
+  let readCallsRev1 = 0;
+  let readCallsRev2 = 0;
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    if (command === 'read_project_source') {
+      if (args.fingerprint === 'inst-p26f8:1') {
+        readCallsRev1 += 1;
+        throw new Error('Stale revision R extract read failed');
+      }
+      readCallsRev2 += 1;
+      return {
+        inputFingerprint: args.fingerprint,
+        capabilities: mockCapabilities({ hasWorkspace: true, fingerprint: args.fingerprint }),
+        value: EXTRACT_SCALING_ARXML,
+      };
+    }
+    return null;
+  });
+
+  const makeCtrlForRev = (rev) =>
+    mockController({
+      native: true,
+      workspace: mockWorkspace({ name: 'ExtractFpScopeEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true, fingerprint: `inst-p26f8:${rev}` }),
+      projection: makeDbcLikeProjection({
+        fingerprint: `inst-p26f8:${rev}`,
+        sourceSha: 'sha-p26-unchanged-content',
+      }),
+      projectionStatus: 'ready',
+      integrationInspection: makeInspection(),
+      gatewayProjection: makeGatewayProjection({ revision: `inst-p26f8:${rev}` }),
+      gatewayProjectionStatus: 'ready',
+      gatewayProjectionFingerprint: `inst-p26f8:${rev}`,
+    });
+
+  const view = render(React.createElement(CommunicationView, { controller: makeCtrlForRev(1) }));
+
+  // Revision R fails -> displays error banner + "—", zero auto-retry loop on same R
+  await waitFor(() => expect(view.getByTestId('comm-extract-error-banner')).toBeTruthy());
+  expect(view.container.querySelector('[data-signal-scale="com-sig-torque"]')?.textContent).toBe(
+    '—',
+  );
+  const rev1Count = readCallsRev1;
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  expect(readCallsRev1).toBe(rev1Count);
+
+  // Revision R+1 arrives with the EXACT SAME sourceSha -> auto-retries once and recovers real scaling!
+  view.rerender(React.createElement(CommunicationView, { controller: makeCtrlForRev(2) }));
+  await waitFor(() => {
+    expect(view.queryByTestId('comm-extract-error-banner')).toBeNull();
+    expect(view.container.querySelector('[data-signal-scale="com-sig-torque"]')?.textContent).toBe(
+      '×0.125 + 0 Nm · raw',
+    );
+  });
+  expect(readCallsRev2).toBe(1);
 });

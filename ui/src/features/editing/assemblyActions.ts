@@ -20,8 +20,8 @@ import {
   isMainProjectionMismatched,
   isStaleSupersededError,
   isStrictlyOlderFingerprint,
-  reconcileProjectionSelection,
   runLaneRefresh,
+  syncPendingIntegrationValidation,
 } from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 
@@ -50,14 +50,26 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       return null;
     }
     const generation = epoch.current;
+    const coordinator = getRefreshCoordinator(session);
     const hadMainSyncIssue =
       stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session);
+    let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
     if (options?.force && hadMainSyncIssue) {
+      coordinator.resyncingMain.add('assembly');
       patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
-      const sync = await ensureMainProjectionSynced(session, { force: true });
-      if (generation !== epoch.current) return null;
-      if (sync.status === 'superseded') return null;
+      let sync;
+      try {
+        sync = await ensureMainProjectionSynced(session, { force: true });
+      } catch (error) {
+        coordinator.resyncingMain.delete('assembly');
+        throw error;
+      }
+      if (generation !== epoch.current || sync.status === 'superseded') {
+        coordinator.resyncingMain.delete('assembly');
+        return null;
+      }
       if (sync.status === 'error') {
+        coordinator.resyncingMain.delete('assembly');
         patchState({
           assemblyProjection: null,
           assemblyProjectionStatus: 'error',
@@ -66,8 +78,9 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
         });
         return null;
       }
+      pendingIntegrationSync = syncPendingIntegrationValidation(session, acceptIntegration);
     }
-    const loaded = await runLaneRefresh(
+    const loadedPromise = runLaneRefresh(
       session,
       'assembly',
       async (ctx) => {
@@ -116,39 +129,12 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       },
       { force: options?.force },
     );
-    if (
-      options?.force &&
-      hadMainSyncIssue &&
-      loaded &&
-      generation === epoch.current &&
-      stateRef.current.workspace?.integrationCandidate &&
-      !stateRef.current.integrationInspection
-    ) {
-      const coordinator = getRefreshCoordinator(session);
-      const inspectSeq = ++coordinator.seq.integration;
-      try {
-        const report = await call('inspect_integration');
-        if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
-          acceptIntegration(report);
-        }
-      } catch (error) {
-        if (
-          !isStaleSupersededError(error) &&
-          generation === epoch.current &&
-          coordinator.seq.integration === inspectSeq
-        ) {
-          const detail = errorText(error);
-          patchState({
-            stages: {
-              ...stateRef.current.stages,
-              validate: { state: 'failed', detail },
-            },
-            integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
-              error: detail,
-            }),
-          });
-        }
-      }
+    coordinator.resyncingMain.delete('assembly');
+    const loaded = await loadedPromise;
+    if (pendingIntegrationSync) {
+      await pendingIntegrationSync;
+    } else if (options?.force && generation === epoch.current) {
+      await syncPendingIntegrationValidation(session, acceptIntegration);
     }
     return loaded;
   }
@@ -195,16 +181,15 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       });
       if (generation !== epoch.current) return null;
 
-      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
       const coordinator = getRefreshCoordinator(session);
       const nextFp = activeSessionFingerprint(session);
-      if (nextFp) {
-        coordinator.autoInspectedFingerprint = nextFp;
-      }
 
       invalidateAfterEdit();
       patchState({
         workspace: result.workspace,
+        projectionStatus: 'loading',
+        projectionError: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -235,13 +220,12 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       let mainProjectionFailed = false;
 
       if (capabilitiesRef.current?.hasWorkspace) {
-        try {
-          projection = await call('project_projection');
-          if (generation !== epoch.current) return null;
-          patchState(reconcileProjectionSelection(stateRef.current, projection));
-        } catch (error) {
-          if (generation !== epoch.current) return null;
-          const detail = errorText(error);
+        const syncOutcome = await ensureMainProjectionSynced(session, { force: true });
+        if (generation !== epoch.current) return null;
+        if (syncOutcome.status === 'ok') {
+          projection = syncOutcome.projection;
+        } else if (syncOutcome.status === 'error') {
+          const detail = syncOutcome.error;
           refreshFailed = true;
           mainProjectionFailed = true;
           patchState({
@@ -258,6 +242,8 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
               error: detail,
             }),
           });
+        } else {
+          return null;
         }
 
         if (!mainProjectionFailed) {
@@ -333,7 +319,14 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
         }
       }
 
-      if (result.workspace.integrationCandidate || before.integrationInspection) {
+      if (
+        !mainProjectionFailed &&
+        (result.workspace.integrationCandidate || before.integrationInspection)
+      ) {
+        const inspectFp = activeSessionFingerprint(session);
+        if (inspectFp) {
+          coordinator.autoInspectedFingerprint = inspectFp;
+        }
         const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
@@ -389,9 +382,10 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
 }
 
 export function useSyncAssemblyProjection(
-  { state, patchState }: WorkbenchSession,
+  session: WorkbenchSession,
   loadAssemblyProjection: (options?: { force?: boolean }) => Promise<AssemblyProjection | null>,
 ) {
+  const { state, patchState } = session;
   const fingerprint = state.projection?.inputFingerprint ?? null;
   const capabilitiesFingerprint = state.capabilities?.fingerprint ?? null;
   const projectionStatus = state.projectionStatus;
@@ -435,11 +429,14 @@ export function useSyncAssemblyProjection(
     )
       return;
     if (!needsAssembly) return;
+    const coordinator = getRefreshCoordinator(session);
+    if (coordinator.resyncingMain.has('assembly') || coordinator.inFlight.assembly) return;
     if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
       return;
     }
     triggerLoad();
   }, [
+    session,
     hasWorkspace,
     hasCapabilities,
     fingerprint,

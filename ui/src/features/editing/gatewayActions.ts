@@ -18,8 +18,8 @@ import {
   isMainProjectionMismatched,
   isStaleSupersededError,
   isStrictlyOlderFingerprint,
-  reconcileProjectionSelection,
   runLaneRefresh,
+  syncPendingIntegrationValidation,
 } from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 
@@ -48,14 +48,26 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       return null;
     }
     const generation = epoch.current;
+    const coordinator = getRefreshCoordinator(session);
     const hadMainSyncIssue =
       stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session);
+    let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
     if (options?.force && hadMainSyncIssue) {
+      coordinator.resyncingMain.add('gateway');
       patchState({ gatewayProjectionStatus: 'loading', gatewayProjectionError: null });
-      const sync = await ensureMainProjectionSynced(session, { force: true });
-      if (generation !== epoch.current) return null;
-      if (sync.status === 'superseded') return null;
+      let sync;
+      try {
+        sync = await ensureMainProjectionSynced(session, { force: true });
+      } catch (error) {
+        coordinator.resyncingMain.delete('gateway');
+        throw error;
+      }
+      if (generation !== epoch.current || sync.status === 'superseded') {
+        coordinator.resyncingMain.delete('gateway');
+        return null;
+      }
       if (sync.status === 'error') {
+        coordinator.resyncingMain.delete('gateway');
         patchState({
           gatewayProjection: null,
           gatewayProjectionStatus: 'error',
@@ -64,8 +76,11 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
         });
         return null;
       }
+      // Once main projection has caught up to R+1, independently trigger R+1 validation
+      // without gating on whether gateway_projection succeeds in this same retry (P2-2 / F4).
+      pendingIntegrationSync = syncPendingIntegrationValidation(session, acceptIntegration);
     }
-    const loaded = await runLaneRefresh(
+    const loadedPromise = runLaneRefresh(
       session,
       'gateway',
       async (ctx) => {
@@ -93,39 +108,12 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       },
       { force: options?.force },
     );
-    if (
-      options?.force &&
-      hadMainSyncIssue &&
-      loaded &&
-      generation === epoch.current &&
-      stateRef.current.workspace?.integrationCandidate &&
-      !stateRef.current.integrationInspection
-    ) {
-      const coordinator = getRefreshCoordinator(session);
-      const inspectSeq = ++coordinator.seq.integration;
-      try {
-        const report = await call('inspect_integration');
-        if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
-          acceptIntegration(report);
-        }
-      } catch (error) {
-        if (
-          !isStaleSupersededError(error) &&
-          generation === epoch.current &&
-          coordinator.seq.integration === inspectSeq
-        ) {
-          const detail = errorText(error);
-          patchState({
-            stages: {
-              ...stateRef.current.stages,
-              validate: { state: 'failed', detail },
-            },
-            integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
-              error: detail,
-            }),
-          });
-        }
-      }
+    coordinator.resyncingMain.delete('gateway');
+    const loaded = await loadedPromise;
+    if (pendingIntegrationSync) {
+      await pendingIntegrationSync;
+    } else if (options?.force && generation === epoch.current) {
+      await syncPendingIntegrationValidation(session, acceptIntegration);
     }
     return loaded;
   }
@@ -166,16 +154,15 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       });
       if (generation !== epoch.current) return null;
 
-      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
       const coordinator = getRefreshCoordinator(session);
       const nextFp = activeSessionFingerprint(session);
-      if (nextFp) {
-        coordinator.autoInspectedFingerprint = nextFp;
-      }
 
       invalidateAfterEdit();
       patchState({
         workspace: result.workspace,
+        projectionStatus: 'loading',
+        projectionError: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -206,13 +193,12 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       let mainProjectionFailed = false;
 
       if (capabilitiesRef.current?.hasWorkspace) {
-        try {
-          projection = await call('project_projection');
-          if (generation !== epoch.current) return null;
-          patchState(reconcileProjectionSelection(stateRef.current, projection));
-        } catch (error) {
-          if (generation !== epoch.current) return null;
-          const detail = errorText(error);
+        const syncOutcome = await ensureMainProjectionSynced(session, { force: true });
+        if (generation !== epoch.current) return null;
+        if (syncOutcome.status === 'ok') {
+          projection = syncOutcome.projection;
+        } else if (syncOutcome.status === 'error') {
+          const detail = syncOutcome.error;
           refreshFailed = true;
           mainProjectionFailed = true;
           patchState({
@@ -229,6 +215,8 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
               error: detail,
             }),
           });
+        } else {
+          return null;
         }
 
         if (!mainProjectionFailed) {
@@ -290,7 +278,14 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
         }
       }
 
-      if (result.workspace.integrationCandidate || before.integrationInspection) {
+      if (
+        !mainProjectionFailed &&
+        (result.workspace.integrationCandidate || before.integrationInspection)
+      ) {
+        const inspectFp = activeSessionFingerprint(session);
+        if (inspectFp) {
+          coordinator.autoInspectedFingerprint = inspectFp;
+        }
         const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
@@ -344,9 +339,10 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
 }
 
 export function useSyncGatewayProjection(
-  { state, patchState }: WorkbenchSession,
+  session: WorkbenchSession,
   loadGatewayProjection: (options?: { force?: boolean }) => Promise<GatewayProjection | null>,
 ) {
+  const { state, patchState } = session;
   const fingerprint = state.projection?.inputFingerprint ?? null;
   const capabilitiesFingerprint = state.capabilities?.fingerprint ?? null;
   const projectionStatus = state.projectionStatus;
@@ -387,11 +383,14 @@ export function useSyncGatewayProjection(
     )
       return;
     if (!onCommunication) return;
+    const coordinator = getRefreshCoordinator(session);
+    if (coordinator.resyncingMain.has('gateway') || coordinator.inFlight.gateway) return;
     if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
       return;
     }
     triggerLoad();
   }, [
+    session,
     hasWorkspace,
     hasCapabilities,
     fingerprint,

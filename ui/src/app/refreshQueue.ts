@@ -1,6 +1,6 @@
-import { isMessage } from '../i18n';
+import { composedMessage, isMessage, message } from '../i18n';
 import type { Text } from '../i18n';
-import type { ProjectProjection } from '../ipc/types';
+import type { IntegrationInspection, ProjectProjection } from '../ipc/types';
 import { errorText } from '../shared/ui/forms';
 import type { WorkbenchSession } from './session';
 import type { WorkbenchState } from './state';
@@ -17,6 +17,7 @@ export interface LaneInFlight {
 export interface WorkspaceRefreshCoordinator {
   seq: Record<RefreshLane, number>;
   inFlight: Partial<Record<RefreshLane, LaneInFlight>>;
+  resyncingMain: Set<RefreshLane>;
   autoInspectedFingerprint: string | null;
   queueTail: Promise<void>;
 }
@@ -103,6 +104,7 @@ export function createWorkspaceRefreshCoordinator(): WorkspaceRefreshCoordinator
       lin: 0,
     },
     inFlight: {},
+    resyncingMain: new Set(),
     autoInspectedFingerprint: null,
     queueTail: Promise.resolve(),
   };
@@ -128,6 +130,7 @@ export function resetRefreshCoordinator(coordinator: WorkspaceRefreshCoordinator
     coordinator.seq[lane] += 1;
     delete coordinator.inFlight[lane];
   }
+  coordinator.resyncingMain.clear();
   coordinator.autoInspectedFingerprint = null;
 }
 
@@ -255,6 +258,79 @@ export async function ensureMainProjectionSynced(
     { force: options?.force },
   );
   return result ?? { status: 'superseded' };
+}
+
+/**
+ * Triggers a single-flight `inspect_integration` pass for the currently synced revision
+ * whenever an integration candidate has not yet been inspected on this fingerprint (e.g.
+ * after a failed post-write `project_projection` recovers during a derived-view retry, P2-2).
+ * Decoupled from whether the sibling derived read (`gateway`/`assembly`/`lin`) succeeds.
+ */
+export async function syncPendingIntegrationValidation(
+  session: WorkbenchSession,
+  acceptIntegration: (report: IntegrationInspection) => void,
+): Promise<IntegrationInspection | null> {
+  const current = session.stateRef.current;
+  if (
+    !session.capabilitiesRef.current?.hasWorkspace ||
+    !current.workspace?.integrationCandidate ||
+    current.integrationInspection !== null ||
+    current.projectionStatus === 'loading' ||
+    current.projectionStatus === 'error'
+  ) {
+    return null;
+  }
+  const coordinator = getRefreshCoordinator(session);
+  const targetFp = activeSessionFingerprint(session);
+  if (targetFp && coordinator.autoInspectedFingerprint === targetFp) {
+    return null;
+  }
+  const label = message('activity.validate');
+  return runLaneRefresh(
+    session,
+    'integration',
+    async (ctx) => {
+      if (ctx.fingerprint) {
+        coordinator.autoInspectedFingerprint = ctx.fingerprint;
+      }
+      session.patchState({
+        stages: {
+          ...session.stateRef.current.stages,
+          validate: {
+            state: 'running',
+            detail: composedMessage('controller.operation.running', { label }),
+          },
+        },
+      });
+      try {
+        const report = await session.call('inspect_integration');
+        if (!ctx.isCurrent()) return null;
+        acceptIntegration(report);
+        session.patchState({
+          integrationNotice: message(
+            report.description
+              ? 'controller.integration.validated'
+              : 'controller.integration.failed',
+          ),
+        });
+        return report;
+      } catch (error) {
+        if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+        const detail = errorText(error);
+        session.patchState({
+          stages: {
+            ...session.stateRef.current.stages,
+            validate: { state: 'failed', detail },
+          },
+          integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+            error: detail,
+          }),
+        });
+        return null;
+      }
+    },
+    { force: false },
+  );
 }
 
 export function isRefreshCurrent(
