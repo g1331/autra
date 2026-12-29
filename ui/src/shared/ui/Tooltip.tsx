@@ -128,6 +128,10 @@ export function Tooltip({
       suppressedFocusTarget && (suppressedFocusTarget === el || el.contains(suppressedFocusTarget)),
     );
     if (explicitlySuppressed || !keyboardNavActive) {
+      // Prevent Radix TooltipTrigger's composed onFocus from invoking TooltipProvider.onOpen(),
+      // which would otherwise clear isOpenDelayedRef and skip the 450ms hover delay on the next hover.
+      // Native focus events are non-cancelable, so DOM focus stays intact on the trigger.
+      event.preventDefault();
       suppressFocusOpenRef.current = true;
       queueMicrotask(() => {
         suppressFocusOpenRef.current = false;

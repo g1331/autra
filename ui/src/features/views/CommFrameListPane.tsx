@@ -20,6 +20,37 @@ import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 const FRAME_ROW_HEIGHT = 35;
 const FRAME_OVERSCAN = 8;
 const FRAME_VIRTUALIZE_THRESHOLD = 40;
+const MAX_SCROLL_CALIBRATION_ATTEMPTS = 8;
+
+function computeVirtualWindow(
+  totalCount: number,
+  virtualized: boolean,
+  viewportTop: number,
+  viewportHeight: number,
+) {
+  const maxScroll = Math.max(0, totalCount * FRAME_ROW_HEIGHT - viewportHeight);
+  const clampedTop = Math.min(Math.max(0, viewportTop), maxScroll);
+  const start = virtualized
+    ? Math.max(0, Math.floor(clampedTop / FRAME_ROW_HEIGHT) - FRAME_OVERSCAN)
+    : 0;
+  const end = virtualized
+    ? Math.min(
+        totalCount,
+        Math.ceil((clampedTop + viewportHeight) / FRAME_ROW_HEIGHT) + FRAME_OVERSCAN,
+      )
+    : totalCount;
+  return { start, end };
+}
+
+function isRectVisibleWithin(scrollerRect: DOMRect, rowRect: DOMRect): boolean {
+  if (rowRect.height > scrollerRect.height) {
+    return (
+      (rowRect.top <= scrollerRect.top + 1 && rowRect.bottom >= scrollerRect.bottom - 1) ||
+      Math.abs(rowRect.top - scrollerRect.top) <= 2
+    );
+  }
+  return rowRect.top >= scrollerRect.top - 1 && rowRect.bottom <= scrollerRect.bottom + 1;
+}
 
 export function CommFrameListPane({
   controller: c,
@@ -36,8 +67,10 @@ export function CommFrameListPane({
   onToggleFramesCollapsed,
   onChooseFrame,
   initialScrollTop = 0,
+  getInitialScrollTop,
   onScrollTopChange,
   scrollTargetRequest = null,
+  onScrollTargetConsumed,
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
@@ -56,8 +89,10 @@ export function CommFrameListPane({
   onToggleFramesCollapsed: () => void;
   onChooseFrame: (frame: CommFrameView) => void;
   initialScrollTop?: number;
+  getInitialScrollTop?: () => number;
   onScrollTopChange?: (scrollTop: number) => void;
   scrollTargetRequest?: { frameId: string; seq: number } | null;
+  onScrollTargetConsumed?: (seq: number) => void;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
@@ -69,22 +104,40 @@ export function CommFrameListPane({
     height: 480,
   }));
   const didRestoreScrollRef = useRef(false);
+  const prevChannelTabRef = useRef(activeChannelTab);
   const initialScrollTopRef = useRef(initialScrollTop);
+  const getInitialScrollTopRef = useRef(getInitialScrollTop);
   const onScrollTopChangeRef = useRef(onScrollTopChange);
+  const onScrollTargetConsumedRef = useRef(onScrollTargetConsumed);
   const lastHandledScrollSeqRef = useRef(0);
-  const pendingScrollFrameIdRef = useRef<string | null>(null);
+  const pendingScrollRequestRef = useRef<{
+    frameId: string;
+    seq: number;
+    attempts: number;
+  } | null>(null);
 
   useLayoutEffect(() => {
+    initialScrollTopRef.current = initialScrollTop;
+    getInitialScrollTopRef.current = getInitialScrollTop;
     onScrollTopChangeRef.current = onScrollTopChange;
-  }, [onScrollTopChange]);
+    onScrollTargetConsumedRef.current = onScrollTargetConsumed;
+  }, [initialScrollTop, getInitialScrollTop, onScrollTopChange, onScrollTargetConsumed]);
 
   useLayoutEffect(() => {
     const el = frameScrollerRef.current;
     if (!el) return;
-    if (!didRestoreScrollRef.current) {
+    const channelChanged = prevChannelTabRef.current !== activeChannelTab;
+    prevChannelTabRef.current = activeChannelTab;
+    if (!didRestoreScrollRef.current || channelChanged) {
       didRestoreScrollRef.current = true;
-      if (!scrollTargetRequest && initialScrollTopRef.current > 0) {
-        el.scrollTop = initialScrollTopRef.current;
+      if (!scrollTargetRequest) {
+        const rawRestoreTop = getInitialScrollTopRef.current
+          ? getInitialScrollTopRef.current()
+          : initialScrollTopRef.current;
+        const restoreTop = Number.isFinite(rawRestoreTop) && rawRestoreTop > 0 ? rawRestoreTop : 0;
+        if (restoreTop > 0 || channelChanged) {
+          el.scrollTop = restoreTop;
+        }
       }
     }
     const sync = () => setFrameViewport({ top: el.scrollTop, height: el.clientHeight || 480 });
@@ -96,76 +149,12 @@ export function CommFrameListPane({
   }, [activeChannelTab, framesCollapsed, scrollTargetRequest]);
 
   const framesVirtualized = filteredFrames.length > FRAME_VIRTUALIZE_THRESHOLD;
-
-  useLayoutEffect(() => {
-    const el = frameScrollerRef.current;
-    if (!el || framesCollapsed) return;
-    if (scrollTargetRequest && scrollTargetRequest.seq !== lastHandledScrollSeqRef.current) {
-      lastHandledScrollSeqRef.current = scrollTargetRequest.seq;
-      pendingScrollFrameIdRef.current = scrollTargetRequest.frameId;
-    }
-    const targetFrameId = pendingScrollFrameIdRef.current;
-    if (!targetFrameId) return;
-
-    const targetIndex = filteredFrames.findIndex((f) => f.id === targetFrameId);
-    if (targetIndex < 0) return;
-
-    const viewHeight = el.clientHeight || 480;
-    const estimatedTop = targetIndex * FRAME_ROW_HEIGHT;
-    const estimatedBottom = estimatedTop + FRAME_ROW_HEIGHT;
-    const syncViewport = (nextTop: number) =>
-      setFrameViewport({ top: nextTop, height: viewHeight });
-
-    const row = Array.from(el.querySelectorAll<HTMLTableRowElement>('tr[data-frame-row]')).find(
-      (candidate) => candidate.dataset.frameRow === targetFrameId,
-    );
-
-    if (!row && framesVirtualized) {
-      const maxScroll = Math.max(0, filteredFrames.length * FRAME_ROW_HEIGHT - viewHeight);
-      const nextTop = Math.max(
-        0,
-        Math.min(maxScroll, Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2)),
-      );
-      el.scrollTop = nextTop;
-      syncViewport(nextTop);
-      onScrollTopChangeRef.current?.(el.scrollTop);
-      return;
-    }
-
-    if (row) {
-      const scrollerRect = el.getBoundingClientRect();
-      const rowRect = row.getBoundingClientRect();
-      if (scrollerRect.height > 0 && rowRect.height > 0) {
-        if (rowRect.top < scrollerRect.top) {
-          el.scrollTop = Math.max(0, el.scrollTop - (scrollerRect.top - rowRect.top) - 4);
-        } else if (rowRect.bottom > scrollerRect.bottom) {
-          el.scrollTop += rowRect.bottom - scrollerRect.bottom + 4;
-        }
-      } else if (estimatedTop < el.scrollTop || estimatedBottom > el.scrollTop + viewHeight) {
-        el.scrollTop = Math.max(0, Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2));
-      }
-      row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      pendingScrollFrameIdRef.current = null;
-      if (framesVirtualized) {
-        syncViewport(el.scrollTop);
-      }
-      onScrollTopChangeRef.current?.(el.scrollTop);
-    }
-  }, [scrollTargetRequest, filteredFrames, framesCollapsed, framesVirtualized]);
-  const frameMaxScroll = Math.max(
-    0,
-    filteredFrames.length * FRAME_ROW_HEIGHT - frameViewport.height,
+  const { start: frameStart, end: frameEnd } = computeVirtualWindow(
+    filteredFrames.length,
+    framesVirtualized,
+    frameViewport.top,
+    frameViewport.height,
   );
-  const frameScrollTop = Math.min(frameViewport.top, frameMaxScroll);
-  const frameStart = framesVirtualized
-    ? Math.max(0, Math.floor(frameScrollTop / FRAME_ROW_HEIGHT) - FRAME_OVERSCAN)
-    : 0;
-  const frameEnd = framesVirtualized
-    ? Math.min(
-        filteredFrames.length,
-        Math.ceil((frameScrollTop + frameViewport.height) / FRAME_ROW_HEIGHT) + FRAME_OVERSCAN,
-      )
-    : filteredFrames.length;
   const visibleFrames = framesVirtualized
     ? filteredFrames.slice(frameStart, frameEnd)
     : filteredFrames;
@@ -173,6 +162,155 @@ export function CommFrameListPane({
   const frameBottomSpacer = framesVirtualized
     ? (filteredFrames.length - frameEnd) * FRAME_ROW_HEIGHT
     : 0;
+
+  useLayoutEffect(() => {
+    const el = frameScrollerRef.current;
+    if (!scrollTargetRequest) {
+      pendingScrollRequestRef.current = null;
+      return;
+    }
+    if (!el || framesCollapsed) return;
+    if (scrollTargetRequest.seq !== lastHandledScrollSeqRef.current) {
+      lastHandledScrollSeqRef.current = scrollTargetRequest.seq;
+      pendingScrollRequestRef.current = {
+        frameId: scrollTargetRequest.frameId,
+        seq: scrollTargetRequest.seq,
+        attempts: 0,
+      };
+    }
+    const pending = pendingScrollRequestRef.current;
+    if (!pending) return;
+
+    const targetIndex = filteredFrames.findIndex((f) => f.id === pending.frameId);
+    if (targetIndex < 0) return;
+
+    const viewHeight = el.clientHeight || 480;
+    const estimatedTop = targetIndex * FRAME_ROW_HEIGHT;
+    const estimatedBottom = estimatedTop + FRAME_ROW_HEIGHT;
+    const syncViewport = (nextTop: number) =>
+      setFrameViewport((prev) =>
+        prev.top === nextTop && prev.height === viewHeight
+          ? prev
+          : { top: nextTop, height: viewHeight },
+      );
+    const finishRequest = () => {
+      const consumedSeq = pending.seq;
+      pendingScrollRequestRef.current = null;
+      if (framesVirtualized) {
+        syncViewport(el.scrollTop);
+      }
+      onScrollTopChangeRef.current?.(el.scrollTop);
+      onScrollTargetConsumedRef.current?.(consumedSeq);
+    };
+
+    const row = Array.from(el.querySelectorAll<HTMLTableRowElement>('tr[data-frame-row]')).find(
+      (candidate) => candidate.dataset.frameRow === pending.frameId,
+    );
+
+    if (!row && framesVirtualized) {
+      if (pending.attempts >= MAX_SCROLL_CALIBRATION_ATTEMPTS) {
+        finishRequest();
+        return;
+      }
+      const estimatedMaxScroll = Math.max(0, filteredFrames.length * FRAME_ROW_HEIGHT - viewHeight);
+      const nextTop = Math.max(
+        0,
+        Math.min(
+          estimatedMaxScroll,
+          Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2),
+        ),
+      );
+      el.scrollTop = nextTop;
+      onScrollTopChangeRef.current?.(el.scrollTop);
+      if (frameViewport.top === nextTop && frameViewport.height === viewHeight) {
+        finishRequest();
+        return;
+      }
+      pending.attempts += 1;
+      syncViewport(nextTop);
+      return;
+    }
+
+    if (row) {
+      const scrollerRect = el.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      if (scrollerRect.height > 0 && rowRect.height > 0) {
+        if (isRectVisibleWithin(scrollerRect, rowRect)) {
+          row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          finishRequest();
+          return;
+        }
+        const prevScrollTop = el.scrollTop;
+        const desiredDelta =
+          rowRect.top - scrollerRect.top - Math.max(0, (scrollerRect.height - rowRect.height) / 2);
+        const maxActualScroll =
+          el.scrollHeight > viewHeight ? el.scrollHeight - viewHeight : Number.POSITIVE_INFINITY;
+        const nextTop = Math.max(
+          0,
+          Math.min(maxActualScroll, Math.round(prevScrollTop + desiredDelta)),
+        );
+        el.scrollTop = nextTop;
+        const appliedTop = el.scrollTop;
+        onScrollTopChangeRef.current?.(appliedTop);
+
+        const converged =
+          Math.abs(appliedTop - prevScrollTop) < 1 ||
+          pending.attempts >= MAX_SCROLL_CALIBRATION_ATTEMPTS;
+
+        if (framesVirtualized) {
+          const nextWindow = computeVirtualWindow(
+            filteredFrames.length,
+            true,
+            appliedTop,
+            viewHeight,
+          );
+          const sliceChanged = nextWindow.start !== frameStart || nextWindow.end !== frameEnd;
+          const viewportWillUpdate =
+            frameViewport.top !== appliedTop || frameViewport.height !== viewHeight;
+          if (!converged && sliceChanged && viewportWillUpdate) {
+            pending.attempts += 1;
+            syncViewport(appliedTop);
+            return;
+          }
+          const postRect = row.getBoundingClientRect();
+          if (
+            !converged &&
+            viewportWillUpdate &&
+            !isRectVisibleWithin(el.getBoundingClientRect(), postRect)
+          ) {
+            pending.attempts += 1;
+            syncViewport(appliedTop);
+            return;
+          }
+        } else if (!converged) {
+          const postRect = row.getBoundingClientRect();
+          if (!isRectVisibleWithin(el.getBoundingClientRect(), postRect)) {
+            pending.attempts += 1;
+            row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          }
+        }
+
+        row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        finishRequest();
+        return;
+      }
+
+      if (estimatedTop < el.scrollTop || estimatedBottom > el.scrollTop + viewHeight) {
+        el.scrollTop = Math.max(0, Math.round(estimatedTop - (viewHeight - FRAME_ROW_HEIGHT) / 2));
+      }
+      row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      finishRequest();
+    }
+  }, [
+    scrollTargetRequest,
+    filteredFrames,
+    framesCollapsed,
+    framesVirtualized,
+    frameStart,
+    frameEnd,
+    frameViewport.top,
+    frameViewport.height,
+  ]);
 
   if (framesCollapsed && activeFrame) {
     const dirTone = activeFrame.direction === 'RX' ? 'rx' : 'tx';

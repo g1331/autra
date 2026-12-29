@@ -81,7 +81,14 @@ function buildBmsProject({
     'BMS_ContactorFeedback_08Pdu',
     'MCU_InverterTorqueFb_11Pdu',
   ],
+  frameDirections = null,
+  secondChannelName = null,
+  secondChannelFrameNames = [],
+  secondChannelDirections = null,
   instanceNames = ['ClientLeft', 'MonitorCenter', 'ServerRight'],
+  compositions = null,
+  diagnostics = [],
+  gatewayProjection = null,
 } = {}) {
   const objects = [
     makeModuleObject('Os'),
@@ -110,9 +117,30 @@ function buildBmsProject({
   ];
   const references = [];
 
-  frameNames.forEach((frameName, idx) => {
-    const key = `f${idx}`;
-    const isRx = idx % 2 === 0;
+  if (secondChannelName) {
+    objects.push(
+      makeObject(
+        'ctrl-1',
+        'mod-can',
+        `/Configuration/Can/Config/${secondChannelName}`,
+        secondChannelName,
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+      ),
+    );
+    fields.push(
+      makeField(
+        'f-c1-br',
+        'ctrl-1',
+        '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController/CanControllerBaudRate',
+        'integer',
+        '500',
+      ),
+    );
+  }
+
+  const addCanFrame = (frameName, idx, keyPrefix, ctrlId, ctrlPath, dirOverride) => {
+    const key = `${keyPrefix}${idx}`;
+    const isRx = dirOverride ? dirOverride === 'RX' : idx % 2 === 0;
     const gpduId = `gpdu-${key}`;
     const gpduPath = `/Configuration/EcuC/Config/Pdus/${frameName}`;
     const canifId = `canif-${key}`;
@@ -154,8 +182,8 @@ function buildBmsProject({
         `f-${key}-ctrl`,
         canifId,
         isRx ? `${canifPrefix}HrhIdRef` : `${canifPrefix}BufferRef`,
-        'ctrl-0',
-        '/Configuration/Can/Config/CAN0_Powertrain',
+        ctrlId,
+        ctrlPath,
       ),
       makeField(
         `f-com-${key}-dir`,
@@ -180,7 +208,7 @@ function buildBmsProject({
       },
       {
         fromObjectId: canifId,
-        toObjectId: 'ctrl-0',
+        toObjectId: ctrlId,
         definitionId: isRx ? 'CanIfRxPduHrhIdRef' : 'CanIfTxPduBufferRef',
       },
       { fromObjectId: compduId, toObjectId: gpduId, definitionId: 'ComPduIdRef' },
@@ -243,45 +271,115 @@ function buildBmsProject({
       toObjectId: sigId,
       definitionId: 'ComIPduSignalRef',
     });
-  });
+  };
 
-  const compPath = `/Application/${name}Composition`;
+  frameNames.forEach((frameName, idx) =>
+    addCanFrame(
+      frameName,
+      idx,
+      'f',
+      'ctrl-0',
+      '/Configuration/Can/Config/CAN0_Powertrain',
+      frameDirections ? frameDirections[idx] : null,
+    ),
+  );
+  if (secondChannelName) {
+    secondChannelFrameNames.forEach((frameName, idx) =>
+      addCanFrame(
+        frameName,
+        idx,
+        'c1f',
+        'ctrl-1',
+        `/Configuration/Can/Config/${secondChannelName}`,
+        secondChannelDirections ? secondChannelDirections[idx] : null,
+      ),
+    );
+  }
+
+  const resolvedComps = compositions ?? [
+    { path: `/Application/${name}Composition`, instances: instanceNames },
+  ];
   const typePath = `/Application/SwTypes/${name}SwcType`;
   const ifacePath = '/Interfaces/SenderReceiver/PowerTelemetryIf';
-  const assemblyInstances = instanceNames.map((inst) => ({
-    composition: compPath,
-    path: `${compPath}/${inst}`,
-    file: 'comp.arxml',
-    typePath,
-  }));
-  const assemblyPorts = instanceNames.flatMap((inst) => [
-    {
-      endpoint: { context: `${compPath}/${inst}`, port: `${typePath}/P_Power` },
-      composition: compPath,
-      direction: 'P',
-      interface: ifacePath,
-      specs: [
-        { kind: 'NONQUEUED-SENDER-COM-SPEC', member: `${ifacePath}/PowerW`, queueLength: null },
-      ],
-      connections: inst === instanceNames[0] ? [`${compPath}/Asm_PrimaryLink`] : [],
-      readOnlyReason: null,
-    },
-    {
-      endpoint: { context: `${compPath}/${inst}`, port: `${typePath}/R_Power` },
-      composition: compPath,
-      direction: 'R',
-      interface: ifacePath,
-      specs: [
-        { kind: 'NONQUEUED-RECEIVER-COM-SPEC', member: `${ifacePath}/PowerW`, queueLength: null },
-      ],
-      connections: inst === instanceNames[1] ? [`${compPath}/Asm_PrimaryLink`] : [],
-      readOnlyReason: null,
-    },
-  ]);
+  const assemblyInstances = [];
+  const assemblyPorts = [];
+  const assemblyConnectors = [];
+  const compTypes = [];
+
+  for (const compDef of resolvedComps) {
+    const compPath = compDef.path;
+    compTypes.push({
+      path: compPath,
+      file: 'comp.arxml',
+      kind: 'COMPOSITION-SW-COMPONENT-TYPE',
+      supportsMultipleInstantiation: null,
+      instances: [],
+    });
+    for (const inst of compDef.instances) {
+      const instPath = `${compPath}/${inst}`;
+      assemblyInstances.push({
+        composition: compPath,
+        path: instPath,
+        file: 'comp.arxml',
+        typePath,
+      });
+      objects.push(
+        makeObject(`swc-inst-${compPath}-${inst}`, null, instPath, inst, null, {
+          kind: 'SW-COMPONENT-PROTOTYPE',
+        }),
+      );
+      assemblyPorts.push(
+        {
+          endpoint: { context: instPath, port: `${typePath}/P_Power` },
+          composition: compPath,
+          direction: 'P',
+          interface: ifacePath,
+          specs: [
+            { kind: 'NONQUEUED-SENDER-COM-SPEC', member: `${ifacePath}/PowerW`, queueLength: null },
+          ],
+          connections: inst === compDef.instances[0] ? [`${compPath}/Asm_PrimaryLink`] : [],
+          readOnlyReason: null,
+        },
+        {
+          endpoint: { context: instPath, port: `${typePath}/R_Power` },
+          composition: compPath,
+          direction: 'R',
+          interface: ifacePath,
+          specs: [
+            {
+              kind: 'NONQUEUED-RECEIVER-COM-SPEC',
+              member: `${ifacePath}/PowerW`,
+              queueLength: null,
+            },
+          ],
+          connections: inst === compDef.instances[1] ? [`${compPath}/Asm_PrimaryLink`] : [],
+          readOnlyReason: null,
+        },
+      );
+    }
+    if (compDef.instances.length >= 2) {
+      assemblyConnectors.push({
+        interface: ifacePath,
+        interfaceKind: 'SENDER-RECEIVER-INTERFACE',
+        path: `${compPath}/Asm_PrimaryLink`,
+        composition: compPath,
+        delegation: false,
+        from: {
+          context: `${compPath}/${compDef.instances[0]}`,
+          port: `${typePath}/P_Power`,
+        },
+        to: {
+          context: `${compPath}/${compDef.instances[1]}`,
+          port: `${typePath}/R_Power`,
+        },
+      });
+    }
+  }
+
   const assemblyProjection = {
-    revision: `asm-${name}`,
+    revision: `asm-${name}-${resolvedComps.map((c) => c.path).join('|')}`,
     readOnlyReason: null,
-    compositions: [compPath],
+    compositions: resolvedComps.map((c) => c.path),
     instances: assemblyInstances,
     types: [
       {
@@ -291,13 +389,7 @@ function buildBmsProject({
         supportsMultipleInstantiation: true,
         instances: assemblyInstances.map((i) => i.path),
       },
-      {
-        path: compPath,
-        file: 'comp.arxml',
-        kind: 'COMPOSITION-SW-COMPONENT-TYPE',
-        supportsMultipleInstantiation: null,
-        instances: [],
-      },
+      ...compTypes,
     ],
     interfaces: [
       {
@@ -315,26 +407,7 @@ function buildBmsProject({
       },
     ],
     ports: assemblyPorts,
-    connectors:
-      instanceNames.length >= 2
-        ? [
-            {
-              interface: ifacePath,
-              interfaceKind: 'SENDER-RECEIVER-INTERFACE',
-              path: `${compPath}/Asm_PrimaryLink`,
-              composition: compPath,
-              delegation: false,
-              from: {
-                context: `${compPath}/${instanceNames[0]}`,
-                port: `${typePath}/P_Power`,
-              },
-              to: {
-                context: `${compPath}/${instanceNames[1]}`,
-                port: `${typePath}/R_Power`,
-              },
-            },
-          ]
-        : [],
+    connectors: assemblyConnectors,
     tasks: [],
     events: [],
     timingSources: [],
@@ -345,9 +418,10 @@ function buildBmsProject({
     name,
     projectPath,
     projectRoot,
-    workspace: makeWorkspace({ name, dirty }),
+    workspace: makeWorkspace({ name, dirty, issues: diagnostics }),
     projection: makeProjection({ projectPath, objects, fields, references }),
     assemblyProjection,
+    gatewayProjection,
     integrationInspection: makeIntegrationInspection(),
   };
 }
@@ -440,14 +514,17 @@ function setupMultiProjectAppMocks({
       case 'workspace_view':
         return reply(active?.workspace ?? null, inFp);
       case 'project_projection':
-        return reply(active?.projection ?? null, inFp);
+        return reply(
+          active?.projection ? { ...active.projection, inputFingerprint: `1:${rev}` } : null,
+          inFp,
+        );
       case 'inspect_integration':
         return reply(active?.integrationInspection ?? makeIntegrationInspection(), inFp);
       case 'assembly_projection':
         return reply(active?.assemblyProjection ?? null, inFp);
       case 'gateway_projection':
         return reply(
-          {
+          active?.gatewayProjection ?? {
             projected: true,
             pdurRoutes: [],
             comMappings: [],
@@ -477,6 +554,7 @@ function setupMultiProjectAppMocks({
   return {
     setActiveProjectData(next) {
       active = next;
+      rev += 1;
       if (next) allProjects[next.projectPath] = next;
     },
   };
@@ -1183,5 +1261,795 @@ describe('Wave B4: Dialog close anti-sticky tooltip & 1080px narrow nav rail (BU
     );
     expect(store.getScheduling('project:/one.autra')).toBeNull();
     expect(store.getScheduling('project:/two.autra')).toBeNull();
+  });
+});
+
+describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW/filter round-trips, and Tooltip 450ms delay', () => {
+  test('P1-1: Virtualized 67-frame matrix calibrates remote row jumps with real row height >= 40px so target bounds land inside scroller viewport', async () => {
+    setViewportWidth(1440);
+    const frameNames = Array.from(
+      { length: 67 },
+      (_, idx) => `BMS_VirtualFrame_${String(idx).padStart(2, '0')}Pdu`,
+    );
+    const project = buildBmsProject({ name: 'LargeMatrixEcu', frameNames });
+    setupMultiProjectAppMocks({ initialProject: project });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('LargeMatrixEcu'),
+      { timeout: 5000 },
+    );
+
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+
+    const scroller = view.container.querySelector('.comm-frame-table-wrap');
+    expect(scroller).toBeTruthy();
+
+    // Realistic virtualized table layout where each real row is 48px (>= 40px, taller than 35px estimate).
+    const SCROLLER_TOP = 120;
+    const VIEWPORT_HEIGHT = 320;
+    const REAL_ROW_HEIGHT = 48;
+
+    const getSpacerHeights = () => {
+      const tbody = scroller.querySelector('tbody');
+      const rows = tbody ? Array.from(tbody.children) : [];
+      let topSpacer = 0;
+      let bottomSpacer = 0;
+      let seenDataRow = false;
+      const dataRows = [];
+      for (const tr of rows) {
+        if (tr.classList.contains('virtual-spacer-row')) {
+          const td = tr.querySelector('td');
+          const raw = td?.style.getPropertyValue('--comm-spacer-height') ?? '0px';
+          const px = Number.parseFloat(raw) || 0;
+          if (!seenDataRow) topSpacer += px;
+          else bottomSpacer += px;
+        } else if (tr.hasAttribute('data-frame-row')) {
+          seenDataRow = true;
+          dataRows.push(tr);
+        }
+      }
+      return { topSpacer, bottomSpacer, dataRows };
+    };
+
+    const getScrollHeight = () => {
+      const { topSpacer, bottomSpacer, dataRows } = getSpacerHeights();
+      return topSpacer + dataRows.length * REAL_ROW_HEIGHT + bottomSpacer;
+    };
+
+    let internalScrollTop = 0;
+    Object.defineProperty(scroller, 'clientHeight', {
+      configurable: true,
+      get: () => VIEWPORT_HEIGHT,
+    });
+    Object.defineProperty(scroller, 'scrollHeight', {
+      configurable: true,
+      get: () => getScrollHeight(),
+    });
+    Object.defineProperty(scroller, 'scrollTop', {
+      configurable: true,
+      get: () => internalScrollTop,
+      set: (value) => {
+        const maxScroll = Math.max(0, getScrollHeight() - VIEWPORT_HEIGHT);
+        const numeric = Number(value) || 0;
+        internalScrollTop = Math.max(0, Math.min(maxScroll, numeric));
+      },
+    });
+    scroller.getBoundingClientRect = () => ({
+      top: SCROLLER_TOP,
+      bottom: SCROLLER_TOP + VIEWPORT_HEIGHT,
+      left: 0,
+      right: 340,
+      width: 340,
+      height: VIEWPORT_HEIGHT,
+      x: 0,
+      y: SCROLLER_TOP,
+      toJSON: () => {},
+    });
+
+    const originalGetBCR = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function mockRowRect() {
+      if (this.hasAttribute?.('data-frame-row') && scroller.contains(this)) {
+        const { topSpacer, dataRows } = getSpacerHeights();
+        const idx = dataRows.indexOf(this);
+        if (idx >= 0) {
+          const top = SCROLLER_TOP + topSpacer + idx * REAL_ROW_HEIGHT - internalScrollTop;
+          return {
+            top,
+            bottom: top + REAL_ROW_HEIGHT,
+            left: 0,
+            right: 340,
+            width: 340,
+            height: REAL_ROW_HEIGHT,
+            x: 0,
+            y: top,
+            toJSON: () => {},
+          };
+        }
+      }
+      return originalGetBCR.call(this);
+    };
+
+    const jumpAndVerifyVisible = async (targetName, targetFrameId) => {
+      fireEvent.keyDown(window, { code: 'KeyP', ctrlKey: true });
+      const palette = await waitFor(() => view.getByTestId('command-palette'), { timeout: 5000 });
+      fireEvent.change(within(palette).getByRole('combobox'), { target: { value: targetName } });
+      const option = await waitFor(
+        () => {
+          const hit = within(palette)
+            .getAllByRole('option')
+            .find(
+              (opt) =>
+                opt.textContent?.includes(targetName) &&
+                opt.textContent?.includes(translate('shell.palette.kindFrame')),
+            );
+          expect(hit).toBeTruthy();
+          return hit;
+        },
+        { timeout: 5000 },
+      );
+      fireEvent.click(option);
+
+      await waitFor(
+        () => {
+          expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+            targetName,
+          );
+          const row = scroller.querySelector(`tr[data-frame-row="${targetFrameId}"]`);
+          expect(row).toBeTruthy();
+          const sRect = scroller.getBoundingClientRect();
+          const rRect = row.getBoundingClientRect();
+          expect(rRect.top).toBeGreaterThanOrEqual(sRect.top - 1);
+          expect(rRect.bottom).toBeLessThanOrEqual(sRect.bottom + 1);
+        },
+        { timeout: 5000 },
+      );
+    };
+
+    try {
+      // 1. First -> Last remote row (index 66, far outside initial virtual slice)
+      await jumpAndVerifyVisible('BMS_VirtualFrame_66Pdu', 'canif-f66');
+      // 2. Last -> First remote row (index 0)
+      await jumpAndVerifyVisible('BMS_VirtualFrame_00Pdu', 'canif-f0');
+      // 3. First -> Middle remote row (index 35, exercises post-spacer-shift re-calibration)
+      await jumpAndVerifyVisible('BMS_VirtualFrame_35Pdu', 'canif-f35');
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = originalGetBCR;
+    }
+  });
+
+  test('P1-3: Switching to NM sub-tab and returning to Signal Matrix does not replay a consumed Ctrl+P jump', async () => {
+    setViewportWidth(1080);
+    const project = buildBmsProject({ name: 'NmRoundtripEcu' });
+    setupMultiProjectAppMocks({ initialProject: project });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('NmRoundtripEcu'),
+      { timeout: 5000 },
+    );
+
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+
+    // 1. Ctrl+P jump to last frame A (MCU_InverterTorqueFb_11Pdu)
+    fireEvent.keyDown(window, { code: 'KeyP', ctrlKey: true });
+    const palette = await waitFor(() => view.getByTestId('command-palette'), { timeout: 5000 });
+    fireEvent.change(within(palette).getByRole('combobox'), {
+      target: { value: 'MCU_InverterTorqueFb_11Pdu' },
+    });
+    const optA = await waitFor(() => {
+      const hit = within(palette)
+        .getAllByRole('option')
+        .find(
+          (el) =>
+            el.textContent?.includes('MCU_InverterTorqueFb_11Pdu') &&
+            el.textContent?.includes(translate('shell.palette.kindFrame')),
+        );
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(optA);
+    await waitFor(() =>
+      expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+        'MCU_InverterTorqueFb_11Pdu',
+      ),
+    );
+
+    // 2. Scroll back to top (scrollTop = 12) and manually select frame B (BMS_HighVoltagePackStatus_01Pdu)
+    const scrollerBefore = view.container.querySelector('.comm-frame-table-wrap');
+    scrollerBefore.scrollTop = 12;
+    fireEvent.scroll(scrollerBefore);
+    const rowB = Array.from(view.container.querySelectorAll('tr.comm-master-row')).find((r) =>
+      r.textContent?.includes('BMS_HighVoltagePackStatus_01Pdu'),
+    );
+    expect(rowB).toBeTruthy();
+    fireEvent.click(rowB);
+    await waitFor(() =>
+      expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+        'BMS_HighVoltagePackStatus_01Pdu',
+      ),
+    );
+
+    // 3. Switch to Network Management sub-tab (unmounts CommFrameListPane) then return to Signal Matrix
+    const scrollIntoViewSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewSpy;
+
+    fireEvent.click(view.getByTestId('comm-subtab-nm'));
+    await waitFor(() => expect(view.container.querySelector('.comm-frame-table-wrap')).toBeNull());
+
+    fireEvent.click(view.getByTestId('comm-subtab-matrix'));
+    await waitFor(() =>
+      expect(view.container.querySelector('.comm-frame-table-wrap')).toBeTruthy(),
+    );
+
+    // 4. Detail remains on B, left list keeps latest scrollTop (12) and B selected, NEVER scrolls back to A
+    expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+      'BMS_HighVoltagePackStatus_01Pdu',
+    );
+    const scrollerAfter = view.container.querySelector('.comm-frame-table-wrap');
+    expect(scrollerAfter.scrollTop).toBe(12);
+    const selectedAfter = view.container.querySelector('tr.comm-master-row.selected');
+    expect(selectedAfter?.textContent).toContain('BMS_HighVoltagePackStatus_01Pdu');
+    expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+  });
+
+  test('P1-2: Cross-composition Problems jump resolves composition before model build, clears hiding railSearch, and keeps deleted composition fallback consistent', async () => {
+    setViewportWidth(1440);
+    const compA = '/Application/CompAlpha';
+    const compB = '/Application/CompBeta';
+    const sensorPath = `${compA}/SensorAlpha`;
+    const sensorObjId = `swc-inst-${compA}-SensorAlpha`;
+    const dualProject = buildBmsProject({
+      name: 'DualCompEcu',
+      dirty: true,
+      compositions: [
+        { path: compA, instances: ['SensorAlpha', 'ActuatorAlpha'] },
+        { path: compB, instances: ['ControllerBeta', 'MonitorBeta'] },
+      ],
+      diagnostics: [
+        {
+          severity: 'warning',
+          code: 'SWC_UNCONNECTED_PORT',
+          objectId: sensorObjId,
+          fieldId: null,
+          path: sensorPath,
+          message: 'SensorAlpha port is not connected',
+          remedy: 'Connect SensorAlpha in Port Assembly',
+        },
+      ],
+    });
+    const mocks = setupMultiProjectAppMocks({ initialProject: dualProject });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('DualCompEcu'),
+      { timeout: 5000 },
+    );
+
+    // 1. Go to Scheduling -> Port Assembly -> switch to CompB and select MonitorBeta
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[3]);
+    await waitFor(() => expect(view.getByTestId('scheduling-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    fireEvent.click(view.getByTestId('sched-tab-assembly'));
+    await waitFor(() => expect(view.getByTestId('port-assembly-panel')).toBeTruthy(), {
+      timeout: 5000,
+    });
+
+    const compTrigger = view.container.querySelector('#asm-composition-select');
+    expect(compTrigger).toBeTruthy();
+    fireEvent.click(compTrigger);
+    const compBOption = await waitFor(() => {
+      const hit = Array.from(document.querySelectorAll('[role="option"]')).find(
+        (el) => el.textContent === compB,
+      );
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(compBOption);
+    await waitFor(() => expect(view.getByTestId('asm-instance-item-MonitorBeta')).toBeTruthy());
+    fireEvent.click(view.getByTestId('asm-instance-item-MonitorBeta'));
+    expect(view.getByTestId('asm-instance-item-MonitorBeta').getAttribute('aria-current')).toBe(
+      'true',
+    );
+
+    // 2. Leave to Architecture, open Problems, and click Smart Fix on CompA/SensorAlpha (request carries tab+instancePath ONLY, no composition!)
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('scheduling-view')).toBeNull());
+
+    const scrollSpy = vi.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    fireEvent.click(view.getByTestId('nav-rail-problems'));
+    const smartFixBtn = await waitFor(() => view.getByTestId('problem-smart-fix-btn'), {
+      timeout: 5000,
+    });
+    fireEvent.click(smartFixBtn);
+
+    // Must switch to CompA BEFORE filtering so SensorAlpha renders in left rail & detail header (NOT empty / NOT CompB!)
+    await waitFor(() => expect(view.getByTestId('port-assembly-panel')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    await waitFor(() => expect(view.getByTestId('asm-instance-item-SensorAlpha')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    const sensorRow = view.getByTestId('asm-instance-item-SensorAlpha');
+    expect(sensorRow.getAttribute('aria-current')).toBe('true');
+    expect(view.container.querySelector('#asm-composition-select')?.textContent).toContain(compA);
+    expect(view.container.querySelector('.sched-detail-title')?.textContent).toBe('SensorAlpha');
+    expect(view.container.querySelector('.sched-detail-subtitle')?.textContent).toContain(compA);
+    expect(scrollSpy.mock.instances.some((inst) => inst === sensorRow)).toBe(true);
+
+    // 3. Same-page hiding railSearch: clear locate banner, filter left rail to "Actuator" (hiding SensorAlpha), then re-trigger Problems jump
+    const clearLocateBtn = view.getByTestId('asm-locate-filter-banner').querySelector('button');
+    fireEvent.click(clearLocateBtn);
+    await waitFor(() => expect(view.getByTestId('asm-instance-item-ActuatorAlpha')).toBeTruthy());
+
+    const railSearchInput = view.getByTestId('asm-left-search');
+    expect(railSearchInput).toBeTruthy();
+    fireEvent.change(railSearchInput, { target: { value: 'Actuator' } });
+    expect(view.queryByTestId('asm-instance-item-SensorAlpha')).toBeNull();
+
+    scrollSpy.mockClear();
+    fireEvent.click(view.getByTestId('problem-smart-fix-btn'));
+    await waitFor(() => expect(view.getByTestId('asm-instance-item-SensorAlpha')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(railSearchInput.value).toBe('');
+    expect(
+      scrollSpy.mock.instances.some(
+        (inst) => inst === view.getByTestId('asm-instance-item-SensorAlpha'),
+      ),
+    ).toBe(true);
+
+    // 4. Remember CompB, leave to Architecture, delete CompB from projection, return -> selector & subtitle consistently reflect CompA
+    fireEvent.click(view.getByTestId('asm-locate-filter-banner').querySelector('button'));
+    fireEvent.click(view.container.querySelector('#asm-composition-select'));
+    const compBOption2 = await waitFor(() => {
+      const hit = Array.from(document.querySelectorAll('[role="option"]')).find(
+        (el) => el.textContent === compB,
+      );
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(compBOption2);
+    await waitFor(() => expect(view.getByTestId('asm-instance-item-MonitorBeta')).toBeTruthy());
+    fireEvent.click(view.getByTestId('asm-instance-item-MonitorBeta'));
+
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('scheduling-view')).toBeNull());
+
+    const compBDeletedProject = buildBmsProject({
+      name: 'DualCompEcu',
+      projectPath: dualProject.projectPath,
+      projectRoot: dualProject.projectRoot,
+      dirty: true,
+      compositions: [{ path: compA, instances: ['SensorAlpha', 'ActuatorAlpha'] }],
+    });
+    mocks.setActiveProjectData(compBDeletedProject);
+
+    await waitFor(() => expect(view.container.querySelector('#operation-status')).toBeNull(), {
+      timeout: 5000,
+    });
+    const prevAsmCalls = native.invoke.mock.calls.filter(
+      ([c]) => c === 'assembly_projection',
+    ).length;
+    fireEvent.click(view.getByTestId('toolbar-preview-save'));
+    const saveDlg = await waitFor(() => view.getByRole('dialog'), { timeout: 5000 });
+    await waitFor(
+      () =>
+        expect(
+          native.invoke.mock.calls.filter(([c]) => c === 'assembly_projection').length,
+        ).toBeGreaterThan(prevAsmCalls),
+      { timeout: 5000 },
+    );
+    fireEvent.click(saveDlg.querySelector('.dialog-close-btn'));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[3]);
+    await waitFor(() => expect(view.getByTestId('port-assembly-panel')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.container.querySelector('#asm-composition-select')?.textContent).toContain(compA);
+    expect(view.container.querySelector('#asm-composition-select')?.textContent).not.toContain(
+      compB,
+    );
+    expect(view.container.querySelector('.sched-detail-subtitle')?.textContent).toContain(compA);
+    expect(view.container.querySelector('.sched-detail-subtitle')?.textContent).not.toContain(
+      compB,
+    );
+    expect(view.getByTestId('asm-instance-item-SensorAlpha')).toBeTruthy();
+  });
+
+  test('P2-1: Gateway round-trip preserves source PDU filter across dual routes on same channel and keeps matrix return context & saved filters', async () => {
+    setViewportWidth(1440);
+    const makeEndpoint = ({ pduName, objectId, channelId, direction, canId }) => ({
+      canIfPduPath: `/Configuration/CanIf/Config/${pduName}`,
+      canIfPduName: pduName,
+      canIfPduObjectId: objectId,
+      globalPduPath: `/Configuration/EcuC/Config/Pdus/${pduName}`,
+      globalPduName: pduName,
+      channelId,
+      channelName: channelId,
+      physicalChannelPath: null,
+      direction,
+      canId,
+      idFormat: 'standard_11',
+      isFd: false,
+      acceptsFd: false,
+      length: 8,
+      rxLengthCheck: null,
+      ownerKind: 'com',
+      ownerPath: `/Configuration/Com/Config/${pduName}`,
+      comIpduPath: `/Configuration/Com/Config/${pduName}`,
+      txMode: null,
+      txPeriodMs: null,
+    });
+
+    const gwProject = buildBmsProject({
+      name: 'GatewayRoundtripEcu',
+      frameNames: ['RX_RouteSrcA_01Pdu', 'RX_RouteSrcB_02Pdu'],
+      frameDirections: ['RX', 'RX'],
+      secondChannelName: 'CAN1_Body',
+      secondChannelFrameNames: ['TX_RouteDstA_01Pdu', 'TX_RouteDstB_02Pdu'],
+      secondChannelDirections: ['TX', 'TX'],
+      gatewayProjection: {
+        revision: 'gw-rev-1',
+        channels: [
+          {
+            id: 'CAN0_Powertrain',
+            name: 'CAN0_Powertrain',
+            physicalChannelPath: null,
+            isFd: false,
+            maxDlc: 8,
+            rxCount: 2,
+            txCount: 0,
+          },
+          {
+            id: 'CAN1_Body',
+            name: 'CAN1_Body',
+            physicalChannelPath: null,
+            isFd: false,
+            maxDlc: 8,
+            rxCount: 0,
+            txCount: 2,
+          },
+        ],
+        pdurEndpoints: [
+          makeEndpoint({
+            pduName: 'RX_RouteSrcA_01Pdu',
+            objectId: 'canif-f0',
+            channelId: 'CAN0_Powertrain',
+            direction: 'rx',
+            canId: 0x100,
+          }),
+          makeEndpoint({
+            pduName: 'RX_RouteSrcB_02Pdu',
+            objectId: 'canif-f1',
+            channelId: 'CAN0_Powertrain',
+            direction: 'rx',
+            canId: 0x110,
+          }),
+          makeEndpoint({
+            pduName: 'TX_RouteDstA_01Pdu',
+            objectId: 'canif-c1f0',
+            channelId: 'CAN1_Body',
+            direction: 'tx',
+            canId: 0x100,
+          }),
+          makeEndpoint({
+            pduName: 'TX_RouteDstB_02Pdu',
+            objectId: 'canif-c1f1',
+            channelId: 'CAN1_Body',
+            direction: 'tx',
+            canId: 0x110,
+          }),
+        ],
+        comSignals: [],
+        pdurRoutes: [
+          {
+            path: '/Configuration/PduR/Routing/PduRRoute_A',
+            shortName: 'PduRRoute_A',
+            objectId: null,
+            sourcePduPath: '/Configuration/EcuC/Config/Pdus/RX_RouteSrcA_01Pdu',
+            destPduPath: '/Configuration/EcuC/Config/Pdus/TX_RouteDstA_01Pdu',
+            sourceHandle: 0,
+            destHandle: 0,
+            dataProvision: 'DIRECT',
+            strategy: 'direct',
+            sourceEndpoint: makeEndpoint({
+              pduName: 'RX_RouteSrcA_01Pdu',
+              objectId: 'canif-f0',
+              channelId: 'CAN0_Powertrain',
+              direction: 'rx',
+              canId: 0x100,
+            }),
+            destEndpoint: makeEndpoint({
+              pduName: 'TX_RouteDstA_01Pdu',
+              objectId: 'canif-c1f0',
+              channelId: 'CAN1_Body',
+              direction: 'tx',
+              canId: 0x100,
+            }),
+            generationSupported: true,
+            issues: [],
+          },
+          {
+            path: '/Configuration/PduR/Routing/PduRRoute_B',
+            shortName: 'PduRRoute_B',
+            objectId: null,
+            sourcePduPath: '/Configuration/EcuC/Config/Pdus/RX_RouteSrcB_02Pdu',
+            destPduPath: '/Configuration/EcuC/Config/Pdus/TX_RouteDstB_02Pdu',
+            sourceHandle: 1,
+            destHandle: 1,
+            dataProvision: 'DIRECT',
+            strategy: 'direct',
+            sourceEndpoint: makeEndpoint({
+              pduName: 'RX_RouteSrcB_02Pdu',
+              objectId: 'canif-f1',
+              channelId: 'CAN0_Powertrain',
+              direction: 'rx',
+              canId: 0x110,
+            }),
+            destEndpoint: makeEndpoint({
+              pduName: 'TX_RouteDstB_02Pdu',
+              objectId: 'canif-c1f1',
+              channelId: 'CAN1_Body',
+              direction: 'tx',
+              canId: 0x110,
+            }),
+            generationSupported: true,
+            issues: [],
+          },
+        ],
+        comMappings: [],
+        otherRoutes: [],
+        cycles: [],
+        canAuthorPdur: true,
+        pdurAuthorBlockedReason: null,
+        canAuthorComGw: true,
+        comGwAuthorBlockedReason: null,
+        comGwGenerationSupported: true,
+        comGwGenerationNotice: '',
+      },
+    });
+    setupMultiProjectAppMocks({ initialProject: gwProject });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('GatewayRoundtripEcu'),
+      { timeout: 5000 },
+    );
+
+    // 1. Open Communication -> select RX_RouteSrcB_02Pdu -> enter Gateway via "View in Gateway"
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    const rowB = Array.from(view.container.querySelectorAll('tr.comm-master-row')).find((r) =>
+      r.textContent?.includes('RX_RouteSrcB_02Pdu'),
+    );
+    fireEvent.click(rowB);
+    fireEvent.click(view.getByTestId('comm-rx-view-gw-RX_RouteSrcB_02Pdu'));
+
+    await waitFor(() => expect(view.getByTestId('comm-gateway-panel')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.getByTestId('gw-temp-filter-banner').textContent).toContain('RX_RouteSrcB_02Pdu');
+    expect(view.getByTestId('gw-pdur-source-PduRRoute_B')).toBeTruthy();
+    expect(view.queryByTestId('gw-pdur-source-PduRRoute_A')).toBeNull();
+
+    // 2. Round-trip through Architecture -> source PDU filter & Route B stay preserved (Route A still filtered out!)
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('comm-gateway-panel')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.getByTestId('gw-temp-filter-banner').textContent).toContain('RX_RouteSrcB_02Pdu');
+    expect(view.getByTestId('gw-pdur-source-PduRRoute_B')).toBeTruthy();
+    expect(view.queryByTestId('gw-pdur-source-PduRRoute_A')).toBeNull();
+
+    // 3. Apply a matrix search filter on CAN0, jump back to GW, click "Locate in matrix" on Route B,
+    //    then round-trip via Architecture -> locate banner + Restore Filter + Return to Gateway survive!
+    fireEvent.click(view.getByTestId('comm-channel-tab-CAN0_Powertrain'));
+    const searchInput = view.container.querySelector('.comm-search-input');
+    fireEvent.change(searchInput, { target: { value: 'RX_RouteSrcA' } });
+    expect(view.container.querySelectorAll('tr.comm-master-row')).toHaveLength(1);
+
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+    await waitFor(() =>
+      expect(view.getByTestId('gw-locate-matrix-source-PduRRoute_B')).toBeTruthy(),
+    );
+    fireEvent.click(view.getByTestId('gw-locate-matrix-source-PduRRoute_B'));
+
+    await waitFor(() => expect(view.getByTestId('comm-matrix-locate-banner')).toBeTruthy());
+    expect(view.getByTestId('comm-matrix-restore-filter-btn')).toBeTruthy();
+    expect(view.getByTestId('comm-matrix-return-gw-btn')).toBeTruthy();
+    expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+      'RX_RouteSrcB_02Pdu',
+    );
+
+    // Round-trip through Architecture
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+
+    await waitFor(() => expect(view.getByTestId('comm-matrix-locate-banner')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.getByTestId('comm-matrix-restore-filter-btn')).toBeTruthy();
+    expect(view.getByTestId('comm-matrix-return-gw-btn')).toBeTruthy();
+
+    // Clicking "Return to Gateway" returns to GW and restores the saved matrix filter
+    fireEvent.click(view.getByTestId('comm-matrix-return-gw-btn'));
+    await waitFor(() => expect(view.getByTestId('comm-gateway-panel')).toBeTruthy());
+    expect(view.getByTestId('gw-pdur-source-PduRRoute_B')).toBeTruthy();
+
+    fireEvent.click(view.getByTestId('comm-channel-tab-CAN0_Powertrain'));
+    expect(view.container.querySelector('.comm-search-input')?.value).toBe('RX_RouteSrcA');
+  });
+
+  test('P2-2: Exclusive search for a deleted frame temporarily clears on restore with restore-filter button, without breaking active no-match search empty state', async () => {
+    setViewportWidth(1440);
+    const initial = buildBmsProject({
+      name: 'SearchFallbackEcu',
+      dirty: true,
+      frameNames: ['Frame_Survivor_01Pdu', 'BMS_DeletedTarget_99Pdu'],
+    });
+    const mocks = setupMultiProjectAppMocks({ initialProject: initial });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('SearchFallbackEcu'),
+      { timeout: 5000 },
+    );
+
+    // 1. Enter exclusive search matching ONLY BMS_DeletedTarget_99Pdu and select it
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    const searchInput = view.container.querySelector('.comm-search-input');
+    fireEvent.change(searchInput, { target: { value: 'BMS_DeletedTarget_99Pdu' } });
+    expect(view.container.querySelectorAll('tr.comm-master-row')).toHaveLength(1);
+    fireEvent.click(view.container.querySelector('tr.comm-master-row'));
+    expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+      'BMS_DeletedTarget_99Pdu',
+    );
+
+    // 2. Leave to Architecture; remove BMS_DeletedTarget_99Pdu from projection while Frame_Survivor_01Pdu remains
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
+
+    const shrunk = buildBmsProject({
+      name: 'SearchFallbackEcu',
+      projectPath: initial.projectPath,
+      projectRoot: initial.projectRoot,
+      dirty: true,
+      frameNames: ['Frame_Survivor_01Pdu'],
+    });
+    mocks.setActiveProjectData(shrunk);
+
+    await waitFor(() => expect(view.container.querySelector('#operation-status')).toBeNull(), {
+      timeout: 5000,
+    });
+    const prevProjCalls = native.invoke.mock.calls.filter(
+      ([c]) => c === 'project_projection',
+    ).length;
+    fireEvent.click(view.getByTestId('toolbar-preview-save'));
+    const saveDlg = await waitFor(() => view.getByRole('dialog'), { timeout: 5000 });
+    await waitFor(
+      () =>
+        expect(
+          native.invoke.mock.calls.filter(([c]) => c === 'project_projection').length,
+        ).toBeGreaterThan(prevProjCalls),
+      { timeout: 5000 },
+    );
+    fireEvent.click(saveDlg.querySelector('.dialog-close-btn'));
+    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+
+    // 3. Return to Communication -> stale search temporarily cleared, Frame_Survivor_01Pdu shown, restore button available
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.container.querySelector('.comm-search-input')?.value).toBe('');
+    expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+      'Frame_Survivor_01Pdu',
+    );
+    const restoreBtn = view.getByTestId('comm-matrix-restore-filter-btn');
+    expect(restoreBtn).toBeTruthy();
+
+    // Clicking restore-filter brings back the original search query cleanly
+    fireEvent.click(restoreBtn);
+    expect(view.container.querySelector('.comm-search-input')?.value).toBe(
+      'BMS_DeletedTarget_99Pdu',
+    );
+    expect(view.getByTestId('comm-detail-empty')).toBeTruthy();
+
+    // 4. User actively typing a non-matching search preserves empty state both in-place and across round-trip
+    //    (because the remembered Frame_Survivor_01Pdu still exists in the model!)
+    fireEvent.change(view.container.querySelector('.comm-search-input'), {
+      target: { value: '' },
+    });
+    expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+      'Frame_Survivor_01Pdu',
+    );
+    fireEvent.change(view.container.querySelector('.comm-search-input'), {
+      target: { value: 'USER_TYPED_NO_MATCH' },
+    });
+    expect(view.getByTestId('comm-detail-empty')).toBeTruthy();
+
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
+    await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
+    fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
+    await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
+      timeout: 5000,
+    });
+    expect(view.container.querySelector('.comm-search-input')?.value).toBe('USER_TYPED_NO_MATCH');
+    expect(view.getByTestId('comm-detail-empty')).toBeTruthy();
+  });
+
+  test('P2-3: Closing Settings via Escape suppresses TooltipProvider.onOpen so hovering another button after > 300ms still respects full 450ms delay', async () => {
+    setViewportWidth(1440);
+    const project = buildBmsProject({ name: 'TooltipDelayEcu', dirty: true });
+    setupMultiProjectAppMocks({ initialProject: project });
+
+    const view = render(React.createElement(App));
+    await waitFor(
+      () => expect(view.getByTestId('workspace-name').textContent).toBe('TooltipDelayEcu'),
+      { timeout: 5000 },
+    );
+    await waitFor(() => expect(view.container.querySelector('.toolbar-settings-btn')).toBeTruthy());
+    await waitFor(() => expect(view.container.querySelector('#operation-status')).toBeNull(), {
+      timeout: 5000,
+    });
+
+    const settingsBtn = view.container.querySelector('.toolbar-settings-btn');
+    const leftToggleBtn = view.getByTestId('layout-toggle-left');
+
+    // Open Settings via click and close via Escape (focus returns to settingsBtn)
+    settingsBtn.focus();
+    fireEvent.click(settingsBtn);
+    await waitFor(() => view.getByRole('dialog'), { timeout: 5000 });
+
+    vi.useFakeTimers();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    act(() => {
+      vi.advanceTimersByTime(0);
+    });
+    expect(view.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(settingsBtn);
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+
+    // Do nothing else, wait > 300ms (past Radix skipDelayDuration), then hover another topbar button
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+    fireEvent.pointerMove(leftToggleBtn, { pointerType: 'mouse' });
+
+    // Must NOT open immediately (0ms) or before 450ms delayDuration
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+
+    // Opens cleanly once past 450ms delayDuration
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(document.querySelectorAll('[role="tooltip"]').length).toBeGreaterThan(0);
+
+    fireEvent.pointerLeave(leftToggleBtn, { pointerType: 'mouse' });
+    expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
+    vi.useRealTimers();
   });
 });

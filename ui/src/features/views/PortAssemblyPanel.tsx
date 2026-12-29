@@ -80,7 +80,8 @@ export function PortAssemblyPanel({
   onChangeComposition,
   selectedInstancePath,
   onSelectInstancePath,
-  explicitInstanceScrollSeq = 0,
+  explicitInstanceScrollRequest = null,
+  onExplicitInstanceScrollConsumed,
   initialLockEndpoint,
   initialHighlightConnector,
   initialInstanceFilter,
@@ -100,7 +101,8 @@ export function PortAssemblyPanel({
   onChangeComposition: (comp: string) => void;
   selectedInstancePath: string | null;
   onSelectInstancePath: (instancePath: string) => void;
-  explicitInstanceScrollSeq?: number;
+  explicitInstanceScrollRequest?: { instancePath: string; seq: number } | null;
+  onExplicitInstanceScrollConsumed?: (seq: number) => void;
   initialLockEndpoint: PortEndpoint | null;
   initialHighlightConnector: string | null;
   initialInstanceFilter: string | null;
@@ -120,8 +122,11 @@ export function PortAssemblyPanel({
     () => savedAssemblyNav?.selectedInstancePath ?? null,
   );
   const didRestoreRailScrollRef = useRef(false);
-  const initialRailScrollTopRef = useRef(savedAssemblyNav?.assemblyRailScrollTop ?? 0);
   const lastHandledInstanceScrollSeqRef = useRef(0);
+  const onExplicitScrollConsumedRef = useRef(onExplicitInstanceScrollConsumed);
+  useLayoutEffect(() => {
+    onExplicitScrollConsumedRef.current = onExplicitInstanceScrollConsumed;
+  }, [onExplicitInstanceScrollConsumed]);
 
   const [narrowLayout, setNarrowLayout] = useState(false);
   const [railSearch, setRailSearch] = useState('');
@@ -184,6 +189,25 @@ export function PortAssemblyPanel({
     setAppliedHighlightProp(initialHighlightConnector);
     if (initialHighlightConnector) {
       setHighlightedConnectorPath(initialHighlightConnector);
+    }
+  }
+  const [appliedExplicitScrollSeq, setAppliedExplicitScrollSeq] = useState<number>(
+    explicitInstanceScrollRequest?.seq ?? 0,
+  );
+  if ((explicitInstanceScrollRequest?.seq ?? 0) !== appliedExplicitScrollSeq) {
+    const nextSeq = explicitInstanceScrollRequest?.seq ?? 0;
+    setAppliedExplicitScrollSeq(nextSeq);
+    if (explicitInstanceScrollRequest) {
+      setRailSearch('');
+      setConnectorScope('instance');
+    }
+  }
+  const [appliedInstanceFilter, setAppliedInstanceFilter] = useState(initialInstanceFilter);
+  if (initialInstanceFilter !== appliedInstanceFilter) {
+    setAppliedInstanceFilter(initialInstanceFilter);
+    if (initialInstanceFilter) {
+      setRailSearch('');
+      setConnectorScope('instance');
     }
   }
 
@@ -279,37 +303,6 @@ export function PortAssemblyPanel({
     initialInstanceFilter,
     rememberedInstancePath,
     connectorCountByInstance,
-  ]);
-
-  useLayoutEffect(() => {
-    const scroller = railScrollRef.current;
-    if (!scroller || !model.available) return;
-    const hasExplicitScroll =
-      explicitInstanceScrollSeq > lastHandledInstanceScrollSeqRef.current ||
-      Boolean(initialInstanceFilter);
-    if (hasExplicitScroll && activeInstance) {
-      lastHandledInstanceScrollSeqRef.current = explicitInstanceScrollSeq;
-      didRestoreRailScrollRef.current = true;
-      const targetRow = Array.from(
-        scroller.querySelectorAll<HTMLElement>('[data-instance-group]'),
-      ).find((el) => el.dataset.instanceGroup === activeInstance.instance.path);
-      targetRow?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      navMemory.patchScheduling(navProjectKey, { assemblyRailScrollTop: scroller.scrollTop });
-      return;
-    }
-    if (!didRestoreRailScrollRef.current) {
-      didRestoreRailScrollRef.current = true;
-      if (initialRailScrollTopRef.current > 0) {
-        scroller.scrollTop = initialRailScrollTopRef.current;
-      }
-    }
-  }, [
-    model.available,
-    explicitInstanceScrollSeq,
-    initialInstanceFilter,
-    activeInstance,
-    navMemory,
-    navProjectKey,
   ]);
 
   // Active boundary port in Delegation mode
@@ -506,6 +499,67 @@ export function PortAssemblyPanel({
       return hay.includes(railQuery);
     });
   }, [model.instances, initialInstanceFilter, railQuery]);
+
+  useLayoutEffect(() => {
+    const scroller = railScrollRef.current;
+    if (!scroller || !model.available) return;
+    if (
+      explicitInstanceScrollRequest &&
+      explicitInstanceScrollRequest.seq !== lastHandledInstanceScrollSeqRef.current
+    ) {
+      const targetPath = explicitInstanceScrollRequest.instancePath;
+      if (!delegationMode) {
+        const targetRow = Array.from(
+          scroller.querySelectorAll<HTMLElement>('[data-instance-group]'),
+        ).find((el) => el.dataset.instanceGroup === targetPath);
+        if (targetRow) {
+          lastHandledInstanceScrollSeqRef.current = explicitInstanceScrollRequest.seq;
+          didRestoreRailScrollRef.current = true;
+          const scrollerRect = scroller.getBoundingClientRect();
+          const rowRect = targetRow.getBoundingClientRect();
+          if (scrollerRect.height > 0 && rowRect.height > 0) {
+            if (rowRect.top < scrollerRect.top) {
+              scroller.scrollTop = Math.max(
+                0,
+                scroller.scrollTop - (scrollerRect.top - rowRect.top) - 4,
+              );
+            } else if (rowRect.bottom > scrollerRect.bottom) {
+              scroller.scrollTop += rowRect.bottom - scrollerRect.bottom + 4;
+            }
+          }
+          targetRow.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+          navMemory.patchScheduling(navProjectKey, { assemblyRailScrollTop: scroller.scrollTop });
+          onExplicitScrollConsumedRef.current?.(explicitInstanceScrollRequest.seq);
+          return;
+        }
+      }
+      // Only discard the scroll request without a DOM row if the target truly does not exist
+      // in the full assembly projection (stale reference); otherwise wait for composition/filter sync.
+      const existsInProjection = Boolean(
+        c.assemblyProjection?.instances.some((inst) => inst.path === targetPath),
+      );
+      if (!existsInProjection) {
+        lastHandledInstanceScrollSeqRef.current = explicitInstanceScrollRequest.seq;
+        onExplicitScrollConsumedRef.current?.(explicitInstanceScrollRequest.seq);
+      }
+      return;
+    }
+    if (!didRestoreRailScrollRef.current) {
+      didRestoreRailScrollRef.current = true;
+      const latestSavedTop = navMemory.getScheduling(navProjectKey)?.assemblyRailScrollTop ?? 0;
+      if (latestSavedTop > 0) {
+        scroller.scrollTop = latestSavedTop;
+      }
+    }
+  }, [
+    model.available,
+    c.assemblyProjection,
+    delegationMode,
+    explicitInstanceScrollRequest,
+    filteredRailInstances,
+    navMemory,
+    navProjectKey,
+  ]);
 
   const filteredBoundaryPorts = useMemo(() => {
     if (!railQuery) return model.boundaryPorts;
@@ -1181,6 +1235,7 @@ export function PortAssemblyPanel({
                     label: comp,
                   }))}
                   onValueChange={(next) => {
+                    setRememberedInstancePath(null);
                     onChangeComposition(next);
                     setLockedSourceKey(null);
                     setSelectedTargetKey(null);

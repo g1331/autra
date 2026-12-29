@@ -34,6 +34,25 @@ export type CommBitByteSelection = {
   byteIndex: number;
 };
 
+export type CommGatewaySourcePduFilter = {
+  canIfPduPath: string;
+  frameName: string;
+  channelId: string;
+};
+
+export type CommMatrixSavedFilters = {
+  search: string;
+  dirFilter: 'ALL' | 'TX' | 'RX';
+  targetLabel: string;
+};
+
+export type CommGatewayReturnContext = {
+  gwMode: GatewaySubMode;
+  sourceChannel: string;
+  targetChannel: string;
+  selectedId: string | null;
+};
+
 export type CommunicationViewMemory = {
   channelTab: string;
   channelSubTab: 'matrix' | 'nm';
@@ -49,7 +68,10 @@ export type CommunicationViewMemory = {
   gwMode: GatewaySubMode;
   gwSourceChannel: string;
   gwTargetChannel: string;
+  gwSourcePduFilter: CommGatewaySourcePduFilter | null;
   gwSelectedRouteId: string | null;
+  matrixSavedFilters: CommMatrixSavedFilters | null;
+  gwReturnContext: CommGatewayReturnContext | null;
 };
 
 export type SchedulingViewMemory = {
@@ -139,6 +161,9 @@ export function createViewNavigationMemoryStore(): ViewNavigationMemoryStore {
       communication = {
         ...snapshot,
         selectedBitByte: snapshot.selectedBitByte ? { ...snapshot.selectedBitByte } : null,
+        gwSourcePduFilter: snapshot.gwSourcePduFilter ? { ...snapshot.gwSourcePduFilter } : null,
+        matrixSavedFilters: snapshot.matrixSavedFilters ? { ...snapshot.matrixSavedFilters } : null,
+        gwReturnContext: snapshot.gwReturnContext ? { ...snapshot.gwReturnContext } : null,
         frameListScrollTop:
           Number.isFinite(snapshot.frameListScrollTop) && snapshot.frameListScrollTop > 0
             ? snapshot.frameListScrollTop
@@ -163,6 +188,24 @@ export function createViewNavigationMemoryStore(): ViewNavigationMemoryStore {
               ? { ...patch.selectedBitByte }
               : null
             : communication.selectedBitByte,
+        gwSourcePduFilter:
+          patch.gwSourcePduFilter !== undefined
+            ? patch.gwSourcePduFilter
+              ? { ...patch.gwSourcePduFilter }
+              : null
+            : communication.gwSourcePduFilter,
+        matrixSavedFilters:
+          patch.matrixSavedFilters !== undefined
+            ? patch.matrixSavedFilters
+              ? { ...patch.matrixSavedFilters }
+              : null
+            : communication.matrixSavedFilters,
+        gwReturnContext:
+          patch.gwReturnContext !== undefined
+            ? patch.gwReturnContext
+              ? { ...patch.gwReturnContext }
+              : null
+            : communication.gwReturnContext,
       };
     },
     getLastConsumedCommFocus: (projectKey) =>
