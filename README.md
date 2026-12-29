@@ -28,7 +28,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra interactive layered architecture canvas showing Application SWCs, RTE + BSW Scheduler, all 38 Classic AUTOSAR BSW/MCAL modules, and Virtual Host Runtime">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra in Harbor with the project tree collapsed and all five Classic AUTOSAR layers visible">
 </picture>
 
 <br>
@@ -52,46 +52,46 @@
 
 ## Feature Gallery
 
-All screenshots below are captured directly from Autra `v0.5.0` in both light and dark themes and adapt automatically to your GitHub color scheme.
+Harbor is the default of four built-in presets. The workbench follows the system color scheme by default. These 1440 × 900 Chromium captures use sample project data and switch between Harbor Light and Dark with your GitHub theme.
 
 ### 38-Module Layered Architecture Canvas
 
-Full Classic AUTOSAR R24-11 layered view spanning Application SWCs, RTE + BSW Scheduler, System (`Os`, `EcuM`, `BswM`, `Det`, `Dem`, `FiM`, `Xcp`, `WdgM`, `WdgIf`), Memory (`NvM`, `MemIf`, `Fee`, `MemAcc`, `Crc`), Communication & Diagnostics (`Com`, `E2E`, `Dcm`, `PduR`, `LSduR`, `ComM`, `Nm`, `CanSM`, `CanNm`, `CanTp`, `CanIf`, `CanTrcv`, `LinSM`, `LinIf`, `LinTrcv`), I/O (`IoHwAb`, alongside an application-owned `CDD` placeholder outside the 38 delivered BSW/MCAL modules), and MCAL drivers (`Wdg`, `Gpt`, `Fls`, `Can`, `Lin`, `Dio`, `Adc`, `Pwm`), with hover-activated path highlighting.
+The architecture canvas opens with the project tree collapsed so you can see all five Classic AUTOSAR R24-11 layers at once, from application SWCs down to the virtual host runtime, including the RTE and BSW scheduler, BSW stack and MCAL drivers. Hover over a module to highlight its connections. The 38 BSW/MCAL modules are grouped by function across System (`Os`, `EcuM`, `BswM`, `Det`, `Dem`, `FiM`, `Xcp`, `WdgM`, `WdgIf`), Memory (`NvM`, `MemIf`, `Fee`, `MemAcc`, `Crc`), Communication & Diagnostics (`Com`, `E2E`, `Dcm`, `PduR`, `LSduR`, `ComM`, `Nm`, `CanSM`, `CanNm`, `CanTp`, `CanIf`, `CanTrcv`, `LinSM`, `LinIf`, `LinTrcv`), I/O (`IoHwAb`, alongside an application-owned `CDD` placeholder outside the 38 delivered BSW/MCAL modules), and MCAL drivers (`Wdg`, `Gpt`, `Fls`, `Can`, `Lin`, `Dio`, `Adc`, `Pwm`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-architecture-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-architecture-light.png">
-  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Autra layered architecture panorama showing Application SWCs, RTE + BSW Scheduler, all 38 Classic AUTOSAR BSW/MCAL modules, CDD placeholder, and Virtual Host Runtime">
+  <img src="docs/images/autra-architecture-light.png" width="100%" alt="Application SWCs, RTE, BSW, MCAL and the virtual host runtime on the VehicleEcu canvas">
 </picture>
 
 ### Communication Matrix & 8/64-Byte Signal Bit Grid
 
-Multi-channel Classical CAN, CAN FD (up to 64 B), and LIN communication workbench with inline signal editing, 11/29-bit IDs, Intel/Motorola byte-order indicators, `ComSignalGroup` and deadline configuration, empty-tail folding, cross-channel `PduR` gateway inspection, lossless DBC delta merge, and per-channel DBC export.
+Configure multiple Classical CAN, CAN FD and LIN channels, inspect cross-channel `PduR` routes, merge DBC changes losslessly and export a DBC per channel. Select an RX or TX frame to edit signals inline, check 11/29-bit CAN IDs and Intel/Motorola byte order, or configure `ComSignalGroup` and deadline monitoring. The 64-byte CAN FD grid shows all 512 bits at once. Select a byte to map `b7` through `b0` to absolute bit positions, or fold unused trailing bytes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-communication-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-communication-light.png">
-  <img src="docs/images/autra-communication-light.png" width="100%" alt="Autra communication matrix showing CAN FD and Classical CAN frames, inline signal editor, and 64-byte signal bit grid">
+  <img src="docs/images/autra-communication-light.png" width="100%" alt="RX and TX frames beside the 64-byte CAN FD grid and the b7 to b0 ruler for byte 0">
 </picture>
 
 ### Interactive Virtual ECU & UDS Diagnostic Testbench
 
-Build and run the generated C99 + FreeRTOS SC1 deterministic virtual ECU directly inside the workbench—executing the real compiled BSW/MCAL stack under a millisecond-deterministic logical clock with strict `SchM` exclusive-area guards. Stimulate configured CAN/LIN signals with live encoded payload previews, step or fast-forward virtual time, bridge to `SocketCAN` / `python-can`, inspect cross-channel gateway forwarding, drive the 5-tab UDS console (`0x10`–`0x85`, `0x28`, `0x19 04` freeze frames, `0x10 02 / 0x11`), and test warm restarts versus cold power-loss resets over the virtual NOR flash store.
+Build and run a C99 + FreeRTOS SC1 virtual ECU in the workbench. The compiled BSW/MCAL stack runs on a deterministic millisecond clock with `SchM` exclusive-area guards and task stack monitoring. A green dot on the left rail shows when the ECU is running. Stimulate CAN/LIN signals, preview encoded payloads, step or fast-forward virtual time, inspect cross-channel gateway traffic and bridge to external buses via `SocketCAN` or `python-can`. Pin a reference frame and select a current frame. The two cursors snap to discrete bus events and show the signed time difference (±Δt). Use the five-tab UDS console (`0x10`–`0x85`, including `0x28`, `0x19 04` freeze frames and `0x10 02 / 0x11`) and compare virtual NOR persistence after a warm restart or a simulated power loss.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-testbench-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-testbench-light.png">
-  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Autra interactive virtual ECU testbench showing running status, OS/CAN/DTC runtime telemetry, CAN signal sliders, encoded payload preview, and live XCP and UDS traffic traces">
+  <img src="docs/images/autra-testbench-light.png" width="100%" alt="Running virtual ECU with a pinned reference frame, selected current frame and signed time difference">
 </picture>
 
-### ECU Handoff Preview & Collapsible Source Diff
+### Source Delivery & Git-Style Diff
 
-Every ECU handoff export runs through a non-destructive preview dialog featuring a Tree/List file explorer, a virtual-scroll full-source viewer, collapsible unchanged diff context hunks, and unified or split diffs with inline word highlights. Configuration saves separately offer a non-destructive ARXML Git diff with a business semantic summary and byte-preserving writes for untouched files.
+Preview each ECU handoff before writing files. Switch between tree and list views to review added (`A`), modified (`M`), deleted (`D`) and preserved (`P`) files. Browse full source with virtual scrolling or compare unified and split diffs with red deletions, green additions, inline word highlights and collapsible unchanged context. Before saving configuration, review a separate non-destructive Git-style ARXML diff and a summary of what changed in the ECU configuration. Untouched files remain byte-for-byte identical.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/autra-diff-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/images/autra-diff-light.png">
-  <img src="docs/images/autra-diff-light.png" width="100%" alt="Autra ECU handoff export preview dialog showing generated file tree, inline changes in Com_Cfg.c, and collapsed unchanged diff context hunks">
+  <img src="docs/images/autra-diff-light.png" width="100%" alt="Export preview with A, M, D and P file markers and a unified Com_PBcfg.c diff">
 </picture>
 
 ---
