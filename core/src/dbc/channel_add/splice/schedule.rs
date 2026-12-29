@@ -6,10 +6,7 @@ use crate::message::LocalizedText;
 pub(super) fn append(patch: &mut ChannelPatch<'_, '_>, comm: &str) -> Result<(), LocalizedText> {
     let xml = patch.xml;
     let mut mappings = Vec::new();
-    for node in xml
-        .nodes()
-        .filter(|node| definition(*node) == Some("RteBswPositionInTask"))
-    {
+    for node in xml.defined("RteBswPositionInTask") {
         let value = child(node, "VALUE")?;
         let position = value
             .text()
@@ -44,10 +41,7 @@ pub(super) fn append(patch: &mut ChannelPatch<'_, '_>, comm: &str) -> Result<(),
                     .replace_range(value.range(), format!("<VALUE>{next}</VALUE>"));
             }
         }
-        for node in xml
-            .nodes()
-            .filter(|node| definition(*node) == Some("RtePositionInTask"))
-        {
+        for node in xml.defined("RtePositionInTask") {
             let value = child(node, "VALUE")?;
             let position = value
                 .text()
@@ -149,8 +143,8 @@ pub(super) fn append(patch: &mut ChannelPatch<'_, '_>, comm: &str) -> Result<(),
     let event_path = format!("{behavior_path}/{event_name}");
 
     let period = xml
-        .nodes()
-        .find(|node| definition(*node) == Some("CanMainFunctionRWPeriods"))
+        .defined("CanMainFunctionRWPeriods")
+        .next()
         .and_then(|rw| crate::dbc::diff_merge::index::ecuc_param_text(rw, "/CanMainFunctionPeriod"))
         .unwrap_or("0.001");
 

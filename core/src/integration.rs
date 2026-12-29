@@ -61,7 +61,7 @@ pub use inspect::configuration::{ConfigurationRecord, EventAssignment};
 pub use inspect::diagnostic::DiagnosticContract;
 pub use inspect::mode::{ModeChannel, ModeRule, ModeRuntimeContract, ModeUser};
 pub use inspect::os_tasks::{AppMode, InternalResource, OsTaskConfiguration, Resource, Task};
-pub(crate) use inspect::plan::build_workspace_plan;
+pub(crate) use inspect::plan::{CompositionInputs, build_workspace_plan};
 pub use inspect::plan::{
     HandleAssignment, PlanDescription, ValidatedIntegrationPlan, build_plan_native,
 };
@@ -356,6 +356,7 @@ pub struct ObjectIdentity {
 /// ValidatedIntegrationPlan: reference/XSD closure cannot prove semantic
 /// type, communication, scheduling or producer closure.
 pub struct InputInspection {
+    composition: Option<std::sync::Arc<CompositionInputs>>,
     sources: Vec<InputSource>,
     identities: Vec<SourceIdentity>,
     graph: graph::Graph,
@@ -381,7 +382,7 @@ impl InputInspection {
                 ObjectIdentity {
                     path: path.clone(),
                     kind: element.tag.clone(),
-                    file: element.file.clone(),
+                    file: element.file.to_string(),
                 }
             })
             .collect()
@@ -504,8 +505,9 @@ fn inspect_inputs(
     if !reference_errors.is_empty() {
         return Err(reference_errors);
     }
-    if !workspace.is_some_and(|ws| ws.definitions_clean_for(&sorted, catalog)) {
-        let mut definition_validation = catalog
+    let clean = workspace.filter(|ws| ws.definitions_clean_for(&sorted, catalog));
+    if clean.is_none() {
+        let (mut definition_validation, _) = catalog
             .validate_parsed_documents(&files, &documents)
             .map_err(&tool_error)?;
         definition_validation.diagnostics.retain(|diagnostic| {
@@ -523,7 +525,7 @@ fn inspect_inputs(
                 .objects
                 .values()
                 .map(|index| &graph.elements[*index])
-                .filter(|element| element.file == source.logical_path)
+                .filter(|element| element.file.as_ref() == source.logical_path)
                 .map(|element| element.tag.as_str())
                 .collect();
             let mut roles = Vec::new();
@@ -567,7 +569,18 @@ fn inspect_inputs(
     if let Some(identity) = sorted.iter().find_map(InputSource::project_identity) {
         validation_dependencies.insert("project.sha256".into(), identity.into());
     }
+    // Successful composition contracts contain no file locations. Reuse only
+    // for the identical ordered, unfiltered mainline graph after the target's
+    // own schema, consumer and reference checks above.
+    let composition = clean
+        .filter(|_| {
+            sorted
+                .iter()
+                .all(|s| !s.excluded && s.project_identity().is_none())
+        })
+        .and_then(crate::Workspace::checked_composition);
     Ok(InputInspection {
+        composition,
         sources: sorted,
         identities,
         graph,

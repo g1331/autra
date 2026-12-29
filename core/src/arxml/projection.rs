@@ -47,6 +47,9 @@ pub(super) struct SourceSnapshot {
     pub references: Vec<ReferenceEdge>,
     pub extension_definitions: Vec<ExtensionDefinitionView>,
     pub validation: Vec<ScopeValidation>,
+    pub explicit_issues: Vec<Issue>,
+    unresolved: UnresolvedRefCounts,
+    pub composition: Option<Arc<crate::integration::CompositionInputs>>,
     pub object_by_id: BTreeMap<String, usize>,
     pub field_by_id: BTreeMap<String, usize>,
     pub paths: BTreeMap<String, Vec<usize>>,
@@ -339,7 +342,10 @@ fn definition_template_normalized(
 }
 
 impl Workspace {
-    pub(super) fn rebuild_snapshot(&mut self) -> Result<(), crate::message::LocalizedText> {
+    pub(super) fn rebuild_snapshot(
+        &mut self,
+        check_replacements: bool,
+    ) -> Result<(), crate::message::LocalizedText> {
         #[cfg(feature = "verification-metrics")]
         crate::verification::before(crate::verification::Phase::SnapshotBuild);
         let previous = self.snapshot.clone();
@@ -386,15 +392,38 @@ impl Workspace {
             .collect();
         let mut catalog_children_cache: HashMap<&str, Vec<&DefinitionDescriptor>> = HashMap::new();
         let mut permitted_child_defs_cache: HashMap<String, HashSet<&str>> = HashMap::new();
+        let mut present: HashSet<(usize, &str)> = HashSet::new();
         let semantics = self.projection_semantics();
         // Keep the parsed trees only until this snapshot's schema and
         // definition passes finish. Layered projects select a subset below.
         let mut documents = Vec::with_capacity(self.files.len());
+        let mut names = Vec::with_capacity(self.files.len());
         for (source, file) in self.files.iter().enumerate() {
+            if !check_replacements && file.text != file.saved && !file.created_in_memory {
+                self.ensure_source_writable(source)?;
+            }
+            #[cfg(feature = "verification-metrics")]
+            crate::verification::before(crate::verification::Phase::SourceScan);
+            let document = Document::parse(&file.text).map_err(|error| error.to_string())?;
+            names.push(crate::xml_paths::NamedPaths::new(&document, |node| {
+                child_text(node, "SHORT-NAME")
+            }));
+            documents.push(document);
+        }
+        // Resolve against all files, including unselected layers. Replacement
+        // diagnostics precede writability and schema errors. The published
+        // snapshot retains only findings, never an XML tree.
+        (snapshot.unresolved, snapshot.explicit_issues) = self.reference_checks(&documents, &names);
+        if check_replacements {
+            check_new_unresolved(&previous.unresolved, &snapshot.unresolved)?;
+        }
+        for (source, file) in self.files.iter().enumerate() {
+            let document = &documents[source];
+            let short_names = &names[source];
             let input = self.source_input(source);
             let source_lock = self.source_lock(source);
             let layer_only = self.is_layered_project() && source_lock.is_none();
-            if file.text != file.saved && !file.created_in_memory {
+            if check_replacements && file.text != file.saved && !file.created_in_memory {
                 self.ensure_source_writable(source)?;
             }
             let path = file.path.display().to_string();
@@ -411,9 +440,6 @@ impl Workspace {
                 role_hint: input.and_then(|i| i.role_hint.clone()),
                 sha256: hex::encode(Sha256::digest(file.text.as_bytes())),
             });
-            #[cfg(feature = "verification-metrics")]
-            crate::verification::before(crate::verification::Phase::SourceScan);
-            let document = Document::parse(&file.text).map_err(|error| error.to_string())?;
             // Elements are visited in source order. A foreign or SDG subtree
             // stays opaque through its closing tag, including nested AUTOSAR nodes.
             let mut opaque_end = 0;
@@ -448,8 +474,6 @@ impl Workspace {
             });
             // Ancestors such as ELEMENTS can have thousands of siblings. Index
             // their immutable facts once in O(N) instead of rescanning per object.
-            let short_names =
-                crate::xml_paths::NamedPaths::new(&document, |node| child_text(node, "SHORT-NAME"));
             let mut unsafe_ancestors: HashSet<roxmltree::NodeId> = HashSet::new();
             let mut unsafe_descendants: HashSet<roxmltree::NodeId> = HashSet::new();
             let mut unsupported_edition_nodes: HashSet<roxmltree::NodeId> = HashSet::new();
@@ -484,7 +508,7 @@ impl Workspace {
                     }
                 }
             }
-            let mut node_objects = HashMap::new();
+            let mut node_objects: Vec<Option<usize>> = vec![None; document.descendants().len()];
             let mut origins = HashMap::new();
             let mut object_ordinals: HashMap<(String, String), usize> = HashMap::new();
             for node in document.descendants().filter(|node| {
@@ -542,9 +566,10 @@ impl Workspace {
                 let parent_id = node
                     .ancestors()
                     .skip(1)
-                    .find_map(|ancestor| node_objects.get(&ancestor.id()).cloned());
-                node_objects.insert(node.id(), object_id.clone());
+                    .find_map(|ancestor| node_objects[ancestor.id().get_usize()])
+                    .map(|index| snapshot.objects[index].view.object_id.clone());
                 let index = snapshot.objects.len();
+                node_objects[node.id().get_usize()] = Some(index);
                 snapshot.paths.entry(path.clone()).or_default().push(index);
                 snapshot.object_by_id.insert(object_id.clone(), index);
                 let lock = if let Some((lock, message)) = &source_lock {
@@ -605,7 +630,7 @@ impl Workspace {
                     ordinal: occurrence,
                 });
             }
-            let mut ordinals: HashMap<(String, String, String), usize> = HashMap::new();
+            let mut ordinals: HashMap<(usize, String, &str), usize> = HashMap::new();
             for node in document
                 .descendants()
                 .filter(|node| node.is_element() && node.tag_name().namespace() == Some(NS))
@@ -640,17 +665,15 @@ impl Workspace {
                 if !is_parameter && !is_reference && !is_scalar {
                     continue;
                 }
-                let Some(object_id) = node
+                let Some(object_index) = node
                     .ancestors()
                     .skip(1)
-                    .find_map(|ancestor| node_objects.get(&ancestor.id()))
+                    .find_map(|ancestor| node_objects[ancestor.id().get_usize()])
                 else {
                     continue;
                 };
-                let Some(&object_index) = snapshot.object_by_id.get(object_id) else {
-                    continue;
-                };
                 let object = &snapshot.objects[object_index];
+                let object_id = &object.view.object_id;
                 let definition_id = if is_parameter {
                     definition(node).unwrap_or_default()
                 } else {
@@ -683,19 +706,19 @@ impl Workspace {
                 } else {
                     Some(node)
                 };
-                let mut descriptor =
-                    self.catalog
-                        .get(&definition_id)
-                        .cloned()
-                        .unwrap_or_else(|| {
-                            readonly_definition(
-                                definition_id.clone(),
-                                element,
-                                crate::product_message!(
-                                    "backend.arxml.projection.unknown_definition_or_source_field"
-                                ),
-                            )
-                        });
+                let known = self.catalog.get(&definition_id);
+                if let Some(field) = known {
+                    present.insert((object_index, field.definition_id.as_str()));
+                }
+                let mut descriptor = known.cloned().unwrap_or_else(|| {
+                    readonly_definition(
+                        definition_id.clone(),
+                        element,
+                        crate::product_message!(
+                            "backend.arxml.projection.unknown_definition_or_source_field"
+                        ),
+                    )
+                });
                 let permitted_owner = !is_parameter
                     || object.view.definition_id.as_deref().is_some_and(|id| {
                         if let Some(allowed) = permitted_child_defs_cache.get(id) {
@@ -715,7 +738,7 @@ impl Workspace {
                 let foreign_context = node
                     .ancestors()
                     .skip(1)
-                    .take_while(|ancestor| !node_objects.contains_key(&ancestor.id()))
+                    .take_while(|ancestor| node_objects[ancestor.id().get_usize()].is_none())
                     .any(|ancestor| {
                         ancestor.is_element() && ancestor.tag_name().namespace() != Some(NS)
                     });
@@ -757,7 +780,7 @@ impl Workspace {
                         })
                         .unwrap_or(ValueState::Absent)
                 };
-                let key = (object_id.clone(), definition_id.clone(), element.to_owned());
+                let key = (object_index, definition_id.clone(), element);
                 let slot = ordinals.entry(key).or_default();
                 let ordinal = *slot;
                 *slot += 1;
@@ -770,9 +793,9 @@ impl Workspace {
                     .insert(field_id.clone(), snapshot.fields.len());
                 snapshot.fields.push(IndexedField {
                     view: FieldDescriptor {
-                        lock: (unsafe_context && self.catalog.get(&definition_id).is_some())
+                        lock: (unsafe_context && known.is_some())
                             .then(|| EditLock::new(LockReason::UnsafeXmlContext)),
-                        provenance: if self.catalog.get(&definition_id).is_none()
+                        provenance: if known.is_none()
                             || element == "SD"
                                 && node.ancestors().any(|n| {
                                     n.has_tag_name((NS, "ADMIN-DATA"))
@@ -799,8 +822,8 @@ impl Workspace {
                     ordinal,
                 });
             }
-            documents.push(document);
         }
+        drop(names);
         // ARPackage is an open set: different sources may own fragments of one
         // package. Explicit source/object identity makes child creation local;
         // rename/remove still reject an ambiguous package path independently.
@@ -840,17 +863,6 @@ impl Workspace {
             }
         }
         // Descriptors for absent fields carry default provenance without materializing XML.
-        let present: HashSet<(usize, &str)> = snapshot
-            .fields
-            .iter()
-            .filter_map(|field| {
-                let descriptor = self.catalog.get(&field.view.definition.definition_id)?;
-                Some((
-                    *snapshot.object_by_id.get(&field.view.object_id)?,
-                    descriptor.definition_id.as_str(),
-                ))
-            })
-            .collect();
         for (object_index, object) in snapshot.objects.iter().enumerate() {
             let Some(definition_id) = object.view.definition_id.as_deref() else {
                 continue;
@@ -1014,11 +1026,10 @@ impl Workspace {
         };
         match crate::rules::validate_native_with_documents(&files, &documents) {
             Ok(native) => {
-                snapshot.validation = vec![
-                    safety,
-                    native,
-                    self.catalog.validate_parsed_documents(&files, &documents)?,
-                ]
+                let (definition, composition) =
+                    self.catalog.validate_parsed_documents(&files, &documents)?;
+                snapshot.validation = vec![safety, native, definition];
+                snapshot.composition = composition;
             }
             Err(message) => {
                 snapshot.rule_fault = Some(message.clone());

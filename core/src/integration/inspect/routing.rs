@@ -218,14 +218,10 @@ pub(super) fn inspect_transport<'a>(
             cdd,
         });
     }
-    let input_routes: Vec<_> = graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "PduRRoutingPath"))
-        .collect();
+    let input_routes = graph.containers("PduRRoutingPath");
     let mut gateway_pdus = BTreeSet::new();
     let owned_pdus: BTreeSet<_> = routes.iter().map(|route| route.pdu.clone()).collect();
-    for path in input_routes {
+    for &path in input_routes {
         if !routes
             .iter()
             .any(|route| route.path == graph.elements[path].object)

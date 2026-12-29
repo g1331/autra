@@ -11,7 +11,7 @@ pub(in crate::integration) struct Element {
     pub attributes: BTreeMap<String, String>,
     pub children: Vec<usize>,
     pub parent: Option<usize>,
-    pub file: String,
+    pub file: std::sync::Arc<str>,
     pub object: String,
 }
 
@@ -111,6 +111,7 @@ impl Graph {
             self.objects = retained;
             // Selection queried the unfiltered index. Rebuild for the active set.
             self.by_kind.take();
+            self.containers.take();
         }
         Ok(())
     }
@@ -164,13 +165,19 @@ impl Graph {
             included
                 .iter()
                 .zip(documents)
-                .map(|(source, document)| (source.logical_path.as_str(), document)),
+                .map(|(source, document)| (source.logical_path.as_str(), document, None)),
             external,
         )
     }
 
     fn build_documents<'a, 'input>(
-        sources: impl Iterator<Item = (&'a str, &'a Document<'input>)>,
+        sources: impl Iterator<
+            Item = (
+                &'a str,
+                &'a Document<'input>,
+                Option<&'a crate::xml_paths::NamedPaths>,
+            ),
+        >,
         external: BTreeMap<String, String>,
     ) -> Result<Self, Vec<PlanDiagnostic>>
     where
@@ -185,12 +192,16 @@ impl Graph {
             external,
         };
         let mut diagnostics = Vec::new();
-        for (file, document) in sources {
+        for (file, document, indexed_names) in sources {
+            let file = std::sync::Arc::<str>::from(file);
             let mut indices = vec![None; document.descendants().len()];
             // Scan each child list once, including unnamed/foreign ancestors.
-            let names = crate::xml_paths::NamedPaths::new(document, |node| {
-                short_name(node).map(std::borrow::Cow::into_owned)
+            let names = std::cell::LazyCell::new(|| {
+                crate::xml_paths::NamedPaths::new(document, |node| {
+                    short_name(node).map(std::borrow::Cow::into_owned)
+                })
             });
+            let names = indexed_names.unwrap_or_else(|| &names);
             for node in document
                 .descendants()
                 .filter(|node| node.is_element() && node.tag_name().namespace() == Some(NS))
@@ -213,7 +224,7 @@ impl Graph {
                         .collect(),
                     children: Vec::new(),
                     parent,
-                    file: file.into(),
+                    file: file.clone(),
                     object: object.to_owned(),
                 });
                 if let Some(parent) = parent {
@@ -333,14 +344,19 @@ impl Graph {
 
     pub fn descendants(&self, index: usize, tag: &str) -> Vec<usize> {
         let mut result = Vec::new();
-        let mut pending = self.elements[index].children.clone();
+        // Children were appended in document order. Reverse pushes preserve it.
+        let mut pending: Vec<_> = self.elements[index]
+            .children
+            .iter()
+            .rev()
+            .copied()
+            .collect();
         while let Some(child) = pending.pop() {
             if self.elements[child].tag == tag {
                 result.push(child);
             }
             pending.extend(self.elements[child].children.iter().rev().copied());
         }
-        result.sort_unstable();
         result
     }
 
@@ -383,7 +399,7 @@ impl Graph {
         PlanDiagnostic {
             category,
             code: code.into(),
-            file: Some(node.file.clone()),
+            file: Some(node.file.to_string()),
             object: Some(node.object.clone()),
             message,
             remedy,
@@ -524,7 +540,7 @@ impl Graph {
     fn integration_consumers(
         &self,
         catalog: &crate::definitions::DefinitionCatalog,
-    ) -> std::collections::BTreeSet<String> {
+    ) -> std::collections::HashSet<&str> {
         let mut pending = self.of_kind("SYSTEM");
         pending.extend(
             self.of_kind("ECUC-MODULE-CONFIGURATION-VALUES")
@@ -551,7 +567,7 @@ impl Graph {
                 }),
         );
         let mut visited = vec![false; self.elements.len()];
-        let mut consumers = std::collections::BTreeSet::new();
+        let mut consumers = std::collections::HashSet::new();
         while let Some(index) = pending.pop() {
             if std::mem::replace(&mut visited[index], true) {
                 continue;
@@ -572,7 +588,7 @@ impl Graph {
                 pending.push(*target);
             }
         }
-        consumers.into_iter().map(str::to_owned).collect()
+        consumers
     }
 }
 
@@ -583,24 +599,37 @@ impl crate::definitions::DefinitionCatalog {
     /// the flag reports whether the integration graph itself resolved.
     pub(crate) fn mainline_definition_constraints<'a, 'input>(
         &self,
-        files: impl Iterator<Item = (&'a str, &'a Document<'input>)>,
-    ) -> (bool, Vec<PlanDiagnostic>)
+        files: impl Iterator<
+            Item = (
+                &'a str,
+                &'a Document<'input>,
+                &'a crate::xml_paths::NamedPaths,
+            ),
+        >,
+    ) -> (
+        bool,
+        Result<std::sync::Arc<super::plan::CompositionInputs>, Vec<PlanDiagnostic>>,
+    )
     where
         'input: 'a,
     {
         let external = Graph::catalog_external(self);
-        match Graph::build_documents(files, external) {
+        match Graph::build_documents(
+            files.map(|(file, doc, names)| (file, doc, Some(names))),
+            external,
+        ) {
             Ok(graph) => {
                 let consumers = graph.integration_consumers(self);
-                let references = graph.reference_diagnostics_for(&consumers);
+                let references = graph
+                    .audit_references(|_, element| consumers.contains(element.object.as_str()));
                 if !references.is_empty() {
-                    return (false, references);
+                    return (false, Err(references));
                 }
                 // Built-in validation always plans on the mainline.
                 let result = super::plan::inspect_composition(&graph, self);
-                (true, result.err().unwrap_or_default())
+                (true, result.map(std::sync::Arc::new))
             }
-            Err(diagnostics) => (false, diagnostics),
+            Err(diagnostics) => (false, Err(diagnostics)),
         }
     }
 }
@@ -639,7 +668,7 @@ mod tests {
         let document = roxmltree::Document::parse(&text).unwrap();
         NAME_CHILD_VISITS.with(|visits| visits.set(0));
         let graph = Graph::build_documents(
-            std::iter::once(("wide.arxml", &document)),
+            std::iter::once(("wide.arxml", &document, None)),
             Default::default(),
         )
         .unwrap();
@@ -669,7 +698,7 @@ mod tests {
         );
         let document = roxmltree::Document::parse(&text).unwrap();
         let graph = Graph::build_documents(
-            std::iter::once(("foreign.arxml", &document)),
+            std::iter::once(("foreign.arxml", &document, None)),
             Default::default(),
         )
         .unwrap();
@@ -700,19 +729,25 @@ mod tests {
                 <ECUC-MODULE-CONFIGURATION-VALUES-REF>/A</ECUC-MODULE-CONFIGURATION-VALUES-REF>
               </ECUC-VALUE-COLLECTION>
               <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Z</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
-              <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>B</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
+              <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>B</SHORT-NAME>
+                <ECUC-CONTAINER-VALUE><SHORT-NAME>Hidden</SHORT-NAME>
+                  <DEFINITION-REF>/AUTOSAR/EcucDefs/Com/ComConfig</DEFINITION-REF>
+                </ECUC-CONTAINER-VALUE>
+              </ECUC-MODULE-CONFIGURATION-VALUES>
               <ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>A</SHORT-NAME></ECUC-MODULE-CONFIGURATION-VALUES>
             </AUTOSAR>"
         );
         let doc = roxmltree::Document::parse(&xml).unwrap();
         let mut graph = Graph::build_documents(
-            std::iter::once(("selection.arxml", &doc)),
+            std::iter::once(("selection.arxml", &doc, None)),
             Default::default(),
         )
         .unwrap();
         let kind = "ECUC-MODULE-CONFIGURATION-VALUES";
         assert_eq!(graph.of_kind(kind).len(), 3);
+        assert_eq!(graph.containers("ComConfig"), [graph.objects["/B/Hidden"]]);
         graph.select_value_collection().unwrap();
+        assert!(graph.containers("ComConfig").is_empty());
         assert_eq!(
             graph.of_kind(kind),
             [graph.objects["/A"], graph.objects["/Z"]]

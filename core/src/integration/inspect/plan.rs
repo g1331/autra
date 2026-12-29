@@ -186,7 +186,8 @@ impl ValidatedIntegrationPlan {
 }
 
 // Both normal definition validation and plan construction consume this closure.
-pub(in crate::integration) struct CompositionInputs {
+#[derive(Clone)]
+pub(crate) struct CompositionInputs {
     com_runtime: super::com::ComRuntimeContract,
     communication_runtime: super::can_runtime::CommunicationRuntimeContract,
     mode_runtime: super::mode::ModeRuntimeContract,
@@ -1203,7 +1204,10 @@ fn assemble_composition(
         events,
         handles,
         symbols,
-    } = inspect_composition(&inspection.graph, &inspection.definition_catalog)?;
+    } = match inspection.composition {
+        Some(ref composition) => composition.as_ref().clone(),
+        None => inspect_composition(&inspection.graph, &inspection.definition_catalog)?,
+    };
     let objects = inspection.objects();
     Ok(ValidatedIntegrationPlan {
         crc_runtime_modes: configuration::crc_runtime_modes(&inspection.graph)?,

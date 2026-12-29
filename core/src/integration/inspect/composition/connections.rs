@@ -345,7 +345,7 @@ pub(super) fn inspect_network_endpoints(
                         return Err(fail(graph, spec, "NETWORK_FRESHNESS_UNSUPPORTED"));
                     }
                 }
-                network_ports.push(port.clone());
+                network_ports.push(port);
             }
         }
         // Live-source ownership needs application identities, not target transport eligibility.

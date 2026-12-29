@@ -211,6 +211,7 @@ impl<'a> DetNotifications<'a> {
     }
 }
 
+#[derive(Clone)]
 pub(in crate::integration) struct Configuration {
     pub records: Vec<ConfigurationRecord>,
 }
@@ -265,11 +266,7 @@ fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
     let general = one(graph, context, "CanGeneral")?;
     let driver = one(graph, general, "CanIfCtrlDrvCfg")?;
     let mut used = BTreeSet::new();
-    for abstract_controller in graph
-        .of_kind("ECUC-CONTAINER-VALUE")
-        .into_iter()
-        .filter(|index| definition_is(graph, *index, "CanIfCtrlCfg"))
-    {
+    for abstract_controller in graph.containers("CanIfCtrlCfg").iter().copied() {
         let controller = reference(graph, abstract_controller, "CanIfCtrlCanCtrlRef")?;
         if !graph.within(abstract_controller, driver)
             || !definition_is(graph, controller, "CanController")
@@ -372,11 +369,7 @@ fn canif_hardware(graph: &Graph, handles: usize) -> Result<(), Vec<PlanDiagnosti
             "TRANSMIT",
         ),
     ] {
-        for handle in graph
-            .of_kind("ECUC-CONTAINER-VALUE")
-            .into_iter()
-            .filter(|index| definition_is(graph, *index, kind))
-        {
+        for handle in graph.containers(kind).iter().copied() {
             let hardware = reference(graph, handle, symbol_ref)?;
             let abstract_controller = reference(graph, handle, controller_ref)?;
             if !graph.within(handle, handles)
