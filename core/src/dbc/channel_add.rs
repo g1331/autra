@@ -2,7 +2,7 @@ mod names;
 mod splice;
 
 use super::diff_merge::DEFAULT_FD_DATA_BITRATE;
-use super::diff_merge::index::inspect_workspace_comm;
+use super::diff_merge::index::inspect_with_documents;
 use super::parse::read_channel_inputs;
 use super::{
     DbcChannelInput, DbcFinding, DbcFindingCode, DbcMessageSummary, DbcNoticeSeverity,
@@ -92,7 +92,7 @@ pub struct DbcChannelAdditionPreview {
 struct ComputedAddition {
     preview: DbcChannelAdditionPreview,
     cluster_path: String,
-    replacements: BTreeMap<usize, String>,
+    candidate: Option<Workspace>,
 }
 
 pub fn preview_dbc_channel_addition(
@@ -138,8 +138,10 @@ pub fn apply_dbc_channel_addition_text(
                 .map(|finding| finding.message),
         ));
     }
-    workspace.apply_source_replacements(
-        &computed.replacements,
+    workspace.publish_validated_replacements(
+        computed
+            .candidate
+            .ok_or_else(|| crate::product_message!("backend.dbc.delta.no_changes"))?,
         crate::product_message!("backend.operation.apply_dbc_channel_addition"),
     )?;
     Ok(DbcChannelAdditionStats {
@@ -152,8 +154,8 @@ pub fn apply_dbc_channel_addition_text(
 }
 
 pub fn suggest_next_dbc_channel_name(workspace: &Workspace) -> Result<String, LocalizedText> {
-    let model = inspect_workspace_comm(workspace)?;
-    Ok(splice::WorkspaceXml::new(&model)?.suggest_channel())
+    let (model, docs) = inspect_with_documents(workspace)?;
+    Ok(splice::WorkspaceXml::new(&model, docs).suggest_channel())
 }
 
 fn read_input(request: &DbcChannelAdditionRequest) -> Result<DbcTextInput, LocalizedText> {
@@ -179,8 +181,8 @@ fn compute(
             "backend.dbc.delta.layered_project_unsupported"
         ));
     }
-    let model = inspect_workspace_comm(workspace)?;
-    let xml = splice::WorkspaceXml::new(&model)?;
+    let (model, docs) = inspect_with_documents(workspace)?;
+    let xml = splice::WorkspaceXml::new(&model, docs);
     let suggested_channel_name = xml.suggest_channel();
     let channel_name = request.channel_name.trim();
     let explicit_node = request
@@ -321,6 +323,7 @@ fn compute(
         }
     }
     let mut remapped_names = Vec::new();
+    let mut candidate = None;
     let mut replacements = BTreeMap::new();
     let mut cluster_path = String::new();
     let assigned_controller_id = xml.next_id("CanControllerId")?;
@@ -343,20 +346,19 @@ fn compute(
             if model.ecuc_modules.contains("Dcm") {
                 workspace.validate_integration_replacements(&replacements)
             } else {
-                workspace
-                    .validate_model_replacements(&replacements)
-                    .map(|_| ())
+                workspace.validate_model_replacements(&replacements)
             }
         })();
-        if let Err(message) = result {
-            findings.push(DbcFinding {
+        match result {
+            Ok(validated) => candidate = Some(validated),
+            Err(message) => findings.push(DbcFinding {
                 severity: DbcNoticeSeverity::Error,
                 code: DbcFindingCode::ValidationFailed,
                 channel: channel_name.to_owned(),
                 message_name: None,
                 signal_name: None,
                 message,
-            });
+            }),
         }
     }
     let preserved = DbcPreservedSummary {
@@ -427,7 +429,7 @@ fn compute(
             files,
         },
         cluster_path,
-        replacements,
+        candidate,
     })
 }
 

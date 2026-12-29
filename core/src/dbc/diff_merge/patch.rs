@@ -114,28 +114,23 @@ impl FilePatchSet {
         if combined.is_empty() {
             return Ok(original.to_owned());
         }
-        // Sort descending by start (and for same start, empty insertions before replacements).
-        combined.sort_by(|a, b| {
-            b.0.start
-                .cmp(&a.0.start)
-                .then_with(|| b.0.end.cmp(&a.0.end))
-        });
-
-        let mut next_start = original.len();
-        let mut deduped: Vec<(Range<usize>, String)> = Vec::with_capacity(combined.len());
-        for (range, val) in combined {
-            if range.end > next_start {
+        // Stream untouched bytes once. At a shared start, insertions
+        // precede the replacement, as in reverse-order splicing.
+        combined.reverse();
+        combined.sort_by_key(|(range, _)| (range.start, range.end));
+        let mut cursor = 0;
+        let mut out = String::with_capacity(original.len());
+        for (range, value) in combined {
+            if range.start < cursor || range.end > original.len() {
                 return Err(crate::product_message!(
                     "backend.arxml.persistence.overlapping_patch_ranges"
                 ));
             }
-            next_start = range.start;
-            deduped.push((range, val));
+            out.push_str(&original[cursor..range.start]);
+            out.push_str(&value);
+            cursor = range.end;
         }
-        let mut out = original.to_owned();
-        for (range, val) in deduped {
-            out.replace_range(range, &val);
-        }
+        out.push_str(&original[cursor..]);
         Ok(out)
     }
 }

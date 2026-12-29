@@ -467,9 +467,8 @@ impl Workspace {
 
     pub(crate) fn validation_issues(&self) -> Result<Vec<Issue>, crate::message::LocalizedText> {
         let mut issues = Vec::new();
-        let paths = self.all_paths()?;
-        for file in &self.files {
-            let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
+        let (documents, paths) = self.documents_with_paths()?;
+        for (file, doc) in self.files.iter().zip(&documents) {
             for node in doc.descendants().filter(|n| {
                 n.is_element()
                     && n.tag_name().name().ends_with("-REF")
@@ -517,7 +516,8 @@ impl Workspace {
         Ok(issues)
     }
 
-    fn all_paths(&self) -> Result<BTreeSet<String>, crate::message::LocalizedText> {
+    fn documents_with_paths(&self) -> Result<(Vec<Document<'_>>, BTreeSet<String>), LocalizedText> {
+        let mut documents = Vec::with_capacity(self.files.len());
         let mut paths = BTreeSet::new();
         for file in &self.files {
             let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
@@ -529,8 +529,9 @@ impl Workspace {
             {
                 paths.insert(names.path(node));
             }
+            documents.push(doc);
         }
-        Ok(paths)
+        Ok((documents, paths))
     }
 
     pub(super) fn refresh(&mut self) -> Result<(), crate::message::LocalizedText> {
@@ -709,14 +710,19 @@ impl Workspace {
         let Some((mut candidate, _)) = self.validate_source_replacements(replacements)? else {
             return Err(crate::product_message!("backend.dbc.delta.no_changes"));
         };
-        let view = candidate.validate()?;
-        let mut errors = view
+        // Source validation already refreshed this exact candidate. Only the
+        // explicit issue pass remains; rebuilding the snapshot and UI view
+        // here would repeat schema and definition validation.
+        candidate.issues = candidate.validation_issues()?;
+        let mut errors = candidate
             .issues
-            .into_iter()
+            .iter()
             .filter(|issue| issue.severity == crate::model::Severity::Error)
             .peekable();
         if errors.peek().is_some() {
-            return Err(LocalizedText::messages(errors.map(|issue| issue.message)));
+            return Err(LocalizedText::messages(
+                errors.map(|issue| issue.message.clone()),
+            ));
         }
         let def_errors: Vec<LocalizedText> = candidate
             .validation_scopes()
@@ -735,7 +741,7 @@ impl Workspace {
     pub(crate) fn validate_integration_replacements(
         &self,
         replacements: &BTreeMap<usize, String>,
-    ) -> Result<(), LocalizedText> {
+    ) -> Result<Workspace, LocalizedText> {
         let candidate = self.validate_model_replacements(replacements)?;
         candidate.integration_plan().map_err(|issues| {
             LocalizedText::messages(
@@ -744,7 +750,19 @@ impl Workspace {
                 }),
             )
         })?;
-        Ok(())
+        Ok(candidate)
+    }
+
+    /// Publish only the candidate computed during this apply call. The
+    /// original source-only commit did not persist explicit model issues.
+    pub(crate) fn publish_validated_replacements(
+        &mut self,
+        mut candidate: Workspace,
+        label: LocalizedText,
+    ) -> Result<(), LocalizedText> {
+        self.ensure_sources_current()?;
+        candidate.issues.clear();
+        self.publish_replacements(candidate, label)
     }
 
     /// Atomically replace modified ARXML source texts as a single workspace history step.
@@ -929,10 +947,9 @@ impl Workspace {
     fn unresolved_reference_counts(
         &self,
     ) -> Result<UnresolvedRefCounts, crate::message::LocalizedText> {
-        let paths = self.all_paths()?;
+        let (documents, paths) = self.documents_with_paths()?;
         let mut unresolved = UnresolvedRefCounts::new();
-        for (file_idx, file) in self.files.iter().enumerate() {
-            let doc = Document::parse(&file.text).map_err(|e| e.to_string())?;
+        for (file_idx, doc) in documents.iter().enumerate() {
             collect_unresolved_in_node(doc.root_element(), file_idx, "", &paths, &mut unresolved);
         }
         Ok(unresolved)
@@ -963,11 +980,8 @@ fn collect_unresolved_in_node(
         .and_then(|c| c.text())
         .map(str::trim)
         .filter(|s| !s.is_empty());
-    let current_path = match short_name {
-        Some(name) if parent_path.is_empty() => format!("/{name}"),
-        Some(name) => format!("{parent_path}/{name}"),
-        None => parent_path.to_owned(),
-    };
+    let named_path = short_name.map(|name| format!("{parent_path}/{name}"));
+    let current_path = named_path.as_deref().unwrap_or(parent_path);
 
     let tag = node.tag_name().name();
     let is_ref_tag = (tag.ends_with("-REF") || tag.ends_with("-TREF")) && tag != "DEFINITION-REF";
@@ -1002,7 +1016,7 @@ fn collect_unresolved_in_node(
         let dest = node.attribute("DEST").unwrap_or("").to_owned();
         let key = UnresolvedRefKey {
             file_idx,
-            owner_path: current_path.clone(),
+            owner_path: current_path.to_owned(),
             ref_kind,
             dest,
             target: reference.to_owned(),
@@ -1011,7 +1025,7 @@ fn collect_unresolved_in_node(
     }
 
     for child in node.children().filter(|c| c.is_element()) {
-        collect_unresolved_in_node(child, file_idx, &current_path, paths, unresolved);
+        collect_unresolved_in_node(child, file_idx, current_path, paths, unresolved);
     }
 }
 

@@ -53,7 +53,7 @@ impl<'a> DocLookup<'a> {
 /// Internal computed merge plan shared by preview and apply.
 struct ComputedDelta {
     preview: DbcDeltaPreview,
-    replacements: BTreeMap<usize, String>,
+    candidate: Option<(Workspace, u32)>,
 }
 
 pub fn list_workspace_dbc_channels(
@@ -199,8 +199,11 @@ fn apply_dbc_delta_update_with_path(
         return Err(crate::product_message!("backend.dbc.delta.no_changes"));
     }
 
-    let changed_files = workspace.apply_source_replacements(
-        &computed.replacements,
+    let Some((candidate, changed_files)) = computed.candidate else {
+        return Ok((computed.preview.stats, 0));
+    };
+    workspace.publish_validated_replacements(
+        candidate,
         crate::product_message!("backend.operation.apply_dbc_delta"),
     )?;
     Ok((computed.preview.stats, changed_files))
@@ -282,7 +285,7 @@ fn compute_delta(
             "backend.dbc.delta.layered_project_unsupported"
         ));
     }
-    let model = inspect_workspace_comm(workspace)?;
+    let (model, parsed_docs) = index::inspect_with_documents(workspace)?;
     if model.clusters.is_empty() {
         return Err(crate::product_message!("backend.dbc.delta.no_channels"));
     }
@@ -424,11 +427,6 @@ fn compute_delta(
         &active_incoming,
     ));
 
-    // Parse workspace XML documents once and build O(1) range -> NodeId lookup tables.
-    let mut parsed_docs = Vec::with_capacity(model.files.len());
-    for (_, xml) in &model.files {
-        parsed_docs.push(Document::parse(xml).map_err(|e| e.to_string())?);
-    }
     let doc_lookups: Vec<DocLookup<'_>> = parsed_docs.iter().map(DocLookup::new).collect();
 
     // Step 1: Match existing DBC-owned frames <-> incoming frames deterministically.
@@ -513,20 +511,19 @@ fn compute_delta(
 
     // Validate candidate workspace during preview so `can_apply` never reports `true` for a patch
     // that `apply` would reject (e.g. schema/attribute or unresolved-reference errors).
-    if has_changes
-        && conflicts.is_empty()
-        && !has_blocking_refs
-        && !replacements.is_empty()
-        && let Err(validation_err) = workspace.validate_source_replacements(&replacements)
-    {
-        conflicts.push(DbcFinding {
-            severity: DbcNoticeSeverity::Error,
-            code: DbcFindingCode::ValidationFailed,
-            channel: target_cluster.channel_name.clone(),
-            message_name: None,
-            signal_name: None,
-            message: validation_err,
-        });
+    let mut candidate = None;
+    if has_changes && conflicts.is_empty() && !has_blocking_refs && !replacements.is_empty() {
+        match workspace.validate_source_replacements(&replacements) {
+            Ok(validated) => candidate = validated,
+            Err(validation_err) => conflicts.push(DbcFinding {
+                severity: DbcNoticeSeverity::Error,
+                code: DbcFindingCode::ValidationFailed,
+                channel: target_cluster.channel_name.clone(),
+                message_name: None,
+                signal_name: None,
+                message: validation_err,
+            }),
+        }
     }
 
     let can_apply = has_changes && conflicts.is_empty() && !has_blocking_refs;
@@ -614,10 +611,7 @@ fn compute_delta(
         files,
     };
 
-    Ok(ComputedDelta {
-        preview,
-        replacements,
-    })
+    Ok(ComputedDelta { preview, candidate })
 }
 
 fn compute_preview_revision(

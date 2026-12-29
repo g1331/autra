@@ -15,6 +15,7 @@ mod c_analysis;
 mod dbc;
 mod dbc_channel_addition;
 mod dbc_channel_removal;
+mod dbc_perf;
 mod definitions;
 mod delivery;
 mod delivery_modes;
