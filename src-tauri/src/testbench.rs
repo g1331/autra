@@ -146,11 +146,17 @@ fn inspect_workspace_freshness(
                 .collect()
         })
         .unwrap_or_default();
-    let plan = workspace.saved_integration_plan().ok();
-    let catalog = plan
+    let saved_plan = workspace.saved_integration_plan().ok();
+    let catalog = saved_plan
         .as_ref()
-        .map(|p| TestbenchCatalog::from_plan(p.description()));
-    let current_fingerprint = plan.as_ref().and_then(|p| {
+        .map(|p| TestbenchCatalog::from_plan(p.description()))
+        .or_else(|| {
+            workspace
+                .integration_plan()
+                .ok()
+                .map(|p| TestbenchCatalog::from_plan(p.description()))
+        });
+    let current_fingerprint = saved_plan.as_ref().and_then(|p| {
         let ws_fp = workspace.input_fingerprint().ok()?;
         plan_build_fingerprint(p.description(), &ws_fp, target.spec().id).ok()
     });
@@ -223,14 +229,11 @@ fn stopped_snapshot(
         .as_ref()
         .map(|cat| cat.protocol_version.clone())
         .unwrap_or_else(|| "HostBatchV2".into());
-    let mut channel_modes = BTreeMap::new();
+    let channel_modes = BTreeMap::new();
     let mut nm_channels = Vec::new();
     let mut lin_channels = Vec::new();
     let mut signals = Vec::new();
     if let Some(cat) = &catalog {
-        for ch in &cat.channels {
-            channel_modes.insert(ch.controller_id, TestbenchChannelMode::Started);
-        }
         for ch in &cat.lin_channels {
             lin_channels.push(TestbenchLinChannelState {
                 channel_key: ch.channel_key.clone(),
@@ -336,6 +339,24 @@ fn stopped_snapshot(
             Vec::new(),
         )
     };
+    let catalog_confirms_no_dem = catalog.as_ref().is_some_and(|cat| {
+        cat.diagnostic
+            .as_ref()
+            .and_then(|d| d.dem.as_ref())
+            .is_none()
+    });
+    let runtime_observation = retained.and_then(|r| {
+        let mut obs = r.runtime_observation.clone()?;
+        if catalog_confirms_no_dem {
+            obs.dtc_summary.available = false;
+            obs.dtc_summary.total_configured = 0;
+            obs.dtc_summary.confirmed_count = 0;
+            obs.dtc_summary.pending_count = 0;
+            obs.dtc_summary.active_dtcs.clear();
+            obs.dtc_summary.queried_epoch_ms = None;
+        }
+        Some(obs)
+    });
     TestbenchSessionSnapshot {
         state: TestbenchSessionState::Stopped,
         freshness,
@@ -374,7 +395,7 @@ fn stopped_snapshot(
         traces,
         last_uds,
         raw_log_tail,
-        runtime_observation: retained.and_then(|r| r.runtime_observation.clone()),
+        runtime_observation,
         bridge_status: None,
         last_replay_summary: retained.and_then(|r| r.last_replay_summary.clone()),
     }
@@ -2218,18 +2239,25 @@ for raw in sys.stdin:
             "dead session must be retired immediately"
         );
 
-        // 3. Immediate testbench_status reports Stopped + unexpected_exit (never Running).
+        // 3. Immediate testbench_status reports Stopped + unexpected_exit (never Running)
+        //    with a strictly greater monotonic generation so any in-flight Running(gen1) is older.
         let status_after_crash = testbench_status_impl(&state, &fp).unwrap().value;
         assert_eq!(
             status_after_crash.snapshot.state,
             TestbenchSessionState::Stopped
         );
-        assert_eq!(status_after_crash.session_generation, Some(gen1));
+        let retired_gen1 = status_after_crash
+            .session_generation
+            .expect("retired generation");
+        assert!(
+            retired_gen1 > gen1,
+            "retirement must advance generation monotonically: gen1={gen1}, retired={retired_gen1}"
+        );
         let unexpected = status_after_crash
             .unexpected_exit
             .as_ref()
             .expect("unexpected_exit must be populated after crash");
-        assert_eq!(unexpected.generation, gen1);
+        assert_eq!(unexpected.generation, retired_gen1);
         assert_eq!(unexpected.error, err);
 
         // Subsequent turn reports not_running, NEVER secondary already_completed.
@@ -2292,7 +2320,11 @@ for raw in sys.stdin:
         );
         assert!(status_after_stop.unexpected_exit.is_none());
 
-        // 6. Idle crash without any user turn is detected & retired by exit watcher within <= 1 s.
+        // 6. Idle crash without any user turn or status polling is detected & retired
+        //    purely by the production-interval (200 ms) exit watcher within <= 1 s.
+        let (exit_tx, exit_rx) = std::sync::mpsc::channel();
+        state.set_testbench_exit_observer(Some(exit_tx));
+
         let idle_session = VirtualEcuSession::start_with_options(
             idle_crash_bin,
             root.join("source"),
@@ -2304,45 +2336,143 @@ for raw in sys.stdin:
         )
         .expect("start idle-crash stub session");
         let (gen3, idle_arc) = state.testbench_lock().install_session(idle_session);
+        let watch_started = std::time::Instant::now();
         spawn_session_exit_watcher(
             Arc::clone(&state),
             gen3,
             Arc::downgrade(&idle_arc),
-            Duration::from_millis(50),
+            EXIT_WATCHER_POLL_INTERVAL,
         );
         drop(idle_arc);
 
-        let deadline = std::time::Instant::now() + Duration::from_secs(1);
-        loop {
-            let snap = testbench_status_impl(&state, &fp).unwrap().value;
-            if snap.snapshot.state == TestbenchSessionState::Stopped {
-                let idle_exit = snap
-                    .unexpected_exit
-                    .expect("idle crash must record unexpected_exit");
-                assert_eq!(idle_exit.generation, gen3);
-                let autosar_config_core::LocalizedText::Message(m) = &idle_exit.error else {
-                    panic!("expected process_exited message, got {:?}", idle_exit.error);
-                };
-                assert_eq!(m.key, "backend.testbench.process_exited");
-                let idle_detail = m
-                    .params
-                    .get("detail")
-                    .and_then(|v| v.as_str())
-                    .expect("detail string");
-                assert!(
-                    idle_detail.contains("exit_code=7"),
-                    "missing exit_code=7 in {idle_detail}"
-                );
-                break;
-            }
-            assert!(
-                std::time::Instant::now() < deadline,
-                "idle abnormal exit was not retired within 1 s"
-            );
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        // Observe-only wait: NEVER call testbench_status_impl here so the watcher alone must retire.
+        let idle_exit = exit_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("production 200ms exit watcher must emit exit event within 1 s");
+        let elapsed = watch_started.elapsed();
+        assert!(
+            elapsed <= Duration::from_secs(1),
+            "idle abnormal exit event took {:?} (> 1 s)",
+            elapsed
+        );
+        assert!(
+            idle_exit.generation > gen3,
+            "idle exit generation ({}) must advance past gen3 ({gen3})",
+            idle_exit.generation
+        );
+        let autosar_config_core::LocalizedText::Message(m) = &idle_exit.error else {
+            panic!("expected process_exited message, got {:?}", idle_exit.error);
+        };
+        assert_eq!(m.key, "backend.testbench.process_exited");
+        let idle_detail = m
+            .params
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .expect("detail string");
+        assert!(
+            idle_detail.contains("exit_code=7"),
+            "missing exit_code=7 in {idle_detail}"
+        );
+        assert!(
+            state.testbench_lock().session.is_none(),
+            "watcher must have retired runtime.session before any status query"
+        );
 
+        let snap_after_idle = testbench_status_impl(&state, &fp).unwrap().value;
+        assert_eq!(
+            snap_after_idle.snapshot.state,
+            TestbenchSessionState::Stopped
+        );
+        assert_eq!(
+            snap_after_idle.session_generation,
+            Some(idle_exit.generation)
+        );
+        assert_eq!(snap_after_idle.unexpected_exit, Some(idle_exit));
+
+        state.set_testbench_exit_observer(None);
         state.clear_testbench();
+        remove_dir_all_best_effort(&root);
+    }
+
+    #[test]
+    fn stopped_snapshot_clears_default_started_modes_and_stale_dem_observation() {
+        let root = reserve_testbench_work_directory().unwrap();
+        let mut catalog = {
+            let (_state, _fp, cat, _plan_fp) =
+                setup_demo_state_with_stub_artifact(&root, &root.join("stub"));
+            cat
+        };
+        if let Some(diag) = catalog.diagnostic.as_mut() {
+            diag.dem = None;
+        }
+        let ws = WorkspaceFreshness {
+            dirty: false,
+            target: BuildTarget::LinuxX64ControlledV1,
+            current_fingerprint: None,
+            catalog: Some(catalog.clone()),
+            external_changes: Vec::new(),
+        };
+
+        // 1. Never-started stopped snapshot must not pre-populate live STARTED channel modes.
+        let never_started = stopped_snapshot(
+            &ws,
+            None,
+            TestbenchFreshness::NotBuilt,
+            Some(TestbenchStaleReason::NotBuilt),
+            None,
+            None,
+        );
+        assert!(
+            never_started.channel_modes.is_empty(),
+            "never-started stopped snapshot must not default channels to STARTED: {:?}",
+            never_started.channel_modes
+        );
+
+        // 2. When explicit catalog confirms no Dem, a stale stopped observation must not leak Dem DTCs.
+        let mut retained = never_started.clone();
+        retained.runtime_observation = Some(
+            autosar_config_core::integration::testbench::TestbenchRuntimeObservation {
+                epoch_ms: 100,
+                tick_count: 100,
+                os_tasks: Vec::new(),
+                rx_timeouts: Vec::new(),
+                dtc_summary: autosar_config_core::integration::testbench::TestbenchDtcSummary {
+                    available: true,
+                    total_configured: 2,
+                    confirmed_count: 1,
+                    pending_count: 0,
+                    active_dtcs: vec![
+                        autosar_config_core::integration::testbench::TestbenchDtcRecord {
+                            dtc: 0x001234,
+                            dtc_hex: "0x001234".into(),
+                            status_byte: 0x09,
+                            event_name: Some("DemoFault".into()),
+                        },
+                    ],
+                    queried_epoch_ms: Some(100),
+                },
+                muted_rx_frames: Vec::new(),
+            },
+        );
+        let after_dem_removed = stopped_snapshot(
+            &ws,
+            None,
+            TestbenchFreshness::Stale,
+            Some(TestbenchStaleReason::ConfigChanged),
+            Some(&retained),
+            None,
+        );
+        let dtc = &after_dem_removed
+            .runtime_observation
+            .expect("retained observation preserved")
+            .dtc_summary;
+        assert!(!dtc.available);
+        assert_eq!(dtc.total_configured, 0);
+        assert_eq!(dtc.confirmed_count, 0);
+        assert_eq!(dtc.pending_count, 0);
+        assert!(dtc.active_dtcs.is_empty());
+        assert!(dtc.queried_epoch_ms.is_none());
+
         remove_dir_all_best_effort(&root);
     }
 }

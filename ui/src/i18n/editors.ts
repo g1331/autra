@@ -808,7 +808,9 @@ export const editorResources = {
       '经过 {{count}} 个无故障操作循环 ({{cycle}}) 后自动老化清除',
     'editor.diag.demAgingUnconfigured': '未启用故障老化阈值',
     'editor.diag.demStorageImmediate': '即时落盘 (首次确认)',
+    'editor.diag.demStorageImmediateShort': '即时落盘',
     'editor.diag.demStorageShutdown': '关机落盘 (Shutdown)',
+    'editor.diag.demStorageShutdownShort': '关机落盘',
     'editor.diag.demMonitorInternal': 'MonitorInternal（应用自决）',
     'editor.diag.demNoEvents': '当前工程未配置 DemEventParameter。',
     'editor.diag.nvmNotConfigured': '当前工程未配置 NvM / Fee 掉电持久化模块。',
@@ -956,6 +958,12 @@ export const editorResources = {
     'editor.testbench.bannerReady': '虚拟 ECU 二进制已就绪 · 与当前配置一致',
     'editor.testbench.bannerRunning': '虚拟 ECU 运行中 · 当前配置与二进制一致',
     'editor.testbench.bannerExited': '虚拟 ECU 进程已异常退出 · 请查看诊断信息并重新启动',
+    'editor.testbench.bannerExitedExternalChanges':
+      '虚拟 ECU 进程已异常退出 · 检测到外部源码变更，需重新加载并构建',
+    'editor.testbench.bannerExitedUnsaved':
+      '虚拟 ECU 进程已异常退出 · 存在未保存修改，请先保存并重新构建',
+    'editor.testbench.bannerExitedStale':
+      '虚拟 ECU 进程已异常退出 · 构建已过期，请先重新构建后启动',
     'editor.testbench.sessionDefault': '默认会话 (0x01)',
     'editor.testbench.sessionProgramming': '编程会话 (0x02)',
     'editor.testbench.sessionExtended': '扩展会话 (0x03)',
@@ -993,6 +1001,8 @@ export const editorResources = {
     'editor.testbench.processExitedTitle': '虚拟 ECU 进程已异常退出',
     'editor.testbench.processExitedHint':
       '虚拟 ECU 进程已终止，当前无法发送报文或 UDS 请求；请排查下方诊断信息后重新启动。',
+    'editor.testbench.processExitedStaleHint':
+      '虚拟 ECU 进程已终止，且当前配置或外部源码已变更；请先排查下方诊断信息并重新构建后再启动。',
     'editor.testbench.restartAfterExit': '重新启动虚拟 ECU',
     'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
     'editor.testbench.rawPayloadInvalidHex':
@@ -1107,12 +1117,17 @@ export const editorResources = {
     'editor.testbench.rt.osAperiodic': '事件驱动',
     'editor.testbench.rt.nmCardTitle': '网络与通信模式',
     'editor.testbench.rt.nmEmpty': '无配置 CAN 通道',
+    'editor.testbench.rt.channelNotRunning': '未运行',
+    'editor.testbench.rt.lastSnapshotTag': '上次快照',
     'editor.testbench.rt.dtcCardTitle': 'DTC 与 Rx 超时监控',
     'editor.testbench.rt.dtcRefreshBtn': '刷新 DTC',
     'editor.testbench.rt.dtcConfirmed': '确认 {{count}}',
     'editor.testbench.rt.dtcPending': '挂起 {{count}}',
     'editor.testbench.rt.dtcUnqueried': '尚未读取实时 DTC 快照 (0x19 02)',
     'editor.testbench.rt.dtcNotConfigured': '未启用 Dem',
+    'editor.testbench.rt.dtcCatalogUnavailable': '目录暂不可用',
+    'editor.testbench.rt.dtcCatalogUnavailableHint':
+      '请先保存配置或等待测试台目录加载后查看 Dem 状态',
     'editor.testbench.rt.dtcConfiguredCount': '已配置 {{count}} 个 Dem 事件',
     'editor.testbench.rt.dtcConfiguredOverview': '配置概览：{{events}}',
     'editor.testbench.rt.dtcStoppedHint': '虚拟 ECU 未运行，启动后可读取实时 DTC 状态',
@@ -1124,8 +1139,15 @@ export const editorResources = {
     'editor.testbench.rt.dtcNoReadServiceReason':
       '当前工程未启用 UDS 0x19 读码服务，无法读取实时 DTC',
     'editor.testbench.rt.dtcLiveEmpty': '当前无激活 DTC（已配置 {{count}} 个事件）',
-    'editor.testbench.rt.dtcCapabilityNote':
-      '当前宿主暂不支持直接注入 Dem_SetEventStatus 故障事件；仅展示 UDS 0x19 实时读取结果（Passed 恢复不等于 0x14 清码）。',
+    'editor.testbench.rt.dtcFilteredMaskBadge': '掩码 0x{{mask}}',
+    'editor.testbench.rt.dtcFilteredEmpty':
+      '掩码 0x{{mask}} 无匹配 DTC（非全量，请用 19 02 FF 读取）',
+    'editor.testbench.rt.dtcClearedUnverified': '已清码（0x14），待刷新确认',
+    'editor.testbench.rt.dtcProvenanceUnknown': '读码范围未确认，请点击「刷新 DTC」(19 02 FF)',
+    'editor.testbench.rt.dtcCapabilityNote': '仅支持读码，暂不支持故障注入',
+    'editor.testbench.rt.dtcCapabilityHelpLabel': 'Dem 能力说明',
+    'editor.testbench.rt.dtcCapabilityHelp':
+      '当前宿主暂不支持直接注入 Dem_SetEventStatus 故障事件，仅展示 UDS 0x19 实时读取结果。依据 AUTOSAR CP R24-11 Dem §8.3.3.29 / §8.3.3.1，报告事件恢复 (PASSED) 不会清除已记录的 DTC，需显式执行 UDS 0x14 清码。',
     'editor.testbench.rt.rxTimeoutNone': '无 ComTimeout 监控项',
     'editor.testbench.rt.rxTimeoutTimedOut': '超时 {{elapsed}}/{{limit}} ms',
     'editor.testbench.rt.rxTimeoutMuted': '已静默',
@@ -1325,6 +1347,12 @@ export const editorResources = {
     'editor.testbench.routineLastStatus': '最近返回状态记录:',
     'editor.testbench.routineNotConfigured': '当前工程未配置 DcmDspRoutine。',
     'editor.testbench.dtcDemMissingHint': '未配置 Dem，故障服务预计返回 NRC 0x11',
+    'editor.testbench.dtcReadServiceDisabledReason':
+      '当前工程未启用 UDS 0x19 读码服务（可使用下方原始 UDS 发送验证负响应）',
+    'editor.testbench.dtcClearServiceDisabledReason':
+      '当前工程未启用 UDS 0x14 清码服务（可使用下方原始 UDS 发送验证负响应）',
+    'editor.testbench.dtcMaskInvalidReason': '请输入有效的 1 字节十六进制状态掩码（如 FF 或 08）',
+    'editor.testbench.dtcGroupInvalidReason': '请输入有效的 3 字节十六进制 DTC 组（如 FF FF FF）',
     'editor.testbench.dtcSubfnLabel': '0x19 子功能',
     'editor.testbench.dtcSub02': '0x02 · 按状态掩码读 DTC 列表',
     'editor.testbench.dtcSub01': '0x01 · 按状态掩码统计数量',
@@ -2934,7 +2962,9 @@ export const editorResources = {
       'Ages out after {{count}} passing operation cycle(s) ({{cycle}})',
     'editor.diag.demAgingUnconfigured': 'DTC aging threshold not configured',
     'editor.diag.demStorageImmediate': 'Immediate (first occurrence)',
+    'editor.diag.demStorageImmediateShort': 'Immediate',
     'editor.diag.demStorageShutdown': 'During shutdown',
+    'editor.diag.demStorageShutdownShort': 'Shutdown',
     'editor.diag.demMonitorInternal': 'MonitorInternal (app-managed)',
     'editor.diag.demNoEvents': 'No DemEventParameter entries configured.',
     'editor.diag.nvmNotConfigured': 'NvM / Fee persistence is not configured in this project.',
@@ -3099,6 +3129,12 @@ export const editorResources = {
     'editor.testbench.bannerRunning': 'Virtual ECU running · binary matches current configuration',
     'editor.testbench.bannerExited':
       'Virtual ECU exited unexpectedly · inspect diagnostics and restart',
+    'editor.testbench.bannerExitedExternalChanges':
+      'Virtual ECU exited unexpectedly · external source changes require reload and rebuild',
+    'editor.testbench.bannerExitedUnsaved':
+      'Virtual ECU exited unexpectedly · save changes and rebuild before restarting',
+    'editor.testbench.bannerExitedStale':
+      'Virtual ECU exited unexpectedly · rebuild required before restarting',
     'editor.testbench.sessionDefault': 'Default (0x01)',
     'editor.testbench.sessionProgramming': 'Programming (0x02)',
     'editor.testbench.sessionExtended': 'Extended (0x03)',
@@ -3140,6 +3176,8 @@ export const editorResources = {
     'editor.testbench.processExitedTitle': 'Virtual ECU process exited unexpectedly',
     'editor.testbench.processExitedHint':
       'The virtual ECU process terminated and cannot accept frames or UDS requests. Inspect the diagnostics below and restart.',
+    'editor.testbench.processExitedStaleHint':
+      'The virtual ECU process terminated and configuration or external sources changed. Inspect the diagnostics below, then rebuild before restarting.',
     'editor.testbench.restartAfterExit': 'Restart Virtual ECU',
     'editor.testbench.rawByteCounter': '{{count}} / {{max}} B',
     'editor.testbench.rawPayloadInvalidHex':
@@ -3255,12 +3293,17 @@ export const editorResources = {
     'editor.testbench.rt.osAperiodic': 'Event-driven',
     'editor.testbench.rt.nmCardTitle': 'Network & Com Modes',
     'editor.testbench.rt.nmEmpty': 'No CAN channels configured',
+    'editor.testbench.rt.channelNotRunning': 'Not running',
+    'editor.testbench.rt.lastSnapshotTag': 'Last snapshot',
     'editor.testbench.rt.dtcCardTitle': 'DTC & Rx Timeout Watch',
     'editor.testbench.rt.dtcRefreshBtn': 'Refresh DTC',
     'editor.testbench.rt.dtcConfirmed': 'Confirmed {{count}}',
     'editor.testbench.rt.dtcPending': 'Pending {{count}}',
     'editor.testbench.rt.dtcUnqueried': 'Live DTC snapshot not read yet (0x19 02)',
     'editor.testbench.rt.dtcNotConfigured': 'Dem not configured',
+    'editor.testbench.rt.dtcCatalogUnavailable': 'Catalog unavailable',
+    'editor.testbench.rt.dtcCatalogUnavailableHint':
+      'Save changes or wait for the testbench catalog to load to inspect Dem status.',
     'editor.testbench.rt.dtcConfiguredCount': '{{count}} Dem event(s) configured',
     'editor.testbench.rt.dtcConfiguredOverview': 'Configured: {{events}}',
     'editor.testbench.rt.dtcStoppedHint':
@@ -3273,8 +3316,17 @@ export const editorResources = {
     'editor.testbench.rt.dtcNoReadServiceReason':
       'UDS 0x19 ReadDTCInformation is not enabled in this project.',
     'editor.testbench.rt.dtcLiveEmpty': 'No active DTCs ({{count}} configured)',
+    'editor.testbench.rt.dtcFilteredMaskBadge': 'Mask 0x{{mask}}',
+    'editor.testbench.rt.dtcFilteredEmpty':
+      'No DTCs matched mask 0x{{mask}} (filtered; use 19 02 FF for full read)',
+    'editor.testbench.rt.dtcClearedUnverified': 'Cleared (0x14), refresh to verify',
+    'editor.testbench.rt.dtcProvenanceUnknown':
+      'Read scope unverified — click Refresh DTC (19 02 FF)',
     'editor.testbench.rt.dtcCapabilityNote':
-      'Direct Dem_SetEventStatus fault injection is not yet supported on host; shows live UDS 0x19 reads only (reporting Passed differs from 0x14 ClearDTC).',
+      'Read-only DTC status; fault injection is not yet supported',
+    'editor.testbench.rt.dtcCapabilityHelpLabel': 'Dem capability details',
+    'editor.testbench.rt.dtcCapabilityHelp':
+      'Direct Dem_SetEventStatus fault injection is not yet supported on host; only live UDS 0x19 reads are shown. Per AUTOSAR CP R24-11 Dem §8.3.3.29 / §8.3.3.1, reporting recovery (PASSED) does not clear stored DTCs; explicit UDS 0x14 ClearDTC is required.',
     'editor.testbench.rt.rxTimeoutNone': 'No ComTimeout monitors',
     'editor.testbench.rt.rxTimeoutTimedOut': 'TIMEOUT {{elapsed}}/{{limit}} ms',
     'editor.testbench.rt.rxTimeoutMuted': 'Muted',
@@ -3481,6 +3533,12 @@ export const editorResources = {
     'editor.testbench.routineLastStatus': 'Last routine status record:',
     'editor.testbench.routineNotConfigured': 'No DcmDspRoutine is configured in this project.',
     'editor.testbench.dtcDemMissingHint': 'Without Dem, expect NRC 0x11 for 0x19, 0x14, and 0x85.',
+    'editor.testbench.dtcReadServiceDisabledReason':
+      'UDS 0x19 ReadDTCInformation is not enabled (use Custom UDS below to test negative responses)',
+    'editor.testbench.dtcClearServiceDisabledReason':
+      'UDS 0x14 ClearDiagnosticInformation is not enabled (use Custom UDS below to test negative responses)',
+    'editor.testbench.dtcMaskInvalidReason': 'Enter a valid 1-byte hex status mask (e.g. FF or 08)',
+    'editor.testbench.dtcGroupInvalidReason': 'Enter a valid 3-byte hex DTC group (e.g. FF FF FF)',
     'editor.testbench.dtcSubfnLabel': '0x19 Sub-function',
     'editor.testbench.dtcSub02': '0x02 · reportDTCByStatusMask',
     'editor.testbench.dtcSub01': '0x01 · reportNumberOfDTCByStatusMask',

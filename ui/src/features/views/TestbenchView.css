@@ -247,6 +247,13 @@
 .tb-external-file-chip:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+  flex-wrap: wrap;
+}
+.tb-external-file-chip:focus-visible .tb-external-file-dir {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .tb-external-file-dir {
   flex: 0 1 auto;
@@ -2103,9 +2110,10 @@
 }
 .tb-rt-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px 6px;
   min-width: 0;
 }
 .tb-rt-card-title {
@@ -2171,6 +2179,12 @@
   line-height: var(--line-height-sm);
   color: var(--secondary);
   overflow-wrap: anywhere;
+}
+.tb-rt-dtc-cap-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 .tb-rt-dtc-note {
   margin: 0;

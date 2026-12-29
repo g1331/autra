@@ -147,6 +147,10 @@ impl TestbenchRuntime {
         }
         self.stop_bridge();
         let session = self.session.take()?;
+        // Advance generation monotonically on retirement so any in-flight
+        // `running` snapshot captured for `expected_generation` is strictly older.
+        self.session_generation = self.session_generation.saturating_add(1);
+        let retired_generation = self.session_generation;
         let mut guard = session.lock();
         let _ = guard.stop();
         let mut snapshot = guard.snapshot(freshness, stale_reason);
@@ -154,7 +158,7 @@ impl TestbenchRuntime {
         sanitize_stopped_snapshot(&mut snapshot);
         self.last_stopped = Some(snapshot);
         let exit = TestbenchUnexpectedExit {
-            generation: expected_generation,
+            generation: retired_generation,
             session_id,
             error,
         };
@@ -358,6 +362,8 @@ pub(super) struct AppState {
     smoke_owner: Mutex<OwnedProcessSlot>,
     pending_external_open: Mutex<Option<ExternalOpenRequest>>,
     app_handle: OnceLock<tauri::AppHandle>,
+    #[cfg(test)]
+    testbench_exit_observer: Mutex<Option<std::sync::mpsc::Sender<TestbenchUnexpectedExit>>>,
     settings_file: PathBuf,
     instance: u64,
     rule_set_identity: Option<RuleSetIdentity>,
@@ -415,6 +421,8 @@ impl AppState {
             smoke_owner: Mutex::new(OwnedProcessSlot::default()),
             pending_external_open: Mutex::new(None),
             app_handle: OnceLock::new(),
+            #[cfg(test)]
+            testbench_exit_observer: Mutex::new(None),
             settings_file,
             instance: autosar_config_core::execution::monotonic_ns()?,
             rule_set_identity,
@@ -773,9 +781,21 @@ impl AppState {
         let _ = self.app_handle.set(handle);
     }
 
+    #[cfg(test)]
+    pub(crate) fn set_testbench_exit_observer(
+        &self,
+        observer: Option<std::sync::mpsc::Sender<TestbenchUnexpectedExit>>,
+    ) {
+        *self.testbench_exit_observer.lock() = observer;
+    }
+
     pub(crate) fn emit_testbench_unexpected_exit(&self, payload: &TestbenchUnexpectedExit) {
         if let Some(app) = self.app_handle.get() {
             let _ = app.emit(TESTBENCH_SESSION_EXITED_EVENT, payload);
+        }
+        #[cfg(test)]
+        if let Some(tx) = self.testbench_exit_observer.lock().as_ref() {
+            let _ = tx.send(payload.clone());
         }
     }
 

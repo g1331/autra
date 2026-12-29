@@ -619,7 +619,10 @@ export function TestbenchUdsConsole({
   const groupHexNormalized =
     parsedGroup.ok && parsedGroup.bytes.length === 3 ? parsedGroup.hex : null;
 
-  const snapshotSupported = Boolean(diag?.dem?.snapshotSupported);
+  const supportedServices = diag?.supportedServices ?? [];
+  const readDtcSupported = supportedServices.includes(0x19);
+  const clearDtcSupported = supportedServices.includes(0x14);
+  const snapshotSupported = readDtcSupported && Boolean(diag?.dem?.snapshotSupported);
   const configuredDtcEvents = useMemo(
     () => (diag?.dem?.events ?? []).filter((ev) => ev.dtc > 0),
     [diag],
@@ -667,7 +670,36 @@ export function TestbenchUdsConsole({
     ? buildUds1904RequestHex(activeSnapshotEvent.dtc, activeSnapshotRecordNum)
     : null;
   const canSendSnapshot =
-    canInteract && snapshotSupported && Boolean(activeSnapshotEvent) && Boolean(snapshotRequestHex);
+    canInteract &&
+    readDtcSupported &&
+    snapshotSupported &&
+    Boolean(activeSnapshotEvent) &&
+    Boolean(snapshotRequestHex);
+  const canSendReadDtc = canInteract && readDtcSupported && Boolean(maskByteHex);
+  const canSendClearDtc = canInteract && clearDtcSupported && Boolean(groupHexNormalized);
+  const readDtcDisabledReason = canSendReadDtc
+    ? undefined
+    : !canInteract
+      ? effectiveInteractDisabledReason
+      : !readDtcSupported
+        ? t('editor.testbench.dtcReadServiceDisabledReason')
+        : t('editor.testbench.dtcMaskInvalidReason');
+  const snapshotReadDisabledReason = canSendSnapshot
+    ? undefined
+    : !canInteract
+      ? effectiveInteractDisabledReason
+      : !readDtcSupported
+        ? t('editor.testbench.dtcReadServiceDisabledReason')
+        : !snapshotSupported
+          ? t('editor.testbench.dtcSnapshotDisabledHint')
+          : t('editor.testbench.dtcSnapshotNoConfiguredDtc');
+  const clearDtcDisabledReason = canSendClearDtc
+    ? undefined
+    : !canInteract
+      ? effectiveInteractDisabledReason
+      : !clearDtcSupported
+        ? t('editor.testbench.dtcClearServiceDisabledReason')
+        : t('editor.testbench.dtcGroupInvalidReason');
 
   // Raw UDS parsing
   const parsedRawUds = useMemo(() => parseHexPayload(rawUdsText), [rawUdsText]);
@@ -2062,8 +2094,10 @@ export function TestbenchUdsConsole({
                     <div className="tb-action-bar">
                       <Button
                         disabled={!canSendSnapshot}
+                        disabledReason={snapshotReadDisabledReason}
                         onClick={() => {
-                          if (!snapshotRequestHex || !activeSnapshotEvent) return;
+                          if (!canSendSnapshot || !snapshotRequestHex || !activeSnapshotEvent)
+                            return;
                           onSendUds(
                             snapshotRequestHex,
                             `Read Freeze-Frame ${activeSnapshotEvent.dtcHex}`,
@@ -2112,9 +2146,10 @@ export function TestbenchUdsConsole({
 
                     <div className="tb-action-bar">
                       <Button
-                        disabled={!canInteract || !maskByteHex}
+                        disabled={!canSendReadDtc}
+                        disabledReason={readDtcDisabledReason}
                         onClick={() => {
-                          if (!maskByteHex) return;
+                          if (!canSendReadDtc || !maskByteHex) return;
                           onSendUds(`19 ${dtcSubFn} ${maskByteHex}`, `Read DTC 0x${dtcSubFn}`);
                         }}
                         data-testid="tb-dtc-read-btn"
@@ -2140,9 +2175,10 @@ export function TestbenchUdsConsole({
                         data-testid="tb-dtc-group-input"
                       />
                       <Button
-                        disabled={!canInteract || !groupHexNormalized}
+                        disabled={!canSendClearDtc}
+                        disabledReason={clearDtcDisabledReason}
                         onClick={() => {
-                          if (!groupHexNormalized) return;
+                          if (!canSendClearDtc || !groupHexNormalized) return;
                           onSendUds(`14 ${groupHexNormalized}`, 'Clear DTC');
                         }}
                         data-testid="tb-dtc-clear-btn"
@@ -2160,6 +2196,7 @@ export function TestbenchUdsConsole({
                       <Button
                         className={`tb-dtc-toggle-btn${dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
+                        disabledReason={effectiveInteractDisabledReason}
                         onClick={() => onSendUds('85 01', 'ControlDTCSetting ON')}
                         data-testid="tb-dtc-85-01"
                       >
@@ -2168,6 +2205,7 @@ export function TestbenchUdsConsole({
                       <Button
                         className={`tb-dtc-toggle-btn${!dtcSettingEnabled ? ' is-active' : ''}`}
                         disabled={!canInteract}
+                        disabledReason={effectiveInteractDisabledReason}
                         onClick={() => onSendUds('85 02', 'ControlDTCSetting OFF')}
                         data-testid="tb-dtc-85-02"
                       >
@@ -2207,6 +2245,7 @@ export function TestbenchUdsConsole({
                   />
                   <Button
                     disabled={!canSendRawUds}
+                    disabledReason={!canInteract ? effectiveInteractDisabledReason : undefined}
                     onClick={handleSendRawUds}
                     data-testid="tb-custom-uds-send"
                   >

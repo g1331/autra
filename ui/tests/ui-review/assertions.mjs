@@ -783,6 +783,25 @@ export function auditDomHardAssertions(options = {}) {
           detail: { scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth, vw },
         });
       }
+      if (isDemTable) {
+        for (const triggerVal of table.querySelectorAll(
+          'tbody tr td .select-trigger.is-cell .select-trigger-value',
+        )) {
+          if (!isVisible(triggerVal)) continue;
+          if (triggerVal.clientWidth > 0 && triggerVal.scrollWidth > triggerVal.clientWidth) {
+            violations.push({
+              category: 'dem-storage-trigger-truncated',
+              selector: describeEl(triggerVal),
+              message: `Dem DTC storage policy trigger "${(triggerVal.textContent || '').trim()}" is truncated (scrollWidth=${triggerVal.scrollWidth} > clientWidth=${triggerVal.clientWidth})`,
+              detail: {
+                scrollWidth: triggerVal.scrollWidth,
+                clientWidth: triggerVal.clientWidth,
+                vw,
+              },
+            });
+          }
+        }
+      }
       for (const btn of table.querySelectorAll('tbody tr td:last-child button')) {
         if (!isVisible(btn)) continue;
         const btnRect = btn.getBoundingClientRect();
@@ -841,6 +860,16 @@ export function auditDomHardAssertions(options = {}) {
           message: 'Nav rail must not report data-ecu-running="true" after abnormal exit',
         });
       }
+      for (const chBadge of doc.querySelectorAll('[data-testid^="tb-rt-ch-badge-"]')) {
+        if (!isVisible(chBadge)) continue;
+        if (chBadge.classList.contains('is-ok')) {
+          violations.push({
+            category: 'testbench-exited-green-channel',
+            selector: describeEl(chBadge),
+            message: 'CAN channel badge must not show live green (.is-ok) after abnormal exit',
+          });
+        }
+      }
     }
 
     const dtcSummary = doc.querySelector('[data-testid="tb-rt-dtc-summary"]');
@@ -865,6 +894,28 @@ export function auditDomHardAssertions(options = {}) {
       const dialogRoot =
         conflictDialog.closest('[role="dialog"], [role="alertdialog"]') || conflictDialog;
       const dialogRect = dialogRoot.getBoundingClientRect();
+      if (dialogRoot.clientWidth > 0 && dialogRoot.clientWidth > 480) {
+        violations.push({
+          category: 'conflict-dialog-width-unexpected',
+          selector: describeEl(dialogRoot),
+          message: `Unsaved conflict confirm dialog width (${dialogRoot.clientWidth}px) exceeds 480px narrow confirm budget`,
+          detail: { clientWidth: dialogRoot.clientWidth },
+        });
+      }
+      if (
+        conflictDialog.clientWidth > 0 &&
+        conflictDialog.scrollWidth > conflictDialog.clientWidth
+      ) {
+        violations.push({
+          category: 'conflict-dialog-overflow',
+          selector: describeEl(conflictDialog),
+          message: `Unsaved conflict dialog body overflows horizontally (scrollWidth=${conflictDialog.scrollWidth} > clientWidth=${conflictDialog.clientWidth})`,
+          detail: {
+            scrollWidth: conflictDialog.scrollWidth,
+            clientWidth: conflictDialog.clientWidth,
+          },
+        });
+      }
       for (const chip of conflictDialog.querySelectorAll('.tb-external-file-chip')) {
         if (!isVisible(chip)) continue;
         const leaf = chip.querySelector('.tb-external-file-leaf');
@@ -881,9 +932,9 @@ export function auditDomHardAssertions(options = {}) {
         const leafRect = leaf.getBoundingClientRect();
         const clippedChip = leafRect.right > chipRect.right + CLIP_TOLERANCE_PX;
         const clippedDialog = leafRect.right > dialogRect.right + CLIP_TOLERANCE_PX;
-        const clippedSelf =
-          leaf.clientWidth > 0 && leaf.scrollWidth > leaf.clientWidth + CLIP_TOLERANCE_PX;
-        if (clippedChip || clippedDialog || clippedSelf) {
+        const clippedSelf = leaf.clientWidth > 0 && leaf.scrollWidth > leaf.clientWidth;
+        const chipOverflow = chip.clientWidth > 0 && chip.scrollWidth > chip.clientWidth;
+        if (clippedChip || clippedDialog || clippedSelf || chipOverflow) {
           violations.push({
             category: 'conflict-path-leaf-clipped',
             selector: describeEl(leaf),
@@ -894,6 +945,8 @@ export function auditDomHardAssertions(options = {}) {
               dialogRight: Math.round(dialogRect.right),
               scrollWidth: leaf.scrollWidth,
               clientWidth: leaf.clientWidth,
+              chipScrollWidth: chip.scrollWidth,
+              chipClientWidth: chip.clientWidth,
             },
           });
         }

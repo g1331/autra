@@ -36,6 +36,9 @@ export interface WorkbenchSession {
   testbenchFocusSeq?: RefObject<number>;
   testbenchSessionSeq?: RefObject<number>;
   testbenchBackendGeneration?: RefObject<number>;
+  testbenchRetiredGenerations?: RefObject<Set<number>>;
+  testbenchRetiredSessionIds?: RefObject<Set<string>>;
+  testbenchProjectKey?: RefObject<string>;
   ldfPreviewSeq?: RefObject<number>;
   ldfPickerSeq?: RefObject<number>;
   liveUdsMeta?: RefObject<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>;

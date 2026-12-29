@@ -43,7 +43,7 @@ export function computeTestbenchRailStatus(c: TestbenchRailInput): TestbenchRail
   const tbFresh = Boolean(tb?.freshness === 'fresh' && !effectiveUnsaved && !hasExternalChanges);
   const hasUnexpectedExit = Boolean(!tbRunning && tb?.unexpectedExit);
   const hasNonExternalError = Boolean(
-    (c.testbenchError || hasUnexpectedExit) && !hasExternalChanges,
+    hasUnexpectedExit || (c.testbenchError && !hasExternalChanges),
   );
 
   if (tbRunning && !tbStale) {

@@ -272,18 +272,27 @@ export function DemFaultPanel({
                                 {
                                   value: 'IMMEDIATE_AT_FIRST_OCCURRENCE',
                                   label: t('editor.diag.demStorageImmediate'),
+                                  triggerLabel: t('editor.diag.demStorageImmediateShort'),
                                 },
                                 {
                                   value: 'DURING_SHUTDOWN',
                                   label: t('editor.diag.demStorageShutdown'),
+                                  triggerLabel: t('editor.diag.demStorageShutdownShort'),
                                 },
                               ]}
                             />
                           ) : ev.storageStrategy ? (
-                            <span className="mono">
+                            <span
+                              className="mono"
+                              title={
+                                ev.storageStrategy === 'IMMEDIATE_AT_FIRST_OCCURRENCE'
+                                  ? t('editor.diag.demStorageImmediate')
+                                  : t('editor.diag.demStorageShutdown')
+                              }
+                            >
                               {ev.storageStrategy === 'IMMEDIATE_AT_FIRST_OCCURRENCE'
-                                ? t('editor.diag.demStorageImmediate')
-                                : t('editor.diag.demStorageShutdown')}
+                                ? t('editor.diag.demStorageImmediateShort')
+                                : t('editor.diag.demStorageShutdownShort')}
                             </span>
                           ) : (
                             <span className="secondary">—</span>

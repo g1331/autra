@@ -9,6 +9,8 @@ const EMPTY_SENTINEL = '__AUTRA_SELECT_EMPTY__';
 export type SelectOption = {
   value: string;
   label: string;
+  /** Optional compact label rendered in the trigger while dropdown items display full `label`. */
+  triggerLabel?: string;
   disabled?: boolean;
 };
 
@@ -90,7 +92,9 @@ export function SelectField({
         onKeyDown={onKeyDown}
       >
         <span className="select-trigger-value">
-          {open ? (
+          {currentOption?.triggerLabel ? (
+            <span>{currentOption.triggerLabel}</span>
+          ) : open ? (
             <Select.Value placeholder={placeholder ?? currentOption?.label ?? ''} />
           ) : (
             <span>{currentOption?.label ?? placeholder ?? ''}</span>

@@ -83,6 +83,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const testbenchFocusSeq = useRef(0);
   const testbenchSessionSeq = useRef(0);
   const testbenchBackendGeneration = useRef(0);
+  const testbenchRetiredGenerations = useRef<Set<number>>(new Set());
+  const testbenchRetiredSessionIds = useRef<Set<string>>(new Set());
+  const testbenchProjectKey = useRef('');
   const ldfPreviewSeq = useRef(0);
   const ldfPickerSeq = useRef(0);
   const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
@@ -478,6 +481,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
     testbenchFocusSeq,
     testbenchSessionSeq,
     testbenchBackendGeneration,
+    testbenchRetiredGenerations,
+    testbenchRetiredSessionIds,
+    testbenchProjectKey,
     ldfPreviewSeq,
     ldfPickerSeq,
     liveUdsMeta,

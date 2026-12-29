@@ -3634,7 +3634,10 @@ export function buildAdvancedViewAndModalFixtures() {
       },
       navigate: async (page) => {
         await page.locator('[data-testid="nav-rail-testbench"]').click();
-        await page.waitForSelector('[data-testid="tb-rt-dtc-no-0x19-badge"]', { timeout: 8000 });
+        await page.waitForSelector(
+          '[data-testid="tb-rt-dtc-summary"][data-dem-state="missing-read-service"]',
+          { timeout: 8000 },
+        );
       },
     },
 

@@ -24,7 +24,7 @@ import {
 } from '../src/features/delivery/testbenchActions';
 import { computeTestbenchRailStatus } from '../src/app/testbenchRailStatus';
 import { message, previewLanguage, translate } from '../src/i18n';
-import { makeField } from './fixtures/ui-states/helpers.mjs';
+import { makeField, makeRefField } from './fixtures/ui-states/helpers.mjs';
 import {
   initialState,
   mockCapabilities,
@@ -49,6 +49,9 @@ function createSessionHarness(overrides = {}) {
     running: { current: false },
     testbenchSessionSeq: { current: 0 },
     testbenchBackendGeneration: { current: 0 },
+    testbenchRetiredGenerations: { current: new Set() },
+    testbenchRetiredSessionIds: { current: new Set() },
+    testbenchProjectKey: { current: '' },
     pendingGuard: { current: null },
     pendingReplacement: { current: null },
     changeConfirmation: { current: null },
@@ -89,7 +92,10 @@ const baseDemInfo = {
   ],
 };
 
-function makeDiagnosticInfo({ withDem = true, with0x19 = true } = {}) {
+function makeDiagnosticInfo({ withDem = true, with0x19 = true, with0x14 = with0x19 } = {}) {
+  const supportedServices = [0x10, 0x22, 0x3e];
+  if (with0x19) supportedServices.push(0x19);
+  if (with0x14) supportedServices.push(0x14);
   return {
     channelId: 0,
     channelName: 'CAN0',
@@ -112,7 +118,7 @@ function makeDiagnosticInfo({ withDem = true, with0x19 = true } = {}) {
     routines: [],
     dem: withDem ? baseDemInfo : null,
     persistenceEnabled: false,
-    supportedServices: with0x19 ? [0x10, 0x14, 0x19, 0x22, 0x3e] : [0x10, 0x22, 0x3e],
+    supportedServices,
     plannedServices: [],
     communicationControl: {
       enabled: false,
@@ -139,7 +145,7 @@ function makeDiagnosticInfo({ withDem = true, with0x19 = true } = {}) {
   };
 }
 
-function makeCatalog({ withDem = true, with0x19 = true } = {}) {
+function makeCatalog({ withDem = true, with0x19 = true, with0x14 = with0x19 } = {}) {
   return {
     profile: 'singlecore-ecu-v1',
     protocolVersion: 'HostBatchV2',
@@ -157,7 +163,7 @@ function makeCatalog({ withDem = true, with0x19 = true } = {}) {
       },
     ],
     frames: [],
-    diagnostic: makeDiagnosticInfo({ withDem, with0x19 }),
+    diagnostic: makeDiagnosticInfo({ withDem, with0x19, with0x14 }),
     networkManagement: null,
     linChannels: [],
     osTasks: [],
@@ -576,7 +582,9 @@ describe('BUG-12: TestbenchRuntimePanel honest 4-state Dem presentation', () => 
         'missing-read-service',
       );
       expect(card3Text).not.toMatch(forbiddenUnconfiguredRe);
-      expect(state3.getByTestId('tb-rt-dtc-no-0x19-badge').textContent).toContain('0x19');
+      // P2-4: no redundant warning badge in missing-service state; status note conveys missing 0x19 cleanly.
+      expect(state3.queryByTestId('tb-rt-dtc-no-0x19-badge')).toBeNull();
+      expect(state3.getByTestId('tb-rt-dtc-status-note').textContent).toContain('0x19');
       const refreshBtn3 = state3.getByTestId('tb-rt-refresh-dtc-btn');
       expect(refreshBtn3.disabled).toBe(true);
       fireEvent.click(refreshBtn3);
@@ -615,10 +623,16 @@ describe('BUG-12: TestbenchRuntimePanel honest 4-state Dem presentation', () => 
         'running-unqueried',
       );
       expect(card4aText).not.toMatch(forbiddenUnconfiguredRe);
-      expect(state4a.getByTestId('tb-rt-dtc-capability-note').textContent).toContain(
-        'Dem_SetEventStatus',
+      // P2-4: concise standing caption + keyboard-focusable HelpHint holding technical AUTOSAR/Dem details.
+      expect(state4a.getByTestId('tb-rt-dtc-capability-note').textContent).toBe(
+        language === 'zh-CN'
+          ? '仅支持读码，暂不支持故障注入'
+          : 'Read-only DTC status; fault injection is not yet supported',
       );
-      expect(state4a.getByTestId('tb-rt-dtc-capability-note').textContent).toContain('0x14');
+      const helpBtn4a = state4a.getByTestId('tb-rt-dtc-capability-help');
+      expect(helpBtn4a.getAttribute('data-tooltip-label')).toContain('Dem_SetEventStatus');
+      expect(helpBtn4a.getAttribute('data-tooltip-label')).toContain('0x14');
+      expect(helpBtn4a.getAttribute('data-tooltip-label')).toContain('8.3.3.29');
       fireEvent.click(state4a.getByTestId('tb-rt-refresh-dtc-btn'));
       expect(onRefreshDtcs).toHaveBeenCalledTimes(1);
       state4a.unmount();
@@ -651,6 +665,12 @@ describe('BUG-12: TestbenchRuntimePanel honest 4-state Dem presentation', () => 
           observation: queriedObservation,
           diagnostic: makeDiagnosticInfo({ withDem: true, with0x19: true }),
           isRunning: true,
+          dtcReadContext: {
+            kind: 'full-read',
+            maskHex: 'FF',
+            epochMs: 320,
+            sessionId: 'sess-gen-1',
+          },
           channels: [],
           channelModes: {},
           nmChannels: [],
@@ -664,9 +684,9 @@ describe('BUG-12: TestbenchRuntimePanel honest 4-state Dem presentation', () => 
       );
       expect(card4bText).not.toMatch(forbiddenUnconfiguredRe);
       expect(card4bText).toContain('0x001234');
-      expect(state4b.getByTestId('tb-rt-dtc-capability-note').textContent).toContain(
-        'Dem_SetEventStatus',
-      );
+      expect(
+        state4b.getByTestId('tb-rt-dtc-capability-help').getAttribute('data-tooltip-label'),
+      ).toContain('Dem_SetEventStatus');
 
       // Exit fallback: ECU stops/exits while retained observation is still present -> State 2 (stopped), NEVER unconfigured
       state4b.rerender(
@@ -861,5 +881,916 @@ describe('BUG-19 & Run 3.4b: unified 测试台 copy, DTC table fixed layout, and
     fireEvent.click(view.getByTestId('tb-external-unsaved-cancel'));
     expect(closeExternalUnsavedPrompt).toHaveBeenCalledTimes(1);
     expect(controller.workspace.dirty).toBe(true);
+  });
+});
+
+describe('PR #1291 R2 regression gates (P1-1..P1-5 & P2-1..P2-6)', () => {
+  test('P1-1: same-generation late running status/step responses cannot revert confirmed exit, cross-project broadcast does not pollute, and G+1 recovers cleanly', async () => {
+    const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+    const runningG3 = makeSnapshot({
+      state: 'running',
+      sessionId: 'sess-g3',
+      sessionGeneration: 3,
+      unexpectedExit: null,
+    });
+    const stoppedG3 = makeSnapshot({
+      state: 'stopped',
+      sessionId: 'sess-g3',
+      sessionGeneration: 3,
+      unexpectedExit: { generation: 3, sessionId: 'sess-g3', error: exitError },
+    });
+    const runningG4 = makeSnapshot({
+      state: 'running',
+      sessionId: 'sess-g4',
+      sessionGeneration: 4,
+      unexpectedExit: null,
+    });
+
+    let resolveLateStatusA;
+    let resolveLateStepB;
+    let statusCallCount = 0;
+    const call = vi.fn(async (cmd) => {
+      if (cmd === 'testbench_status') {
+        statusCallCount += 1;
+        if (statusCallCount === 1) {
+          return await new Promise((resolve) => {
+            resolveLateStatusA = resolve;
+          });
+        }
+        return stoppedG3;
+      }
+      if (cmd === 'virtual_ecu_step') {
+        return await new Promise((resolve) => {
+          resolveLateStepB = resolve;
+        });
+      }
+      if (cmd === 'start_virtual_ecu') {
+        return runningG4;
+      }
+      throw new Error(`unexpected command ${cmd}`);
+    });
+
+    const { session, state } = createSessionHarness({
+      workspace: mockWorkspace({ path: '/projects/project-a', dirty: false }),
+      projection: mockProjection({ projectPath: '/projects/project-a' }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      testbenchSnapshot: runningG3,
+    });
+    session.call = call;
+    session.testbenchBackendGeneration.current = 3;
+    const run = async (_spec, work, done) => {
+      const res = await work();
+      done?.(res);
+    };
+    const actions = createTestbenchActions(session, { run });
+
+    // Start in-flight status request A and step turn B while running at generation 3.
+    const pendingStatusA = actions.refreshTestbenchStatus();
+    actions.stepVirtualEcu(10);
+    await vi.waitFor(() => {
+      expect(typeof resolveLateStatusA).toBe('function');
+      expect(typeof resolveLateStepB).toBe('function');
+    });
+
+    // Process exits while A & B are still in-flight; event & authoritative refresh deliver stopped(3).
+    actions.handleSessionExitedEvent({
+      generation: 3,
+      sessionId: 'sess-g3',
+      error: exitError,
+    });
+    await vi.waitFor(() => expect(statusCallCount).toBe(2));
+    expect(state.testbenchSnapshot.state).toBe('stopped');
+    expect(state.testbenchSnapshot.unexpectedExit?.generation).toBe(3);
+    expect(state.testbenchError).toEqual(exitError);
+
+    // Late same-generation running(3) responses arrive from A and B — BOTH must be rejected!
+    resolveLateStatusA(runningG3);
+    resolveLateStepB({ snapshot: { ...runningG3, sessionGeneration: undefined }, rejection: null });
+    await pendingStatusA;
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(state.testbenchSnapshot.state).toBe('stopped');
+    expect(state.testbenchSnapshot.unexpectedExit?.generation).toBe(3);
+    expect(state.testbenchError).toEqual(exitError);
+    expect(computeTestbenchRailStatus(state)).toEqual({
+      state: 'error',
+      ecuRunning: false,
+      statusKey: 'shell.app.testbenchEcuError',
+    });
+
+    const exitedView = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          workspace: state.workspace,
+          projection: state.projection,
+          capabilities: state.capabilities,
+          testbenchSnapshot: state.testbenchSnapshot,
+          testbenchError: state.testbenchError,
+        }),
+      }),
+    );
+    expect(exitedView.getByTestId('tb-process-exited-box')).toBeTruthy();
+    expect(exitedView.getByTestId('tb-uds-10-01').disabled).toBe(true);
+    exitedView.unmount();
+
+    // Restarting into generation 4 cleanly restores running state.
+    actions.startVirtualEcu();
+    await vi.waitFor(() => expect(state.testbenchSnapshot.sessionGeneration).toBe(4));
+    expect(state.testbenchSnapshot.state).toBe('running');
+    expect(state.testbenchSnapshot.sessionId).toBe('sess-g4');
+    expect(state.testbenchError).toBeNull();
+    expect(computeTestbenchRailStatus(state).state).toBe('running');
+
+    // Cross-project broadcast isolation: switch to Project B with empty snapshot;
+    // late broadcast from Project A must NOT write error into Project B, only query authoritative status.
+    session.epoch.current += 1;
+    const projectBStopped = makeSnapshot({
+      state: 'stopped',
+      sessionId: null,
+      sessionGeneration: 1,
+      unexpectedExit: null,
+    });
+    state.workspace = mockWorkspace({ path: '/projects/project-b', dirty: false });
+    state.projection = mockProjection({ projectPath: '/projects/project-b' });
+    state.testbenchSnapshot = null;
+    state.testbenchError = null;
+    call.mockImplementation(async (cmd) => {
+      if (cmd === 'testbench_status') return projectBStopped;
+      throw new Error(`unexpected ${cmd}`);
+    });
+
+    actions.handleSessionExitedEvent({
+      generation: 99,
+      sessionId: 'sess-g4',
+      error: exitError,
+    });
+    expect(state.testbenchError).toBeNull();
+    await vi.waitFor(() => expect(state.testbenchSnapshot).toEqual(projectBStopped));
+    expect(state.testbenchError).toBeNull();
+  });
+
+  test('P1-2: external file changes and unsaved edits coexist with real abnormal exit diagnostics without masking them', async () => {
+    const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+    const extPath = 'workspace/projects/ecu/config/CanIf.arxml';
+
+    // Case A: stopped + unexpectedExit + externalChanges
+    const extExitSnap = makeSnapshot({
+      state: 'stopped',
+      freshness: 'stale',
+      staleReason: 'external_changes',
+      externalChanges: [extPath],
+      sessionGeneration: 2,
+      unexpectedExit: { generation: 2, sessionId: 'sess-gen-1', error: exitError },
+    });
+
+    // refreshTestbenchStatus must preserve testbenchError even when externalChanges exist.
+    const { session, state } = createSessionHarness({
+      workspace: mockWorkspace({ dirty: false }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      testbenchSnapshot: makeSnapshot({ sessionGeneration: 1 }),
+    });
+    session.call = vi.fn(async () => extExitSnap);
+    const actions = createTestbenchActions(session, { run: vi.fn() });
+    await actions.refreshTestbenchStatus();
+    expect(state.testbenchError).toEqual(exitError);
+    expect(computeTestbenchRailStatus(state)).toEqual({
+      state: 'error',
+      ecuRunning: false,
+      statusKey: 'shell.app.testbenchEcuError',
+    });
+
+    const extView = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          testbenchSnapshot: extExitSnap,
+          testbenchError: exitError,
+        }),
+      }),
+    );
+    expect(extView.getByTestId('tb-external-changes-banner')).toBeTruthy();
+    const extExitedBox = extView.getByTestId('tb-process-exited-box');
+    expect(extExitedBox.textContent).toContain('exit_code=7');
+    expect(extView.getByTestId('tb-status-banner').className).toContain('is-error');
+    // Safety constraint: direct restart stays disabled until reloaded & rebuilt.
+    expect(extView.getByTestId('tb-process-exited-restart-btn').disabled).toBe(true);
+    extView.unmount();
+
+    // Case B: stopped + unexpectedExit + unsaved edits
+    const unsavedExitSnap = makeSnapshot({
+      state: 'stopped',
+      freshness: 'stale',
+      staleReason: 'unsaved_changes',
+      externalChanges: [],
+      sessionGeneration: 2,
+      unexpectedExit: { generation: 2, sessionId: 'sess-gen-1', error: exitError },
+    });
+    const unsavedController = mockController({
+      workspace: mockWorkspace({ dirty: true }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchSnapshot: unsavedExitSnap,
+      testbenchError: exitError,
+    });
+    expect(computeTestbenchRailStatus(unsavedController)).toEqual({
+      state: 'error',
+      ecuRunning: false,
+      statusKey: 'shell.app.testbenchEcuError',
+    });
+    const unsavedView = render(
+      React.createElement(TestbenchView, { controller: unsavedController }),
+    );
+    expect(unsavedView.getByTestId('tb-process-exited-box').textContent).toContain('exit_code=7');
+    expect(unsavedView.getByTestId('tb-status-banner').className).toContain('is-error');
+    expect(unsavedView.getByTestId('tb-process-exited-restart-btn').disabled).toBe(true);
+    unsavedView.unmount();
+  });
+
+  test.each(['zh-CN', 'en'])(
+    'P1-3 (%s): CAN channels never show green STARTED when never started, normally stopped, or abnormally exited',
+    (language) => {
+      previewLanguage(language);
+      localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+      const channels = makeCatalog().channels;
+
+      // 1. Never started (observation === null) -> Not running, no green, no STARTED
+      const neverStarted = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: null,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: false,
+          catalogAvailable: true,
+          channels,
+          channelModes: { 0: 'STARTED' },
+          nmChannels: [],
+          canInteract: false,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      const badgeNever = neverStarted.getByTestId('tb-rt-ch-badge-0');
+      expect(badgeNever.getAttribute('data-channel-state')).toBe('not-running');
+      expect(badgeNever.className).not.toContain('is-ok');
+      expect(badgeNever.textContent).not.toContain('STARTED');
+      expect(badgeNever.textContent).toContain(language === 'zh-CN' ? '未运行' : 'Not running');
+      neverStarted.unmount();
+
+      // 2. Normal stop with retained observation -> marked Last snapshot, no green (.is-ok)
+      const histObs = makeSnapshot().runtimeObservation;
+      const normalStop = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: histObs,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: false,
+          catalogAvailable: true,
+          channels,
+          channelModes: { 0: 'STARTED' },
+          nmChannels: [],
+          canInteract: false,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      const badgeStop = normalStop.getByTestId('tb-rt-ch-badge-0');
+      expect(badgeStop.getAttribute('data-channel-state')).toBe('snapshot');
+      expect(badgeStop.className).not.toContain('is-ok');
+      expect(badgeStop.textContent).toContain(language === 'zh-CN' ? '上次快照' : 'Last snapshot');
+      expect(normalStop.getByTestId('tb-rt-nm-snapshot-hint')).toBeTruthy();
+      normalStop.unmount();
+
+      // 3. Abnormal exit in full TestbenchView -> channel badge neutral snapshot + no green STARTED
+      const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+      const exitedView = render(
+        React.createElement(TestbenchView, {
+          controller: mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+            projection: mockProjection(),
+            testbenchError: exitError,
+            testbenchSnapshot: makeSnapshot({
+              state: 'stopped',
+              unexpectedExit: { generation: 2, sessionId: 'sess-gen-1', error: exitError },
+            }),
+          }),
+        }),
+      );
+      const badgeExited = exitedView.getByTestId('tb-rt-ch-badge-0');
+      expect(badgeExited.getAttribute('data-channel-state')).toBe('snapshot');
+      expect(badgeExited.className).not.toContain('is-ok');
+      exitedView.unmount();
+    },
+  );
+
+  test.each(['zh-CN', 'en'])(
+    'P1-4 (%s): running ECU with 0x19 disabled due to busy or stale config never falsely reports not-running on Refresh DTC (unqueried & queried)',
+    (language) => {
+      previewLanguage(language);
+      localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+      const notRunningRe = /虚拟\s*ECU\s*未运行|Virtual\s+ECU\s+is\s+not\s+running/i;
+
+      for (const queriedEpochMs of [null, 240]) {
+        // Busy while running
+        const busyView = render(
+          React.createElement(TestbenchView, {
+            controller: mockController({
+              workspace: mockWorkspace({ dirty: false }),
+              capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+              projection: mockProjection(),
+              busy: message('activity.stepVirtualEcu'),
+              testbenchSnapshot: makeSnapshot({
+                state: 'running',
+                freshness: 'fresh',
+                runtimeObservation: {
+                  ...makeSnapshot().runtimeObservation,
+                  dtcSummary: {
+                    available: true,
+                    queriedEpochMs,
+                    confirmedCount: 0,
+                    pendingCount: 0,
+                    totalConfigured: 1,
+                    activeDtcs: [],
+                  },
+                },
+              }),
+            }),
+          }),
+        );
+        const busyBtn = busyView.getByTestId('tb-rt-refresh-dtc-btn');
+        expect(busyBtn.disabled).toBe(true);
+        const busyReasonId = busyBtn.getAttribute('aria-describedby');
+        const busyReasonText = busyReasonId
+          ? (busyView.container.ownerDocument.getElementById(busyReasonId)?.textContent ?? '')
+          : '';
+        expect(busyReasonText.length).toBeGreaterThan(0);
+        expect(busyReasonText).not.toMatch(notRunningRe);
+        busyView.unmount();
+
+        // Stale config while running
+        const staleView = render(
+          React.createElement(TestbenchView, {
+            controller: mockController({
+              workspace: mockWorkspace({ dirty: false }),
+              capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+              projection: mockProjection(),
+              busy: null,
+              testbenchSnapshot: makeSnapshot({
+                state: 'running',
+                freshness: 'stale',
+                staleReason: 'config_changed',
+                runtimeObservation: {
+                  ...makeSnapshot().runtimeObservation,
+                  dtcSummary: {
+                    available: true,
+                    queriedEpochMs,
+                    confirmedCount: 0,
+                    pendingCount: 0,
+                    totalConfigured: 1,
+                    activeDtcs: [],
+                  },
+                },
+              }),
+            }),
+          }),
+        );
+        const staleBtn = staleView.getByTestId('tb-rt-refresh-dtc-btn');
+        expect(staleBtn.disabled).toBe(true);
+        const staleReasonId = staleBtn.getAttribute('aria-describedby');
+        const staleReasonText = staleReasonId
+          ? (staleView.container.ownerDocument.getElementById(staleReasonId)?.textContent ?? '')
+          : '';
+        expect(staleReasonText.length).toBeGreaterThan(0);
+        expect(staleReasonText).not.toMatch(notRunningRe);
+        staleView.unmount();
+      }
+    },
+  );
+
+  test.each(['zh-CN', 'en'])(
+    'P1-5 (%s): filtered 19 02 08 empty result, 14 FF FF FF clear, and unknown scope never claim zero active DTCs until full 19 02 FF read',
+    async (language) => {
+      previewLanguage(language);
+      localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+      const noActiveRe = /当前无激活\s*DTC|No\s+active\s+DTCs/i;
+
+      const makeEmptyObs = (epochMs) => ({
+        epochMs,
+        tickCount: epochMs,
+        osTasks: [],
+        rxTimeouts: [],
+        dtcSummary: {
+          available: true,
+          queriedEpochMs: epochMs,
+          confirmedCount: 0,
+          pendingCount: 0,
+          totalConfigured: 2,
+          activeDtcs: [],
+        },
+        mutedRxFrames: [],
+      });
+
+      const { session, state } = createSessionHarness({
+        workspace: mockWorkspace({ dirty: false }),
+        capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+        testbenchSnapshot: makeSnapshot({ sessionGeneration: 1 }),
+      });
+      const run = async (_spec, work, done) => {
+        const res = await work();
+        done?.(res);
+      };
+      const actions = createTestbenchActions(session, { run });
+
+      // 1. Filtered read 19 02 08 returning empty -> running-filtered (NOT "No active DTCs")
+      session.call.mockImplementation(async () => ({
+        snapshot: makeSnapshot({
+          epochMs: 210,
+          runtimeObservation: makeEmptyObs(210),
+        }),
+        rejection: null,
+        udsResponse: {
+          requestHex: '19 02 08',
+          responseHex: '59 02 7F',
+          status: 'positive',
+          epochMs: 210,
+        },
+      }));
+      actions.sendVirtualEcuUds({ requestHex: '19 02 08', label: 'Confirmed only' });
+      await vi.waitFor(() => expect(state.testbenchDtcReadContext?.kind).toBe('filtered-read'));
+      expect(state.testbenchDtcReadContext?.maskHex).toBe('08');
+
+      const filteredView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: state.testbenchSnapshot.runtimeObservation,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: state.testbenchDtcReadContext,
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(filteredView.getByTestId('tb-rt-dtc-summary').getAttribute('data-dem-state')).toBe(
+        'running-filtered',
+      );
+      expect(filteredView.getByTestId('tb-rt-dtc-filter-mask-badge').textContent).toContain('0x08');
+      expect(filteredView.getByTestId('tb-rt-dtc-filtered-empty').textContent).not.toMatch(
+        noActiveRe,
+      );
+      filteredView.unmount();
+
+      // 2. ClearDTC 14 FF FF FF -> running-cleared (NOT "No active DTCs")
+      session.call.mockImplementation(async () => ({
+        snapshot: makeSnapshot({
+          epochMs: 260,
+          runtimeObservation: makeEmptyObs(260),
+        }),
+        rejection: null,
+        udsResponse: {
+          requestHex: '14 FF FF FF',
+          responseHex: '54',
+          status: 'positive',
+          epochMs: 260,
+        },
+      }));
+      actions.sendVirtualEcuUds({ requestHex: '14 FF FF FF', label: 'Clear DTC' });
+      await vi.waitFor(() =>
+        expect(state.testbenchDtcReadContext?.kind).toBe('cleared-unverified'),
+      );
+
+      const clearedView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: state.testbenchSnapshot.runtimeObservation,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: state.testbenchDtcReadContext,
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(clearedView.getByTestId('tb-rt-dtc-summary').getAttribute('data-dem-state')).toBe(
+        'running-cleared',
+      );
+      expect(clearedView.getByTestId('tb-rt-dtc-cleared-label').textContent).toContain('0x14');
+      expect(clearedView.getByTestId('tb-rt-dtc-card').textContent).not.toMatch(noActiveRe);
+      clearedView.unmount();
+
+      // 3. Unknown provenance with empty activeDtcs -> conservative refresh prompt
+      const unknownView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: makeEmptyObs(300),
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: null,
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(unknownView.getByTestId('tb-rt-dtc-unknown-scope')).toBeTruthy();
+      expect(unknownView.getByTestId('tb-rt-dtc-card').textContent).not.toMatch(noActiveRe);
+      unknownView.unmount();
+
+      // 4. Full 19 02 FF read returning empty -> now legitimately displays "No active DTCs"
+      session.call.mockImplementation(async () => ({
+        snapshot: makeSnapshot({
+          epochMs: 340,
+          runtimeObservation: makeEmptyObs(340),
+        }),
+        rejection: null,
+        udsResponse: {
+          requestHex: '19 02 FF',
+          responseHex: '59 02 7F',
+          status: 'positive',
+          epochMs: 340,
+        },
+      }));
+      actions.refreshVirtualEcuDtcs();
+      await vi.waitFor(() => expect(state.testbenchDtcReadContext?.kind).toBe('full-read'));
+
+      const fullView = render(
+        React.createElement(TestbenchRuntimePanel, {
+          observation: state.testbenchSnapshot.runtimeObservation,
+          diagnostic: makeDiagnosticInfo(),
+          isRunning: true,
+          catalogAvailable: true,
+          dtcReadContext: state.testbenchDtcReadContext,
+          channels: [],
+          channelModes: {},
+          nmChannels: [],
+          canInteract: true,
+          onRefreshDtcs: vi.fn(),
+        }),
+      );
+      expect(fullView.getByTestId('tb-rt-dtc-summary').getAttribute('data-dem-state')).toBe(
+        'running-queried',
+      );
+      expect(fullView.getByTestId('tb-rt-dtc-live-empty').textContent).toMatch(noActiveRe);
+      fullView.unmount();
+    },
+  );
+
+  test('P2-1: catalog-unavailable never says Dem not configured, and explicit no-Dem catalog ignores stale stopped observation', () => {
+    previewLanguage('zh-CN');
+    localStorage.setItem('autra.testbench.runtime.expanded.v1', 'true');
+
+    // Case 1: Catalog unavailable (dirty + no artifact) -> catalog-unavailable, NOT "未启用 Dem"
+    const unavail = render(
+      React.createElement(TestbenchRuntimePanel, {
+        observation: null,
+        diagnostic: null,
+        isRunning: false,
+        catalogAvailable: false,
+        channels: [],
+        channelModes: {},
+        nmChannels: [],
+        canInteract: false,
+        onRefreshDtcs: vi.fn(),
+      }),
+    );
+    expect(unavail.getByTestId('tb-rt-dtc-summary').getAttribute('data-dem-state')).toBe(
+      'catalog-unavailable',
+    );
+    expect(unavail.getByTestId('tb-rt-dtc-card').textContent).not.toMatch(/未启用\s*Dem/);
+    expect(unavail.getByTestId('tb-rt-dtc-state-label').textContent).toContain('目录暂不可用');
+    unavail.unmount();
+
+    // Case 2: Explicit catalog has NO Dem, but stale stopped observation still has old dtcSummary
+    const staleObs = makeSnapshot({
+      runtimeObservation: {
+        epochMs: 120,
+        tickCount: 120,
+        osTasks: [],
+        rxTimeouts: [],
+        dtcSummary: {
+          available: true,
+          queriedEpochMs: 120,
+          confirmedCount: 1,
+          pendingCount: 0,
+          totalConfigured: 1,
+          activeDtcs: [{ dtc: 0x001234, dtcHex: '0x001234', statusByte: 0x09, eventName: 'Old' }],
+        },
+        mutedRxFrames: [],
+      },
+    }).runtimeObservation;
+
+    const noDem = render(
+      React.createElement(TestbenchRuntimePanel, {
+        observation: staleObs,
+        diagnostic: makeDiagnosticInfo({ withDem: false, with0x19: false }),
+        isRunning: false,
+        catalogAvailable: true,
+        channels: [],
+        channelModes: {},
+        nmChannels: [],
+        canInteract: false,
+        onRefreshDtcs: vi.fn(),
+      }),
+    );
+    expect(noDem.getByTestId('tb-rt-dtc-summary').getAttribute('data-dem-state')).toBe(
+      'not-configured',
+    );
+    expect(noDem.getByTestId('tb-rt-dtc-card').textContent).toContain('未启用 Dem');
+    noDem.unmount();
+  });
+
+  test('P2-2: UDS Console independently gates 0x19 and 0x14 structured buttons while keeping Raw UDS enabled, and emits zero IPC after exit', () => {
+    const sendVirtualEcuUds = vi.fn();
+
+    // Case 1: Missing 0x19, has 0x14 -> Read DTC disabled (0 IPC), Clear DTC enabled, Raw UDS enabled
+    const no19View = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          sendVirtualEcuUds,
+          testbenchSnapshot: makeSnapshot({
+            catalog: makeCatalog({ withDem: true, with0x19: false, with0x14: true }),
+          }),
+        }),
+      }),
+    );
+    fireEvent.click(no19View.getByTestId('tb-uds-tab-dtc'));
+    const readBtn1 = no19View.getByTestId('tb-dtc-read-btn');
+    const clearBtn1 = no19View.getByTestId('tb-dtc-clear-btn');
+    expect(readBtn1.disabled).toBe(true);
+    expect(clearBtn1.disabled).toBe(false);
+    fireEvent.click(readBtn1);
+    expect(sendVirtualEcuUds).not.toHaveBeenCalled();
+
+    // Raw UDS stays enabled for negative-response verification (e.g. sending 19 02 FF expecting NRC 0x11)
+    fireEvent.click(no19View.getByTestId('tb-uds-tab-raw'));
+    fireEvent.change(no19View.getByTestId('tb-custom-uds-input'), {
+      target: { value: '19 02 FF' },
+    });
+    const rawBtn1 = no19View.getByTestId('tb-custom-uds-send');
+    expect(rawBtn1.disabled).toBe(false);
+    fireEvent.click(rawBtn1);
+    expect(sendVirtualEcuUds).toHaveBeenCalledWith({
+      requestHex: '19 02 FF',
+      label: 'Custom UDS',
+    });
+    no19View.unmount();
+
+    // Case 2: Has 0x19, missing 0x14 -> Clear DTC disabled (0 IPC), Read DTC enabled
+    sendVirtualEcuUds.mockClear();
+    const no14View = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          sendVirtualEcuUds,
+          testbenchSnapshot: makeSnapshot({
+            catalog: makeCatalog({ withDem: true, with0x19: true, with0x14: false }),
+          }),
+        }),
+      }),
+    );
+    fireEvent.click(no14View.getByTestId('tb-uds-tab-dtc'));
+    const readBtn2 = no14View.getByTestId('tb-dtc-read-btn');
+    const clearBtn2 = no14View.getByTestId('tb-dtc-clear-btn');
+    expect(readBtn2.disabled).toBe(false);
+    expect(clearBtn2.disabled).toBe(true);
+    fireEvent.click(clearBtn2);
+    expect(sendVirtualEcuUds).not.toHaveBeenCalled();
+    no14View.unmount();
+
+    // Case 3: After abnormal exit -> all structured and raw UDS controls disabled and emit zero IPC
+    sendVirtualEcuUds.mockClear();
+    const exitError = message('backend.testbench.process_exited', { detail: 'exit_code=7' });
+    const exitedView = render(
+      React.createElement(TestbenchView, {
+        controller: mockController({
+          workspace: mockWorkspace({ dirty: false }),
+          capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+          projection: mockProjection(),
+          sendVirtualEcuUds,
+          testbenchError: exitError,
+          testbenchSnapshot: makeSnapshot({
+            state: 'stopped',
+            unexpectedExit: { generation: 2, sessionId: 'sess-gen-1', error: exitError },
+          }),
+        }),
+      }),
+    );
+    fireEvent.click(exitedView.getByTestId('tb-uds-tab-dtc'));
+    fireEvent.click(exitedView.getByTestId('tb-dtc-read-btn'));
+    fireEvent.click(exitedView.getByTestId('tb-dtc-clear-btn'));
+    fireEvent.click(exitedView.getByTestId('tb-uds-tab-raw'));
+    fireEvent.change(exitedView.getByTestId('tb-custom-uds-input'), {
+      target: { value: '19 02 FF' },
+    });
+    fireEvent.click(exitedView.getByTestId('tb-custom-uds-send'));
+    expect(sendVirtualEcuUds).not.toHaveBeenCalled();
+    exitedView.unmount();
+  });
+
+  test.each(['zh-CN', 'en'])(
+    'P2-3 (%s): Dem DTC storage policy uses concise trigger labels while preserving full option descriptions',
+    (language) => {
+      previewLanguage(language);
+      const projection = mockProjection({
+        objects: [
+          {
+            objectId: 'mod-dem',
+            parentId: null,
+            sourceId: 'src-1',
+            path: '/Configuration/Dem',
+            shortName: 'Dem',
+            kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+            definitionId: '/AUTOSAR/EcucDefs/Dem',
+            writable: true,
+            reason: null,
+          },
+          {
+            objectId: 'dem-cfg',
+            parentId: 'mod-dem',
+            sourceId: 'src-1',
+            path: '/Configuration/Dem/DemConfigSet',
+            shortName: 'DemConfigSet',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Dem/DemConfigSet',
+            writable: true,
+            reason: null,
+          },
+          {
+            objectId: 'dem-ev-1',
+            parentId: 'dem-cfg',
+            sourceId: 'src-1',
+            path: '/Configuration/Dem/DemConfigSet/DemoFault',
+            shortName: 'DemoFault',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemEventParameter',
+            writable: true,
+            reason: null,
+          },
+          {
+            objectId: 'dem-dtc-1',
+            parentId: 'dem-cfg',
+            sourceId: 'src-1',
+            path: '/Configuration/Dem/DemConfigSet/DemoFaultDtc',
+            shortName: 'DemoFaultDtc',
+            kind: 'ECUC-CONTAINER-VALUE',
+            definitionId: '/AUTOSAR/EcucDefs/Dem/DemConfigSet/DemDTC',
+            writable: true,
+            reason: null,
+          },
+        ],
+        fields: [
+          makeField(
+            'f-ev-id',
+            'dem-ev-1',
+            '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemEventId',
+            'integer',
+            '1',
+          ),
+          makeRefField(
+            'f-ev-dtc-ref',
+            'dem-ev-1',
+            '/AUTOSAR/EcucDefs/Dem/DemEventParameter/DemDTCRef',
+            'dem-dtc-1',
+            '/Configuration/Dem/DemConfigSet/DemoFaultDtc',
+          ),
+          makeField(
+            'f-dtc-val',
+            'dem-dtc-1',
+            '/AUTOSAR/EcucDefs/Dem/DemDTC/DemDtcValue',
+            'integer',
+            '4660',
+          ),
+          makeField(
+            'f-ev-storage',
+            'dem-dtc-1',
+            '/AUTOSAR/EcucDefs/Dem/DemDTC/DemNvStorageStrategy',
+            'enumeration',
+            'IMMEDIATE_AT_FIRST_OCCURRENCE',
+          ),
+        ],
+        references: [
+          { fromObjectId: 'dem-ev-1', toObjectId: 'dem-dtc-1', definitionId: 'DemDTCRef' },
+        ],
+      });
+      const view = render(
+        React.createElement(DiagnosticsView, {
+          controller: mockController({
+            workspace: mockWorkspace({ dirty: false }),
+            capabilities: mockCapabilities({ hasWorkspace: true }),
+            projection,
+          }),
+        }),
+      );
+      fireEvent.click(view.getByTestId('diag-tab-dem'));
+      const trigger = view.getByLabelText('DemoFault Storage Strategy');
+      expect(trigger.textContent).toBe(language === 'zh-CN' ? '即时落盘' : 'Immediate');
+      expect(trigger.getAttribute('title')).toBe(
+        language === 'zh-CN' ? '即时落盘 (首次确认)' : 'Immediate (first occurrence)',
+      );
+      view.unmount();
+    },
+  );
+
+  test('P2-5: same-basename different-middle-dir conflict paths expose full paths on keyboard focus via Tooltip & CSS focus-visible expansion', () => {
+    const css = readFileSync(
+      path.resolve(process.cwd(), 'src/features/views/TestbenchView.css'),
+      'utf8',
+    );
+    expect(css).toMatch(/\.tb-external-file-chip:focus-visible\s+\.tb-external-file-dir/);
+
+    const closeExternalUnsavedPrompt = vi.fn();
+    const pathAlpha = 'workspace/projects/ecu/module_alpha/generated/src/CanIf_Cfg.c';
+    const pathBeta = 'workspace/projects/ecu/module_beta/generated/src/CanIf_Cfg.c';
+    const controller = mockController({
+      workspace: mockWorkspace({ dirty: true }),
+      capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
+      projection: mockProjection(),
+      testbenchExternalUnsavedPromptOpen: true,
+      closeExternalUnsavedPrompt,
+      testbenchSnapshot: makeSnapshot({
+        state: 'stopped',
+        freshness: 'stale',
+        staleReason: 'external_changes',
+        externalChanges: [pathAlpha, pathBeta],
+      }),
+    });
+    const view = render(React.createElement(TestbenchView, { controller }));
+    const items = within(view.getByTestId('tb-external-unsaved-dialog')).getAllByTestId(
+      'tb-external-file-item',
+    );
+    expect(items).toHaveLength(2);
+    expect(items[0].getAttribute('data-tooltip-label')).toBe(pathAlpha);
+    expect(items[1].getAttribute('data-tooltip-label')).toBe(pathBeta);
+    expect(items[0].tabIndex).toBe(0);
+    expect(items[1].tabIndex).toBe(0);
+
+    fireEvent.click(view.getByTestId('tb-external-unsaved-cancel'));
+    expect(closeExternalUnsavedPrompt).toHaveBeenCalledTimes(1);
+    expect(controller.workspace.dirty).toBe(true);
+    view.unmount();
+  });
+
+  test('P2-6: useSyncTestbenchStatus stops all polling immediately after running->stopped transition and after project switch', () => {
+    vi.useFakeTimers();
+    const wsA = mockWorkspace({ path: '/projects/a' });
+    const wsB = mockWorkspace({ path: '/projects/b' });
+    const refresh = vi.fn(async () => {});
+    const { session, state } = createSessionHarness({
+      workspace: wsA,
+      activeDocument: { kind: 'architecture' },
+      testbenchSnapshot: makeSnapshot({ state: 'running', bridgeStatus: null }),
+      busy: null,
+    });
+
+    const hook = renderHook(({ s }) => useSyncTestbenchStatus(s, refresh), {
+      initialProps: { s: session },
+    });
+    refresh.mockClear();
+    vi.advanceTimersByTime(600);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // 1. Transition running -> stopped: advancing 5 s produces ZERO polling calls
+    session.state = {
+      ...state,
+      testbenchSnapshot: makeSnapshot({ state: 'stopped', bridgeStatus: null }),
+    };
+    session.stateRef.current = session.state;
+    hook.rerender({ s: session });
+    refresh.mockClear();
+    vi.advanceTimersByTime(5000);
+    expect(refresh).toHaveBeenCalledTimes(0);
+
+    // 2. Running in Project A -> switch to Project B (null/stopped snapshot): ZERO polling calls
+    session.state = {
+      ...state,
+      workspace: wsA,
+      testbenchSnapshot: makeSnapshot({ state: 'running', bridgeStatus: null }),
+    };
+    session.stateRef.current = session.state;
+    hook.rerender({ s: session });
+    refresh.mockClear();
+    vi.advanceTimersByTime(600);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    session.state = {
+      ...state,
+      workspace: wsB,
+      testbenchSnapshot: null,
+    };
+    session.stateRef.current = session.state;
+    hook.rerender({ s: session });
+    refresh.mockClear();
+    vi.advanceTimersByTime(5000);
+    expect(refresh).toHaveBeenCalledTimes(0);
+    hook.unmount();
   });
 });
