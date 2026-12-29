@@ -71,6 +71,7 @@ export function CommFrameListPane({
   onScrollTopChange,
   scrollTargetRequest = null,
   onScrollTargetConsumed,
+  layoutReady = true,
   editBlocked,
   handleFieldKeyDown,
   equivDrafts,
@@ -93,6 +94,7 @@ export function CommFrameListPane({
   onScrollTopChange?: (scrollTop: number) => void;
   scrollTargetRequest?: { frameId: string; seq: number } | null;
   onScrollTargetConsumed?: (seq: number) => void;
+  layoutReady?: boolean;
   editBlocked: boolean;
   handleFieldKeyDown: (fieldId: string) => (event: KeyboardEvent<HTMLElement>) => void;
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
@@ -146,7 +148,7 @@ export function CommFrameListPane({
     const observer = new ResizeObserver(sync);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [activeChannelTab, framesCollapsed, scrollTargetRequest]);
+  }, [activeChannelTab, framesCollapsed, scrollTargetRequest, layoutReady]);
 
   const framesVirtualized = filteredFrames.length > FRAME_VIRTUALIZE_THRESHOLD;
   const { start: frameStart, end: frameEnd } = computeVirtualWindow(
@@ -169,7 +171,7 @@ export function CommFrameListPane({
       pendingScrollRequestRef.current = null;
       return;
     }
-    if (!el || framesCollapsed) return;
+    if (!el || framesCollapsed || !layoutReady) return;
     if (scrollTargetRequest.seq !== lastHandledScrollSeqRef.current) {
       lastHandledScrollSeqRef.current = scrollTargetRequest.seq;
       pendingScrollRequestRef.current = {
@@ -305,6 +307,7 @@ export function CommFrameListPane({
     scrollTargetRequest,
     filteredFrames,
     framesCollapsed,
+    layoutReady,
     framesVirtualized,
     frameStart,
     frameEnd,

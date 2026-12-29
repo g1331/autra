@@ -57,6 +57,7 @@ export type CommunicationViewMemory = {
   channelTab: string;
   channelSubTab: 'matrix' | 'nm';
   selectedFrameId: string | null;
+  matchedFrameId: string | null;
   selectedSignalId: string | null;
   detailTab: 'signals' | 'bitgrid';
   selectedBitByte: CommBitByteSelection | null;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import { ArrowLeft, Download, FileUp, FolderTree, MapPin, Plus, Trash2, X } from 'lucide-react';
@@ -187,6 +187,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   );
   const stageRef = useRef<HTMLDivElement>(null);
   const [stageWidth, setStageWidth] = useState<number | null>(null);
+  const [stageMeasured, setStageMeasured] = useState(false);
   const [windowWidth, setWindowWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 0,
   );
@@ -227,10 +228,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     dirFilter: 'ALL' | 'TX' | 'RX';
   } | null>(() =>
     !initialNav.focus &&
-    initialNav.saved?.selectedFrameId &&
+    initialNav.saved?.matchedFrameId &&
     (Boolean(initialNav.saved.search.trim()) || initialNav.saved.dirFilter !== 'ALL')
       ? {
-          frameId: initialNav.saved.selectedFrameId,
+          frameId: initialNav.saved.matchedFrameId,
           search: initialNav.saved.search,
           dirFilter: initialNav.saved.dirFilter,
         }
@@ -240,6 +241,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const [loadedExtractMeta, setLoadedExtractMeta] = useState<Record<string, ParsedDbcExtractMeta>>(
     {},
   );
+  const hasProjection = Boolean(c.projection);
 
   useEffect(() => {
     const syncViewport = () => {
@@ -249,18 +251,20 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return () => window.removeEventListener('resize', syncViewport);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = stageRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
     const measure = () => {
       const w = el.clientWidth;
       if (w > 0) setStageWidth(w);
+      setStageMeasured(true);
     };
     measure();
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [hasProjection]);
 
   const extractSources = useMemo(() => {
     const sources = c.projection?.sources ?? [];
@@ -625,6 +629,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     filteredFrames[0] ??
     null;
 
+  const matchedFrameId = filteredFrames.length > 0 ? (activeFrame?.id ?? null) : null;
+
   const explicitSignalSelected = Boolean(
     activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
   );
@@ -642,6 +648,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       channelTab: activeChannelTab || channelTab,
       channelSubTab,
       selectedFrameId: activeFrame?.id ?? selectedFrameId,
+      matchedFrameId,
       selectedSignalId,
       detailTab,
       selectedBitByte,
@@ -668,6 +675,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     channelSubTab,
     activeFrame?.id,
     selectedFrameId,
+    matchedFrameId,
     selectedSignalId,
     detailTab,
     selectedBitByte,
@@ -1440,6 +1448,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   onScrollTopChange={handleFrameListScrollTopChange}
                   scrollTargetRequest={scrollTargetRequest}
                   onScrollTargetConsumed={handleScrollTargetConsumed}
+                  layoutReady={stageMeasured}
                   editBlocked={editBlocked}
                   handleFieldKeyDown={handleFieldKeyDown}
                   equivDrafts={equivDrafts}

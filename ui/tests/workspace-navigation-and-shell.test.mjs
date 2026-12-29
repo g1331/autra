@@ -810,6 +810,7 @@ describe('Wave B4: Cross-tab view state memory, explicit intent override, and pr
       channelTab: 'CAN0',
       channelSubTab: 'matrix',
       selectedFrameId: 'canif-f6',
+      matchedFrameId: 'canif-f6',
       selectedSignalId: null,
       detailTab: 'bitgrid',
       selectedBitByte: { frameId: 'canif-f6', signalId: null, explicitSignal: false, byteIndex: 2 },
@@ -1807,6 +1808,33 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
             generationSupported: true,
             issues: [],
           },
+          {
+            path: '/Configuration/PduR/Routing/PduRRoute_B2',
+            shortName: 'PduRRoute_B2',
+            objectId: null,
+            sourcePduPath: '/Configuration/EcuC/Config/Pdus/RX_RouteSrcB_02Pdu',
+            destPduPath: '/Configuration/EcuC/Config/Pdus/TX_RouteDstA_01Pdu',
+            sourceHandle: 2,
+            destHandle: 2,
+            dataProvision: 'DIRECT',
+            strategy: 'direct',
+            sourceEndpoint: makeEndpoint({
+              pduName: 'RX_RouteSrcB_02Pdu',
+              objectId: 'canif-f1',
+              channelId: 'CAN0_Powertrain',
+              direction: 'rx',
+              canId: 0x110,
+            }),
+            destEndpoint: makeEndpoint({
+              pduName: 'TX_RouteDstA_01Pdu',
+              objectId: 'canif-c1f0',
+              channelId: 'CAN1_Body',
+              direction: 'tx',
+              canId: 0x100,
+            }),
+            generationSupported: true,
+            issues: [],
+          },
         ],
         comMappings: [],
         otherRoutes: [],
@@ -1843,9 +1871,18 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
     });
     expect(view.getByTestId('gw-temp-filter-banner').textContent).toContain('RX_RouteSrcB_02Pdu');
     expect(view.getByTestId('gw-pdur-source-PduRRoute_B')).toBeTruthy();
+    expect(view.getByTestId('gw-pdur-source-PduRRoute_B2')).toBeTruthy();
     expect(view.queryByTestId('gw-pdur-source-PduRRoute_A')).toBeNull();
 
-    // 2. Round-trip through Architecture -> source PDU filter & Route B stay preserved (Route A still filtered out!)
+    // Select the second visible route from the same source (PduRRoute_B2) before leaving
+    const routeB2Btn = view.getByTestId('gw-pdur-source-PduRRoute_B2').querySelector('button');
+    expect(routeB2Btn).toBeTruthy();
+    fireEvent.click(routeB2Btn);
+    await waitFor(() =>
+      expect(view.getByTestId('gw-pdur-source-selected-cue-PduRRoute_B2')).toBeTruthy(),
+    );
+
+    // 2. Round-trip through Architecture -> source PDU filter & second selected route PduRRoute_B2 stay preserved (Route A still filtered out!)
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
     await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
@@ -1854,6 +1891,7 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
     });
     expect(view.getByTestId('gw-temp-filter-banner').textContent).toContain('RX_RouteSrcB_02Pdu');
     expect(view.getByTestId('gw-pdur-source-PduRRoute_B')).toBeTruthy();
+    expect(view.getByTestId('gw-pdur-source-selected-cue-PduRRoute_B2')).toBeTruthy();
     expect(view.queryByTestId('gw-pdur-source-PduRRoute_A')).toBeNull();
 
     // 3. Apply a matrix search filter on CAN0, jump back to GW, click "Locate in matrix" on Route B,
@@ -1896,12 +1934,12 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
     expect(view.container.querySelector('.comm-search-input')?.value).toBe('RX_RouteSrcA');
   });
 
-  test('P2-2: Exclusive search for a deleted frame temporarily clears on restore with restore-filter button, without breaking active no-match search empty state', async () => {
+  test('P2-2: Exclusive search for a deleted frame clears on restore, while user-typed empty search stays preserved even if previously selected frame is deleted', async () => {
     setViewportWidth(1440);
     const initial = buildBmsProject({
       name: 'SearchFallbackEcu',
       dirty: true,
-      frameNames: ['Frame_Survivor_01Pdu', 'BMS_DeletedTarget_99Pdu'],
+      frameNames: ['Frame_Survivor_01Pdu', 'Frame_Secondary_02Pdu', 'BMS_DeletedTarget_99Pdu'],
     });
     const mocks = setupMultiProjectAppMocks({ initialProject: initial });
 
@@ -1924,38 +1962,41 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
       'BMS_DeletedTarget_99Pdu',
     );
 
-    // 2. Leave to Architecture; remove BMS_DeletedTarget_99Pdu from projection while Frame_Survivor_01Pdu remains
+    // 2. Leave to Architecture; remove BMS_DeletedTarget_99Pdu while Frame_Survivor_01Pdu and Frame_Secondary_02Pdu remain
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
     await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
 
-    const shrunk = buildBmsProject({
+    const afterFirstDelete = buildBmsProject({
       name: 'SearchFallbackEcu',
       projectPath: initial.projectPath,
       projectRoot: initial.projectRoot,
       dirty: true,
-      frameNames: ['Frame_Survivor_01Pdu'],
+      frameNames: ['Frame_Survivor_01Pdu', 'Frame_Secondary_02Pdu'],
     });
-    mocks.setActiveProjectData(shrunk);
+    mocks.setActiveProjectData(afterFirstDelete);
 
     await waitFor(() => expect(view.container.querySelector('#operation-status')).toBeNull(), {
       timeout: 5000,
     });
-    const prevProjCalls = native.invoke.mock.calls.filter(
-      ([c]) => c === 'project_projection',
-    ).length;
-    fireEvent.click(view.getByTestId('toolbar-preview-save'));
-    const saveDlg = await waitFor(() => view.getByRole('dialog'), { timeout: 5000 });
-    await waitFor(
-      () =>
-        expect(
-          native.invoke.mock.calls.filter(([c]) => c === 'project_projection').length,
-        ).toBeGreaterThan(prevProjCalls),
-      { timeout: 5000 },
-    );
-    fireEvent.click(saveDlg.querySelector('.dialog-close-btn'));
-    await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    const reloadProjection = async () => {
+      const prevProjCalls = native.invoke.mock.calls.filter(
+        ([c]) => c === 'project_projection',
+      ).length;
+      fireEvent.click(view.getByTestId('toolbar-preview-save'));
+      const saveDlg = await waitFor(() => view.getByRole('dialog'), { timeout: 5000 });
+      await waitFor(
+        () =>
+          expect(
+            native.invoke.mock.calls.filter(([c]) => c === 'project_projection').length,
+          ).toBeGreaterThan(prevProjCalls),
+        { timeout: 5000 },
+      );
+      fireEvent.click(saveDlg.querySelector('.dialog-close-btn'));
+      await waitFor(() => expect(view.queryByRole('dialog')).toBeNull());
+    };
+    await reloadProjection();
 
-    // 3. Return to Communication -> stale search temporarily cleared, Frame_Survivor_01Pdu shown, restore button available
+    // 3. Return to Communication -> stale exclusive search temporarily cleared, Frame_Survivor_01Pdu shown, restore button available
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
     await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
       timeout: 5000,
@@ -1974,13 +2015,19 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
     );
     expect(view.getByTestId('comm-detail-empty')).toBeTruthy();
 
-    // 4. User actively typing a non-matching search preserves empty state both in-place and across round-trip
-    //    (because the remembered Frame_Survivor_01Pdu still exists in the model!)
+    // 4. R3 P2 counterexample: select Frame_Secondary_02Pdu (B) -> type USER_TYPED_NO_MATCH (already empty!) ->
+    //    leave to Architecture -> delete B while A (Frame_Survivor_01Pdu) survives -> return:
+    //    MUST preserve USER_TYPED_NO_MATCH empty state instead of mistakenly clearing user query!
     fireEvent.change(view.container.querySelector('.comm-search-input'), {
       target: { value: '' },
     });
+    const rowSecondary = Array.from(view.container.querySelectorAll('tr.comm-master-row')).find(
+      (r) => r.textContent?.includes('Frame_Secondary_02Pdu'),
+    );
+    expect(rowSecondary).toBeTruthy();
+    fireEvent.click(rowSecondary);
     expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
-      'Frame_Survivor_01Pdu',
+      'Frame_Secondary_02Pdu',
     );
     fireEvent.change(view.container.querySelector('.comm-search-input'), {
       target: { value: 'USER_TYPED_NO_MATCH' },
@@ -1989,12 +2036,270 @@ describe('Wave B4 R2: Virtual scroll calibration, cross-composition focus, NM/GW
 
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[0]);
     await waitFor(() => expect(view.queryByTestId('communication-view')).toBeNull());
+
+    const afterSecondDelete = buildBmsProject({
+      name: 'SearchFallbackEcu',
+      projectPath: initial.projectPath,
+      projectRoot: initial.projectRoot,
+      dirty: true,
+      frameNames: ['Frame_Survivor_01Pdu'],
+    });
+    mocks.setActiveProjectData(afterSecondDelete);
+    await reloadProjection();
+
     fireEvent.click(view.container.querySelectorAll('.tool-rail .nav-rail-item')[1]);
     await waitFor(() => expect(view.getByTestId('communication-view')).toBeTruthy(), {
       timeout: 5000,
     });
     expect(view.container.querySelector('.comm-search-input')?.value).toBe('USER_TYPED_NO_MATCH');
     expect(view.getByTestId('comm-detail-empty')).toBeTruthy();
+    expect(view.queryByTestId('comm-matrix-restore-filter-btn')).toBeNull();
+  });
+
+  test('R3 P1: Ctrl+P jump from Architecture with expanded project tree waits for stageWidth narrow-layout commit (320px -> 124px) before consuming scroll request', async () => {
+    setViewportWidth(1440);
+    const frameNames = Array.from(
+      { length: 67 },
+      (_, idx) => `BMS_VirtualFrame_${String(idx).padStart(2, '0')}Pdu`,
+    );
+    const project = buildBmsProject({ name: 'NarrowStageJumpEcu', frameNames });
+    setupMultiProjectAppMocks({ initialProject: project });
+
+    const SCROLLER_TOP = 120;
+    const WIDE_VIEWPORT_HEIGHT = 320;
+    const NARROW_VIEWPORT_HEIGHT = 124;
+    const REAL_ROW_HEIGHT = 48;
+
+    const getViewportHeightForScroller = (scroller) => {
+      const detail = scroller.closest('.comm-master-detail');
+      return detail?.classList.contains('is-narrow')
+        ? NARROW_VIEWPORT_HEIGHT
+        : WIDE_VIEWPORT_HEIGHT;
+    };
+
+    const getSpacerHeights = (scroller) => {
+      const tbody = scroller.querySelector('tbody');
+      const rows = tbody ? Array.from(tbody.children) : [];
+      let topSpacer = 0;
+      let bottomSpacer = 0;
+      let seenDataRow = false;
+      const dataRows = [];
+      for (const tr of rows) {
+        if (tr.classList.contains('virtual-spacer-row')) {
+          const td = tr.querySelector('td');
+          const raw = td?.style.getPropertyValue('--comm-spacer-height') ?? '0px';
+          const px = Number.parseFloat(raw) || 0;
+          if (!seenDataRow) topSpacer += px;
+          else bottomSpacer += px;
+        } else if (tr.hasAttribute('data-frame-row')) {
+          seenDataRow = true;
+          dataRows.push(tr);
+        }
+      }
+      return { topSpacer, bottomSpacer, dataRows };
+    };
+
+    const scrollTopByScroller = new WeakMap();
+    const originalClientWidthDesc = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    const originalClientHeightDesc = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientHeight',
+    );
+    const originalScrollHeightDesc = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollHeight',
+    );
+    const originalScrollTopDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop');
+    const originalGetBCR = HTMLElement.prototype.getBoundingClientRect;
+
+    const getScrollHeightFor = (scroller) => {
+      const { topSpacer, bottomSpacer, dataRows } = getSpacerHeights(scroller);
+      return topSpacer + dataRows.length * REAL_ROW_HEIGHT + bottomSpacer;
+    };
+
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        // Simulate ~400px expanded project tree leaving 960px (< 1100px SIDE_BY_SIDE_MIN_STAGE_WIDTH)
+        if (this.classList?.contains('comm-stage')) return 960;
+        return originalClientWidthDesc?.get ? originalClientWidthDesc.get.call(this) : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get() {
+        if (this.classList?.contains('comm-frame-table-wrap')) {
+          return getViewportHeightForScroller(this);
+        }
+        return originalClientHeightDesc?.get ? originalClientHeightDesc.get.call(this) : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        if (this.classList?.contains('comm-frame-table-wrap')) {
+          return getScrollHeightFor(this);
+        }
+        return originalScrollHeightDesc?.get ? originalScrollHeightDesc.get.call(this) : 0;
+      },
+    });
+    Object.defineProperty(Element.prototype, 'scrollTop', {
+      configurable: true,
+      get() {
+        if (this.classList?.contains('comm-frame-table-wrap')) {
+          return scrollTopByScroller.get(this) ?? 0;
+        }
+        return originalScrollTopDesc?.get ? originalScrollTopDesc.get.call(this) : 0;
+      },
+      set(value) {
+        if (this.classList?.contains('comm-frame-table-wrap')) {
+          const vh = getViewportHeightForScroller(this);
+          const maxScroll = Math.max(0, getScrollHeightFor(this) - vh);
+          const numeric = Number(value) || 0;
+          scrollTopByScroller.set(this, Math.max(0, Math.min(maxScroll, numeric)));
+          return;
+        }
+        originalScrollTopDesc?.set?.call(this, value);
+      },
+    });
+    HTMLElement.prototype.getBoundingClientRect = function mockNarrowTransitionRect() {
+      if (this.classList?.contains('comm-frame-table-wrap')) {
+        const vh = getViewportHeightForScroller(this);
+        return {
+          top: SCROLLER_TOP,
+          bottom: SCROLLER_TOP + vh,
+          left: 0,
+          right: 900,
+          width: 900,
+          height: vh,
+          x: 0,
+          y: SCROLLER_TOP,
+          toJSON: () => {},
+        };
+      }
+      if (this.hasAttribute?.('data-frame-row')) {
+        const scroller = this.closest('.comm-frame-table-wrap');
+        if (scroller) {
+          const { topSpacer, dataRows } = getSpacerHeights(scroller);
+          const idx = dataRows.indexOf(this);
+          if (idx >= 0) {
+            const currentTop = scrollTopByScroller.get(scroller) ?? 0;
+            const top = SCROLLER_TOP + topSpacer + idx * REAL_ROW_HEIGHT - currentTop;
+            return {
+              top,
+              bottom: top + REAL_ROW_HEIGHT,
+              left: 0,
+              right: 900,
+              width: 900,
+              height: REAL_ROW_HEIGHT,
+              x: 0,
+              y: top,
+              toJSON: () => {},
+            };
+          }
+        }
+      }
+      return originalGetBCR.call(this);
+    };
+
+    try {
+      const view = render(React.createElement(App));
+      await waitFor(
+        () => expect(view.getByTestId('workspace-name').textContent).toBe('NarrowStageJumpEcu'),
+        { timeout: 5000 },
+      );
+
+      // Expand the left project tree on Architecture (Ctrl+B) before invoking Ctrl+P
+      const leftToggle = view.getByTestId('layout-toggle-left');
+      if (leftToggle.getAttribute('aria-pressed') !== 'true') {
+        fireEvent.keyDown(window, { code: 'KeyB', ctrlKey: true });
+        await waitFor(() => expect(leftToggle.getAttribute('aria-pressed')).toBe('true'));
+      }
+
+      // Ctrl+P directly from Architecture to the 6th frame (index 5 = BMS_VirtualFrame_05Pdu):
+      // At 48px/row, index 5 sits at 240..288px — visible in 320px wide layout, BELOW 124px narrow layout!
+      fireEvent.keyDown(window, { code: 'KeyP', ctrlKey: true });
+      const palette = await waitFor(() => view.getByTestId('command-palette'), { timeout: 5000 });
+      fireEvent.change(within(palette).getByRole('combobox'), {
+        target: { value: 'BMS_VirtualFrame_05Pdu' },
+      });
+      const opt5 = await waitFor(
+        () => {
+          const hit = within(palette)
+            .getAllByRole('option')
+            .find(
+              (opt) =>
+                opt.textContent?.includes('BMS_VirtualFrame_05Pdu') &&
+                opt.textContent?.includes(translate('shell.palette.kindFrame')),
+            );
+          expect(hit).toBeTruthy();
+          return hit;
+        },
+        { timeout: 5000 },
+      );
+      fireEvent.click(opt5);
+
+      // Assert narrow layout committed (124px height) AND row 5 bounds land strictly inside the 124px scroller!
+      await waitFor(
+        () => {
+          const detail = view.getByTestId('comm-master-detail');
+          expect(detail.classList.contains('is-narrow')).toBe(true);
+          const scroller = view.container.querySelector('.comm-frame-table-wrap');
+          expect(scroller).toBeTruthy();
+          expect(scroller.clientHeight).toBe(NARROW_VIEWPORT_HEIGHT);
+          const row5 = scroller.querySelector('tr[data-frame-row="canif-f5"]');
+          expect(row5).toBeTruthy();
+          const sRect = scroller.getBoundingClientRect();
+          const rRect = row5.getBoundingClientRect();
+          expect(rRect.top).toBeGreaterThanOrEqual(sRect.top - 1);
+          expect(rRect.bottom).toBeLessThanOrEqual(sRect.bottom + 1);
+        },
+        { timeout: 5000 },
+      );
+
+      // Manually scroll back to top, select Frame #0, and round-trip NM -> Matrix: old Frame #5 request must NOT replay
+      const scroller = view.container.querySelector('.comm-frame-table-wrap');
+      scroller.scrollTop = 0;
+      fireEvent.scroll(scroller);
+      await waitFor(() =>
+        expect(scroller.querySelector('tr[data-frame-row="canif-f0"]')).toBeTruthy(),
+      );
+      fireEvent.click(scroller.querySelector('tr[data-frame-row="canif-f0"]'));
+      expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+        'BMS_VirtualFrame_00Pdu',
+      );
+
+      fireEvent.click(view.getByTestId('comm-subtab-nm'));
+      await waitFor(() =>
+        expect(view.container.querySelector('.comm-frame-table-wrap')).toBeNull(),
+      );
+      fireEvent.click(view.getByTestId('comm-subtab-matrix'));
+      await waitFor(() =>
+        expect(view.container.querySelector('.comm-frame-table-wrap')).toBeTruthy(),
+      );
+
+      expect(view.container.querySelector('.comm-detail-frame-name')?.textContent).toBe(
+        'BMS_VirtualFrame_00Pdu',
+      );
+      expect(view.container.querySelector('.comm-frame-table-wrap')?.scrollTop).toBe(0);
+    } finally {
+      if (originalClientWidthDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'clientWidth', originalClientWidthDesc);
+      }
+      if (originalClientHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'clientHeight', originalClientHeightDesc);
+      }
+      if (originalScrollHeightDesc) {
+        Object.defineProperty(HTMLElement.prototype, 'scrollHeight', originalScrollHeightDesc);
+      }
+      if (originalScrollTopDesc) {
+        Object.defineProperty(Element.prototype, 'scrollTop', originalScrollTopDesc);
+      }
+      HTMLElement.prototype.getBoundingClientRect = originalGetBCR;
+    }
   });
 
   test('P2-3: Closing Settings via Escape suppresses TooltipProvider.onOpen so hovering another button after > 300ms still respects full 450ms delay', async () => {
