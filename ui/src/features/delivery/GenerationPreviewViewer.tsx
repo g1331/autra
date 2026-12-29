@@ -27,7 +27,7 @@ import {
 import { Badge } from '../../shared/ui/Surfaces';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { Button } from '../../shared/ui/Button';
-import { i18n, useLocale } from '../../i18n';
+import { translate, useLocale, type I18nKey } from '../../i18n';
 import type { GenerationPreview, GenerationPreviewFileContent } from '../../ipc/types';
 import { CollapsiblePanel } from '../../shared/ui/Collapsible';
 import { CopyText } from '../../shared/ui/CopyText';
@@ -317,10 +317,19 @@ const PreviewTreeFileRow = memo(function PreviewTreeFileRow({
   );
 });
 
+const GENERATION_ORIGIN_KEY: Partial<Record<string, I18nKey>> = {
+  build: 'workflow.generation.origin.build',
+  target: 'workflow.generation.origin.target',
+  generated: 'workflow.generation.origin.generated',
+  product: 'workflow.generation.origin.product',
+  'user-application': 'workflow.generation.origin.user-application',
+  configuration: 'workflow.generation.origin.configuration',
+};
+
 function originDisplayLabel(owner: string | null | undefined, fallback: string): string {
   if (!owner) return fallback;
-  const key = `workflow.generation.origin.${owner}`;
-  if (i18n.exists(key)) return i18n.t(key);
+  const key = GENERATION_ORIGIN_KEY[owner];
+  if (key) return translate(key);
   return ownerLabel(owner);
 }
 

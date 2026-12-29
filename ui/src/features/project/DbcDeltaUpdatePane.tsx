@@ -7,9 +7,14 @@ import {
   ListTree,
   ShieldCheck,
 } from 'lucide-react';
-import type { useLocale } from '../../i18n';
+import type { I18nKey, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { DbcFieldDiff, DbcMessageDelta, NetworkTextEncoding } from '../../ipc/types';
+import type {
+  DbcDeltaChangeKind,
+  DbcFieldDiff,
+  DbcMessageDelta,
+  NetworkTextEncoding,
+} from '../../ipc/types';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -46,10 +51,41 @@ export type DbcDeltaUpdatePaneController = Pick<
   | 'setDbcDeltaTargetChannel'
 >;
 
+const DBC_DELTA_KIND_KEY: Record<DbcDeltaChangeKind, I18nKey> = {
+  added: 'workflow.dbc.deltaKind.added',
+  modified: 'workflow.dbc.deltaKind.modified',
+  removed: 'workflow.dbc.deltaKind.removed',
+};
+
+const DBC_DELTA_FIELD_LABEL_KEY: Partial<Record<string, I18nKey>> = {
+  name: 'workflow.dbc.deltaField.name',
+  canId: 'workflow.dbc.deltaField.canId',
+  dlc: 'workflow.dbc.deltaField.dlc',
+  fd: 'workflow.dbc.deltaField.fd',
+  direction: 'workflow.dbc.deltaField.direction',
+  transmitter: 'workflow.dbc.deltaField.transmitter',
+  cycleTimeMs: 'workflow.dbc.deltaField.cycleTimeMs',
+  signalGroups: 'workflow.dbc.deltaField.signalGroups',
+  startBit: 'workflow.dbc.deltaField.startBit',
+  bitLength: 'workflow.dbc.deltaField.bitLength',
+  endianness: 'workflow.dbc.deltaField.endianness',
+  signalType: 'workflow.dbc.deltaField.signalType',
+  signedness: 'workflow.dbc.deltaField.signedness',
+  initialValue: 'workflow.dbc.deltaField.initialValue',
+  factor: 'workflow.dbc.deltaField.factor',
+  offset: 'workflow.dbc.deltaField.offset',
+  min: 'workflow.dbc.deltaField.min',
+  max: 'workflow.dbc.deltaField.max',
+  unit: 'workflow.dbc.deltaField.unit',
+  receivers: 'workflow.dbc.deltaField.receivers',
+  timeoutMs: 'workflow.dbc.deltaField.timeoutMs',
+  comment: 'workflow.dbc.deltaField.comment',
+  valueTable: 'workflow.dbc.deltaField.valueTable',
+};
+
 function fieldLabel(field: string, t: ReturnType<typeof useLocale>['t']): string {
-  const key = `workflow.dbc.deltaField.${field}`;
-  const translated = t(key);
-  return translated === key ? field : translated;
+  const key = DBC_DELTA_FIELD_LABEL_KEY[field];
+  return key ? t(key) : field;
 }
 
 function renderFieldDiffs(fields: readonly DbcFieldDiff[], t: ReturnType<typeof useLocale>['t']) {
@@ -88,7 +124,7 @@ function renderMessageRow(msg: DbcMessageDelta, t: ReturnType<typeof useLocale>[
           tone={msg.kind === 'added' ? 'success' : msg.kind === 'removed' ? 'error' : 'warning'}
           className={`dbc-delta-badge ${deltaKindClass(msg.kind)}`}
         >
-          {deltaKindSigil(msg.kind)} {t(`workflow.dbc.deltaKind.${msg.kind}`)}
+          {deltaKindSigil(msg.kind)} {t(DBC_DELTA_KIND_KEY[msg.kind])}
         </Badge>
         <span className="dbc-delta-msg-name mono" title={msg.name}>
           {msg.previousName ? `${msg.previousName} → ${msg.name}` : msg.name}

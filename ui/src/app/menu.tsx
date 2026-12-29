@@ -1,10 +1,19 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Menubar } from 'radix-ui';
-import { useLocale } from '../i18n';
+import { useLocale, type I18nKey } from '../i18n';
 import type { Command } from './commands';
 
 const menus = ['file', 'edit', 'view', 'tools', 'help'] as const;
+type MenuId = (typeof menus)[number];
+
+const MENU_LABEL_KEY: Record<MenuId, I18nKey> = {
+  file: 'shell.menu.file',
+  edit: 'shell.menu.edit',
+  view: 'shell.menu.view',
+  tools: 'shell.menu.tools',
+  help: 'shell.menu.help',
+};
 
 /**
  * Radix Menubar owns focus and keys (←→ between menus, ↓ opens, Esc closes); unavailable
@@ -31,7 +40,7 @@ export function WorkbenchMenubar({
     >
       {menus.map((menu) => (
         <Menubar.Menu key={menu} value={menu}>
-          <Menubar.Trigger className="ghost-button">{t(`shell.menu.${menu}`)}</Menubar.Trigger>
+          <Menubar.Trigger className="ghost-button">{t(MENU_LABEL_KEY[menu])}</Menubar.Trigger>
           <Menubar.Portal>
             <Menubar.Content
               className="menu-popup"

@@ -15,6 +15,36 @@ export type MessageParams = Record<string, string | number | boolean | null>;
 export type { LocalizedText } from '../ipc/bindings';
 import type { LocalizedText, ProductMessage as Message } from '../ipc/bindings';
 export type { ProductMessage as Message } from '../ipc/bindings';
+
+type AssertEqualKeys<A, B> = [A] extends [B]
+  ? [B] extends [A]
+    ? true
+    : { readonly missingInZh: Exclude<B, A> }
+  : { readonly missingInEn: Exclude<A, B> };
+
+export type CatalogParityChecks = [
+  AssertEqualKeys<keyof (typeof shellResources)['zh-CN'], keyof (typeof shellResources)['en']>,
+  AssertEqualKeys<keyof (typeof editorResources)['zh-CN'], keyof (typeof editorResources)['en']>,
+  AssertEqualKeys<
+    keyof (typeof workflowResources)['zh-CN'],
+    keyof (typeof workflowResources)['en']
+  >,
+  AssertEqualKeys<
+    keyof (typeof controllerResources)['zh-CN'],
+    keyof (typeof controllerResources)['en']
+  >,
+  AssertEqualKeys<keyof (typeof actionResources)['zh-CN'], keyof (typeof actionResources)['en']>,
+];
+const _catalogParityVerified: CatalogParityChecks = [true, true, true, true, true];
+void _catalogParityVerified;
+
+/** Compile-time union of frontend localization keys verified for bilingual parity. */
+export type I18nKey =
+  | keyof (typeof shellResources)['zh-CN']
+  | keyof (typeof editorResources)['zh-CN']
+  | keyof (typeof workflowResources)['zh-CN']
+  | keyof (typeof controllerResources)['zh-CN']
+  | keyof (typeof actionResources)['zh-CN'];
 /** Frontend-only composition retains nested messages until presentation. IPC stays LocalizedText. */
 export type Text =
   LocalizedText | { key: string; params: MessageParams; values: Record<string, Text> } | Text[];
@@ -80,21 +110,34 @@ export function readLanguagePreference(): LanguagePreference {
 export function persistLanguagePreference(preference: LanguagePreference): void {
   localStorage.setItem(preferenceKey, preference);
 }
-export const resources = Object.fromEntries(
-  (['zh-CN', 'en'] as const).map((language) => [
-    language,
-    {
-      translation: {
-        ...backendResources[language],
-        ...shellResources[language],
-        ...editorResources[language],
-        ...workflowResources[language],
-        ...controllerResources[language],
-        ...actionResources[language],
-      },
+function catalogSlice(
+  catalog: Record<Language, Record<string, string>>,
+  language: Language,
+): Record<string, string> {
+  return catalog[language];
+}
+export const resources: Record<Language, { translation: Record<string, string> }> = {
+  'zh-CN': {
+    translation: {
+      ...catalogSlice(backendResources, 'zh-CN'),
+      ...catalogSlice(shellResources, 'zh-CN'),
+      ...catalogSlice(editorResources, 'zh-CN'),
+      ...catalogSlice(workflowResources, 'zh-CN'),
+      ...catalogSlice(controllerResources, 'zh-CN'),
+      ...catalogSlice(actionResources, 'zh-CN'),
     },
-  ]),
-);
+  },
+  en: {
+    translation: {
+      ...catalogSlice(backendResources, 'en'),
+      ...catalogSlice(shellResources, 'en'),
+      ...catalogSlice(editorResources, 'en'),
+      ...catalogSlice(workflowResources, 'en'),
+      ...catalogSlice(controllerResources, 'en'),
+      ...catalogSlice(actionResources, 'en'),
+    },
+  },
+};
 const chineseKeys = Object.keys(resources['zh-CN'].translation);
 const englishKeys = Object.keys(resources.en.translation);
 if (

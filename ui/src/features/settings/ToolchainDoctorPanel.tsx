@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Popover } from 'radix-ui';
 import { AlertTriangle, CheckCircle2, Play, RefreshCw, Wrench, XCircle } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
+import { doctorStatusKeys } from '../../i18n/shell';
 import { displayPath } from '../../pathDisplay';
 import type {
   ExecutionToolKind,
   ExecutionTools,
+  ToolDiscoverySource,
   ToolPathOverrides,
   ToolchainDoctorReport,
   ToolchainOverallStatus,
@@ -25,7 +27,7 @@ function statusBadgeTone(status: ToolchainToolStatus): Tone {
   return 'error';
 }
 
-const TOOL_LABEL_KEY: Record<ExecutionToolKind, string> = {
+const TOOL_LABEL_KEY: Record<ExecutionToolKind, I18nKey> = {
   compiler: 'shell.settings.compiler',
   cmake: 'shell.settings.cmake',
   ninja: 'shell.settings.ninja',
@@ -34,8 +36,17 @@ const TOOL_LABEL_KEY: Record<ExecutionToolKind, string> = {
   python: 'shell.settings.python',
 };
 
-function statusLabelKey(status: ToolchainToolStatus): string {
-  return `shell.doctor.status.${status}`;
+const DOCTOR_STATUS_LABEL_KEY: Record<ToolchainToolStatus, I18nKey> = doctorStatusKeys;
+
+const DOCTOR_SOURCE_LABEL_KEY: Record<ToolDiscoverySource, I18nKey> = {
+  auto_discovered: 'shell.doctor.source.auto_discovered',
+  custom_override: 'shell.doctor.source.custom_override',
+  environment_override: 'shell.doctor.source.environment_override',
+  not_found: 'shell.doctor.source.not_found',
+};
+
+function statusLabelKey(status: ToolchainToolStatus): I18nKey {
+  return DOCTOR_STATUS_LABEL_KEY[status];
 }
 
 function sourceLabel(
@@ -43,12 +54,12 @@ function sourceLabel(
   t: (key: string, params?: Record<string, unknown>) => string,
 ): string {
   if (tool.source === 'environment_override') {
-    return t('shell.doctor.source.environment_override', { env: tool.envVar });
+    return t(DOCTOR_SOURCE_LABEL_KEY.environment_override, { env: tool.envVar });
   }
-  return t(`shell.doctor.source.${tool.source}`);
+  return t(DOCTOR_SOURCE_LABEL_KEY[tool.source]);
 }
 
-function overallLabelKey(status: ToolchainOverallStatus | null, checking: boolean): string {
+function overallLabelKey(status: ToolchainOverallStatus | null, checking: boolean): I18nKey {
   if (checking) return 'shell.doctor.checking';
   if (status === 'ready') return 'shell.doctor.overallReady';
   if (status === 'warning') return 'shell.doctor.overallWarning';

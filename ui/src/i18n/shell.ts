@@ -1,4 +1,11 @@
-export const shellResources: { 'zh-CN': Record<string, string>; en: Record<string, string> } = {
+export const doctorStatusKeys = {
+  ok: 'shell.doctor.status.ok',
+  warning: 'shell.doctor.status.warning',
+  missing: 'shell.doctor.status.missing',
+  custom_override: 'shell.doctor.status.custom_override',
+} as const;
+
+export const shellResources = {
   'zh-CN': {
     'shell.settings.toolMissing':
       '尚未配置执行工具（{{detail, bare}}）：构建与主机验证需要它，配置编辑与源码生成不受影响。',
@@ -707,6 +714,24 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.integration.category.unsupported': '不支持',
     'shell.integration.category.dependency': '依赖',
     'shell.integration.category.tool': '工具',
+    'shell.errorBoundary.badge': '界面异常',
+    'shell.errorBoundary.title': '当前视图未能正常显示',
+    'shell.errorBoundary.summary': '当前视图渲染中断。可重试当前界面、复制诊断信息或重新加载。',
+    'shell.errorBoundary.panelSummary':
+      '当前视图渲染中断。可返回架构全景、复制诊断信息或重新加载界面。',
+    'shell.errorBoundary.detailsTitle': '技术报错摘要',
+    'shell.errorBoundary.errorMessageLabel': '错误消息',
+    'shell.errorBoundary.stackLabel': '调用栈',
+    'shell.errorBoundary.componentStackLabel': '界面层级',
+    'shell.errorBoundary.unknownError': '发生未预期界面错误',
+    'shell.errorBoundary.retry': '重试',
+    'shell.errorBoundary.backToArchitecture': '返回架构全景',
+    'shell.errorBoundary.reloadInterface': '重新加载界面',
+    'shell.errorBoundary.reloadWarning': '重新加载可能丢失未保存的更改。',
+    'shell.errorBoundary.confirmReload': '确认重新加载',
+    'shell.errorBoundary.copyDiagnostics': '复制诊断信息',
+    'shell.errorBoundary.copied': '已复制诊断信息',
+    'shell.errorBoundary.copyFailed': '复制失败，请手动复制诊断信息。',
   },
   en: {
     'shell.settings.toolMissing':
@@ -1450,5 +1475,24 @@ export const shellResources: { 'zh-CN': Record<string, string>; en: Record<strin
     'shell.integration.category.unsupported': 'Unsupported',
     'shell.integration.category.dependency': 'Dependency',
     'shell.integration.category.tool': 'Tool',
+    'shell.errorBoundary.badge': 'Display error',
+    'shell.errorBoundary.title': 'This view could not be displayed',
+    'shell.errorBoundary.summary':
+      'This view failed to render. You can retry, copy diagnostics, or reload the interface.',
+    'shell.errorBoundary.panelSummary':
+      'This view failed to render. Return to architecture, copy diagnostics, or reload the interface.',
+    'shell.errorBoundary.detailsTitle': 'Technical error summary',
+    'shell.errorBoundary.errorMessageLabel': 'Error message',
+    'shell.errorBoundary.stackLabel': 'Stack trace',
+    'shell.errorBoundary.componentStackLabel': 'View hierarchy',
+    'shell.errorBoundary.unknownError': 'An unexpected interface error occurred',
+    'shell.errorBoundary.retry': 'Retry',
+    'shell.errorBoundary.backToArchitecture': 'Back to architecture',
+    'shell.errorBoundary.reloadInterface': 'Reload interface',
+    'shell.errorBoundary.reloadWarning': 'Reloading may discard unsaved changes.',
+    'shell.errorBoundary.confirmReload': 'Confirm reload',
+    'shell.errorBoundary.copyDiagnostics': 'Copy diagnostics',
+    'shell.errorBoundary.copied': 'Diagnostics copied',
+    'shell.errorBoundary.copyFailed': 'Copy failed. Please copy the diagnostic details manually.',
   },
 };

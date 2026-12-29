@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
+import ts from 'typescript';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { computeAccessibleName } from 'dom-accessibility-api';
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
@@ -1589,3 +1590,589 @@ test.each(languages)(
     expect(findInternalCopyViolations(removalView.container.textContent ?? '')).toEqual([]);
   },
 );
+
+/**
+ * Extracts string-literal union members for exported type aliases in `ui/src/ipc/bindings.ts`
+ * using the TypeScript compiler AST so multi-line formatting and comments are handled accurately.
+ */
+function parseBindingStringUnions(bindingsSource) {
+  const sourceFile = ts.createSourceFile(
+    'bindings.ts',
+    bindingsSource,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  const unions = new Map();
+
+  const collectLiterals = (typeNode, out) => {
+    if (ts.isUnionTypeNode(typeNode)) {
+      for (const member of typeNode.types) {
+        if (!collectLiterals(member, out)) return false;
+      }
+      return out.length > 0;
+    }
+    if (ts.isParenthesizedTypeNode(typeNode)) {
+      return collectLiterals(typeNode.type, out);
+    }
+    if (ts.isLiteralTypeNode(typeNode) && ts.isStringLiteral(typeNode.literal)) {
+      out.push(typeNode.literal.text);
+      return true;
+    }
+    return false;
+  };
+
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isTypeAliasDeclaration(stmt)) continue;
+    const isExported = stmt.modifiers?.some((mod) => mod.kind === ts.SyntaxKind.ExportKeyword);
+    if (!isExported) continue;
+    const members = [];
+    if (collectLiterals(stmt.type, members)) {
+      unions.set(stmt.name.text, members);
+    }
+  }
+  return unions;
+}
+
+/**
+ * Validates that every member of each IPC union type in `bindings.ts` has non-empty `zh-CN` and `en`
+ * entries under its declared i18n key prefix(es), and optionally rejects drifted sibling keys.
+ */
+function validateBindingEnumI18nCoverage(unions, uiCatalogs, bindingsSpec) {
+  const failures = [];
+  for (const { typeName, prefixes, strictPrefix = true, expectedMinMembers = 1 } of bindingsSpec) {
+    const members = unions.get(typeName);
+    if (!members || members.length < expectedMinMembers) {
+      failures.push(
+        `bindings.ts: expected string-literal union ${typeName} with >= ${expectedMinMembers} member(s), got ${members ? members.length : 'missing'}`,
+      );
+      continue;
+    }
+    const memberSet = new Set(members);
+    for (const prefix of prefixes) {
+      for (const language of languages) {
+        const dict = uiCatalogs[language];
+        for (const member of members) {
+          const key = `${prefix}${member}`;
+          const value = dict[key];
+          if (typeof value !== 'string' || value.trim().length === 0) {
+            failures.push(
+              `${language}: missing or empty i18n key "${key}" for ${typeName}.${member}`,
+            );
+          }
+        }
+        if (strictPrefix) {
+          for (const key of Object.keys(dict)) {
+            if (!key.startsWith(prefix)) continue;
+            const suffix = key.slice(prefix.length);
+            if (!suffix.includes('.') && !memberSet.has(suffix)) {
+              failures.push(
+                `${language}: drifted/orphan i18n key "${key}" not in bindings.ts union ${typeName}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * Scans a TS/TSX source file via AST for dynamic template-literal or string-concatenation keys
+ * passed as the first argument to `t(...)` or `translate(...)`.
+ */
+/**
+ * Scans a TS/TSX source file via AST for dynamic i18n keys (interpolated templates, `+`
+ * concatenation, dynamic ternary/logical branches, or local variables assigned dynamic keys)
+ * passed as the first argument to tracked translation bindings (`translate`, `useLocale().t`,
+ * `useTranslation().t`, `i18n.t`, including local aliases and typed callback parameters).
+ * Unrelated receivers such as `metrics.t(a + b)` are ignored.
+ */
+function findDynamicTranslateKeyCalls(source, fileName) {
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  );
+  const hits = [];
+
+  const localeHookNames = new Set(['useLocale', 'useTranslation']);
+  const rootScope = {
+    translatorFns: new Set(),
+    translatorObjects: new Set(),
+    dynamicVars: new Set(),
+    staticVars: new Set(),
+  };
+
+  // Pre-collect top-level i18n imports so hoisted calls / helpers see imported aliases.
+  for (const stmt of sourceFile.statements) {
+    if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
+    const spec = stmt.moduleSpecifier.text;
+    const isI18nImport =
+      /(?:^|\/)i18n(?:\/index)?$/u.test(spec) ||
+      spec === 'react-i18next' ||
+      (fileName.startsWith('src/i18n/') && spec === './index');
+    if (!isI18nImport) continue;
+    const named = stmt.importClause?.namedBindings;
+    if (!named || !ts.isNamedImports(named)) continue;
+    for (const el of named.elements) {
+      const imported = (el.propertyName ?? el.name).text;
+      const local = el.name.text;
+      if (imported === 'translate' || imported === 't') {
+        rootScope.translatorFns.add(local);
+      } else if (imported === 'i18n') {
+        rootScope.translatorObjects.add(local);
+      } else if (imported === 'useLocale' || imported === 'useTranslation') {
+        localeHookNames.add(local);
+      }
+    }
+  }
+
+  const scopes = [rootScope];
+  const currentScope = () => scopes[scopes.length - 1];
+  const pushScope = () => {
+    scopes.push({
+      translatorFns: new Set(),
+      translatorObjects: new Set(),
+      dynamicVars: new Set(),
+      staticVars: new Set(),
+    });
+  };
+  const popScope = () => {
+    scopes.pop();
+  };
+
+  const hasTranslatorFn = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].translatorFns.has(name)) return true;
+    }
+    return false;
+  };
+
+  const hasTranslatorObject = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].translatorObjects.has(name)) return true;
+    }
+    return false;
+  };
+
+  const isDynamicVar = (name) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].staticVars.has(name)) return false;
+      if (scopes[i].dynamicVars.has(name)) return true;
+    }
+    return false;
+  };
+
+  const isLocaleHookCall = (expr) => {
+    if (!expr || !ts.isCallExpression(expr)) return false;
+    const callee = expr.expression;
+    return ts.isIdentifier(callee) && localeHookNames.has(callee.text);
+  };
+
+  const isTranslatorObjectExpr = (expr) => {
+    if (!expr) return false;
+    if (isLocaleHookCall(expr)) return true;
+    if (ts.isIdentifier(expr) && hasTranslatorObject(expr.text)) return true;
+    if (ts.isPropertyAccessExpression(expr) && expr.name.text === 'locale') return true;
+    return false;
+  };
+
+  const isTranslatorFnExpr = (expr) => {
+    if (!expr) return false;
+    if (ts.isIdentifier(expr) && hasTranslatorFn(expr.text)) return true;
+    if (
+      ts.isPropertyAccessExpression(expr) &&
+      (expr.name.text === 't' || expr.name.text === 'translate') &&
+      isTranslatorObjectExpr(expr.expression)
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const isDynamicKeyExpr = (node) => {
+    if (!node) return false;
+    if (ts.isTemplateExpression(node)) return true;
+    if (ts.isBinaryExpression(node)) {
+      const op = node.operatorToken.kind;
+      if (op === ts.SyntaxKind.PlusToken) return true;
+      if (
+        op === ts.SyntaxKind.BarBarToken ||
+        op === ts.SyntaxKind.QuestionQuestionToken ||
+        op === ts.SyntaxKind.AmpersandAmpersandToken
+      ) {
+        return isDynamicKeyExpr(node.left) || isDynamicKeyExpr(node.right);
+      }
+      return false;
+    }
+    if (ts.isConditionalExpression(node)) {
+      return isDynamicKeyExpr(node.whenTrue) || isDynamicKeyExpr(node.whenFalse);
+    }
+    if (
+      ts.isParenthesizedExpression(node) ||
+      ts.isAsExpression(node) ||
+      ts.isSatisfiesExpression(node) ||
+      ts.isNonNullExpression(node)
+    ) {
+      return isDynamicKeyExpr(node.expression);
+    }
+    if (ts.isIdentifier(node)) {
+      return isDynamicVar(node.text);
+    }
+    return false;
+  };
+
+  const registerParameters = (params) => {
+    const scope = currentScope();
+    for (const param of params) {
+      const typeText = param.type ? param.type.getText(sourceFile) : '';
+      if (ts.isIdentifier(param.name)) {
+        const name = param.name.text;
+        if (name === 't' || name === 'translate') {
+          scope.translatorFns.add(name);
+        } else if (name === 'locale' || /\buseLocale\b/u.test(typeText)) {
+          if (/\['t'\]|\["t"\]/u.test(typeText)) {
+            scope.translatorFns.add(name);
+          } else {
+            scope.translatorObjects.add(name);
+          }
+        }
+      } else if (ts.isObjectBindingPattern(param.name)) {
+        for (const el of param.name.elements) {
+          if (!ts.isIdentifier(el.name)) continue;
+          const prop =
+            el.propertyName && ts.isIdentifier(el.propertyName)
+              ? el.propertyName.text
+              : el.name.text;
+          const local = el.name.text;
+          if (prop === 't' || prop === 'translate') {
+            scope.translatorFns.add(local);
+          } else if (prop === 'locale') {
+            scope.translatorObjects.add(local);
+          }
+        }
+      }
+    }
+  };
+
+  const recordVariableDecl = (decl) => {
+    const scope = currentScope();
+    const init = decl.initializer;
+    if (ts.isObjectBindingPattern(decl.name) && isTranslatorObjectExpr(init)) {
+      for (const el of decl.name.elements) {
+        if (!ts.isIdentifier(el.name)) continue;
+        const prop =
+          el.propertyName && ts.isIdentifier(el.propertyName) ? el.propertyName.text : el.name.text;
+        const local = el.name.text;
+        if (prop === 't' || prop === 'translate') {
+          scope.translatorFns.add(local);
+        }
+      }
+      return;
+    }
+    if (!ts.isIdentifier(decl.name)) return;
+    const varName = decl.name.text;
+    if (isTranslatorObjectExpr(init)) {
+      scope.translatorObjects.add(varName);
+    } else if (isTranslatorFnExpr(init)) {
+      scope.translatorFns.add(varName);
+    }
+    if (init && isDynamicKeyExpr(init)) {
+      scope.dynamicVars.add(varName);
+      scope.staticVars.delete(varName);
+    } else if (init) {
+      scope.staticVars.add(varName);
+      scope.dynamicVars.delete(varName);
+    }
+  };
+
+  const visit = (node) => {
+    if (ts.isFunctionLike(node)) {
+      pushScope();
+      registerParameters(node.parameters);
+      if (node.body) visit(node.body);
+      popScope();
+      return;
+    }
+
+    if (ts.isBlock(node) || ts.isCaseClause(node) || ts.isDefaultClause(node)) {
+      pushScope();
+      ts.forEachChild(node, visit);
+      popScope();
+      return;
+    }
+
+    if (ts.isVariableDeclaration(node)) {
+      if (node.initializer) visit(node.initializer);
+      recordVariableDecl(node);
+      return;
+    }
+
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(node.left)
+    ) {
+      visit(node.right);
+      const scope = currentScope();
+      if (isDynamicKeyExpr(node.right)) {
+        scope.dynamicVars.add(node.left.text);
+        scope.staticVars.delete(node.left.text);
+      } else {
+        scope.staticVars.add(node.left.text);
+        scope.dynamicVars.delete(node.left.text);
+      }
+      return;
+    }
+
+    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const callee = node.expression;
+      const isTranslatorCall =
+        (ts.isIdentifier(callee) && hasTranslatorFn(callee.text)) ||
+        (ts.isPropertyAccessExpression(callee) &&
+          (callee.name.text === 't' || callee.name.text === 'translate') &&
+          ts.isIdentifier(callee.expression) &&
+          hasTranslatorObject(callee.expression.text));
+      if (isTranslatorCall) {
+        const firstArg = node.arguments[0];
+        if (isDynamicKeyExpr(firstArg)) {
+          const { line } = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
+          hits.push(`${fileName}:${line + 1}: ${firstArg.getText(sourceFile)}`);
+        }
+      }
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(sourceFile);
+  return hits;
+}
+
+const IPC_UNION_I18N_SPECS = [
+  {
+    typeName: 'GatewayPduOwnerKind',
+    prefixes: ['editor.comm.gw.ownerLabel.'],
+    strictPrefix: true,
+    expectedMinMembers: 8,
+  },
+  {
+    typeName: 'ToolchainToolStatus',
+    prefixes: ['shell.doctor.status.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'ToolDiscoverySource',
+    prefixes: ['shell.doctor.source.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'DbcNoticeSeverity',
+    prefixes: ['workflow.dbc.removeFindingSeverity.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'DbcNameRemapKind',
+    prefixes: ['workflow.dbc.addRemapKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'DbcDeltaChangeKind',
+    prefixes: ['workflow.dbc.deltaKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'DbcReferenceCategory',
+    prefixes: ['workflow.dbc.deltaRefCat.'],
+    strictPrefix: true,
+    expectedMinMembers: 5,
+  },
+  {
+    typeName: 'DiagnosticCategory',
+    prefixes: ['shell.integration.category.', 'editor.category.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'ValueKind',
+    prefixes: ['editor.valueKind.'],
+    strictPrefix: true,
+    expectedMinMembers: 7,
+  },
+  {
+    typeName: 'ValidationScope',
+    prefixes: ['editor.scope.'],
+    strictPrefix: true,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'Severity',
+    prefixes: ['editor.severity.'],
+    strictPrefix: true,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'ValidationStatus',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 4,
+  },
+  {
+    typeName: 'PreflightStatus',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'VerificationOutcome',
+    prefixes: ['editor.status.'],
+    strictPrefix: false,
+    expectedMinMembers: 3,
+  },
+  {
+    typeName: 'BuildTarget',
+    prefixes: ['shell.target.'],
+    strictPrefix: true,
+    expectedMinMembers: 2,
+  },
+  {
+    typeName: 'ExecutionToolKind',
+    prefixes: ['shell.settings.'],
+    strictPrefix: false,
+    expectedMinMembers: 6,
+  },
+];
+
+test('IPC union i18n gate: every bindings.ts enum member has non-empty zh-CN/en keys and zero drifted siblings', () => {
+  const bindingsSource = readFileSync('src/ipc/bindings.ts', 'utf8');
+  const unions = parseBindingStringUnions(bindingsSource);
+
+  expect(unions.get('GatewayPduOwnerKind')).toEqual([
+    'dedicated',
+    'com',
+    'dcm',
+    'canTp',
+    'canNm',
+    'cdd',
+    'gateway',
+    'unknown',
+  ]);
+
+  expect(validateBindingEnumI18nCoverage(unions, catalogs.ui, IPC_UNION_I18N_SPECS)).toEqual([]);
+
+  // Negative self-test: deleting or lowercasing `canTp` MUST fail the gate loudly.
+  const brokenCatalogs = {
+    'zh-CN': { ...catalogs.ui['zh-CN'] },
+    en: { ...catalogs.ui.en },
+  };
+  delete brokenCatalogs['zh-CN']['editor.comm.gw.ownerLabel.canTp'];
+  delete brokenCatalogs.en['editor.comm.gw.ownerLabel.canTp'];
+  brokenCatalogs['zh-CN']['editor.comm.gw.ownerLabel.cantp'] = 'CanTp 占用';
+  brokenCatalogs.en['editor.comm.gw.ownerLabel.cantp'] = 'Owned by CanTp';
+
+  const negativeFailures = validateBindingEnumI18nCoverage(unions, brokenCatalogs, [
+    IPC_UNION_I18N_SPECS[0],
+  ]);
+  expect(negativeFailures).toContain(
+    'zh-CN: missing or empty i18n key "editor.comm.gw.ownerLabel.canTp" for GatewayPduOwnerKind.canTp',
+  );
+  expect(negativeFailures).toContain(
+    'en: missing or empty i18n key "editor.comm.gw.ownerLabel.canTp" for GatewayPduOwnerKind.canTp',
+  );
+  expect(negativeFailures).toContain(
+    'zh-CN: drifted/orphan i18n key "editor.comm.gw.ownerLabel.cantp" not in bindings.ts union GatewayPduOwnerKind',
+  );
+});
+
+test('static i18n key gate: zero interpolated template, concatenation, conditional/logical dynamic branch, aliased, or indirect keys passed to translators in ui/src', () => {
+  // Negative self-tests: every dynamic key pattern MUST be rejected.
+  const badSamples = [
+    [
+      'template literal',
+      'export const Bad = (t: (k: string) => string, k: string) => t(`editor.comm.gw.ownerLabel.${k}`);',
+    ],
+    [
+      'direct string addition',
+      'export const Bad = (t: (k: string) => string, k: string) => t("editor.comm.gw.ownerLabel." + k);',
+    ],
+    [
+      'conditional ternary branch',
+      'export const Bad = (t: (k: string) => string, ok: boolean, k: string) => t(ok ? "action.save" : "editor.comm." + k);',
+    ],
+    [
+      'logical fallback branch',
+      'export const Bad = (t: (k: string) => string, fallback: string | null, k: string) => t(fallback ?? `editor.comm.${k}`);',
+    ],
+    [
+      'imported translate alias',
+      'import { translate as tr } from "../i18n"; export const bad = (k: string) => tr("editor.comm." + k);',
+    ],
+    [
+      'useLocale destructured alias',
+      'import { useLocale } from "../i18n"; export function Bad({ k }: { k: string }) { const { t: tr } = useLocale(); return tr(`editor.comm.${k}`); }',
+    ],
+    [
+      'useLocale receiver object',
+      'import { useLocale } from "../i18n"; export function Bad({ k }: { k: string }) { const loc = useLocale(); return loc.t("editor.comm." + k); }',
+    ],
+    [
+      'indirect local const concatenation',
+      'import { useLocale } from "../i18n"; export function Bad({ kind }: { kind: string }) { const { t } = useLocale(); const k = "prefix." + kind; return t(k); }',
+    ],
+    [
+      'indirect local const in conditional branch',
+      'import { translate as tr } from "../i18n"; export function bad(flag: boolean, kind: string) { const k = `prefix.${kind}`; return tr(flag ? "action.save" : k); }',
+    ],
+  ];
+  for (const [label, sample] of badSamples) {
+    expect(findDynamicTranslateKeyCalls(sample, 'Bad.tsx').length, label).toBe(1);
+  }
+
+  // Positive self-tests: unrelated receivers, static keys with param interpolation, and static locals MUST pass.
+  const goodSamples = [
+    [
+      'unrelated receiver metrics.t(a + b)',
+      'export const ok = (metrics: { t: (v: string) => string }, a: string, b: string) => metrics.t(a + b);',
+    ],
+    [
+      'static key with interpolated param value',
+      'export const Ok = (t: (k: string, p?: object) => string, count: number, k: string) => t("editor.testbench.secSendKey", { count, hex: `27 ${k}` });',
+    ],
+    [
+      'static ternary branches',
+      'import { useLocale } from "../i18n"; export function Ok({ ok }: { ok: boolean }) { const { t } = useLocale(); return t(ok ? "action.save" : "action.cancel"); }',
+    ],
+    [
+      'static local const key',
+      'import { translate as tr } from "../i18n"; export function ok() { const k = "action.save"; return tr(k); }',
+    ],
+  ];
+  for (const [label, sample] of goodSamples) {
+    expect(findDynamicTranslateKeyCalls(sample, 'Ok.tsx'), label).toEqual([]);
+  }
+
+  // Explicit single-file allowance for `labels.ts` open-ended identifier helper guarded by `i18n.exists(key)`.
+  const safeOpenFallbackFiles = new Set(['src/shared/ui/labels.ts']);
+  expect(readFileSync('src/shared/ui/labels.ts', 'utf8')).toContain(
+    'return i18n.exists(key) ? translate(key) : value;',
+  );
+
+  const tsFiles = readdirSync('src', { recursive: true }).filter((file) => /\.tsx?$/u.test(file));
+  const violations = [];
+  for (const file of tsFiles) {
+    const normalized = `src/${file.replaceAll('\\', '/')}`;
+    if (safeOpenFallbackFiles.has(normalized)) continue;
+    const hits = findDynamicTranslateKeyCalls(readFileSync(normalized, 'utf8'), normalized);
+    violations.push(...hits);
+  }
+  expect(violations).toEqual([]);
+});

@@ -1,9 +1,9 @@
 import { Button, Badge, Banner, Section } from '../../shared/ui';
 import { useState } from 'react';
 import { AlertTriangle, FileDiff, Info, ListTree, ShieldCheck, Trash2 } from 'lucide-react';
-import type { useLocale } from '../../i18n';
+import type { I18nKey, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
-import type { DbcFinding } from '../../ipc/types';
+import type { DbcFinding, DbcNoticeSeverity } from '../../ipc/types';
 import { Dialog } from '../../shared/ui/Dialog';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { iconSize } from '../../shared/ui/icons';
@@ -28,6 +28,12 @@ export type CanChannelRemovalController = Pick<
   | 'notice'
   | 'setCanChannelRemovalDiffPath'
 >;
+
+const DBC_REMOVE_FINDING_SEVERITY_KEY: Record<DbcNoticeSeverity, I18nKey> = {
+  error: 'workflow.dbc.removeFindingSeverity.error',
+  warning: 'workflow.dbc.removeFindingSeverity.warning',
+  info: 'workflow.dbc.removeFindingSeverity.info',
+};
 
 function findingSubject(item: DbcFinding): string {
   if (item.messageName && item.signalName) return `${item.messageName}.${item.signalName}`;
@@ -387,7 +393,7 @@ export function CanChannelRemovalDialog({
                           className="can-remove-finding-item is-error"
                         >
                           <span className="can-remove-severity-tag is-blocking">
-                            {t(`workflow.dbc.removeFindingSeverity.${item.severity}`)}
+                            {t(DBC_REMOVE_FINDING_SEVERITY_KEY[item.severity])}
                           </span>
                           {subject ? (
                             <span className="role-tag mono" title={subject}>
@@ -418,7 +424,7 @@ export function CanChannelRemovalDialog({
                           className={`can-remove-finding-item is-${item.severity}`}
                         >
                           <span className={`can-remove-severity-tag is-${item.severity}`}>
-                            {t(`workflow.dbc.removeFindingSeverity.${item.severity}`)}
+                            {t(DBC_REMOVE_FINDING_SEVERITY_KEY[item.severity])}
                           </span>
                           {subject ? (
                             <span className="role-tag mono" title={subject}>

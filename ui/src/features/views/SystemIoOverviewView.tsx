@@ -9,7 +9,7 @@ import {
   FolderTree,
   ShieldCheck,
 } from 'lucide-react';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { groupedObjectTree } from '../project/projectGroups';
 import { useObjectMarks } from '../editing/ObjectMarks';
@@ -22,6 +22,20 @@ import {
   type SystemIoModuleId,
   type SystemIoModuleOverview,
 } from './model/systemIo';
+
+const SYSTEM_IO_DESC_KEY: Record<SystemIoModuleId, I18nKey> = {
+  EcuM: 'editor.sysio.desc.EcuM',
+  WdgM: 'editor.sysio.desc.WdgM',
+  WdgIf: 'editor.sysio.desc.WdgIf',
+  Wdg: 'editor.sysio.desc.Wdg',
+  Gpt: 'editor.sysio.desc.Gpt',
+  IoHwAb: 'editor.sysio.desc.IoHwAb',
+  Dio: 'editor.sysio.desc.Dio',
+  Adc: 'editor.sysio.desc.Adc',
+  CanTrcv: 'editor.sysio.desc.CanTrcv',
+  LinTrcv: 'editor.sysio.desc.LinTrcv',
+  Pwm: 'editor.sysio.desc.Pwm',
+};
 
 function resolveFocusedModule(raw: string | null | undefined): SystemIoModuleId {
   if (raw && SYSTEM_IO_MODULE_SET.has(raw)) {
@@ -204,9 +218,9 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                 <p
                   className="sysio-card-role"
                   data-copy-role="standing"
-                  data-copy-key={`editor.sysio.desc.${mod.id}`}
+                  data-copy-key={SYSTEM_IO_DESC_KEY[mod.id]}
                 >
-                  {t(`editor.sysio.desc.${mod.id}`)}
+                  {t(SYSTEM_IO_DESC_KEY[mod.id])}
                 </p>
 
                 {mod.configured ? (

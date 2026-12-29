@@ -1,4 +1,4 @@
-export const controllerResources: Record<'zh-CN' | 'en', Record<string, string>> = {
+export const controllerResources = {
   'zh-CN': {
     'controller.settings.toolsRejected': '执行工具未保存：所标字段的路径无效。',
     'controller.app.title': 'Autra',

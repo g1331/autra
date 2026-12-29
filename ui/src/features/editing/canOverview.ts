@@ -4,8 +4,13 @@ import { applicationPeriodMs } from './applicationPeriod';
 import { moduleLabel, moduleName } from '../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 
+const commOrder = ['Com', 'PduR', 'CanIf', 'Can'] as const;
+const auxOrder = ['Dcm', 'CanTp', 'Dem', 'Os', 'Rte'] as const;
+
+export type OverviewStackModule = (typeof commOrder)[number] | (typeof auxOrder)[number];
+
 export type StackNode = {
-  module: string;
+  module: OverviewStackModule;
   objectId: string;
   containerCount: number;
   errors: number;
@@ -26,9 +31,6 @@ export type CanMatrixRow = {
   modified: boolean;
 };
 
-const commOrder = ['Com', 'PduR', 'CanIf', 'Can'] as const;
-const auxOrder = ['Dcm', 'CanTp', 'Dem', 'Os', 'Rte'] as const;
-
 function countDescendants(node: TreeNode): number {
   return node.children.reduce((sum, child) => sum + 1 + countDescendants(child), 0);
 }
@@ -45,7 +47,7 @@ export function buildStackNodes(
     const name = moduleLabel(node.object);
     if (!byModule.has(name)) byModule.set(name, node);
   }
-  const make = (name: string, lane: 'comm' | 'aux'): StackNode | null => {
+  const make = (name: OverviewStackModule, lane: 'comm' | 'aux'): StackNode | null => {
     const node = byModule.get(name);
     if (!node || node.type !== 'object') return null;
     const mark = marks.get(node.key);

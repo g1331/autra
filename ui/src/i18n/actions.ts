@@ -3,7 +3,7 @@
  * (menu, toolbar, page button, dialog, palette); `activity.*` names a running or failed operation
  * in busy and failure text; English uses gerund phrases ("Validating…", "Saving failed").
  */
-export const actionResources: Record<'zh-CN' | 'en', Record<string, string>> = {
+export const actionResources = {
   'zh-CN': {
     'action.newProject': '新建工程',
     'action.tryDemoEcu': '一键体验演示 ECU',

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { VariantEditor } from './VariantEditor';
 import type { Workbench } from '../../app/useWorkbench';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
+import type { DiagnosticCategory } from '../../ipc/bindings';
 import { displayPath } from '../../pathDisplay';
 import { Disclosure, HelpHint } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
@@ -30,7 +31,34 @@ function isEquivalentCanIdInt(input: string, baseline: number): boolean {
 
 type IntegrationView = Workbench;
 
-const roleNames: Record<string, string> = {
+const INTEGRATION_CATEGORY_KEY: Record<DiagnosticCategory, I18nKey> = {
+  input: 'shell.integration.category.input',
+  unsupported: 'shell.integration.category.unsupported',
+  dependency: 'shell.integration.category.dependency',
+  tool: 'shell.integration.category.tool',
+};
+
+type IntegrationSignalField =
+  'extended' | 'fd' | 'dual' | 'bitLength' | 'startBit' | 'bigEndian' | 'frameLength' | 'pduLength';
+
+const INTEGRATION_SIGNAL_FIELD_KEY: Record<IntegrationSignalField, I18nKey> = {
+  extended: 'shell.integration.extended',
+  fd: 'shell.integration.fd',
+  dual: 'shell.integration.dual',
+  bitLength: 'shell.integration.bitLength',
+  startBit: 'shell.integration.startBit',
+  bigEndian: 'shell.integration.bigEndian',
+  frameLength: 'shell.integration.frameLength',
+  pduLength: 'shell.integration.pduLength',
+};
+
+const INTEGRATION_CONNECTION_DEFINITION_KEY: Partial<Record<string, I18nKey>> = {
+  frameFormat: 'shell.integration.frameFormat',
+  wireLength: 'shell.integration.wireLength',
+  minimumLength: 'shell.integration.minimumLength',
+};
+
+const roleNames: Partial<Record<string, I18nKey>> = {
   ecu_extract: 'shell.role.ecu_extract',
   application: 'shell.role.application',
   service_client: 'shell.role.service_client',
@@ -175,7 +203,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
           {issues.map((issue, index) => (
             <div key={`${issue.code}-${index}`}>
               <strong>
-                {issue.code} · {t(`shell.integration.category.${issue.category}`)}
+                {issue.code} · {t(INTEGRATION_CATEGORY_KEY[issue.category])}
               </strong>
               <p>{text(issue.message)}</p>
               <p className="mono path-text">
@@ -354,7 +382,7 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                             (transient && transient.baseline === baselineText
                               ? transient.typed
                               : baselineText);
-                          const fieldLabel = t(`shell.integration.${field}`);
+                          const fieldLabel = t(INTEGRATION_SIGNAL_FIELD_KEY[field]);
                           const update = (next: string) => {
                             const drafts = { ...controller.signalDrafts };
                             const row = { ...drafts[signal.port] };
@@ -462,9 +490,13 @@ export function IntegrationPanel({ controller }: { controller: IntegrationView }
                         item.object === binding.object && item.definition === binding.definition;
                       const value =
                         controller.connectionDrafts.find(same)?.target ?? binding.current;
+                      const definitionKey =
+                        INTEGRATION_CONNECTION_DEFINITION_KEY[binding.definition];
                       const definitionLabel = binding.definition.startsWith('/')
                         ? (binding.definition.split('/').at(-1) ?? binding.definition)
-                        : t(`shell.integration.${binding.definition}`);
+                        : definitionKey
+                          ? t(definitionKey)
+                          : binding.definition;
                       return (
                         <label
                           className="field"

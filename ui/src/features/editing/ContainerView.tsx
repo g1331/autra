@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'rea
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { CircleQuestionMark, CircleX, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
 import { editorValueKindKeys } from '../../i18n/editors';
 import type { Workbench } from '../../app/useWorkbench';
 import type {
@@ -15,7 +15,7 @@ import type {
 import { Badge, Banner, Button, FilterBar, PageHeader, Section } from '../../shared/ui';
 import { fieldName } from './batchEditing';
 import { areValueStatesEquivalent, parseIntegerLexeme } from './valueEquivalence';
-import { buildCanMatrix, buildStackNodes } from './canOverview';
+import { buildCanMatrix, buildStackNodes, type OverviewStackModule } from './canOverview';
 import { iconSize } from '../../shared/ui/icons';
 import { objectRoleClass } from '../project/objectRole';
 import { fieldState, groupedObjectTree, moduleLabel, multiplicity } from '../project/projectGroups';
@@ -41,6 +41,27 @@ import {
 } from '../views/model';
 
 type ConfigurationView = Workbench;
+
+const OVERVIEW_MODULE_ROLE_KEY: Record<OverviewStackModule, I18nKey> = {
+  Can: 'editor.overview.role.Can',
+  CanIf: 'editor.overview.role.CanIf',
+  CanTp: 'editor.overview.role.CanTp',
+  Com: 'editor.overview.role.Com',
+  Dcm: 'editor.overview.role.Dcm',
+  Dem: 'editor.overview.role.Dem',
+  Os: 'editor.overview.role.Os',
+  PduR: 'editor.overview.role.PduR',
+  Rte: 'editor.overview.role.Rte',
+};
+
+const LINKED_EDIT_KIND_KEY: Partial<Record<string, I18nKey>> = {
+  'transport-policy': 'editor.container.linked.transport-policy',
+  'transport-length': 'editor.container.linked.transport-length',
+  'signal-setting': 'editor.container.linked.signal-setting',
+  'can-id': 'editor.container.linked.can-id',
+  'application-period': 'editor.container.linked.application-period',
+  'application-com-period': 'editor.container.linked.application-com-period',
+};
 
 /** Decimal or `0x` hexadecimal integer lexeme, as the backend accepts it; null otherwise. */
 export function parseInteger(lexeme: string): bigint | null {
@@ -297,7 +318,7 @@ function ModuleOverview({
                       </span>
                     </span>
                     <span className="bus-node-role">
-                      {t(`editor.overview.role.${node.module}`, { defaultValue: node.module })}
+                      {t(OVERVIEW_MODULE_ROLE_KEY[node.module])}
                     </span>
                   </Button>
                 </Fragment>
@@ -315,9 +336,7 @@ function ModuleOverview({
                   onClick={() => void c.selectObject(node.objectId)}
                 >
                   <strong>{node.module}</strong>
-                  <span className="secondary">
-                    {t(`editor.overview.role.${node.module}`, { defaultValue: '' })}
-                  </span>
+                  <span className="secondary">{t(OVERVIEW_MODULE_ROLE_KEY[node.module])}</span>
                   {node.errors > 0 ? (
                     <span className="mono status-error">{node.errors}</span>
                   ) : null}
@@ -1156,15 +1175,16 @@ function ParameterRow({
           ) : null}
         </div>
         <small>{field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind}</small>
-        {field.linkedEdit ? (
-          <p
-            className="field-help"
-            data-copy-role="standing"
-            data-copy-key={`editor.container.linked.${field.linkedEdit.kind}`}
-          >
-            {t(`editor.container.linked.${field.linkedEdit.kind}`)}
-          </p>
-        ) : null}
+        {field.linkedEdit
+          ? (() => {
+              const linkedKey = LINKED_EDIT_KIND_KEY[field.linkedEdit.kind];
+              return linkedKey ? (
+                <p className="field-help" data-copy-role="standing" data-copy-key={linkedKey}>
+                  {t(linkedKey)}
+                </p>
+              ) : null;
+            })()
+          : null}
         {field.description ? (
           <p id={helpId} className="field-help" data-copy-role="help-detail" hidden={!helpOpen}>
             {text(field.description)}

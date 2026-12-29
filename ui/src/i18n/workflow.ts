@@ -1,4 +1,4 @@
-export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> = {
+export const workflowResources = {
   'zh-CN': {
     'workflow.project.requireDirectory': '请选择新工程目录。',
     'workflow.project.savedAs': '已另存为工程：{{directory}}',
@@ -312,9 +312,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaField.direction': '方向',
     'workflow.dbc.deltaField.transmitter': '发送节点',
     'workflow.dbc.deltaField.cycleTimeMs': '周期',
+    'workflow.dbc.deltaField.signalGroups': '信号组',
     'workflow.dbc.deltaField.startBit': '起始位',
     'workflow.dbc.deltaField.bitLength': '位宽',
     'workflow.dbc.deltaField.endianness': '字节序',
+    'workflow.dbc.deltaField.signalType': '信号类型',
     'workflow.dbc.deltaField.signedness': '符号类型',
     'workflow.dbc.deltaField.initialValue': '初始值',
     'workflow.dbc.deltaField.factor': '因子',
@@ -846,9 +848,11 @@ export const workflowResources: Record<'zh-CN' | 'en', Record<string, string>> =
     'workflow.dbc.deltaField.direction': 'Direction',
     'workflow.dbc.deltaField.transmitter': 'Transmitter',
     'workflow.dbc.deltaField.cycleTimeMs': 'Cycle time',
+    'workflow.dbc.deltaField.signalGroups': 'Signal groups',
     'workflow.dbc.deltaField.startBit': 'Start bit',
     'workflow.dbc.deltaField.bitLength': 'Bit length',
     'workflow.dbc.deltaField.endianness': 'Byte order',
+    'workflow.dbc.deltaField.signalType': 'Signal type',
     'workflow.dbc.deltaField.signedness': 'Signedness',
     'workflow.dbc.deltaField.initialValue': 'Initial value',
     'workflow.dbc.deltaField.factor': 'Factor',

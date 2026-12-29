@@ -1,8 +1,17 @@
 import { useState } from 'react';
-import { useLocale } from '../../i18n';
+import { useLocale, type I18nKey } from '../../i18n';
 import type { VariantEditor as VariantView } from '../../ipc/bindings';
 import { Disclosure } from '../../shared/ui/Primitives';
 import { Button, Section } from '../../shared/ui';
+
+const VARIANT_DIFF_CHANGE_KEY: Partial<Record<string, I18nKey>> = {
+  Added: 'shell.integration.diff.Added',
+  Removed: 'shell.integration.diff.Removed',
+  Value: 'shell.integration.diff.Value',
+  Reference: 'shell.integration.diff.Reference',
+  Origin: 'shell.integration.diff.Origin',
+  State: 'shell.integration.diff.State',
+};
 
 export function VariantEditor({
   layers,
@@ -97,7 +106,10 @@ export function VariantEditor({
         <p key={JSON.stringify([row.object, row.field])}>
           {row.object} · {row.field} ·{' '}
           {row.changes
-            .map((change) => t(`shell.integration.diff.${change}`))
+            .map((change) => {
+              const key = VARIANT_DIFF_CHANGE_KEY[change];
+              return key ? t(key) : change;
+            })
             .join(t('shell.listSeparator'))}{' '}
           · {row.before.join(', ')} → {row.after.join(', ')}
         </p>
