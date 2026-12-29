@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import {
   Cable,
   CheckCircle2,
@@ -30,9 +30,115 @@ import { commandById } from '../../app/commands';
 import { FALLBACK_APP_VERSION } from '../../app/appVersion';
 import { buildProjectDirectoryFromParent, DEFAULT_NEW_PROJECT_NAME } from './projectActions';
 import { buildDbcEncodingSelectOptions, formatDbcEncodingName } from './dbcDialogHelpers';
-import type { NetworkTextEncoding } from '../../ipc/types';
+import type { Text } from '../../i18n';
+import type { DbcFinding, NetworkTextEncoding } from '../../ipc/types';
 
 type SourceEntryView = Workbench;
+
+function formatDbcFindingLine(item: DbcFinding, text: (value: Text) => string): string {
+  const prefix = [item.channel, item.messageName, item.signalName].filter(Boolean).join(' / ');
+  return `${prefix}${prefix ? ': ' : ''}${text(item.message)}`;
+}
+
+function partitionDbcFindings(inspection: NonNullable<Workbench['dbcInspection']>) {
+  const blocking: DbcFinding[] = [
+    ...inspection.conflicts,
+    ...inspection.unsupportedItems.filter((item) => item.severity === 'error'),
+  ];
+  const advisory: DbcFinding[] = inspection.unsupportedItems.filter(
+    (item) => item.severity !== 'error',
+  );
+  return { blocking, advisory };
+}
+
+function formatAdvisoryBreakdown(
+  items: readonly DbcFinding[],
+  t: ReturnType<typeof useLocale>['t'],
+): string | null {
+  let scaling = 0;
+  let timing = 0;
+  let other = 0;
+  for (const item of items) {
+    if (item.code === 'linearScalingMetadataOnly') {
+      scaling += 1;
+    } else if (item.code === 'mixedTxCycleTime' || item.code === 'mixedRxFrameTimeout') {
+      timing += 1;
+    } else {
+      other += 1;
+    }
+  }
+  const parts: string[] = [];
+  if (scaling > 0) parts.push(t('editor.dbc.noticeBucketScaling', { count: scaling }));
+  if (timing > 0) parts.push(t('editor.dbc.noticeBucketTiming', { count: timing }));
+  if (other > 0) parts.push(t('editor.dbc.noticeBucketOther', { count: other }));
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+function ReadonlyDirectoryPicker({
+  value,
+  label,
+  placeholder,
+  browseLabel,
+  disabled,
+  disabledReason,
+  onPick,
+}: {
+  value: string;
+  label: string;
+  placeholder: string;
+  browseLabel: string;
+  disabled: boolean;
+  disabledReason?: string;
+  onPick: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.scrollLeft = value ? el.scrollWidth : 0;
+  }, [value]);
+
+  const triggerPick = () => {
+    if (disabled) return;
+    onPick();
+  };
+
+  return (
+    <label>
+      {label}
+      <div className="path-picker">
+        <input
+          ref={inputRef}
+          className="path-picker-readonly"
+          value={value}
+          readOnly
+          placeholder={placeholder}
+          title={value || placeholder}
+          aria-label={label}
+          data-picker-disabled={disabled ? 'true' : undefined}
+          onClick={triggerPick}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              triggerPick();
+            }
+          }}
+        />
+        <Button
+          icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
+          onClick={(event) => {
+            event.stopPropagation();
+            triggerPick();
+          }}
+          disabled={disabled}
+          disabledReason={disabledReason}
+        >
+          {browseLabel}
+        </Button>
+      </div>
+    </label>
+  );
+}
 
 export function SourceEntry({
   controller: c,
@@ -141,6 +247,14 @@ export function SourceEntry({
   );
 
   const dbcInspection = c.dbcInspection;
+  const dbcFindings = dbcInspection ? partitionDbcFindings(dbcInspection) : null;
+  const advisoryBreakdown = dbcFindings ? formatAdvisoryBreakdown(dbcFindings.advisory, t) : null;
+  const directoryPickerDisabled = !c.native || Boolean(c.busy);
+  const directoryPickerDisabledReason = !c.native
+    ? t('controller.error.desktopRequired')
+    : c.busy
+      ? text(c.busy)
+      : undefined;
   const canPreviewDbc = Boolean(
     !createReason &&
     c.dbcChannels.length &&
@@ -149,6 +263,12 @@ export function SourceEntry({
     c.projectDirectory &&
     dbcInspection?.canImport,
   );
+  const dbcPreviewDisabledReason = !canPreviewDbc
+    ? text(createReason) ||
+      (dbcFindings && dbcFindings.blocking.length
+        ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
+        : t('workflow.dbc.requireInputs'))
+    : undefined;
 
   const formContent = (
     <section className="start-form-section">
@@ -226,6 +346,7 @@ export function SourceEntry({
             </label>
             <Button
               disabled={Boolean(createReason) || !c.dbcChannels.length}
+              disabledReason={text(createReason) || t('editor.dbc.noFiles')}
               onClick={() => void c.inspectDbcImport()}
             >
               {t('action.inspectDbc')}
@@ -302,44 +423,49 @@ export function SourceEntry({
                   </div>
                 );
               })()}
-              {dbcInspection.conflicts.length ? (
-                <div className="dbc-findings dbc-findings-error" role="alert">
+              {dbcFindings && dbcFindings.blocking.length ? (
+                <div
+                  className="dbc-findings dbc-findings-error"
+                  role="alert"
+                  data-testid="dbc-blocking-conflicts"
+                >
                   <h3>
                     {t('editor.dbc.conflictsHeading', {
-                      count: dbcInspection.conflicts.length,
+                      count: dbcFindings.blocking.length,
                     })}
                   </h3>
-                  <ul>
-                    {dbcInspection.conflicts.map((item, idx) => (
+                  <ul className="dbc-findings-list" data-testid="dbc-blocking-conflicts-list">
+                    {dbcFindings.blocking.map((item, idx) => (
                       <li key={`${item.code}:${item.channel}:${idx}`}>
-                        {[item.channel, item.messageName, item.signalName]
-                          .filter(Boolean)
-                          .join(' / ')}
-                        {item.channel || item.messageName || item.signalName ? ': ' : ''}
-                        {text(item.message)}
+                        {formatDbcFindingLine(item, text)}
                       </li>
                     ))}
                   </ul>
                 </div>
               ) : null}
-              {dbcInspection.unsupportedItems.length ? (
-                <div className="dbc-findings dbc-findings-warning">
-                  <h3>
-                    {t('editor.dbc.unsupportedHeading', {
-                      count: dbcInspection.unsupportedItems.length,
+              {dbcFindings && dbcFindings.advisory.length ? (
+                <div
+                  className="dbc-findings dbc-findings-warning dbc-findings-collapsible"
+                  data-testid="dbc-unsupported-findings"
+                >
+                  <Disclosure
+                    defaultOpen={false}
+                    testId="dbc-unsupported-disclosure"
+                    className="dbc-findings-disclosure"
+                    panelClassName="dbc-findings-disclosure-panel"
+                    label={t('editor.dbc.unsupportedHeading', {
+                      count: dbcFindings.advisory.length,
                     })}
-                  </h3>
-                  <ul>
-                    {dbcInspection.unsupportedItems.map((item, idx) => (
-                      <li key={`${item.code}:${item.channel}:${idx}`}>
-                        {[item.channel, item.messageName, item.signalName]
-                          .filter(Boolean)
-                          .join(' / ')}
-                        {item.channel || item.messageName || item.signalName ? ': ' : ''}
-                        {text(item.message)}
-                      </li>
-                    ))}
-                  </ul>
+                    meta={advisoryBreakdown}
+                  >
+                    <ul className="dbc-findings-list" data-testid="dbc-unsupported-list">
+                      {dbcFindings.advisory.map((item, idx) => (
+                        <li key={`${item.code}:${item.channel}:${idx}`}>
+                          {formatDbcFindingLine(item, text)}
+                        </li>
+                      ))}
+                    </ul>
+                  </Disclosure>
                 </div>
               ) : null}
               {dbcInspection.canImport ? (
@@ -361,28 +487,21 @@ export function SourceEntry({
               autoComplete="off"
             />
           </label>
-          <label>
-            {t('editor.source.directory')}
-            <div className="path-picker">
-              <input
-                value={displayPath(c.projectDirectory)}
-                readOnly
-                aria-label={t('editor.source.directory')}
-              />
-              <Button
-                icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
-                onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
-                disabled={!c.native || Boolean(c.busy)}
-              >
-                {t('action.browse')}
-              </Button>
-            </div>
-          </label>
+          <ReadonlyDirectoryPicker
+            value={displayPath(c.projectDirectory)}
+            label={t('editor.source.directory')}
+            placeholder={t('editor.source.directoryPlaceholder')}
+            browseLabel={t('action.browse')}
+            disabled={directoryPickerDisabled}
+            disabledReason={directoryPickerDisabledReason}
+            onPick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
+          />
           <div className="start-form-submit">
             <Button
               variant="primary"
               onClick={() => c.previewDbcProject()}
               disabled={!canPreviewDbc}
+              disabledReason={dbcPreviewDisabledReason}
             >
               {t('editor.source.previewFiles')}
             </Button>
@@ -411,23 +530,15 @@ export function SourceEntry({
               />
             </label>
           )}
-          <label>
-            {t('editor.source.directory')}
-            <div className="path-picker">
-              <input
-                value={displayPath(saveAs ? c.projectDirectory : effectiveProjectDirectory)}
-                readOnly
-                aria-label={t('editor.source.directory')}
-              />
-              <Button
-                icon={<FolderOpen size={iconSize.control} aria-hidden="true" />}
-                onClick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
-                disabled={!c.native || Boolean(c.busy)}
-              >
-                {t('action.browse')}
-              </Button>
-            </div>
-          </label>
+          <ReadonlyDirectoryPicker
+            value={displayPath(saveAs ? c.projectDirectory : effectiveProjectDirectory)}
+            label={t('editor.source.directory')}
+            placeholder={t('editor.source.directoryPlaceholder')}
+            browseLabel={t('action.browse')}
+            disabled={directoryPickerDisabled}
+            disabledReason={directoryPickerDisabledReason}
+            onPick={() => void c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
+          />
           {!saveAs ? (
             <div className="new-project-scaffold-option">
               <label>
@@ -639,6 +750,8 @@ export function SourceEntry({
                 className="welcome-hero"
                 title={t('editor.source.welcomeHeading')}
                 subtitle={t('editor.source.subtitle')}
+                subtitleRole="standing"
+                subtitleKey="editor.source.subtitle"
                 meta={
                   release && !c.capabilities?.ruleError ? (
                     <Badge
@@ -939,7 +1052,9 @@ export function SourceEntry({
     <div className="start-page stage-reading">
       <header>
         <h1>{t('editor.source.heading')}</h1>
-        <p>{t('editor.source.retained')}</p>
+        <p data-copy-role="standing" data-copy-key="editor.source.retained">
+          {t('editor.source.retained')}
+        </p>
       </header>
       <div>
         {actionsBar}

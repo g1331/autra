@@ -97,6 +97,7 @@ export function auditDomHardAssertions(options = {}) {
     checkMonitor = false,
     fixtureId = null,
     requireCommMatrixAudit = false,
+    requireDbcOnboardingAudit = false,
     standingKeys = null,
     nonStandingRoles = null,
     validCopyRoles = null,
@@ -742,6 +743,10 @@ export function auditDomHardAssertions(options = {}) {
       '.dbc-mode-hint',
       '.comm-nm-passive-note',
       '.preview-banner-note',
+      '.start-page > header > p',
+      '.welcome-hero p',
+      '.welcome-demo-copy > p',
+      '.boundary-sim-note > p',
     ].join(',');
 
     for (const el of doc.querySelectorAll(standingSlotSelector)) {
@@ -1228,6 +1233,110 @@ export function auditDomHardAssertions(options = {}) {
             detail: { tabText, activeCrumbText },
           });
         }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // 10. DBC onboarding default collapse, read-only directory picker & G6 retained copy (#1281)
+    // ------------------------------------------------------------------
+    const strictDbcOnboardingAudit =
+      requireDbcOnboardingAudit || fixtureId === 'source-entry/dbc-bms-warnings';
+    if (strictDbcOnboardingAudit && !activeDialog) {
+      const card = doc.querySelector('.dbc-inspection-card');
+      const disclosure = doc.querySelector('[data-testid="dbc-unsupported-disclosure"]');
+      const trigger = disclosure?.querySelector('.disclosure-trigger');
+      const collapsible = disclosure?.querySelector('.collapsible-grid');
+      const dirInput = doc.querySelector('.path-picker > input.path-picker-readonly');
+      const submitBtn = doc.querySelector('.start-form-submit button');
+
+      if (!card || !isVisible(card)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.dbc-inspection-card',
+          message: 'Strict DBC onboarding audit requires visible .dbc-inspection-card',
+        });
+      }
+      if (!disclosure || !trigger || !isVisible(trigger)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '[data-testid="dbc-unsupported-disclosure"]',
+          message: 'Non-blocking DBC unsupported items must render inside collapsible Disclosure',
+        });
+      } else {
+        const isOpen =
+          disclosure.getAttribute('data-open') === 'true' ||
+          trigger.getAttribute('aria-expanded') === 'true';
+        if (isOpen) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '[data-testid="dbc-unsupported-disclosure"]',
+            message: 'Non-blocking DBC unsupported Disclosure must be collapsed by default',
+          });
+        }
+        if (collapsible) {
+          const cRect = collapsible.getBoundingClientRect();
+          if (cRect.height > 1) {
+            violations.push({
+              category: 'dbc-onboarding-layout',
+              selector: '[data-testid="dbc-unsupported-disclosure"] .collapsible-grid',
+              message: `Collapsed DBC warnings panel height (${Math.round(cRect.height)}px) must converge to <= 1px`,
+            });
+          }
+        }
+      }
+      if (!dirInput || !isVisible(dirInput) || !dirInput.readOnly) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.path-picker > input.path-picker-readonly',
+          message: 'Project directory picker must render visible readOnly .path-picker-readonly input',
+        });
+      } else if (!(dirInput.getAttribute('placeholder') || '').trim()) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.path-picker > input.path-picker-readonly',
+          message: 'Project directory read-only picker must carry a clear placeholder prompt',
+        });
+      }
+      if (!submitBtn || !isVisible(submitBtn)) {
+        violations.push({
+          category: 'dbc-onboarding-layout',
+          selector: '.start-form-submit button',
+          message: 'DBC preview primary button must be visible',
+        });
+      } else if (card && isVisible(card)) {
+        const cardRect = card.getBoundingClientRect();
+        const submitRect = submitBtn.getBoundingClientRect();
+        const spanHeight = submitRect.bottom - cardRect.top;
+        if (spanHeight > vh) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '.dbc-inspection-card',
+            message: `DBC inspection card through preview button spans ${Math.round(spanHeight)}px (> viewport ${vh}px); warnings must stay collapsed`,
+            detail: { spanHeight: Math.round(spanHeight), vh },
+          });
+        }
+        if (submitRect.bottom > vh + 1 || submitRect.top < -1) {
+          violations.push({
+            category: 'dbc-onboarding-layout',
+            selector: '.start-form-submit button',
+            message: `DBC preview button [${Math.round(submitRect.top)}, ${Math.round(submitRect.bottom)}] is pushed outside ${vh}px viewport`,
+            detail: { top: Math.round(submitRect.top), bottom: Math.round(submitRect.bottom), vh },
+          });
+        }
+      }
+    }
+
+    if (fixtureId === 'source-entry/in-tab' && !activeDialog) {
+      const retainedEl = doc.querySelector(
+        '.start-page > header > p[data-copy-role="standing"][data-copy-key="editor.source.retained"]',
+      );
+      if (!retainedEl || !isVisible(retainedEl)) {
+        violations.push({
+          category: 'unclassified-copy-slot',
+          selector: '.start-page > header > p',
+          message:
+            'In-tab SourceEntry retained note must render visibly with data-copy-role="standing" and data-copy-key="editor.source.retained"',
+        });
       }
     }
   }

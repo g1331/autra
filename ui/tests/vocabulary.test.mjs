@@ -44,6 +44,7 @@ import {
   findHardcodedInternalCopyInTsx,
   findInternalCopyViolations,
   findUnclassifiedStandingSlotKeys,
+  findUntaggedStandingCopyInTsx,
   validateStandingCopyText,
 } from './copy-guardrails.mjs';
 import { mockCapabilities, mockController, mockWorkspace } from './support/workbench-state.mjs';
@@ -274,6 +275,54 @@ test('Layer 2 guardrail self-tests: rejects 29-char zh, 111-char en, multi-sente
     'editor.demo.newStandingHint',
     'editor.fake.newStandingSubtitle',
     'shell.demo.extraHelp',
+  ]);
+});
+
+test('Gate G6 static TSX AST check: SourceEntry tags every standing copy node and rejects untagged negative samples (#1281)', () => {
+  const sourceEntryCode = readFileSync('src/features/project/SourceEntry.tsx', 'utf8');
+  expect(findUntaggedStandingCopyInTsx(sourceEntryCode, 'SourceEntry.tsx')).toEqual([]);
+
+  // Minimal negative sample: missing data-copy-role="standing" and data-copy-key
+  const syntheticUntagged = `
+    export function Sample({ t }: { t: (k: string) => string }) {
+      return (
+        <header>
+          <h1>{t('editor.source.heading')}</h1>
+          <p>{t('editor.source.retained')}</p>
+        </header>
+      );
+    }
+  `;
+  expect(findUntaggedStandingCopyInTsx(syntheticUntagged, 'Sample.tsx')).toEqual([
+    expect.objectContaining({
+      key: 'editor.source.retained',
+      tag: 'p',
+      missing: ['data-copy-role="standing"', 'data-copy-key="editor.source.retained"'],
+    }),
+  ]);
+
+  // Real-source mutation negative sample: stripping data-copy-role="standing" from L942 retained note MUST fail
+  const strippedRetained = sourceEntryCode.replace(
+    'data-copy-role="standing" data-copy-key="editor.source.retained"',
+    'data-copy-key="editor.source.retained"',
+  );
+  expect(strippedRetained).not.toBe(sourceEntryCode);
+  expect(findUntaggedStandingCopyInTsx(strippedRetained, 'SourceEntry.tsx')).toEqual([
+    expect.objectContaining({
+      key: 'editor.source.retained',
+      missing: ['data-copy-role="standing"'],
+    }),
+  ]);
+
+  // Real-source mutation negative sample: stripping subtitleRole="standing" from welcome hero PageHeader MUST fail
+  const strippedSubtitleRole = sourceEntryCode.replace('subtitleRole="standing"', '');
+  expect(strippedSubtitleRole).not.toBe(sourceEntryCode);
+  expect(findUntaggedStandingCopyInTsx(strippedSubtitleRole, 'SourceEntry.tsx')).toEqual([
+    expect.objectContaining({
+      key: 'editor.source.subtitle',
+      tag: 'PageHeader',
+      missing: ['subtitleRole="standing"'],
+    }),
   ]);
 });
 

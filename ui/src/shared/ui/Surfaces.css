@@ -26,6 +26,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.autra-page-header p[data-copy-role='standing'] {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
 .autra-section {
   min-width: 0;
   border-top: var(--border-width) solid var(--line);

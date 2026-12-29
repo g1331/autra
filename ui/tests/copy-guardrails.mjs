@@ -261,6 +261,7 @@ export const STANDING_COPY_KEYS = [
 
   // Welcome (Source Entry)
   'editor.source.subtitle',
+  'editor.source.retained',
   'editor.source.demoDesc',
   'editor.source.initAppScaffoldHelp',
   'editor.source.entryDbcDesc',
@@ -513,4 +514,114 @@ export function findUnclassifiedStandingSlotKeys(frontendKeys) {
     unclassified.push(key);
   }
   return unclassified.sort();
+}
+
+function getJsxAttrStringValue(attr) {
+  if (!attr?.initializer) return null;
+  if (ts.isStringLiteral(attr.initializer)) return attr.initializer.text;
+  if (ts.isJsxExpression(attr.initializer) && attr.initializer.expression) {
+    const expr = attr.initializer.expression;
+    if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+      return expr.text;
+    }
+  }
+  return undefined; // Dynamic non-literal expression (e.g. `{descKey}`).
+}
+
+function getJsxAttrsMap(jsxOpening, sourceFile) {
+  const attrs = new Map();
+  for (const prop of jsxOpening.attributes.properties) {
+    if (!ts.isJsxAttribute(prop)) continue;
+    const name = ts.isIdentifier(prop.name) ? prop.name.text : prop.name.getText(sourceFile);
+    attrs.set(name, prop);
+  }
+  return attrs;
+}
+
+/**
+ * Gate G6 static TSX AST scanner: ensures every rendered standing copy key (`t('<key>')`
+ * inside JSX children or `<PageHeader subtitle={t('<key>')} />`) carries explicit
+ * `data-copy-role="standing"` + `data-copy-key` (or `subtitleRole="standing"` + `subtitleKey`).
+ */
+export function findUntaggedStandingCopyInTsx(
+  source,
+  fileName = 'component.tsx',
+  standingKeys = STANDING_COPY_KEYS,
+) {
+  const keySet = new Set(standingKeys);
+  const sourceFile = ts.createSourceFile(
+    fileName,
+    String(source ?? ''),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  const violations = [];
+
+  const checkTranslationCall = (callNode, enclosingJsx, enclosingAttr) => {
+    if (
+      !ts.isIdentifier(callNode.expression) ||
+      callNode.expression.text !== 't' ||
+      callNode.arguments.length === 0
+    ) {
+      return;
+    }
+    const arg0 = callNode.arguments[0];
+    if (!ts.isStringLiteral(arg0) || !keySet.has(arg0.text)) return;
+    const key = arg0.text;
+    const { line } = sourceFile.getLineAndCharacterOfPosition(callNode.getStart(sourceFile));
+
+    if (enclosingAttr) {
+      const attrName = ts.isIdentifier(enclosingAttr.name)
+        ? enclosingAttr.name.text
+        : enclosingAttr.name.getText(sourceFile);
+      if (attrName !== 'subtitle') return;
+      const opening = enclosingAttr.parent?.parent;
+      if (!opening || !(ts.isJsxOpeningElement(opening) || ts.isJsxSelfClosingElement(opening))) {
+        return;
+      }
+      const tag = opening.tagName.getText(sourceFile);
+      const attrs = getJsxAttrsMap(opening, sourceFile);
+      const roleVal = getJsxAttrStringValue(attrs.get('subtitleRole'));
+      const keyAttr = attrs.get('subtitleKey');
+      const keyVal = getJsxAttrStringValue(keyAttr);
+      const missing = [];
+      if (roleVal !== 'standing') missing.push('subtitleRole="standing"');
+      if (!keyAttr || (keyVal !== undefined && keyVal !== key)) {
+        missing.push(`subtitleKey="${key}"`);
+      }
+      if (missing.length > 0) {
+        violations.push({ fileName, line: line + 1, key, tag, missing });
+      }
+      return;
+    }
+
+    if (!enclosingJsx) return;
+    const opening = enclosingJsx.openingElement;
+    const tag = opening.tagName.getText(sourceFile);
+    const attrs = getJsxAttrsMap(opening, sourceFile);
+    const roleVal = getJsxAttrStringValue(attrs.get('data-copy-role'));
+    const keyAttr = attrs.get('data-copy-key');
+    const keyVal = getJsxAttrStringValue(keyAttr);
+    const missing = [];
+    if (roleVal !== 'standing') missing.push('data-copy-role="standing"');
+    if (!keyAttr || (keyVal !== undefined && keyVal !== key)) {
+      missing.push(`data-copy-key="${key}"`);
+    }
+    if (missing.length > 0) {
+      violations.push({ fileName, line: line + 1, key, tag, missing });
+    }
+  };
+
+  const visit = (node, enclosingJsx, enclosingAttr) => {
+    const nextJsx = ts.isJsxElement(node) ? node : enclosingJsx;
+    const nextAttr = ts.isJsxAttribute(node) ? node : enclosingAttr;
+    if (ts.isCallExpression(node)) {
+      checkTranslationCall(node, enclosingJsx, enclosingAttr);
+    }
+    ts.forEachChild(node, (child) => visit(child, nextJsx, nextAttr));
+  };
+
+  visit(sourceFile, null, null);
+  return violations;
 }
