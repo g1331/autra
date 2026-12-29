@@ -27,7 +27,7 @@ import {
 import { Badge } from '../../shared/ui/Surfaces';
 import { Tooltip } from '../../shared/ui/Tooltip';
 import { Button } from '../../shared/ui/Button';
-import { translate, useLocale, type I18nKey } from '../../i18n';
+import { message, translate, useLocale, type I18nKey, type Text } from '../../i18n';
 import type { GenerationPreview, GenerationPreviewFileContent } from '../../ipc/types';
 import { CollapsiblePanel } from '../../shared/ui/Collapsible';
 import { CopyText } from '../../shared/ui/CopyText';
@@ -62,40 +62,93 @@ const STALE_PREVIEW_KEYS = new Set([
   'backend.generation.confirmation_stale',
 ]);
 
-/** Detects structured backend `preview_stale` / `confirmation_stale` errors across
- * `Text`, `ProductError`, `PlanDiagnostic[]`, or serialized IPC error envelopes. */
-export function isStalePreviewError(value: unknown, depth = 0): boolean {
-  if (!value || depth > 6) return false;
+const STALE_PREVIEW_CODES = new Set(['GENERATION_PREVIEW_STALE']);
+
+function parseStructuredJsonEnvelope(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (!(
+    (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'))
+  )) {
+    return null;
+  }
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return null;
+  }
+}
+
+function extractStalePreviewMessageInternal(
+  value: unknown,
+  depth: number,
+  allowJsonParse: boolean,
+): Text | null {
+  if (!value || depth > 10) return null;
   if (typeof value === 'string') {
-    return (
-      value.includes('backend.generation.preview_stale') ||
-      value.includes('backend.generation.confirmation_stale')
-    );
+    if (!allowJsonParse) return null;
+    const parsed = parseStructuredJsonEnvelope(value);
+    if (parsed && typeof parsed === 'object') {
+      return extractStalePreviewMessageInternal(parsed, depth + 1, false);
+    }
+    return null;
   }
   if (Array.isArray(value)) {
-    return value.some((item) => isStalePreviewError(item, depth + 1));
+    for (const item of value) {
+      const found = extractStalePreviewMessageInternal(item, depth + 1, allowJsonParse);
+      if (found) return found;
+    }
+    return null;
   }
   if (typeof value === 'object') {
+    const isErrorObject = value instanceof Error;
     const record = value as Record<string, unknown>;
     if (typeof record.key === 'string' && STALE_PREVIEW_KEYS.has(record.key)) {
-      return true;
+      return message(record.key);
     }
-    if (record.messages && typeof record.messages === 'object') {
-      if (
-        Object.values(record.messages as Record<string, unknown>).some((item) =>
-          isStalePreviewError(item, depth + 1),
-        )
-      ) {
-        return true;
+    for (const mapField of ['values', 'messages'] as const) {
+      const nested = record[mapField];
+      if (nested && typeof nested === 'object' && !Array.isArray(nested)) {
+        for (const item of Object.values(nested as Record<string, unknown>)) {
+          const found = extractStalePreviewMessageInternal(item, depth + 1, false);
+          if (found) return found;
+        }
       }
     }
-    for (const field of ['text', 'message', 'detail', 'cause'] as const) {
-      if (field in record && isStalePreviewError(record[field], depth + 1)) {
-        return true;
+    for (const field of ['text', 'message', 'detail', 'cause', 'error'] as const) {
+      if (field in record) {
+        const allowChildJson =
+          isErrorObject && (field === 'message' || field === 'cause')
+            ? allowJsonParse
+            : field === 'cause' && allowJsonParse;
+        const found = extractStalePreviewMessageInternal(record[field], depth + 1, allowChildJson);
+        if (found) return found;
+      }
+    }
+    if (typeof record.code === 'string' && STALE_PREVIEW_CODES.has(record.code)) {
+      return message('backend.generation.preview_stale');
+    }
+    if (record.params && typeof record.params === 'object' && !Array.isArray(record.params)) {
+      const params = record.params as Record<string, unknown>;
+      if (typeof params.code === 'string' && STALE_PREVIEW_CODES.has(params.code)) {
+        return message('backend.generation.preview_stale');
       }
     }
   }
-  return false;
+  return null;
+}
+
+/** Extracts the structured backend stale-preview message key when present.
+ * Strictly inspects structured `key` / `code` / `params.code` fields (plus top-level
+ * JSON-serialized IPC error envelopes) without substring matching on free-text paths. */
+export function extractStalePreviewMessage(value: unknown, depth = 0): Text | null {
+  return extractStalePreviewMessageInternal(value, depth, true);
+}
+
+/** Detects structured backend `preview_stale` / `confirmation_stale` errors across
+ * `Text`, `composedMessage`, `ProductError`, `PlanDiagnostic[]`, or JSON-serialized IPC envelopes. */
+export function isStalePreviewError(value: unknown): boolean {
+  return extractStalePreviewMessage(value) !== null;
 }
 
 type TreeFolderNode = {
@@ -548,13 +601,15 @@ export type GenerationPreviewViewerProps = {
   previewInstanceKey?: string;
   /** True once this preview has been invalidated by a missing file or stale rejection; withdraws all delete/preserve promises. */
   previewInvalidated?: boolean;
+  /** Optional structured backend stale reason surfaced inside the outdated banner when no matching error notice is visible. */
+  previewInvalidationDetail?: Text | null;
   /** Optional controlled focused-file path for the explorer keyboard tooltip. */
   focusedFilePath?: string | null;
   onFocusedFilePathChange?: (path: string | null) => void;
   /** On-demand reader for removed / preserved files not eagerly loaded in inspect_prepared. */
   onLoadFileContent?: (path: string) => Promise<GenerationPreviewFileContent>;
   /** Called when an on-demand read discovers a previewed file has disappeared on disk or the preview became stale. */
-  onPreviewInvalidated?: (reason: 'missing' | 'stale', path: string) => void;
+  onPreviewInvalidated?: (reason: 'missing' | 'stale', path: string, detail?: Text | null) => void;
   /** Optional re-preview action surfaced inline when a standalone viewer detects missing/stale files. */
   onRepreview?: () => void;
   /** Optional diff budget override for unit testing degradation behavior. */
@@ -569,6 +624,7 @@ export function GenerationPreviewViewer({
   revision = '',
   previewInstanceKey = '',
   previewInvalidated = false,
+  previewInvalidationDetail = null,
   focusedFilePath: controlledFocusedFilePath,
   onFocusedFilePathChange,
   onLoadFileContent,
@@ -753,8 +809,9 @@ export function GenerationPreviewViewer({
       },
       (err) => {
         if (!mountedRef.current || activePreviewScopeRef.current !== scope) return;
-        if (isStalePreviewError(err)) {
-          onPreviewInvalidatedRef.current?.('stale', pathToRead);
+        const staleMessage = extractStalePreviewMessage(err);
+        if (staleMessage) {
+          onPreviewInvalidatedRef.current?.('stale', pathToRead, staleMessage);
           if (cancelled || activeRequestSeqRef.current !== seq) return;
           setTransientError((prev) => (prev?.key === key ? null : prev));
           setLazyCache((prev) => insertBoundedLazyCache(prev, scope, key, { state: 'stale' }));
@@ -976,17 +1033,12 @@ export function GenerationPreviewViewer({
   };
 
   const renderStageBody = () => {
-    if (!activeFile) {
-      return (
-        <div className="gen-empty-card">
-          <p className="diff-empty">
-            {fileFilter === 'changed'
-              ? t('workflow.generation.noChangedFiles')
-              : t('workflow.generation.noMatchingFiles')}
-          </p>
-        </div>
-      );
-    }
+    const renderOutdatedReasonDetail = () =>
+      previewInvalidationDetail ? (
+        <p className="gen-status-banner-detail" data-testid="gen-preview-outdated-reason">
+          {text(previewInvalidationDetail)}
+        </p>
+      ) : null;
 
     const renderOutdatedBanner = () => (
       <div
@@ -995,9 +1047,31 @@ export function GenerationPreviewViewer({
         data-testid="gen-preview-outdated-banner"
       >
         <TriangleAlert size={iconSize.inline} aria-hidden="true" />
-        <span>{t('workflow.generation.previewOutdatedBanner')}</span>
+        <div className="gen-status-banner-content">
+          <span>{t('workflow.generation.previewOutdatedBanner')}</span>
+          {previewInvalidationDetail ? (
+            <span className="gen-status-banner-detail" data-testid="gen-preview-outdated-reason">
+              {text(previewInvalidationDetail)}
+            </span>
+          ) : null}
+        </div>
       </div>
     );
+
+    if (!activeFile) {
+      return (
+        <div className="gen-source-wrap">
+          {previewInvalidated ? renderOutdatedBanner() : null}
+          <div className="gen-empty-card">
+            <p className="diff-empty">
+              {fileFilter === 'changed'
+                ? t('workflow.generation.noChangedFiles')
+                : t('workflow.generation.noMatchingFiles')}
+            </p>
+          </div>
+        </div>
+      );
+    }
 
     if (activeCategory === 'preserved') {
       const preservedBannerKey = activeFile.path.startsWith('app/')
@@ -1010,6 +1084,7 @@ export function GenerationPreviewViewer({
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.previewStaleRead')}</p>
+                {renderOutdatedReasonDetail()}
                 {onRepreview ? (
                   <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
@@ -1045,6 +1120,7 @@ export function GenerationPreviewViewer({
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.removedMissingOnDisk')}</p>
+                {renderOutdatedReasonDetail()}
                 {onRepreview ? (
                   <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
@@ -1172,6 +1248,7 @@ export function GenerationPreviewViewer({
               <TriangleAlert size={iconSize.control} aria-hidden="true" />
               <div className="gen-degraded-body">
                 <p>{t('workflow.generation.previewStaleRead')}</p>
+                {renderOutdatedReasonDetail()}
                 {onRepreview ? (
                   <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                     <RefreshCw size={iconSize.inline} aria-hidden="true" />
@@ -1261,6 +1338,7 @@ export function GenerationPreviewViewer({
                 <TriangleAlert size={iconSize.control} aria-hidden="true" />
                 <div className="gen-degraded-body">
                   <p>{t('workflow.generation.removedMissingOnDisk')}</p>
+                  {renderOutdatedReasonDetail()}
                   {onRepreview ? (
                     <Button data-testid="gen-missing-repreview" onClick={onRepreview}>
                       <RefreshCw size={iconSize.inline} aria-hidden="true" />
@@ -1313,17 +1391,20 @@ export function GenerationPreviewViewer({
 
     if (activeDiff?.degraded) {
       return (
-        <div className="gen-degraded-card" role="status" data-testid="gen-diff-degraded">
-          <TriangleAlert size={iconSize.control} aria-hidden="true" />
-          <div className="gen-degraded-body">
-            <p>{t('workflow.generation.diffDegraded')}</p>
-            <Button
-              data-testid="gen-degraded-switch-source"
-              onClick={() => setContentMode('source')}
-            >
-              <FileCode2 size={iconSize.inline} aria-hidden="true" />
-              {t('workflow.generation.switchToFullSource')}
-            </Button>
+        <div className="gen-source-wrap">
+          {previewInvalidated ? renderOutdatedBanner() : null}
+          <div className="gen-degraded-card" role="status" data-testid="gen-diff-degraded">
+            <TriangleAlert size={iconSize.control} aria-hidden="true" />
+            <div className="gen-degraded-body">
+              <p>{t('workflow.generation.diffDegraded')}</p>
+              <Button
+                data-testid="gen-degraded-switch-source"
+                onClick={() => setContentMode('source')}
+              >
+                <FileCode2 size={iconSize.inline} aria-hidden="true" />
+                {t('workflow.generation.switchToFullSource')}
+              </Button>
+            </div>
           </div>
         </div>
       );

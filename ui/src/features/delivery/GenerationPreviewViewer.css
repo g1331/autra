@@ -403,6 +403,18 @@
   color: var(--warning);
 }
 
+.gen-status-banner-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gen-status-banner-detail {
+  color: var(--secondary);
+  font-size: var(--font-size-xs);
+}
+
 .gen-diff-card {
   flex: 1;
   min-height: 0;
@@ -487,6 +499,11 @@
   margin: 0;
   font-size: var(--font-size-md);
   color: var(--text);
+}
+
+.gen-degraded-body p.gen-status-banner-detail {
+  color: var(--secondary);
+  font-size: var(--font-size-sm);
 }
 
 .gen-footer-summary {
