@@ -3183,8 +3183,39 @@ fn virtual_ecu_session_reports_exit_code_and_stdout_tail_on_abnormal_exit() {
         counter_tick_ms: 1,
     };
 
-    // Case 1: exits with code 7 + diagnostic stdout line + empty stderr during a batch turn.
-    let batch_crash_bin = write_launcher(
+    let start = |stem: &str, script: &str| {
+        VirtualEcuSession::start_with_options(
+            write_launcher(stem, script),
+            temp.clone(),
+            temp.clone(),
+            format!("fp-exit-diag-{stem}"),
+            catalog.clone(),
+            Some(python.as_path()),
+            VirtualEcuStartOptions::default(),
+        )
+    };
+
+    fn assert_exit_detail(error: &crate::LocalizedText) {
+        let crate::LocalizedText::Message(msg) = error else {
+            panic!("expected process_exited message, got: {error:?}");
+        };
+        assert_eq!(msg.key, "backend.testbench.process_exited");
+        let detail = msg
+            .params
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .expect("process_exited detail string");
+        assert!(
+            detail.contains("exit_code=7"),
+            "missing exit code in {detail}"
+        );
+        assert!(
+            detail.contains("reason=13"),
+            "missing lifecycle reason in {detail}"
+        );
+    }
+
+    let mut session = start(
         "batch_crash",
         r#"import sys
 print("READY HostBatchV2", flush=True)
@@ -3193,86 +3224,53 @@ for raw in sys.stdin:
     if line == "PROTOCOL HostBatchV2":
         print("PROTOCOL_OK HostBatchV2", flush=True)
     elif line == "COMMIT":
-        print("lifecycle=Closed state=Failed reason=7 trace=IRpqp threads=5", flush=True)
+        print("lifecycle=Closed state=Failed reason=13 trace=IRpqp threads=5", flush=True)
         sys.exit(7)
 "#,
-    );
-    let mut session = VirtualEcuSession::start_with_options(
-        batch_crash_bin,
-        temp.clone(),
-        temp.clone(),
-        "fp-exit-diag-batch".into(),
-        catalog.clone(),
-        Some(python.as_path()),
-        VirtualEcuStartOptions::default(),
     )
     .expect("start batch-crash mock session");
     let err = session
         .step(10, TestbenchFreshness::Fresh, None)
-        .expect_err("abnormal exit during COMMIT must return process_exited error");
-    match err {
-        crate::LocalizedText::Message(msg) => {
-            assert_eq!(msg.key, "backend.testbench.process_exited");
-            let detail = msg
-                .params
-                .get("detail")
-                .and_then(|v| v.as_str())
-                .expect("process_exited detail string");
-            assert_ne!(detail, "process terminated");
-            assert!(
-                detail.contains("7"),
-                "expected exit code 7 in process_exited detail, got: {detail}"
-            );
-            assert!(
-                detail.contains("reason=7"),
-                "expected stdout lifecycle diagnostic reason=7 in detail, got: {detail}"
-            );
-        }
-        other => panic!("expected backend.testbench.process_exited message, got: {other:?}"),
-    }
+        .expect_err("crash during COMMIT");
+    assert_exit_detail(&err);
     assert!(!session.is_alive());
+    let retry = session
+        .step(10, TestbenchFreshness::Fresh, None)
+        .expect_err("retry after crash");
+    assert_eq!(retry, err);
 
-    // Case 2: exits with code 7 + diagnostic stdout line + empty stderr during startup handshake.
-    let startup_crash_bin = write_launcher(
+    let assert_startup_crash = |stem: &str, script: &str| match start(stem, script) {
+        Ok(_) => panic!("{stem} must fail startup"),
+        Err(error) => assert_exit_detail(&error),
+    };
+    assert_startup_crash(
         "startup_crash",
         r#"import sys
-print("lifecycle=Closed state=Failed reason=7 trace=IZ threads=0", flush=True)
+print("lifecycle=Closed state=Failed reason=13 trace=IZ threads=0", flush=True)
 sys.exit(7)
 "#,
     );
-    let startup_err = match VirtualEcuSession::start_with_options(
-        startup_crash_bin,
-        temp.clone(),
-        temp.clone(),
-        "fp-exit-diag-startup".into(),
-        catalog,
-        Some(python.as_path()),
-        VirtualEcuStartOptions::default(),
-    ) {
-        Ok(_) => panic!("abnormal exit before READY must return process_exited error"),
-        Err(error) => error,
-    };
-    match startup_err {
-        crate::LocalizedText::Message(msg) => {
-            assert_eq!(msg.key, "backend.testbench.process_exited");
-            let detail = msg
-                .params
-                .get("detail")
-                .and_then(|v| v.as_str())
-                .expect("process_exited detail string");
-            assert_ne!(detail, "process terminated");
-            assert_ne!(detail, "exit without response");
-            assert!(
-                detail.contains("7"),
-                "expected exit code 7 in startup exit detail, got: {detail}"
-            );
-            assert!(
-                detail.contains("reason=7"),
-                "expected stdout diagnostic reason=7 in startup exit detail, got: {detail}"
-            );
-        }
-        other => panic!("expected backend.testbench.process_exited message, got: {other:?}"),
-    }
+    assert_startup_crash(
+        "ready_crash",
+        r#"import sys
+sys.stdout.write("READY HostBatchV2\nlifecycle=Closed state=Failed reason=13\n")
+sys.stdout.flush()
+sys.exit(7)
+"#,
+    );
+    assert_startup_crash(
+        "initial_commit_crash",
+        r#"import sys
+print("READY HostBatchV3", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV3":
+        print("PROTOCOL_OK HostBatchV3", flush=True)
+    elif line == "COMMIT":
+        print("lifecycle=Closed state=Failed reason=13", flush=True)
+        sys.exit(7)
+"#,
+    );
 
     let _ = std::fs::remove_dir_all(&temp);
 }
@@ -3309,16 +3307,16 @@ fn format_exit_diagnostic_detail_prioritizes_real_signals_and_falls_back_only_wh
         "process terminated"
     );
     assert_eq!(
-        format_exit_diagnostic_detail(Some(&result_with_code), &[], ""),
+        format_exit_diagnostic_detail(Some(Ok(&result_with_code)), &[], ""),
         "exit_code=7"
     );
     assert_eq!(
-        format_exit_diagnostic_detail(Some(&result_timeout), &[], ""),
+        format_exit_diagnostic_detail(Some(Ok(&result_timeout)), &[], ""),
         "status=Timeout"
     );
     assert_eq!(
         format_exit_diagnostic_detail(
-            Some(&result_with_code),
+            Some(Ok(&result_with_code)),
             &[
                 "STACK role=T tid=1 low=0 high=1".into(),
                 "FAULT role=T signal=0000000B".into(),
@@ -3331,5 +3329,18 @@ fn format_exit_diagnostic_detail_prioritizes_real_signals_and_falls_back_only_wh
     assert_eq!(
         format_exit_diagnostic_detail(None, &["   ".into(), "plain error line".into()], ""),
         "stdout: plain error line"
+    );
+}
+
+#[test]
+fn exit_diagnostic_preserves_wait_failure_and_output_tails() {
+    let error = crate::LocalizedText::from("failed to reap child");
+    assert_eq!(
+        super::session::format_exit_diagnostic_detail(
+            Some(Err(&error)),
+            &["lifecycle=Closed state=Failed reason=13".into()],
+            "host failure\n",
+        ),
+        "wait_error=failed to reap child; stdout: lifecycle=Closed state=Failed reason=13; stderr: host failure"
     );
 }
