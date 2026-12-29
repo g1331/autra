@@ -23,6 +23,9 @@
 #include <time.h>
 #endif
 
+#define IDLE_LONG_ROUNDS   3u
+#define IDLE_LONG_SLEEP_MS 2500u
+
 static const uint8 task_name_0[] = "owner"; /**< Process-lifetime Task name bytes. */
 
 static const char     *scenario;         /**< Main-owned scenario selection before StartOS; no Init reset. */
@@ -77,12 +80,47 @@ thread_cpu_ms(void)
     return ((uint64_t)now.tv_sec * 1000u) + ((uint64_t)now.tv_nsec / 1000000u);
 #endif
 }
+static DWORD WINAPI
+long_idle_host_thread(void *argument)
+{
+    unsigned round;
+    (void)argument;
+    for (round = 1u; round <= IDLE_LONG_ROUNDS; ++round)
+    {
+        const uint64_t deadline = GetTickCount64() + UINT64_C(4000);
+        while (InterlockedCompareExchange(&observed, 0, 0) < (LONG)round)
+        {
+            if (GetTickCount64() >= deadline)
+            {
+                ExitProcess(98u);
+            }
+            Sleep(1u);
+        }
+        Sleep(IDLE_LONG_SLEEP_MS);
+        Os_PortPostInterrupt(5u);
+    }
+    for (;;)
+    {
+        Sleep(100u);
+    }
+}
 void
 Os_TestIdleObserved(void)
 {
-    const bool yield = strcmp(scenario, "host-yield") == 0;
+    const bool yield     = strcmp(scenario, "host-yield") == 0;
+    const bool long_idle = strcmp(scenario, "long-idle") == 0;
     if (InterlockedCompareExchange(&requested, 0, 0) == 0)
     {
+        return;
+    }
+    if (long_idle)
+    {
+        const LONG target = InterlockedCompareExchange(&requested, 0, 0);
+        if ((target > 0) && (InterlockedCompareExchange(&observed, 0, 0) < target))
+        {
+            check(Os_StackCurrent()->role == 'I' && isOsStarted() == TRUE);
+            (void)InterlockedExchange(&observed, target);
+        }
         return;
     }
     if (InterlockedCompareExchange(&observed, 1, 0) == 0)
@@ -114,7 +152,7 @@ interrupt(void)
     check(GetISRID() == 5u && isOsStarted() == TRUE);
     check(GetTaskID(&task) == E_OK && task == INVALID_TASK);
     check(GetTaskState(0u, &state) == E_OK && state == WAITING);
-    check(InterlockedCompareExchange(&observed, 0, 0) == 1);
+    check(InterlockedCompareExchange(&observed, 0, 0) >= (LONG)(wakes + 1u));
     if (strcmp(scenario, "isr") == 0)
     {
         check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == E_OK);
@@ -130,6 +168,12 @@ StartupHook(void)
     rejected_mode = 0u;
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == E_OS_CALLEVEL);
     vPortSetInterruptHandler(5u, &interrupt);
+    if (strcmp(scenario, "long-idle") == 0)
+    {
+        HANDLE handle = CreateThread(NULL, 0u, &long_idle_host_thread, NULL, 0u, NULL);
+        check(handle != NULL);
+        check(CloseHandle(handle) != 0);
+    }
 }
 void
 ShutdownHook(StatusType error)
@@ -178,9 +222,22 @@ owner(void)
     }
     check(ControlIdle(UINT16_MAX, IDLE_NO_HALT) == E_OK);
     check(ControlIdle(0u, IDLE_NO_HALT) == E_OK);
-    InterlockedExchange(&requested, 1);
-    check(WaitEvent(1u) == E_OK && wakes == 1u);
-    check(ClearEvent(1u) == E_OK);
+    if (strcmp(scenario, "long-idle") == 0)
+    {
+        unsigned round;
+        for (round = 1u; round <= IDLE_LONG_ROUNDS; ++round)
+        {
+            InterlockedExchange(&requested, (LONG)round);
+            check(WaitEvent(1u) == E_OK && wakes == round);
+            check(ClearEvent(1u) == E_OK);
+        }
+    }
+    else
+    {
+        InterlockedExchange(&requested, 1);
+        check(WaitEvent(1u) == E_OK && wakes == 1u);
+        check(ClearEvent(1u) == E_OK);
+    }
     ShutdownOS(E_OK);
 }
 int

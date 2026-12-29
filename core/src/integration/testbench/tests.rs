@@ -3113,3 +3113,234 @@ for raw in sys.stdin:
         "mock virtual ECU must observe the echoed frame exactly once"
     );
 }
+
+#[test]
+fn virtual_ecu_session_reports_exit_code_and_stdout_tail_on_abnormal_exit() {
+    use super::{TestbenchFreshness, VirtualEcuSession, VirtualEcuStartOptions};
+
+    let python = crate::target::ExecutionSettings::python_from_environment()
+        .expect("Python interpreter on PATH or AUTOSAR_PYTHON");
+    let temp = std::env::temp_dir().join(format!("autra-tb-exit-diag-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&temp);
+    std::fs::create_dir_all(&temp).expect("create temp directory");
+
+    let write_launcher = |stem: &str, py_body: &str| -> std::path::PathBuf {
+        let py_path = temp.join(format!("{stem}.py"));
+        std::fs::write(&py_path, py_body).expect("write python mock ECU");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let launcher = temp.join(format!("{stem}.sh"));
+            std::fs::write(
+                &launcher,
+                format!(
+                    "#!/bin/sh\nexec \"{}\" -u \"{}\" \"$@\"\n",
+                    python.display(),
+                    py_path.display()
+                ),
+            )
+            .expect("write unix launcher");
+            let mut perms = std::fs::metadata(&launcher).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&launcher, perms).unwrap();
+            launcher
+        }
+        #[cfg(windows)]
+        {
+            let launcher = temp.join(format!("{stem}.cmd"));
+            std::fs::write(
+                &launcher,
+                format!(
+                    "@echo off\r\n\"{}\" -u \"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
+                    python.display(),
+                    py_path.display()
+                ),
+            )
+            .expect("write windows launcher");
+            launcher
+        }
+    };
+
+    let catalog = TestbenchCatalog {
+        profile: "singlecore-ecu-v1".into(),
+        protocol_version: "HostBatchV2".into(),
+        default_step_ms: 10,
+        persistence_enabled: false,
+        channels: vec![TestbenchChannel {
+            controller_id: 0,
+            name: "CAN0".into(),
+            physical_channel: "/Cluster/CAN0".into(),
+            fd_enabled: false,
+            nominal_bitrate: 500_000,
+            data_bitrate: None,
+            brs: false,
+        }],
+        frames: Vec::new(),
+        diagnostic: None,
+        network_management: None,
+        lin_channels: Vec::new(),
+        os_tasks: Vec::new(),
+        counter_tick_ms: 1,
+    };
+
+    let start = |stem: &str, script: &str| {
+        VirtualEcuSession::start_with_options(
+            write_launcher(stem, script),
+            temp.clone(),
+            temp.clone(),
+            format!("fp-exit-diag-{stem}"),
+            catalog.clone(),
+            Some(python.as_path()),
+            VirtualEcuStartOptions::default(),
+        )
+    };
+
+    fn assert_exit_detail(error: &crate::LocalizedText) {
+        let crate::LocalizedText::Message(msg) = error else {
+            panic!("expected process_exited message, got: {error:?}");
+        };
+        assert_eq!(msg.key, "backend.testbench.process_exited");
+        let detail = msg
+            .params
+            .get("detail")
+            .and_then(|v| v.as_str())
+            .expect("process_exited detail string");
+        assert!(
+            detail.contains("exit_code=7"),
+            "missing exit code in {detail}"
+        );
+        assert!(
+            detail.contains("reason=13"),
+            "missing lifecycle reason in {detail}"
+        );
+    }
+
+    let mut session = start(
+        "batch_crash",
+        r#"import sys
+print("READY HostBatchV2", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV2":
+        print("PROTOCOL_OK HostBatchV2", flush=True)
+    elif line == "COMMIT":
+        print("lifecycle=Closed state=Failed reason=13 trace=IRpqp threads=5", flush=True)
+        sys.exit(7)
+"#,
+    )
+    .expect("start batch-crash mock session");
+    let err = session
+        .step(10, TestbenchFreshness::Fresh, None)
+        .expect_err("crash during COMMIT");
+    assert_exit_detail(&err);
+    assert!(!session.is_alive());
+    let retry = session
+        .step(10, TestbenchFreshness::Fresh, None)
+        .expect_err("retry after crash");
+    assert_eq!(retry, err);
+
+    let assert_startup_crash = |stem: &str, script: &str| match start(stem, script) {
+        Ok(_) => panic!("{stem} must fail startup"),
+        Err(error) => assert_exit_detail(&error),
+    };
+    assert_startup_crash(
+        "startup_crash",
+        r#"import sys
+print("lifecycle=Closed state=Failed reason=13 trace=IZ threads=0", flush=True)
+sys.exit(7)
+"#,
+    );
+    assert_startup_crash(
+        "ready_crash",
+        r#"import sys
+sys.stdout.write("READY HostBatchV2\nlifecycle=Closed state=Failed reason=13\n")
+sys.stdout.flush()
+sys.exit(7)
+"#,
+    );
+    assert_startup_crash(
+        "initial_commit_crash",
+        r#"import sys
+print("READY HostBatchV3", flush=True)
+for raw in sys.stdin:
+    line = raw.strip()
+    if line == "PROTOCOL HostBatchV3":
+        print("PROTOCOL_OK HostBatchV3", flush=True)
+    elif line == "COMMIT":
+        print("lifecycle=Closed state=Failed reason=13", flush=True)
+        sys.exit(7)
+"#,
+    );
+
+    let _ = std::fs::remove_dir_all(&temp);
+}
+
+#[test]
+fn format_exit_diagnostic_detail_prioritizes_real_signals_and_falls_back_only_when_empty() {
+    use super::session::format_exit_diagnostic_detail;
+    use crate::execution::{ProcessResult, ProcessStatus};
+    use std::path::PathBuf;
+
+    let result_with_code = ProcessResult {
+        scope: "s".into(),
+        pid: 1,
+        pgid: None,
+        exit_code: Some(7),
+        status: ProcessStatus::Exited,
+        stdout: PathBuf::new(),
+        stderr: PathBuf::new(),
+        descendants_reclaimed: false,
+    };
+    let result_timeout = ProcessResult {
+        scope: "s".into(),
+        pid: 1,
+        pgid: None,
+        exit_code: None,
+        status: ProcessStatus::Timeout,
+        stdout: PathBuf::new(),
+        stderr: PathBuf::new(),
+        descendants_reclaimed: false,
+    };
+
+    assert_eq!(
+        format_exit_diagnostic_detail(None, &[], "   \n"),
+        "process terminated"
+    );
+    assert_eq!(
+        format_exit_diagnostic_detail(Some(Ok(&result_with_code)), &[], ""),
+        "exit_code=7"
+    );
+    assert_eq!(
+        format_exit_diagnostic_detail(Some(Ok(&result_timeout)), &[], ""),
+        "status=Timeout"
+    );
+    assert_eq!(
+        format_exit_diagnostic_detail(
+            Some(Ok(&result_with_code)),
+            &[
+                "STACK role=T tid=1 low=0 high=1".into(),
+                "FAULT role=T signal=0000000B".into(),
+                "lifecycle=Closed state=Failed reason=13 trace=IR".into(),
+            ],
+            "fatal abort\n",
+        ),
+        "exit_code=7; stdout: FAULT role=T signal=0000000B | lifecycle=Closed state=Failed reason=13 trace=IR; stderr: fatal abort"
+    );
+    assert_eq!(
+        format_exit_diagnostic_detail(None, &["   ".into(), "plain error line".into()], ""),
+        "stdout: plain error line"
+    );
+}
+
+#[test]
+fn exit_diagnostic_preserves_wait_failure_and_output_tails() {
+    let error = crate::LocalizedText::from("failed to reap child");
+    assert_eq!(
+        super::session::format_exit_diagnostic_detail(
+            Some(Err(&error)),
+            &["lifecycle=Closed state=Failed reason=13".into()],
+            "host failure\n",
+        ),
+        "wait_error=failed to reap child; stdout: lifecycle=Closed state=Failed reason=13; stderr: host failure"
+    );
+}
