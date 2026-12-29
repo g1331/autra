@@ -160,14 +160,7 @@ fn com_plan_keeps_real_group_timebase_and_notification_identity() {
     xml_edit(
         &mut zero,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|text| text.ends_with("/ComFirstTimeout"))
-            })
-        },
+        |node| has_definition(node, "ComFirstTimeout"),
         |text| text.replace("<VALUE>0</VALUE>", "<VALUE>0.0e3</VALUE>"),
     );
     assert_eq!(
@@ -232,14 +225,7 @@ fn com_rejects_tx_main_period_different_from_periodic_pdu() {
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|value| value.ends_with("/ComMainTxTimeBase"))
-            })
-        },
+        |node| has_definition(node, "ComMainTxTimeBase"),
         |text| text.replace("<VALUE>0.01</VALUE>", "<VALUE>0.001</VALUE>"),
     );
     rejects_in_both(&sources, "COM_TIMEBASE");
@@ -270,14 +256,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
         xml_edit(
             &mut sources,
             "ecuc.arxml",
-            |node| {
-                node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text.ends_with(&format!("/{field}")))
-                })
-            },
+            |node| has_definition(node, field),
             |text| {
                 text.replace(
                     &format!("<VALUE>{original}</VALUE>"),
@@ -296,14 +275,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
         xml_edit(
             &mut sources,
             "ecuc.arxml",
-            |node| {
-                node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text.ends_with(&format!("/{field}")))
-                })
-            },
+            |node| has_definition(node, field),
             |_| String::new(),
         );
         rejects_in_both(&sources, code);
@@ -314,14 +286,9 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
         "ecuc.arxml",
         |node| {
             node.has_tag_name("PARAMETER-VALUES")
-                && node.parent().is_some_and(|parent| {
-                    parent.children().any(|child| {
-                        child.has_tag_name("DEFINITION-REF")
-                            && child
-                                .text()
-                                .is_some_and(|text| text.ends_with("/ComUserSignal"))
-                    })
-                })
+                && node
+                    .parent()
+                    .is_some_and(|parent| has_definition(parent, "ComUserSignal"))
         },
         |_| String::new(),
     );
@@ -331,14 +298,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|text| text.ends_with("/ComIPduGroupRef"))
-            })
-        },
+        |node| has_definition(node, "ComIPduGroupRef"),
         |text| {
             text.replace(
                 "/Configuration/Com/Config/RxGroup",
@@ -351,14 +311,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|text| text.ends_with("/ComUserCallbackRef"))
-            })
-        },
+        |node| has_definition(node, "ComUserCallbackRef"),
         |text| format!("{text}{text}"),
     );
     rejects_in_both(&sources, "COM_CALLBACK");
@@ -382,14 +335,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|text| text.ends_with("/ComIPduGroupRef"))
-            })
-        },
+        |node| has_definition(node, "ComIPduGroupRef"),
         |text| format!("{text}{text}"),
     );
     rejects_in_both(&sources, "COM_RX_GROUP");
@@ -397,13 +343,7 @@ fn com_control_configuration_rejects_inconsistent_group_timebase_and_callbacks()
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            named(node, "ECUC-CONTAINER-VALUE", "TxValuePdu")
-                && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child.text().is_some_and(|text| text.ends_with("/ComIPdu"))
-                })
-        },
+        |node| named(node, "ECUC-CONTAINER-VALUE", "TxValuePdu") && has_definition(node, "ComIPdu"),
         |text| {
             text.replacen("<REFERENCE-VALUES>", r#"<REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST="ECUC-REFERENCE-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduGroupRef</DEFINITION-REF><VALUE-REF DEST="ECUC-CONTAINER-VALUE">/Configuration/Com/Config/RxGroup</VALUE-REF></ECUC-REFERENCE-VALUE>"#, 1)
         },
@@ -758,13 +698,7 @@ fn selected_com_manual_trigger_accepts_delay_and_callout() {
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            named(node, "ECUC-CONTAINER-VALUE", "TxValuePdu")
-                && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child.text().is_some_and(|text| text.ends_with("/ComIPdu"))
-                })
-        },
+        |node| named(node, "ECUC-CONTAINER-VALUE", "TxValuePdu") && has_definition(node, "ComIPdu"),
         |text| {
             text.replacen("<PARAMETER-VALUES>", r#"<PARAMETER-VALUES><ECUC-TEXTUAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-FUNCTION-NAME-DEF">/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduCallout</DEFINITION-REF><VALUE>ApplicationCallout</VALUE></ECUC-TEXTUAL-PARAM-VALUE>"#, 1)
         },
@@ -1102,15 +1036,7 @@ fn com_shared_pdu_refuses_different_monitored_port_deadlines() {
     xml_edit(
         &mut sources,
         "ecuc.arxml",
-        |node| {
-            named(node, "ECUC-CONTAINER-VALUE", "RxValuePdu")
-                && node.children().any(|field| {
-                    field.has_tag_name("DEFINITION-REF")
-                        && field
-                            .text()
-                            .is_some_and(|value| value.ends_with("/ComIPdu"))
-                })
-        },
+        |node| named(node, "ECUC-CONTAINER-VALUE", "RxValuePdu") && has_definition(node, "ComIPdu"),
         |block| {
             let definition = "/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu/ComIPduSignalRef";
             let reference = format!(
@@ -1353,14 +1279,7 @@ fn rx_deadline_absence_disabled_event_and_group_contracts() {
     xml_edit(
         &mut omitted,
         "ecuc.arxml",
-        |node| {
-            node.children().any(|child| {
-                child.has_tag_name("DEFINITION-REF")
-                    && child
-                        .text()
-                        .is_some_and(|s| s.ends_with("/ComFirstTimeout"))
-            })
-        },
+        |node| has_definition(node, "ComFirstTimeout"),
         |_| String::new(),
     );
     assert_eq!(

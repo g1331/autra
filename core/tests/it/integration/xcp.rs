@@ -92,9 +92,7 @@ fn xcp_generated_contract() {
 #[test]
 fn xcp_r24_11_mod_bounds_accept_standard_values_while_profile_rejects_them() {
     use autosar_config_core::definitions::DefinitionCatalog;
-    use autosar_config_core::integration::InputSource;
-    use autosar_config_core::model::Severity;
-    use autosar_config_core::project_model::{ValidationScope, ValueKind};
+    use autosar_config_core::project_model::ValueKind;
 
     let catalog = DefinitionCatalog::builtin().unwrap();
     let dev_error = catalog
@@ -143,44 +141,6 @@ fn xcp_r24_11_mod_bounds_accept_standard_values_while_profile_rejects_them() {
     );
 
     let sources = crate::support::nm::xcp_sources(false);
-    let assert_profile_rejected =
-        |label: &str, invalid: &[InputSource], code: &str, suffix: &str| {
-            let validation = normal_validation(invalid);
-            let def_errors: Vec<_> = validation
-                .diagnostics
-                .iter()
-                .filter(|d| {
-                    matches!(d.scope, ValidationScope::Definition)
-                        && matches!(d.severity, Severity::Error)
-                })
-                .collect();
-            assert!(
-                def_errors.is_empty(),
-                "{label}: expected R24-11 definition validation to accept value, got {def_errors:?}"
-            );
-            assert!(
-                validation.diagnostics.iter().any(|d| {
-                    matches!(d.scope, ValidationScope::TargetGeneration)
-                        && d.code == code
-                        && d.path.as_deref().is_some_and(|path| path.ends_with(suffix))
-                }),
-                "{label}: expected target-generation rejection {code} at {suffix}, got {:?}",
-                validation.diagnostics
-            );
-            let issues = build(invalid)
-                .err()
-                .unwrap_or_else(|| panic!("{label}: expected inspect rejection"));
-            assert!(
-                issues.iter().any(|issue| {
-                    issue.code == code
-                        && issue
-                            .object
-                            .as_deref()
-                            .is_some_and(|path| path.ends_with(suffix))
-                }),
-                "{label}: {issues:?}"
-            );
-        };
 
     for (field, value) in [("XcpMaxCto", "255"), ("XcpMaxDto", "65535")] {
         let mut invalid = sources.clone();

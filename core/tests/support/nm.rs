@@ -165,6 +165,18 @@ fn configure_modes(sources: &mut [InputSource], passive: bool, nm_count: usize) 
 }
 
 fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
+    let mut modules = vec![("CanSM", 140)];
+    if can_nm {
+        modules.push(("CanNm", 31));
+    }
+    if pn {
+        modules.push(("Nm", 29));
+    }
+    modules.push(("BswM", 42));
+    insert_schedule(sources, count + 1, &modules);
+}
+
+fn insert_schedule(sources: &mut [InputSource], first: usize, modules: &[(&str, u16)]) {
     let bsw = subtree(sources, "bsw.arxml", "AR-PACKAGE", "AUTOSAR_CanTp");
     let scheduled = replace_nodes(&bsw, |node| {
         let init_definition = named(node, "BSW-MODULE-ENTRY", "CanTp_Init");
@@ -175,7 +187,6 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
         (init_definition || init_reference).then(String::new)
     });
     let mapping = subtree(sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "CanTp");
-    let added = if can_nm { 3 } else { 2 } + usize::from(pn);
     let ecuc = sources
         .iter_mut()
         .find(|source| source.logical_path() == "ecuc.arxml")
@@ -189,8 +200,8 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
                 node.text()?
                     .parse::<usize>()
                     .ok()
-                    .filter(|value| *value > count)
-                    .map(|value| format!("<VALUE>{}</VALUE>", value + added))
+                    .filter(|value| *value >= first)
+                    .map(|value| format!("<VALUE>{}</VALUE>", value + modules.len()))
             } else {
                 None
             }
@@ -198,18 +209,13 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
     });
     let current_mapping = subtree(sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "CanTp");
     let mut mappings = String::new();
-    let mut position = count + 1;
-    for (module, module_id) in [("CanSM", 140), ("CanNm", 31), ("Nm", 29), ("BswM", 42)] {
-        if (module == "CanNm" && !can_nm) || (module == "Nm" && !pn) {
-            continue;
-        }
+    for &(module, module_id) in modules {
         let clone = scheduled.replace("CanTp", module).replace(
             "<MODULE-ID>35</MODULE-ID>",
             &format!("<MODULE-ID>{module_id}</MODULE-ID>"),
         );
         change(sources, "bsw.arxml", &bsw, &format!("{bsw}{clone}"));
         mappings.push_str(&mapping.replace("CanTp", module));
-        position += 1;
     }
     change(
         sources,
@@ -217,17 +223,13 @@ fn schedule(sources: &mut [InputSource], count: usize, can_nm: bool, pn: bool) {
         &current_mapping,
         &format!("{current_mapping}{mappings}"),
     );
-    let mut position = position - added;
-    for module in ["CanSM", "CanNm", "Nm", "BswM"] {
-        if (module != "CanNm" || can_nm) && (module != "Nm" || pn) {
-            parameter(
-                sources,
-                module,
-                "RteBswPositionInTask",
-                &position.to_string(),
-            );
-            position += 1;
-        }
+    for (position, &(module, _)) in (first..).zip(modules) {
+        parameter(
+            sources,
+            module,
+            "RteBswPositionInTask",
+            &position.to_string(),
+        );
     }
 }
 
@@ -672,17 +674,7 @@ pub(crate) fn attach(
     attach_network(sources, channels, nm_count, passive, dem, false)
 }
 
-fn attach_network(
-    mut sources: Vec<InputSource>,
-    channels: usize,
-    nm_count: usize,
-    passive: bool,
-    dem: bool,
-    pn: bool,
-) -> Vec<InputSource> {
-    configure_modes(&mut sources, passive, nm_count);
-    schedule(&mut sources, channels, nm_count != 0, pn);
-    let handles = frame_routes(&mut sources, nm_count, passive, "Nm", "4");
+fn cansm_module(channels: usize, dem: bool) -> String {
     let networks = (0..channels)
         .map(|channel| cansm(channel, dem))
         .collect::<String>();
@@ -702,14 +694,87 @@ fn attach_network(
         "FLOAT",
         "0",
     );
-    let mut modules = module(
+    module(
         "CanSM",
         &format!(
             "{}{}",
             container(general, "General", &general_params, "", ""),
             container(configuration, "Config", &config_params, "", &networks)
         ),
+    )
+}
+
+fn nm_module(channels: &[String]) -> String {
+    let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
+    let constants = "Nm/NmGlobalConfig/NmGlobalConstants";
+    let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
+    let globals = container(
+        constants,
+        "Constants",
+        &param(
+            constants,
+            "NmNumberOfChannels",
+            "INTEGER",
+            &channels.len().to_string(),
+        ),
+        "",
+        "",
+    ) + &container(
+        features,
+        "Features",
+        &(param(features, "NmComControlEnabled", "BOOLEAN", "false")
+            + &param(features, "NmCoordinatorSupportEnabled", "BOOLEAN", "false")),
+        "",
+        "",
+    ) + &container(
+        properties,
+        "Properties",
+        &param(properties, "NmDevErrorDetect", "BOOLEAN", "true"),
+        "",
+        "",
     );
+    let nm_global = container(
+        "Nm/NmGlobalConfig",
+        "Global",
+        "",
+        &reference(
+            "Nm/NmGlobalConfig",
+            "NmEcucPartitionRef",
+            "/Configuration/EcuC/Partitions/OwnerPartition",
+        ),
+        &globals,
+    );
+    module("Nm", &format!("{nm_global}{}", channels.concat()))
+}
+
+fn append_modules(mut sources: Vec<InputSource>, after: &str, modules: &str) -> Vec<InputSource> {
+    let original = subtree(
+        &sources,
+        "ecuc.arxml",
+        "ECUC-MODULE-CONFIGURATION-VALUES",
+        after,
+    );
+    change(
+        &mut sources,
+        "ecuc.arxml",
+        &original,
+        &format!("{original}{modules}"),
+    );
+    sources
+}
+
+fn attach_network(
+    mut sources: Vec<InputSource>,
+    channels: usize,
+    nm_count: usize,
+    passive: bool,
+    dem: bool,
+    pn: bool,
+) -> Vec<InputSource> {
+    configure_modes(&mut sources, passive, nm_count);
+    schedule(&mut sources, channels, nm_count != 0, pn);
+    let handles = frame_routes(&mut sources, nm_count, passive, "Nm", "4");
+    let mut modules = cansm_module(channels, dem);
     if !handles.is_empty() {
         let (can_nm, nm): (Vec<_>, Vec<_>) = handles
             .into_iter()
@@ -731,62 +796,9 @@ fn attach_network(
             "CanNm",
             &container(global, "Global", &params, "", &can_nm.concat()),
         ));
-        let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
-        let nm_features = container(
-            features,
-            "Features",
-            &(param(features, "NmComControlEnabled", "BOOLEAN", "false")
-                + &param(features, "NmCoordinatorSupportEnabled", "BOOLEAN", "false")),
-            "",
-            "",
-        );
-        let constants = "Nm/NmGlobalConfig/NmGlobalConstants";
-        let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
-        let globals = container(
-            constants,
-            "Constants",
-            &param(
-                constants,
-                "NmNumberOfChannels",
-                "INTEGER",
-                &nm.len().to_string(),
-            ),
-            "",
-            "",
-        ) + &nm_features
-            + &container(
-                properties,
-                "Properties",
-                &param(properties, "NmDevErrorDetect", "BOOLEAN", "true"),
-                "",
-                "",
-            );
-        let nm_global = container(
-            "Nm/NmGlobalConfig",
-            "Global",
-            "",
-            &reference(
-                "Nm/NmGlobalConfig",
-                "NmEcucPartitionRef",
-                "/Configuration/EcuC/Partitions/OwnerPartition",
-            ),
-            &globals,
-        );
-        modules.push_str(&module("Nm", &format!("{nm_global}{}", nm.concat())));
+        modules.push_str(&nm_module(&nm));
     }
-    let original = subtree(
-        &sources,
-        "ecuc.arxml",
-        "ECUC-MODULE-CONFIGURATION-VALUES",
-        "BswM",
-    );
-    change(
-        &mut sources,
-        "ecuc.arxml",
-        &original,
-        &format!("{original}{modules}"),
-    );
-    sources
+    append_modules(sources, "BswM", &modules)
 }
 
 fn append_child(sources: &mut [InputSource], owner: &str, child: &str) {
@@ -992,55 +1004,8 @@ fn format_seconds(ms: u32) -> String {
 }
 
 fn add_osek_nm_schedule(sources: &mut [InputSource], channels: usize, has_can_nm: bool) {
-    let bsw = subtree(sources, "bsw.arxml", "AR-PACKAGE", "AUTOSAR_CanTp");
-    let scheduled = replace_nodes(&bsw, |node| {
-        let init_definition = named(node, "BSW-MODULE-ENTRY", "CanTp_Init");
-        let init_reference = node.has_tag_name("BSW-MODULE-ENTRY-REF-CONDITIONAL")
-            && node
-                .children()
-                .any(|child| child.text() == Some("/AUTOSAR_CanTp/BswModuleEntrys/CanTp_Init"));
-        (init_definition || init_reference).then(String::new)
-    });
-    let clone = scheduled
-        .replace("CanTp", "OsekNm")
-        .replace("<MODULE-ID>35</MODULE-ID>", "<MODULE-ID>2048</MODULE-ID>");
-    change(sources, "bsw.arxml", &bsw, &format!("{bsw}{clone}"));
-
     let insert_pos = channels + 2 + usize::from(has_can_nm);
-    let ecuc = sources
-        .iter_mut()
-        .find(|source| source.logical_path() == "ecuc.arxml")
-        .unwrap();
-    edit(ecuc, |input| {
-        replace_nodes(input, |node| {
-            let def = definition(node.parent()?);
-            if node.has_tag_name("VALUE")
-                && (def.ends_with("/RteBswPositionInTask") || def.ends_with("/RtePositionInTask"))
-            {
-                node.text()?
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|value| *value >= insert_pos)
-                    .map(|value| format!("<VALUE>{}</VALUE>", value + 1))
-            } else {
-                None
-            }
-        })
-    });
-    let mapping = subtree(sources, "ecuc.arxml", "ECUC-CONTAINER-VALUE", "CanTp");
-    let osek_mapping = mapping.replace("CanTp", "OsekNm");
-    change(
-        sources,
-        "ecuc.arxml",
-        &mapping,
-        &format!("{mapping}{osek_mapping}"),
-    );
-    parameter(
-        sources,
-        "OsekNm",
-        "RteBswPositionInTask",
-        &insert_pos.to_string(),
-    );
+    insert_schedule(sources, insert_pos, &[("OsekNm", 2048)]);
 }
 
 fn add_osek_nm_pdus(
@@ -1521,81 +1486,11 @@ pub(crate) fn osek_nm_sources(spec: &OsekNmFixtureSpec) -> Vec<InputSource> {
     schedule(&mut sources, 1, false, false);
     add_osek_nm_schedule(&mut sources, 1, false);
     let (rx_handle, tx_handle) = add_osek_nm_pdus(&mut sources, 0, spec);
-    let networks = cansm(0, false);
-    let general = "CanSM/CanSMGeneral";
-    let configuration = "CanSM/CanSMConfiguration";
-    let general_params = param(general, "CanSMMainFunctionTimePeriod", "FLOAT", "0.001")
-        + &param(general, "CanSMDevErrorDetect", "BOOLEAN", "true")
-        + &param(general, "CanSMVersionInfoApi", "BOOLEAN", "false");
-    let config_params = param(
-        configuration,
-        "CanSMModeRequestRepetitionMax",
-        "INTEGER",
-        "0",
-    ) + &param(
-        configuration,
-        "CanSMModeRequestRepetitionTime",
-        "FLOAT",
-        "0",
-    );
-    let mut modules = module(
-        "CanSM",
-        &format!(
-            "{}{}",
-            container(general, "General", &general_params, "", ""),
-            container(configuration, "Config", &config_params, "", &networks)
-        ),
-    );
+    let mut modules = cansm_module(1, false);
     let (osek_ch, nm_ch) = osek_nm_containers(0, spec, rx_handle, tx_handle);
     modules.push_str(&osek_nm_module(spec.passive, &osek_ch));
-    let features = "Nm/NmGlobalConfig/NmGlobalFeatures";
-    let constants = "Nm/NmGlobalConfig/NmGlobalConstants";
-    let properties = "Nm/NmGlobalConfig/NmGlobalProperties";
-    let globals = container(
-        constants,
-        "Constants",
-        &param(constants, "NmNumberOfChannels", "INTEGER", "1"),
-        "",
-        "",
-    ) + &container(
-        features,
-        "Features",
-        &(param(features, "NmComControlEnabled", "BOOLEAN", "false")
-            + &param(features, "NmCoordinatorSupportEnabled", "BOOLEAN", "false")),
-        "",
-        "",
-    ) + &container(
-        properties,
-        "Properties",
-        &param(properties, "NmDevErrorDetect", "BOOLEAN", "true"),
-        "",
-        "",
-    );
-    let nm_global = container(
-        "Nm/NmGlobalConfig",
-        "Global",
-        "",
-        &reference(
-            "Nm/NmGlobalConfig",
-            "NmEcucPartitionRef",
-            "/Configuration/EcuC/Partitions/OwnerPartition",
-        ),
-        &globals,
-    );
-    modules.push_str(&module("Nm", &format!("{nm_global}{nm_ch}")));
-    let original = subtree(
-        &sources,
-        "ecuc.arxml",
-        "ECUC-MODULE-CONFIGURATION-VALUES",
-        "BswM",
-    );
-    change(
-        &mut sources,
-        "ecuc.arxml",
-        &original,
-        &format!("{original}{modules}"),
-    );
-    sources
+    modules.push_str(&nm_module(&[nm_ch]));
+    append_modules(sources, "BswM", &modules)
 }
 
 /// Build a 2-channel Dual-BusNm ECU fixture: Ch0 = CanNm (NM_BUSNM_CANNM), Ch1 = OsekNm.
@@ -1633,17 +1528,5 @@ pub(crate) fn dual_bus_nm_sources(osek_spec: &OsekNmFixtureSpec) -> Vec<InputSou
         },
         |xml| xml.replacen("</CONTAINERS>", &format!("{nm_ch}</CONTAINERS>"), 1),
     );
-    let original = subtree(
-        &sources,
-        "ecuc.arxml",
-        "ECUC-MODULE-CONFIGURATION-VALUES",
-        "CanNm",
-    );
-    change(
-        &mut sources,
-        "ecuc.arxml",
-        &original,
-        &format!("{original}{osek_mod}"),
-    );
-    sources
+    append_modules(sources, "CanNm", &osek_mod)
 }

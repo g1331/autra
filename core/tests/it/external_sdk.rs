@@ -2,6 +2,9 @@
 //! compatibility, and Config-Only GenData CMake seam compilation verification.
 
 use super::*;
+use crate::support::external_sdk::{
+    can_header, compiler_header, mock_compiler_header, platform_types_header, populate_base_sdk,
+};
 use crate::support::generated_packages::standard_named;
 use autosar_config_core::Workspace;
 use autosar_config_core::arxml::{DeliveryMode, ExternalSdkBinding, ProjectDeliveryDefaults};
@@ -16,146 +19,24 @@ use autosar_config_core::target::{BuildTarget, ExecutionSettings};
 use std::fs;
 use std::path::Path;
 
-const MOCK_PLATFORM_TYPES_H: &str = r#"/** @file Minimal external vendor Platform_Types.h stub for seam verification. */
-#ifndef PLATFORM_TYPES_H
-#define PLATFORM_TYPES_H
-#include <stdbool.h>
-#include <stdint.h>
-
-#define PLATFORM_AR_RELEASE_MAJOR_VERSION 4U
-#define PLATFORM_AR_RELEASE_MINOR_VERSION 10U
-#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
-
-#define CPU_TYPE_8 8u
-#define CPU_TYPE_16 16u
-#define CPU_TYPE_32 32u
-#define CPU_TYPE_64 64u
-#define CPU_TYPE CPU_TYPE_32
-#define MSB_FIRST 0u
-#define LSB_FIRST 1u
-#define CPU_BIT_ORDER LSB_FIRST
-#define HIGH_BYTE_FIRST 0u
-#define LOW_BYTE_FIRST 1u
-#define CPU_BYTE_ORDER LOW_BYTE_FIRST
-
-#ifndef TRUE
-#define TRUE true
-#endif
-#ifndef FALSE
-#define FALSE false
-#endif
-
-typedef _Bool boolean;
-typedef int8_t sint8;
-typedef int16_t sint16;
-typedef int32_t sint32;
-typedef int64_t sint64;
-typedef uint8_t uint8;
-typedef uint16_t uint16;
-typedef uint32_t uint32;
-typedef uint64_t uint64;
-typedef int_least8_t sint8_least;
-typedef int_least16_t sint16_least;
-typedef int_least32_t sint32_least;
-typedef uint_least8_t uint8_least;
-typedef uint_least16_t uint16_least;
-typedef uint_least32_t uint32_least;
-typedef float float32;
-typedef double float64;
-#endif
-"#;
-
-const MOCK_COMPILER_H: &str = r#"/** @file Minimal external vendor Compiler.h stub for seam verification. */
-#ifndef COMPILER_H
-#define COMPILER_H
-#define COMPILER_AR_RELEASE_MAJOR_VERSION 4U
-#define COMPILER_AR_RELEASE_MINOR_VERSION 10U
-#define AUTOMATIC
-#define TYPEDEF
-#define STATIC static
-#define INLINE inline
-#define LOCAL_INLINE static inline
-#define FUNC(rettype, memclass) rettype
-#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
-#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
-#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
-#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
-#define CONST(consttype, memclass) const consttype
-#define VAR(vartype, memclass) vartype
-/* Deliberate -Wextra warning outside a system include directory. */
-static inline int vendor_value(int unused) { return 1; }
-#endif
-"#;
-
-const MOCK_CAN_H: &str = r#"/** @file Minimal external vendor Can.h MCAL stub for seam verification. */
-#ifndef CAN_H
-#define CAN_H
-#include "Can_Version.h"
-#include "Can_GeneralTypes.h"
-#include "Std_Types.h"
-#include "MemMap_Version.h"
-
-#define CAN_SID_MAIN_FUNCTION_READ 0x08u
-
-typedef struct {
-    uint8 controller_count;
-} Can_ConfigType;
-
-#define CAN_START_SEC_CODE
-#include "Can_MemMap.h"
-CAN_SEC_CODE void Can_Init(const Can_ConfigType *Config);
-CAN_SEC_CODE void Can_DeInit(void);
-CAN_SEC_CODE Std_ReturnType Can_SetControllerMode(uint8 Controller, Can_ControllerStateType Transition);
-CAN_SEC_CODE Std_ReturnType Can_GetControllerMode(uint8 Controller, Can_ControllerStateType *ControllerModePtr);
-CAN_SEC_CODE Std_ReturnType Can_GetControllerErrorState(uint8 ControllerId, Can_ErrorStateType *ErrorStatePtr);
-CAN_SEC_CODE Std_ReturnType Can_Write(Can_HwHandleType Hth, const Can_PduType *PduInfo);
-CAN_SEC_CODE void Can_MainFunction_Write(void);
-CAN_SEC_CODE void Can_MainFunction_Read(void);
-CAN_SEC_CODE void Can_MainFunction_BusOff(void);
-CAN_SEC_CODE void Can_MainFunction_Mode(void);
-#define CAN_STOP_SEC_CODE
-#include "Can_MemMap.h"
-#endif
-"#;
-
 fn populate_mock_sdk(sdk_root: &Path) {
-    fs::create_dir_all(sdk_root.join("include")).unwrap();
-    fs::create_dir_all(sdk_root.join("mcal/Can/include")).unwrap();
-    fs::create_dir_all(sdk_root.join("mcal/Dio/include")).unwrap();
-    fs::create_dir_all(sdk_root.join("startup")).unwrap();
-    fs::create_dir_all(sdk_root.join("linker")).unwrap();
-    fs::create_dir_all(sdk_root.join("cmake")).unwrap();
-
+    populate_base_sdk(sdk_root);
+    let warning = r#"/* Deliberate -Wextra warning outside a system include directory. */
+static inline int vendor_value(int unused) { return 1; }
+"#;
     fs::write(
-        sdk_root.join("include/Platform_Types.h"),
-        MOCK_PLATFORM_TYPES_H,
+        sdk_root.join("include/Compiler.h"),
+        mock_compiler_header(warning),
     )
     .unwrap();
-    fs::write(sdk_root.join("include/Compiler.h"), MOCK_COMPILER_H).unwrap();
-    fs::write(sdk_root.join("mcal/Can/include/Can.h"), MOCK_CAN_H).unwrap();
+    fs::write(
+        sdk_root.join("mcal/Can/include/Can.h"),
+        can_header("#include \"Can_Version.h\"\n", ""),
+    )
+    .unwrap();
     fs::write(
         sdk_root.join("mcal/Dio/include/Dio.h"),
         "/* Mock Dio.h */\n#ifndef DIO_H\n#define DIO_H\n#endif\n",
-    )
-    .unwrap();
-    fs::write(
-        sdk_root.join("startup/startup_mock.c"),
-        "void Reset_Handler(void) {}\n",
-    )
-    .unwrap();
-    fs::write(
-        sdk_root.join("startup/irq_vectors.S"),
-        "/* mock vector table */\n",
-    )
-    .unwrap();
-    fs::write(
-        sdk_root.join("linker/linker.ld"),
-        "MEMORY { FLASH (rx) : ORIGIN = 0x00400000, LENGTH = 2M }\n",
-    )
-    .unwrap();
-    fs::write(
-        sdk_root.join("cmake/chip_toolchain.cmake"),
-        "# Mock chip toolchain fragment\n",
     )
     .unwrap();
 }
@@ -622,55 +503,7 @@ fn populate_conflict_header_external_sdk(
 
     fs::write(
         sdk_root.join("include/Platform_Types.h"),
-        format!(
-            r#"#ifndef PLATFORM_TYPES_H
-#define PLATFORM_TYPES_H
-#include <stdbool.h>
-#include <stdint.h>
-
-#define PLATFORM_AR_RELEASE_MAJOR_VERSION {ar_major}U
-#define PLATFORM_AR_RELEASE_MINOR_VERSION {ar_minor}U
-#define PLATFORM_AR_RELEASE_REVISION_VERSION 0U
-
-#define CPU_TYPE_8 8u
-#define CPU_TYPE_16 16u
-#define CPU_TYPE_32 32u
-#define CPU_TYPE_64 64u
-#define CPU_TYPE CPU_TYPE_32
-#define MSB_FIRST 0u
-#define LSB_FIRST 1u
-#define CPU_BIT_ORDER LSB_FIRST
-#define HIGH_BYTE_FIRST 0u
-#define LOW_BYTE_FIRST 1u
-#define CPU_BYTE_ORDER LOW_BYTE_FIRST
-
-#ifndef TRUE
-#define TRUE true
-#endif
-#ifndef FALSE
-#define FALSE false
-#endif
-
-typedef _Bool boolean;
-typedef int8_t sint8;
-typedef int16_t sint16;
-typedef int32_t sint32;
-typedef int64_t sint64;
-typedef uint8_t uint8;
-typedef uint16_t uint16;
-typedef uint32_t uint32;
-typedef uint64_t uint64;
-typedef int_least8_t sint8_least;
-typedef int_least16_t sint16_least;
-typedef int_least32_t sint32_least;
-typedef uint_least8_t uint8_least;
-typedef uint_least16_t uint16_least;
-typedef uint_least32_t uint32_least;
-typedef float float32;
-typedef double float64;
-#endif
-"#
-        ),
+        platform_types_header(ar_major, ar_minor),
     )
     .unwrap();
 
@@ -694,27 +527,7 @@ typedef double float64;
     .unwrap();
     fs::write(
         sdk_root.join("include/Compiler.h"),
-        format!(
-            r#"#ifndef COMPILER_H
-#define COMPILER_H
-#include "Compiler_Cfg.h"
-#define COMPILER_AR_RELEASE_MAJOR_VERSION {ar_major}U
-#define COMPILER_AR_RELEASE_MINOR_VERSION {ar_minor}U
-#define AUTOMATIC
-#define TYPEDEF
-#define STATIC static
-#define INLINE inline
-#define LOCAL_INLINE static inline
-#define FUNC(rettype, memclass) rettype
-#define P2VAR(ptrtype, memclass, ptrclass) ptrtype *
-#define P2CONST(ptrtype, memclass, ptrclass) const ptrtype *
-#define CONSTP2VAR(ptrtype, memclass, ptrclass) ptrtype * const
-#define CONSTP2CONST(ptrtype, memclass, ptrclass) const ptrtype * const
-#define CONST(consttype, memclass) const consttype
-#define VAR(vartype, memclass) vartype
-#endif
-"#
-        ),
+        compiler_header(ar_major, ar_minor, "#include \"Compiler_Cfg.h\"\n", ""),
     )
     .unwrap();
 

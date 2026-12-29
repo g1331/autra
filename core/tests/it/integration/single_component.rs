@@ -491,12 +491,7 @@ fn single_application_component_rejections_locate_source_objects() {
         "ecuc.arxml",
         |node| {
             named(node, "ECUC-CONTAINER-VALUE", "Ingress")
-                && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text.ends_with("/RteSwComponentInstance"))
-                })
+                && has_definition(node, "RteSwComponentInstance")
         },
         |_| String::new(),
     );
@@ -663,15 +658,6 @@ fn text<'a>(sources: &'a [InputSource], file: &str) -> &'a str {
             .bytes(),
     )
     .unwrap()
-}
-
-fn is_parameter(node: roxmltree::Node<'_, '_>, definition: &str) -> bool {
-    node.children().any(|child| {
-        child.has_tag_name("DEFINITION-REF")
-            && child
-                .text()
-                .is_some_and(|text| text.ends_with(&format!("/{definition}")))
-    })
 }
 
 #[test]
@@ -998,13 +984,7 @@ fn configuration_rejections_keep_identifier_width_and_order() {
         &mut hrh,
         "ecuc.arxml",
         |node| {
-            node.has_tag_name("ECUC-REFERENCE-VALUE")
-                && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text.ends_with("/CanIfHrhIdSymRef"))
-                })
+            node.has_tag_name("ECUC-REFERENCE-VALUE") && has_definition(node, "CanIfHrhIdSymRef")
         },
         |text| text.replace("/Can/Config/Receive<", "/Can/Config/Transmit<"),
     );
@@ -1019,13 +999,7 @@ fn configuration_rejections_keep_identifier_width_and_order() {
         &mut rx_pdu,
         "ecuc.arxml",
         |node| {
-            named(node, "ECUC-CONTAINER-VALUE", "RxValue")
-                && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text.ends_with("/CanIfRxPduCfg"))
-                })
+            named(node, "ECUC-CONTAINER-VALUE", "RxValue") && has_definition(node, "CanIfRxPduCfg")
         },
         |text| text.replace("/Handles/Receive<", "/Handles/Transmit<"),
     );
@@ -1100,7 +1074,7 @@ fn omitted_event_masks_and_unrelated_sources_are_planned() {
                     && node.children().filter(|child| child.is_element()).count() == 1
                     && node
                         .children()
-                        .any(|child| child.is_element() && is_parameter(child, "OsEventMask"))
+                        .any(|child| child.is_element() && has_definition(child, "OsEventMask"))
             },
             |_| String::new(),
         );
@@ -1962,56 +1936,9 @@ fn canif_definitions_outside_the_selection_are_refused_at_their_source() {
         ),
     ] {
         let (_, path, object) = owners.iter().find(|row| row.0 == owner).unwrap();
-        let definition = format!("/AUTOSAR/EcucDefs/CanIf{path}/{name}");
+        let path = format!("/AUTOSAR/EcucDefs/CanIf{path}");
         let mut sources = single_component_sources();
-        xml_edit(
-            &mut sources,
-            "ecuc.arxml",
-            |node| {
-                matches!(
-                    node.tag_name().name(),
-                    "ECUC-CONTAINER-VALUE" | "ECUC-MODULE-CONFIGURATION-VALUES"
-                ) && node.children().any(|child| {
-                    child.has_tag_name("DEFINITION-REF")
-                        && child
-                            .text()
-                            .is_some_and(|text| text == format!("/AUTOSAR/EcucDefs/CanIf{path}"))
-                })
-            },
-            |text| match value.split_once(':') {
-                Some((kind, value)) => {
-                    let element = match kind {
-                        "INTEGER" | "BOOLEAN" => "NUMERICAL",
-                        _ => "TEXTUAL",
-                    };
-                    let parameter = format!(
-                        "<ECUC-{element}-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-{kind}-PARAM-DEF\">{definition}</DEFINITION-REF><VALUE>{value}</VALUE></ECUC-{element}-PARAM-VALUE>"
-                    );
-                    text.replacen(
-                        "<PARAMETER-VALUES>",
-                        &format!("<PARAMETER-VALUES>{parameter}"),
-                        1,
-                    )
-                }
-                None => {
-                    let container = format!(
-                        "<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{definition}</DEFINITION-REF></ECUC-CONTAINER-VALUE>"
-                    );
-                    if owner == "CanIf" {
-                        text.replacen("<CONTAINERS>", &format!("<CONTAINERS>{container}"), 1)
-                    } else {
-                        // After the owner's references, before its closing tag.
-                        let at = text.rfind("</REFERENCE-VALUES>").unwrap()
-                            + "</REFERENCE-VALUES>".len();
-                        format!(
-                            "{}<SUB-CONTAINERS>{container}</SUB-CONTAINERS>{}",
-                            &text[..at],
-                            &text[at..]
-                        )
-                    }
-                }
-            },
-        );
+        add_to_container(&mut sources, owner, &path, name, value, "");
         let object = if value.is_empty() {
             format!("{object}/{name}")
         } else {
@@ -2248,58 +2175,15 @@ fn can_definitions_outside_the_selection_are_refused_at_their_source() {
     ] {
         let (_, path, object) = owners.iter().find(|row| row.0 == owner).unwrap();
         let path = format!("/AUTOSAR/EcucDefs/Can{path}");
-        let definition = format!("{path}/{name}");
+        let reference;
+        let value = if value == "REFERENCE:" {
+            reference = format!("REFERENCE:{object}");
+            &reference
+        } else {
+            value
+        };
         let mut sources = single_component_sources();
-        xml_edit(
-            &mut sources,
-            "ecuc.arxml",
-            |node| {
-                named(node, "ECUC-CONTAINER-VALUE", owner)
-                    && node.children().any(|child| {
-                        child.has_tag_name("DEFINITION-REF") && child.text() == Some(path.as_str())
-                    })
-            },
-            // The owner's own parameters and references precede its sub-containers.
-            |text| {
-                match value.split_once(':') {
-                Some(("REFERENCE", _)) => text.replacen(
-                    "<REFERENCE-VALUES>",
-                    &format!(
-                        "<REFERENCE-VALUES><ECUC-REFERENCE-VALUE><DEFINITION-REF DEST=\"ECUC-REFERENCE-DEF\">{definition}</DEFINITION-REF><VALUE-REF DEST=\"ECUC-CONTAINER-VALUE\">{object}</VALUE-REF></ECUC-REFERENCE-VALUE>"
-                    ),
-                    1,
-                ),
-                Some((kind, value)) => {
-                    let element = match kind {
-                        "INTEGER" | "FLOAT" | "BOOLEAN" => "NUMERICAL",
-                        _ => "TEXTUAL",
-                    };
-                    let dest = match kind {
-                        "FUNCTION-NAME" => "ECUC-FUNCTION-NAME-DEF".to_owned(),
-                        _ => format!("ECUC-{kind}-PARAM-DEF"),
-                    };
-                    text.replacen(
-                        "<PARAMETER-VALUES>",
-                        &format!(
-                            "<PARAMETER-VALUES><ECUC-{element}-PARAM-VALUE><DEFINITION-REF DEST=\"{dest}\">{definition}</DEFINITION-REF><VALUE>{value}</VALUE></ECUC-{element}-PARAM-VALUE>"
-                        ),
-                        1,
-                    )
-                }
-                None => {
-                    let close = "</ECUC-CONTAINER-VALUE>";
-                    let body = text.trim_end().strip_suffix(close).unwrap();
-                    let container = format!(
-                        "<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{definition}</DEFINITION-REF></ECUC-CONTAINER-VALUE>"
-                    );
-                    match body.trim_end().strip_suffix("</SUB-CONTAINERS>") {
-                        Some(inner) => format!("{inner}{container}</SUB-CONTAINERS>{close}"),
-                        None => format!("{body}<SUB-CONTAINERS>{container}</SUB-CONTAINERS>{close}"),
-                    }
-                }
-            }
-            },
-        );
+        add_to_container(&mut sources, owner, &path, name, value, "");
         let object = if value.is_empty() {
             format!("{object}/{name}")
         } else {
@@ -2465,72 +2349,9 @@ fn pdur_features_outside_the_selection_are_refused_at_their_source() {
                 format!("/Configuration/PduR/Routes/{owner}"),
             ),
         };
-        let definition = format!("/AUTOSAR/EcucDefs/PduR{path}/{name}");
+        let path = format!("/AUTOSAR/EcucDefs/PduR{path}");
         let mut sources = single_component_sources();
-        xml_edit(
-            &mut sources,
-            "ecuc.arxml",
-            // Short names such as TxValue recur in Com and CanIf; match the definition too.
-            |node| {
-                named(node, node.tag_name().name(), owner)
-                    && node.children().any(|child| {
-                        child.has_tag_name("DEFINITION-REF")
-                            && child.text() == Some(&*format!("/AUTOSAR/EcucDefs/PduR{path}"))
-                    })
-            },
-            |text| match value.split_once(':') {
-                Some((kind, value)) => {
-                    let element = if kind == "INTEGER" {
-                        "NUMERICAL"
-                    } else {
-                        "TEXTUAL"
-                    };
-                    let parameter = format!(
-                        "<ECUC-{element}-PARAM-VALUE><DEFINITION-REF DEST=\"ECUC-{kind}-PARAM-DEF\">{definition}</DEFINITION-REF><VALUE>{value}</VALUE></ECUC-{element}-PARAM-VALUE>"
-                    );
-                    if text.contains("<PARAMETER-VALUES>") {
-                        text.replacen(
-                            "<PARAMETER-VALUES>",
-                            &format!("<PARAMETER-VALUES>{parameter}"),
-                            1,
-                        )
-                    } else {
-                        text.replacen(
-                            "<REFERENCE-VALUES>",
-                            &format!(
-                                "<PARAMETER-VALUES>{parameter}</PARAMETER-VALUES><REFERENCE-VALUES>"
-                            ),
-                            1,
-                        )
-                    }
-                }
-                None => {
-                    let container = format!(
-                        "<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{definition}</DEFINITION-REF></ECUC-CONTAINER-VALUE>"
-                    );
-                    match owner {
-                        "PduR" => {
-                            text.replacen("<CONTAINERS>", &format!("<CONTAINERS>{container}"), 1)
-                        }
-                        "Routes" => text.replacen(
-                            "<SUB-CONTAINERS>",
-                            &format!("<SUB-CONTAINERS>{container}"),
-                            1,
-                        ),
-                        // After the routing path's references, before its closing tag.
-                        _ => {
-                            let at = text.rfind("</REFERENCE-VALUES>").unwrap()
-                                + "</REFERENCE-VALUES>".len();
-                            format!(
-                                "{}<SUB-CONTAINERS>{container}</SUB-CONTAINERS>{}",
-                                &text[..at],
-                                &text[at..]
-                            )
-                        }
-                    }
-                }
-            },
-        );
+        add_to_container(&mut sources, owner, &path, name, value, "");
         let object = if value.is_empty() {
             format!("{object}/{name}")
         } else {
@@ -2804,7 +2625,7 @@ fn com_parameters_outside_the_selection_are_refused_at_their_source() {
 
 /// Containers and parameters of unselected Com features have no definition in the
 /// selected catalog, or are refused where the selected profile cannot honour them.
-/// Adds `name` below the ECUC container `owner` whose definition is `path`: a parameter
+/// Adds `name` below the ECUC module or container `owner` whose definition is `path`: a parameter
 /// for a "KIND:value" `value`, otherwise a sub-container holding `content`.
 pub(super) fn add_to_container(
     sources: &mut [InputSource],
@@ -2820,13 +2641,19 @@ pub(super) fn add_to_container(
         "ecuc.arxml",
         // Short names such as RxValue recur in CanIf and PduR; match the definition too.
         |node| {
-            named(node, "ECUC-CONTAINER-VALUE", owner)
+            (named(node, "ECUC-CONTAINER-VALUE", owner)
+                || named(node, "ECUC-MODULE-CONFIGURATION-VALUES", owner))
                 && node
                     .children()
                     .any(|child| child.has_tag_name("DEFINITION-REF") && child.text() == Some(path))
         },
         |text| {
-            let close = "</ECUC-CONTAINER-VALUE>";
+            let module = text.starts_with("<ECUC-MODULE-CONFIGURATION-VALUES");
+            let close = if module {
+                "</ECUC-MODULE-CONFIGURATION-VALUES>"
+            } else {
+                "</ECUC-CONTAINER-VALUE>"
+            };
             let body = text.trim_end().strip_suffix(close).unwrap();
             match value.split_once(':') {
                 Some(("REFERENCE", target)) => {
@@ -2882,6 +2709,13 @@ pub(super) fn add_to_container(
                     let container = format!(
                         "<ECUC-CONTAINER-VALUE><SHORT-NAME>{name}</SHORT-NAME><DEFINITION-REF DEST=\"ECUC-PARAM-CONF-CONTAINER-DEF\">{definition}</DEFINITION-REF>{content}</ECUC-CONTAINER-VALUE>"
                     );
+                    if module {
+                        return text.replacen(
+                            "<CONTAINERS>",
+                            &format!("<CONTAINERS>{container}"),
+                            1,
+                        );
+                    }
                     // The owner's own sub-containers close last.
                     match body.trim_end().strip_suffix("</SUB-CONTAINERS>") {
                         Some(inner) => format!("{inner}{container}</SUB-CONTAINERS>{close}"),
