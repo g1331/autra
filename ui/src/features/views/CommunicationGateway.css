@@ -296,6 +296,15 @@
   background: var(--hover);
 }
 
+.autra-card.gw-item-card.has-error:not(.is-selected):not(.is-selected-target) {
+  background: var(--error-bg);
+}
+
+.autra-card.gw-item-card.has-error:not(.is-selected):not(.is-selected-target):hover {
+  background: var(--error-bg);
+  box-shadow: inset 0 0 0 var(--border-width) var(--border-control);
+}
+
 .autra-card.gw-item-card.is-selected {
   background: var(--selection);
   box-shadow: inset 0 0 0 var(--border-width) var(--primary);
@@ -306,8 +315,8 @@
   box-shadow: inset 0 0 0 var(--border-width) var(--teal);
 }
 
-.autra-card.gw-item-card.has-error {
-  background: var(--error-bg);
+.autra-card.gw-item-card.is-selected.has-error,
+.autra-card.gw-item-card.is-selected-target.has-error {
   box-shadow: inset 0 0 0 var(--border-width) var(--error);
 }
 
@@ -322,7 +331,18 @@
 
 .autra-card.gw-item-card.has-error .gw-item-name {
   color: var(--error);
-  font-weight: var(--font-weight-semibold);
+}
+
+.gw-item-selected-icon {
+  flex-shrink: 0;
+}
+
+.gw-item-selected-icon.is-source {
+  color: var(--primary);
+}
+
+.gw-item-selected-icon.is-target {
+  color: var(--teal);
 }
 
 .comm-stage button.autra-btn.autra-btn-ghost.gw-item-select,
@@ -420,6 +440,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.comm-stage button.autra-btn.autra-btn-ghost.gw-item-select:focus-visible .gw-item-path,
+.autra-card.gw-item-card:focus-within .gw-item-path {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  color: var(--secondary);
 }
 
 .gw-item-actions {

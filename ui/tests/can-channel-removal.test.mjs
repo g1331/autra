@@ -834,6 +834,11 @@ test('B6 (#1275): CanChannelRemovalDialog keeps inline failure reason and retry/
   const reasonEl = within(dialog).getByTestId('can-remove-error-reason');
   expect(reasonEl.textContent).toContain('ARXML cluster lock timeout on /Extract/ChassisCan');
   expect(within(dialog).getByTestId('can-remove-confirm-btn').disabled).toBe(true);
+  // Card body owns the single "no channels or routes changed" reassurance; footer stays concise
+  expect(errorBox.textContent).toContain(translate('workflow.dbc.removeFailedNoMutation'));
+  const footerStatus = within(dialog).getByTestId('can-remove-footer-status').textContent;
+  expect(footerStatus).toBe(translate('workflow.dbc.removeFooterFailed'));
+  expect(footerStatus).not.toContain('通道与路由未发生变更');
 
   // Verify English copy also avoids dangling "error above"
   act(() => previewLanguage('en'));

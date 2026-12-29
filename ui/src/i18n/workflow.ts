@@ -222,7 +222,7 @@ export const workflowResources = {
     'workflow.dbc.removeFailedEmpty': '未能生成通道移除预览',
     'workflow.dbc.removeFailedFallback': '未能获取移除预检结果，请重新预检或关闭窗口。',
     'workflow.dbc.removeFailedNoMutation': '本次预检未修改任何通道或跨通道网关路由。',
-    'workflow.dbc.removeFooterFailed': '预检失败，通道与路由未发生变更',
+    'workflow.dbc.removeFooterFailed': '预检失败',
     'workflow.dbc.removeRetry': '重新预检',
     'workflow.dbc.removeChannelNotFound': '在当前工程中未找到 CAN 通道「{{channel}}」。',
     'workflow.dbc.removeTabSummary': '影响摘要',
@@ -758,7 +758,7 @@ export const workflowResources = {
       'No removal preview was returned. Retry preflight or close this dialog.',
     'workflow.dbc.removeFailedNoMutation':
       'No CAN channels or gateway routes were changed during preflight.',
-    'workflow.dbc.removeFooterFailed': 'Preflight failed — no channels or routes changed',
+    'workflow.dbc.removeFooterFailed': 'Preflight failed',
     'workflow.dbc.removeRetry': 'Retry preflight',
     'workflow.dbc.removeChannelNotFound':
       'CAN channel "{{channel}}" was not found in the active project.',

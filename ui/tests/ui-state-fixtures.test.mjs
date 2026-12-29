@@ -12,7 +12,11 @@ import {
   writePngSync,
 } from './ui-review/diff-and-collage.mjs';
 import { generateReportHtml } from './ui-review/report-html.mjs';
-import { auditDomHardAssertions } from './ui-review/assertions.mjs';
+import {
+  LEFT_ACCENT_AUDIT_SELECTORS,
+  auditDomHardAssertions,
+  runDomHardAssertions,
+} from './ui-review/assertions.mjs';
 import {
   buildReviewAssetIndex,
   resolveReviewAsset,
@@ -1066,6 +1070,450 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
         .filter((v) => v.category === 'left-accent-stripe')
         .map((v) => v.selector),
     ).toContain('div[data-testid="live-pseudo-bar"]::before');
+  });
+
+  test('Category 9 G2 R2 (#1275 P2-2): catches left accent stripes on internal selection buttons and list rows (.gw-item-select, .gen-list-row, .asm-port-row) while passing uniform controls', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <style>
+          .gw-item-select[aria-pressed="true"] { box-shadow: red 2px 0 0 inset; }
+          .gen-list-row[aria-current="true"] { box-shadow: inset 2px 0 0 red; }
+          .asm-port-row.is-selected { border-left: 3px solid red; }
+        </style>
+        <div class="autra-card gw-item-card" data-testid="wrapper-card">
+          <button
+            type="button"
+            class="gw-item-select"
+            aria-pressed="true"
+            data-testid="bad-gw-select-btn"
+          >Route A</button>
+        </div>
+        <button
+          type="button"
+          class="gen-list-row"
+          aria-current="true"
+          data-testid="bad-gen-list-row"
+        >CanIf.c</button>
+        <div class="asm-port-row is-selected" data-testid="bad-asm-port-row">Port_Speed</div>
+        <button
+          type="button"
+          class="gw-item-select"
+          aria-pressed="false"
+          data-testid="good-gw-select-btn"
+          style="box-shadow: inset 0 0 0 1px rgb(246, 200, 121);"
+        >Route B</button>
+        <button
+          type="button"
+          class="gen-list-row"
+          aria-current="false"
+          data-testid="good-gen-list-row"
+          style="border: 1px solid rgb(59, 71, 91);"
+        >Com.c</button>
+        <div
+          class="asm-port-row"
+          data-testid="good-asm-port-row"
+          style="border: 1px solid rgb(59, 71, 91);"
+        >Port_Torque</div>
+      `,
+    });
+
+    for (const tid of [
+      'wrapper-card',
+      'bad-gw-select-btn',
+      'bad-gen-list-row',
+      'bad-asm-port-row',
+      'good-gw-select-btn',
+      'good-gen-list-row',
+      'good-asm-port-row',
+    ]) {
+      mockRect(document.querySelector(`[data-testid="${tid}"]`), {
+        left: 10,
+        top: 10,
+        right: 260,
+        bottom: 46,
+      });
+    }
+
+    const g2 = auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+      (v) => v.category === 'left-accent-stripe',
+    );
+    const selectors = g2.map((v) => v.selector);
+
+    expect(selectors).toContain('button[data-testid="bad-gw-select-btn"]');
+    expect(selectors).toContain('button[data-testid="bad-gen-list-row"]');
+    expect(selectors).toContain('div[data-testid="bad-asm-port-row"]');
+    // Violations point to the actual painting elements, not outer wrapper or clean siblings
+    expect(selectors).not.toContain('div[data-testid="wrapper-card"]');
+    expect(selectors.some((s) => s.includes('good-'))).toBe(false);
+    expect(g2).toHaveLength(3);
+  });
+
+  test('Category 9 G2 R2 (#1275 P2-3): audits 5th card CSS-var hover shadow, independent hover pseudo-element, li/option candidates, and reports CDP failures loudly', async () => {
+    // 1. 5th .gw-item-card using :hover { box-shadow: var(--edge) }, independent hover ::before,
+    //    plus li and [role="option"] candidates (no 4-item cap)
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <style>
+          :root { --edge: inset 2px 0 0 rgb(255, 0, 0); }
+          .card-5:hover { box-shadow: var(--edge); }
+          .indep-pseudo::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: transparent;
+          }
+          .indep-pseudo:hover::before {
+            background: rgb(255, 0, 0);
+          }
+          li.bad-li:hover { box-shadow: inset 3px 0 0 rgb(255, 0, 0); }
+          [role="option"].bad-opt:hover { border-left: 3px solid rgb(255, 0, 0); }
+        </style>
+        <div class="autra-card gw-item-card" data-testid="card-1">1</div>
+        <div class="autra-card gw-item-card" data-testid="card-2">2</div>
+        <div class="autra-card gw-item-card" data-testid="card-3">3</div>
+        <div class="autra-card gw-item-card" data-testid="card-4">4</div>
+        <div class="autra-card gw-item-card card-5" data-testid="card-5">5</div>
+        <div class="autra-card indep-pseudo" data-testid="card-indep-pseudo" style="position: relative;">6</div>
+        <ul><li class="bad-li" data-testid="item-li">List row</li></ul>
+        <div role="option" class="bad-opt" data-testid="item-option">Option row</div>
+      `,
+    });
+
+    for (const tid of [
+      'card-1',
+      'card-2',
+      'card-3',
+      'card-4',
+      'card-5',
+      'card-indep-pseudo',
+      'item-li',
+      'item-option',
+    ]) {
+      mockRect(document.querySelector(`[data-testid="${tid}"]`), {
+        left: 10,
+        top: 10,
+        right: 310,
+        bottom: 58,
+      });
+    }
+
+    const jsdomG2 = auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+      (v) => v.category === 'left-accent-stripe',
+    );
+    const jsdomSelectors = jsdomG2.map((v) => v.selector);
+    expect(jsdomSelectors).toContain('div[data-testid="card-5"]:hover');
+    expect(jsdomSelectors).toContain('div[data-testid="card-indep-pseudo"]:hover::before');
+    expect(jsdomSelectors).toContain('li[data-testid="item-li"]:hover');
+    expect(jsdomSelectors).toContain('div[data-testid="item-option"]:hover');
+    // Independent resting ::before (transparent) must NOT be falsely flagged
+    expect(jsdomSelectors).not.toContain('div[data-testid="card-indep-pseudo"]::before');
+
+    // 2. Verify runDomHardAssertions CDP path forces hover on ALL 8 marked targets (no 4-item cap)
+    //    and reports the 5th-card violation via computed hover pass
+    let detached = false;
+    const forcedSet = new Set();
+    const fakeCdpOk = {
+      send: async (method, params = {}) => {
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelectorAll') {
+          expect(params.selector).toBe('[data-g2-hover-target="1"]');
+          return { nodeIds: [11, 12, 13, 14, 15, 16, 17, 18] };
+        }
+        if (method === 'CSS.forcePseudoState') {
+          if (params.forcedPseudoClasses.includes('hover')) forcedSet.add(params.nodeId);
+          else forcedSet.delete(params.nodeId);
+          return {};
+        }
+        return {};
+      },
+      detach: async () => {
+        detached = true;
+      },
+    };
+    let evalPass = 0;
+    const fakePageOk = {
+      context: () => ({ newCDPSession: async () => fakeCdpOk }),
+      evaluate: async (_fn, arg) => {
+        evalPass += 1;
+        if (evalPass === 1) {
+          expect(arg.skipStaticCssomG2).toBe(true);
+          expect(arg.markHoverTargets).toBe(true);
+          expect(arg.leftAccentSelectors).toEqual(LEFT_ACCENT_AUDIT_SELECTORS);
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 8,
+            violations: [],
+          };
+        }
+        if (evalPass === 2) {
+          expect(arg.onlyG2LeftAccent).toBe(true);
+          expect(arg.skipStaticCssomG2).toBe(true);
+          expect(forcedSet.size).toBe(8);
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 8,
+            violations: [
+              {
+                category: 'left-accent-stripe',
+                selector: 'div[data-testid="card-5"]',
+                message: 'Forbidden left inset box-shadow accent stripe',
+              },
+            ],
+          };
+        }
+        return undefined;
+      },
+    };
+    const okResult = await runDomHardAssertions(fakePageOk);
+    expect(okResult.violations).toHaveLength(1);
+    expect(okResult.violations[0].selector).toBe('div[data-testid="card-5"]');
+    expect(okResult.violations[0].message).toContain('[hover-computed]');
+    expect(forcedSet.size).toBe(0);
+    expect(detached).toBe(true);
+
+    // 3. CDP forcePseudoState rejection on node #2 must surface g2-hover-audit-error (never silent green),
+    //    only clear node #1 (which actually succeeded), clear hover-target attrs, and detach CDP
+    const clearedIds = [];
+    let failedDetached = false;
+    let cleanupAttrRan = false;
+    const fakeCdpFail = {
+      send: async (method, params = {}) => {
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelectorAll') return { nodeIds: [101, 102, 103] };
+        if (method === 'CSS.forcePseudoState') {
+          if (params.forcedPseudoClasses.length === 0) {
+            clearedIds.push(params.nodeId);
+            return {};
+          }
+          if (params.nodeId === 102) {
+            throw new Error('Protocol error forcing hover on node 102');
+          }
+          return {};
+        }
+        return {};
+      },
+      detach: async () => {
+        failedDetached = true;
+      },
+    };
+    let failEvalCount = 0;
+    const fakePageFail = {
+      context: () => ({ newCDPSession: async () => fakeCdpFail }),
+      evaluate: async () => {
+        failEvalCount += 1;
+        if (failEvalCount === 1) {
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 3,
+            violations: [],
+          };
+        }
+        cleanupAttrRan = true;
+        return undefined;
+      },
+    };
+    const failResult = await runDomHardAssertions(fakePageFail);
+    expect(failResult.violations.some((v) => v.category === 'g2-hover-audit-error')).toBe(true);
+    expect(failResult.violations[0].message).toContain('102');
+    expect(clearedIds).toEqual([101]);
+    expect(cleanupAttrRan).toBe(true);
+    expect(failedDetached).toBe(true);
+
+    // 4. Transient stale nodeId (e.g. auto-dismissing toast) retries once on live DOM cleanly,
+    //    clearing partial forced state and still catching real hover violations
+    const retryCleared = [];
+    let queryCount = 0;
+    const fakeCdpTransient = {
+      send: async (method, params = {}) => {
+        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+        if (method === 'DOM.querySelectorAll') {
+          queryCount += 1;
+          return { nodeIds: queryCount === 1 ? [201, 202] : [301, 302] };
+        }
+        if (method === 'CSS.forcePseudoState') {
+          if (params.forcedPseudoClasses.length === 0) {
+            retryCleared.push(params.nodeId);
+            return {};
+          }
+          if (params.nodeId === 202) {
+            throw new Error('Could not find node with given id');
+          }
+          return {};
+        }
+        return {};
+      },
+      detach: async () => {},
+    };
+    let retryEvalCount = 0;
+    const fakePageTransient = {
+      context: () => ({ newCDPSession: async () => fakeCdpTransient }),
+      evaluate: async (_fn, arg) => {
+        retryEvalCount += 1;
+        if (retryEvalCount === 1) {
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 2,
+            violations: [],
+          };
+        }
+        if (retryEvalCount === 2) {
+          expect(arg.markHoverTargets).toBe(true);
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 2,
+            violations: [],
+          };
+        }
+        if (retryEvalCount === 3) {
+          return {
+            viewport: { width: 1080, height: 720 },
+            testbenchMonitorTop: null,
+            hoverTargetCount: 2,
+            violations: [
+              {
+                category: 'left-accent-stripe',
+                selector: 'div[data-testid="card-5"]',
+                message: 'Forbidden left inset box-shadow accent stripe',
+              },
+            ],
+          };
+        }
+        return undefined;
+      },
+    };
+    const retryResult = await runDomHardAssertions(fakePageTransient);
+    expect(retryResult.violations.some((v) => v.category === 'g2-hover-audit-error')).toBe(false);
+    expect(retryResult.violations).toHaveLength(1);
+    expect(retryResult.violations[0].selector).toBe('div[data-testid="card-5"]');
+    expect(retryCleared).toEqual([201, 302, 301]);
+  });
+
+  test('Category 9 G2 R2 (#1275 P2-4): ignores @media print, disabled sheets, overridden ::before { display: none }, and full-box :hover borders while still catching active regressions', () => {
+    setupSyntheticDom({
+      vw: 1080,
+      vh: 720,
+      html: `
+        <style id="disabled-sheet">
+          .clean-disabled-card:hover { box-shadow: inset 2px 0 0 rgb(255, 0, 0); }
+        </style>
+        <style>
+          @media print {
+            .clean-print-card::before {
+              content: '';
+              position: absolute;
+              left: 0;
+              top: 0;
+              bottom: 0;
+              width: 3px;
+              background: rgb(255, 0, 0);
+            }
+            .clean-print-card:hover {
+              box-shadow: inset 2px 0 0 rgb(255, 0, 0);
+            }
+          }
+          @media screen {
+            .bad-screen-card::before {
+              content: '';
+              position: absolute;
+              left: 0;
+              top: 0;
+              bottom: 0;
+              width: 3px;
+              background: rgb(255, 0, 0);
+            }
+          }
+          .clean-overridden-pseudo::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: rgb(255, 0, 0);
+          }
+          .clean-overridden-pseudo::before {
+            display: none;
+          }
+          .bad-active-pseudo::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: rgb(255, 0, 0);
+          }
+          .clean-fullbox-hover {
+            border: 2px solid transparent;
+          }
+          .clean-fullbox-hover:hover {
+            border-left-width: 2px;
+            border-color: rgb(25, 91, 181);
+          }
+          .bad-asym-hover {
+            border: 1px solid rgb(59, 71, 91);
+          }
+          .bad-asym-hover:hover {
+            border-left-width: 3px;
+            border-left-color: rgb(167, 31, 72);
+          }
+        </style>
+        <div class="autra-card clean-disabled-card" data-testid="clean-disabled-card">Disabled sheet</div>
+        <div class="autra-card clean-print-card" data-testid="clean-print-card" style="position: relative;">Print only</div>
+        <div class="autra-card clean-overridden-pseudo" data-testid="clean-overridden-pseudo" style="position: relative;">Overridden pseudo</div>
+        <div class="autra-card clean-fullbox-hover" data-testid="clean-fullbox-hover" style="border: 2px solid transparent;">Fullbox hover</div>
+        <div class="autra-card bad-screen-card" data-testid="bad-screen-card" style="position: relative;">Active screen pseudo</div>
+        <div class="autra-card bad-active-pseudo" data-testid="bad-active-pseudo" style="position: relative;">Active pseudo</div>
+        <div class="autra-card bad-asym-hover" data-testid="bad-asym-hover" style="border: 1px solid rgb(59, 71, 91);">Asymmetric hover</div>
+      `,
+    });
+
+    const disabledStyleEl = document.getElementById('disabled-sheet');
+    if (disabledStyleEl?.sheet) {
+      disabledStyleEl.sheet.disabled = true;
+    }
+
+    for (const tid of [
+      'clean-disabled-card',
+      'clean-print-card',
+      'clean-overridden-pseudo',
+      'clean-fullbox-hover',
+      'bad-screen-card',
+      'bad-active-pseudo',
+      'bad-asym-hover',
+    ]) {
+      mockRect(document.querySelector(`[data-testid="${tid}"]`), {
+        left: 10,
+        top: 10,
+        right: 310,
+        bottom: 58,
+      });
+    }
+
+    const g2 = auditDomHardAssertions({ doc: document, win: window }).violations.filter(
+      (v) => v.category === 'left-accent-stripe',
+    );
+    const selectors = g2.map((v) => v.selector);
+
+    // All 4 healthy counterexamples (disabled sheet, @media print, overridden ::before, full-box :hover) MUST pass
+    expect(selectors.some((s) => s.includes('clean-'))).toBe(false);
+    // All 3 active negative counterexamples MUST be caught
+    expect(selectors).toContain('div[data-testid="bad-screen-card"]::before');
+    expect(selectors).toContain('div[data-testid="bad-active-pseudo"]::before');
+    expect(selectors).toContain('div[data-testid="bad-asym-hover"]:hover');
+    expect(g2).toHaveLength(3);
   });
 });
 

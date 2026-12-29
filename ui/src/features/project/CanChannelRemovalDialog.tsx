@@ -183,7 +183,9 @@ export function CanChannelRemovalDialog({
                 ? t('controller.error.batchDraft')
                 : isLayered
                   ? t('shell.reason.layeredDbc')
-                  : footerText || t('workflow.dbc.removeFailedEmpty'))
+                  : isPreflightFailed
+                    ? t('workflow.dbc.removeFailedEmpty')
+                    : footerText || t('workflow.dbc.removeFailedEmpty'))
             }
             onClick={() => void c.confirmCanChannelRemoval()}
           >
