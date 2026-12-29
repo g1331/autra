@@ -1250,7 +1250,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 8,
-            hoverDepths: Array(8).fill(0),
+            hoverGroups: Array(8).fill(0),
             violations: [],
           };
         }
@@ -1262,7 +1262,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 8,
-            hoverDepths: Array(8).fill(0),
+            hoverGroups: Array(8).fill(0),
             violations: [
               {
                 category: 'left-accent-stripe',
@@ -1317,7 +1317,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 3,
-            hoverDepths: Array(3).fill(0),
+            hoverGroups: Array(3).fill(0),
             violations: [],
           };
         }
@@ -1367,7 +1367,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
-            hoverDepths: Array(2).fill(0),
+            hoverGroups: Array(2).fill(0),
             violations: [],
           };
         }
@@ -1377,7 +1377,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
-            hoverDepths: Array(2).fill(0),
+            hoverGroups: Array(2).fill(0),
             violations: [],
           };
         }
@@ -1386,7 +1386,7 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
             viewport: { width: 1080, height: 720 },
             testbenchMonitorTop: null,
             hoverTargetCount: 2,
-            hoverDepths: Array(2).fill(0),
+            hoverGroups: Array(2).fill(0),
             violations: [
               {
                 category: 'left-accent-stripe',
@@ -1406,54 +1406,81 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     expect(retryCleared).toEqual([201, 302, 301]);
   });
 
-  test.each(['nested', 'partial', 'replaced'])('G2 rejects %s hover regressions', async (mode) => {
+  test('G2 default audit covers dialog and settings candidates without explicit selectors', () => {
     setupSyntheticDom({
-      html: '<div class="autra-card"><button class="gw-item-select">Child</button></div>',
+      html: `<section class="workbench-dialog project-preview-dialog">
+      <footer></footer><div class="arch-instance-picker-item"></div>
+      <div class="settings-tool-row"></div><div class="doctor-tool-row"></div>
+      <dl class="preview-slot-dl"></dl>
+      <table class="change-preview-table"><tbody><tr></tr></tbody></table>
+      <div class="vcv-row"></div></section>`,
     });
-    const box = { left: 0, top: 0, right: 240, bottom: 42 };
-    mockRect(document.querySelector('.autra-card'), box);
-    mockRect(document.querySelector('button'), box);
-    const forced = new Set();
-    let queries = 0;
-    const cdp = {
-      send: async (method, params) => {
-        if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
-        if (method === 'DOM.querySelectorAll') {
-          queries++;
-          const marked = document.querySelectorAll(params.selector);
-          expect(marked).toHaveLength(2);
-          if (mode === 'partial') marked[1].removeAttribute('data-g2-hover-target');
-          return {
-            nodeIds: Array.from(document.querySelectorAll(params.selector), (_, i) => i + 1),
-          };
-        }
-        if (method === 'CSS.forcePseudoState') {
-          if (params.forcedPseudoClasses.length) forced.add(params.nodeId);
-          else forced.delete(params.nodeId);
-          const child = document.querySelector('button');
-          if (mode === 'replaced' && forced.has(1)) {
-            const replacement = document.createElement('button');
-            replacement.className = child.className;
-            mockRect(replacement, box);
-            child.replaceWith(replacement);
-          }
-          // Simulate .card:hover .child:not(:hover) with jsdom's real computed border.
-          child.style.borderLeft =
-            mode === 'nested' && forced.has(1) && !forced.has(2) ? '3px solid red' : '';
-        }
-      },
-      detach: async () => {},
-    };
-    const result = await runDomHardAssertions({
-      context: () => ({ newCDPSession: async () => cdp }),
-      evaluate: async (fn, opts) => fn(opts),
-    });
-    expect(result.violations.map((v) => v.category)).toEqual([
-      mode === 'nested' ? 'left-accent-stripe' : 'g2-hover-audit-error',
-    ]);
-    expect(queries).toBe(mode === 'nested' ? 1 : 2);
-    expect(forced.size).toBe(0);
+    const targets = document.querySelectorAll(LEFT_ACCENT_AUDIT_SELECTORS.join(','));
+    expect(targets).toHaveLength(8);
+    for (const el of targets) {
+      mockRect(el, { left: 0, top: 0, right: 240, bottom: 42 });
+      el.style.borderLeft = '3px solid red';
+    }
+    const audit = auditDomHardAssertions({ onlyG2LeftAccent: true });
+    expect(audit.violations.filter((v) => v.category === 'left-accent-stripe')).toHaveLength(8);
   });
+
+  test.each(['nested', 'adjacent', 'partial', 'replaced'])(
+    'G2 rejects %s hover regressions',
+    async (mode) => {
+      setupSyntheticDom({
+        html:
+          mode === 'adjacent'
+            ? '<div class="autra-card"></div><button class="autra-card">Next</button>'
+            : '<div class="autra-card"><button class="gw-item-select">Child</button></div>',
+      });
+      const box = { left: 0, top: 0, right: 240, bottom: 42 };
+      mockRect(document.querySelector('.autra-card'), box);
+      mockRect(document.querySelector('button'), box);
+      const stripe = mode === 'nested' || mode === 'adjacent';
+      const forced = new Set();
+      let queries = 0;
+      const cdp = {
+        send: async (method, params) => {
+          if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
+          if (method === 'DOM.querySelectorAll') {
+            queries++;
+            const marked = document.querySelectorAll(params.selector);
+            expect(marked).toHaveLength(2);
+            if (mode === 'partial') marked[1].removeAttribute('data-g2-hover-target');
+            return {
+              nodeIds: Array.from(document.querySelectorAll(params.selector), (_, i) => i + 1),
+            };
+          }
+          if (method === 'CSS.forcePseudoState') {
+            if (params.forcedPseudoClasses.length) forced.add(params.nodeId);
+            else forced.delete(params.nodeId);
+            const child = document.querySelector('button');
+            if (mode === 'replaced' && forced.has(1)) {
+              const replacement = document.createElement('button');
+              replacement.className = child.className;
+              mockRect(replacement, box);
+              child.replaceWith(replacement);
+            }
+            // Only the first candidate may be hovered for the stripe to appear.
+            const target = mode === 'adjacent' ? child.previousElementSibling : child;
+            target.style.borderLeft =
+              stripe && forced.has(1) && !forced.has(2) ? '3px solid red' : '';
+          }
+        },
+        detach: async () => {},
+      };
+      const result = await runDomHardAssertions({
+        context: () => ({ newCDPSession: async () => cdp }),
+        evaluate: async (fn, opts) => fn(opts),
+      });
+      expect(result.violations.map((v) => v.category)).toEqual([
+        stripe ? 'left-accent-stripe' : 'g2-hover-audit-error',
+      ]);
+      expect(queries).toBe(stripe ? 1 : 2);
+      expect(forced.size).toBe(0);
+    },
+  );
 
   test('Category 9 G2 R2 (#1275 P2-4): ignores @media print, disabled sheets, overridden ::before { display: none }, and full-box :hover borders while still catching active regressions', () => {
     setupSyntheticDom({

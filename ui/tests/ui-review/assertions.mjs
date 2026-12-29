@@ -52,6 +52,7 @@ import {
  */
 export const LEFT_ACCENT_AUDIT_SELECTORS = [
   '.workbench-dialog',
+  '.project-preview-dialog .vcv-row:last-child',
   '.workbench-dialog > footer',
   '.arch-instance-picker-item',
   '.settings-tool-row',
@@ -2075,6 +2076,14 @@ export function auditDomHardAssertions(options = {}) {
     Array.isArray(leftAccentSelectors) && leftAccentSelectors.length > 0
       ? leftAccentSelectors
       : [
+          '.workbench-dialog',
+          '.project-preview-dialog .vcv-row:last-child',
+          '.workbench-dialog > footer',
+          '.arch-instance-picker-item',
+          '.settings-tool-row',
+          '.doctor-tool-row',
+          '.preview-slot-dl',
+          '.change-preview-table tbody tr',
           '.autra-card',
           '[class*="card"]',
           '.autra-banner',
@@ -2116,17 +2125,22 @@ export function auditDomHardAssertions(options = {}) {
     (el) => isVisible(el) && (!activeDialog || activeDialog.contains(el)),
   );
 
-  const hoverDepths = [];
+  const hoverGroups = [];
   if (markHoverTargets) {
     for (const stale of doc.querySelectorAll('[data-g2-hover-target]')) {
       stale.removeAttribute('data-g2-hover-target');
     }
+    const nextParity = new WeakMap();
     for (const el of auditedAccentEls) {
       let depth = 0;
       for (let parent = el.parentElement; parent; parent = parent.parentElement) {
         if (parent.hasAttribute('data-g2-hover-target')) depth++;
       }
-      hoverDepths.push(depth);
+      // Two batches per audited depth suffice to separate adjacent siblings,
+      // including selectors like .row:hover:has(+ .row:not(:hover)).
+      const parity = nextParity.get(el.parentNode) ?? 0;
+      nextParity.set(el.parentNode, 1 - parity);
+      hoverGroups.push(2 * depth + parity);
       el.setAttribute('data-g2-hover-target', '1');
     }
   }
@@ -2627,7 +2641,7 @@ export function auditDomHardAssertions(options = {}) {
     viewport: { width: vw, height: vh },
     testbenchMonitorTop,
     hoverTargetCount: auditedAccentEls.length,
-    hoverDepths,
+    hoverGroups,
     missingHoverMarker:
       onlyG2LeftAccent && auditedAccentEls.some((el) => !el.hasAttribute('data-g2-hover-target')),
     violations,
@@ -2695,12 +2709,11 @@ export async function runDomHardAssertions(
             );
           }
           // DOM.querySelectorAll uses document order, as does the marking pass.
-          // Group siblings for speed but never force nested candidates together.
           const groups = new Map();
           for (const [index, nodeId] of uniqueNodeIds.entries()) {
-            const depth = marked.hoverDepths[index];
-            if (!groups.has(depth)) groups.set(depth, []);
-            groups.get(depth).push(nodeId);
+            const group = marked.hoverGroups[index];
+            if (!groups.has(group)) groups.set(group, []);
+            groups.get(group).push(nodeId);
           }
           for (const group of groups.values()) {
             for (const nodeId of group) {

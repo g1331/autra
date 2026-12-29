@@ -1,13 +1,48 @@
 import assert from 'node:assert/strict';
 import { EXECUTION_TOOLS, makeObject } from './helpers.mjs';
-import { checkReadable as read, openDialog, closeDialog } from '../../ui-review/interactions.mjs';
+import {
+  checkReadable as read,
+  openDialog,
+  closeDialog,
+  assertGatewayRow,
+} from '../../ui-review/interactions.mjs';
 
 export function requireTools(session) {
   for (const key of ['compiler', 'objdump', 'git', 'python', 'cmake', 'ninja']) {
     const path = session.capabilities.executionTools?.[key];
     assert(typeof path === 'string' && path.trim(), 'Missing executionTools.' + key);
+    assert(
+      session.toolchainDoctor?.tools?.some(
+        (tool) => tool.id === key && tool.resolvedPath === path && tool.status === 'ok',
+      ),
+      'Missing toolchainDoctor.tools.' + key,
+    );
   }
+  assert.equal(session.toolchainDoctor.tools.length, 6);
 }
+
+function prepareRecheck(session) {
+  requireTools(session);
+  session.doctorCalls = 0;
+  session.handlers = {
+    ...session.handlers,
+    run_toolchain_doctor: ({ state }) => ({
+      ...state.toolchainDoctor,
+      durationMs: ++session.doctorCalls === 1 ? state.toolchainDoctor.durationMs : 437,
+    }),
+  };
+}
+
+export async function checkRecheck(page, session) {
+  const duration = page.locator('.settings-dialog .doctor-duration');
+  await read(duration, String(session.toolchainDoctor.durationMs));
+  const initial = session.doctorCalls;
+  assert.equal(initial, 1, 'Expected initial doctor call');
+  await page.getByTestId('doctor-recheck-btn').click();
+  await read(duration.filter({ hasText: '437' }), '437');
+  assert.equal(session.doctorCalls, initial + 1, 'Expected one doctor recheck');
+}
+
 export function requireChannels(session) {
   const channels = session.linProjection?.channels;
   assert(
@@ -113,8 +148,20 @@ function prepareApplication(session) {
 function prepareChange(session) {
   session.handlers = {
     prepare_configuration_change: ({ inputFp, args, reply, state }) => {
+      assert.equal(args.changeSet.changes.length, 1);
       const [change] = args.changeSet.changes;
+      assert.equal(change.op, 'set-value');
+      assert.deepEqual(
+        change.field,
+        { kind: 'existing', fieldId: 'f-sig-overlap-pos' },
+        'Unexpected signal field',
+      );
       const field = state.projection.fields.find((f) => f.fieldId === change.field.fieldId);
+      assert.deepEqual(change.expected, field.current, 'Stale original signal value');
+      const before = change.expected.value.lexeme;
+      const after = change.value.value.lexeme;
+      assert.equal(before, '8', 'Unexpected original signal value');
+      assert.equal(after, '24', 'Unexpected submitted signal value');
       const obj = state.projection.objects.find((o) => o.objectId === field.objectId);
       return reply(inputFp, {
         changeRevision: 'change-1',
@@ -128,8 +175,8 @@ function prepareChange(session) {
             sourceId: obj.sourceId,
             path: obj.path,
             fieldId: field.fieldId,
-            before: '8',
-            after: '24',
+            before,
+            after,
             incoming: false,
           },
         ],
@@ -189,6 +236,31 @@ function prepareGateway(session, mode) {
     });
   }
 }
+function prepareLargeProject(session) {
+  session.handlers = {
+    preview_project_creation: ({ args, reply, inputFp }) => {
+      assert.equal(args.templateId, 'standard-ecu');
+      assert(args.name && args.directory);
+      const contents = [
+        '<AUTOSAR>',
+        ...Array.from(
+          { length: 6511 },
+          (_, i) => '  <AR-PACKAGE><SHORT-NAME>Pkg' + i + '</SHORT-NAME></AR-PACKAGE>',
+        ),
+        '</AUTOSAR>',
+      ].join('\n');
+      return reply(inputFp, {
+        revision: 'large-project-1',
+        templateId: args.templateId,
+        name: args.name,
+        directory: args.directory,
+        acceptedExtensionDefinitions: [],
+        files: [{ path: 'ecuc.arxml', contents }],
+      });
+    },
+  };
+}
+
 function prepareLargeDelivery(session) {
   const files = session.generationPreview.files;
   for (let i = 0; i < 100; i++) {
@@ -234,7 +306,9 @@ export function buildReviewGates(fixtures) {
         return session;
       },
       async navigate(page, baseline, session) {
-        await page.getByTestId('architecture-canvas').waitFor();
+        await page
+          .getByTestId(base.view === 'source-entry' ? 'welcome-window' : 'architecture-canvas')
+          .waitFor();
         if (view === 'testbench') await trigger(page);
         else await openDialog(page, () => trigger(page, session));
         await verify(page, baseline, session);
@@ -298,11 +372,11 @@ export function buildReviewGates(fixtures) {
         }
         await read(page.locator('.settings-dialog footer .primary-button'));
         await checkIds(page, 'doctor-overall-status', 'doctor-recheck-btn', 'doctor-run-smoke-btn');
-        await page.getByTestId('doctor-recheck-btn').click();
+        await checkRecheck(page, session);
         const ready = session.capabilities.language === 'en' ? 'Toolchain ready' : '工具链就绪';
         await read(page.getByTestId('doctor-overall-status').filter({ hasText: ready }));
       },
-      requireTools,
+      prepareRecheck,
       closeDialog,
       'settings',
     ),
@@ -380,7 +454,10 @@ export function buildReviewGates(fixtures) {
     gate(
       'help',
       normal,
-      (page) => menu(page, /^(帮助|Help)$/, /支持范围与依赖|Support and dependencies/),
+      async (page) => {
+        await page.locator('.toolbar-search').click();
+        await page.getByText(/^(支持范围与依赖|Support and dependencies)$/).click();
+      },
       async (page) => {
         const root = page.locator('.workbench-dialog');
         await read(root.locator('h3').first());
@@ -411,7 +488,10 @@ export function buildReviewGates(fixtures) {
       },
       async (page) => {
         await read(page.locator('.change-impact-path'), 'YawRateOverlapSensor');
-        await read(page.locator('.change-impact-value').last(), '24');
+        const values = page.locator('.change-impact-value');
+        await read(values.first(), '8');
+        await read(values.last(), '24');
+        assert.deepEqual(await values.allTextContents(), ['8', '24']);
         await read(page.getByTestId('change-preview-fingerprints').getByRole('button'));
         await read(page.locator('.change-preview-dialog footer .primary-button'));
       },
@@ -484,6 +564,15 @@ export function buildReviewGates(fixtures) {
             'cancel-btn',
           ])
             await read(page.getByTestId('gw-create-' + id));
+          const label = page.locator('.workbench-dialog footer .diag-continue-check');
+          await read(label);
+          const controls = [
+            label,
+            ...['cancel', 'preview', 'submit'].map((action) =>
+              page.getByTestId('gw-create-' + action + '-btn'),
+            ),
+          ];
+          assertGatewayRow(await Promise.all(controls.map((el) => el.boundingBox())));
         },
         (session) => prepareGateway(session, mode),
       ),
@@ -511,6 +600,46 @@ export function buildReviewGates(fixtures) {
         await page.locator('.workbench-dialog').waitFor({ state: 'detached' });
         await page.getByTestId('tb-external-reload-rebuild-btn').waitFor();
       },
+    ),
+    gate(
+      'large-project-preview',
+      'source-entry/empty',
+      (page) => page.getByTestId('new-project-preview-btn').click(),
+      async (page) => {
+        const dialog = page.locator('.project-preview-dialog');
+        await read(dialog.locator('.preview-layout nav [aria-current="true"]'), 'ecuc.arxml');
+        const viewport = dialog.getByTestId('vcv-viewport');
+        await viewport.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+        });
+        const last = viewport.locator('[data-line="6513"]');
+        const number = last.locator('.vcv-ln[data-ln="6513"]');
+        await number.waitFor({ state: 'visible' });
+        // Generated gutter text has no DOM Range. Check its actual rendered
+        // content and hit-test the first and last painted pixel rows instead.
+        assert(
+          await number.evaluate((el) => {
+            const style = getComputedStyle(el, '::before');
+            const box = el.getBoundingClientRect();
+            const x = box.left + box.width / 2;
+            return (
+              style.content === '"6513"' &&
+              style.display !== 'none' &&
+              style.visibility === 'visible' &&
+              Number(style.opacity) > 0 &&
+              el.scrollWidth <= el.clientWidth &&
+              el.scrollHeight <= el.clientHeight &&
+              [Math.round(box.top) + 0.5, Math.round(box.bottom) - 0.5].every((y) =>
+                el.contains(document.elementFromPoint(x, y)),
+              )
+            );
+          }),
+          'Line number 6513 missing, clipped or obscured',
+        );
+        await read(last.locator('.vcv-code'), '</AUTOSAR>');
+        assert.equal(await last.locator('.vcv-code').textContent(), '</AUTOSAR>');
+      },
+      prepareLargeProject,
     ),
     gate(
       'large-delivery',

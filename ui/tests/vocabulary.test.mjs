@@ -1858,7 +1858,7 @@ function findDynamicTranslateKeyCalls(source, fileName) {
 
     if (ts.isBinaryExpression(node)) {
       const op = node.operatorToken.kind;
-      if (op === ts.SyntaxKind.PlusToken) return true;
+      if (op === ts.SyntaxKind.PlusToken || op === ts.SyntaxKind.PlusEqualsToken) return true;
       if (
         op === ts.SyntaxKind.BarBarToken ||
         op === ts.SyntaxKind.QuestionQuestionToken ||
@@ -1885,13 +1885,22 @@ function findDynamicTranslateKeyCalls(source, fileName) {
     return false;
   };
 
+  // Register the local name (including nested aliases) in its declaring scope.
+  const registerBinding = (name) => {
+    if (ts.isIdentifier(name)) currentScope().staticVars.add(name.text);
+    else
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element)) registerBinding(element.name);
+      }
+  };
+
   const registerParameters = (params) => {
     const scope = currentScope();
     for (const param of params) {
+      registerBinding(param.name);
       const typeText = param.type ? param.type.getText(sourceFile) : '';
       if (ts.isIdentifier(param.name)) {
         const name = param.name.text;
-        scope.staticVars.add(name);
         if (name === 't' || name === 'translate') {
           scope.translatorFns.add(name);
         } else if (name === 'locale' || /\buseLocale\b/u.test(typeText)) {
@@ -1919,6 +1928,7 @@ function findDynamicTranslateKeyCalls(source, fileName) {
   const recordVariableDecl = (decl) => {
     const scope = currentScope();
     const init = decl.initializer;
+    if (!ts.isIdentifier(decl.name)) registerBinding(decl.name);
     if (ts.isObjectBindingPattern(decl.name) && isTranslatorObjectExpr(init)) {
       for (const el of decl.name.elements) {
         if (!ts.isIdentifier(el.name)) continue;
@@ -1987,7 +1997,8 @@ function findDynamicTranslateKeyCalls(source, fileName) {
 
     if (
       ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      (node.operatorToken.kind === ts.SyntaxKind.EqualsToken ||
+        node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken) &&
       ts.isIdentifier(node.left)
     ) {
       visit(node.right);
@@ -1995,7 +2006,10 @@ function findDynamicTranslateKeyCalls(source, fileName) {
       // A conditional write can reach the outer binding after this block exits.
       const scope =
         scopes.findLast((s) => s.staticVars.has(name) || s.dynamicVars.has(name)) ?? currentScope();
-      if (isDynamicKeyExpr(node.right)) {
+      if (
+        node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken ||
+        isDynamicKeyExpr(node.right)
+      ) {
         scope.dynamicVars.add(node.left.text);
         scope.staticVars.delete(node.left.text);
       } else if (
@@ -2179,6 +2193,12 @@ test('static i18n key gate: zero interpolated template, concatenation, condition
       'const {t}=useLocale(); let k="save"; if(ok){k=`x.${kind}`;}else{k="save";} t(k)',
     ],
     ['uninitialized outer let', 'const {t}=useLocale(); let k; if(ok){k="x."+kind;} t(k)'],
+    ['compound key', 'const {t}=useLocale(); let k="editor.comm."; k += kind; t(k);'],
+    [
+      'outer destructured key',
+      'const {t}=useLocale(); let { k } = src; if (ok) { k = `x.${kind}`; } t(k);',
+    ],
+    ['nested alias', 'const {t}=useLocale(); let [{id:k}] = src; if(ok){ k += kind; } t(k);'],
     ['computed method', 'const l=useLocale(); l["t"]("x."+kind)'],
     ['member template', 'useLocale()[`t`](`x.${kind}`)'],
     ['computed destructuring', 'const {["t"]:tr}=useLocale(); tr("x."+kind)'],
@@ -2222,6 +2242,10 @@ test('static i18n key gate: zero interpolated template, concatenation, condition
 
   // Positive self-tests: unrelated receivers, static keys with param interpolation, and static locals MUST pass.
   const goodSamples = [
+    [
+      'shadowed destructuring',
+      'const {t}=useLocale(); let k="save"; if(ok){ let {k}=src; k += kind; } t(k);',
+    ],
     ['shadowed key', 'const {t}=useLocale(); let k="save"; if(ok){let k; k="x."+kind;} t(k)'],
     ['unrelated computed member', 'metrics["t"](`x.${kind}`)'],
     ['static destructured key', 'const {[`t`]:tr}=useLocale(); tr("action.save")'],

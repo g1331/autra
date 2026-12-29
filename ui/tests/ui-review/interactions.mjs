@@ -49,12 +49,63 @@ export async function openDialog(page, trigger) {
   await checkReadable(dialog.locator('header h2'));
   await dialog.locator('.dialog-close-btn').click({ trial: true });
 }
+function dialogFocus(dialog) {
+  const controls = [
+    ...dialog.querySelectorAll(
+      'button, input, select, textarea, a[href], [tabindex], [contenteditable]',
+    ),
+  ].filter(
+    (el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled') &&
+      !el.closest('[inert]') &&
+      el.getClientRects().length &&
+      getComputedStyle(el).visibility === 'visible',
+  );
+  return { count: controls.length, index: controls.indexOf(document.activeElement) };
+}
+
 export async function closeDialog(page) {
+  const shell = page.getByTestId('app-shell');
+  const workbenchState = () =>
+    shell.evaluate((el) => ({
+      activeViews: [...el.querySelectorAll('.tool-rail .nav-rail-item[aria-pressed="true"]')].map(
+        (item) => item.getAttribute('aria-label'),
+      ),
+      dirty: Boolean(el.querySelector('[data-testid="toolbar-save-dirty-dot"]')),
+      welcome: Boolean(el.querySelector('[data-testid="welcome-window"]')),
+    }));
+  const before = await workbenchState();
   const dialog = page.locator('.workbench-dialog');
   await dialog.locator('.dialog-close-btn').focus();
-  await page.keyboard.press('Tab');
-  assert(await dialog.evaluate((el) => el.contains(document.activeElement)), 'Tab escaped dialog');
+  const first = await dialog.evaluate(dialogFocus);
+  assert(first.index === 0, 'Close must be the first focusable control');
+  const move = async (key, expected) => {
+    await page.keyboard.press(key);
+    const { index, count } = await dialog.evaluate(dialogFocus);
+    assert(index >= 0, key + ' escaped dialog');
+    assert(count === first.count && index === expected, key + ' did not reach control ' + expected);
+  };
+  await move('Tab', first.count === 1 ? 0 : 1);
+  await move('Shift+Tab', 0);
+  await move('Shift+Tab', first.count - 1);
+  // Wrap forward too, leaving tooltips on the last control before Escape.
+  await move('Tab', 0);
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
-  await page.getByTestId('app-shell').waitFor();
+  // Radix restores focus asynchronously. Never repair a lost focus in the test.
+  const restored = shell.locator(':focus');
+  await restored.waitFor({ state: 'visible' });
+  assert(await restored.isEnabled(), 'Returned control disabled');
+  await restored.click({ trial: true });
+  assert.deepEqual(await workbenchState(), before, 'Escape changed the underlying workbench');
+}
+
+export function assertGatewayRow(boxes) {
+  assert(boxes.length === 4 && boxes.every(Boolean), 'Missing gateway footer controls');
+  const center = (box) => box.y + box.height / 2;
+  for (const [i, box] of boxes.entries()) {
+    assert(Math.abs(center(box) - center(boxes[0])) <= 1, 'Gateway footer wrapped');
+    if (i) assert(boxes[i - 1].x + boxes[i - 1].width <= box.x, 'Gateway footer overlap');
+  }
 }
