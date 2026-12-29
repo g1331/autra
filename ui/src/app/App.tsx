@@ -1158,19 +1158,24 @@ export default function App() {
   const notifications = c.notifications ?? [];
   const notificationsMuted = c.notificationsMuted ?? false;
   const notificationCenterOpen = c.notificationCenterOpen ?? false;
-  const activeNoticeId = c.activeNoticeId ?? null;
-  const activeNoticeSeq = c.activeNoticeSeq ?? 0;
-  const activeNotification = activeNoticeId
-    ? notifications.find((item) => item.id === activeNoticeId)
+  const saveErrorNotice = c.saveErrorNotice ?? null;
+  const saveErrorNoticeId = c.saveErrorNoticeId ?? (saveErrorNotice ? 'save-error-active' : null);
+  const saveErrorNoticeSeq = c.saveErrorNoticeSeq ?? 0;
+  const showingSaveError = Boolean(saveErrorNotice);
+  const floatingNotice = showingSaveError ? saveErrorNotice : c.notice;
+  const floatingNoticeId = showingSaveError ? saveErrorNoticeId : (c.activeNoticeId ?? null);
+  const floatingNoticeSeq = showingSaveError ? saveErrorNoticeSeq : (c.activeNoticeSeq ?? 0);
+  const activeNotification = floatingNoticeId
+    ? notifications.find((item) => item.id === floatingNoticeId)
     : undefined;
   const showFloatingToast =
-    Boolean(c.notice) &&
-    Boolean(activeNoticeId) &&
+    Boolean(floatingNotice) &&
+    Boolean(floatingNoticeId) &&
     !previewOpen &&
     !c.settingsOpen &&
     !startSurface &&
     !notificationCenterOpen &&
-    (!notificationsMuted || c.notice?.tone === 'error');
+    (!notificationsMuted || floatingNotice?.tone === 'error');
   const openRejectionDetails = () => {
     c.setToolWindow('problems');
     requestAnimationFrame(() =>
@@ -2245,17 +2250,21 @@ export default function App() {
               onOpenRejectionDetails={openRejectionDetails}
             />
           </footer>
-          {showFloatingToast && c.notice ? (
+          {showFloatingToast && floatingNotice ? (
             <WorkspaceNoticeToast
-              notice={c.notice}
-              noticeId={activeNoticeId}
-              noticeSeq={activeNoticeSeq}
+              notice={floatingNotice}
+              noticeId={floatingNoticeId}
+              noticeSeq={floatingNoticeSeq}
               count={activeNotification?.count ?? 1}
               hasProblems={c.problemCount > 0}
-              onCollapse={() => {
-                if (c.collapseActiveNotice) c.collapseActiveNotice();
-                else c.setNotice(null);
-              }}
+              onCollapse={
+                floatingNotice.persistent
+                  ? undefined
+                  : () => {
+                      if (c.collapseActiveNotice) c.collapseActiveNotice();
+                      else c.setNotice(null);
+                    }
+              }
               onDismiss={() => {
                 if (c.dismissActiveNotice) c.dismissActiveNotice();
                 else c.setNotice(null);
@@ -2263,7 +2272,7 @@ export default function App() {
               onOpenProblems={() => c.setToolWindow('problems')}
               onOpenLog={() => c.setToolWindow('log')}
               onFocusExternalSdkInput={c.focusExternalSdkInput}
-              onDetails={c.notice.rejected && c.rejection ? openRejectionDetails : undefined}
+              onDetails={floatingNotice.rejected && c.rejection ? openRejectionDetails : undefined}
             />
           ) : null}
           {c.settingsOpen ? (

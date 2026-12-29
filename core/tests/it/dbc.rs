@@ -3964,45 +3964,62 @@ BA_ "GenSigTimeoutTime" SG_ 260 DCDC_OutputVoltage 500;
         .apply_change(&timeout_change, &timeout_prepared.change_revision)
         .unwrap();
 
+    let combined_save_preview = workspace.preview_save().unwrap();
     let combined_preview = workspace.preview_integration_save().unwrap();
-    let changed_combined: Vec<_> = combined_preview
-        .files
-        .iter()
-        .filter(|f| f.changed)
-        .collect();
-    for file in &changed_combined {
-        let before = file.before.as_deref().unwrap();
-        let after = file.after.as_deref().unwrap();
-        assert_eq!(before, initial_disk_bytes[&file.path]);
-        let (removed, added) = line_diff_summary(before, after);
-        assert!(!removed.is_empty() && !added.is_empty());
-        if file.path.ends_with("ecuc.arxml") {
-            assert!(
-                removed.iter().any(|l| l.contains("260"))
-                    && added.iter().any(|l| l.contains("292")),
-                "ecuc.arxml diff must include CAN ID 260 -> 292"
-            );
-            assert!(
-                removed.iter().any(|l| l.contains("<VALUE>0</VALUE>"))
-                    && added.iter().any(|l| l.contains("<VALUE>0.75</VALUE>")),
-                "ecuc.arxml diff must include ComFirstTimeout 0 -> 0.75"
-            );
-        } else if file.path.ends_with("extract.arxml") {
-            assert!(
-                removed.iter().any(|l| l.contains("260"))
-                    && added.iter().any(|l| l.contains("292")),
-                "extract.arxml diff must include IDENTIFIER 260 -> 292"
-            );
+    for preview in [&combined_save_preview, &combined_preview] {
+        let changed_combined: Vec<_> = preview.files.iter().filter(|f| f.changed).collect();
+        let mut saw_ecuc = false;
+        let mut saw_extract = false;
+        for file in &changed_combined {
+            let before = file
+                .before
+                .as_deref()
+                .expect("changed file must carry disk before");
+            let after = file
+                .after
+                .as_deref()
+                .expect("changed file must carry pending after");
+            assert_eq!(before, initial_disk_bytes[&file.path]);
+            assert_ne!(before, after);
+            let (removed, added) = line_diff_summary(before, after);
+            assert!(!removed.is_empty() && !added.is_empty());
+            if file.path.ends_with("ecuc.arxml") {
+                saw_ecuc = true;
+                assert!(
+                    removed.iter().any(|l| l.contains("260"))
+                        && added.iter().any(|l| l.contains("292")),
+                    "ecuc.arxml diff must include CAN ID 260 -> 292"
+                );
+                assert!(
+                    removed.iter().any(|l| l.contains("<VALUE>0</VALUE>"))
+                        && added.iter().any(|l| l.contains("<VALUE>0.75</VALUE>")),
+                    "ecuc.arxml diff must include ComFirstTimeout 0 -> 0.75"
+                );
+            } else if file.path.ends_with("extract.arxml") {
+                saw_extract = true;
+                assert!(
+                    removed.iter().any(|l| l.contains("260"))
+                        && added.iter().any(|l| l.contains("292")),
+                    "extract.arxml diff must include IDENTIFIER 260 -> 292"
+                );
+            }
         }
-    }
-    assert!(
-        !combined_preview
+        assert!(
+            saw_ecuc,
+            "combined preview must include changed ecuc.arxml with both CAN ID and ComFirstTimeout edits"
+        );
+        assert!(
+            saw_extract,
+            "combined preview must include changed extract.arxml with CAN ID edit"
+        );
+        let app_file = preview
             .files
             .iter()
             .find(|f| f.path.ends_with("application.arxml"))
-            .unwrap()
-            .changed
-    );
+            .expect("application.arxml must exist in combined preview");
+        assert!(!app_file.changed);
+        assert!(app_file.before.is_none() && app_file.after.is_none());
+    }
 
     // Confirm save writes exact previewed contents to disk and preserves the source DBC file.
     workspace

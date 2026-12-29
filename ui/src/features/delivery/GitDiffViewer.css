@@ -342,12 +342,35 @@
   font-size: var(--font-size-sm);
   line-height: 1.5;
 }
-.diff-degraded-notice svg {
+.diff-info-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+.diff-degraded-notice svg,
+.diff-info-notice svg {
   flex-shrink: 0;
   margin-top: 2px;
 }
-.diff-degraded-notice p {
+.diff-degraded-notice p,
+.diff-info-notice p {
   margin: 0;
+}
+.diff-empty-stage {
+  justify-content: center;
+  align-items: flex-start;
+  padding-bottom: 16px;
+}
+.diff-empty-actions {
+  padding: 0 16px;
 }
 .diff-summary-table {
   min-width: 480px;

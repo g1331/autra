@@ -116,6 +116,9 @@ export type ShellState = {
   operationGeneration: number;
   busy: Text | null;
   notice: Notice;
+  saveErrorNotice: NonNullable<Notice> | null;
+  saveErrorNoticeId: string | null;
+  saveErrorNoticeSeq: number;
   notifications: NotificationItem[];
   notificationsMuted: boolean;
   notificationCenterOpen: boolean;
@@ -168,6 +171,9 @@ export function initialShellState(): ShellState {
     operationGeneration: 0,
     busy: null,
     notice: null,
+    saveErrorNotice: null,
+    saveErrorNoticeId: null,
+    saveErrorNoticeSeq: 0,
     notifications: readPersistedNotifications(),
     notificationsMuted: readPersistedNotificationsMuted(),
     notificationCenterOpen: false,

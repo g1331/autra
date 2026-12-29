@@ -1381,6 +1381,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       integrationPeriod: '',
       integrationPreview: null,
       integrationPreviewPath: '',
+      saveErrorNotice: null,
+      saveErrorNoticeId: null,
       integrationNotice: message('controller.integration.notInspected'),
       ecuOutputDirectory: resolvedPaths?.ecuOutputDirectory ?? '',
       ecuImportDirectory: '',
@@ -1508,6 +1510,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           integrationSavePending: false,
           savePreview: null,
           previewPath: '',
+          saveErrorNotice: null,
+          saveErrorNoticeId: null,
           generationPreview: null,
           generationPreviewPath: '',
           generated: null,
@@ -2293,7 +2297,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function continueReplacement(saved: WorkspaceView, error: Text | null) {
-    if (error || saved.dirty || !pendingReplacement.current) return;
+    if (error || saved.dirty) {
+      if (pendingReplacement.current || stateRef.current.savingForReplacement) {
+        pendingReplacement.current = null;
+        patchState({ savingForReplacement: false, replacementReady: false });
+      }
+      return;
+    }
+    if (!pendingReplacement.current) return;
     patchState({ replacementReady: true });
   }
 

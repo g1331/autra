@@ -71,7 +71,7 @@ const INLINE_DIFF_MAX_LINE_CHARS = 2_000;
 
 function normalizeText(text: string | null): string {
   if (text === null || text === '') return '';
-  return text.replace(/\r\n?/g, '\n');
+  return text.includes('\r') ? text.replace(/\r\n?/g, '\n') : text;
 }
 
 export function splitNormalizedLines(text: string | null): string[] {
@@ -96,6 +96,7 @@ function splitLines(text: string | null): string[] {
 export function computeInlineTokens(
   oldText: string,
   newText: string,
+  maxTimeoutMs = 25,
 ): { left: InlineToken[]; right: InlineToken[] } {
   if (oldText.length + newText.length > INLINE_DIFF_MAX_LINE_CHARS) {
     return {
@@ -110,7 +111,8 @@ export function computeInlineTokens(
       right: [{ text: newText, changed: true }],
     };
   }
-  const changes = diffWordsWithSpace(oldText, newText, { timeout: 25, maxEditLength: 400 });
+  const timeout = Math.max(1, Math.min(25, Math.floor(maxTimeoutMs)));
+  const changes = diffWordsWithSpace(oldText, newText, { timeout, maxEditLength: 400 });
   if (!changes) {
     return {
       left: [{ text: oldText, changed: false }],
@@ -132,7 +134,7 @@ export function computeInlineTokens(
   return { left, right };
 }
 
-function attachInlineDiffs(rows: DiffRow[]): DiffRow[] {
+function attachInlineDiffs(rows: DiffRow[], deadline: number): DiffRow[] {
   const result = rows.map((row) => ({ ...row }));
   let i = 0;
   while (i < result.length) {
@@ -146,9 +148,13 @@ function attachInlineDiffs(rows: DiffRow[]): DiffRow[] {
     while (i < result.length && result[i].kind === 'add') i++;
     const pairCount = Math.min(addStart - delStart, i - addStart);
     for (let k = 0; k < pairCount; k++) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        return result;
+      }
       const delRow = result[delStart + k];
       const addRow = result[addStart + k];
-      const inline = computeInlineTokens(delRow.text, addRow.text);
+      const inline = computeInlineTokens(delRow.text, addRow.text, remaining);
       delRow.tokens = inline.left;
       addRow.tokens = inline.right;
     }
@@ -190,18 +196,38 @@ function buildSplitRows(rows: DiffRow[]): SplitDiffRow[] {
   return split;
 }
 
-function tokenizeLinesKeepNewline(text: string): string[] {
-  if (!text) return [];
-  const parts = text.split('\n');
-  const tokens: string[] = [];
-  const lastIndex = parts.length - 1;
-  for (let i = 0; i < lastIndex; i++) {
-    tokens.push(`${parts[i]}\n`);
+type TokenizedLines = {
+  lines: string[];
+  trailingNewline: boolean;
+};
+
+function tokenizeLines(text: string): TokenizedLines {
+  if (!text) return { lines: [], trailingNewline: false };
+  const trailingNewline = text.charCodeAt(text.length - 1) === 10;
+  const lines = text.split('\n');
+  if (trailingNewline) {
+    lines.pop();
   }
-  if (parts[lastIndex] !== '') {
-    tokens.push(parts[lastIndex]);
-  }
-  return tokens;
+  return { lines, trailingNewline };
+}
+
+function lineMatches(
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
+  oldIndex: number,
+  newIndex: number,
+): boolean {
+  if (oldDoc.lines[oldIndex] !== newDoc.lines[newIndex]) return false;
+  const oldHasNl = oldIndex + 1 < oldDoc.lines.length || oldDoc.trailingNewline;
+  const newHasNl = newIndex + 1 < newDoc.lines.length || newDoc.trailingNewline;
+  return oldHasNl === newHasNl;
+}
+
+function joinLineWindow(doc: TokenizedLines, start: number, end: number): string {
+  if (start >= end) return '';
+  const body = doc.lines.slice(start, end).join('\n');
+  const endWithNl = end < doc.lines.length || doc.trailingNewline;
+  return endWithNl ? `${body}\n` : body;
 }
 
 type LineSpan = {
@@ -212,10 +238,17 @@ type LineSpan = {
 };
 
 const DIRECT_PATCH_LINE_LIMIT = 12_000;
+const DEADLINE_CHECK_STRIDE = 4096;
+
+function appendSpans(target: LineSpan[], source: readonly LineSpan[]): void {
+  for (let i = 0; i < source.length; i++) {
+    target.push(source[i]);
+  }
+}
 
 function trimSpan(
-  oldTokens: readonly string[],
-  newTokens: readonly string[],
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
   oldStart: number,
   oldEnd: number,
   newStart: number,
@@ -225,55 +258,73 @@ function trimSpan(
   let oEnd = oldEnd;
   let nStart = newStart;
   let nEnd = newEnd;
-  while (oStart < oEnd && nStart < nEnd && oldTokens[oStart] === newTokens[nStart]) {
+  while (oStart < oEnd && nStart < nEnd && lineMatches(oldDoc, newDoc, oStart, nStart)) {
     oStart++;
     nStart++;
   }
-  while (oStart < oEnd && nStart < nEnd && oldTokens[oEnd - 1] === newTokens[nEnd - 1]) {
+  while (oStart < oEnd && nStart < nEnd && lineMatches(oldDoc, newDoc, oEnd - 1, nEnd - 1)) {
     oEnd--;
     nEnd--;
   }
   return { oldStart: oStart, oldEnd: oEnd, newStart: nStart, newEnd: nEnd };
 }
 
-function spanCharLength(
-  oldTokens: readonly string[],
-  newTokens: readonly string[],
-  span: LineSpan,
-): number {
+function lineCharLength(doc: TokenizedLines, index: number): number {
+  return doc.lines[index].length + (index + 1 < doc.lines.length || doc.trailingNewline ? 1 : 0);
+}
+
+function spanCharLength(oldDoc: TokenizedLines, newDoc: TokenizedLines, span: LineSpan): number {
   let total = 0;
-  for (let i = span.oldStart; i < span.oldEnd; i++) total += oldTokens[i].length;
-  for (let i = span.newStart; i < span.newEnd; i++) total += newTokens[i].length;
+  for (let i = span.oldStart; i < span.oldEnd; i++) total += lineCharLength(oldDoc, i);
+  for (let i = span.newStart; i < span.newEnd; i++) total += lineCharLength(newDoc, i);
   return total;
+}
+
+function isSpanOversized(
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
+  span: LineSpan,
+  maxChars: number,
+): boolean {
+  const lines = span.oldEnd - span.oldStart + (span.newEnd - span.newStart);
+  if (lines > DIRECT_PATCH_LINE_LIMIT) return true;
+  return spanCharLength(oldDoc, newDoc, span) > maxChars;
 }
 
 /**
  * Finds the Patience-style Longest Increasing Subsequence of lines that occur
  * uniquely in both slices, enabling O(N) anchor-based decomposition of huge files.
+ * Returns null if the shared deadline expires.
  */
 function findUniqueAnchorPairs(
-  oldTokens: readonly string[],
-  newTokens: readonly string[],
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
   span: LineSpan,
-): Array<[number, number]> {
+  deadline: number,
+): Array<[number, number]> | null {
+  const oldLines = oldDoc.lines;
+  const newLines = newDoc.lines;
   const oldUnique = new Map<string, number>();
-  for (let i = span.oldStart; i < span.oldEnd; i++) {
-    const line = oldTokens[i];
+  for (let i = span.oldStart, step = 0; i < span.oldEnd; i++, step++) {
+    if ((step & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    const line = oldLines[i];
     oldUnique.set(line, oldUnique.has(line) ? -1 : i);
   }
   const newUnique = new Map<string, number>();
-  for (let j = span.newStart; j < span.newEnd; j++) {
-    const line = newTokens[j];
+  for (let j = span.newStart, step = 0; j < span.newEnd; j++, step++) {
+    if ((step & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    const line = newLines[j];
     if (!oldUnique.has(line) || oldUnique.get(line) === -1) continue;
     newUnique.set(line, newUnique.has(line) ? -1 : j);
   }
 
   const pairs: Array<[number, number]> = [];
-  for (let i = span.oldStart; i < span.oldEnd; i++) {
-    const line = oldTokens[i];
+  for (let i = span.oldStart, step = 0; i < span.oldEnd; i++, step++) {
+    if ((step & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    const line = oldLines[i];
     if (oldUnique.get(line) !== i) continue;
     const j = newUnique.get(line);
-    if (j !== undefined && j >= 0) {
+    if (j !== undefined && j >= 0 && lineMatches(oldDoc, newDoc, i, j)) {
       pairs.push([i, j]);
     }
   }
@@ -283,6 +334,7 @@ function findUniqueAnchorPairs(
   const tails: number[] = [];
   const prev = new Int32Array(pairs.length).fill(-1);
   for (let idx = 0; idx < pairs.length; idx++) {
+    if ((idx & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
     const target = pairs[idx][1];
     let lo = 0;
     let hi = tails.length;
@@ -305,15 +357,18 @@ function findUniqueAnchorPairs(
 }
 
 /**
- * Fallback splitter for equal-length spans without unique lines (e.g. repetitive XML
- * blocks): splits whenever a long run of identical aligned lines exceeds 2 * context.
+ * Strips long runs of identical index-aligned lines inside equal-length spans so
+ * repetitive regions (including swapped-boundary inputs like `X R*N Y` <-> `Y R*N X`)
+ * collapse cleanly before anchor heuristics or Myers patch computation.
+ * Returns null if the shared deadline expires.
  */
 function splitEqualLengthRuns(
-  oldTokens: readonly string[],
-  newTokens: readonly string[],
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
   span: LineSpan,
   contextLines: number,
-): LineSpan[] {
+  deadline: number,
+): LineSpan[] | null {
   const len = span.oldEnd - span.oldStart;
   if (len !== span.newEnd - span.newStart) return [span];
   const minRun = Math.max(4, contextLines * 2 + 1);
@@ -321,14 +376,18 @@ function splitEqualLengthRuns(
   let segStart = 0;
   let k = 0;
   while (k < len) {
-    if (oldTokens[span.oldStart + k] === newTokens[span.newStart + k]) {
+    if ((k & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    if (lineMatches(oldDoc, newDoc, span.oldStart + k, span.newStart + k)) {
       const runStart = k;
-      while (k < len && oldTokens[span.oldStart + k] === newTokens[span.newStart + k]) k++;
+      while (k < len && lineMatches(oldDoc, newDoc, span.oldStart + k, span.newStart + k)) {
+        k++;
+        if ((k & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+      }
       if (k - runStart >= minRun) {
         if (runStart > segStart) {
           const trimmed = trimSpan(
-            oldTokens,
-            newTokens,
+            oldDoc,
+            newDoc,
             span.oldStart + segStart,
             span.oldStart + runStart,
             span.newStart + segStart,
@@ -346,8 +405,8 @@ function splitEqualLengthRuns(
   }
   if (segStart < len) {
     const trimmed = trimSpan(
-      oldTokens,
-      newTokens,
+      oldDoc,
+      newDoc,
       span.oldStart + segStart,
       span.oldEnd,
       span.newStart + segStart,
@@ -360,56 +419,150 @@ function splitEqualLengthRuns(
   return result;
 }
 
-function decomposeChangedSpans(
-  oldTokens: readonly string[],
-  newTokens: readonly string[],
-  outer: LineSpan,
+function splitByUniqueAnchors(
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
+  span: LineSpan,
   contextLines: number,
   maxChars: number,
-): LineSpan[] {
-  const outerChars = spanCharLength(oldTokens, newTokens, outer);
-  const outerLines = outer.oldEnd - outer.oldStart + (outer.newEnd - outer.newStart);
-  if (outerChars <= maxChars && outerLines <= DIRECT_PATCH_LINE_LIMIT) {
-    return [outer];
-  }
+  deadline: number,
+): LineSpan[] | null {
+  const anchors = findUniqueAnchorPairs(oldDoc, newDoc, span, deadline);
+  if (anchors === null) return null;
+  if (anchors.length === 0) return [span];
 
-  const anchors = findUniqueAnchorPairs(oldTokens, newTokens, outer);
   const rawGaps: LineSpan[] = [];
-  let oCursor = outer.oldStart;
-  let nCursor = outer.newStart;
-  for (const [aOld, aNew] of anchors) {
-    const gap = trimSpan(oldTokens, newTokens, oCursor, aOld, nCursor, aNew);
+  let oCursor = span.oldStart;
+  let nCursor = span.newStart;
+  for (let i = 0; i < anchors.length; i++) {
+    if ((i & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    const [aOld, aNew] = anchors[i];
+    const gap = trimSpan(oldDoc, newDoc, oCursor, aOld, nCursor, aNew);
     if (gap.oldStart < gap.oldEnd || gap.newStart < gap.newEnd) {
       rawGaps.push(gap);
     }
     oCursor = aOld + 1;
     nCursor = aNew + 1;
   }
-  const tailGap = trimSpan(oldTokens, newTokens, oCursor, outer.oldEnd, nCursor, outer.newEnd);
+  const tailGap = trimSpan(oldDoc, newDoc, oCursor, span.oldEnd, nCursor, span.newEnd);
   if (tailGap.oldStart < tailGap.oldEnd || tailGap.newStart < tailGap.newEnd) {
     rawGaps.push(tailGap);
   }
 
-  const splitGaps: LineSpan[] = [];
-  for (const gap of rawGaps) {
-    const chars = spanCharLength(oldTokens, newTokens, gap);
-    const lines = gap.oldEnd - gap.oldStart + (gap.newEnd - gap.newStart);
-    if (chars > maxChars || lines > DIRECT_PATCH_LINE_LIMIT) {
-      splitGaps.push(...splitEqualLengthRuns(oldTokens, newTokens, gap, contextLines));
+  // Recover from a misaligned unique anchor (e.g. swapped boundary lines around a huge
+  // repetitive middle inside a larger unequal-length diff) by checking whether bridging
+  // two consecutive oversized gaps produces an equal-length span that splits smaller.
+  const refinedGaps: LineSpan[] = [];
+  for (let i = 0; i < rawGaps.length; i++) {
+    if ((i & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) return null;
+    const gap = rawGaps[i];
+    if (
+      i + 1 < rawGaps.length &&
+      (isSpanOversized(oldDoc, newDoc, gap, maxChars) ||
+        isSpanOversized(oldDoc, newDoc, rawGaps[i + 1], maxChars))
+    ) {
+      const next = rawGaps[i + 1];
+      const bridged: LineSpan = {
+        oldStart: gap.oldStart,
+        oldEnd: next.oldEnd,
+        newStart: gap.newStart,
+        newEnd: next.newEnd,
+      };
+      if (bridged.oldEnd - bridged.oldStart === bridged.newEnd - bridged.newStart) {
+        const bridgedSplit = splitEqualLengthRuns(oldDoc, newDoc, bridged, contextLines, deadline);
+        if (bridgedSplit === null) return null;
+        let bridgedChars = 0;
+        for (let k = 0; k < bridgedSplit.length; k++) {
+          bridgedChars += spanCharLength(oldDoc, newDoc, bridgedSplit[k]);
+        }
+        const pairChars =
+          spanCharLength(oldDoc, newDoc, gap) + spanCharLength(oldDoc, newDoc, next);
+        if (bridgedChars < pairChars) {
+          appendSpans(refinedGaps, bridgedSplit);
+          i += 1;
+          continue;
+        }
+      }
+    }
+    if (isSpanOversized(oldDoc, newDoc, gap, maxChars)) {
+      const equalSplit = splitEqualLengthRuns(oldDoc, newDoc, gap, contextLines, deadline);
+      if (equalSplit === null) return null;
+      appendSpans(refinedGaps, equalSplit);
     } else {
-      splitGaps.push(gap);
+      refinedGaps.push(gap);
+    }
+  }
+  return refinedGaps;
+}
+
+type DecomposeResult = {
+  spans: LineSpan[];
+  degraded?: DiffDegradedReason;
+};
+
+function decomposeChangedSpans(
+  oldDoc: TokenizedLines,
+  newDoc: TokenizedLines,
+  outer: LineSpan,
+  contextLines: number,
+  maxChars: number,
+  deadline: number,
+): DecomposeResult {
+  if (Date.now() >= deadline) {
+    return { spans: [], degraded: 'timeout' };
+  }
+  if (!isSpanOversized(oldDoc, newDoc, outer, maxChars)) {
+    return { spans: [outer] };
+  }
+
+  // Prefer index-aligned equal-length run stripping first so equal-length spans with
+  // swapped unique boundary lines (e.g. `X R*50000 Y` <-> `Y R*50000 X`) decompose
+  // directly into localized hunks without misaligned unique-line anchors amplifying size.
+  let candidateSpans: LineSpan[];
+  if (outer.oldEnd - outer.oldStart === outer.newEnd - outer.newStart) {
+    const equalRuns = splitEqualLengthRuns(oldDoc, newDoc, outer, contextLines, deadline);
+    if (equalRuns === null) return { spans: [], degraded: 'timeout' };
+    candidateSpans = equalRuns;
+  } else {
+    candidateSpans = [outer];
+  }
+
+  const resolvedSpans: LineSpan[] = [];
+  for (let i = 0; i < candidateSpans.length; i++) {
+    if ((i & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) {
+      return { spans: [], degraded: 'timeout' };
+    }
+    const candidate = candidateSpans[i];
+    if (isSpanOversized(oldDoc, newDoc, candidate, maxChars)) {
+      const anchored = splitByUniqueAnchors(
+        oldDoc,
+        newDoc,
+        candidate,
+        contextLines,
+        maxChars,
+        deadline,
+      );
+      if (anchored === null) return { spans: [], degraded: 'timeout' };
+      appendSpans(resolvedSpans, anchored);
+    } else {
+      resolvedSpans.push(candidate);
     }
   }
 
-  if (splitGaps.length <= 1) return splitGaps;
+  if (resolvedSpans.length <= 1) {
+    return { spans: resolvedSpans };
+  }
 
   // Coalesce adjacent changed spans whose unchanged gap is small enough that their
   // context windows overlap, matching standard unified diff hunk grouping.
   const maxContextGap = contextLines * 2;
-  const merged: LineSpan[] = [splitGaps[0]];
-  for (let i = 1; i < splitGaps.length; i++) {
+  const merged: LineSpan[] = [{ ...resolvedSpans[0] }];
+  for (let i = 1; i < resolvedSpans.length; i++) {
+    if ((i & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) {
+      return { spans: [], degraded: 'timeout' };
+    }
     const prev = merged[merged.length - 1];
-    const curr = splitGaps[i];
+    const curr = resolvedSpans[i];
     const oldGap = curr.oldStart - prev.oldEnd;
     const newGap = curr.newStart - prev.newEnd;
     if (oldGap <= maxContextGap && newGap <= maxContextGap) {
@@ -419,14 +572,14 @@ function decomposeChangedSpans(
       merged.push({ ...curr });
     }
   }
-  return merged;
+  return { spans: merged };
 }
 
 /**
  * Computes Git-style unified and split diff hunks using jsdiff's Myers O(ND) structuredPatch,
- * stripping unchanged prefix/suffix and Patience-anchored unchanged regions first so large
- * ARXML files with localized or multi-module edits compute exact diffs within milliseconds
- * while still honoring size and time budgets for genuinely massive rewrites.
+ * stripping unchanged prefix/suffix, aligned equal-length runs, and Patience-anchored
+ * unchanged regions first so large ARXML files with localized or multi-module edits compute
+ * exact diffs within milliseconds while honoring unified size and time budgets.
  */
 export function computeFileDiff(
   before: string | null,
@@ -434,66 +587,101 @@ export function computeFileDiff(
   contextLines = 3,
   options?: ComputeDiffOptions,
 ): FileDiffResult {
+  const maxChars = options?.maxChars ?? DEFAULT_DIFF_MAX_CHARS;
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_DIFF_TIMEOUT_MS;
+  const maxEditLength = options?.maxEditLength ?? DEFAULT_DIFF_MAX_EDIT_LENGTH;
+
   const oldStr = normalizeText(before);
   const newStr = normalizeText(after);
-  const totalOldLines = splitNormalizedLines(oldStr).length;
-  const totalNewLines = splitNormalizedLines(newStr).length;
+  const oldDoc = tokenizeLines(oldStr);
+  const newDoc = tokenizeLines(newStr);
+  const totalOldLines = oldDoc.lines.length;
+  const totalNewLines = newDoc.lines.length;
 
   if (oldStr === newStr) {
     return { additions: 0, deletions: 0, hunks: [], totalOldLines, totalNewLines };
   }
 
-  const maxChars = options?.maxChars ?? DEFAULT_DIFF_MAX_CHARS;
-  const timeoutMs = options?.timeoutMs ?? DEFAULT_DIFF_TIMEOUT_MS;
-  const maxEditLength = options?.maxEditLength ?? DEFAULT_DIFF_MAX_EDIT_LENGTH;
-
-  const oldTokens = tokenizeLinesKeepNewline(oldStr);
-  const newTokens = tokenizeLinesKeepNewline(newStr);
-  const outer = trimSpan(oldTokens, newTokens, 0, oldTokens.length, 0, newTokens.length);
-  const spans = decomposeChangedSpans(oldTokens, newTokens, outer, contextLines, maxChars);
-
-  const windows: LineSpan[] = spans.map((span) => ({
-    oldStart: Math.max(0, span.oldStart - contextLines),
-    oldEnd: Math.min(oldTokens.length, span.oldEnd + contextLines),
-    newStart: Math.max(0, span.newStart - contextLines),
-    newEnd: Math.min(newTokens.length, span.newEnd + contextLines),
-  }));
-
-  // Coalesce expanded windows if context expansion caused neighbors to touch or overlap.
-  const coalescedWindows: LineSpan[] = [];
-  for (const win of windows) {
-    const prev = coalescedWindows[coalescedWindows.length - 1];
-    if (prev && win.oldStart <= prev.oldEnd && win.newStart <= prev.newEnd) {
-      prev.oldEnd = Math.max(prev.oldEnd, win.oldEnd);
-      prev.newEnd = Math.max(prev.newEnd, win.newEnd);
-    } else {
-      coalescedWindows.push({ ...win });
-    }
-  }
-
-  let effectiveChangedChars = 0;
-  for (const win of coalescedWindows) {
-    effectiveChangedChars += spanCharLength(oldTokens, newTokens, win);
-  }
-  if (effectiveChangedChars > maxChars) {
+  const deadline = Date.now() + timeoutMs;
+  if (Date.now() >= deadline) {
     return {
       additions: 0,
       deletions: 0,
       hunks: [],
       totalOldLines,
       totalNewLines,
-      degraded: 'size-limit',
+      degraded: 'timeout',
     };
+  }
+
+  const outer = trimSpan(oldDoc, newDoc, 0, totalOldLines, 0, totalNewLines);
+  const decomposed = decomposeChangedSpans(oldDoc, newDoc, outer, contextLines, maxChars, deadline);
+  if (decomposed.degraded) {
+    return {
+      additions: 0,
+      deletions: 0,
+      hunks: [],
+      totalOldLines,
+      totalNewLines,
+      degraded: decomposed.degraded,
+    };
+  }
+
+  // Expand each span by context lines, coalesce touching/overlapping windows on the fly,
+  // and enforce the char budget incrementally so high-segment inputs degrade immediately.
+  const coalescedWindows: LineSpan[] = [];
+  let effectiveChangedChars = 0;
+  for (let i = 0; i < decomposed.spans.length; i++) {
+    if ((i & (DEADLINE_CHECK_STRIDE - 1)) === 0 && Date.now() >= deadline) {
+      return {
+        additions: 0,
+        deletions: 0,
+        hunks: [],
+        totalOldLines,
+        totalNewLines,
+        degraded: 'timeout',
+      };
+    }
+    const span = decomposed.spans[i];
+    const win: LineSpan = {
+      oldStart: Math.max(0, span.oldStart - contextLines),
+      oldEnd: Math.min(totalOldLines, span.oldEnd + contextLines),
+      newStart: Math.max(0, span.newStart - contextLines),
+      newEnd: Math.min(totalNewLines, span.newEnd + contextLines),
+    };
+    const prev = coalescedWindows[coalescedWindows.length - 1];
+    if (prev && win.oldStart <= prev.oldEnd && win.newStart <= prev.newEnd) {
+      const prevOldEnd = prev.oldEnd;
+      const prevNewEnd = prev.newEnd;
+      prev.oldEnd = Math.max(prev.oldEnd, win.oldEnd);
+      prev.newEnd = Math.max(prev.newEnd, win.newEnd);
+      for (let j = prevOldEnd; j < prev.oldEnd; j++)
+        effectiveChangedChars += lineCharLength(oldDoc, j);
+      for (let j = prevNewEnd; j < prev.newEnd; j++)
+        effectiveChangedChars += lineCharLength(newDoc, j);
+    } else {
+      coalescedWindows.push(win);
+      effectiveChangedChars += spanCharLength(oldDoc, newDoc, win);
+    }
+    if (effectiveChangedChars > maxChars) {
+      return {
+        additions: 0,
+        deletions: 0,
+        hunks: [],
+        totalOldLines,
+        totalNewLines,
+        degraded: 'size-limit',
+      };
+    }
   }
 
   let additions = 0;
   let deletions = 0;
   const hunks: DiffHunk[] = [];
-  const deadline = Date.now() + timeoutMs;
 
   for (const win of coalescedWindows) {
-    const remainingMs = Math.max(1, deadline - Date.now());
-    if (Date.now() > deadline) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
       return {
         additions: 0,
         deletions: 0,
@@ -504,8 +692,8 @@ export function computeFileDiff(
       };
     }
 
-    const winOldStr = oldTokens.slice(win.oldStart, win.oldEnd).join('');
-    const winNewStr = newTokens.slice(win.newStart, win.newEnd).join('');
+    const winOldStr = joinLineWindow(oldDoc, win.oldStart, win.oldEnd);
+    const winNewStr = joinLineWindow(newDoc, win.newStart, win.newEnd);
     const patch = structuredPatch('before', 'after', winOldStr, winNewStr, '', '', {
       context: contextLines,
       timeout: remainingMs,
@@ -545,7 +733,7 @@ export function computeFileDiff(
         }
       }
 
-      const rows = attachInlineDiffs(rawRows);
+      const rows = attachInlineDiffs(rawRows, deadline);
       hunks.push({
         header: `@@ -${shiftedOldStart},${hunk.oldLines} +${shiftedNewStart},${hunk.newLines} @@`,
         oldStart: shiftedOldStart,

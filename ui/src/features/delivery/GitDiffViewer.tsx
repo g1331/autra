@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Columns2, FileCode2, FileDiff, ListTree } from 'lucide-react';
+import { AlertTriangle, Columns2, FileCode2, FileDiff, Info, ListTree } from 'lucide-react';
 import { Button } from '../../shared/ui/Button';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
@@ -7,6 +7,7 @@ import { iconSize } from '../../shared/ui/icons';
 import {
   computeFileDiff,
   extractSemanticChanges,
+  type ComputeDiffOptions,
   type FileDiffResult,
   type InlineToken,
 } from './diffEngine';
@@ -18,24 +19,44 @@ export type SaveDiffFile = {
   after: string | null;
 };
 
+export type NonHunkChangeKind = 'line-endings' | 'empty-added' | 'empty-deleted';
+
+/**
+ * Strictly compares raw `before` / `after` content and existence (`null` vs `""`)
+ * without normalizing line endings, matching backend disk persistence rules.
+ */
 export function hasSaveFileContentChange(file: SaveDiffFile): boolean {
   if (!file.changed) return false;
   if (file.before === undefined && file.after === undefined) return true;
   if (file.before === null && file.after === null) return false;
-  if (typeof file.before === 'string' && typeof file.after === 'string') {
-    return file.before.replace(/\r\n?/g, '\n') !== file.after.replace(/\r\n?/g, '\n');
-  }
   return file.before !== file.after;
 }
 
+export function detectNonHunkChange(
+  file: SaveDiffFile,
+  diff: FileDiffResult,
+): NonHunkChangeKind | null {
+  if (!hasSaveFileContentChange(file) || diff.degraded || diff.hunks.length > 0) {
+    return null;
+  }
+  if (file.before === null && file.after === '') return 'empty-added';
+  if (file.before === '' && file.after === null) return 'empty-deleted';
+  if (
+    typeof file.before === 'string' &&
+    typeof file.after === 'string' &&
+    file.before !== file.after
+  ) {
+    return 'line-endings';
+  }
+  return null;
+}
+
 export function hasEffectiveFileDiff(file: SaveDiffFile, diff: FileDiffResult): boolean {
-  if (!file.changed) return false;
+  if (!hasSaveFileContentChange(file)) return false;
   if (file.before === undefined && file.after === undefined) return true;
-  if (file.before === null && file.after === null) return false;
-  if (file.before === null && file.after !== null) return true;
-  if (file.before !== null && file.after === null) return true;
   if (diff.degraded) return true;
-  return diff.additions > 0 || diff.deletions > 0 || diff.hunks.length > 0;
+  if (diff.additions > 0 || diff.deletions > 0 || diff.hunks.length > 0) return true;
+  return detectNonHunkChange(file, diff) !== null;
 }
 
 export type GitDiffViewerMode = 'arxml-save' | 'external-disk-change';
@@ -69,12 +90,14 @@ export function GitDiffViewer({
   onSelectPath,
   mode = 'arxml-save',
   excludesUnsavedDrafts = false,
+  diffOptions,
 }: {
   files: readonly SaveDiffFile[];
   selectedPath: string;
   onSelectPath: (path: string) => void;
   mode?: GitDiffViewerMode;
   excludesUnsavedDrafts?: boolean;
+  diffOptions?: ComputeDiffOptions;
 }) {
   const { t } = useLocale();
   const isExternalDiskChange = mode === 'external-disk-change';
@@ -86,31 +109,35 @@ export function GitDiffViewer({
   const analyzed = useMemo(
     () =>
       files.map((file) => {
-        const diff = computeFileDiff(file.before, file.after);
+        const diff = computeFileDiff(file.before, file.after, 3, diffOptions);
         const semantic = isExternalDiskChange
           ? []
           : extractSemanticChanges(file.before, file.after, diff);
+        const nonHunkChange = detectNonHunkChange(file, diff);
         const effectiveChanged = hasEffectiveFileDiff(file, diff);
-        return { file, diff, semantic, effectiveChanged };
+        return { file, diff, semantic, nonHunkChange, effectiveChanged };
       }),
-    [files, isExternalDiskChange],
+    [files, isExternalDiskChange, diffOptions],
   );
 
   const changedFiles = analyzed.filter((entry) => entry.effectiveChanged);
-  const navEntries = changedOnly && changedFiles.length > 0 ? changedFiles : analyzed;
+  const navEntries = changedOnly ? changedFiles : analyzed;
   const activeEntry =
-    navEntries.find((entry) => entry.file.path === selectedPath) ??
-    navEntries[0] ??
-    analyzed.find((entry) => entry.file.path === selectedPath) ??
-    analyzed[0] ??
-    null;
+    navEntries.find((entry) => entry.file.path === selectedPath) ?? navEntries[0] ?? null;
 
-  const totalAdditions = analyzed.reduce(
-    (sum, item) => sum + (item.effectiveChanged ? item.diff.additions : 0),
+  const degradedChangedCount = changedFiles.filter((item) => Boolean(item.diff.degraded)).length;
+  const exactChangedCount = changedFiles.length - degradedChangedCount;
+  const allChangedNonHunkOnly =
+    changedFiles.length > 0 &&
+    degradedChangedCount === 0 &&
+    changedFiles.every((item) => item.nonHunkChange !== null);
+
+  const totalAdditions = changedFiles.reduce(
+    (sum, item) => sum + (item.diff.degraded ? 0 : item.diff.additions),
     0,
   );
-  const totalDeletions = analyzed.reduce(
-    (sum, item) => sum + (item.effectiveChanged ? item.diff.deletions : 0),
+  const totalDeletions = changedFiles.reduce(
+    (sum, item) => sum + (item.diff.degraded ? 0 : item.diff.deletions),
     0,
   );
 
@@ -123,6 +150,18 @@ export function GitDiffViewer({
     if (file.before === null && file.after !== null) return t('workflow.save.newFile');
     if (file.before !== null && file.after === null) return t('workflow.save.deletedFile');
     return effectiveChanged ? t('workflow.save.changed') : t('workflow.save.unchanged');
+  };
+
+  const nonHunkNoticeText = (kind: NonHunkChangeKind) => {
+    if (kind === 'line-endings') return t('workflow.save.lineEndingOnly');
+    if (kind === 'empty-added') {
+      return isExternalDiskChange
+        ? t('workflow.externalDiff.emptyFileAdded')
+        : t('workflow.save.emptyFileAdded');
+    }
+    return isExternalDiskChange
+      ? t('workflow.externalDiff.emptyFileDeleted')
+      : t('workflow.save.emptyFileDeleted');
   };
 
   return (
@@ -210,50 +249,85 @@ export function GitDiffViewer({
           >
             {changedOnly ? t('workflow.save.showChangedOnly') : t('workflow.save.showAllFiles')}
           </Button>
-          <span className="diff-stats mono">
-            <span className="diff-stat-add">+{totalAdditions}</span>
-            <span className="diff-stat-del">−{totalDeletions}</span>
-          </span>
+          {degradedChangedCount > 0 ? (
+            exactChangedCount === 0 ? (
+              <span className="diff-stats mono" data-testid="git-diff-toolbar-stats">
+                <span className="diff-stat-muted" data-testid="git-diff-toolbar-degraded">
+                  {t('workflow.save.statsUnavailable', { count: degradedChangedCount })}
+                </span>
+              </span>
+            ) : (
+              <span className="diff-stats mono" data-testid="git-diff-toolbar-stats">
+                <span className="diff-stat-muted" data-testid="git-diff-toolbar-partial">
+                  {t('workflow.save.statsPartial', {
+                    counted: exactChangedCount,
+                    total: changedFiles.length,
+                  })}
+                </span>
+                <span className="diff-stat-add">+{totalAdditions}</span>
+                <span className="diff-stat-del">−{totalDeletions}</span>
+              </span>
+            )
+          ) : !allChangedNonHunkOnly ? (
+            <span className="diff-stats mono" data-testid="git-diff-toolbar-stats">
+              <span className="diff-stat-add">+{totalAdditions}</span>
+              <span className="diff-stat-del">−{totalDeletions}</span>
+            </span>
+          ) : null}
         </div>
       </div>
 
       <div className="preview-layout git-diff-layout">
         <nav aria-label={t('workflow.save.files')} className="diff-file-nav">
-          {navEntries.map(({ file, diff, effectiveChanged }) => {
-            const shown = displayPath(file.path);
-            const fileName = shown.split(/[\\/]/).at(-1) ?? shown;
-            return (
-              <Button
-                key={file.path}
-                variant="ghost"
-                className="diff-file-nav-item"
-                aria-current={activeEntry?.file.path === file.path ? 'true' : undefined}
-                title={shown}
-                onClick={() => onSelectPath(file.path)}
-              >
-                <span className="diff-file-nav-main">
-                  <FileCode2 size={iconSize.inline} aria-hidden="true" />
-                  <span className="diff-file-nav-name mono">{fileName}</span>
-                </span>
-                <span className="diff-file-nav-badges mono">
-                  {effectiveChanged ? (
-                    diff.degraded ? (
-                      <span className="diff-stat-muted" data-testid="git-diff-nav-degraded">
-                        {t('workflow.save.changed')}
-                      </span>
+          {navEntries.length === 0 ? (
+            <p className="diff-empty" data-testid="git-diff-empty-changed">
+              {t('workflow.save.noChangedFiles')}
+            </p>
+          ) : (
+            navEntries.map(({ file, diff, nonHunkChange, effectiveChanged }) => {
+              const shown = displayPath(file.path);
+              const fileName = shown.split(/[\\/]/).at(-1) ?? shown;
+              return (
+                <Button
+                  key={file.path}
+                  variant="ghost"
+                  className="diff-file-nav-item"
+                  aria-current={activeEntry?.file.path === file.path ? 'true' : undefined}
+                  title={shown}
+                  onClick={() => onSelectPath(file.path)}
+                >
+                  <span className="diff-file-nav-main">
+                    <FileCode2 size={iconSize.inline} aria-hidden="true" />
+                    <span className="diff-file-nav-name mono">{fileName}</span>
+                  </span>
+                  <span className="diff-file-nav-badges mono">
+                    {effectiveChanged ? (
+                      diff.degraded ? (
+                        <span className="diff-stat-muted" data-testid="git-diff-nav-degraded">
+                          {fileStatusBadge(file, effectiveChanged)}
+                        </span>
+                      ) : nonHunkChange === 'line-endings' ? (
+                        <span className="diff-stat-muted" data-testid="git-diff-nav-line-endings">
+                          CRLF ↔ LF
+                        </span>
+                      ) : nonHunkChange !== null ? (
+                        <span className="diff-stat-muted" data-testid="git-diff-nav-empty-file">
+                          {fileStatusBadge(file, effectiveChanged)}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="diff-stat-add">+{diff.additions}</span>
+                          <span className="diff-stat-del">−{diff.deletions}</span>
+                        </>
+                      )
                     ) : (
-                      <>
-                        <span className="diff-stat-add">+{diff.additions}</span>
-                        <span className="diff-stat-del">−{diff.deletions}</span>
-                      </>
-                    )
-                  ) : (
-                    <span className="diff-stat-muted">{t('workflow.save.unchanged')}</span>
-                  )}
-                </span>
-              </Button>
-            );
-          })}
+                      <span className="diff-stat-muted">{t('workflow.save.unchanged')}</span>
+                    )}
+                  </span>
+                </Button>
+              );
+            })
+          )}
         </nav>
 
         <section className="diff-stage">
@@ -267,8 +341,11 @@ export function GitDiffViewer({
                   <span className="role-tag" data-testid="git-diff-file-status">
                     {fileStatusBadge(activeEntry.file, activeEntry.effectiveChanged)}
                   </span>
-                  {!activeEntry.diff.degraded ? (
-                    <span className="diff-stats mono">
+                  {activeEntry.effectiveChanged &&
+                  !activeEntry.diff.degraded &&
+                  !activeEntry.nonHunkChange &&
+                  activeEntry.diff.hunks.length > 0 ? (
+                    <span className="diff-stats mono" data-testid="git-diff-file-stats">
                       <span className="diff-stat-add">+{activeEntry.diff.additions}</span>
                       <span className="diff-stat-del">−{activeEntry.diff.deletions}</span>
                     </span>
@@ -284,6 +361,15 @@ export function GitDiffViewer({
                       ? t('workflow.save.diffDegradedTimeout')
                       : t('workflow.save.diffDegradedSize')}
                   </p>
+                </div>
+              ) : activeEntry.nonHunkChange ? (
+                <div
+                  className="diff-info-notice"
+                  role="status"
+                  data-testid="git-diff-non-hunk-change"
+                >
+                  <Info size={iconSize.inline} aria-hidden="true" />
+                  <p>{nonHunkNoticeText(activeEntry.nonHunkChange)}</p>
                 </div>
               ) : !activeEntry.effectiveChanged || activeEntry.diff.hunks.length === 0 ? (
                 <p className="diff-empty">{t('workflow.save.noDiffChanges')}</p>
@@ -385,6 +471,18 @@ export function GitDiffViewer({
                   ))}
                 </div>
               )}
+            </div>
+          ) : changedOnly && analyzed.length > 0 ? (
+            <div
+              className="diff-file-card diff-empty-stage"
+              data-testid="git-diff-no-changed-stage"
+            >
+              <p className="diff-empty">{t('workflow.save.noChangedFilesEmpty')}</p>
+              <div className="diff-empty-actions">
+                <Button variant="secondary" size="sm" onClick={() => setChangedOnly(false)}>
+                  {t('workflow.save.showAllFiles')}
+                </Button>
+              </div>
             </div>
           ) : null}
         </section>

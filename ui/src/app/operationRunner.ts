@@ -121,13 +121,18 @@ export function createOperationRunner(
           : diagnostics
         : null;
       const shouldFocusExternalSdkInput = externalSdkOp && isExternalSdkDirectoryError(error);
-      setNotice({
-        tone: 'error',
+      const errorNotice = {
+        tone: 'error' as const,
         text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
         detail: text,
         ...(shouldFocusExternalSdkInput ? { focusAction: 'external-sdk-input' as const } : {}),
         ...(stage === 'save' ? { persistent: true as const } : {}),
-      });
+      };
+      if (stage === 'save') {
+        patchState({ notice: null, saveErrorNotice: errorNotice });
+      } else {
+        setNotice(errorNotice);
+      }
       if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
       if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });
       if (
@@ -145,7 +150,10 @@ export function createOperationRunner(
       if (stage) markStage(stage, 'failed', text);
       // A background integration inspection also updates validation, but must not open the drawer.
       if (stage === 'validate') field('toolWindow')('problems');
-      if (stateRef.current.savingForReplacement && operation.kind === 'savePreview') {
+      if (
+        stateRef.current.savingForReplacement &&
+        (operation.kind === 'savePreview' || stage === 'save')
+      ) {
         pendingReplacement.current = null;
         patchState({ savingForReplacement: false, replacementReady: false });
       }
