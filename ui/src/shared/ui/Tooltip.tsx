@@ -109,9 +109,12 @@ export function TooltipProvider({
 export function Tooltip({
   label,
   side = 'bottom',
+  openOnOverflow = false,
   children,
 }: {
   label: string;
+  /** For transient text driven by hover/focus on another control. */
+  openOnOverflow?: boolean;
   side?: 'top' | 'right' | 'bottom' | 'left';
   children: ReactElement;
 }) {
@@ -121,6 +124,15 @@ export function Tooltip({
   const trimmedLabel = label.trim();
 
   useEffect(() => retainModalityTracking(), []);
+
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = trigger.current;
+    if (!openOnOverflow || !el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setOpen(el.scrollWidth > el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [openOnOverflow, label]);
 
   const handleTriggerFocus = (event: FocusEvent<HTMLElement>) => {
     const el = event.currentTarget;
@@ -158,6 +170,7 @@ export function Tooltip({
     <Primitive.Root open={open} onOpenChange={handleOpenChange}>
       <Primitive.Trigger
         asChild
+        ref={openOnOverflow ? trigger : undefined}
         data-tooltip-label={trimmedLabel || undefined}
         onFocus={handleTriggerFocus}
         onPointerMove={handleTriggerPointerMove}

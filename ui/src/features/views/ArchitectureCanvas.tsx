@@ -859,15 +859,25 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             className={activePath ? 'arch-flow-icon is-active' : 'arch-flow-icon'}
             aria-hidden="true"
           />
-          <Tooltip label={flowLabel}>
+          {activePath ? (
+            <Tooltip label={flowLabel} openOnOverflow>
+              <span
+                className="arch-flow-text is-active"
+                data-copy-role="data"
+                data-copy-key={activePath.labelKey}
+              >
+                {flowLabel}
+              </span>
+            </Tooltip>
+          ) : (
             <span
-              className={activePath ? 'arch-flow-text is-active' : 'arch-flow-text'}
-              data-copy-role={activePath ? 'data' : 'standing'}
-              data-copy-key={activePath ? activePath.labelKey : 'editor.arch.flowIdle'}
+              className="arch-flow-text"
+              data-copy-role="standing"
+              data-copy-key="editor.arch.flowIdle"
             >
               {flowLabel}
             </span>
-          </Tooltip>
+          )}
           {!activePath ? (
             <HelpHint
               label={t('editor.arch.flowHelpLabel')}
