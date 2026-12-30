@@ -62,14 +62,18 @@ export function StructureEditor({
     return parent ? `${parent}/${creation.shortName}` : null;
   }
   function addCreation(definitionId: string, parent: ObjectRef, sourceId: string) {
-    c.stageChange({
+    const changeId = crypto.randomUUID();
+    const staged = c.stageChange({
       op: 'create-instance',
-      changeId: crypto.randomUUID(),
+      changeId,
       parent,
       sourceId,
       definitionId,
       shortName: '',
     });
+    if (staged !== false) {
+      c.requestInspectorFocus?.({ kind: 'creation', changeId, objectId: object.objectId });
+    }
   }
   function stageField(
     creation: Creation,

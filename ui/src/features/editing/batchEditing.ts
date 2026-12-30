@@ -216,8 +216,8 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
     };
   }
 
-  function stageChange(change: ConfigurationChange) {
-    if (stateRef.current.updateInstalling) return;
+  function stageChange(change: ConfigurationChange): boolean {
+    if (stateRef.current.updateInstalling) return false;
     const changes = stateRef.current.changes;
     const index = changes.findIndex((item) => item.changeId === change.changeId);
     replaceDrafts(
@@ -225,6 +225,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         ? [...changes, change]
         : changes.map((item, position) => (position === index ? change : item)),
     );
+    return true;
   }
 
   function replaceDrafts(changes: ConfigurationChange[]) {

@@ -289,6 +289,8 @@ export function buildQuickOpenItems(
       projection,
       linProjection,
       linProjectionStatus,
+      undefined,
+      inspection,
     );
     pushUnique({
       kind: 'module',
@@ -309,6 +311,8 @@ export function buildQuickOpenItems(
       projection,
       linProjection,
       linProjectionStatus,
+      undefined,
+      inspection,
     );
     pushUnique({
       kind: 'module',

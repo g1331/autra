@@ -762,9 +762,9 @@ function computeArchitectureModel(
     ),
     BswM: makeModule(
       'BswM',
-      'teal',
+      info('BswM') ? 'teal' : 'neutral',
       modeRulesCount > 0 ? `${modeRulesCount} Mode` : `${info('BswM')?.count ?? 0}`,
-      'scheduling',
+      'configuration',
     ),
     Det: makeModule(
       'Det',
@@ -974,10 +974,15 @@ function computeArchitectureModel(
       'LSduR',
       lsdurPresent ? 'blue' : 'neutral',
       lsdurPresent ? 'PduR / CanTp ↔ CanIf' : '',
-      'communication',
+      'configuration',
       {
         planned: false,
         presentOverride: lsdurPresent,
+        configStateOverride: info('LSduR')
+          ? 'configured'
+          : lsdurPresent
+            ? 'inferred'
+            : 'unconfigured',
       },
     ),
     CanIf: makeModule(

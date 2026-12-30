@@ -1,0 +1,1134 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import App from '../src/app/App';
+import { buildQuickOpenItems, filterQuickOpenItems } from '../src/app/quickOpen';
+import { ProblemsTable } from '../src/app/Problems';
+import { resolveSmartFixRoute } from '../src/app/problemGuidance';
+import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
+import { ConfigurationDocument } from '../src/features/editing/ContainerView';
+import {
+  detectInferredLsduR,
+  executeModuleNavigation,
+  findModuleRootObjects,
+  moduleConfigurationState,
+  resolveModuleNavigation,
+} from '../src/features/views/model';
+import { previewLanguage, translate } from '../src/i18n';
+import { TooltipProvider } from '../src/shared/ui/Tooltip';
+import {
+  mockCapabilities,
+  mockController,
+  mockProjection,
+  mockWorkspace,
+} from './support/workbench-state.mjs';
+
+const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    setTitle: vi.fn().mockResolvedValue(undefined),
+    onCloseRequested: vi.fn().mockResolvedValue(() => {}),
+    onResized: vi.fn().mockResolvedValue(() => {}),
+    isMaximized: vi.fn().mockResolvedValue(false),
+    onDragDropEvent: vi.fn().mockResolvedValue(() => {}),
+  }),
+}));
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: vi.fn().mockResolvedValue(() => {}),
+}));
+vi.mock('@tauri-apps/plugin-dialog', () => ({ open: native.open, confirm: vi.fn() }));
+
+let reducedMotionMatches = false;
+window.matchMedia = vi.fn((query) => ({
+  matches: query === '(prefers-reduced-motion: reduce)' ? reducedMotionMatches : false,
+  media: query,
+  addEventListener: () => {},
+  removeEventListener: () => {},
+  addListener: () => {},
+  removeListener: () => {},
+  dispatchEvent: () => false,
+}));
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  disconnect() {}
+};
+
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/features/views/ArchitectureCanvas'),
+    import('../src/features/views/CommunicationView'),
+    import('../src/features/views/CommunicationNmPanel'),
+    import('../src/features/views/CommunicationGatewayPanel'),
+    import('../src/features/editing/ContainerView'),
+    import('../src/features/editing/ObjectEditor'),
+    import('../src/features/editing/StructureEditor'),
+    import('../src/app/CommandPalette'),
+    import('../src/app/PreviewDialogs'),
+  ]);
+});
+
+beforeEach(() => {
+  reducedMotionMatches = false;
+  delete document.documentElement.dataset.reducedMotion;
+  localStorage.clear();
+  previewLanguage('zh-CN');
+  native.invoke.mockReset();
+  native.open.mockReset();
+});
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  delete document.documentElement.dataset.reducedMotion;
+  reducedMotionMatches = false;
+  previewLanguage('system');
+  vi.clearAllMocks();
+});
+
+function makeModule(name, overrides = {}) {
+  return {
+    objectId: `mod-${name.toLowerCase()}`,
+    parentId: null,
+    sourceId: 'src-ecuc',
+    path: `/Configuration/${name}`,
+    shortName: name,
+    kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+    definitionId: `/AUTOSAR/EcucDefs/${name}`,
+    writable: true,
+    reason: null,
+    ...overrides,
+  };
+}
+
+function makeContainer(objectId, parentId, path, definitionId, overrides = {}) {
+  return {
+    objectId,
+    parentId,
+    sourceId: 'src-ecuc',
+    path,
+    shortName: path.split('/').at(-1),
+    kind: 'ECUC-CONTAINER-VALUE',
+    definitionId,
+    writable: true,
+    reason: null,
+    ...overrides,
+  };
+}
+
+function makeField(fieldId, objectId, definitionId, lexeme = '10') {
+  return {
+    fieldId,
+    objectId,
+    definitionId,
+    elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+    kind: 'integer',
+    lowerMultiplicity: 1,
+    upperMultiplicity: 1,
+    unit: null,
+    minimum: '1',
+    maximum: '65535',
+    enumeration: [],
+    defaultValue: null,
+    defaultOrigin: null,
+    referenceDestinations: [],
+    description: null,
+    writable: true,
+    reason: null,
+    current: { state: 'explicit', value: { kind: 'integer', lexeme } },
+    reference: null,
+    linkedEdit: null,
+  };
+}
+
+function makeDefinition(definitionId, lower = 0, upper = null) {
+  return {
+    definitionId,
+    elementKind: 'ECUC-PARAM-CONF-CONTAINER-DEF',
+    kind: null,
+    lowerMultiplicity: lower,
+    upperMultiplicity: upper,
+    unit: null,
+    minimum: null,
+    maximum: null,
+    enumeration: [],
+    defaultValue: null,
+    defaultOrigin: null,
+    referenceDestinations: [],
+    description: null,
+    writable: true,
+    reason: null,
+  };
+}
+
+function setupFullAppBridge({ projection, workspaceName = 'Phase0Ecu' }) {
+  let opened = false;
+  const caps = () =>
+    mockCapabilities({
+      fingerprint: '1:0',
+      hasWorkspace: opened,
+      language: 'zh-CN',
+      appearance: 'dark',
+      actions: ['open', 'create', 'edit', 'prepare-change', 'save', 'validate'].map((action) => ({
+        action,
+        available: true,
+        reason: null,
+      })),
+      recentProjects: [
+        {
+          kind: 'manifest',
+          name: workspaceName,
+          path: `/workspace/${workspaceName}/workbench-project.json`,
+          paths: [],
+          exists: true,
+        },
+      ],
+    });
+  const reply = (value, inputFingerprint) => ({
+    value,
+    capabilities: caps(),
+    inputFingerprint: inputFingerprint ?? caps().fingerprint,
+  });
+  native.invoke.mockImplementation(async (command, args = {}) => {
+    const reqFp = args?.fingerprint;
+    if (command === 'workbench_capabilities') return caps();
+    if (command === 'take_pending_external_open') return null;
+    if (command === 'open_member_project' || command === 'open_project') {
+      opened = true;
+      return reply(
+        mockWorkspace({
+          name: workspaceName,
+          files: ['/workspace/Phase0Ecu/EcucValues.arxml'],
+        }),
+        reqFp,
+      );
+    }
+    if (command === 'project_projection') {
+      return reply({ ...projection, inputFingerprint: caps().fingerprint }, reqFp);
+    }
+    if (command === 'inspect_integration') {
+      return reply(
+        {
+          profile: 'singlecore-ecu-v1',
+          description: null,
+          diagnostics: [],
+        },
+        reqFp,
+      );
+    }
+    if (command === 'assembly_projection') {
+      return reply(
+        {
+          revision: 'asm-1',
+          readOnlyReason: null,
+          compositions: [],
+          instances: [],
+          types: [],
+          interfaces: [],
+          ports: [],
+          connectors: [],
+          tasks: [],
+          events: [],
+          timingSources: [],
+          generationDiagnostics: [],
+        },
+        reqFp,
+      );
+    }
+    if (command === 'gateway_projection') {
+      return reply(
+        {
+          revision: 'gw-1',
+          channels: [],
+          pdurEndpoints: [],
+          comSignals: [],
+          pdurRoutes: [],
+          comMappings: [],
+          otherRoutes: [],
+          cycles: [],
+          canAuthorPdur: true,
+          pdurAuthorBlockedReason: null,
+          canAuthorComGw: true,
+          comGwAuthorBlockedReason: null,
+          comGwGenerationSupported: true,
+          comGwGenerationNotice: '',
+        },
+        reqFp,
+      );
+    }
+    if (command === 'lin_communication_projection') {
+      return reply({ workspaceRevision: 1, channels: [] }, reqFp);
+    }
+    if (command === 'read_project_source') return reply('<AUTOSAR/>', reqFp);
+    return reply(null, reqFp);
+  });
+}
+
+async function openProjectInApp(projection) {
+  setupFullAppBridge({ projection });
+  const view = render(React.createElement(App));
+  await waitFor(() => expect(view.getByText('Phase0Ecu')).toBeTruthy());
+  await act(async () => {
+    fireEvent.click(view.getByText('Phase0Ecu').closest('button'));
+  });
+  await waitFor(() => expect(view.getByTestId('architecture-canvas')).toBeTruthy());
+  return view;
+}
+
+describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanvas, Quick Open, and Problems', () => {
+  test('explicit BswM root routes to Configuration object across card click and Ctrl+P (never SchedulingView or Os)', () => {
+    const osRoot = makeModule('Os');
+    const bswmRoot = makeModule('BswM');
+    const projection = mockProjection({ objects: [osRoot, bswmRoot] });
+
+    const cardCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      treeFilter: 'old-filter',
+    });
+    const view = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller: cardCtrl }),
+      ),
+    );
+    const bswmCard = view.container.querySelector('.mod-card[data-mod="BswM"]');
+    expect(bswmCard?.getAttribute('data-present')).toBe('true');
+    fireEvent.click(bswmCard);
+
+    expect(cardCtrl.selectObject).toHaveBeenCalledTimes(1);
+    expect(cardCtrl.selectObject).toHaveBeenCalledWith('mod-bswm');
+    expect(cardCtrl.setTreeFilter).toHaveBeenCalledWith('');
+    expect(cardCtrl.openDocument).not.toHaveBeenCalledWith({ kind: 'scheduling' });
+    expect(cardCtrl.focusScheduling).not.toHaveBeenCalled();
+
+    // Quick Open resolver matches ArchitectureCanvas identically
+    const quickItems = buildQuickOpenItems(projection, null, [], null);
+    const quickBswm = quickItems.find((i) => i.kind === 'module' && i.moduleId === 'BswM');
+    expect(quickBswm?.configState).toBe('configured');
+    const navTarget = resolveModuleNavigation(
+      { moduleId: 'BswM' },
+      { projection, linProjection: null },
+    );
+    expect(navTarget).toEqual({
+      kind: 'select-object',
+      objectId: 'mod-bswm',
+      clearTreeFilter: true,
+    });
+  });
+
+  test('unconfigured BswM shows clear unconfigured guidance in zh-CN & en and NEVER routes to SchedulingView or selects Os', () => {
+    const osRoot = makeModule('Os');
+    const projection = mockProjection({ objects: [osRoot] });
+
+    const cardCtrl = mockController({ workspace: mockWorkspace(), projection });
+    const archView = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller: cardCtrl }),
+      ),
+    );
+    const bswmCard = archView.container.querySelector('.mod-card[data-mod="BswM"]');
+    expect(bswmCard?.getAttribute('data-present')).toBe('false');
+    expect(bswmCard?.getAttribute('data-config-state')).toBe('unconfigured');
+    expect(bswmCard?.textContent).toContain(translate('editor.arch.notConfigured'));
+    expect(bswmCard?.textContent).not.toContain('0 模式规则');
+
+    fireEvent.click(bswmCard);
+    expect(cardCtrl.clearActiveObject).toHaveBeenCalledTimes(1);
+    expect(cardCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
+      moduleId: 'BswM',
+      reason: 'notConfigured',
+    });
+    expect(cardCtrl.selectObject).not.toHaveBeenCalled();
+    expect(cardCtrl.openDocument).not.toHaveBeenCalledWith({ kind: 'scheduling' });
+    expect(cardCtrl.focusScheduling).not.toHaveBeenCalled();
+    cleanup();
+
+    // Verify clear localized banner in both zh-CN and en
+    for (const [lang, expectedTitle] of [
+      ['zh-CN', '当前工程未配置 BswM'],
+      ['en', 'BswM is not configured in this project'],
+    ]) {
+      previewLanguage(lang);
+      const cfgCtrl = mockController({
+        workspace: mockWorkspace(),
+        projection,
+        activeObjectId: null,
+        unconfiguredModuleHint: { moduleId: 'BswM', reason: 'notConfigured' },
+      });
+      const cfgView = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ConfigurationDocument, { controller: cfgCtrl }),
+        ),
+      );
+      const banner = cfgView.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('BswM');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('notConfigured');
+      expect(banner.textContent).toContain(expectedTitle);
+      expect(banner.querySelector('p.field-help')?.getAttribute('data-copy-key')).toBe(
+        'editor.arch.unconfiguredBswMBody',
+      );
+      cleanup();
+    }
+  });
+
+  test('multi-candidate BswM and LSduR roots open searchable picker with zero silent navigation before user selection', () => {
+    const bswmA = makeModule('BswM', {
+      objectId: 'bswm-core0',
+      shortName: 'BswM_Core0',
+      path: '/ConfigCore0/BswM_Core0',
+      sourceId: 'src-a',
+    });
+    const bswmB = makeModule('BswM', {
+      objectId: 'bswm-core1',
+      shortName: 'BswM_Core1',
+      path: '/ConfigCore1/BswM_Core1',
+      sourceId: 'src-b',
+    });
+    const lsdurA = makeModule('LSduR', {
+      objectId: 'lsdur-can0',
+      shortName: 'LSduR_Can0',
+      path: '/ConfigCan0/LSduR_Can0',
+      sourceId: 'src-a',
+    });
+    const lsdurB = makeModule('LSduR', {
+      objectId: 'lsdur-can1',
+      shortName: 'LSduR_Can1',
+      path: '/ConfigCan1/LSduR_Can1',
+      sourceId: 'src-b',
+    });
+    const projection = mockProjection({
+      objects: [bswmA, bswmB, lsdurA, lsdurB],
+      sources: [
+        { sourceId: 'src-a', path: '/workspace/Core0.arxml', readonly: false, sha256: 'a' },
+        { sourceId: 'src-b', path: '/workspace/Core1.arxml', readonly: false, sha256: 'b' },
+      ],
+    });
+    expect(findModuleRootObjects(projection, 'BswM').map((o) => o.objectId)).toEqual([
+      'bswm-core0',
+      'bswm-core1',
+    ]);
+    expect(findModuleRootObjects(projection, 'LSduR').map((o) => o.objectId)).toEqual([
+      'lsdur-can0',
+      'lsdur-can1',
+    ]);
+
+    const ctrl = mockController({ workspace: mockWorkspace(), projection });
+    const view = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller: ctrl }),
+      ),
+    );
+
+    // 1. Click BswM -> opens picker, zero selectObject before choice
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="BswM"]'));
+    expect(ctrl.selectObject).not.toHaveBeenCalled();
+    expect(ctrl.openDocument).not.toHaveBeenCalled();
+    const list = view.getByTestId('module-object-picker-list');
+    expect(list.querySelectorAll('button')).toHaveLength(2);
+
+    // Cancel -> zero navigation
+    fireEvent.click(
+      within(view.getByRole('dialog')).getByRole('button', { name: translate('action.cancel') }),
+    );
+    expect(ctrl.selectObject).not.toHaveBeenCalled();
+
+    // Open again, filter for Core1, click -> selects bswm-core1 once
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="BswM"]'));
+    fireEvent.change(view.getByTestId('module-object-picker-search'), {
+      target: { value: 'Core1' },
+    });
+    const filtered = view.getByTestId('module-object-picker-list').querySelectorAll('button');
+    expect(filtered).toHaveLength(1);
+    fireEvent.click(filtered[0]);
+    expect(ctrl.selectObject).toHaveBeenCalledTimes(1);
+    expect(ctrl.selectObject).toHaveBeenCalledWith('bswm-core1');
+
+    // 2. Click LSduR -> opens picker, pick second candidate lsdur-can1
+    ctrl.selectObject.mockClear();
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="LSduR"]'));
+    expect(ctrl.selectObject).not.toHaveBeenCalled();
+    const lsdurBtns = view.getByTestId('module-object-picker-list').querySelectorAll('button');
+    expect(lsdurBtns).toHaveLength(2);
+    fireEvent.click(lsdurBtns[1]);
+    expect(ctrl.selectObject).toHaveBeenCalledTimes(1);
+    expect(ctrl.selectObject).toHaveBeenCalledWith('lsdur-can1');
+    expect(ctrl.openDocument).not.toHaveBeenCalledWith({ kind: 'communication' });
+  });
+
+  test('inferred LSduR (CAN + PduR without explicit LSduR root) explains inference basis, guides to PduR/CanIf, never claims editable root or creates object', () => {
+    const canRoot = makeModule('Can');
+    const canIfRoot = makeModule('CanIf');
+    const pdurRoot = makeModule('PduR');
+    const projection = mockProjection({ objects: [canRoot, canIfRoot, pdurRoot] });
+
+    expect(detectInferredLsduR(projection)).toEqual({
+      inferred: true,
+      upstreams: ['PduR', 'CanIf'],
+    });
+    expect(moduleConfigurationState('LSduR', projection, null, 'idle')).toBe('inferred');
+
+    // Quick Open marks LSduR as inferred (never configured)
+    const quickItems = buildQuickOpenItems(projection, null, [], null);
+    const lsdurQuick = filterQuickOpenItems(quickItems, 'LSduR').modules.find(
+      (m) => m.moduleId === 'LSduR',
+    );
+    expect(lsdurQuick?.configState).toBe('inferred');
+
+    // ArchitectureCanvas card reflects inferred configState and muted dot (not verified green checkmark)
+    const stageChange = vi.fn();
+    const cardCtrl = mockController({
+      workspace: mockWorkspace(),
+      projection,
+      stageChange,
+    });
+    const archView = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller: cardCtrl }),
+      ),
+    );
+    const lsdurCard = archView.container.querySelector('.mod-card[data-mod="LSduR"]');
+    expect(lsdurCard?.getAttribute('data-present')).toBe('true');
+    expect(lsdurCard?.getAttribute('data-config-state')).toBe('inferred');
+    expect(lsdurCard?.querySelector('.status-icon-ok')).toBeNull();
+    expect(lsdurCard?.querySelector('.status-dot.muted')).not.toBeNull();
+
+    fireEvent.click(lsdurCard);
+    expect(cardCtrl.clearActiveObject).toHaveBeenCalledTimes(1);
+    expect(cardCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
+      moduleId: 'LSduR',
+      reason: 'inferred',
+      inferredFrom: ['PduR', 'CanIf'],
+    });
+    expect(cardCtrl.openDocument).not.toHaveBeenCalledWith({ kind: 'communication' });
+    expect(stageChange).not.toHaveBeenCalled();
+    cleanup();
+
+    // ConfigurationDocument renders honest inferred banner with upstream PduR & CanIf buttons
+    for (const lang of ['zh-CN', 'en']) {
+      previewLanguage(lang);
+      const cfgCtrl = mockController({
+        workspace: mockWorkspace(),
+        projection,
+        activeObjectId: null,
+        stageChange: vi.fn(),
+        unconfiguredModuleHint: {
+          moduleId: 'LSduR',
+          reason: 'inferred',
+          inferredFrom: ['PduR', 'CanIf'],
+        },
+      });
+      const cfgView = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ConfigurationDocument, { controller: cfgCtrl }),
+        ),
+      );
+      const banner = cfgView.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('LSduR');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('inferred');
+      expect(banner.textContent).toContain('PduR / CanIf');
+
+      fireEvent.click(cfgView.getByTestId('unconfigured-upstream-PduR'));
+      expect(cfgCtrl.selectObject).toHaveBeenCalledWith('mod-pdur');
+      expect(cfgCtrl.stageChange).not.toHaveBeenCalled();
+
+      cfgCtrl.selectObject.mockClear();
+      fireEvent.click(cfgView.getByTestId('unconfigured-upstream-CanIf'));
+      expect(cfgCtrl.selectObject).toHaveBeenCalledWith('mod-canif');
+      expect(cfgCtrl.stageChange).not.toHaveBeenCalled();
+      cleanup();
+    }
+
+    // Pure non-CAN project treats LSduR as cleanly notConfigured (not inferred)
+    const pureLinProj = mockProjection({ objects: [makeModule('Lin'), makeModule('LinIf')] });
+    expect(detectInferredLsduR(pureLinProj)).toEqual({ inferred: false, upstreams: [] });
+    expect(
+      resolveModuleNavigation(
+        { moduleId: 'LSduR' },
+        { projection: pureLinProj, linProjection: null },
+      ),
+    ).toEqual({
+      kind: 'unconfigured',
+      hint: { moduleId: 'LSduR', reason: 'notConfigured' },
+    });
+  });
+
+  test('staying on CommunicationView NM sub-tab and selecting LSduR via Ctrl+P lands cleanly on explicit LSduR root (never swallowed by NM)', async () => {
+    const projection = mockProjection({
+      objects: [
+        makeModule('Can'),
+        makeContainer(
+          'ctrl-0',
+          'mod-can',
+          '/Configuration/Can/CanController_0',
+          '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        ),
+        makeModule('CanIf'),
+        makeModule('PduR'),
+        makeModule('CanNm'),
+        makeModule('LSduR'),
+      ],
+      sources: [
+        { sourceId: 'src-ecuc', path: '/workspace/EcucValues.arxml', readonly: false, sha256: '1' },
+      ],
+    });
+
+    const view = await openProjectInApp(projection);
+
+    // 1. Enter CommunicationView NM sub-tab (simulating user parked on NM)
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="CanNm"]'));
+    await waitFor(() => expect(view.getByTestId('comm-nm-panel')).toBeTruthy());
+
+    // 2. Open Ctrl+P Quick Open, search LSduR, and select the LSduR module entry
+    fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    const paletteInput = await view.findByRole('combobox');
+    fireEvent.change(paletteInput, { target: { value: 'LSduR' } });
+    const moduleItem = await waitFor(() => {
+      const items = [...document.querySelectorAll('[cmdk-item]')];
+      const hit = items.find((el) => el.getAttribute('data-value') === 'module:LSduR');
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(moduleItem);
+
+    // 3. Must leave NM sub-tab and select explicit LSduR ECUC root object!
+    await waitFor(() => {
+      expect(view.queryByTestId('comm-nm-panel')).toBeNull();
+      const heading = view.container.querySelector('[data-object-title="mod-lsdur"]');
+      expect(heading?.textContent).toBe('LSduR');
+    });
+  });
+
+  test('staying on CommunicationView NM sub-tab and selecting inferred LSduR leaves NM and shows upstream guidance banner', async () => {
+    const projection = mockProjection({
+      objects: [
+        makeModule('Can'),
+        makeContainer(
+          'ctrl-0',
+          'mod-can',
+          '/Configuration/Can/CanController_0',
+          '/AUTOSAR/EcucDefs/Can/CanConfigSet/CanController',
+        ),
+        makeModule('CanIf'),
+        makeModule('PduR'),
+        makeModule('CanNm'),
+      ],
+      sources: [
+        { sourceId: 'src-ecuc', path: '/workspace/EcucValues.arxml', readonly: false, sha256: '1' },
+      ],
+    });
+
+    const view = await openProjectInApp(projection);
+
+    // Park on NM sub-tab
+    fireEvent.click(view.container.querySelector('.mod-card[data-mod="CanNm"]'));
+    await waitFor(() => expect(view.getByTestId('comm-nm-panel')).toBeTruthy());
+
+    // Ctrl+P -> LSduR
+    fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    const paletteInput = await view.findByRole('combobox');
+    fireEvent.change(paletteInput, { target: { value: 'LSduR' } });
+    const moduleItem = await waitFor(() => {
+      const items = [...document.querySelectorAll('[cmdk-item]')];
+      const hit = items.find((el) => el.getAttribute('data-value') === 'module:LSduR');
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(moduleItem);
+
+    await waitFor(() => {
+      expect(view.queryByTestId('comm-nm-panel')).toBeNull();
+      const banner = view.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('LSduR');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('inferred');
+      expect(banner.textContent).toContain('PduR / CanIf');
+    });
+  });
+
+  test('Problems routes BswM and LSduR findings directly to ECUC Locate (never SchedulingView or CommunicationView)', async () => {
+    const bswmObj = makeContainer(
+      'bswm-rule',
+      'mod-bswm',
+      '/Configuration/BswM/BswMRule_Startup',
+      '/AUTOSAR/EcucDefs/BswM/BswMConfig/BswMArbitration/BswMRule',
+    );
+    const lsdurObj = makeContainer(
+      'lsdur-route',
+      'mod-lsdur',
+      '/Configuration/LSduR/LSduRRoutingPath_0',
+      '/AUTOSAR/EcucDefs/LSduR/LSduRRoutingTables/LSduRRoutingPath',
+    );
+
+    expect(
+      resolveSmartFixRoute({ module: 'BswM', object: bswmObj, path: bswmObj.path }),
+    ).toBeNull();
+    expect(
+      resolveSmartFixRoute({
+        module: 'LSduR',
+        object: lsdurObj,
+        path: lsdurObj.path,
+        comm: { channels: [{ id: 'CAN0', name: 'CAN0' }], frames: [] },
+      }),
+    ).toBeNull();
+
+    const focusScheduling = vi.fn();
+    const focusCommunication = vi.fn();
+    const selectObject = vi.fn().mockResolvedValue(true);
+    const ctrl = mockController({
+      projection: mockProjection({
+        objects: [makeModule('BswM'), bswmObj, makeModule('LSduR'), lsdurObj],
+        sources: [{ sourceId: 'src-ecuc', path: 'Ecuc.arxml', readonly: false, sha256: '1' }],
+      }),
+      diagnostics: [
+        {
+          scope: 'definition',
+          severity: 'error',
+          code: 'BSWM_RULE_ERR',
+          message: 'BswM rule error',
+          remedy: null,
+          file: 'Ecuc.arxml',
+          path: bswmObj.path,
+          sourceId: 'src-ecuc',
+          objectId: bswmObj.objectId,
+          fieldId: null,
+        },
+        {
+          scope: 'definition',
+          severity: 'error',
+          code: 'LSDUR_ROUTE_ERR',
+          message: 'LSduR route error',
+          remedy: null,
+          file: 'Ecuc.arxml',
+          path: lsdurObj.path,
+          sourceId: 'src-ecuc',
+          objectId: lsdurObj.objectId,
+          fieldId: null,
+        },
+      ],
+      issues: [],
+      integrationIssues: [],
+      guardContext: vi.fn((_title, action) => action()),
+      selectObject,
+      focusScheduling,
+      focusCommunication,
+    });
+
+    const view = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ProblemsTable, { controller: ctrl }),
+      ),
+    );
+
+    const bswmRow = view.container.querySelector('[data-problem-code="BSWM_RULE_ERR"]');
+    expect(within(bswmRow).queryByTestId('problem-smart-fix-btn')).toBeNull();
+    fireEvent.click(within(bswmRow).getByRole('button', { name: translate('action.locate') }));
+    await waitFor(() => expect(selectObject).toHaveBeenCalledWith('bswm-rule'));
+
+    const lsdurRow = view.container.querySelector('[data-problem-code="LSDUR_ROUTE_ERR"]');
+    expect(within(lsdurRow).queryByTestId('problem-smart-fix-btn')).toBeNull();
+    fireEvent.click(within(lsdurRow).getByRole('button', { name: translate('action.locate') }));
+    await waitFor(() => expect(selectObject).toHaveBeenCalledWith('lsdur-route'));
+
+    expect(focusScheduling).not.toHaveBeenCalled();
+    expect(focusCommunication).not.toHaveBeenCalled();
+  });
+
+  test('executeModuleNavigation invokes stale-notice when picked candidate disappeared', () => {
+    const ctrl = mockController({ projection: mockProjection({ objects: [] }) });
+    const target = resolveModuleNavigation(
+      { moduleId: 'BswM', objectId: 'deleted-bswm' },
+      { projection: ctrl.projection, linProjection: null },
+    );
+    expect(target).toEqual({ kind: 'stale-notice', targetName: 'BswM' });
+    executeModuleNavigation(ctrl, target, { translate });
+    expect(ctrl.setNotice).toHaveBeenCalledWith(expect.objectContaining({ tone: 'warning' }));
+    expect(ctrl.selectObject).not.toHaveBeenCalled();
+  });
+
+  test('Ctrl+P Quick Open opens multi-candidate BswM picker and selects chosen root without silent fallback', async () => {
+    const bswmA = makeModule('BswM', {
+      objectId: 'bswm-a',
+      shortName: 'BswM_Alpha',
+      path: '/Alpha/BswM_Alpha',
+      sourceId: 'src-ecuc',
+    });
+    const bswmB = makeModule('BswM', {
+      objectId: 'bswm-b',
+      shortName: 'BswM_Beta',
+      path: '/Beta/BswM_Beta',
+      sourceId: 'src-ecuc',
+    });
+    const projection = mockProjection({
+      objects: [makeModule('Os'), bswmA, bswmB],
+      sources: [
+        {
+          sourceId: 'src-ecuc',
+          path: '/workspace/Phase0Ecu/EcucValues.arxml',
+          readonly: false,
+          sha256: '1',
+        },
+      ],
+    });
+    const view = await openProjectInApp(projection);
+
+    fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    const paletteInput = await view.findByRole('combobox');
+    fireEvent.change(paletteInput, { target: { value: 'BswM' } });
+    const bswmModItem = await waitFor(() => {
+      const hit = [...document.querySelectorAll('[cmdk-item]')].find(
+        (el) => el.getAttribute('data-value') === 'module:BswM',
+      );
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(bswmModItem);
+
+    const pickerList = await view.findByTestId('module-object-picker-list');
+    const buttons = pickerList.querySelectorAll('button');
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(buttons[1]);
+
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-object-title="bswm-b"]')).toBeTruthy();
+    });
+  });
+});
+
+describe('Issue #1321 (2): Adding child container auto-expands right drawer & Actions disclosure and focuses name input by changeId', () => {
+  function buildEditableContainerProjection() {
+    const canIf = makeModule('CanIf');
+    const initA = makeContainer(
+      'canif-init',
+      'mod-canif',
+      '/Configuration/CanIf/CanIfInitCfg',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg',
+    );
+    const bufA = makeContainer(
+      'canif-buf1',
+      'canif-init',
+      '/Configuration/CanIf/CanIfInitCfg/Buffer_1',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfBufferCfg',
+    );
+    const initB = makeContainer(
+      'canif-init-b',
+      'mod-canif',
+      '/Configuration/CanIf/CanIfInitCfg_B',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg',
+    );
+    return mockProjection({
+      objects: [canIf, initA, bufA, initB],
+      fields: [
+        makeField(
+          'f-period-a',
+          'canif-init',
+          '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfMaxTxPduCfg',
+          '16',
+        ),
+        makeField(
+          'f-period-b',
+          'canif-init-b',
+          '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfMaxTxPduCfg',
+          '32',
+        ),
+      ],
+      instanceDefinitions: [
+        {
+          parentId: 'canif-init',
+          definition: makeDefinition(
+            '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfBufferCfg',
+            1,
+            null,
+          ),
+          fields: [],
+          children: [],
+          referenceOptions: [],
+          recursiveDefinitions: [],
+        },
+        {
+          parentId: 'canif-init',
+          definition: makeDefinition('/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg', 1, 4),
+          fields: [],
+          children: [],
+          referenceOptions: [],
+          recursiveDefinitions: [],
+        },
+        {
+          parentId: 'canif-init-b',
+          definition: makeDefinition('/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg', 1, 4),
+          fields: [],
+          children: [],
+          referenceOptions: [],
+          recursiveDefinitions: [],
+        },
+      ],
+      sources: [
+        {
+          sourceId: 'src-ecuc',
+          path: '/workspace/Phase0Ecu/EcucValues.arxml',
+          readonly: false,
+          sha256: '1',
+        },
+      ],
+    });
+  }
+
+  async function openCanIfInitInConfig(view) {
+    // Open Configuration document via topbar/tree or Ctrl+P -> CanIfInitCfg
+    fireEvent.keyDown(window, { key: 'p', code: 'KeyP', ctrlKey: true });
+    const paletteInput = await view.findByRole('combobox');
+    fireEvent.change(paletteInput, { target: { value: 'CanIfInitCfg' } });
+    const item = await waitFor(() => {
+      const hit = [...document.querySelectorAll('[cmdk-item]')].find(
+        (el) => el.getAttribute('data-value') === 'object:canif-init',
+      );
+      expect(hit).toBeTruthy();
+      return hit;
+    });
+    fireEvent.click(item);
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="canif-init"]')).toBeTruthy(),
+    );
+  }
+
+  test('ChildContainers + button opens closed right drawer, expands Actions disclosure, and focuses the new creation input by changeId', async () => {
+    const view = await openProjectInApp(buildEditableContainerProjection());
+    await openCanIfInitInConfig(view);
+
+    // Drawer starts closed & unmounted
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+
+    // Trigger via child container + button (also verifying keyboard Enter/click activation)
+    const addBtn = view.getByRole('button', {
+      name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+    });
+    addBtn.focus();
+    fireEvent.click(addBtn);
+
+    // Drawer mounts & opens, Actions disclosure is expanded, and exact creation input receives focus
+    const firstInput = await waitFor(() => {
+      const drawer = view.getByTestId('auxiliary-drawer');
+      expect(drawer.classList.contains('is-collapsed')).toBe(false);
+      expect(drawer.hasAttribute('inert')).toBe(false);
+      const disclosure = within(drawer).getByTestId('inspector-actions-disclosure');
+      expect(disclosure.getAttribute('data-open')).toBe('true');
+      const input = drawer.querySelector('input[data-creation-id]');
+      expect(input).toBeTruthy();
+      expect(document.activeElement).toBe(input);
+      return input;
+    });
+    const firstChangeId = firstInput.getAttribute('data-creation-id');
+    expect(firstChangeId).toBeTruthy();
+
+    // Manually collapse Actions disclosure while drawer stays open, then add a second child ->
+    // Actions disclosure must re-expand and focus the SECOND changeId input specifically!
+    const disclosure = view.getByTestId('inspector-actions-disclosure');
+    fireEvent.click(disclosure.querySelector('.disclosure-trigger'));
+    expect(disclosure.getAttribute('data-open')).toBe('false');
+
+    fireEvent.click(
+      view.getByRole('button', {
+        name: translate('editor.container.add', { name: 'CanIfBufferCfg' }),
+      }),
+    );
+
+    await waitFor(() => {
+      expect(view.getByTestId('inspector-actions-disclosure').getAttribute('data-open')).toBe(
+        'true',
+      );
+      const inputs = [
+        ...view.getByTestId('auxiliary-drawer').querySelectorAll('input[data-creation-id]'),
+      ];
+      expect(inputs).toHaveLength(2);
+      const secondInput = inputs.find(
+        (el) => el.getAttribute('data-creation-id') !== firstChangeId,
+      );
+      expect(secondInput).toBeTruthy();
+      expect(document.activeElement).toBe(secondInput);
+    });
+  });
+
+  test('ProjectTree right-click context menu opens closed right drawer and focuses creation input without Radix stealing focus back', async () => {
+    const view = await openProjectInApp(buildEditableContainerProjection());
+    await openCanIfInitInConfig(view);
+
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+
+    const treeItem = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree [data-object-id="canif-init"]');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    fireEvent.contextMenu(treeItem);
+    const menu = within(await view.findByRole('menu'));
+    fireEvent.click(
+      menu.getByRole('menuitem', {
+        name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+      }),
+    );
+
+    await waitFor(() => {
+      const drawer = view.getByTestId('auxiliary-drawer');
+      expect(drawer.classList.contains('is-collapsed')).toBe(false);
+      expect(drawer.hasAttribute('inert')).toBe(false);
+      const input = drawer.querySelector('input[data-creation-id]');
+      expect(input).toBeTruthy();
+      expect(document.activeElement).toBe(input);
+    });
+  });
+
+  test('switching object via context menu with unsaved draft and choosing Cancel on Draft Guard leaves zero empty draft, keeps drawer closed, and does not steal focus', async () => {
+    const view = await openProjectInApp(buildEditableContainerProjection());
+    await openCanIfInitInConfig(view);
+
+    // Stage an existing parameter edit draft on canif-init while right drawer remains CLOSED
+    const fieldInput = view.container.querySelector('[data-field-id="f-period-a"]');
+    expect(fieldInput).toBeTruthy();
+    fireEvent.change(fieldInput, { target: { value: '24' } });
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+
+    // Right-click a DIFFERENT object (canif-init-b) in the project tree and choose Add CanIfInitHohCfg
+    const otherRow = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree [data-object-id="canif-init-b"]');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    fireEvent.contextMenu(otherRow);
+    const menu = within(await view.findByRole('menu'));
+    fireEvent.click(
+      menu.getByRole('menuitem', {
+        name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+      }),
+    );
+
+    // Draft Guard dialog appears; drawer is STILL closed and no creation draft exists
+    const alertDialog = await view.findByRole('alertdialog');
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+    expect(view.container.querySelectorAll('input[data-creation-id]')).toHaveLength(0);
+
+    // Choose Cancel on Draft Guard
+    fireEvent.click(within(alertDialog).getByRole('button', { name: translate('action.cancel') }));
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+
+    // Verify: still on canif-init, only the 1 original draft remains (NO empty creation draft),
+    // right drawer stayed CLOSED, and focus was NOT stolen into a drawer!
+    expect(view.container.querySelector('[data-object-title="canif-init"]')).toBeTruthy();
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+    expect(view.container.textContent).toContain(
+      translate('editor.objects.pendingCount', { count: 1 }),
+    );
+    expect(document.activeElement).toBe(otherRow);
+
+    // Now repeat and choose Discard & continue -> switches to canif-init-b, expands drawer, and focuses new creation input!
+    fireEvent.contextMenu(otherRow);
+    const menu2 = within(await view.findByRole('menu'));
+    fireEvent.click(
+      menu2.getByRole('menuitem', {
+        name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+      }),
+    );
+    const alertDialog2 = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(alertDialog2).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-object-title="canif-init-b"]')).toBeTruthy();
+      const drawer = view.getByTestId('auxiliary-drawer');
+      expect(drawer.classList.contains('is-collapsed')).toBe(false);
+      const input = drawer.querySelector('input[data-creation-id]');
+      expect(input).toBeTruthy();
+      expect(document.activeElement).toBe(input);
+    });
+  });
+
+  test('multi-selection context menu add collapses selection, opens right drawer, and focuses creation input; prefers-reduced-motion opens immediately without transition stall', async () => {
+    reducedMotionMatches = true;
+    document.documentElement.dataset.reducedMotion = 'true';
+
+    const view = await openProjectInApp(buildEditableContainerProjection());
+    await openCanIfInitInConfig(view);
+
+    // Multi-select canif-init + canif-init-b via Ctrl+click in ProjectTree
+    const rowA = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree [data-object-id="canif-init"]');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    const rowB = view.container.querySelector('.project-tree [data-object-id="canif-init-b"]');
+    expect(rowB).toBeTruthy();
+    fireEvent.click(rowB, { ctrlKey: true });
+    expect(rowA.getAttribute('aria-selected')).toBe('true');
+    expect(rowB.getAttribute('aria-selected')).toBe('true');
+    expect(view.queryByTestId('auxiliary-drawer')).toBeNull();
+
+    // Open context menu on rowA under multi-selection and choose Add CanIfInitHohCfg
+    fireEvent.contextMenu(rowA);
+    const menu = within(await view.findByRole('menu'));
+    const addItem = menu.getByRole('menuitem', {
+      name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+    });
+    fireEvent.keyDown(addItem, { key: 'Enter' });
+    fireEvent.click(addItem);
+
+    // Under prefers-reduced-motion, drawer mounts directly open (not is-collapsed) and focuses creation input
+    await waitFor(() => {
+      const drawer = view.getByTestId('auxiliary-drawer');
+      expect(drawer.classList.contains('is-collapsed')).toBe(false);
+      expect(drawer.hasAttribute('inert')).toBe(false);
+      const input = drawer.querySelector('input[data-creation-id]');
+      expect(input).toBeTruthy();
+      expect(document.activeElement).toBe(input);
+    });
+    // Multi-selection collapsed cleanly to rowA only
+    expect(rowA.getAttribute('aria-selected')).toBe('true');
+    expect(rowB.getAttribute('aria-selected')).toBe('false');
+  });
+
+  test('addChild does not open drawer or stage empty draft when blocked or stageChange returns false', async () => {
+    const { addChild } = await import('../src/features/editing/ObjectMenu');
+    const target = makeContainer(
+      'canif-init',
+      'mod-canif',
+      '/Configuration/CanIf/CanIfInitCfg',
+      '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg',
+    );
+    const blockedCtrl = mockController({
+      activeObjectId: 'canif-init',
+      objectSelection: ['canif-init'],
+      actionReason: vi.fn(() => 'Busy'),
+      stageChange: vi.fn(() => true),
+      requestInspectorFocus: vi.fn(),
+    });
+    addChild(blockedCtrl, target, '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg');
+    expect(blockedCtrl.stageChange).not.toHaveBeenCalled();
+    expect(blockedCtrl.requestInspectorFocus).not.toHaveBeenCalled();
+    expect(blockedCtrl.setInspectorVisible).not.toHaveBeenCalled();
+
+    const rejectedStageCtrl = mockController({
+      activeObjectId: 'canif-init',
+      objectSelection: ['canif-init'],
+      actionReason: vi.fn(() => ''),
+      stageChange: vi.fn(() => false),
+      requestInspectorFocus: vi.fn(),
+    });
+    addChild(rejectedStageCtrl, target, '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg');
+    expect(rejectedStageCtrl.stageChange).toHaveBeenCalledTimes(1);
+    expect(rejectedStageCtrl.requestInspectorFocus).not.toHaveBeenCalled();
+    expect(rejectedStageCtrl.setInspectorVisible).not.toHaveBeenCalled();
+  });
+});

@@ -31,8 +31,13 @@ export type PlannedModuleHelp = {
 
 export type UnconfiguredModuleHint = {
   moduleId: string;
-  reason: 'notConfigured' | 'linError' | 'noLinChannels';
+  reason: 'notConfigured' | 'linError' | 'noLinChannels' | 'inferred';
+  inferredFrom?: readonly string[];
 };
+
+export type InspectorFocusRequest =
+  | { kind: 'creation'; changeId: string; objectId: string; seq: number }
+  | { kind: 'rename'; objectId: string; seq: number };
 
 export type CommFocusRequest = {
   requestId?: number;
@@ -137,6 +142,7 @@ export type ShellState = {
   uiZoom: UiZoomPercent;
   inspectorVisible: boolean;
   inspectorTab: InspectorTab;
+  inspectorFocusRequest: InspectorFocusRequest | null;
   plannedModuleHelp: PlannedModuleHelp | null;
   unconfiguredModuleHint: UnconfiguredModuleHint | null;
   commFocus: CommFocusRequest | null;
@@ -199,6 +205,7 @@ export function initialShellState(): ShellState {
     uiZoom: readPersistedUiZoom(),
     inspectorVisible: false,
     inspectorTab: 'help',
+    inspectorFocusRequest: null,
     plannedModuleHelp: null,
     unconfiguredModuleHint: null,
     commFocus: null,

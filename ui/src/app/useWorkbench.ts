@@ -71,6 +71,7 @@ function useWorkbenchController() {
   const session = useWorkbenchSession();
   const { state, field, call, invalidateOperation, cancelOperation } = session;
   const treeRevealSeqRef = useRef(0);
+  const inspectorFocusSeqRef = useRef(0);
 
   function resettingSetter<K extends keyof WorkbenchState>(
     key: K,
@@ -366,8 +367,36 @@ function useWorkbenchController() {
       writePersistedUiZoom(DEFAULT_UI_ZOOM_PERCENT);
       field('uiZoom')(DEFAULT_UI_ZOOM_PERCENT);
     },
-    setInspectorVisible: field('inspectorVisible'),
+    setInspectorVisible: (next: boolean | ((previous: boolean) => boolean)) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.inspectorVisible) : next;
+      session.patchState({
+        inspectorVisible: resolved,
+        ...(!resolved && current.inspectorFocusRequest ? { inspectorFocusRequest: null } : {}),
+      });
+    },
     setInspectorTab: field('inspectorTab'),
+    requestInspectorFocus: (
+      target:
+        | { kind: 'creation'; changeId: string; objectId: string }
+        | { kind: 'rename'; objectId: string },
+    ) => {
+      const current = session.stateRef.current;
+      const nextSeq =
+        Math.max(inspectorFocusSeqRef.current, current.inspectorFocusRequest?.seq ?? 0) + 1;
+      inspectorFocusSeqRef.current = nextSeq;
+      session.patchState({
+        inspectorVisible: true,
+        inspectorTab: 'properties',
+        plannedModuleHelp: null,
+        inspectorFocusRequest: { ...target, seq: nextSeq },
+      });
+    },
+    consumeInspectorFocus: (seq: number) => {
+      if (session.stateRef.current.inspectorFocusRequest?.seq === seq) {
+        session.patchState({ inspectorFocusRequest: null });
+      }
+    },
     setPlannedModuleHelp: field('plannedModuleHelp'),
     setUnconfiguredModuleHint: field('unconfiguredModuleHint'),
     setCommFocus: field('commFocus'),

@@ -1,7 +1,7 @@
 import { editorChangeKeys, editorSeverityKeys, editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
@@ -286,9 +286,16 @@ export function BatchBar({ controller: c }: { controller: ObjectEditorView }) {
   );
 }
 
-export function ObjectInspector({ controller: c }: { controller: ObjectEditorView }) {
+export function ObjectInspector({
+  controller: c,
+  inspectorReady = true,
+}: {
+  controller: ObjectEditorView;
+  inspectorReady?: boolean;
+}) {
   const { t, text } = useLocale();
   const reasonsId = useId();
+  const inspectorRootRef = useRef<HTMLDivElement>(null);
   const previewChanges = commandById(c, 'preview-changes');
   const lookup = indexProjection(c.projection);
   const object = c.activeObjectId ? lookup.objectById.get(c.activeObjectId) : undefined;
@@ -319,6 +326,76 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
       : (object?.path ?? '');
   const hasPendingCreations = c.changes.some((change) => change.op === 'create-instance');
   const activeTab = c.inspectorTab === 'properties' ? 'help' : c.inspectorTab;
+  const [actionsOpen, setActionsOpen] = useState(() => hasPendingCreations || Boolean(rename));
+  const [handledFocusSeq, setHandledFocusSeq] = useState(0);
+  const focusReq = c.inspectorFocusRequest ?? null;
+  const focusMatchesObject = Boolean(focusReq && object && focusReq.objectId === object.objectId);
+  if (focusReq && focusMatchesObject && focusReq.seq !== handledFocusSeq) {
+    setHandledFocusSeq(focusReq.seq);
+    if (!actionsOpen) {
+      setActionsOpen(true);
+    }
+  }
+  const hasRequestedCreation =
+    focusReq?.kind === 'creation'
+      ? c.changes.some(
+          (change) => change.op === 'create-instance' && change.changeId === focusReq.changeId,
+        )
+      : false;
+  const prepareBlocked = Boolean(c.actionReason('prepare-change'));
+  const hasActionsDisclosure = Boolean(object?.writable && !prepareBlocked);
+
+  useEffect(() => {
+    if (!focusReq) return;
+    if (focusReq.kind === 'creation' && !hasRequestedCreation) {
+      c.consumeInspectorFocus?.(focusReq.seq);
+      return;
+    }
+    if (!inspectorReady || activeTab !== 'help' || !focusMatchesObject) return;
+    if (hasActionsDisclosure && !actionsOpen) return;
+
+    const root = inspectorRootRef.current;
+    if (!root) return;
+
+    const findTarget = (): HTMLInputElement | null =>
+      focusReq.kind === 'creation'
+        ? (Array.from(root.querySelectorAll<HTMLInputElement>('[data-creation-id]')).find(
+            (el) => el.dataset.creationId === focusReq.changeId,
+          ) ?? null)
+        : root.querySelector<HTMLInputElement>('[data-rename-input]');
+
+    const tryFocus = (): boolean => {
+      if (root.closest('[inert]')) return false;
+      const target = findTarget();
+      if (!target || target.disabled || target.closest('[inert]')) return false;
+      target.scrollIntoView?.({ block: 'nearest' });
+      target.focus({ preventScroll: true });
+      if (focusReq.kind === 'rename') {
+        target.select?.();
+      }
+      return document.activeElement === target;
+    };
+
+    if (tryFocus()) {
+      c.consumeInspectorFocus?.(focusReq.seq);
+      return;
+    }
+    const raf = requestAnimationFrame(() => {
+      if (tryFocus()) {
+        c.consumeInspectorFocus?.(focusReq.seq);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [
+    focusReq,
+    hasRequestedCreation,
+    inspectorReady,
+    activeTab,
+    focusMatchesObject,
+    hasActionsDisclosure,
+    actionsOpen,
+    c,
+  ]);
 
   if (activeTab === 'changes') {
     const dirty = projectNeedsSave(c);
@@ -409,7 +486,7 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
   }
 
   return (
-    <div className="object-inspector">
+    <div ref={inspectorRootRef} className="object-inspector">
       {object ? (
         <>
           <div className="inspector-head">
@@ -458,10 +535,12 @@ export function ObjectInspector({ controller: c }: { controller: ObjectEditorVie
                   <CommandReasons commands={[previewChanges]} id={reasonsId} />
                 </>
               ) : null}
-              {object.writable && !c.actionReason('prepare-change') ? (
+              {hasActionsDisclosure ? (
                 <Disclosure
                   label={t('editor.problems.actions')}
-                  defaultOpen={hasPendingCreations || Boolean(rename)}
+                  open={actionsOpen}
+                  onOpenChange={setActionsOpen}
+                  testId="inspector-actions-disclosure"
                 >
                   <label className="descriptor-field">
                     {t('editor.objects.instanceName')}

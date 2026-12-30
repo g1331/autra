@@ -97,19 +97,27 @@ export function NoticeBanner({
 
 function stableOpener(active: HTMLElement) {
   // A portalled menu item disappears when its command opens a dialog.
-  const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
-  return (trigger && document.getElementById(trigger)) || active;
+  const menu = active.closest('[role="menu"]');
+  if (menu) {
+    const trigger = menu.getAttribute('aria-labelledby');
+    return (
+      (trigger && document.getElementById(trigger)) ||
+      document.querySelector<HTMLElement>('[data-dialog-opener]') ||
+      active
+    );
+  }
+  return active;
 }
 
-export function rememberDialogOpener() {
-  const active = document.activeElement;
+export function rememberDialogOpener(explicitOpener?: HTMLElement | null) {
+  const active = explicitOpener ?? document.activeElement;
   if (
     !(active instanceof HTMLElement) ||
     active === document.body ||
     active.closest('[role="dialog"], [role="alertdialog"]')
   )
     return;
-  const opener = stableOpener(active);
+  const opener = explicitOpener ? active : stableOpener(active);
   document
     .querySelectorAll('[data-dialog-opener]')
     .forEach((element) => element.removeAttribute('data-dialog-opener'));

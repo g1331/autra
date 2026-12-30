@@ -23,7 +23,7 @@ import {
 
 export type LinProjectionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
-export type ModuleConfigState = 'loading' | 'error' | 'configured' | 'unconfigured';
+export type ModuleConfigState = 'loading' | 'error' | 'configured' | 'inferred' | 'unconfigured';
 
 export type DeliveredArchModuleId =
   | 'Os'
@@ -444,6 +444,11 @@ export type ModuleNavigationTarget =
   | { kind: 'planned-help'; name: string; descKey: string }
   | { kind: 'unconfigured'; hint: UnconfiguredModuleHint }
   | {
+      kind: 'pick-module-object';
+      moduleId: string;
+      candidates: ObjectProjection[];
+    }
+  | {
       kind: 'pick-lin-channel';
       moduleId: string;
       targetSubTab: 'frames' | 'schedules';
@@ -482,20 +487,91 @@ export type ModuleNavigationRequest = {
   plannedDescKey?: string;
 };
 
+export function findModuleRootObjects(
+  projection: ProjectProjection | null,
+  moduleId: string,
+): ObjectProjection[] {
+  if (!projection) return [];
+  const matches: ObjectProjection[] = [];
+  for (const obj of projection.objects) {
+    if (obj.kind !== 'ECUC-MODULE-CONFIGURATION-VALUES') continue;
+    if (moduleId === 'OsekNm') {
+      if (obj.definitionId === OSEK_NM_DEFINITION_PREFIX) matches.push(obj);
+      continue;
+    }
+    if (moduleLabel(obj) === moduleId) matches.push(obj);
+  }
+  return matches;
+}
+
 export function findModuleRootObject(
   projection: ProjectProjection | null,
   moduleId: string,
 ): ObjectProjection | null {
-  if (!projection) return null;
-  for (const obj of projection.objects) {
-    if (obj.kind !== 'ECUC-MODULE-CONFIGURATION-VALUES') continue;
-    if (moduleId === 'OsekNm') {
-      if (obj.definitionId === OSEK_NM_DEFINITION_PREFIX) return obj;
-      continue;
-    }
-    if (moduleLabel(obj) === moduleId) return obj;
+  return findModuleRootObjects(projection, moduleId)[0] ?? null;
+}
+
+export type InferredLsduRUpstream = 'PduR' | 'CanIf' | 'CanTp';
+
+export type LsduRInferenceInfo = {
+  inferred: boolean;
+  upstreams: InferredLsduRUpstream[];
+};
+
+const CAN_TRAFFIC_CONTAINER_RE = /\/(CanIfTxPduCfg|CanIfRxPduCfg|ComIPdu|DcmDspDid|DcmDsdService)$/;
+
+/**
+ * Detects whether LSduR lower-layer routing behavior is only inferred from CAN + PduR / CanIf / CanTp
+ * without an explicit LSduR ECUC module root object in the current projection.
+ */
+export function detectInferredLsduR(
+  projection: ProjectProjection | null,
+  inspection?: IntegrationInspection | null,
+  firstCanChannelId?: string,
+): LsduRInferenceInfo {
+  if (findModuleRootObjects(projection, 'LSduR').length > 0) {
+    return { inferred: false, upstreams: [] };
   }
-  return null;
+  const hasCan = Boolean(findModuleRootObject(projection, 'Can'));
+  const hasCanIf = Boolean(findModuleRootObject(projection, 'CanIf'));
+  const hasCanTp = Boolean(findModuleRootObject(projection, 'CanTp'));
+  const hasPduR = Boolean(findModuleRootObject(projection, 'PduR'));
+  const hasDcm = Boolean(findModuleRootObject(projection, 'Dcm'));
+  const hasCanController = Boolean(
+    projection?.objects.some((obj) => obj.definitionId?.endsWith('/CanController')),
+  );
+  const hasTrafficContainer = Boolean(
+    projection?.objects.some(
+      (obj) =>
+        Boolean(obj.definitionId && CAN_TRAFFIC_CONTAINER_RE.test(obj.definitionId)) ||
+        obj.kind === 'CAN-FRAME-TRIGGERING',
+    ),
+  );
+  const hasPlanSignals = (inspection?.description?.signals?.length ?? 0) > 0;
+  const hasPlanRoutes = (inspection?.description?.routes?.length ?? 0) > 0;
+  const hasPlanDiag = Boolean(inspection?.description?.diagnostic);
+  const hasPlanDiagTransport = Boolean(inspection?.description?.diagnosticTransport);
+  const canPresent = Boolean(
+    hasCan ||
+    hasCanIf ||
+    hasCanTp ||
+    firstCanChannelId ||
+    hasCanController ||
+    hasPlanSignals ||
+    hasPlanDiagTransport,
+  );
+  const hasUpperRouting = Boolean(
+    hasPduR || hasTrafficContainer || hasDcm || hasPlanSignals || hasPlanRoutes || hasPlanDiag,
+  );
+  if (!canPresent || !hasUpperRouting) {
+    return { inferred: false, upstreams: [] };
+  }
+  const upstreams: InferredLsduRUpstream[] = [];
+  if (hasPduR || hasPlanRoutes) upstreams.push('PduR');
+  if (hasCanIf || firstCanChannelId || hasCan || hasPlanSignals) upstreams.push('CanIf');
+  if ((hasCanTp || hasPlanDiagTransport) && !upstreams.includes('CanTp')) upstreams.push('CanTp');
+  if (upstreams.length === 0) upstreams.push('PduR', 'CanIf');
+  return { inferred: true, upstreams };
 }
 
 export function matchingLinChannelsForModule(
@@ -532,6 +608,7 @@ export function moduleConfigurationState(
   linProjection: LinCommunicationProjection | null,
   linProjectionStatus: LinProjectionStatus = 'idle',
   presentFlag?: boolean,
+  inspection?: IntegrationInspection | null,
 ): ModuleConfigState {
   if (LIN_ARCH_MODULES.has(moduleId)) {
     const hasRoot = Boolean(findModuleRootObject(projection, moduleId));
@@ -541,6 +618,13 @@ export function moduleConfigurationState(
     if (!hasAnyLinModuleInProjection(projection)) return 'unconfigured';
     if (linProjectionStatus === 'loading') return 'loading';
     if (linProjectionStatus === 'error') return 'error';
+    return 'unconfigured';
+  }
+  if (moduleId === 'LSduR') {
+    if (findModuleRootObject(projection, 'LSduR')) return 'configured';
+    if (presentFlag === true || detectInferredLsduR(projection, inspection).inferred) {
+      return 'inferred';
+    }
     return 'unconfigured';
   }
   if (presentFlag !== undefined) {
@@ -713,14 +797,81 @@ export function resolveModuleNavigation(
     return { kind: 'focus-system-io', moduleId };
   }
 
-  // 5. Remaining M4 ECUC-root modules (MemAcc, CanTrcv).
-  if (ECUC_ROOT_M4_MODULES.has(moduleId)) {
-    const root = findModuleRootObject(projection, moduleId);
-    if (root) {
+  // 4c. BswM & LSduR always target real ECUC root objects (never misrouting to SchedulingView or NM sub-tabs).
+  if (moduleId === 'BswM') {
+    const roots = findModuleRootObjects(projection, 'BswM');
+    if (roots.length === 1) {
       return {
         kind: 'select-object',
-        objectId: root.objectId,
+        objectId: roots[0].objectId,
         clearTreeFilter: true,
+      };
+    }
+    if (roots.length > 1) {
+      return {
+        kind: 'pick-module-object',
+        moduleId: 'BswM',
+        candidates: roots,
+      };
+    }
+    return {
+      kind: 'unconfigured',
+      hint: { moduleId: 'BswM', reason: 'notConfigured' },
+    };
+  }
+
+  if (moduleId === 'LSduR') {
+    const roots = findModuleRootObjects(projection, 'LSduR');
+    if (roots.length === 1) {
+      return {
+        kind: 'select-object',
+        objectId: roots[0].objectId,
+        clearTreeFilter: true,
+      };
+    }
+    if (roots.length > 1) {
+      return {
+        kind: 'pick-module-object',
+        moduleId: 'LSduR',
+        candidates: roots,
+      };
+    }
+    const inferred = detectInferredLsduR(
+      projection,
+      context.inspection ?? null,
+      context.firstCanChannelId,
+    );
+    if (inferred.inferred) {
+      return {
+        kind: 'unconfigured',
+        hint: {
+          moduleId: 'LSduR',
+          reason: 'inferred',
+          inferredFrom: inferred.upstreams,
+        },
+      };
+    }
+    return {
+      kind: 'unconfigured',
+      hint: { moduleId: 'LSduR', reason: 'notConfigured' },
+    };
+  }
+
+  // 5. Remaining M4 ECUC-root modules (MemAcc, CanTrcv).
+  if (ECUC_ROOT_M4_MODULES.has(moduleId)) {
+    const roots = findModuleRootObjects(projection, moduleId);
+    if (roots.length === 1) {
+      return {
+        kind: 'select-object',
+        objectId: roots[0].objectId,
+        clearTreeFilter: true,
+      };
+    }
+    if (roots.length > 1) {
+      return {
+        kind: 'pick-module-object',
+        moduleId,
+        candidates: roots,
       };
     }
     return {
@@ -729,7 +880,7 @@ export function resolveModuleNavigation(
     };
   }
 
-  // 6. Existing domain modules (SWC/RTE/Os/BswM/Det/Dem/NvM/Fee/Fls/Crc/Com/Dcm/PduR/LSduR/Can*).
+  // 6. Existing domain modules (SWC/RTE/Os/Det/Dem/NvM/Fee/Fls/Crc/Com/Dcm/PduR/Can*).
   const defaultView = request.targetView ?? defaultViewForModule(moduleId);
   if (defaultView === 'communication') {
     const channel =
@@ -789,9 +940,12 @@ export function resolveModuleNavigation(
     return { kind: 'open-document', document: { kind: 'delivery' } };
   }
 
-  const root = findModuleRootObject(projection, moduleId);
-  if (root) {
-    return { kind: 'select-object', objectId: root.objectId, clearTreeFilter: true };
+  const roots = findModuleRootObjects(projection, moduleId);
+  if (roots.length === 1) {
+    return { kind: 'select-object', objectId: roots[0].objectId, clearTreeFilter: true };
+  }
+  if (roots.length > 1) {
+    return { kind: 'pick-module-object', moduleId, candidates: roots };
   }
   return {
     kind: 'unconfigured',
@@ -802,7 +956,7 @@ export function resolveModuleNavigation(
 function defaultViewForModule(
   moduleId: string,
 ): NonNullable<ModuleNavigationRequest['targetView']> {
-  if (moduleId === 'RTE' || moduleId === 'Os' || moduleId === 'BswM') return 'scheduling';
+  if (moduleId === 'RTE' || moduleId === 'Os') return 'scheduling';
   if (
     moduleId === 'Dem' ||
     moduleId === 'NvM' ||
@@ -819,7 +973,6 @@ function defaultViewForModule(
     moduleId === 'E2E' ||
     moduleId === 'Com' ||
     moduleId === 'PduR' ||
-    moduleId === 'LSduR' ||
     moduleId === 'CanSM' ||
     moduleId === 'ComM' ||
     moduleId === 'CanNm' ||
@@ -859,10 +1012,17 @@ export function executeModuleNavigation(
     onPickLinChannel?: (
       picker: Extract<ModuleNavigationTarget, { kind: 'pick-lin-channel' }>,
     ) => void;
+    onPickModuleObject?: (
+      picker: Extract<ModuleNavigationTarget, { kind: 'pick-module-object' }>,
+    ) => void;
   },
 ): void {
   if (target.kind === 'pick-lin-channel') {
     options.onPickLinChannel?.(target);
+    return;
+  }
+  if (target.kind === 'pick-module-object') {
+    options.onPickModuleObject?.(target);
     return;
   }
   if (target.kind === 'loading-notice') {

@@ -2780,6 +2780,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeFieldId: current.activeObjectId === objectId ? current.activeFieldId : null,
         activeSourceId: currentObject.sourceId,
         unconfiguredModuleHint: null,
+        ...(current.activeObjectId !== objectId ? { inspectorFocusRequest: null } : {}),
         treeMode: 'objects',
         treeRevealId: objectId,
         ...(!multiple && current.treeNarrowViewport
@@ -2805,6 +2806,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       activeObjectId: null,
       activeFieldId: null,
       objectSelection: [],
+      inspectorFocusRequest: null,
     });
     openDocument({ kind: 'configuration' });
   }

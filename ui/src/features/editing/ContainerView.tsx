@@ -35,6 +35,7 @@ import { EmptyState } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import {
   fieldReferenceCandidates,
+  findModuleRootObjects,
   indexProjection,
   LIN_ARCH_MODULES,
   parentInstanceDefinitionOptions,
@@ -204,6 +205,47 @@ function ModuleOverview({
   const isUnconfiguredLin = Boolean(
     unconfiguredHint && LIN_ARCH_MODULES.has(unconfiguredHint.moduleId),
   );
+  const isInferredHint = unconfiguredHint?.reason === 'inferred';
+  const isUnconfiguredBswM = Boolean(
+    unconfiguredHint &&
+    unconfiguredHint.moduleId === 'BswM' &&
+    unconfiguredHint.reason === 'notConfigured',
+  );
+  const inferredUpstreams =
+    isInferredHint && unconfiguredHint?.inferredFrom?.length
+      ? unconfiguredHint.inferredFrom
+      : isInferredHint
+        ? (['PduR', 'CanIf'] as const)
+        : [];
+  const openUpstreamModule = (upstreamId: string) => {
+    c.setUnconfiguredModuleHint?.(null);
+    const roots = findModuleRootObjects(c.projection, upstreamId);
+    if (roots.length > 0) {
+      if (c.treeFilter) c.setTreeFilter?.('');
+      void c.selectObject(roots[0].objectId);
+      return;
+    }
+    if (upstreamId === 'PduR' && typeof c.focusCommunication === 'function') {
+      c.focusCommunication({ channel: 'GW', subTab: 'matrix' });
+      return;
+    }
+    if (upstreamId === 'CanIf' && typeof c.focusCommunication === 'function') {
+      c.focusCommunication({ subTab: 'matrix' });
+      return;
+    }
+    if (upstreamId === 'CanTp' && typeof c.focusDiagnostics === 'function') {
+      c.focusDiagnostics({ tab: 'did' });
+    }
+  };
+  const unconfiguredTitle = !unconfiguredHint
+    ? ''
+    : isUnconfiguredLin
+      ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
+      : isInferredHint
+        ? t('editor.arch.inferredModuleBannerTitle', { name: unconfiguredHint.moduleId })
+        : isUnconfiguredBswM
+          ? t('editor.arch.unconfiguredBswMTitle')
+          : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId });
   const unconfiguredCopy = !unconfiguredHint
     ? null
     : isUnconfiguredLin
@@ -212,17 +254,34 @@ function ModuleOverview({
           key: 'editor.arch.unconfiguredLinBody',
           text: t('editor.arch.unconfiguredLinBody', { name: unconfiguredHint.moduleId }),
         }
-      : unconfiguredHint.reason === 'linError'
+      : isInferredHint
         ? {
             role: 'diagnostic' as const,
-            key: 'editor.arch.unconfiguredBannerLinError',
-            text: t('editor.arch.unconfiguredBannerLinError', { name: unconfiguredHint.moduleId }),
+            key: 'editor.arch.inferredLsduRBody',
+            text: t('editor.arch.inferredLsduRBody', {
+              name: unconfiguredHint.moduleId,
+              sources: inferredUpstreams.join(' / '),
+            }),
           }
-        : {
-            role: 'standing' as const,
-            key: 'editor.arch.unconfiguredBannerBody',
-            text: t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId }),
-          };
+        : isUnconfiguredBswM
+          ? {
+              role: 'diagnostic' as const,
+              key: 'editor.arch.unconfiguredBswMBody',
+              text: t('editor.arch.unconfiguredBswMBody'),
+            }
+          : unconfiguredHint.reason === 'linError'
+            ? {
+                role: 'diagnostic' as const,
+                key: 'editor.arch.unconfiguredBannerLinError',
+                text: t('editor.arch.unconfiguredBannerLinError', {
+                  name: unconfiguredHint.moduleId,
+                }),
+              }
+            : {
+                role: 'standing' as const,
+                key: 'editor.arch.unconfiguredBannerBody',
+                text: t('editor.arch.unconfiguredBannerBody', { name: unconfiguredHint.moduleId }),
+              };
   const unconfiguredImportDisabled = Boolean(c.disabled || c.unapplied);
   const unconfiguredImportReason = c.disabled
     ? c.busy
@@ -238,13 +297,10 @@ function ModuleOverview({
         className="page-guidance unconfigured-module-guidance"
         data-testid="unconfigured-module-banner"
         data-unconfigured-module={unconfiguredHint.moduleId}
+        data-unconfigured-reason={unconfiguredHint.reason}
       >
         <div className="unconfigured-module-copy">
-          <strong>
-            {isUnconfiguredLin
-              ? t('editor.arch.unconfiguredLinTitle', { name: unconfiguredHint.moduleId })
-              : t('editor.arch.unconfiguredBannerTitle', { name: unconfiguredHint.moduleId })}
-          </strong>
+          <strong>{unconfiguredTitle}</strong>
           <p
             className="field-help"
             data-copy-role={unconfiguredCopy.role}
@@ -267,6 +323,19 @@ function ModuleOverview({
               {t('action.importLdf')}
             </Button>
           ) : null}
+          {isInferredHint
+            ? inferredUpstreams.map((upstreamId) => (
+                <Button
+                  key={upstreamId}
+                  variant="secondary"
+                  size="sm"
+                  data-testid={`unconfigured-upstream-${upstreamId}`}
+                  onClick={() => openUpstreamModule(upstreamId)}
+                >
+                  {t('editor.arch.openUpstreamModule', { name: upstreamId })}
+                </Button>
+              ))
+            : null}
           <Button variant="ghost" size="sm" onClick={() => c.setUnconfiguredModuleHint?.(null)}>
             {t('action.close')}
           </Button>

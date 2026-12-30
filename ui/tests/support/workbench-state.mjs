@@ -133,6 +133,8 @@ export function mockController(overrides = {}) {
     resetZoom: vi.fn(),
     setInspectorVisible: vi.fn(),
     setInspectorTab: vi.fn(),
+    requestInspectorFocus: vi.fn(),
+    consumeInspectorFocus: vi.fn(),
     setActiveFieldId: vi.fn(),
     setTreeMode: vi.fn(),
     setTreeFilter: vi.fn(),
