@@ -27,10 +27,20 @@ export function CopyText({
         size="md"
         icon={copied ? <Check size={iconSize.inline} aria-hidden="true" /> : undefined}
         onClick={() => {
-          void navigator.clipboard
-            .writeText(typeof text === 'function' ? text() : text)
-            .then(() => setResult(message('editor.dialog.copied')))
-            .catch(() => setResult(message('editor.dialog.copyFailed')));
+          void (async () => {
+            try {
+              const clipboard = globalThis.navigator?.clipboard;
+              if (!clipboard || typeof clipboard.writeText !== 'function') {
+                setResult(message('editor.dialog.copyFailed'));
+                return;
+              }
+              const payload = typeof text === 'function' ? text() : text;
+              await clipboard.writeText(payload);
+              setResult(message('editor.dialog.copied'));
+            } catch {
+              setResult(message('editor.dialog.copyFailed'));
+            }
+          })();
         }}
       >
         {renderText(copied ? result : label)}

@@ -4,16 +4,25 @@ import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-libra
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { localize, previewLanguage, translate } from '../src/i18n';
 import {
+  extractBackendErrorKey,
   formatBitRanges,
   summarizeBitOverlapFromAst,
   summarizeNoticeContent,
 } from '../src/app/errorSummary';
 import { WorkspaceNoticeToast } from '../src/app/NoticeToast';
+import { NotificationCenter } from '../src/app/NotificationCenter';
+import {
+  readPersistedNotifications,
+  recordNotification,
+  writePersistedNotifications,
+} from '../src/app/notifications';
 import { createBatchEditing } from '../src/features/editing/batchEditing';
 import { createWorkbenchStore } from '../src/app/workbenchStore';
-import { mockCapabilities } from './support/workbench-state.mjs';
+import { mockCapabilities, mockProjection, mockWorkspace } from './support/workbench-state.mjs';
 import {
+  assertStateRestored,
   auditToastLayoutAssertions,
+  TOAST_FIXTURE_SPECS,
   TOAST_MAX_COLLAPSED_HEIGHT_PX,
 } from './ui-review/toast-assertions.mjs';
 
@@ -21,6 +30,25 @@ const SHA_1 = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90'
 const SHA_2 = '11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff';
 const SHA_3 = 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
 const SHA_4 = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0';
+
+let mockTauriInvoke = vi.fn();
+vi.mock('@tauri-apps/api/core', () => ({
+  isTauri: () => true,
+  invoke: (...args) => mockTauriInvoke(...args),
+}));
+vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }));
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    onCloseRequested: async () => () => {},
+    onResized: async () => () => {},
+    onDragDropEvent: async () => () => {},
+    setTitle: vi.fn(async () => {}),
+    isMaximized: async () => false,
+    destroy: vi.fn(),
+  }),
+}));
+
+const { default: App } = await import('../src/app/App');
 
 window.matchMedia ??= () => ({
   matches: false,
@@ -37,157 +65,240 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  mockTauriInvoke = vi.fn();
+  localStorage.clear();
   previewLanguage('zh-CN');
   document.body.innerHTML = '';
 });
 
-describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, OpenURI)', () => {
-  test('strips 64-char SHA-256 IDs from bit-overlap errors and surfaces frame/signals/bit range in zh-CN & en while keeping raw detail expandable', () => {
-    const rawOverlapZh = [
-      `诊断 CAN_SIGNAL_OVERLAP：规则 native.definition.CAN_SIGNAL_OVERLAP，范围 "definition"，严重度 "error"，文件 /workspace/ecuc.arxml，来源 ${SHA_1}，路径 /Configuration/Com/ComConfig/ComIPdu_EngineStatus，对象 ${SHA_2}，字段 ${SHA_3}。`,
-      '同一个 ComIPdu 中的信号发生重叠',
-      '为信号分配互不重叠的位范围。',
-      `校验依据 native.definition.CAN_SIGNAL_OVERLAP 涉及：["${SHA_1}","${SHA_2}","${SHA_3}","${SHA_4}"]。`,
-      '位范围必须互不重叠',
-      '0:16:8:16:false:false:[8, 9, 10, 11, 12, 13, 14, 15]',
-    ].join('\n');
+function makeProjectionWithTwoFrames() {
+  return {
+    workspaceEpoch: 'epoch-1',
+    inputFingerprint: '1:0',
+    definitionFingerprint: 'def-1',
+    release: 'R24-11',
+    profile: 'singlecore-ecu-v1',
+    projectPath: '/workspace/Demo.autra',
+    sources: [
+      {
+        sourceId: SHA_1,
+        path: '/workspace/ecuc.arxml',
+        role: 'ecuc',
+        readonly: false,
+        sha256: SHA_1,
+      },
+    ],
+    objects: [
+      {
+        objectId: 'pdu-frame-a',
+        parentId: null,
+        sourceId: SHA_1,
+        path: '/Configuration/Com/ComConfig/FrameA_Unrelated',
+        shortName: 'FrameA_Unrelated',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: SHA_2,
+        parentId: null,
+        sourceId: SHA_1,
+        path: '/Configuration/Com/ComConfig/ChassisTelemetryFdRx',
+        shortName: 'ChassisTelemetryFdRx',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: SHA_3,
+        parentId: null,
+        sourceId: SHA_1,
+        path: '/Configuration/Com/ComConfig/VehicleWheelSpeedFL',
+        shortName: 'VehicleWheelSpeedFL',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+        writable: true,
+        reason: null,
+      },
+      {
+        objectId: SHA_4,
+        parentId: null,
+        sourceId: SHA_1,
+        path: '/Configuration/Com/ComConfig/YawRateOverlapSensor',
+        shortName: 'YawRateOverlapSensor',
+        kind: 'ECUC-CONTAINER-VALUE',
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
+        writable: true,
+        reason: null,
+      },
+    ],
+    fields: [
+      {
+        fieldId: 'fld-bit-pos',
+        objectId: SHA_4,
+        definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition',
+        elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
+        kind: 'integer',
+        lowerMultiplicity: 1,
+        upperMultiplicity: 1,
+        unit: null,
+        minimum: null,
+        maximum: null,
+        enumeration: [],
+        defaultValue: null,
+        defaultOrigin: null,
+        referenceDestinations: [],
+        description: null,
+        writable: true,
+        reason: null,
+        current: { state: 'explicit', value: { kind: 'integer', lexeme: '24' } },
+        reference: null,
+        linkedEdit: null,
+      },
+    ],
+    references: [],
+    diagnostics: [],
+    validation: [],
+    issues: [],
+    capabilities: [],
+    extensionDefinitions: [],
+    acceptedExtensionDefinitions: [],
+    dirty: false,
+  };
+}
 
+describe('Issue #1307 R2: dense error summarization, per-diagnostic isolation, and sanitization', () => {
+  test('P1-4: binds bit-overlap context strictly per diagnostic (never blames A for B) and rejects non-overlapping signals', () => {
+    const projection = makeProjectionWithTwoFrames();
+
+    // Counterexample 1: Disjoint signals (8..23 and 24..39, each length 16) with non-overlap diagnostic MUST NOT report bit overlap.
+    const nonOverlapAst = [
+      [
+        {
+          key: 'backend.arxml.changes.configuration_diagnostic_context',
+          params: {
+            code: 'SIGNAL_TIMEOUT_WARN',
+            rule_id: 'native.definition.SIGNAL_TIMEOUT_WARN',
+            scope: '"definition"',
+            severity: '"warning"',
+            file: '/workspace/ecuc.arxml',
+            source_id: SHA_1,
+            path: '/Configuration/Com/ComConfig/ChassisTelemetryFdRx',
+            object_id: SHA_2,
+            field_id: 'fld-bit-pos',
+          },
+        },
+        '8:16:24:16:false:false:[]',
+      ],
+    ];
+    expect(summarizeBitOverlapFromAst(nonOverlapAst, projection)).toBeNull();
+
+    // Counterexample 2: Mixed nested diagnostic array [A non-overlap, B CAN_SIGNAL_OVERLAP] -> reports ONLY B (ChassisTelemetryFdRx 16–23), never A!
+    const mixedNestedAst = [
+      [
+        {
+          key: 'backend.arxml.changes.configuration_diagnostic_context',
+          params: {
+            code: 'LIMIT_ERROR',
+            rule_id: 'native.definition.LIMIT_ERROR',
+            scope: '"definition"',
+            severity: '"error"',
+            file: '/workspace/ecuc.arxml',
+            source_id: SHA_1,
+            path: '/Configuration/Com/ComConfig/FrameA_Unrelated',
+            object_id: 'pdu-frame-a',
+            field_id: 'fld-other',
+          },
+        },
+        'Value out of range for FrameA_Unrelated',
+      ],
+      [
+        {
+          key: 'backend.arxml.changes.configuration_diagnostic_context',
+          params: {
+            code: 'CAN_SIGNAL_OVERLAP',
+            rule_id: 'native.definition.CAN_SIGNAL_OVERLAP',
+            scope: '"definition"',
+            severity: '"error"',
+            file: '/workspace/ecuc.arxml',
+            source_id: SHA_1,
+            path: '/Configuration/Com/ComConfig/ChassisTelemetryFdRx',
+            object_id: SHA_2,
+            field_id: 'fld-bit-pos',
+          },
+        },
+        { key: 'backend.definitions.validation.signal_overlap', params: {} },
+        {
+          key: 'backend.arxml.changes.validation_witness_context',
+          params: {
+            rule_id: 'native.definition.CAN_SIGNAL_OVERLAP',
+            subjects: JSON.stringify([SHA_1, SHA_2, SHA_3, SHA_4]),
+          },
+        },
+        '8:16:16:16:false:false:[16, 17, 18, 19, 20, 21, 22, 23]',
+      ],
+    ];
     previewLanguage('zh-CN');
-    const zhSummary = summarizeNoticeContent(rawOverlapZh);
-    expect(zhSummary.kind).toBe('bit-overlap');
-    expect(zhSummary.headline).toContain('ComIPdu_EngineStatus');
-    expect(zhSummary.headline).toContain('8–15');
-    expect(zhSummary.headline).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
-    expect(zhSummary.headline).not.toContain('native.definition.CAN_SIGNAL_OVERLAP');
-    expect(zhSummary.hasSeparateDetail).toBe(true);
-    expect(zhSummary.detail).toContain(SHA_1);
-    expect(zhSummary.detail).toContain(SHA_4);
+    const nestedSummary = localize(summarizeBitOverlapFromAst(mixedNestedAst, projection));
+    expect(nestedSummary).toContain('ChassisTelemetryFdRx');
+    expect(nestedSummary).toContain('VehicleWheelSpeedFL / YawRateOverlapSensor');
+    expect(nestedSummary).toContain('16–23');
+    expect(nestedSummary).not.toContain('FrameA_Unrelated');
+    expect(nestedSummary).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
 
-    // Render inside WorkspaceNoticeToast and verify raw SHA-256 is absent from visible headline yet available in collapsed details
-    const view = render(
-      React.createElement(WorkspaceNoticeToast, {
-        notice: { tone: 'error', text: rawOverlapZh, detail: rawOverlapZh },
-        noticeId: 'overlap-1',
-        noticeSeq: 1,
-        onDismiss: vi.fn(),
-      }),
-    );
-    const toast = view.getByTestId('workspace-notice-toast');
-    expect(toast.getAttribute('data-summary-kind')).toBe('bit-overlap');
-    expect(toast.getAttribute('data-details-open')).toBe('false');
-    const headlineEl = toast.querySelector('.notice-toast-message');
-    expect(headlineEl?.textContent).toContain('ComIPdu_EngineStatus');
-    expect(headlineEl?.textContent).toContain('8–15');
-    expect(headlineEl?.textContent).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
+    // Counterexample 3: Mixed FLAT array [A non-overlap, bare signal_overlap without own context] -> falls back to generic, NEVER blames FrameA!
+    const mixedFlatNoContextAst = [
+      {
+        key: 'backend.arxml.changes.configuration_diagnostic_context',
+        params: {
+          code: 'LIMIT_ERROR',
+          rule_id: 'native.definition.LIMIT_ERROR',
+          scope: '"definition"',
+          severity: '"error"',
+          file: '/workspace/ecuc.arxml',
+          source_id: SHA_1,
+          path: '/Configuration/Com/ComConfig/FrameA_Unrelated',
+          object_id: 'pdu-frame-a',
+          field_id: 'fld-other',
+        },
+      },
+      'Unrelated limit error',
+      {
+        key: 'backend.arxml.changes.configuration_diagnostic_context',
+        params: {
+          code: 'CAN_SIGNAL_OVERLAP',
+          rule_id: 'native.definition.CAN_SIGNAL_OVERLAP',
+          scope: '"definition"',
+          severity: '"error"',
+          file: '/workspace/ecuc.arxml',
+          source_id: SHA_1,
+          path: '',
+          object_id: '',
+          field_id: '',
+        },
+      },
+      { key: 'backend.definitions.validation.signal_overlap', params: {} },
+    ];
+    const genericSummary = localize(summarizeBitOverlapFromAst(mixedFlatNoContextAst, projection));
+    expect(genericSummary).not.toContain('FrameA_Unrelated');
+    expect(genericSummary).toBe(translate('shell.toast.summary.bitOverlapGeneric'));
 
-    // Expand details -> full raw payload with SHA-256 IDs becomes readable
-    const detailsTrigger = within(toast).getByRole('button', {
-      name: translate('editor.dialog.details'),
-    });
-    fireEvent.click(detailsTrigger);
-    expect(toast.getAttribute('data-details-open')).toBe('true');
-    expect(toast.querySelector('.notice-toast-details pre')?.textContent).toContain(SHA_4);
-    view.unmount();
-
-    // English summary with BIT_OVERLAP + explicit signals
-    previewLanguage('en');
-    const rawOverlapEn = `BIT_OVERLAP: Signal EngineSpeed overlaps signal EngineTorque in message EngineStatus (object_id=${SHA_2}, source_id=${SHA_1}, bits=[8, 9, 10, 11, 12, 13, 14, 15])`;
-    const enSummary = summarizeNoticeContent(rawOverlapEn);
-    expect(enSummary.kind).toBe('bit-overlap');
-    expect(enSummary.headline).toContain('EngineSpeed');
-    expect(enSummary.headline).toContain('EngineTorque');
-    expect(enSummary.headline).toContain('EngineStatus');
-    expect(enSummary.headline).toContain('8–15');
-    expect(enSummary.headline).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
-    expect(enSummary.detail).toContain(SHA_2);
+    // Counterexample 4: Plain-text multi-diagnostic dump with A first and B overlap second -> extracts ONLY B!
+    const mixedPlainText = [
+      `诊断 LIMIT_ERROR：规则 native.definition.LIMIT_ERROR，范围 "definition"，严重度 "error"，文件 /workspace/ecuc.arxml，来源 ${SHA_1}，路径 /Configuration/Com/ComConfig/FrameA_Unrelated，对象 ${SHA_1}，字段 ${SHA_3}。数值超限。`,
+      `诊断 CAN_SIGNAL_OVERLAP：规则 native.definition.CAN_SIGNAL_OVERLAP，范围 "definition"，严重度 "error"，文件 /workspace/ecuc.arxml，来源 ${SHA_1}，路径 /Configuration/Com/ComConfig/ChassisTelemetryFdRx，对象 ${SHA_2}，字段 ${SHA_3}。同一个 ComIPdu 中的信号发生重叠。8:16:16:16:false:false:[16, 17, 18, 19, 20, 21, 22, 23]`,
+    ].join('\n');
+    const plainSummary = summarizeNoticeContent(mixedPlainText);
+    expect(plainSummary.kind).toBe('bit-overlap');
+    expect(plainSummary.headline).toContain('ChassisTelemetryFdRx');
+    expect(plainSummary.headline).toContain('16–23');
+    expect(plainSummary.headline).not.toContain('FrameA_Unrelated');
   });
 
   test('resolves real ComSignal and ComIPdu shortNames from projection AST in batchEditing rejection', async () => {
-    const projection = {
-      workspaceEpoch: 'epoch-1',
-      inputFingerprint: '1:0',
-      definitionFingerprint: 'def-1',
-      release: 'R24-11',
-      profile: 'singlecore-ecu-v1',
-      projectPath: '/workspace/Demo.autra',
-      sources: [
-        {
-          sourceId: SHA_1,
-          path: '/workspace/ecuc.arxml',
-          role: 'ecuc',
-          readonly: false,
-          sha256: SHA_1,
-        },
-      ],
-      objects: [
-        {
-          objectId: SHA_2,
-          parentId: null,
-          sourceId: SHA_1,
-          path: '/Configuration/Com/ComConfig/ComIPdu_EngineStatus',
-          shortName: 'ComIPdu_EngineStatus',
-          kind: 'ECUC-CONTAINER-VALUE',
-          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
-          writable: true,
-          reason: null,
-        },
-        {
-          objectId: SHA_3,
-          parentId: null,
-          sourceId: SHA_1,
-          path: '/Configuration/Com/ComConfig/EngineSpeed',
-          shortName: 'EngineSpeed',
-          kind: 'ECUC-CONTAINER-VALUE',
-          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
-          writable: true,
-          reason: null,
-        },
-        {
-          objectId: SHA_4,
-          parentId: null,
-          sourceId: SHA_1,
-          path: '/Configuration/Com/ComConfig/EngineTorque',
-          shortName: 'EngineTorque',
-          kind: 'ECUC-CONTAINER-VALUE',
-          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal',
-          writable: true,
-          reason: null,
-        },
-      ],
-      fields: [
-        {
-          fieldId: 'fld-bit-pos',
-          objectId: SHA_4,
-          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComBitPosition',
-          elementKind: 'ECUC-NUMERICAL-PARAM-VALUE',
-          kind: 'integer',
-          lowerMultiplicity: 1,
-          upperMultiplicity: 1,
-          unit: null,
-          minimum: null,
-          maximum: null,
-          enumeration: [],
-          defaultValue: null,
-          defaultOrigin: null,
-          referenceDestinations: [],
-          description: null,
-          writable: true,
-          reason: null,
-          current: { state: 'explicit', value: { kind: 'integer', lexeme: '16' } },
-          reference: null,
-          linkedEdit: null,
-        },
-      ],
-      references: [],
-      diagnostics: [],
-      validation: [],
-      issues: [],
-      capabilities: [],
-      extensionDefinitions: [],
-      acceptedExtensionDefinitions: [],
-      dirty: false,
-    };
-
+    const projection = makeProjectionWithTwoFrames();
     const astError = [
       {
         key: 'backend.arxml.changes.field_change_context',
@@ -206,13 +317,12 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
             severity: '"error"',
             file: '/workspace/ecuc.arxml',
             source_id: SHA_1,
-            path: '/Configuration/Com/ComConfig/ComIPdu_EngineStatus',
+            path: '/Configuration/Com/ComConfig/ChassisTelemetryFdRx',
             object_id: SHA_2,
             field_id: 'fld-bit-pos',
           },
         },
         { key: 'backend.definitions.validation.signal_overlap', params: {} },
-        { key: 'backend.definitions.validation.assign_disjoint_signal_ranges', params: {} },
         {
           key: 'backend.arxml.changes.validation_witness_context',
           params: {
@@ -220,28 +330,10 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
             subjects: JSON.stringify([SHA_1, SHA_2, SHA_3, SHA_4]),
           },
         },
-        { key: 'backend.definitions.validation.disjoint_bit_ranges_constraint', params: {} },
-        '0:16:8:16:false:false:[8, 9, 10, 11, 12, 13, 14, 15]',
+        '8:16:16:16:false:false:[16, 17, 18, 19, 20, 21, 22, 23]',
       ],
     ];
 
-    const summaryAst = summarizeBitOverlapFromAst(astError, projection);
-    expect(summaryAst).not.toBeNull();
-    previewLanguage('zh-CN');
-    const renderedZh = localize(summaryAst);
-    expect(renderedZh).toContain('ComIPdu_EngineStatus');
-    expect(renderedZh).toContain('EngineSpeed / EngineTorque');
-    expect(renderedZh).toContain('8–15');
-    expect(renderedZh).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
-
-    previewLanguage('en');
-    const renderedEn = localize(summaryAst);
-    expect(renderedEn).toContain('ComIPdu_EngineStatus');
-    expect(renderedEn).toContain('EngineSpeed / EngineTorque');
-    expect(renderedEn).toContain('8–15');
-    expect(renderedEn).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
-
-    // Verify batchEditing wires the structured summary into notice.text while keeping full raw AST in notice.detail
     const store = createWorkbenchStore();
     store.patch({
       capabilities: mockCapabilities({ hasWorkspace: true }),
@@ -251,8 +343,8 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
           changeId: 'chg-1',
           op: 'set-field',
           field: { kind: 'existing', fieldId: 'fld-bit-pos' },
-          expected: { state: 'explicit', value: { kind: 'integer', lexeme: '16' } },
-          value: { state: 'explicit', value: { kind: 'integer', lexeme: '8' } },
+          expected: { state: 'explicit', value: { kind: 'integer', lexeme: '24' } },
+          value: { state: 'explicit', value: { kind: 'integer', lexeme: '16' } },
         },
       ],
     });
@@ -283,89 +375,187 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
     await batch.prepareChanges();
     const after = store.getSnapshot();
     expect(after.notice?.tone).toBe('error');
-    expect(localize(after.notice?.text)).toContain('EngineSpeed / EngineTorque');
+    expect(after.notice?.operation).toBe('validation');
+    expect(localize(after.notice?.text)).toContain('VehicleWheelSpeedFL / YawRateOverlapSensor');
+    expect(localize(after.notice?.text)).toContain('16–23');
     expect(localize(after.notice?.text)).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
     expect(localize(after.notice?.detail)).toContain(SHA_4);
   });
 
-  test('extracts first real compiler error from 90+ Ninja lines + command=[...] across GCC, Clang, MSVC, and linker errors', () => {
-    const ninjaProgress = Array.from(
-      { length: 92 },
-      (_, idx) =>
-        `[${idx + 1}/95] Building C object CMakeFiles/ecu_host.dir/generated/src/M${idx + 1}.c.o`,
-    ).join('\n');
-    const gccRaw = [
-      '构建 ECU 失败：受控命令失败：command=["/usr/bin/cmake", "--build", "/tmp/demo/build", "--target", "ecu_host"] cwd=/tmp/demo status=Exited exit_code=Some(1) scope=build pid=9912 stdout=/tmp/s.log stderr=/tmp/e.log',
-      'stdout:',
-      ninjaProgress,
-      '[93/95] Building C object CMakeFiles/ecu_host.dir/app/src/EchoApplication.c.o',
-      'FAILED: CMakeFiles/ecu_host.dir/app/src/EchoApplication.c.o',
-      '/usr/bin/gcc -O2 -c /tmp/demo/app/src/EchoApplication.c -o EchoApplication.c.o',
-      "/tmp/demo/app/src/EchoApplication.c:42:5: error: expected ';' before 'return'",
-      '   42 |     return 0;',
-      '      |     ^~~~~~',
-      '/tmp/demo/app/src/EchoApplication.c:47:1: error: expected declaration or statement at end of input',
-      'ninja: build stopped: subcommand failed.',
-      'stderr:',
-    ].join('\n');
-
+  test('P2-1: preserves original appearance order, full-path dedupe, linker section offsets, parenthesized/localized MSVC, and honest counts', () => {
+    // 1. Original order: `cc1: fatal error` before `B.c:8: error` -> cc1 stays first AND both counted!
     previewLanguage('zh-CN');
-    const gccZh = summarizeNoticeContent(gccRaw);
-    expect(gccZh.kind).toBe('compile');
-    expect(gccZh.headline).toContain("EchoApplication.c:42:5: error: expected ';' before 'return'");
-    expect(gccZh.headline).toContain('2');
-    expect(gccZh.headline).not.toContain('command=[');
-    expect(gccZh.headline).not.toContain('[1/95]');
-    expect(gccZh.hasSeparateDetail).toBe(true);
-    expect(gccZh.detail).toContain('[92/95]');
-    expect(gccZh.detail).toContain('command=[');
-
-    previewLanguage('en');
-    const gccEn = summarizeNoticeContent(gccRaw);
-    expect(gccEn.headline).toBe(
-      "Build failed: EchoApplication.c:42:5: error: expected ';' before 'return' (2 errors total)",
-    );
-
-    // MSVC syntax error
-    const msvcRaw = [
-      'Owned command failed: command=["cmake.exe", "--build", "C:\\build"]',
-      'stdout:',
-      '[1/20] Building C object EchoApplication.c.obj',
-      "C:\\work\\app\\EchoApplication.c(42): error C2143: syntax error: missing ';' before 'return'",
-      'ninja: build stopped: subcommand failed.',
+    const orderedLog = [
+      'Owned command failed: command=["/usr/bin/ninja"]',
+      'cc1: fatal error: missing_config.h: No such file or directory',
+      '/tmp/demo/B.c:8:5: error: unknown type name foo',
     ].join('\n');
-    const msvcEn = summarizeNoticeContent(msvcRaw);
-    expect(msvcEn.kind).toBe('compile');
-    expect(msvcEn.headline).toBe(
-      "Build failed: EchoApplication.c(42): error C2143: syntax error: missing ';' before 'return'",
+    const orderedZh = summarizeNoticeContent(orderedLog);
+    expect(orderedZh.kind).toBe('compile');
+    expect(orderedZh.headline).toBe(
+      '编译失败：cc1: fatal error: missing_config.h: No such file or directory（已识别 2 条诊断）',
     );
-    expect(msvcEn.headline).not.toContain('command=[');
+    previewLanguage('en');
+    const orderedEn = summarizeNoticeContent(orderedLog);
+    expect(orderedEn.headline).toBe(
+      'Build failed: cc1: fatal error: missing_config.h: No such file or directory (2 diagnostics identified)',
+    );
 
-    // Linker undefined reference
-    const ldRaw = [
+    // 2. Full-path dedupe: `a/Foo.c:10` and `b/Foo.c:10` with identical error message MUST count as 2 diagnostics!
+    const sameBasenameLog = [
+      '/repo/a/Foo.c:10:3: error: undeclared identifier x',
+      '/repo/b/Foo.c:10:3: error: undeclared identifier x',
+    ].join('\n');
+    const dedupeEn = summarizeNoticeContent(sameBasenameLog);
+    expect(dedupeEn.headline).toContain('Foo.c:10:3: error: undeclared identifier x');
+    expect(dedupeEn.headline).toContain('2 diagnostics identified');
+
+    // 3. Linker section offset: `ld: main.o:(.text+0x10): undefined reference to 'foo'`
+    const ldSectionLog = [
       'Owned command failed: command=["/usr/bin/ninja"]',
       '[12/12] Linking C executable ecu_host',
-      "/usr/bin/ld: /tmp/demo/app/EchoApplication.c:88: undefined reference to `Rte_Read_VehicleSpeed'",
+      "ld: build/main.o:(.text+0x10): undefined reference to 'Rte_Read_Speed'",
       'collect2: error: ld returned 1 exit status',
     ].join('\n');
-    const ldEn = summarizeNoticeContent(ldRaw);
-    expect(ldEn.kind).toBe('compile');
-    expect(ldEn.headline).toContain("undefined reference to `Rte_Read_VehicleSpeed'");
-    expect(ldEn.headline).not.toContain('command=[');
-
-    // Fatal header error
-    const fatalRaw =
-      'Owned command failed: command=["/usr/bin/gcc"]\n/tmp/app/EchoApplication.c:3:10: fatal error: missing_rte.h: No such file or directory';
-    const fatalEn = summarizeNoticeContent(fatalRaw);
-    expect(fatalEn.kind).toBe('compile');
-    expect(fatalEn.headline).toContain(
-      'EchoApplication.c:3:10: fatal error: missing_rte.h: No such file or directory',
+    const ldSummary = summarizeNoticeContent(ldSectionLog);
+    expect(ldSummary.kind).toBe('compile');
+    expect(ldSummary.headline).toBe(
+      "Build failed: main.o:(.text+0x10): undefined reference to 'Rte_Read_Speed'",
     );
+
+    // 4. Parenthesized directories + localized Chinese MSVC errors
+    const msvcLocalizedLog = [
+      'Owned command failed: command=["cmake.exe", "--build", "C:\\build"]',
+      '项目(旧)\\A.c(42): error C2143: 语法错误: 缺少";"(在"return"的前面)',
+      'C:\\Program Files (x86)\\项目(旧)\\B.c(12,5): 错误 C2065: "bar": 未声明的标识符',
+    ].join('\n');
+    const msvcSummary = summarizeNoticeContent(msvcLocalizedLog);
+    expect(msvcSummary.kind).toBe('compile');
+    expect(msvcSummary.headline).toContain('A.c(42): error C2143:');
+    expect(msvcSummary.headline).toContain('2 diagnostics identified');
   });
 
-  test('summarizes Linux OpenURI failure cleanly in zh-CN & en, exposes one-click Copy path, and retains raw D-Bus detail', async () => {
-    const targetPath = '/workspace/ecu-projects/demo-body-ecu/application/src/EchoApplication.c';
-    const rawZh = `打开文件管理器失败：无法在文件管理器中打开 ${targetPath}：org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files`;
+  test('P2-2: strictly separates operation kind, backend desktop validation errors, Windows colons, and zh-CN save permission headline', () => {
+    // 1. Unrelated D-Bus error must NEVER be hijacked into OpenURI file-manager message
+    previewLanguage('zh-CN');
+    const unrelatedDbus = summarizeNoticeContent(
+      'IPC 请求失败：org.freedesktop.DBus.Error.NoReply: Message recipient disconnected',
+    );
+    expect(unrelatedDbus.kind).toBe('plain');
+    expect(unrelatedDbus.headline).not.toContain('文件管理器');
+    expect(unrelatedDbus.copyPath).toBeUndefined();
+
+    // 2. Compile log mentioning D-Bus / OpenURI string must still classify as compile!
+    const compileWithDbus = summarizeNoticeContent(
+      [
+        'Owned command failed: command=["/usr/bin/ninja"]',
+        '/tmp/app/dbus_stub.c:19:4: error: "org.freedesktop.portal.OpenURI" undeclared',
+      ].join('\n'),
+    );
+    expect(compileWithDbus.kind).toBe('compile');
+    expect(compileWithDbus.headline).toContain('dbus_stub.c:19:4');
+
+    // 3. `backend.desktop.path_not_found` & `unsafe_path` retain exact reasons; `copyPath` stays decoupled!
+    const notFoundText = '目标路径不存在：/workspace/missing/EchoApplication.c';
+    const notFound = summarizeNoticeContent(notFoundText, notFoundText, {
+      operation: 'open-file-manager',
+      errorKey: 'backend.desktop.path_not_found',
+      copyPath: '/workspace/missing/EchoApplication.c',
+    });
+    expect(notFound.kind).toBe('plain');
+    expect(notFound.headline).toBe(notFoundText);
+    expect(notFound.headline).not.toContain('无法唤起系统文件管理器');
+    expect(notFound.copyPath).toBe('/workspace/missing/EchoApplication.c');
+
+    const unsafeText = '不允许通过文件管理器打开此路径：https://example.com';
+    const unsafe = summarizeNoticeContent(unsafeText, unsafeText, {
+      operation: 'open-file-manager',
+      errorKey: 'backend.desktop.unsafe_path',
+    });
+    expect(unsafe.kind).toBe('plain');
+    expect(unsafe.headline).toBe(unsafeText);
+    expect(unsafe.copyPath).toBeUndefined();
+
+    // 4. extractBackendErrorKey inspects nested LocalizedText
+    expect(
+      extractBackendErrorKey({
+        key: 'backend.desktop.path_not_found',
+        params: { path: '/missing' },
+      }),
+    ).toBe('backend.desktop.path_not_found');
+
+    // 5. Chinese OpenURI fallback path extraction preserves Windows drive colon `C:\...` (never truncated to `C`)
+    const winZhOpenErr =
+      '打开文件管理器失败：无法在文件管理器中打开 C:\\work\\out\\EchoApplication.c：Access is denied';
+    const winZhSummary = summarizeNoticeContent(winZhOpenErr);
+    expect(winZhSummary.kind).toBe('open-uri');
+    expect(winZhSummary.copyPath).toBe('C:\\work\\out\\EchoApplication.c');
+    expect(winZhSummary.headline).toContain('EchoApplication.c');
+
+    // 6. zh-CN persistent save permission failure surfaces clear Chinese headline + raw OS error in detail
+    const rawPerm = 'Permission denied (os error 13): /workspace/ecu-projects/demo/ecuc.arxml';
+    const savePermZh = summarizeNoticeContent(rawPerm, rawPerm, {
+      operation: 'save',
+      persistent: true,
+    });
+    expect(savePermZh.kind).toBe('save-permission');
+    expect(savePermZh.headline).toBe('保存失败，当前目录无写入权限。');
+    expect(savePermZh.detail).toBe(rawPerm);
+    expect(savePermZh.hasSeparateDetail).toBe(true);
+  });
+
+  test('P2-3: strips dotted generic diagnostic context metadata completely and scrubs 64-char hashes across all branches without hurting short CAN IDs', () => {
+    // 1. Generic validation context with dotted rule_id & file path leaves ONLY the real diagnostic reason
+    const enGenericDump = `Diagnostic LIMIT_ERROR: rule native.definition.LIMIT_ERROR, scope "definition", severity "error", file /workspace/ecuc.arxml, source ${SHA_1}, path /Configuration/Com/Pdu, object ${SHA_2}, field ${SHA_3}. Value 999 exceeds maximum 255.`;
+    previewLanguage('en');
+    const cleanedEn = summarizeNoticeContent(enGenericDump);
+    expect(cleanedEn.kind).toBe('sanitized');
+    expect(cleanedEn.headline).toBe('Value 999 exceeds maximum 255.');
+    expect(cleanedEn.headline).not.toContain('native.definition.LIMIT_ERROR');
+    expect(cleanedEn.headline).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
+    expect(cleanedEn.detail).toBe(enGenericDump);
+
+    const zhGenericDump = `诊断 LIMIT_ERROR：规则 native.definition.LIMIT_ERROR，范围 "definition"，严重度 "error"，文件 /workspace/ecuc.arxml，来源 ${SHA_1}，路径 /Configuration/Com/Pdu，对象 ${SHA_2}，字段 ${SHA_3}。数值 999 超出上限 255。`;
+    previewLanguage('zh-CN');
+    const cleanedZh = summarizeNoticeContent(zhGenericDump);
+    expect(cleanedZh.kind).toBe('sanitized');
+    expect(cleanedZh.headline).toBe('数值 999 超出上限 255。');
+    expect(cleanedZh.headline).not.toContain('native.definition.LIMIT_ERROR');
+    expect(cleanedZh.detail).toBe(zhGenericDump);
+
+    // 2. Compile error embedding `object_id=<64hex>` AND legitimate short CAN ID `0x1234` + `init()`
+    previewLanguage('en');
+    const compileWithHash = [
+      'Owned command failed: command=["/usr/bin/gcc"]',
+      `/tmp/app/EchoApplication.c:12:5: error: invalid object_id=${SHA_4} for CAN ID 0x1234 in init()`,
+    ].join('\n');
+    const compileScrubbed = summarizeNoticeContent(compileWithHash);
+    expect(compileScrubbed.kind).toBe('compile');
+    expect(compileScrubbed.headline).not.toMatch(/\b[0-9a-fA-F]{64}\b/);
+    expect(compileScrubbed.headline).toContain('0x1234');
+    expect(compileScrubbed.headline).toContain('init()');
+    expect(compileScrubbed.detail).toContain(SHA_4);
+    expect(compileScrubbed.copyPayload).toContain(SHA_4);
+  });
+
+  test('P1-3: preserves full in-memory dual-stream logs (>13,200 chars) across toast, copy, and notification center without false dedupe, and marks persistence truncation explicitly', async () => {
+    const stdoutChunk = Array.from(
+      { length: 120 },
+      (_, idx) =>
+        `[${idx + 1}/125] Building C object CMakeFiles/ecu_host.dir/gen/Mod_${String(idx).padStart(3, '0')}_PBcfg.c.o`,
+    ).join('\n');
+    expect(stdoutChunk.length).toBeGreaterThanOrEqual(8192);
+    const stderrPrelude = 'stderr diagnostic context line: '.repeat(170);
+    expect(stderrPrelude.length).toBeGreaterThanOrEqual(5000);
+
+    const tailErrorA =
+      "/workspace/app/src/EchoApplication.c:42:5: error: expected ';' before 'return'";
+    const tailErrorB =
+      "/workspace/app/src/EchoApplication.c:99:1: error: expected '}' at end of input";
+
+    const fullLogA = `Owned command failed: command=["cmake", "--build", "out"]\nstdout:\n${stdoutChunk}\nstderr:\n${stderrPrelude}\n${tailErrorA}`;
+    const fullLogB = `Owned command failed: command=["cmake", "--build", "out"]\nstdout:\n${stdoutChunk}\nstderr:\n${stderrPrelude}\n${tailErrorB}`;
+    expect(fullLogA.length).toBeGreaterThan(13_200);
 
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
@@ -373,92 +563,295 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
       value: { writeText },
     });
 
+    // 1. Live toast summary, expanded <pre>, and Copy button all retain the exact tail error
     previewLanguage('zh-CN');
-    const view = render(
+    const toastView = render(
       React.createElement(WorkspaceNoticeToast, {
-        notice: {
-          tone: 'error',
-          text: rawZh,
-          detail: rawZh,
-          copyPath: targetPath,
-        },
-        noticeId: 'openuri-1',
+        notice: { tone: 'error', text: fullLogA, detail: fullLogA },
+        noticeId: 'long-1',
         noticeSeq: 1,
         onDismiss: vi.fn(),
       }),
     );
-
-    const toast = view.getByTestId('workspace-notice-toast');
-    expect(toast.getAttribute('data-summary-kind')).toBe('open-uri');
-    const headline = toast.querySelector('.notice-toast-message')?.textContent ?? '';
-    expect(headline).toContain('无法唤起系统文件管理器或关联程序');
-    expect(headline).toContain('EchoApplication.c');
-    expect(headline).not.toContain('org.freedesktop.portal.OpenURI');
-    expect(headline).not.toContain('ServiceUnknown');
-
-    // One-click Copy path copies exact full filesystem path
-    const copyPathBtn = within(toast).getByRole('button', {
-      name: translate('action.copyPath'),
-    });
-    fireEvent.click(copyPathBtn);
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(targetPath));
-
-    // Expanding details shows full original D-Bus / OpenURI error
+    const toast = toastView.getByTestId('workspace-notice-toast');
+    expect(toast.querySelector('.notice-toast-message')?.textContent).toContain(
+      "EchoApplication.c:42:5: error: expected ';' before 'return'",
+    );
     fireEvent.click(
       within(toast).getByRole('button', { name: translate('editor.dialog.details') }),
     );
-    expect(toast.querySelector('.notice-toast-details pre')?.textContent).toContain(
-      'org.freedesktop.portal.OpenURI',
+    expect(toast.querySelector('.notice-toast-details pre')?.textContent).toContain(tailErrorA);
+    expect(toast.querySelector('[data-testid="notice-detail-scope-note"]')?.textContent).toBe(
+      translate('shell.notifications.detailFullReturned'),
     );
-    view.unmount();
+    fireEvent.click(within(toast).getByRole('button', { name: translate('action.copy') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(fullLogA));
+    toastView.unmount();
 
-    // English summary
-    previewLanguage('en');
-    const rawEn = `Opening file manager failed: Could not open ${targetPath} in the file manager: org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files`;
-    const enSummary = summarizeNoticeContent(rawEn);
-    expect(enSummary.kind).toBe('open-uri');
-    expect(enSummary.headline).toContain('Could not open system file manager or associated app');
-    expect(enSummary.headline).not.toContain('org.freedesktop.portal.OpenURI');
-    expect(enSummary.copyPath).toBe(targetPath);
+    // 2. Notification history preserves full tail AND refuses to merge two long logs differing only at the tail!
+    let shell = { notifications: [], activeNoticeSeq: 0 };
+    shell = recordNotification(
+      shell,
+      { tone: 'error', text: fullLogA, detail: fullLogA },
+      1_700_000_001_000,
+    );
+    shell = recordNotification(
+      shell,
+      { tone: 'error', text: fullLogB, detail: fullLogB },
+      1_700_000_002_000,
+    );
+    expect(shell.notifications).toHaveLength(2);
+    expect(shell.notifications[0].count).toBe(1);
+    expect(shell.notifications[1].count).toBe(1);
+    expect(shell.notifications[0].fallbackDetail).toContain(tailErrorB);
+    expect(shell.notifications[1].fallbackDetail).toContain(tailErrorA);
+
+    // Render live session items in NotificationCenter -> full tail preserved in <pre> & Copy!
+    writeText.mockClear();
+    const centerView = render(
+      React.createElement(NotificationCenter, {
+        items: shell.notifications,
+        open: true,
+        muted: false,
+        hasWorkspace: true,
+        hasProblems: false,
+        activeRejectionId: null,
+        onOpenChange: vi.fn(),
+        onToggleMuted: vi.fn(),
+        onMarkRead: vi.fn(),
+        onMarkAllRead: vi.fn(),
+        onRemove: vi.fn(),
+        onClearAll: vi.fn(),
+        onOpenProblems: vi.fn(),
+        onOpenLog: vi.fn(),
+        onOpenRejectionDetails: vi.fn(),
+      }),
+    );
+    const popover = centerView.getByTestId('notification-center-popover');
+    const items = within(popover).getAllByTestId('notification-item');
+    expect(items).toHaveLength(2);
+    expect(items[0].querySelector('.notification-item-details pre')?.textContent).toContain(
+      tailErrorB,
+    );
+    expect(items[1].querySelector('.notification-item-details pre')?.textContent).toContain(
+      tailErrorA,
+    );
+    fireEvent.click(within(items[1]).getByRole('button', { name: translate('action.copy') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(fullLogA));
+    centerView.unmount();
+
+    // 3. Cross-session localStorage persistence explicitly marks persistedTruncated and surfaces caption
+    writePersistedNotifications(shell.notifications);
+    const restored = readPersistedNotifications();
+    expect(restored[0].persistedTruncated).toBe(true);
+    const persistedCenter = render(
+      React.createElement(NotificationCenter, {
+        items: restored,
+        open: true,
+        muted: false,
+        hasWorkspace: true,
+        hasProblems: false,
+        activeRejectionId: null,
+        onOpenChange: vi.fn(),
+        onToggleMuted: vi.fn(),
+        onMarkRead: vi.fn(),
+        onMarkAllRead: vi.fn(),
+        onRemove: vi.fn(),
+        onClearAll: vi.fn(),
+        onOpenProblems: vi.fn(),
+        onOpenLog: vi.fn(),
+        onOpenRejectionDetails: vi.fn(),
+      }),
+    );
+    expect(
+      persistedCenter
+        .getByTestId('notification-center-popover')
+        .querySelector('[data-testid="notice-detail-scope-note"]')?.textContent,
+    ).toBe(translate('shell.notifications.detailTruncatedPersisted'));
   });
 
-  test('preserves #1282 persistent saveErrorNotice after 5s+, exposes retry save button, and clears only on dismiss or clean re-save', () => {
+  test('P2-4: safely handles missing clipboard API, rejected/sync-throwing clipboard writes, and preserves >2,500-char copyPath verbatim', async () => {
+    // 1. Missing navigator.clipboard -> does not throw, renders copyFailed status
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    const missingView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: {
+          tone: 'error',
+          text: 'Open failed',
+          detail: 'org.freedesktop.portal.OpenURI',
+          operation: 'open-file-manager',
+          copyPath: '/workspace/a.c',
+        },
+        onDismiss: vi.fn(),
+      }),
+    );
+    expect(() =>
+      fireEvent.click(missingView.getByRole('button', { name: translate('action.copyPath') })),
+    ).not.toThrow();
+    await waitFor(() =>
+      expect(missingView.container.textContent).toContain(translate('editor.dialog.copyFailed')),
+    );
+    missingView.unmount();
+
+    // 2. Rejected Promise & synchronous throw from clipboard.writeText -> both caught cleanly
+    const rejectingWrite = vi.fn().mockRejectedValue(new Error('Clipboard permission denied'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: rejectingWrite },
+    });
+    const rejectView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: { tone: 'error', text: 'Build error', detail: 'stderr' },
+        onDismiss: vi.fn(),
+      }),
+    );
+    fireEvent.click(rejectView.getByRole('button', { name: translate('action.copy') }));
+    await waitFor(() =>
+      expect(rejectView.container.textContent).toContain(translate('editor.dialog.copyFailed')),
+    );
+    rejectView.unmount();
+
+    const syncThrowWrite = vi.fn(() => {
+      throw new Error('Sync clipboard error');
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: syncThrowWrite },
+    });
+    const syncView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: { tone: 'error', text: 'Build error', detail: 'stderr' },
+        onDismiss: vi.fn(),
+      }),
+    );
+    expect(() =>
+      fireEvent.click(syncView.getByRole('button', { name: translate('action.copy') })),
+    ).not.toThrow();
+    await waitFor(() =>
+      expect(syncView.container.textContent).toContain(translate('editor.dialog.copyFailed')),
+    );
+    syncView.unmount();
+
+    // 3. Ultra-long copyPath (>2,500 chars) survives recordNotification + localStorage + NotificationCenter verbatim!
+    const longCopyPath =
+      '/workspace/' +
+      Array.from(
+        { length: 130 },
+        (_, i) => `nested_ecu_segment_${String(i).padStart(3, '0')}`,
+      ).join('/') +
+      '/EchoApplication.c';
+    expect(longCopyPath.length).toBeGreaterThan(2500);
+
+    const okWrite = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: okWrite },
+    });
+
+    const recorded = recordNotification(
+      { notifications: [], activeNoticeSeq: 0 },
+      {
+        tone: 'error',
+        text: 'Open failed',
+        detail: 'org.freedesktop.portal.OpenURI',
+        operation: 'open-file-manager',
+        copyPath: longCopyPath,
+      },
+      1_700_000_010_000,
+    );
+    expect(recorded.notifications[0].copyPath).toBe(longCopyPath);
+
+    writePersistedNotifications(recorded.notifications);
+    const rehydrated = readPersistedNotifications();
+    expect(rehydrated[0].copyPath).toBe(longCopyPath);
+
+    const center = render(
+      React.createElement(NotificationCenter, {
+        items: rehydrated,
+        open: true,
+        muted: false,
+        hasWorkspace: true,
+        hasProblems: false,
+        activeRejectionId: null,
+        onOpenChange: vi.fn(),
+        onToggleMuted: vi.fn(),
+        onMarkRead: vi.fn(),
+        onMarkAllRead: vi.fn(),
+        onRemove: vi.fn(),
+        onClearAll: vi.fn(),
+        onOpenProblems: vi.fn(),
+        onOpenLog: vi.fn(),
+        onOpenRejectionDetails: vi.fn(),
+      }),
+    );
+    fireEvent.click(
+      within(center.getByTestId('notification-center-popover')).getByRole('button', {
+        name: translate('action.copyPath'),
+      }),
+    );
+    await waitFor(() => expect(okWrite).toHaveBeenCalledWith(longCopyPath));
+  });
+
+  test('preserves #1282 persistent saveErrorNotice across 30s fake timers and catches disconnected retry-save callback', () => {
     vi.useFakeTimers();
     const onDismiss = vi.fn();
     const onRetrySave = vi.fn();
     const permErr = 'Permission denied (os error 13): /workspace/ecuc.arxml';
 
-    const view = render(
+    // Disconnected retry callback omits the Retry save action so wiring regressions are caught immediately
+    const disconnectedView = render(
       React.createElement(WorkspaceNoticeToast, {
         notice: {
           tone: 'error',
-          text: `保存失败：${permErr}`,
+          text: permErr,
           detail: permErr,
           persistent: true,
+          operation: 'save',
         },
-        noticeId: 'save-err-1',
+        noticeId: 'save-err-disconnected',
         noticeSeq: 1,
+        onDismiss,
+      }),
+    );
+    expect(disconnectedView.queryByTestId('notice-toast-retry-save')).toBeNull();
+    disconnectedView.unmount();
+
+    // Wired retry callback stays persistent past 30s, displays clear zh-CN summary, and invokes onRetrySave
+    const wiredView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: {
+          tone: 'error',
+          text: permErr,
+          detail: permErr,
+          persistent: true,
+          operation: 'save',
+        },
+        noticeId: 'save-err-wired',
+        noticeSeq: 2,
         onDismiss,
         onRetrySave,
       }),
     );
-
-    const toast = view.getByTestId('workspace-notice-toast');
+    const toast = wiredView.getByTestId('workspace-notice-toast');
     expect(toast.getAttribute('data-persistent')).toBe('true');
-    expect(view.queryByTestId('notice-toast-progress')).toBeNull();
-    expect(view.queryByTestId('notice-toast-collapse')).toBeNull();
+    expect(toast.getAttribute('data-summary-kind')).toBe('save-permission');
+    expect(toast.querySelector('.notice-toast-message')?.textContent).toBe(
+      '保存失败，当前目录无写入权限。',
+    );
+    expect(wiredView.queryByTestId('notice-toast-progress')).toBeNull();
+    expect(wiredView.queryByTestId('notice-toast-collapse')).toBeNull();
 
-    // Still mounted after 5s and 30s
     act(() => {
       vi.advanceTimersByTime(30_000);
     });
-    expect(view.getByTestId('workspace-notice-toast').textContent).toContain(permErr);
+    expect(wiredView.getByTestId('workspace-notice-toast').textContent).toContain(permErr);
 
-    // Retry save button triggers callback
-    fireEvent.click(view.getByTestId('notice-toast-retry-save'));
+    fireEvent.click(wiredView.getByTestId('notice-toast-retry-save'));
     expect(onRetrySave).toHaveBeenCalledTimes(1);
 
-    // Manual dismiss triggers onDismiss
     fireEvent.click(
       within(toast).getByRole('button', { name: translate('editor.dialog.dismiss') }),
     );
@@ -473,98 +866,419 @@ describe('Issue #1307: dense error summarization (bit overlap, 90-line compile, 
   });
 });
 
-describe('Issue #1307: ui:review toast layout hard-assertion negative counterexamples', () => {
-  function mockRect(el, { left, top, right, bottom }) {
-    el.getBoundingClientRect = () => ({
-      left,
-      top,
-      right,
-      bottom,
-      width: Math.max(0, right - left),
-      height: Math.max(0, bottom - top),
-      x: left,
-      y: top,
-      toJSON: () => ({}),
-    });
-  }
+describe('Issue #1307 R2 P2-5: real App dual-card persistence, independent dismiss, retry-save, and anti-false-green assertions', () => {
+  test('real App mounts exact 1 persistent save-error + 1 open-uri card, dismisses independently, retains dirty state on failed retry, and clears on clean re-save', async () => {
+    localStorage.setItem('autra.language', 'zh-CN');
+    previewLanguage('zh-CN');
 
-  test('rejects collapsed height > 160px, raw SHA-256/command/OpenURI leaks, bbox obstruction, and elementFromPoint interception', () => {
+    let hasWorkspace = false;
+    let dirty = true;
+    let writable = false;
+    let saveCalls = 0;
+    const targetFile = '/workspace/demo/application/src/EchoApplication.c';
+    const baseProj = mockProjection();
+    baseProj.sources = [
+      {
+        sourceId: 'src-echo',
+        path: targetFile,
+        role: 'application',
+        readonly: false,
+        sha256: SHA_1,
+      },
+    ];
+    const makeCurrentWorkspace = () =>
+      mockWorkspace({
+        dirty,
+        integrationCandidate: true,
+        files: [targetFile],
+      });
+    const makeCurrentCaps = () =>
+      mockCapabilities({
+        fingerprint: 'fp-1',
+        definitionFingerprint: 'def-1',
+        language: 'zh-CN',
+        hasWorkspace,
+      });
+    const reply = (value, reqFp = 'fp-1') => ({
+      value,
+      inputFingerprint: reqFp,
+      capabilities: makeCurrentCaps(),
+    });
+
+    mockTauriInvoke = vi.fn(async (cmd, payload = {}) => {
+      const reqFp = payload?.fingerprint ?? makeCurrentCaps().fingerprint;
+      if (cmd === 'workbench_capabilities') return makeCurrentCaps();
+      if (cmd === 'take_pending_external_open') {
+        return hasWorkspace ? null : { kind: 'project', paths: ['/workspace/demo/Demo.autra'] };
+      }
+      if (cmd === 'open_member_project' || cmd === 'open_project') {
+        hasWorkspace = true;
+        return reply(makeCurrentWorkspace(), reqFp);
+      }
+      if (cmd === 'workspace_view') {
+        return reply(makeCurrentWorkspace(), reqFp);
+      }
+      if (cmd === 'project_projection') {
+        return reply({ ...baseProj, dirty }, reqFp);
+      }
+      if (cmd === 'inspect_integration') {
+        return reply(
+          {
+            description: null,
+            diagnostics: [],
+            hostVerification: { applicable: false, summary: 'N/A' },
+          },
+          reqFp,
+        );
+      }
+      if (cmd === 'testbench_status') {
+        return reply(
+          {
+            state: 'stopped',
+            freshness: 'not_built',
+            epochMs: 0,
+            activeSession: 1,
+            canTraces: [],
+            udsTraces: [],
+          },
+          reqFp,
+        );
+      }
+      if (cmd === 'preview_integration_save' || cmd === 'preview_save_project') {
+        return reply(
+          {
+            revision: 'rev-1',
+            files: [
+              {
+                path: '/workspace/demo/ecuc.arxml',
+                before: '<A/>',
+                after: '<B/>',
+                changed: true,
+                status: 'changed',
+              },
+            ],
+            diagnostics: [],
+          },
+          reqFp,
+        );
+      }
+      if (cmd === 'save_integration' || cmd === 'save_project') {
+        saveCalls += 1;
+        if (!writable) {
+          return reply(
+            {
+              workspace: makeCurrentWorkspace(),
+              error: 'Permission denied (os error 13): /workspace/demo/ecuc.arxml',
+            },
+            reqFp,
+          );
+        }
+        dirty = false;
+        return reply({ workspace: makeCurrentWorkspace(), error: null }, reqFp);
+      }
+      if (cmd === 'open_in_file_manager') {
+        throw {
+          key: 'backend.desktop.open_file_manager_failed',
+          params: {
+            path: targetFile,
+            error:
+              'org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files',
+          },
+        };
+      }
+      if (cmd === 'read_project_source') {
+        return reply('int main(void) { return 0; }', reqFp);
+      }
+      return reply(null, reqFp);
+    });
+
+    const view = render(React.createElement(App));
+    await waitFor(() => expect(view.queryByTestId('toolbar-save')).toBeTruthy());
+
+    // 1. Trigger persistent save failure via Ctrl+S -> exact 1 persistent save-permission card in-flow inside central-workspace
+    fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => {
+      const toasts = view.getAllByTestId('workspace-notice-toast');
+      expect(toasts).toHaveLength(1);
+      expect(toasts[0].getAttribute('data-persistent')).toBe('true');
+      expect(toasts[0].getAttribute('data-summary-kind')).toBe('save-permission');
+      expect(toasts[0].querySelector('.notice-toast-message')?.textContent).toBe(
+        '保存失败，当前目录无写入权限。',
+      );
+      expect(toasts[0].closest('[data-testid="central-workspace"]')).toBeTruthy();
+    });
+    expect(saveCalls).toBe(1);
+
+    // 2. Click "Retry save" while still read-only -> invokes save IPC again, keeps dirty state & persistent save card!
+    fireEvent.click(view.getByTestId('notice-toast-retry-save'));
+    await waitFor(() => expect(saveCalls).toBe(2));
+    expect(dirty).toBe(true);
+    expect(
+      view.container.querySelectorAll(
+        '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+      ),
+    ).toHaveLength(1);
+
+    // 3. Trigger OpenURI error via source file context menu / openInFileManager -> exact 2 cards coexist!
+    // Open source file tab or invoke open_in_file_manager through source viewer? Let's open source via file tree or tab:
+    // Switch tree to files and trigger "Open in file manager" context/action — or open source directly by clicking tree toggle.
+    // Even simpler: open source tab via Quick Open (Ctrl+P -> Enter on EchoApplication.c) -> VirtualCodeViewer "Open in file manager" button!
+    fireEvent.keyDown(document.body, { key: 'p', code: 'KeyP', ctrlKey: true });
+    const paletteInput = await waitFor(() => {
+      const el = document.querySelector('[data-testid="command-palette"] input');
+      expect(el).toBeTruthy();
+      return el;
+    });
+    fireEvent.change(paletteInput, { target: { value: 'EchoApplication.c' } });
+    const sourceOption = await waitFor(() => {
+      const items = [
+        ...document.querySelectorAll('[data-testid="command-palette"] [role="option"]'),
+      ];
+      const match = items.find((item) => item.textContent?.includes('EchoApplication.c'));
+      expect(match).toBeTruthy();
+      return match;
+    });
+    fireEvent.click(sourceOption);
+    const openLabel = translate('action.openInFileManager');
+    const openExternalBtn = await waitFor(() => {
+      const btn = [...document.querySelectorAll('.source-document button')].find(
+        (el) => el.textContent?.trim() === openLabel || el.getAttribute('aria-label') === openLabel,
+      );
+      expect(btn).toBeTruthy();
+      return btn;
+    });
+    fireEvent.click(openExternalBtn);
+
+    await waitFor(() => {
+      const toasts = view.getAllByTestId('workspace-notice-toast');
+      expect(toasts).toHaveLength(2);
+      const kinds = toasts.map((el) => el.getAttribute('data-summary-kind')).sort();
+      expect(kinds).toEqual(['open-uri', 'save-permission']);
+    });
+
+    // 4. Independent dismiss: closing OpenURI card leaves persistent save-error card untouched!
+    const openUriCard = view.container.querySelector(
+      '[data-testid="workspace-notice-toast"][data-summary-kind="open-uri"]',
+    );
+    fireEvent.click(
+      within(openUriCard).getByRole('button', { name: translate('editor.dialog.dismiss') }),
+    );
+    await waitFor(() => {
+      const remaining = view.getAllByTestId('workspace-notice-toast');
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].getAttribute('data-summary-kind')).toBe('save-permission');
+      expect(remaining[0].getAttribute('data-persistent')).toBe('true');
+    });
+
+    // 5. Re-trigger OpenURI, then dismiss persistent save-error card -> OpenURI card stays untouched!
+    fireEvent.click(openExternalBtn);
+    await waitFor(() => expect(view.getAllByTestId('workspace-notice-toast')).toHaveLength(2));
+    const saveCard = view.container.querySelector(
+      '[data-testid="workspace-notice-toast"][data-summary-kind="save-permission"]',
+    );
+    fireEvent.click(
+      within(saveCard).getByRole('button', { name: translate('editor.dialog.dismiss') }),
+    );
+    await waitFor(() => {
+      const remaining = view.getAllByTestId('workspace-notice-toast');
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0].getAttribute('data-summary-kind')).toBe('open-uri');
+    });
+
+    // 6. Re-trigger save failure, restore write permission, click Retry save -> clears persistent card & dirty state!
+    fireEvent.keyDown(document.body, { key: 's', code: 'KeyS', ctrlKey: true });
+    await waitFor(() => expect(view.getByTestId('notice-toast-retry-save')).toBeTruthy());
+    writable = true;
+    fireEvent.click(view.getByTestId('notice-toast-retry-save'));
+    await waitFor(() => {
+      expect(dirty).toBe(false);
+      expect(
+        view.container.querySelector(
+          '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+        ),
+      ).toBeNull();
+      const okToast = view.getByTestId('workspace-notice-toast');
+      expect(okToast.getAttribute('data-tone')).toBe('success');
+    });
+  });
+
+  test('falsifiable negative counterexamples: empty headline, default-expanded, clipped headline, header obstruction, and restore failure all fail loudly', async () => {
+    function mockRect(el, { left, top, right, bottom }) {
+      el.getBoundingClientRect = () => ({
+        left,
+        top,
+        right,
+        bottom,
+        width: Math.max(0, right - left),
+        height: Math.max(0, bottom - top),
+        x: left,
+        y: top,
+        toJSON: () => ({}),
+      });
+    }
+
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1080 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 720 });
+
+    const diagSpec = TOAST_FIXTURE_SPECS['toast-review/diag-openuri-dual'];
+    const serializedDiagSpec = {
+      expectedCount: diagSpec.expectedCount,
+      expectedPersistentCount: diagSpec.expectedPersistentCount,
+      expectedKinds: diagSpec.expectedKinds,
+      expectedHeadlinePatterns: Object.fromEntries(
+        Object.entries(diagSpec.expectedHeadlineByKind).map(([k, re]) => [
+          k,
+          { source: re.source, flags: re.flags },
+        ]),
+      ),
+      requiredControls: diagSpec.requiredControls,
+      bottomControlsAfterScroll: [],
+    };
+
+    // Negative A: deleted headline, default-expanded toast, clipped message, and header button obstruction
     document.body.innerHTML = `
       <div class="notice-toast-stack" data-testid="workspace-notice-stack">
-        <aside class="notice-toast" data-testid="workspace-notice-toast" data-details-open="false">
-          <p class="notice-toast-message">Raw dump ${SHA_1} command=["cmake"] [1/90] Building foo org.freedesktop.portal.OpenURI</p>
+        <aside class="notice-toast" data-testid="workspace-notice-toast" data-persistent="true" data-summary-kind="save-permission" data-details-open="true">
+          <p class="notice-toast-message"></p>
+        </aside>
+        <aside class="notice-toast" data-testid="workspace-notice-toast" data-summary-kind="open-uri" data-details-open="false">
+          <p class="notice-toast-message">Raw leak ${SHA_1} org.freedesktop.portal.OpenURI</p>
         </aside>
       </div>
-      <div class="batch-bar">
-        <button type="button" data-testid="preview-btn">预览更改</button>
-        <button type="button" data-testid="revert-btn">还原更改</button>
-      </div>
+      <button type="button" data-testid="diag-export-odx">导出 ODX-D</button>
+      <button type="button" data-testid="diag-open-testbench">打开虚拟 ECU 测试台</button>
+      <button type="button" data-testid="diag-open-ecuc">在标准模块树中精调</button>
+      <button type="button" data-testid="diag-did-implement-callback">实现回调</button>
+      <button type="button" data-testid="diag-did-read-testbench">在测试台读取</button>
     `;
 
-    const toast = document.querySelector('[data-testid="workspace-notice-toast"]');
-    const previewBtn = document.querySelector('[data-testid="preview-btn"]');
-    const revertBtn = document.querySelector('[data-testid="revert-btn"]');
-    mockRect(toast, { left: 612, top: 374, right: 1068, bottom: 686 }); // height = 312px > 160px, overlaps buttons!
-    mockRect(previewBtn, { left: 881, top: 604, right: 955, bottom: 632 });
-    mockRect(revertBtn, { left: 963, top: 604, right: 1037, bottom: 632 });
+    const stack = document.querySelector('[data-testid="workspace-notice-stack"]');
+    const toasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
+    const clippedMsg = toasts[1].querySelector('.notice-toast-message');
+    Object.defineProperty(clippedMsg, 'clientHeight', { configurable: true, value: 40 });
+    Object.defineProperty(clippedMsg, 'scrollHeight', { configurable: true, value: 64 });
+    Object.defineProperty(clippedMsg, 'clientWidth', { configurable: true, value: 200 });
+    Object.defineProperty(clippedMsg, 'scrollWidth', { configurable: true, value: 200 });
+
+    mockRect(stack, { left: 664, top: 80, right: 1068, bottom: 260 });
+    mockRect(toasts[0], { left: 664, top: 80, right: 1068, bottom: 165 });
+    mockRect(toasts[1], { left: 664, top: 170, right: 1068, bottom: 340 }); // 170px > 160px
+    // Header button overlapped by old fixed top-right toast!
+    mockRect(document.querySelector('[data-testid="diag-export-odx"]'), {
+      left: 560,
+      top: 90,
+      right: 650,
+      bottom: 118,
+    });
+    mockRect(document.querySelector('[data-testid="diag-open-testbench"]'), {
+      left: 670,
+      top: 90,
+      right: 850,
+      bottom: 118,
+    });
+    mockRect(document.querySelector('[data-testid="diag-open-ecuc"]'), {
+      left: 860,
+      top: 90,
+      right: 1040,
+      bottom: 118,
+    });
+    mockRect(document.querySelector('[data-testid="diag-did-implement-callback"]'), {
+      left: 740,
+      top: 600,
+      right: 860,
+      bottom: 628,
+    });
+    mockRect(document.querySelector('[data-testid="diag-did-read-testbench"]'), {
+      left: 880,
+      top: 600,
+      right: 1040,
+      bottom: 628,
+    });
 
     const origHit = document.elementFromPoint;
-    document.elementFromPoint = () => toast;
+    document.elementFromPoint = () => toasts[0];
     try {
       const bad = auditToastLayoutAssertions({
         doc: document,
         win: window,
-        fixtureId: 'toast-review/comm-bit-overlap-dual',
+        fixtureId: 'toast-review/diag-openuri-dual',
+        fixtureSpec: serializedDiagSpec,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
       });
       const categories = new Set(bad.violations.map((v) => v.category));
-      expect(categories.has('toast-dual-stack-missing')).toBe(true);
+      expect(categories.has('toast-empty-headline')).toBe(true);
+      expect(categories.has('toast-default-expanded')).toBe(true);
       expect(categories.has('toast-collapsed-height')).toBe(true);
+      expect(categories.has('toast-headline-clipped')).toBe(true);
+      expect(categories.has('toast-expected-keyword-missing')).toBe(true);
       expect(categories.has('toast-raw-sha256-leak')).toBe(true);
-      expect(categories.has('toast-raw-command-leak')).toBe(true);
-      expect(categories.has('toast-raw-ninja-leak')).toBe(true);
       expect(categories.has('toast-raw-openuri-leak')).toBe(true);
-      expect(categories.has('toast-obstructs-bottom-action')).toBe(true);
-      expect(categories.has('toast-blocks-button-hit')).toBe(true);
+      expect(categories.has('toast-obstructs-control')).toBe(true);
+      expect(categories.has('toast-blocks-control-hit')).toBe(true);
     } finally {
       document.elementFromPoint = origHit;
     }
 
-    // Now render 2 compact non-obstructing top-right toasts (each 128px <= 160px) clear of bottom buttons -> 0 violations!
+    // Negative B: Post-interaction restore failure MUST return a hard violation, never be swallowed!
+    const restoreFailure = await assertStateRestored('collapse-details', async () => {
+      throw new Error('Details panel stuck open');
+    });
+    expect(restoreFailure).toMatchObject({
+      category: 'toast-restore-failed',
+      selector: 'collapse-details',
+    });
+    expect(restoreFailure.message).toContain('Details panel stuck open');
+
+    // Clean pass: in-flow notice region stacked above header buttons (zero overlap, unclipped, exact count/kinds) -> 0 violations!
     document.body.innerHTML = `
       <div class="notice-toast-stack" data-testid="workspace-notice-stack">
-        <aside class="notice-toast" data-testid="workspace-notice-toast" data-persistent="true" data-details-open="false">
-          <p class="notice-toast-message">保存失败：Permission denied (os error 13)</p>
+        <aside class="notice-toast" data-testid="workspace-notice-toast" data-persistent="true" data-summary-kind="save-permission" data-details-open="false">
+          <p class="notice-toast-message">保存失败，当前目录无写入权限。</p>
         </aside>
-        <aside class="notice-toast" data-testid="workspace-notice-toast" data-details-open="false">
-          <p class="notice-toast-message">信号位重叠：ComIPdu_EngineStatus 中 EngineSpeed / EngineTorque 在位 8–15 冲突。</p>
+        <aside class="notice-toast" data-testid="workspace-notice-toast" data-summary-kind="open-uri" data-details-open="false">
+          <p class="notice-toast-message">无法唤起系统文件管理器或关联程序，请手动打开：…/src/EchoApplication.c</p>
         </aside>
       </div>
-      <div class="batch-bar">
-        <button type="button" data-testid="preview-btn">预览更改</button>
-        <button type="button" data-testid="revert-btn">还原更改</button>
-      </div>
+      <button type="button" data-testid="diag-export-odx">导出 ODX-D</button>
+      <button type="button" data-testid="diag-open-testbench">打开虚拟 ECU 测试台</button>
+      <button type="button" data-testid="diag-open-ecuc">在标准模块树中精调</button>
+      <button type="button" data-testid="diag-did-implement-callback">实现回调</button>
+      <button type="button" data-testid="diag-did-read-testbench">在测试台读取</button>
     `;
-    const toasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
-    const p2 = document.querySelector('[data-testid="preview-btn"]');
-    const r2 = document.querySelector('[data-testid="revert-btn"]');
-    mockRect(toasts[0], { left: 664, top: 80, right: 1068, bottom: 208 }); // 128px <= 160px
-    mockRect(toasts[1], { left: 664, top: 216, right: 1068, bottom: 344 }); // 128px <= 160px
-    mockRect(p2, { left: 881, top: 604, right: 955, bottom: 632 });
-    mockRect(r2, { left: 963, top: 604, right: 1037, bottom: 632 });
+    const okStack = document.querySelector('[data-testid="workspace-notice-stack"]');
+    const okToasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
+    mockRect(okStack, { left: 54, top: 76, right: 1068, bottom: 204 });
+    mockRect(okToasts[0], { left: 66, top: 82, right: 1056, bottom: 138 }); // 56px <= 160px
+    mockRect(okToasts[1], { left: 66, top: 144, right: 1056, bottom: 198 }); // 54px <= 160px
+    const headerBtns = [
+      document.querySelector('[data-testid="diag-export-odx"]'),
+      document.querySelector('[data-testid="diag-open-testbench"]'),
+      document.querySelector('[data-testid="diag-open-ecuc"]'),
+      document.querySelector('[data-testid="diag-did-implement-callback"]'),
+      document.querySelector('[data-testid="diag-did-read-testbench"]'),
+    ];
+    mockRect(headerBtns[0], { left: 560, top: 224, right: 650, bottom: 252 });
+    mockRect(headerBtns[1], { left: 660, top: 224, right: 840, bottom: 252 });
+    mockRect(headerBtns[2], { left: 850, top: 224, right: 1040, bottom: 252 });
+    mockRect(headerBtns[3], { left: 740, top: 600, right: 860, bottom: 628 });
+    mockRect(headerBtns[4], { left: 880, top: 600, right: 1040, bottom: 628 });
 
-    document.elementFromPoint = (x) => (x < 960 ? p2 : r2);
+    document.elementFromPoint = (x, y) =>
+      headerBtns.find((btn) => {
+        const r = btn.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      }) || document.body;
     try {
       const clean = auditToastLayoutAssertions({
         doc: document,
         win: window,
-        fixtureId: 'toast-review/comm-bit-overlap-dual',
+        fixtureId: 'toast-review/diag-openuri-dual',
+        fixtureSpec: serializedDiagSpec,
         maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
       });
       expect(clean.violations).toEqual([]);
       expect(clean.toastCount).toBe(2);
-      expect(clean.checkedButtons).toBe(2);
+      expect(clean.checkedControls).toBe(5);
     } finally {
       document.elementFromPoint = origHit;
     }

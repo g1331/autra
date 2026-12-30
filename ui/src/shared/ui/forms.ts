@@ -8,6 +8,7 @@ export type NoticeTone = 'error' | 'warning' | 'info' | 'success';
  * reply for copying. `fieldId` ties a rejection to the field that caused it.
  */
 export type NoticeFocusAction = 'external-sdk-input';
+export type NoticeOperation = 'open-file-manager' | 'save' | 'compile' | 'validation';
 
 export type Notice = {
   tone: NoticeTone;
@@ -18,10 +19,14 @@ export type Notice = {
   focusAction?: NoticeFocusAction;
   /** A rejected change: the banner gives one line and the problems window the split details. */
   rejected?: true;
-  /** Keeps the floating notification visible until dismissed or replaced (e.g. failed save). */
+  /** Keeps the notification visible until dismissed or replaced (e.g. failed save). */
   persistent?: true;
-  /** Optional target filesystem path exposed for one-click Copy Path when external open fails. */
+  /** Optional target filesystem path exposed for one-click Copy Path independently of summary kind. */
   copyPath?: string;
+  /** Explicit operation category separating file-manager, save, compile, and validation notices. */
+  operation?: NoticeOperation;
+  /** Optional backend LocalizedText key preserved for accurate summary classification. */
+  errorKey?: string;
 } | null;
 
 /** Drops exact repeats so counts always match the rendered list. */

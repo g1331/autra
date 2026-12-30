@@ -1,22 +1,160 @@
 /**
  * Dedicated hard-assertion gate for Wave B10 (#1307):
- *   1. Collapsed toast height <= 160 px (both zh-CN/en and dark/light at 1080x720 & 1440x900).
+ *   1. Exact card count, persistent/summary identity kinds, default-collapsed state
+ *      (`data-details-open="false"`), collapsed height <= 160 px, non-empty headline
+ *      matching expected diagnostic keywords, and visible non-clipping (`scrollHeight <= clientHeight`).
  *   2. Zero raw 64-char SHA-256 hashes, `command=[...]`, Ninja progress spam, or raw
- *      `org.freedesktop.portal.OpenURI` leaks in visible toast headlines.
- *   3. Zero bounding-rect overlap and verified `elementFromPoint` + real click reachability
- *      on bottom primary action buttons (`.batch-bar` Revert/Preview, Diagnostics
- *      `diag-did-read-testbench`, Delivery `delivery-open-testbench` / `host-verify-open-testbench`)
- *      even when 2 notifications are simultaneously stacked.
+ *      `org.freedesktop.portal.OpenURI` leaks in visible headlines.
+ *   3. Zero bounding-rect overlap, verified `elementFromPoint` center hit, AND non-destructive
+ *      Playwright `click({ trial: true })` reachability across ALL header buttons, tabs,
+ *      mode cards, filter controls, AND bottom action buttons (both collapsed and expanded!).
+ *   4. Post-capture interactive checks (run strictly AFTER `page.screenshot()` via `afterCapture`)
+ *      verify expanded-details non-obstruction, real bottom-button clicks, and independent dismissal
+ *      without ever mutating the pre-capture screenshot or swallowing restore/interaction errors.
  *
  * Kept in a standalone module to stay merge-isolated from concurrent PR #1313 edits.
  */
 
 export const TOAST_MAX_COLLAPSED_HEIGHT_PX = 160;
 
-export const BOTTOM_ACTION_BUTTON_SELECTORS = [
+export const TOAST_FIXTURE_SPECS = {
+  'toast-review/comm-bit-overlap-dual': {
+    expectedCount: 2,
+    expectedPersistentCount: 1,
+    expectedKinds: ['save-permission', 'bit-overlap'],
+    expectedHeadlineByKind: {
+      'save-permission': /保存失败.*(?:权限|只读)|Save failed.*(?:permission|read-only)/i,
+      'bit-overlap': /ChassisTelemetryFdRx[\s\S]*16–23|16–23[\s\S]*ChassisTelemetryFdRx/,
+    },
+    requiredControls: [
+      {
+        selector: '.comm-page-header button',
+        minCount: 3,
+        label: 'Communication header action buttons (incl. Export DBC)',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="comm-channel-tab-GW"]',
+        minCount: 1,
+        label: 'Communication Gateway tab',
+        trialClick: true,
+      },
+      {
+        selector: '.comm-search-input',
+        minCount: 1,
+        label: 'Communication filter search input',
+        trialClick: true,
+      },
+      {
+        selector: '.batch-bar button',
+        minCount: 2,
+        label: 'Communication bottom .batch-bar Preview & Revert buttons',
+        trialClick: true,
+      },
+    ],
+    expandKind: 'bit-overlap',
+    expectedRawDetailPattern: /[0-9a-fA-F]{64}/,
+  },
+  'toast-review/diag-openuri-dual': {
+    expectedCount: 2,
+    expectedPersistentCount: 1,
+    expectedKinds: ['save-permission', 'open-uri'],
+    expectedHeadlineByKind: {
+      'save-permission': /保存失败.*(?:权限|只读)|Save failed.*(?:permission|read-only)/i,
+      'open-uri': /EchoApplication\.c/,
+    },
+    requiredControls: [
+      {
+        selector: '[data-testid="diag-export-odx"]',
+        minCount: 1,
+        label: 'Diagnostics Export ODX-D header button',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="diag-open-testbench"]',
+        minCount: 1,
+        label: 'Diagnostics Open Virtual ECU Testbench header button',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="diag-open-ecuc"]',
+        minCount: 1,
+        label: 'Diagnostics Fine-tune in Standard Module Tree header button',
+        trialClick: true,
+      },
+    ],
+    bottomControlsAfterScroll: [
+      {
+        selector: '[data-testid="diag-did-implement-callback"]',
+        minCount: 1,
+        label: 'Diagnostics Implement Callback button',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="diag-did-read-testbench"]',
+        minCount: 1,
+        label: 'Diagnostics Read in Testbench button',
+        trialClick: true,
+      },
+    ],
+    expandKind: 'open-uri',
+    expectedRawDetailPattern: /org\.freedesktop\.portal\.OpenURI/,
+  },
+  'toast-review/delivery-compile-dual': {
+    expectedCount: 2,
+    expectedPersistentCount: 1,
+    expectedKinds: ['save-permission', 'compile'],
+    expectedHeadlineByKind: {
+      'save-permission': /保存失败.*(?:权限|只读)|Save failed.*(?:permission|read-only)/i,
+      compile: /EchoApplication\.c:42:5.*(?:已识别 2 条诊断|2 diagnostics identified)/,
+    },
+    requiredControls: [
+      {
+        selector: '[data-testid="delivery-mode-standalone-virtual-ecu"]',
+        minCount: 1,
+        label: 'Delivery Standalone Virtual ECU mode card',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="delivery-mode-config-only"]',
+        minCount: 1,
+        label: 'Delivery Config-Only mode card',
+        trialClick: true,
+      },
+      {
+        selector: '[data-testid="delivery-mode-external-sdk"]',
+        minCount: 1,
+        label: 'Delivery External Chip SDK mode card',
+        trialClick: true,
+      },
+    ],
+    bottomControlsAfterScroll: [
+      {
+        selector:
+          '[data-testid="host-verify-open-testbench"], [data-testid="delivery-open-testbench"]',
+        minCount: 1,
+        label: 'Delivery Open in Testbench CTA',
+        trialClick: true,
+      },
+    ],
+    expandKind: 'compile',
+    expectedRawDetailPattern: /\[92\/95\]/,
+  },
+};
+
+export const PROTECTED_CONTROL_SELECTORS = [
+  '.comm-page-header button',
+  '[data-testid="comm-channel-tab-GW"]',
+  '.comm-search-input',
   '.batch-bar button',
+  '[data-testid="diag-export-odx"]',
+  '[data-testid="diag-open-testbench"]',
+  '[data-testid="diag-open-ecuc"]',
   '[data-testid="diag-did-read-testbench"]',
   '[data-testid="diag-did-implement-callback"]',
+  '[data-testid="delivery-mode-standalone-virtual-ecu"]',
+  '[data-testid="delivery-mode-config-only"]',
+  '[data-testid="delivery-mode-external-sdk"]',
   '[data-testid="delivery-open-testbench"]',
   '[data-testid="host-verify-open-testbench"]',
   '[data-testid="delivery-result-open-fm"]',
@@ -30,14 +168,26 @@ export function auditToastLayoutAssertions(options = {}) {
   const {
     fixtureId = null,
     maxCollapsedHeightPx = 160,
-    bottomSelectors = [
+    allowExpandedDetails = false,
+    checkScrolledBottomOnly = false,
+    protectedSelectors = [
+      '.comm-page-header button',
+      '[data-testid="comm-channel-tab-GW"]',
+      '.comm-search-input',
       '.batch-bar button',
+      '[data-testid="diag-export-odx"]',
+      '[data-testid="diag-open-testbench"]',
+      '[data-testid="diag-open-ecuc"]',
       '[data-testid="diag-did-read-testbench"]',
       '[data-testid="diag-did-implement-callback"]',
+      '[data-testid="delivery-mode-standalone-virtual-ecu"]',
+      '[data-testid="delivery-mode-config-only"]',
+      '[data-testid="delivery-mode-external-sdk"]',
       '[data-testid="delivery-open-testbench"]',
       '[data-testid="host-verify-open-testbench"]',
       '[data-testid="delivery-result-open-fm"]',
     ],
+    fixtureSpec = null,
   } = options;
 
   const doc = options.doc || document;
@@ -74,6 +224,26 @@ export function auditToastLayoutAssertions(options = {}) {
     return rect.width > 0.5 && rect.height > 0.5;
   };
 
+  const docContent = doc.querySelector('.document-content');
+  const docContentRect =
+    docContent && isVisible(docContent) ? docContent.getBoundingClientRect() : null;
+
+  const isWithinVisibleScrollport = (el) => {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    if (cx < 1 || cx > vw - 1 || cy < 1 || cy > vh - 1) return false;
+    if (docContent && docContentRect && docContent.contains(el)) {
+      return (
+        rect.bottom > docContentRect.top + 1 &&
+        rect.top < docContentRect.bottom - 1 &&
+        cy >= docContentRect.top + 1 &&
+        cy <= docContentRect.bottom - 1
+      );
+    }
+    return rect.bottom > 1 && rect.top < vh - 1 && rect.right > 1 && rect.left < vw - 1;
+  };
+
   const activeDialog = doc.querySelector('[role="dialog"], [role="alertdialog"]');
   const isToastReviewFixture =
     typeof fixtureId === 'string' && fixtureId.startsWith('toast-review/');
@@ -82,33 +252,67 @@ export function auditToastLayoutAssertions(options = {}) {
     (el) => isVisible(el),
   );
 
-  if (isToastReviewFixture && visibleToasts.length < 2) {
+  if (fixtureSpec) {
+    if (visibleToasts.length !== fixtureSpec.expectedCount) {
+      violations.push({
+        category: 'toast-count-mismatch',
+        selector: '[data-testid="workspace-notice-stack"]',
+        message: `Expected exactly ${fixtureSpec.expectedCount} visible notices in ${fixtureId}, found ${visibleToasts.length}`,
+        detail: { fixtureId, expected: fixtureSpec.expectedCount, actual: visibleToasts.length },
+      });
+    }
+  } else if (isToastReviewFixture && visibleToasts.length !== 2) {
     violations.push({
-      category: 'toast-dual-stack-missing',
+      category: 'toast-count-mismatch',
       selector: '[data-testid="workspace-notice-stack"]',
-      message: `Expected at least 2 simultaneously stacked toasts in ${fixtureId}, found ${visibleToasts.length}`,
-      detail: { fixtureId, count: visibleToasts.length },
+      message: `Expected exactly 2 visible notices in ${fixtureId}, found ${visibleToasts.length}`,
+      detail: { fixtureId, expected: 2, actual: visibleToasts.length },
     });
   }
 
   if (visibleToasts.length === 0) {
-    return { violations, toastCount: 0, checkedButtons: 0 };
+    return { violations, toastCount: 0, checkedControls: 0 };
   }
 
   const sha256Re = /\b[0-9a-fA-F]{64}\b/;
   const ninjaProgressRe = /\[\d+\/\d+\]\s+(?:Building|Linking|Compiling)/;
+  const observedKinds = [];
+  let observedPersistentCount = 0;
 
-  const toastRects = visibleToasts.map((toast) => {
+  const toastEntries = visibleToasts.map((toast) => {
     const rect = toast.getBoundingClientRect();
     const detailsOpen = toast.getAttribute('data-details-open') === 'true';
+    const persistent = toast.getAttribute('data-persistent') === 'true';
+    const summaryKind = toast.getAttribute('data-summary-kind') || 'plain';
+    observedKinds.push(summaryKind);
+    if (persistent) observedPersistentCount += 1;
+
     const messageEl = toast.querySelector('.notice-toast-message');
     const headlineText = (messageEl?.textContent || '').trim();
+
+    if (!headlineText) {
+      violations.push({
+        category: 'toast-empty-headline',
+        selector: describeEl(toast),
+        message: 'Notice toast headline is empty',
+        detail: { fixtureId, summaryKind },
+      });
+    }
+
+    if (!allowExpandedDetails && detailsOpen) {
+      violations.push({
+        category: 'toast-default-expanded',
+        selector: describeEl(toast),
+        message: 'Notice toast details must be collapsed by default (data-details-open="false")',
+        detail: { fixtureId, summaryKind },
+      });
+    }
 
     if (!detailsOpen && rect.height > maxCollapsedHeightPx + 0.5) {
       violations.push({
         category: 'toast-collapsed-height',
         selector: describeEl(toast),
-        message: `Collapsed toast height (${Math.round(rect.height)}px) exceeds ${maxCollapsedHeightPx}px ceiling`,
+        message: `Collapsed notice height (${Math.round(rect.height)}px) exceeds ${maxCollapsedHeightPx}px ceiling`,
         detail: {
           height: Math.round(rect.height),
           maxCollapsedHeightPx,
@@ -123,7 +327,28 @@ export function auditToastLayoutAssertions(options = {}) {
       violations.push({
         category: 'toast-viewport-bounds',
         selector: describeEl(toast),
-        message: `Toast exceeds viewport (${vw}x${vh}): [${Math.round(rect.left)}, ${Math.round(rect.top)}, ${Math.round(rect.right)}, ${Math.round(rect.bottom)}]`,
+        message: `Notice exceeds viewport (${vw}x${vh}): [${Math.round(rect.left)}, ${Math.round(rect.top)}, ${Math.round(rect.right)}, ${Math.round(rect.bottom)}]`,
+      });
+    }
+
+    // Prove headline text is not visibly clipped (line-clamp / overflow truncation hiding bit ranges, paths, or counts)
+    if (
+      messageEl &&
+      typeof messageEl.clientHeight === 'number' &&
+      messageEl.clientHeight > 0 &&
+      (messageEl.scrollHeight > messageEl.clientHeight + 2 ||
+        messageEl.scrollWidth > messageEl.clientWidth + 2)
+    ) {
+      violations.push({
+        category: 'toast-headline-clipped',
+        selector: describeEl(toast),
+        message: `Notice headline is visually clipped (${messageEl.scrollHeight}x${messageEl.scrollWidth} > ${messageEl.clientHeight}x${messageEl.clientWidth}): "${headlineText.slice(0, 120)}"`,
+        detail: {
+          scrollHeight: messageEl.scrollHeight,
+          clientHeight: messageEl.clientHeight,
+          scrollWidth: messageEl.scrollWidth,
+          clientWidth: messageEl.clientWidth,
+        },
       });
     }
 
@@ -131,99 +356,145 @@ export function auditToastLayoutAssertions(options = {}) {
       violations.push({
         category: 'toast-raw-sha256-leak',
         selector: describeEl(toast),
-        message: `Visible toast headline leaks raw 64-char SHA-256 hash: "${headlineText.slice(0, 120)}"`,
+        message: `Visible notice headline leaks raw 64-char SHA-256 hash: "${headlineText.slice(0, 120)}"`,
       });
     }
     if (headlineText.includes('command=[')) {
       violations.push({
         category: 'toast-raw-command-leak',
         selector: describeEl(toast),
-        message: `Visible toast headline leaks raw command=[...]: "${headlineText.slice(0, 120)}"`,
+        message: `Visible notice headline leaks raw command=[...]: "${headlineText.slice(0, 120)}"`,
       });
     }
     if (ninjaProgressRe.test(headlineText)) {
       violations.push({
         category: 'toast-raw-ninja-leak',
         selector: describeEl(toast),
-        message: `Visible toast headline leaks raw Ninja progress output: "${headlineText.slice(0, 120)}"`,
+        message: `Visible notice headline leaks raw Ninja progress output: "${headlineText.slice(0, 120)}"`,
       });
     }
     if (headlineText.includes('org.freedesktop.portal.OpenURI')) {
       violations.push({
         category: 'toast-raw-openuri-leak',
         selector: describeEl(toast),
-        message: `Visible toast headline leaks raw OpenURI D-Bus error: "${headlineText.slice(0, 120)}"`,
+        message: `Visible notice headline leaks raw OpenURI D-Bus error: "${headlineText.slice(0, 120)}"`,
       });
     }
 
-    return { toast, rect };
+    return { toast, rect, summaryKind, headlineText };
   });
 
-  const bottomButtons = [
-    ...new Set(bottomSelectors.flatMap((selector) => [...doc.querySelectorAll(selector)])),
-  ].filter((btn) => {
-    if (!isVisible(btn)) return false;
-    if (activeDialog && !activeDialog.contains(btn)) return false;
-    const r = btn.getBoundingClientRect();
-    return r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw;
-  });
-
-  if (fixtureId === 'toast-review/comm-bit-overlap-dual') {
-    const batchBtns = bottomButtons.filter((btn) => Boolean(btn.closest('.batch-bar')));
-    if (batchBtns.length < 2) {
+  if (fixtureSpec) {
+    if (observedPersistentCount !== fixtureSpec.expectedPersistentCount) {
       violations.push({
-        category: 'toast-target-button-missing',
-        selector: '.batch-bar button',
-        message: `Expected at least 2 visible .batch-bar action buttons (Preview & Revert), found ${batchBtns.length}`,
+        category: 'toast-persistent-mismatch',
+        selector: '[data-testid="workspace-notice-stack"]',
+        message: `Expected ${fixtureSpec.expectedPersistentCount} persistent save-error notice(s), found ${observedPersistentCount}`,
       });
     }
-  } else if (fixtureId === 'toast-review/diag-openuri-dual') {
-    const readBtn = bottomButtons.find(
-      (btn) => btn.getAttribute('data-testid') === 'diag-did-read-testbench',
-    );
-    if (!readBtn) {
+    const expectedSorted = [...fixtureSpec.expectedKinds].sort();
+    const observedSorted = [...observedKinds].sort();
+    if (JSON.stringify(expectedSorted) !== JSON.stringify(observedSorted)) {
       violations.push({
-        category: 'toast-target-button-missing',
-        selector: '[data-testid="diag-did-read-testbench"]',
-        message: 'Expected visible Read-in-Testbench button in Diagnostics OpenURI dual-toast gate',
+        category: 'toast-kind-mismatch',
+        selector: '[data-testid="workspace-notice-stack"]',
+        message: `Expected notice summary kinds [${expectedSorted.join(', ')}], found [${observedSorted.join(', ')}]`,
       });
     }
-  } else if (fixtureId === 'toast-review/delivery-compile-dual') {
-    const tbBtn = bottomButtons.find((btn) => {
-      const tid = btn.getAttribute('data-testid');
-      return tid === 'host-verify-open-testbench' || tid === 'delivery-open-testbench';
-    });
-    if (!tbBtn) {
-      violations.push({
-        category: 'toast-target-button-missing',
-        selector: '[data-testid="host-verify-open-testbench"]',
-        message: 'Expected visible Open-in-Testbench button in Delivery compile dual-toast gate',
-      });
+    for (const [kind, patternSource] of Object.entries(
+      fixtureSpec.expectedHeadlinePatterns || {},
+    )) {
+      const entry = toastEntries.find((item) => item.summaryKind === kind);
+      if (!entry) continue;
+      const re = new RegExp(patternSource.source, patternSource.flags);
+      if (!re.test(entry.headlineText)) {
+        violations.push({
+          category: 'toast-expected-keyword-missing',
+          selector: describeEl(entry.toast),
+          message: `Notice (${kind}) headline did not match expected diagnostic pattern ${re}: "${entry.headlineText}"`,
+        });
+      }
     }
   }
 
-  for (const btn of bottomButtons) {
-    const btnRect = btn.getBoundingClientRect();
-    for (const { toast, rect: toastRect } of toastRects) {
-      const ix = Math.min(btnRect.right, toastRect.right) - Math.max(btnRect.left, toastRect.left);
-      const iy = Math.min(btnRect.bottom, toastRect.bottom) - Math.max(btnRect.top, toastRect.top);
+  // Also include the notice stack container itself in obstruction geometry checks,
+  // clipping scrolled cards inside `.notice-toast-stack` to the stack's visible scrollport.
+  const noticeStack = doc.querySelector('[data-testid="workspace-notice-stack"]');
+  const stackRect =
+    noticeStack && isVisible(noticeStack) ? noticeStack.getBoundingClientRect() : null;
+  const clipToStack = (r) =>
+    stackRect
+      ? {
+          left: Math.max(r.left, stackRect.left),
+          top: Math.max(r.top, stackRect.top),
+          right: Math.min(r.right, stackRect.right),
+          bottom: Math.min(r.bottom, stackRect.bottom),
+        }
+      : r;
+  const obstructionBoxes = toastEntries
+    .map(({ toast, rect }) => ({ el: toast, rect: clipToStack(rect) }))
+    .filter(({ rect }) => rect.right > rect.left + 0.5 && rect.bottom > rect.top + 0.5);
+  if (noticeStack && stackRect) {
+    obstructionBoxes.push({ el: noticeStack, rect: stackRect });
+  }
+
+  // Verify fixture-specific required controls exist and are visible inside the viewport.
+  const requiredList = checkScrolledBottomOnly
+    ? fixtureSpec?.bottomControlsAfterScroll || []
+    : fixtureSpec?.requiredControls || [];
+
+  const requiredElements = [];
+  for (const req of requiredList) {
+    const matched = [...doc.querySelectorAll(req.selector)].filter((el) => {
+      if (!isVisible(el)) return false;
+      if (activeDialog && !activeDialog.contains(el)) return false;
+      return isWithinVisibleScrollport(el);
+    });
+    if (matched.length < (req.minCount ?? 1)) {
+      violations.push({
+        category: 'toast-target-control-missing',
+        selector: req.selector,
+        message: `Expected at least ${req.minCount ?? 1} visible control(s) for ${req.label} (${req.selector}), found ${matched.length}`,
+      });
+    }
+    requiredElements.push(...matched);
+  }
+
+  const candidateControls = [
+    ...new Set([
+      ...requiredElements,
+      ...protectedSelectors.flatMap((selector) => [...doc.querySelectorAll(selector)]),
+    ]),
+  ].filter((ctrl) => {
+    if (!isVisible(ctrl)) return false;
+    if (activeDialog && !activeDialog.contains(ctrl)) return false;
+    return isWithinVisibleScrollport(ctrl);
+  });
+
+  for (const ctrl of candidateControls) {
+    const ctrlRect = ctrl.getBoundingClientRect();
+    for (const { el: noticeEl, rect: noticeRect } of obstructionBoxes) {
+      const ix =
+        Math.min(ctrlRect.right, noticeRect.right) - Math.max(ctrlRect.left, noticeRect.left);
+      const iy =
+        Math.min(ctrlRect.bottom, noticeRect.bottom) - Math.max(ctrlRect.top, noticeRect.top);
       if (ix > 0.5 && iy > 0.5) {
         violations.push({
-          category: 'toast-obstructs-bottom-action',
-          selector: `${describeEl(toast)} <-> ${describeEl(btn)}`,
-          message: `Toast overlaps bottom action button by ${Math.round(ix)}x${Math.round(iy)}px`,
+          category: 'toast-obstructs-control',
+          selector: `${describeEl(noticeEl)} <-> ${describeEl(ctrl)}`,
+          message: `Notice region overlaps workbench control by ${Math.round(ix)}x${Math.round(iy)}px`,
           detail: {
-            toastRect: {
-              left: Math.round(toastRect.left),
-              top: Math.round(toastRect.top),
-              right: Math.round(toastRect.right),
-              bottom: Math.round(toastRect.bottom),
+            noticeRect: {
+              left: Math.round(noticeRect.left),
+              top: Math.round(noticeRect.top),
+              right: Math.round(noticeRect.right),
+              bottom: Math.round(noticeRect.bottom),
             },
-            buttonRect: {
-              left: Math.round(btnRect.left),
-              top: Math.round(btnRect.top),
-              right: Math.round(btnRect.right),
-              bottom: Math.round(btnRect.bottom),
+            controlRect: {
+              left: Math.round(ctrlRect.left),
+              top: Math.round(ctrlRect.top),
+              right: Math.round(ctrlRect.right),
+              bottom: Math.round(ctrlRect.bottom),
             },
           },
         });
@@ -231,15 +502,15 @@ export function auditToastLayoutAssertions(options = {}) {
     }
 
     if (typeof doc.elementFromPoint === 'function') {
-      const cx = btnRect.left + btnRect.width / 2;
-      const cy = btnRect.top + btnRect.height / 2;
+      const cx = ctrlRect.left + ctrlRect.width / 2;
+      const cy = ctrlRect.top + ctrlRect.height / 2;
       const hit = doc.elementFromPoint(cx, cy);
-      const hitOk = Boolean(hit && (hit === btn || btn.contains(hit)));
+      const hitOk = Boolean(hit && (hit === ctrl || ctrl.contains(hit)));
       if (!hitOk) {
         violations.push({
-          category: 'toast-blocks-button-hit',
-          selector: describeEl(btn),
-          message: `Bottom action button center (${Math.round(cx)}, ${Math.round(cy)}) is intercepted by ${describeEl(hit)} instead of hitting button`,
+          category: 'toast-blocks-control-hit',
+          selector: describeEl(ctrl),
+          message: `Workbench control center (${Math.round(cx)}, ${Math.round(cy)}) is intercepted by ${describeEl(hit)} instead of hitting control`,
           detail: {
             x: Math.round(cx),
             y: Math.round(cy),
@@ -253,29 +524,189 @@ export function auditToastLayoutAssertions(options = {}) {
   return {
     violations,
     toastCount: visibleToasts.length,
-    checkedButtons: bottomButtons.length,
+    checkedControls: candidateControls.length,
   };
 }
 
+function serializeFixtureSpec(fixtureId) {
+  const spec = fixtureId ? TOAST_FIXTURE_SPECS[fixtureId] : null;
+  if (!spec) return null;
+  const expectedHeadlinePatterns = {};
+  for (const [kind, re] of Object.entries(spec.expectedHeadlineByKind || {})) {
+    expectedHeadlinePatterns[kind] = { source: re.source, flags: re.flags };
+  }
+  return {
+    expectedCount: spec.expectedCount,
+    expectedPersistentCount: spec.expectedPersistentCount,
+    expectedKinds: spec.expectedKinds,
+    expectedHeadlinePatterns,
+    requiredControls: spec.requiredControls || [],
+    bottomControlsAfterScroll: spec.bottomControlsAfterScroll || [],
+  };
+}
+
+async function runTrialClicks(page, controls) {
+  const violations = [];
+  for (const req of controls) {
+    if (!req.trialClick) continue;
+    const locator = page.locator(req.selector);
+    const count = await locator.count();
+    const checked = Math.min(count, Math.max(req.minCount ?? 1, 4));
+    let triedVisible = 0;
+    for (let i = 0; i < checked; i += 1) {
+      const item = locator.nth(i);
+      if (!(await item.isVisible().catch(() => false))) continue;
+      // Skip disabled buttons from Playwright click trial (Playwright refuses clicking disabled buttons,
+      // while DOM bounding-rect & elementFromPoint hit checks already verified zero obstruction).
+      const disabled = await item
+        .evaluate(
+          (el) => el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true',
+        )
+        .catch(() => false);
+      if (disabled) {
+        triedVisible += 1;
+        continue;
+      }
+      try {
+        await item.click({ trial: true, timeout: 3000 });
+        triedVisible += 1;
+      } catch (err) {
+        violations.push({
+          category: 'toast-trial-click-blocked',
+          selector: `${req.selector} (nth ${i})`,
+          message: `Non-destructive trial click failed on ${req.label}: ${err instanceof Error ? err.message : String(err)}`,
+        });
+      }
+    }
+    if (triedVisible < (req.minCount ?? 1)) {
+      violations.push({
+        category: 'toast-trial-click-missing',
+        selector: req.selector,
+        message: `Expected at least ${req.minCount ?? 1} trial-clickable control(s) for ${req.label}, verified ${triedVisible}`,
+      });
+    }
+  }
+  return violations;
+}
+
 /**
- * Runs both the DOM geometry audit (on every fixture with visible toasts) and real
- * Playwright click-hit verification on the Wave B10 dual-toast fixtures while restoring
- * the pre-click screenshot state cleanly afterwards.
+ * Non-destructive pre-capture audit invoked inside `runDomHardAssertions` BEFORE
+ * `page.screenshot()`. Never clicks navigation or state-mutating buttons.
  */
 export async function runToastInteractiveAssertions(page, { fixtureId = null } = {}) {
+  const serializedSpec = serializeFixtureSpec(fixtureId);
   const domResult = await page.evaluate(auditToastLayoutAssertions, {
     fixtureId,
     maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
-    bottomSelectors: BOTTOM_ACTION_BUTTON_SELECTORS,
+    protectedSelectors: PROTECTED_CONTROL_SELECTORS,
+    fixtureSpec: serializedSpec,
   });
   const violations = [...(domResult?.violations || [])];
 
+  if (serializedSpec?.requiredControls?.length) {
+    violations.push(...(await runTrialClicks(page, serializedSpec.requiredControls)));
+  }
+
+  return violations;
+}
+
+/**
+ * Runs a state-restoration step and converts any failure into an explicit hard violation
+ * (never silently swallowed).
+ */
+export async function assertStateRestored(stepName, restoreFn) {
+  try {
+    await restoreFn();
+    return null;
+  } catch (err) {
+    return {
+      category: 'toast-restore-failed',
+      selector: stepName,
+      message: `Post-interaction state restoration failed (${stepName}): ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+}
+
+/**
+ * Destructive / interactive post-capture verification invoked strictly AFTER
+ * `page.screenshot()` via `fixture.afterCapture`.
+ *
+ * Covers:
+ *   1. Expanding raw details -> verifies raw diagnostic payload AND zero obstruction of all
+ *      header/tab/mode-card/bottom controls while details are expanded, then collapses cleanly.
+ *   2. Real click on bottom primary action buttons (Revert changes / Read in Testbench /
+ *      Open in Testbench) with verification of resulting app transition and persistent card survival.
+ *   3. Independent dismissal check without swallowing any failure.
+ */
+export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId = null } = {}) {
+  const spec = fixtureId ? TOAST_FIXTURE_SPECS[fixtureId] : null;
+  if (!spec) return [];
+
+  const serializedSpec = serializeFixtureSpec(fixtureId);
+  const violations = [];
+
+  // 1. Expand raw details on the primary error notice and verify zero obstruction while expanded.
+  const targetToast = page
+    .locator(`[data-testid="workspace-notice-toast"][data-summary-kind="${spec.expandKind}"]`)
+    .first();
+  const detailsTrigger = targetToast.locator('.notice-toast-details .disclosure-trigger').first();
+
+  try {
+    await detailsTrigger.click({ timeout: 3000 });
+    await page.waitForFunction(
+      (kind) =>
+        document
+          .querySelector(`[data-testid="workspace-notice-toast"][data-summary-kind="${kind}"]`)
+          ?.getAttribute('data-details-open') === 'true',
+      spec.expandKind,
+      { timeout: 3000 },
+    );
+    const rawDetailText = await targetToast.locator('.notice-toast-details pre').textContent();
+    if (!rawDetailText || !spec.expectedRawDetailPattern.test(rawDetailText)) {
+      violations.push({
+        category: 'toast-expanded-detail-missing',
+        selector: `[data-summary-kind="${spec.expandKind}"] .notice-toast-details pre`,
+        message: `Expanded details did not contain expected raw evidence ${spec.expectedRawDetailPattern}`,
+      });
+    }
+
+    const expandedAudit = await page.evaluate(auditToastLayoutAssertions, {
+      fixtureId,
+      maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+      allowExpandedDetails: true,
+      protectedSelectors: PROTECTED_CONTROL_SELECTORS,
+      fixtureSpec: serializedSpec,
+    });
+    violations.push(...(expandedAudit?.violations || []));
+    violations.push(...(await runTrialClicks(page, serializedSpec.requiredControls)));
+
+    // Collapse details cleanly and assert collapsed state returns
+    const collapseRestoreViolation = await assertStateRestored('collapse-details', async () => {
+      await detailsTrigger.click({ timeout: 3000 });
+      await page.waitForFunction(
+        (kind) =>
+          document
+            .querySelector(`[data-testid="workspace-notice-toast"][data-summary-kind="${kind}"]`)
+            ?.getAttribute('data-details-open') === 'false',
+        spec.expandKind,
+        { timeout: 3000 },
+      );
+    });
+    if (collapseRestoreViolation) violations.push(collapseRestoreViolation);
+  } catch (err) {
+    violations.push({
+      category: 'toast-expand-check-failed',
+      selector: `[data-summary-kind="${spec.expandKind}"]`,
+      message: `Expanded details non-obstruction check failed: ${err instanceof Error ? err.message : String(err)}`,
+    });
+  }
+
+  // 2. Real bottom primary CTA click verification (after screenshot, so zero risk to capture!)
   if (fixtureId === 'toast-review/comm-bit-overlap-dual') {
     const revertBtn = page.locator('.batch-bar button').nth(1);
     try {
       await revertBtn.click({ timeout: 3000 });
       await page.waitForSelector('.batch-bar', { state: 'detached', timeout: 3000 });
-      // Verify persistent saveErrorNotice stayed mounted after clicking Revert changes
       const persistentCount = await page
         .locator('[data-testid="workspace-notice-toast"][data-persistent="true"]')
         .count();
@@ -286,35 +717,48 @@ export async function runToastInteractiveAssertions(page, { fixtureId = null } =
           message: `Expected persistent saveErrorNotice to remain after Revert changes click, found ${persistentCount}`,
         });
       }
+      // Verify dismissing the persistent notice leaves 0 notices and keeps header controls unobstructed
+      const closeBtn = page
+        .locator(
+          '[data-testid="workspace-notice-toast"][data-persistent="true"] .notice-toast-close',
+        )
+        .first();
+      await closeBtn.click({ timeout: 3000 });
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll(
+            '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+          ).length === 0,
+        null,
+        { timeout: 3000 },
+      );
+      violations.push(
+        ...(await runTrialClicks(
+          page,
+          serializedSpec.requiredControls.filter((c) => !c.selector.includes('.batch-bar')),
+        )),
+      );
     } catch (err) {
       violations.push({
         category: 'toast-real-click-blocked',
         selector: '.batch-bar button:nth-of-type(2)',
-        message: `Real click on Revert changes button failed under dual toasts: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Real click on Revert changes button failed under dual notices: ${err instanceof Error ? err.message : String(err)}`,
       });
-    } finally {
-      // Restore draft + bit-overlap dual toast so the ui:review screenshot shows both toasts + .batch-bar
-      try {
-        const startInput = page.locator('.comm-signals-table input.cell-input').first();
-        await startInput.click({ timeout: 2000 });
-        await startInput.fill('8');
-        await startInput.press('Tab');
-        await page.waitForSelector('.batch-bar', { timeout: 2000 });
-        await page.locator('.batch-bar button').first().click({ timeout: 2000 });
-        await page.waitForFunction(
-          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length >= 2,
-          null,
-          { timeout: 3000 },
-        );
-      } catch {
-        // Best-effort state restore for screenshot capture.
-      }
     }
   } else if (fixtureId === 'toast-review/diag-openuri-dual') {
     const readBtn = page.locator('[data-testid="diag-did-read-testbench"]');
     try {
+      await readBtn.scrollIntoViewIfNeeded({ timeout: 3000 });
+      const bottomAudit = await page.evaluate(auditToastLayoutAssertions, {
+        fixtureId,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+        checkScrolledBottomOnly: true,
+        protectedSelectors: PROTECTED_CONTROL_SELECTORS,
+        fixtureSpec: serializedSpec,
+      });
+      violations.push(...(bottomAudit?.violations || []));
+      violations.push(...(await runTrialClicks(page, serializedSpec.bottomControlsAfterScroll)));
       await readBtn.click({ timeout: 3000 });
-      // Clicking "Read in Testbench" navigates into Testbench view -> proves zero interception
       await page.waitForSelector('[data-testid="tb-trace-list"], .tb-pane, .tb-stage', {
         timeout: 3000,
       });
@@ -322,16 +766,8 @@ export async function runToastInteractiveAssertions(page, { fixtureId = null } =
       violations.push({
         category: 'toast-real-click-blocked',
         selector: '[data-testid="diag-did-read-testbench"]',
-        message: `Real click on Read-in-Testbench button failed under dual toasts: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Real click on Read-in-Testbench button failed under dual notices: ${err instanceof Error ? err.message : String(err)}`,
       });
-    } finally {
-      // Navigate back to Diagnostics so the ui:review screenshot captures the Diagnostics dual-toast view
-      try {
-        await page.locator('.tool-rail .nav-rail-item').nth(2).click({ timeout: 2000 });
-        await page.waitForSelector('[data-testid="diag-did-read-testbench"]', { timeout: 3000 });
-      } catch {
-        // Best-effort restore.
-      }
     }
   } else if (fixtureId === 'toast-review/delivery-compile-dual') {
     const tbBtn = page
@@ -340,6 +776,16 @@ export async function runToastInteractiveAssertions(page, { fixtureId = null } =
       )
       .first();
     try {
+      await tbBtn.scrollIntoViewIfNeeded({ timeout: 3000 });
+      const bottomAudit = await page.evaluate(auditToastLayoutAssertions, {
+        fixtureId,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+        checkScrolledBottomOnly: true,
+        protectedSelectors: PROTECTED_CONTROL_SELECTORS,
+        fixtureSpec: serializedSpec,
+      });
+      violations.push(...(bottomAudit?.violations || []));
+      violations.push(...(await runTrialClicks(page, serializedSpec.bottomControlsAfterScroll)));
       await tbBtn.click({ timeout: 3000 });
       await page.waitForSelector('[data-testid="tb-trace-list"], .tb-pane, .tb-stage', {
         timeout: 3000,
@@ -348,19 +794,8 @@ export async function runToastInteractiveAssertions(page, { fixtureId = null } =
       violations.push({
         category: 'toast-real-click-blocked',
         selector: '[data-testid="host-verify-open-testbench"]',
-        message: `Real click on Open-in-Testbench button failed under dual toasts: ${err instanceof Error ? err.message : String(err)}`,
+        message: `Real click on Open-in-Testbench button failed under dual notices: ${err instanceof Error ? err.message : String(err)}`,
       });
-    } finally {
-      try {
-        const deliveryNav = page
-          .locator('.tool-rail .nav-rail-item')
-          .filter({ has: page.locator('svg.lucide-code-2, svg.lucide-code-xml') })
-          .first();
-        await deliveryNav.click({ timeout: 2000 });
-        await page.waitForSelector('[data-testid="ecu-delivery"]', { timeout: 3000 });
-      } catch {
-        // Best-effort restore.
-      }
     }
   }
 

@@ -1,8 +1,10 @@
 import { isMessage, message, translate, type Language, type Text } from '../i18n';
 import { displayPath } from '../pathDisplay';
 import type { ProjectProjection } from '../ipc/types';
+import type { NoticeOperation } from '../shared/ui/forms';
 
-export type NoticeSummaryKind = 'bit-overlap' | 'compile' | 'open-uri' | 'sanitized' | 'plain';
+export type NoticeSummaryKind =
+  'bit-overlap' | 'compile' | 'open-uri' | 'save-permission' | 'sanitized' | 'plain';
 
 export type FormattedNoticeContent = {
   full: string;
@@ -15,15 +17,29 @@ export type FormattedNoticeContent = {
   kind: NoticeSummaryKind;
 };
 
-const SHA256_RE = /\b[0-9a-fA-F]{64}\b/g;
-const SHA256_TEST_RE = /\b[0-9a-fA-F]{64}\b/;
+const SHA256_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/g;
+const SHA256_TEST_RE = /\b(?:0x)?[0-9a-fA-F]{64}\b/;
 const UPPER_CODE_PREFIX_RE = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+[:：]\s*/g;
 
 const BIT_OVERLAP_MARKER_RE =
   /\b(?:CAN_SIGNAL_OVERLAP|BIT_OVERLAP|signal_bit_overlap|signal_overlap)\b|信号发生重叠|位布局重叠|信号位重叠|Signals in one ComIPdu overlap|overlaps signal/i;
 
-const OPEN_URI_MARKER_RE =
-  /org\.freedesktop\.portal\.OpenURI|org\.freedesktop\.FileManager1|org\.freedesktop\.DBus\.Error|open_in_file_manager|open_file_manager_failed|无法在文件管理器中打开|打开文件管理器失败|Could not open .+ in the file manager|Opening file manager failed|parent directory fallback failed/i;
+const DESKTOP_VALIDATION_KEYS = new Set([
+  'backend.desktop.path_not_found',
+  'backend.desktop.unsafe_path',
+  'backend.desktop.path_required',
+]);
+
+const DESKTOP_VALIDATION_TEXT_RE =
+  /目标路径不存在[：:]|Target path does not exist:|不允许通过文件管理器打开此路径[：:]|is not allowed to be opened in the file manager|请提供要打开的文件或目录路径|Provide a file or directory path|backend\.desktop\.(?:path_not_found|unsafe_path|path_required)/i;
+
+const STRICT_OPEN_URI_MARKER_RE =
+  /org\.freedesktop\.portal\.OpenURI|org\.freedesktop\.FileManager1|open_in_file_manager|open_file_manager_failed|无法在文件管理器中打开|打开文件管理器失败|Could not open .+ in the file manager|Opening file manager failed|portal OpenDirectory fallback failed|parent directory fallback failed/i;
+
+const SAVE_PERMISSION_RE =
+  /Permission denied|os error 13|os error 5|\bEACCES\b|\bEPERM\b|Access is denied|Read-only file system|os error 30|\bEROFS\b/i;
+
+const SAVE_READONLY_FS_RE = /Read-only file system|os error 30|\bEROFS\b/i;
 
 const COMPILE_COMMAND_MARKER_RE =
   /\bcommand=\[|受控命令失败|Owned command failed|ninja:\s*build stopped|^\[\d+\/\d+\]\s+(?:Building|Linking|Compiling)/m;
@@ -38,6 +54,9 @@ const COMPILER_TOOL_NAMES = new Set([
   'clang++',
   'ld',
   'lld',
+  'ld.lld',
+  'ld.bfd',
+  'ld.gold',
   'collect2',
   'ninja',
   'make',
@@ -75,6 +94,32 @@ function compactDisplayPath(rawPath: string, maxChars = 48): string {
   return `${normalized.slice(0, headLen)}…${normalized.slice(-tailLen)}`;
 }
 
+/** Extracts the primary backend `LocalizedText` key from an IPC error payload when present. */
+export function extractBackendErrorKey(error: unknown, depth = 0): string | undefined {
+  if (depth > 8 || error == null) return undefined;
+  if (isMessage(error)) {
+    if (error.key.startsWith('backend.')) return error.key;
+    if ('values' in error && error.values) {
+      for (const nested of Object.values(error.values)) {
+        const found = extractBackendErrorKey(nested, depth + 1);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  }
+  if (Array.isArray(error)) {
+    for (const item of error) {
+      const found = extractBackendErrorKey(item, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (typeof error === 'object' && 'message' in error && !(error instanceof Error)) {
+    return extractBackendErrorKey((error as { message: unknown }).message, depth + 1);
+  }
+  return undefined;
+}
+
 /** Formats sorted or unsorted integer bit indices into compact ranges like `8–15` or `0–3, 8–11`. */
 export function formatBitRanges(bits: readonly number[]): string {
   const unique = Array.from(new Set(bits.filter((n) => Number.isInteger(n) && n >= 0))).sort(
@@ -99,7 +144,7 @@ export function formatBitRanges(bits: readonly number[]): string {
 }
 
 function isHexHash(value: string): boolean {
-  return /^[0-9a-fA-F]{32,64}$/.test(value.trim());
+  return /^(?:0x)?[0-9a-fA-F]{32,64}$/.test(value.trim());
 }
 
 function cleanObjectName(raw: string | null | undefined): string | null {
@@ -119,24 +164,22 @@ function cleanObjectName(raw: string | null | undefined): string | null {
 function parseCounterexampleBits(source: string): string | null {
   // Core CAN_SIGNAL_OVERLAP counterexample format:
   // `{prev_start}:{prev_len}:{start}:{len}:{prev_endian}:{endian}:[8, 9, 10, ...]`
-  const coreMatch = source.match(/\b\d+:\d+:\d+:\d+:(?:true|false):(?:true|false):\[([0-9,\s]+)\]/);
-  if (coreMatch?.[1]) {
-    const nums = coreMatch[1]
+  const coreMatch = source.match(/\b\d+:\d+:\d+:\d+:(?:true|false):(?:true|false):\[([0-9,\s]*)\]/);
+  if (coreMatch) {
+    const nums = (coreMatch[1] ?? '')
       .split(',')
       .map((s) => Number.parseInt(s.trim(), 10))
       .filter((n) => Number.isFinite(n));
-    const formatted = formatBitRanges(nums);
-    if (formatted) return formatted;
+    return formatBitRanges(nums) || null;
   }
 
-  const arrayMatch = source.match(/\bbits?\s*[=:]?\s*\[([0-9,\s]+)\]/i);
-  if (arrayMatch?.[1]) {
-    const nums = arrayMatch[1]
+  const arrayMatch = source.match(/\bbits?\s*[=:]?\s*\[([0-9,\s]*)\]/i);
+  if (arrayMatch) {
+    const nums = (arrayMatch[1] ?? '')
       .split(',')
       .map((s) => Number.parseInt(s.trim(), 10))
       .filter((n) => Number.isFinite(n));
-    const formatted = formatBitRanges(nums);
-    if (formatted) return formatted;
+    return formatBitRanges(nums) || null;
   }
 
   const rangeMatch = source.match(/(?:bits?|位(?:段)?)\s*[:=]?\s*(\d+)\s*(?:\.\.|[-–~])\s*(\d+)/i);
@@ -187,66 +230,93 @@ function buildBitOverlapMessage(
   return message('shell.toast.summary.bitOverlapGeneric');
 }
 
+type BitOverlapEntry = {
+  isBitOverlap: boolean;
+  frameName: string | null;
+  signalNames: string[];
+  bits: string | null;
+};
+
+function emptyBitOverlapEntry(): BitOverlapEntry {
+  return {
+    isBitOverlap: false,
+    frameName: null,
+    signalNames: [],
+    bits: null,
+  };
+}
+
+function isDiagnosticBoundaryNode(node: unknown): boolean {
+  if (!isMessage(node)) return false;
+  return (
+    node.key === 'backend.arxml.changes.configuration_diagnostic_context' ||
+    node.key === 'backend.arxml.integration_diagnostic_context' ||
+    node.key === 'backend.arxml.changes.field_change_context' ||
+    node.key.startsWith('backend.dbc.finding.')
+  );
+}
+
 /**
- * Resolves a structured `CAN_SIGNAL_OVERLAP` backend error AST against the active
- * projection so SHA-256 internal object IDs in `validation_witness_context` map back
- * to readable frame/PDU and signal shortNames.
+ * Resolves structured `CAN_SIGNAL_OVERLAP` backend error ASTs against the active
+ * projection on a **per-diagnostic** basis so non-overlap diagnostics in a mixed
+ * array can never donate their frame/object name to a separate overlap diagnostic.
  */
 export function summarizeBitOverlapFromAst(
   error: unknown,
   projection: ProjectProjection | null | undefined,
 ): Text | null {
-  let isBitOverlap = false;
-  let frameName: string | null = null;
-  const signalNames: string[] = [];
-  let bits: string | null = null;
-
   const objectById = new Map<string, ProjectProjection['objects'][number]>();
   for (const obj of projection?.objects ?? []) {
     objectById.set(obj.objectId, obj);
   }
 
-  const visit = (node: unknown) => {
-    if (Array.isArray(node)) {
-      for (const item of node) visit(item);
-      return;
-    }
+  const applyNodeToEntry = (entry: BitOverlapEntry, node: unknown) => {
     if (typeof node === 'string') {
-      if (!bits) bits = parseCounterexampleBits(node);
-      if (BIT_OVERLAP_MARKER_RE.test(node)) isBitOverlap = true;
+      if (!entry.bits) {
+        const parsed = parseCounterexampleBits(node);
+        if (parsed) entry.bits = parsed;
+      }
+      if (BIT_OVERLAP_MARKER_RE.test(node)) entry.isBitOverlap = true;
       return;
     }
     if (!isMessage(node)) return;
 
     if (node.key === 'backend.definitions.validation.signal_overlap') {
-      isBitOverlap = true;
+      entry.isBitOverlap = true;
+      return;
     }
     if (node.key === 'backend.dbc.finding.signal_bit_overlap') {
-      isBitOverlap = true;
-      frameName ??= cleanObjectName(String(node.params.message ?? ''));
+      entry.isBitOverlap = true;
+      entry.frameName ??= cleanObjectName(String(node.params.message ?? ''));
       const sigA = cleanObjectName(String(node.params.signal ?? ''));
       const sigB = cleanObjectName(String(node.params.other ?? ''));
-      if (sigA) signalNames.push(sigA);
-      if (sigB) signalNames.push(sigB);
+      if (sigA) entry.signalNames.push(sigA);
+      if (sigB) entry.signalNames.push(sigB);
+      return;
     }
     if (node.key === 'backend.arxml.changes.configuration_diagnostic_context') {
       const code = String(node.params.code ?? '');
       const ruleId = String(node.params.rule_id ?? '');
       if (/CAN_SIGNAL_OVERLAP|BIT_OVERLAP/i.test(code) || /CAN_SIGNAL_OVERLAP/i.test(ruleId)) {
-        isBitOverlap = true;
+        entry.isBitOverlap = true;
       }
-      const pathName = cleanObjectName(String(node.params.path ?? ''));
-      if (pathName) frameName ??= pathName;
       const objId = String(node.params.object_id ?? '');
       const resolvedObj = objId ? objectById.get(objId) : undefined;
       if (resolvedObj) {
-        frameName ??= cleanObjectName(resolvedObj.shortName || resolvedObj.path);
+        const resolvedName = cleanObjectName(resolvedObj.shortName || resolvedObj.path);
+        const defId = resolvedObj.definitionId ?? '';
+        if (resolvedName && (!defId || defId.endsWith('/ComIPdu'))) {
+          entry.frameName ??= resolvedName;
+        }
       }
+      const pathName = cleanObjectName(String(node.params.path ?? ''));
+      if (pathName) entry.frameName ??= pathName;
+      return;
     }
     if (node.key === 'backend.arxml.changes.validation_witness_context') {
       const ruleId = String(node.params.rule_id ?? '');
       if (/CAN_SIGNAL_OVERLAP|BIT_OVERLAP/i.test(ruleId)) {
-        isBitOverlap = true;
+        entry.isBitOverlap = true;
       }
       const rawSubjects = String(node.params.subjects ?? '');
       let subjects: unknown = [];
@@ -264,34 +334,89 @@ export function summarizeBitOverlapFromAst(
             if (!name) continue;
             const defId = resolved.definitionId ?? '';
             if (defId.endsWith('/ComIPdu')) {
-              frameName ??= name;
+              entry.frameName ??= name;
             } else if (
               defId.endsWith('/ComSignal') ||
               defId.endsWith('/ComGroupSignal') ||
               defId.endsWith('/ISignal')
             ) {
-              signalNames.push(name);
+              entry.signalNames.push(name);
             }
           } else if (subject.startsWith('created-path:')) {
             const name = cleanObjectName(subject.slice('created-path:'.length));
-            if (name) signalNames.push(name);
+            if (name) entry.signalNames.push(name);
           }
         }
       }
     }
   };
 
-  visit(error);
-  if (!isBitOverlap) return null;
-  return buildBitOverlapMessage(frameName, signalNames, bits);
+  const collectEntries = (node: unknown): BitOverlapEntry[] => {
+    if (node == null) return [];
+    if (!Array.isArray(node)) {
+      const single = emptyBitOverlapEntry();
+      applyNodeToEntry(single, node);
+      return single.isBitOverlap ? [single] : [];
+    }
+
+    const collected: BitOverlapEntry[] = [];
+    let current: BitOverlapEntry | null = null;
+    const flushCurrent = () => {
+      if (current?.isBitOverlap) {
+        collected.push(current);
+      }
+      current = null;
+    };
+
+    for (const item of node) {
+      if (Array.isArray(item)) {
+        // Nested diagnostic entries keep strictly isolated attribution scopes.
+        flushCurrent();
+        collected.push(...collectEntries(item));
+        continue;
+      }
+      if (isMessage(item) && item.key === 'backend.arxml.changes.field_change_context') {
+        flushCurrent();
+        continue;
+      }
+      if (isDiagnosticBoundaryNode(item)) {
+        flushCurrent();
+        current = emptyBitOverlapEntry();
+        applyNodeToEntry(current, item);
+        continue;
+      }
+      if (current === null) {
+        current = emptyBitOverlapEntry();
+      }
+      applyNodeToEntry(current, item);
+    }
+    flushCurrent();
+    return collected;
+  };
+
+  const entries = collectEntries(error);
+  if (entries.length === 0) return null;
+  const primary = entries[0]!;
+  return buildBitOverlapMessage(primary.frameName, primary.signalNames, primary.bits);
+}
+
+function splitDiagnosticTextBlocks(combined: string): string[] {
+  const blocks = combined
+    .split(/(?=(?:^|\n)\s*(?:诊断\s+[A-Z0-9_]+[：:]|Diagnostic\s+[A-Z0-9_]+:))/i)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return blocks.length > 0 ? blocks : [combined];
 }
 
 function summarizeBitOverlapText(combined: string): string {
+  const blocks = splitDiagnosticTextBlocks(combined);
+  const overlapBlock = blocks.find((block) => BIT_OVERLAP_MARKER_RE.test(block)) ?? combined;
+
   let frame: string | null = null;
   const signals: string[] = [];
 
   // Bilingual DBC / message overlap patterns
-  const zhDbc = combined.match(
+  const zhDbc = overlapBlock.match(
     /报文\s+([^\s，。,：:]+)\s*中信号\s+([^\s，。,与]+)\s*与信号\s+([^\s，。,存发在]+)/,
   );
   if (zhDbc) {
@@ -301,7 +426,7 @@ function summarizeBitOverlapText(combined: string): string {
     if (a) signals.push(a);
     if (b) signals.push(b);
   }
-  const enDbc = combined.match(
+  const enDbc = overlapBlock.match(
     /Signal\s+([^\s,.;]+)\s+overlaps\s+signal\s+([^\s,.;]+)\s+in\s+message\s+([^\s,.;]+)/i,
   );
   if (enDbc) {
@@ -312,28 +437,28 @@ function summarizeBitOverlapText(combined: string): string {
     frame ??= cleanObjectName(enDbc[3]);
   }
 
-  // Diagnostic context path/frame/object extraction
+  // Diagnostic context path/frame/object extraction (strictly from the overlap block!)
   const pathPatterns = [
     /(?:路径|path)\s*[=:]?\s*(\/[^\s，。,;"]+)/i,
     /\b(?:frame|pdu|message|ComIPdu)\s*[=:]\s*([^\s，。,;"]+)/i,
   ];
   for (const pattern of pathPatterns) {
     if (frame) break;
-    const match = combined.match(pattern);
+    const match = overlapBlock.match(pattern);
     if (match?.[1]) {
       frame = cleanObjectName(match[1]);
     }
   }
 
   // Explicit signal list key-value pairs (e.g. signals=[SigA, SigB] or signal=SigA other=SigB)
-  const sigListMatch = combined.match(/\bsignals?\s*[=:]\s*\[([^\]]+)\]/i);
+  const sigListMatch = overlapBlock.match(/\bsignals?\s*[=:]\s*\[([^\]]+)\]/i);
   if (sigListMatch?.[1]) {
     for (const token of sigListMatch[1].split(/[,\s/]+/)) {
       const cleaned = cleanObjectName(token);
       if (cleaned && cleaned !== frame) signals.push(cleaned);
     }
   } else {
-    for (const m of combined.matchAll(
+    for (const m of overlapBlock.matchAll(
       /\b(?:signal|other_signal|other)\s*[=:]\s*([^\s，。,;"]+)/gi,
     )) {
       const cleaned = cleanObjectName(m[1]);
@@ -342,18 +467,17 @@ function summarizeBitOverlapText(combined: string): string {
   }
 
   // Non-hash created-path subjects in witness arrays
-  for (const m of combined.matchAll(/created-path:([^\s",\]}]+)/g)) {
+  for (const m of overlapBlock.matchAll(/created-path:([^\s",\]}]+)/g)) {
     const cleaned = cleanObjectName(m[1]);
     if (cleaned && cleaned !== frame) signals.push(cleaned);
   }
 
-  const bits = parseCounterexampleBits(combined);
+  const bits = parseCounterexampleBits(overlapBlock);
   const msg = buildBitOverlapMessage(frame, signals, bits);
   return isMessage(msg) ? translate(msg.key, msg.params) : String(msg);
 }
 
 type CompilerDiagnostic = {
-  priority: number;
   text: string;
 };
 
@@ -364,16 +488,25 @@ function isCompilerInvocationLine(line: string): boolean {
   );
 }
 
+function normalizePathKey(rawPath: string): string {
+  return rawPath
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replaceAll('\\', '/')
+    .toLowerCase();
+}
+
 function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
   const lines = source.replace(/\r\n?/g, '\n').split('\n');
   const found: CompilerDiagnostic[] = [];
   const seen = new Set<string>();
 
-  const pushUnique = (priority: number, text: string) => {
+  const pushUnique = (dedupeKey: string, text: string) => {
     const normalized = text.replace(/\s+/g, ' ').trim();
-    if (!normalized || seen.has(normalized)) return;
-    seen.add(normalized);
-    found.push({ priority, text: normalized });
+    const key = dedupeKey.replace(/\s+/g, ' ').trim();
+    if (!normalized || !key || seen.has(key)) return;
+    seen.add(key);
+    found.push({ text: normalized });
   };
 
   for (let i = 0; i < lines.length; i += 1) {
@@ -396,7 +529,7 @@ function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
       continue;
     }
 
-    // Priority 1: GCC / Clang `file:line(:col)?: (fatal )?error: reason`
+    // 1. GCC / Clang `file:line(:col)?: (fatal )?error: reason`
     const gccMatch = line.match(
       /^((?:[A-Za-z]:)?[^\r\n:]+?):(\d+)(?::(\d+))?:\s*(fatal error|error):\s*(.+)$/i,
     );
@@ -405,54 +538,77 @@ function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
       const base = pathBasename(rawFile);
       if (base && !COMPILER_TOOL_NAMES.has(base.toLowerCase())) {
         const lineNo = gccMatch[2]!;
-        const colNo = gccMatch[3];
+        const colNo = gccMatch[3] ?? '';
         const kind = gccMatch[4]!.toLowerCase();
         const reason = gccMatch[5]!.trim();
         const loc = colNo ? `${base}:${lineNo}:${colNo}` : `${base}:${lineNo}`;
-        pushUnique(1, `${loc}: ${kind}: ${reason}`);
+        pushUnique(
+          `gcc|${normalizePathKey(rawFile)}|${lineNo}|${colNo}|${kind}|${reason}`,
+          `${loc}: ${kind}: ${reason}`,
+        );
         continue;
       }
     }
 
-    // Priority 2: MSVC `file(line[,col]): (fatal )?error Cxxxx: reason`
+    // 2. MSVC `file(line[,col]): (fatal error|error|致命错误|错误) Cxxxx: reason`
+    //    Supports parenthesized directory names such as `项目(旧)\A.c(42):` and `Program Files (x86)`.
     const msvcMatch = line.match(
-      /^((?:[A-Za-z]:)?[^\r\n(]+?)\((\d+)(?:,(\d+))?\)\s*:\s*(fatal error|error)\s+([A-Z]+\d+)\s*:\s*(.+)$/i,
+      /^((?:[A-Za-z]:)?[^\r\n]+?)\((\d+)(?:,(\d+))?\)\s*:\s*(fatal error|error|致命错误|错误)\s+([A-Z]+\d+)\s*[:：]\s*(.+)$/i,
     );
     if (msvcMatch) {
-      const base = pathBasename(msvcMatch[1]!);
+      const rawFile = msvcMatch[1]!.trim();
+      const base = pathBasename(rawFile);
       const lineNo = msvcMatch[2]!;
-      const colNo = msvcMatch[3];
-      const kind = msvcMatch[4]!.toLowerCase();
+      const colNo = msvcMatch[3] ?? '';
+      const rawKind = msvcMatch[4]!;
+      const kind = /^[A-Za-z ]+$/.test(rawKind) ? rawKind.toLowerCase() : rawKind;
       const code = msvcMatch[5]!.toUpperCase();
       const reason = msvcMatch[6]!.trim();
       const loc = colNo ? `${base}(${lineNo},${colNo})` : `${base}(${lineNo})`;
-      pushUnique(2, `${loc}: ${kind} ${code}: ${reason}`);
+      pushUnique(
+        `msvc|${normalizePathKey(rawFile)}|${lineNo}|${colNo}|${code}|${reason}`,
+        `${loc}: ${kind} ${code}: ${reason}`,
+      );
       continue;
     }
 
-    // Priority 3: Linker undefined reference / unresolved external symbol
-    const ldUndefMatch = line.match(
-      /^(?:[^\r\n:]+:\s+)?(?:((?:[A-Za-z]:)?[^\r\n:]+?):(\d+):\s*)?(undefined reference to\s+.+|unresolved external symbol\s+.+|undefined symbol:\s*.+|(?:fatal )?error\s+LNK\d+:\s*.+)$/i,
+    // 3. Linker errors: `ld: main.o:(.text+0x10): undefined reference to 'foo'`,
+    //    `/usr/bin/ld: file.c:88: undefined reference ...`, `ld.lld: error: undefined symbol: ...`,
+    //    `LINK : fatal error LNK1120: ...`, `multiple definition of ...`.
+    const ldMatch = line.match(
+      /^(?:(?:[^\r\n:]*?(?:ld|lld|ld\.lld|ld\.bfd|ld\.gold|collect2|link)(?:\.exe)?)\s*:\s+)?(?:((?:[A-Za-z]:)?[^\r\n:]+?):(?:\(([^)]+)\)|(\d+)):\s*)?(?:error:\s*)?(undefined reference to\s+.+|unresolved external symbol\s+.+|undefined symbol:\s*.+|multiple definition of\s+.+|(?:fatal )?error\s+LNK\d+\s*:\s*.+)$/i,
     );
-    if (ldUndefMatch) {
-      const base = ldUndefMatch[1] ? pathBasename(ldUndefMatch[1]) : '';
-      const lineNo = ldUndefMatch[2];
-      const reason = ldUndefMatch[3]!.trim();
-      const prefix = base && lineNo ? `${base}:${lineNo}: ` : '';
-      pushUnique(3, `${prefix}${reason}`);
+    if (ldMatch) {
+      const rawTarget = ldMatch[1]?.trim() ?? '';
+      const base = rawTarget ? pathBasename(rawTarget) : '';
+      const section = ldMatch[2]?.trim() ?? '';
+      const lineNo = ldMatch[3] ?? '';
+      const reason = ldMatch[4]!.trim();
+      const loc = base
+        ? section
+          ? `${base}:(${section}): `
+          : lineNo
+            ? `${base}:${lineNo}: `
+            : `${base}: `
+        : '';
+      pushUnique(
+        `ld|${normalizePathKey(rawTarget)}|${section}|${lineNo}|${reason}`,
+        `${loc}${reason}`,
+      );
       continue;
     }
 
-    // Priority 4: CMake Error or standalone fatal error
+    // 4. CMake Error
     const cmakeMatch = line.match(/^CMake Error(?:\s+at\s+([^:]+:\d+)[^:]*)?:\s*(.*)$/i);
     if (cmakeMatch) {
-      const loc = cmakeMatch[1] ? pathBasename(cmakeMatch[1]) : '';
+      const rawLoc = cmakeMatch[1]?.trim() ?? '';
+      const loc = rawLoc ? pathBasename(rawLoc) : '';
       let reason = (cmakeMatch[2] ?? '').trim();
       if (!reason && i + 1 < lines.length) {
         reason = (lines[i + 1] ?? '').trim();
       }
       pushUnique(
-        4,
+        `cmake|${normalizePathKey(rawLoc)}|${reason}`,
         loc
           ? `CMake (${loc}): ${reason || 'configuration failed'}`
           : `CMake: ${reason || 'configuration failed'}`,
@@ -460,25 +616,31 @@ function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
       continue;
     }
 
-    const fatalMatch = line.match(/^(?:.+?:\s*)?(fatal error:\s*.+)$/i);
+    // 5. Tool-prefixed or standalone `fatal error:` (e.g. `cc1: fatal error: missing.h: ...`)
+    const fatalMatch = line.match(/^(?:([^:\r\n]+):\s*)?(fatal error:\s*.+)$/i);
     if (fatalMatch) {
-      pushUnique(4, fatalMatch[1]!.trim());
+      const rawPrefix = fatalMatch[1]?.trim() ?? '';
+      const prefixBase = rawPrefix ? pathBasename(rawPrefix) : '';
+      const fatalBody = fatalMatch[2]!.trim();
+      const display = prefixBase ? `${prefixBase}: ${fatalBody}` : fatalBody;
+      pushUnique(`fatal|${normalizePathKey(rawPrefix)}|${fatalBody}`, display);
     }
   }
 
   return found;
 }
 
-function summarizeCompileFailure(combined: string): string | null {
-  const diagnostics = extractCompilerDiagnostics(combined);
+function summarizeCompileFailure(
+  combined: string,
+  diagnostics: readonly CompilerDiagnostic[],
+): string | null {
   if (diagnostics.length > 0) {
-    diagnostics.sort((a, b) => a.priority - b.priority);
+    // Preserve original appearance order so the earliest root-cause diagnostic is always shown first.
     const primary = diagnostics[0]!.text;
-    const primaryCount = diagnostics.filter((d) => d.priority <= 3).length || diagnostics.length;
-    if (primaryCount > 1) {
+    if (diagnostics.length > 1) {
       return translate('shell.toast.summary.compileMultiple', {
         diagnostic: primary,
-        count: primaryCount,
+        count: diagnostics.length,
       });
     }
     return translate('shell.toast.summary.compileSingle', { diagnostic: primary });
@@ -505,7 +667,10 @@ function extractOpenUriTargetPath(combined: string, explicitPath?: string): stri
   if (explicitPath && explicitPath.trim()) {
     return explicitPath.trim();
   }
-  const zhMatch = combined.match(/无法在文件管理器中打开\s+([^\r\n：:]+?)(?:[：:]|$)/);
+  // Preserve Windows drive letters (`C:\...` / `C:/...`) while stopping at Chinese `：` or ASCII `: ` separator.
+  const zhMatch = combined.match(
+    /无法在文件管理器中打开\s+((?:[A-Za-z]:[\\/])?[^\r\n：]+?)(?=：|:\s|$)/,
+  );
   if (zhMatch?.[1]?.trim()) {
     return zhMatch[1].trim();
   }
@@ -537,21 +702,59 @@ function summarizeOpenUriFailure(
   };
 }
 
-function stripRawInternalNoise(text: string): { cleaned: string; changed: boolean } {
+/**
+ * Universally scrubs 64-character SHA-256 internal IDs and `entry-range:` tokens from any
+ * visible headline while keeping short hexadecimal identifiers (e.g. CAN ID `0x1234`) intact.
+ */
+function scrubInternalHashes(text: string): { text: string; scrubbed: boolean } {
+  if (
+    !SHA256_TEST_RE.test(text) &&
+    !/\bentry-range:\d+:\d+\b/.test(text) &&
+    !/\b(?:source_id|object_id|field_id|sha256)\s*[=:]/i.test(text)
+  ) {
+    return { text, scrubbed: false };
+  }
   let out = text;
-  // Remove serialized configuration/witness context sentences carrying hashes & raw KV dumps
-  out = out.replace(/诊断\s+[A-Z0-9_]+[：:]规则\s+[^。\n]*?[。]?/g, '');
-  out = out.replace(/Diagnostic\s+[A-Z0-9_]+:\s*rule\s+[^.\n]*?\.?/gi, '');
-  out = out.replace(/校验依据\s+[^。\n]*?涉及[：:]\s*\[[^\]]*\][。]?/g, '');
-  out = out.replace(/Validation evidence\s+[^.\n]*?involves:\s*\[[^\]]*\]\.?/gi, '');
-  // Strip any remaining 64-char SHA-256 hashes, quoted hash arrays, and entry-range tokens
-  out = out.replace(/\[(?:\s*"[0-9a-fA-F]{64}"\s*,?)+\s*\]/g, '');
+  out = out.replace(/\[(?:\s*"(?:0x)?[0-9a-fA-F]{64}"\s*,?)+\s*\]/g, '');
+  out = out.replace(
+    /\(\s*(?:(?:source_id|object_id|field_id|sha256)\s*[=:]\s*(?:0x)?[0-9a-fA-F]{64}[\s,;]*)+\)/gi,
+    '',
+  );
+  out = out.replace(
+    /\b(?:source_id|object_id|field_id|sha256)\s*[=:]\s*(?:0x)?[0-9a-fA-F]{64}\b/gi,
+    '',
+  );
   out = out.replace(SHA256_RE, '');
   out = out.replace(/\bentry-range:\d+:\d+\b/g, '');
-  out = out.replace(/\b(?:source_id|object_id|field_id|sha256)\s*[=:]\s*[^\s，。,;)]*/gi, '');
-  out = out.replace(UPPER_CODE_PREFIX_RE, '');
-  // Normalize whitespace & orphan punctuation left after stripping
   out = out
+    .replace(/\b(?:source_id|object_id|field_id|sha256)\s*[=:]\s*(?=[，。,.;；)\s]|$)/gi, '')
+    .replace(/[，,]\s*(?=[，。,.;；)]|$)/g, '')
+    .replace(/\s+\)/g, ')')
+    .replace(/\(\s+/g, '(')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return { text: out, scrubbed: out !== text };
+}
+
+function stripRawInternalNoise(text: string): { cleaned: string; changed: boolean } {
+  let out = text;
+  // Remove full serialized configuration_diagnostic_context sentences (note rule_id & file contain dots).
+  out = out.replace(/诊断\s+[A-Z0-9_]+[：:]\s*规则\s+[^\n。]*?字段\s+[^\n。]*[。]?/g, '');
+  out = out.replace(
+    /Diagnostic\s+[A-Z0-9_]+:\s*rule\s+[^\n]*?\bfield\s+[^\s.,;\n]+(?:\.(?=\s|$)|\s|$)/gi,
+    '',
+  );
+  // Fallback for truncated/partial diagnostic context headers up to sentence end or newline.
+  out = out.replace(/诊断\s+[A-Z0-9_]+[：:]\s*规则\s+[^\n。]+(?:。|$)/g, '');
+  out = out.replace(/Diagnostic\s+[A-Z0-9_]+:\s*rule\s+[^\n]+?(?:\.(?=\s|$)|$)/gim, '');
+  // Remove serialized validation_witness_context sentences.
+  out = out.replace(/校验依据\s+[^\n。]*?涉及[：:]\s*\[[^\]]*\][。]?/g, '');
+  out = out.replace(/Validation evidence\s+[^\n]*?involves:\s*\[[^\]]*\](?:\.(?=\s|$))?/gi, '');
+
+  out = scrubInternalHashes(out).text;
+  out = out.replace(UPPER_CODE_PREFIX_RE, '');
+  out = out
+    .replace(/^[，。,.;；:\s]+/, '')
     .replace(/[，,]\s*(?=[，。,.;；]|$)/g, '')
     .replace(/\s*\n\s*/g, ' ')
     .replace(/\s{2,}/g, ' ')
@@ -560,97 +763,33 @@ function stripRawInternalNoise(text: string): { cleaned: string; changed: boolea
   return { cleaned: out, changed: out !== text.trim() };
 }
 
-/**
- * Produces a compact, human-readable toast headline while preserving the complete
- * unmodified error payload for the collapsible details drawer and clipboard copy.
- */
-export function summarizeNoticeContent(
-  rawText: string,
-  rawDetail?: string,
-  options?: { language?: Language; copyPath?: string },
-): FormattedNoticeContent {
-  void options?.language;
-  const full = rawText;
-  const rawCombined = rawDetail && rawDetail !== rawText ? `${rawText}\n${rawDetail}` : rawText;
-  const preservedDetail = rawDetail && rawDetail.trim() ? rawDetail : full;
-
-  // 1. OpenURI / System file manager failure (BUG-19②)
-  if (options?.copyPath || OPEN_URI_MARKER_RE.test(rawCombined)) {
-    const { headline, copyPath } = summarizeOpenUriFailure(rawCombined, options?.copyPath);
-    return {
-      full,
-      headline,
-      detail: preservedDetail,
-      hasSeparateDetail: Boolean(preservedDetail && preservedDetail !== headline),
-      isLongHeadline: headline.length > 140,
-      copyPayload: preservedDetail,
-      ...(copyPath ? { copyPath } : {}),
-      kind: 'open-uri',
-    };
-  }
-
-  // 2. Bit overlap / structured signal-conflict validation errors (BUG-07)
-  if (BIT_OVERLAP_MARKER_RE.test(rawCombined)) {
-    const alreadyCleanSummary =
-      /^(?:信号位重叠[：:]|Bit overlap:)/.test(rawText.trim()) &&
-      !SHA256_TEST_RE.test(rawText) &&
-      !/诊断\s+[A-Z0-9_]+[：:]规则|Diagnostic\s+[A-Z0-9_]+:\s*rule|校验依据|Validation evidence/i.test(
-        rawText,
-      );
-    const headline = alreadyCleanSummary ? rawText.trim() : summarizeBitOverlapText(rawCombined);
-    return {
-      full,
-      headline,
-      detail: preservedDetail,
-      hasSeparateDetail: Boolean(preservedDetail && preservedDetail !== headline),
-      isLongHeadline: headline.length > 140,
-      copyPayload: preservedDetail,
-      kind: 'bit-overlap',
-    };
-  }
-
-  // 3. Build / compile syntax errors with command=[...] or Ninja/GCC/Clang/MSVC output (BUG-07)
-  const looksLikeBuildOrCompile =
-    COMPILE_COMMAND_MARKER_RE.test(rawCombined) ||
-    extractCompilerDiagnostics(rawCombined).length > 0;
-  if (looksLikeBuildOrCompile) {
-    const compileHeadline = summarizeCompileFailure(rawCombined);
-    if (compileHeadline) {
-      return {
-        full,
-        headline: compileHeadline,
-        detail: preservedDetail,
-        hasSeparateDetail: Boolean(preservedDetail && preservedDetail !== compileHeadline),
-        isLongHeadline: compileHeadline.length > 140,
-        copyPayload: preservedDetail,
-        kind: 'compile',
-      };
-    }
-  }
-
-  // 4. Generic sanitization guard: never leak 64-char SHA-256 hashes or raw diagnostic dumps
-  const hasInternalDump =
-    SHA256_TEST_RE.test(rawText) ||
-    /validation_witness_context|校验依据 .+ 涉及|Validation evidence .+ involves/i.test(rawText) ||
-    /诊断\s+[A-Z0-9_]+[：:]规则|Diagnostic\s+[A-Z0-9_]+:\s*rule/i.test(rawText);
-
-  if (hasInternalDump) {
-    const { cleaned } = stripRawInternalNoise(rawText);
-    const headline = cleaned || translate('shell.toast.titleError');
-    return {
-      full,
-      headline,
-      detail: preservedDetail,
-      hasSeparateDetail: Boolean(preservedDetail && preservedDetail !== headline),
-      isLongHeadline: headline.length > 140,
-      copyPayload: preservedDetail,
-      kind: 'sanitized',
-    };
-  }
-
-  // 5. Standard plain message: strip leading UPPER_SNAKE_CODE: prefix, preserve short messages untouched
-  const headline = full.replace(UPPER_CODE_PREFIX_RE, '');
-  const detail = rawDetail === undefined ? (headline === full ? '' : full) : rawDetail;
+function finalizeSummary({
+  full,
+  rawHeadline,
+  preservedDetail,
+  explicitDetail,
+  kind,
+  copyPath,
+  forceSeparateDetail = false,
+}: {
+  full: string;
+  rawHeadline: string;
+  preservedDetail: string;
+  explicitDetail: string | undefined;
+  kind: NoticeSummaryKind;
+  copyPath?: string;
+  forceSeparateDetail?: boolean;
+}): FormattedNoticeContent {
+  const scrubbed = scrubInternalHashes(rawHeadline);
+  const headline = scrubbed.text || rawHeadline.trim() || translate('shell.toast.titleError');
+  const detail =
+    forceSeparateDetail || scrubbed.scrubbed
+      ? preservedDetail
+      : explicitDetail === undefined
+        ? headline === full
+          ? ''
+          : full
+        : explicitDetail;
   const hasSeparateDetail = Boolean(detail && detail !== headline);
   const isLongHeadline = headline.length > 140;
   const copyPayload = detail || full;
@@ -661,6 +800,158 @@ export function summarizeNoticeContent(
     hasSeparateDetail,
     isLongHeadline,
     copyPayload,
-    kind: 'plain',
+    ...(copyPath ? { copyPath } : {}),
+    kind: scrubbed.scrubbed && kind === 'plain' ? 'sanitized' : kind,
   };
+}
+
+/**
+ * Produces a compact, human-readable notice headline while preserving the complete
+ * unmodified error payload for the collapsible details drawer and clipboard copy.
+ */
+export function summarizeNoticeContent(
+  rawText: string,
+  rawDetail?: string,
+  options?: {
+    language?: Language;
+    copyPath?: string;
+    operation?: NoticeOperation;
+    errorKey?: string;
+    persistent?: boolean;
+  },
+): FormattedNoticeContent {
+  void options?.language;
+  const full = rawText;
+  const rawCombined = rawDetail && rawDetail !== rawText ? `${rawText}\n${rawDetail}` : rawText;
+  const preservedDetail = rawDetail && rawDetail.trim() ? rawDetail : full;
+  const explicitCopyPath = options?.copyPath?.trim() || undefined;
+  const errorKey = options?.errorKey;
+
+  // 1. Desktop path validation rejections (`path_not_found`, `unsafe_path`, `path_required`)
+  //    must preserve their own accurate reason and NEVER be rewritten as file-manager launch failures.
+  const isDesktopValidationRejection =
+    (errorKey !== undefined && DESKTOP_VALIDATION_KEYS.has(errorKey)) ||
+    DESKTOP_VALIDATION_TEXT_RE.test(rawCombined);
+
+  // Parse compiler diagnostics once so precedence & summary share the same single pass.
+  const compilerDiagnostics = extractCompilerDiagnostics(rawCombined);
+  const looksLikeBuildOrCompile =
+    COMPILE_COMMAND_MARKER_RE.test(rawCombined) || compilerDiagnostics.length > 0;
+
+  if (isDesktopValidationRejection) {
+    return finalizeSummary({
+      full,
+      rawHeadline: full.replace(UPPER_CODE_PREFIX_RE, ''),
+      preservedDetail,
+      explicitDetail: rawDetail,
+      kind: 'plain',
+      copyPath: explicitCopyPath,
+    });
+  }
+
+  // 2. Linux OpenURI / system file-manager launch failure (BUG-19②).
+  //    Strictly scoped to file-manager launch context; unrelated D-Bus IPC errors or
+  //    build logs mentioning D-Bus never hijack this branch, and `copyPath` alone does not trigger it.
+  const isExplicitOpenLaunchFailure =
+    errorKey === 'backend.desktop.open_file_manager_failed' ||
+    options?.operation === 'open-file-manager';
+  const isTextOpenLaunchFailure =
+    !looksLikeBuildOrCompile && STRICT_OPEN_URI_MARKER_RE.test(rawCombined);
+
+  if (isExplicitOpenLaunchFailure || isTextOpenLaunchFailure) {
+    const { headline, copyPath } = summarizeOpenUriFailure(rawCombined, explicitCopyPath);
+    return finalizeSummary({
+      full,
+      rawHeadline: headline,
+      preservedDetail,
+      explicitDetail: rawDetail,
+      kind: 'open-uri',
+      copyPath,
+      forceSeparateDetail: true,
+    });
+  }
+
+  // 3. Persistent save permission / read-only filesystem failure (#1282 + Wave B10 polish).
+  const isSaveContext =
+    options?.operation === 'save' || options?.persistent === true || /(?:保存|save)/i.test(rawText);
+  if (isSaveContext && SAVE_PERMISSION_RE.test(rawCombined)) {
+    const saveHeadline = SAVE_READONLY_FS_RE.test(rawCombined)
+      ? translate('shell.toast.summary.saveReadOnlyFs')
+      : translate('shell.toast.summary.savePermissionDenied');
+    return finalizeSummary({
+      full,
+      rawHeadline: saveHeadline,
+      preservedDetail,
+      explicitDetail: rawDetail,
+      kind: 'save-permission',
+      copyPath: explicitCopyPath,
+      forceSeparateDetail: true,
+    });
+  }
+
+  // 4. Bit overlap / structured signal-conflict validation errors (BUG-07).
+  if (BIT_OVERLAP_MARKER_RE.test(rawCombined)) {
+    const alreadyCleanSummary =
+      /^(?:信号位重叠[：:]|Bit overlap:)/.test(rawText.trim()) &&
+      !SHA256_TEST_RE.test(rawText) &&
+      !/诊断\s+[A-Z0-9_]+[：:]\s*规则|Diagnostic\s+[A-Z0-9_]+:\s*rule|校验依据|Validation evidence/i.test(
+        rawText,
+      );
+    const headline = alreadyCleanSummary ? rawText.trim() : summarizeBitOverlapText(rawCombined);
+    return finalizeSummary({
+      full,
+      rawHeadline: headline,
+      preservedDetail,
+      explicitDetail: rawDetail,
+      kind: 'bit-overlap',
+      copyPath: explicitCopyPath,
+      forceSeparateDetail: true,
+    });
+  }
+
+  // 5. Build / compile syntax errors with command=[...] or Ninja/GCC/Clang/MSVC/linker output (BUG-07).
+  if (looksLikeBuildOrCompile) {
+    const compileHeadline = summarizeCompileFailure(rawCombined, compilerDiagnostics);
+    if (compileHeadline) {
+      return finalizeSummary({
+        full,
+        rawHeadline: compileHeadline,
+        preservedDetail,
+        explicitDetail: rawDetail,
+        kind: 'compile',
+        copyPath: explicitCopyPath,
+        forceSeparateDetail: true,
+      });
+    }
+  }
+
+  // 6. Generic sanitization guard: never leak 64-char SHA-256 hashes or raw diagnostic dumps.
+  const hasInternalDump =
+    SHA256_TEST_RE.test(rawText) ||
+    /validation_witness_context|校验依据 .+ 涉及|Validation evidence .+ involves/i.test(rawText) ||
+    /诊断\s+[A-Z0-9_]+[：:]\s*规则|Diagnostic\s+[A-Z0-9_]+:\s*rule/i.test(rawText);
+
+  if (hasInternalDump) {
+    const { cleaned } = stripRawInternalNoise(rawText);
+    const headline = cleaned || translate('shell.toast.titleError');
+    return finalizeSummary({
+      full,
+      rawHeadline: headline,
+      preservedDetail,
+      explicitDetail: rawDetail,
+      kind: 'sanitized',
+      copyPath: explicitCopyPath,
+      forceSeparateDetail: true,
+    });
+  }
+
+  // 7. Standard plain message: strip leading UPPER_SNAKE_CODE: prefix, preserve short messages untouched.
+  return finalizeSummary({
+    full,
+    rawHeadline: full.replace(UPPER_CODE_PREFIX_RE, ''),
+    preservedDetail,
+    explicitDetail: rawDetail,
+    kind: 'plain',
+    copyPath: explicitCopyPath,
+  });
 }

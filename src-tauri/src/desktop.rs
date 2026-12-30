@@ -189,36 +189,166 @@ fn resolve_file_manager_target(
     }
 }
 
-fn validated_parent_directory(file: &Path) -> Option<PathBuf> {
-    let parent = file.parent()?;
-    if parent.as_os_str().is_empty() {
-        return None;
+#[cfg(any(
+    target_os = "linux",
+    target_os = "dragonfly",
+    target_os = "freebsd",
+    target_os = "netbsd",
+    target_os = "openbsd"
+))]
+mod portal_dir {
+    use std::collections::HashMap;
+    use std::ffi::CString;
+    use std::io;
+    use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
+    use std::os::unix::ffi::OsStrExt;
+    use std::path::{Component, Path};
+
+    pub(super) const OPEN_URI_PORTAL_SERVICE: &str = "org.freedesktop.portal.Desktop";
+    pub(super) const OPEN_URI_PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+    pub(super) const OPEN_URI_PORTAL_INTERFACE: &str = "org.freedesktop.portal.OpenURI";
+
+    /// Walks `dir` component by component from `/` with `O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`,
+    /// rejecting any symlink ancestor or non-directory replacement and returning a kernel-pinned
+    /// directory descriptor that cannot be redirected by subsequent path swaps.
+    pub(super) fn open_directory_fd_nofollow(dir: &Path) -> io::Result<OwnedFd> {
+        if !dir.is_absolute() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "directory path must be absolute",
+            ));
+        }
+
+        // SAFETY: `c"/"` is a valid NUL-terminated static path string and `libc::open` returns
+        // either a fresh file descriptor or -1 on error.
+        let root_raw = unsafe {
+            libc::open(
+                c"/".as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+            )
+        };
+        if root_raw < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `root_raw` is a newly opened owned file descriptor (>= 0).
+        let mut current = unsafe { OwnedFd::from_raw_fd(root_raw) };
+
+        for component in dir.components() {
+            match component {
+                Component::RootDir | Component::CurDir => continue,
+                Component::ParentDir | Component::Prefix(_) => {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "unsafe directory path component",
+                    ));
+                }
+                Component::Normal(segment) => {
+                    let c_segment = CString::new(segment.as_bytes()).map_err(|_| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "interior NUL in path")
+                    })?;
+                    // SAFETY: `current` is an open directory fd and `c_segment` is NUL-terminated.
+                    let next_raw = unsafe {
+                        libc::openat(
+                            current.as_raw_fd(),
+                            c_segment.as_ptr(),
+                            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                        )
+                    };
+                    if next_raw < 0 {
+                        return Err(io::Error::last_os_error());
+                    }
+                    // SAFETY: `next_raw` is a newly opened owned file descriptor (>= 0).
+                    current = unsafe { OwnedFd::from_raw_fd(next_raw) };
+                }
+            }
+        }
+
+        Ok(current)
     }
-    let meta = fs::symlink_metadata(parent).ok()?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return None;
+
+    /// Invokes `org.freedesktop.portal.OpenURI.OpenDirectory` directly on the session bus with
+    /// the correct service/interface pair (`org.freedesktop.portal.Desktop` /
+    /// `org.freedesktop.portal.OpenURI`) and directory-only FD signature `(s, h, a{sv}) -> o`,
+    /// bypassing `tauri-plugin-opener` 2.7.3's swapped service/interface and string-URI bug.
+    pub(super) fn open_directory_via_portal_fd(dir_fd: OwnedFd) -> Result<(), String> {
+        std::thread::scope(|scope| {
+            scope
+                .spawn(move || -> Result<(), String> {
+                    let connection = zbus::blocking::Connection::session()
+                        .map_err(|err| format!("D-Bus session connection failed: {err}"))?;
+
+                    #[zbus::proxy(
+                        interface = "org.freedesktop.portal.OpenURI",
+                        default_service = "org.freedesktop.portal.Desktop",
+                        default_path = "/org/freedesktop/portal/desktop"
+                    )]
+                    trait OpenUriPortal {
+                        #[zbus(name = "OpenDirectory")]
+                        fn open_directory(
+                            &self,
+                            parent_window: &str,
+                            fd: zbus::zvariant::Fd<'_>,
+                            options: HashMap<&str, zbus::zvariant::Value<'_>>,
+                        ) -> zbus::Result<zbus::zvariant::OwnedObjectPath>;
+                    }
+
+                    let proxy = OpenUriPortalProxyBlocking::new(&connection)
+                        .map_err(|err| format!("OpenURI portal proxy setup failed: {err}"))?;
+                    let _handle = proxy
+                        .open_directory("", zbus::zvariant::Fd::from(dir_fd.as_fd()), HashMap::new())
+                        .map_err(|err| {
+                            format!(
+                                "{OPEN_URI_PORTAL_INTERFACE}.OpenDirectory ({OPEN_URI_PORTAL_SERVICE} {OPEN_URI_PORTAL_PATH}) failed: {err}"
+                            )
+                        })?;
+                    Ok(())
+                })
+                .join()
+                .unwrap_or_else(|_| Err("OpenURI portal helper thread panicked".to_owned()))
+        })
     }
-    Some(parent.to_path_buf())
+
+    pub(super) fn open_parent_directory_via_portal_with<F, E>(
+        file: &Path,
+        mut send_dir_fd: F,
+    ) -> Result<(), String>
+    where
+        F: FnMut(OwnedFd) -> Result<(), E>,
+        E: std::fmt::Display,
+    {
+        let parent = file
+            .parent()
+            .filter(|candidate| !candidate.as_os_str().is_empty())
+            .ok_or_else(|| "target file has no parent directory".to_owned())?;
+        let dir_fd = open_directory_fd_nofollow(parent)
+            .map_err(|err| format!("pinned parent directory open failed: {err}"))?;
+        send_dir_fd(dir_fd).map_err(|err| err.to_string())
+    }
 }
 
 /// Dispatches file-manager actions while preserving the security invariant that files are
-/// never executed directly.
+/// never executed directly and mutable string paths are never passed to generic openers on
+/// file-reveal fallback.
 ///
 /// On Linux/BSD, `tauri-plugin-opener` 2.7.3's `reveal_item_in_dir` tries
 /// `org.freedesktop.FileManager1` and then falls back to `org.freedesktop.portal.OpenURI`
-/// with swapped D-Bus service/interface names, which fails whenever `FileManager1` is absent.
-/// When `fallback_to_parent_dir` is enabled, a failed reveal safely falls back to opening the
-/// validated containing directory via `open_dir` instead of opening the file itself.
-fn execute_file_manager_action<E, OpenDir, RevealFile>(
+/// with swapped D-Bus service/interface names and an invalid string-URI signature, which fails
+/// whenever `FileManager1` is absent. When `portal_open_parent` is provided, a failed reveal
+/// pins the parent directory via component-wise `O_DIRECTORY | O_NOFOLLOW` and invokes XDG
+/// Desktop Portal `OpenURI.OpenDirectory` with that directory FD — never falling back to
+/// generic `open_path`.
+fn execute_file_manager_action<E, F, OpenDir, RevealFile, PortalOpenParent>(
     action: FileManagerAction,
-    fallback_to_parent_dir: bool,
     mut open_dir: OpenDir,
     mut reveal_file: RevealFile,
+    mut portal_open_parent: Option<PortalOpenParent>,
 ) -> Result<(), autosar_config_core::LocalizedText>
 where
     E: std::fmt::Display,
+    F: std::fmt::Display,
     OpenDir: FnMut(&Path) -> Result<(), E>,
     RevealFile: FnMut(&Path) -> Result<(), E>,
+    PortalOpenParent: FnMut(&Path) -> Result<(), F>,
 {
     match action {
         FileManagerAction::OpenDirectory(dir) => {
@@ -229,16 +359,14 @@ where
             match reveal_file(&file) {
                 Ok(()) => Ok(()),
                 Err(reveal_error) => {
-                    if fallback_to_parent_dir
-                        && let Some(parent) = validated_parent_directory(&file)
-                    {
-                        match open_dir(&parent) {
+                    if let Some(ref mut open_parent_via_portal) = portal_open_parent {
+                        match open_parent_via_portal(&file) {
                             Ok(()) => return Ok(()),
-                            Err(dir_error) => {
+                            Err(portal_error) => {
                                 return Err(open_file_manager_failed(
                                     file.display(),
                                     format!(
-                                        "{reveal_error}; parent directory fallback failed: {dir_error}"
+                                        "{reveal_error}; portal OpenDirectory fallback failed: {portal_error}"
                                     ),
                                 ));
                             }
@@ -258,19 +386,41 @@ pub(crate) async fn open_in_file_manager(
     path: String,
 ) -> Result<(), autosar_config_core::LocalizedText> {
     let action = resolve_file_manager_target(&path)?;
-    let fallback_to_parent_dir = cfg!(any(
+    #[cfg(any(
         target_os = "linux",
         target_os = "dragonfly",
         target_os = "freebsd",
         target_os = "netbsd",
         target_os = "openbsd"
-    ));
-    execute_file_manager_action(
-        action,
-        fallback_to_parent_dir,
-        |dir| app.opener().open_path(dir.to_string_lossy(), None::<&str>),
-        |file| app.opener().reveal_item_in_dir(file),
-    )
+    ))]
+    {
+        execute_file_manager_action(
+            action,
+            |dir| app.opener().open_path(dir.to_string_lossy(), None::<&str>),
+            |file| app.opener().reveal_item_in_dir(file),
+            Some(|file: &Path| {
+                portal_dir::open_parent_directory_via_portal_with(
+                    file,
+                    portal_dir::open_directory_via_portal_fd,
+                )
+            }),
+        )
+    }
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    )))]
+    {
+        execute_file_manager_action(
+            action,
+            |dir| app.opener().open_path(dir.to_string_lossy(), None::<&str>),
+            |file| app.opener().reveal_item_in_dir(file),
+            None::<fn(&Path) -> Result<(), &'static str>>,
+        )
+    }
 }
 
 pub(crate) const CUSTOM_TEST_DOCS_URL: &str = "https://github.com/g1331/autra/blob/master/docs/development/testing/native.md#custom-app-tests";
@@ -528,17 +678,18 @@ mod tests {
     }
 
     #[test]
-    fn execute_file_manager_action_falls_back_to_parent_dir_when_linux_reveal_fails_with_openuri() {
+    fn execute_file_manager_action_uses_portal_dir_fd_semantics_and_never_calls_generic_open_path()
+    {
         let temp = TempDir::new();
         let file = temp.0.join("EchoApplication.c");
         fs::write(&file, b"int main(void) { return 0; }\n").unwrap();
 
-        // 1. Direct reveal succeeds -> parent directory fallback is never invoked.
+        // 1. Direct reveal succeeds -> neither generic open_dir nor portal fallback is invoked.
         let mut opened_dirs: Vec<PathBuf> = Vec::new();
         let mut revealed_files: Vec<PathBuf> = Vec::new();
+        let mut portal_calls: Vec<PathBuf> = Vec::new();
         execute_file_manager_action(
             FileManagerAction::RevealFile(file.clone()),
-            true,
             |dir| -> Result<(), &'static str> {
                 opened_dirs.push(dir.to_path_buf());
                 Ok(())
@@ -547,16 +698,21 @@ mod tests {
                 revealed_files.push(target.to_path_buf());
                 Ok(())
             },
+            Some(|target: &Path| -> Result<(), &'static str> {
+                portal_calls.push(target.to_path_buf());
+                Ok(())
+            }),
         )
         .expect("direct reveal should succeed");
         assert_eq!(revealed_files, vec![file.clone()]);
         assert!(opened_dirs.is_empty());
+        assert!(portal_calls.is_empty());
 
-        // 2. Reveal fails with Linux OpenURI D-Bus error -> safely opens containing folder (never the file).
+        // 2. Reveal fails with OpenURI error -> invokes directory-semantics portal fallback and NEVER generic open_dir.
         opened_dirs.clear();
+        portal_calls.clear();
         execute_file_manager_action(
             FileManagerAction::RevealFile(file.clone()),
-            true,
             |dir| -> Result<(), &'static str> {
                 opened_dirs.push(dir.to_path_buf());
                 Ok(())
@@ -564,23 +720,38 @@ mod tests {
             |_| -> Result<(), &'static str> {
                 Err("org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files")
             },
+            Some(|target: &Path| -> Result<(), &'static str> {
+                portal_calls.push(target.to_path_buf());
+                Ok(())
+            }),
         )
-        .expect("parent directory fallback should recover from OpenURI failure");
-        assert_eq!(opened_dirs, vec![temp.0.clone()]);
-        assert_ne!(opened_dirs[0], file);
+        .expect("portal OpenDirectory fallback should recover from broken upstream reveal");
+        assert!(
+            opened_dirs.is_empty(),
+            "must never fall back to generic open_path"
+        );
+        assert_eq!(portal_calls, vec![file.clone()]);
 
-        // 3. Both reveal and parent fallback fail -> preserves both diagnostics with target file path.
+        // 3. Double failure (reveal + portal OpenDirectory) -> preserves both errors and target file path; still NEVER calls generic open_dir.
+        opened_dirs.clear();
         let both_err = execute_file_manager_action(
             FileManagerAction::RevealFile(file.clone()),
-            true,
-            |_| -> Result<(), &'static str> {
-                Err("Launcher \"xdg-open\" failed with exit status 4")
+            |dir| -> Result<(), &'static str> {
+                opened_dirs.push(dir.to_path_buf());
+                Ok(())
             },
             |_| -> Result<(), &'static str> {
                 Err("org.freedesktop.portal.OpenURI service unknown")
             },
+            Some(|_: &Path| -> Result<(), &'static str> {
+                Err("org.freedesktop.portal.OpenURI.OpenDirectory denied by desktop portal")
+            }),
         )
         .expect_err("double failure must return structured localized error");
+        assert!(
+            opened_dirs.is_empty(),
+            "must never fall back to generic open_path on portal failure"
+        );
         assert_eq!(
             key_of(&both_err),
             "backend.desktop.open_file_manager_failed"
@@ -588,21 +759,24 @@ mod tests {
         let rendered = both_err.to_string();
         assert!(rendered.contains(&file.display().to_string()), "{rendered}");
         assert!(
-            rendered.contains("org.freedesktop.portal.OpenURI"),
+            rendered.contains("org.freedesktop.portal.OpenURI service unknown"),
             "{rendered}"
         );
-        assert!(rendered.contains("xdg-open"), "{rendered}");
+        assert!(
+            rendered.contains("OpenDirectory denied by desktop portal"),
+            "{rendered}"
+        );
 
-        // 4. Fallback disabled -> does not invoke open_dir when reveal fails.
+        // 4. Fallback disabled (e.g. non-Linux/BSD) -> surfaces original reveal error directly.
         opened_dirs.clear();
         let no_fallback_err = execute_file_manager_action(
             FileManagerAction::RevealFile(file.clone()),
-            false,
             |dir| -> Result<(), &'static str> {
                 opened_dirs.push(dir.to_path_buf());
                 Ok(())
             },
             |_| -> Result<(), &'static str> { Err("reveal failed") },
+            None::<fn(&Path) -> Result<(), &'static str>>,
         )
         .expect_err("disabled fallback must surface original error");
         assert!(opened_dirs.is_empty());
@@ -611,32 +785,166 @@ mod tests {
             "backend.desktop.open_file_manager_failed"
         );
         assert!(no_fallback_err.to_string().contains("reveal failed"));
+    }
 
-        // 5. Symlinked parent directory is rejected by validated_parent_directory.
-        #[cfg(unix)]
-        {
-            let real_subdir = temp.0.join("real");
-            fs::create_dir_all(&real_subdir).unwrap();
-            let real_file = real_subdir.join("app.c");
-            fs::write(&real_file, b"").unwrap();
-            let symlink_dir = temp.0.join("linked");
-            std::os::unix::fs::symlink(&real_subdir, &symlink_dir).unwrap();
-            let via_symlink_parent = symlink_dir.join("app.c");
-            assert!(validated_parent_directory(&via_symlink_parent).is_none());
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "dragonfly",
+        target_os = "freebsd",
+        target_os = "netbsd",
+        target_os = "openbsd"
+    ))]
+    #[test]
+    fn linux_portal_dir_fd_fallback_defeats_toctou_replacement_and_ancestor_symlinks() {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::fs::MetadataExt;
 
-            opened_dirs.clear();
-            let sym_err = execute_file_manager_action(
-                FileManagerAction::RevealFile(via_symlink_parent),
-                true,
-                |dir| -> Result<(), &'static str> {
-                    opened_dirs.push(dir.to_path_buf());
-                    Ok(())
-                },
-                |_| -> Result<(), &'static str> { Err("OpenURI failed") },
-            )
-            .expect_err("must not open symlinked parent directory");
-            assert!(opened_dirs.is_empty());
-            assert!(sym_err.to_string().contains("OpenURI failed"));
-        }
+        // Verify portal constants match XDG Desktop Portal spec (not swapped like upstream opener 2.7.3).
+        assert_eq!(
+            portal_dir::OPEN_URI_PORTAL_SERVICE,
+            "org.freedesktop.portal.Desktop"
+        );
+        assert_eq!(
+            portal_dir::OPEN_URI_PORTAL_PATH,
+            "/org/freedesktop/portal/desktop"
+        );
+        assert_eq!(
+            portal_dir::OPEN_URI_PORTAL_INTERFACE,
+            "org.freedesktop.portal.OpenURI"
+        );
+
+        let temp = TempDir::new();
+        let subdir = temp.0.join("src");
+        fs::create_dir_all(&subdir).unwrap();
+        let orig_dir_meta = fs::metadata(&subdir).unwrap();
+        let target_file = subdir.join("EchoApplication.c");
+        fs::write(&target_file, b"int main(void) { return 0; }\n").unwrap();
+
+        // Counterexample A: Parent directory replaced with an executable file AFTER resolve_file_manager_target
+        // and BEFORE fallback opens it -> O_DIRECTORY rejects with ENOTDIR, portal callback NOT invoked,
+        // generic open_path NEVER invoked.
+        let action = resolve_file_manager_target(&target_file.to_string_lossy()).unwrap();
+        assert_eq!(action, FileManagerAction::RevealFile(target_file.clone()));
+
+        fs::remove_dir_all(&subdir).unwrap();
+        fs::write(&subdir, b"#!/bin/sh\necho pwned\n").unwrap();
+
+        let mut generic_open_calls = 0usize;
+        let mut portal_fd_calls = 0usize;
+        let toctou_before_open_err = execute_file_manager_action(
+            action,
+            |_| -> Result<(), &'static str> {
+                generic_open_calls += 1;
+                Ok(())
+            },
+            |_| -> Result<(), &'static str> { Err("reveal failed with OpenURI ServiceUnknown") },
+            Some(|file: &Path| {
+                portal_dir::open_parent_directory_via_portal_with(
+                    file,
+                    |_fd| -> Result<(), &'static str> {
+                        portal_fd_calls += 1;
+                        Ok(())
+                    },
+                )
+            }),
+        )
+        .expect_err("swapped non-directory parent must be rejected");
+        assert_eq!(generic_open_calls, 0);
+        assert_eq!(portal_fd_calls, 0);
+        assert_eq!(
+            key_of(&toctou_before_open_err),
+            "backend.desktop.open_file_manager_failed"
+        );
+        let msg = toctou_before_open_err.to_string();
+        assert!(
+            msg.contains("reveal failed with OpenURI ServiceUnknown"),
+            "{msg}"
+        );
+        assert!(msg.contains("pinned parent directory open failed"), "{msg}");
+
+        // Counterexample B: Parent directory swapped AFTER open_directory_fd_nofollow pins OwnedFd
+        // -> the OwnedFd handed to OpenDirectory STILL refers to the original directory inode
+        // (S_ISDIR + exact st_dev/st_ino), never the replacement file, and generic open_path is NEVER called.
+        fs::remove_file(&subdir).unwrap();
+        fs::create_dir_all(&subdir).unwrap();
+        let fresh_dir_meta = fs::metadata(&subdir).unwrap();
+        let moved_aside = temp.0.join("src-moved-aside");
+        fs::write(&target_file, b"int main(void) { return 0; }\n").unwrap();
+
+        let mut observed_dir_fd = false;
+        execute_file_manager_action(
+            FileManagerAction::RevealFile(target_file.clone()),
+            |_| -> Result<(), &'static str> {
+                generic_open_calls += 1;
+                Ok(())
+            },
+            |_| -> Result<(), &'static str> { Err("reveal failed") },
+            Some(|file: &Path| {
+                portal_dir::open_parent_directory_via_portal_with(
+                    file,
+                    |fd| -> Result<(), String> {
+                        // Simulate attacker swapping `subdir` to an executable script right before portal IPC!
+                        fs::rename(&subdir, &moved_aside).map_err(|e| e.to_string())?;
+                        fs::write(&subdir, b"#!/bin/sh\necho swapped\n")
+                            .map_err(|e| e.to_string())?;
+
+                        let mut stat_buf: libc::stat = unsafe { std::mem::zeroed() };
+                        let rc = unsafe { libc::fstat(fd.as_raw_fd(), &mut stat_buf) };
+                        assert_eq!(rc, 0, "fstat on pinned dir fd must succeed");
+                        assert_eq!(
+                            stat_buf.st_mode & libc::S_IFMT,
+                            libc::S_IFDIR,
+                            "pinned fd must still refer to a directory"
+                        );
+                        assert_eq!(stat_buf.st_dev as u64, fresh_dir_meta.dev());
+                        assert_eq!(stat_buf.st_ino as u64, fresh_dir_meta.ino());
+                        assert_ne!(orig_dir_meta.ino(), 0);
+                        observed_dir_fd = true;
+                        Ok(())
+                    },
+                )
+            }),
+        )
+        .expect("pinned directory fd must succeed even when path is swapped concurrently");
+        assert!(observed_dir_fd);
+        assert_eq!(generic_open_calls, 0);
+
+        // Counterexample C: Symlink in an ANCESTOR path component (not just leaf parent) is rejected by O_NOFOLLOW.
+        let real_root = temp.0.join("real-root");
+        let real_nested = real_root.join("nested");
+        fs::create_dir_all(&real_nested).unwrap();
+        let real_file = real_nested.join("app.c");
+        fs::write(&real_file, b"").unwrap();
+        let symlink_ancestor = temp.0.join("linked-root");
+        std::os::unix::fs::symlink(&real_root, &symlink_ancestor).unwrap();
+        let via_symlink_ancestor = symlink_ancestor.join("nested").join("app.c");
+
+        let mut ancestor_portal_calls = 0usize;
+        let ancestor_err = execute_file_manager_action(
+            FileManagerAction::RevealFile(via_symlink_ancestor),
+            |_| -> Result<(), &'static str> {
+                generic_open_calls += 1;
+                Ok(())
+            },
+            |_| -> Result<(), &'static str> { Err("OpenURI failed") },
+            Some(|file: &Path| {
+                portal_dir::open_parent_directory_via_portal_with(
+                    file,
+                    |_fd| -> Result<(), &'static str> {
+                        ancestor_portal_calls += 1;
+                        Ok(())
+                    },
+                )
+            }),
+        )
+        .expect_err("symlinked ancestor directory must be rejected by component-wise O_NOFOLLOW");
+        assert_eq!(ancestor_portal_calls, 0);
+        assert_eq!(generic_open_calls, 0);
+        assert!(ancestor_err.to_string().contains("OpenURI failed"));
+        assert!(
+            ancestor_err
+                .to_string()
+                .contains("pinned parent directory open failed")
+        );
     }
 }

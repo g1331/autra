@@ -676,13 +676,18 @@ export const shellResources = {
     'shell.toast.summary.bitOverlapGeneric':
       '信号位重叠：同一报文中的信号位段冲突，请调整起始位或位宽。',
     'shell.toast.summary.compileSingle': '编译失败：{{diagnostic}}',
-    'shell.toast.summary.compileMultiple': '编译失败：{{diagnostic}}（共 {{count}} 处错误）',
+    'shell.toast.summary.compileMultiple': '编译失败：{{diagnostic}}（已识别 {{count}} 条诊断）',
     'shell.toast.summary.commandFailed':
       '命令执行失败（{{tool}}，退出码 {{code}}），展开详情查看完整日志。',
     'shell.toast.summary.commandFailedNoCode': '命令执行失败（{{tool}}），展开详情查看完整日志。',
     'shell.toast.summary.openUriWithPath': '无法唤起系统文件管理器或关联程序，请手动打开：{{path}}',
     'shell.toast.summary.openUriGeneric':
       '无法唤起系统文件管理器或关联程序，请展开详情查看系统错误。',
+    'shell.toast.summary.savePermissionDenied': '保存失败，当前目录无写入权限。',
+    'shell.toast.summary.saveReadOnlyFs': '保存失败，目标目录位于只读文件系统。',
+    'shell.notifications.detailFullReturned': '显示本次操作返回的完整输出（按输出流尾部采集）。',
+    'shell.notifications.detailTruncatedPersisted':
+      '跨会话保存已按存储上限截断，部分原始输出未保留。',
     'shell.notifications.title': '通知',
     'shell.notifications.collapse': '收起至通知中心',
     'shell.notifications.closeCenter': '收起通知中心',
@@ -1468,7 +1473,8 @@ export const shellResources = {
     'shell.toast.summary.bitOverlapGeneric':
       'Bit overlap: signals in the same frame overlap; adjust start bit or length.',
     'shell.toast.summary.compileSingle': 'Build failed: {{diagnostic}}',
-    'shell.toast.summary.compileMultiple': 'Build failed: {{diagnostic}} ({{count}} errors total)',
+    'shell.toast.summary.compileMultiple':
+      'Build failed: {{diagnostic}} ({{count}} diagnostics identified)',
     'shell.toast.summary.commandFailed':
       'Command failed ({{tool}}, exit code {{code}}). Expand details for full log.',
     'shell.toast.summary.commandFailedNoCode':
@@ -1477,6 +1483,14 @@ export const shellResources = {
       'Could not open system file manager or associated app. Open manually: {{path}}',
     'shell.toast.summary.openUriGeneric':
       'Could not open system file manager or associated app. Expand details for system error.',
+    'shell.toast.summary.savePermissionDenied':
+      'Save failed: no write permission for the current directory.',
+    'shell.toast.summary.saveReadOnlyFs':
+      'Save failed: target directory is on a read-only file system.',
+    'shell.notifications.detailFullReturned':
+      'Showing full output returned by this run (captured from stream tails).',
+    'shell.notifications.detailTruncatedPersisted':
+      'Truncated when saved across sessions due to storage limits; part of the original output was not retained.',
     'shell.notifications.title': 'Notifications',
     'shell.notifications.collapse': 'Collapse to Notifications',
     'shell.notifications.closeCenter': 'Collapse notifications',

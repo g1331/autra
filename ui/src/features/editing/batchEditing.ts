@@ -180,6 +180,7 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
           tone: 'error',
           text: bitOverlapSummary,
           detail,
+          operation: 'validation',
           ...(field ? { fieldId: field.field.fieldId } : {}),
           rejected: true,
         },

@@ -590,6 +590,9 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 .batch-bar .command-reasons {
   margin: 0;
 }
+.batch-bar {
+  z-index: 3;
+}
 .toolbar-reasons {
   min-width: 0;
   max-width: 180px;
@@ -868,51 +871,42 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 .nav-rail-spacer {
   flex: 1;
 }
-/* Compact Top-Right Floating Notification Stack anchored below topbar + tabs so bottom primary actions stay unobstructed */
+/* In-flow Compact Workbench Notice Region between document tabs and main stage so header/tab/bottom CTAs stay 100% unobstructed */
 .notice-toast-stack {
-  position: fixed;
-  top: 80px;
-  right: 12px;
-  z-index: 32;
-  width: min(404px, calc(100vw - 24px));
-  max-height: calc(100dvh - 140px);
+  position: relative;
+  flex: none;
+  z-index: 4;
+  width: 100%;
+  max-height: min(304px, 44dvh);
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
-  pointer-events: none;
+  gap: 5px;
+  padding: 5px 10px;
+  background: var(--well);
+  border-bottom: 1px solid var(--line);
 }
 .notice-toast-stack.is-welcome {
-  top: 48px;
+  border-bottom: 1px solid var(--line);
 }
 .notice-toast {
-  position: fixed;
-  top: 80px;
-  right: 12px;
-  z-index: 32;
-  width: min(404px, calc(100vw - 24px));
+  position: relative;
+  width: 100%;
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 11px;
+  gap: 2px;
+  padding: 5px 10px;
   --toast-accent: var(--primary);
   --toast-border: var(--border-control);
-  background: var(--overlay);
+  background: var(--surface);
   color: var(--text);
   border: 1px solid var(--toast-border);
-  border-radius: var(--radius-overlay);
-  box-shadow: var(--shadow-overlay);
+  border-radius: var(--radius-control);
+  box-shadow: none;
   overflow: hidden;
   animation: autra-float-in var(--motion-reorder) var(--motion-ease-out);
-}
-.notice-toast-stack > .notice-toast {
-  position: relative;
-  top: auto;
-  right: auto;
-  bottom: auto;
-  z-index: auto;
-  width: 100%;
-  pointer-events: auto;
 }
 .notice-toast button:focus-visible {
   outline: 2px solid var(--focus);
@@ -938,21 +932,39 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   --toast-accent: var(--primary);
   --toast-border: var(--border-control);
 }
-.notice-toast-head {
+.notice-toast-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.notice-toast-lead {
+  display: flex;
+  align-items: flex-start;
   gap: 8px;
-  min-height: 20px;
+  flex: 1 1 320px;
+  min-width: 0;
 }
 .notice-toast-title {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
+  line-height: 20px;
   color: var(--text);
-  min-width: 0;
+  white-space: nowrap;
+  flex: none;
+}
+.notice-toast-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
 }
 .notice-toast-head-actions {
   display: inline-flex;
@@ -1010,13 +1022,14 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   color: var(--text);
 }
 .notice-toast-body {
+  flex: 1 1 200px;
   min-width: 0;
   user-select: text;
 }
 .notice-toast-message {
   margin: 0;
   font-size: var(--font-size-sm);
-  line-height: 1.42;
+  line-height: 20px;
   color: var(--text);
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -1026,11 +1039,11 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   user-select: text;
 }
 .notice-toast-details {
-  margin-top: 3px;
+  margin-top: 1px;
 }
 .notice-toast-details .disclosure-trigger,
 .notification-item-details .disclosure-trigger {
-  padding: 1px 0;
+  padding: 0;
   min-height: 20px;
   height: 20px;
   font-size: var(--font-size-xs);
@@ -1040,10 +1053,16 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
 .notification-item-details .disclosure-panel {
   padding: 4px 0 0;
 }
+.notice-detail-scope-note {
+  margin: 0 0 4px;
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  color: var(--muted);
+}
 .notice-toast-details pre {
   margin: 0;
   padding: 6px 8px;
-  max-height: 148px;
+  max-height: 112px;
   overflow: auto;
   font-size: var(--font-size-xs);
   line-height: 1.4;
@@ -1055,16 +1074,15 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   user-select: text;
 }
 .notice-toast-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 1px;
+  gap: 5px;
 }
 .notice-toast-actions button.autra-btn {
-  min-height: 24px;
-  height: 24px;
-  padding: 0 8px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0 7px;
   font-size: var(--font-size-xs);
 }
 .notice-toast-progress {

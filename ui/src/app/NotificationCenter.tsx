@@ -22,7 +22,6 @@ import { iconSize } from '../shared/ui/icons';
 import {
   formatNoticeContent,
   isAlertTone,
-  MAX_SESSION_DETAIL_LENGTH,
   resolveNotificationText,
   type NotificationItem,
 } from './notifications';
@@ -423,6 +422,9 @@ export function NotificationCenter({
                   copyPath,
                 } = formatNoticeContent(resolvedText, resolvedDetail, {
                   copyPath: item.copyPath,
+                  operation: item.operation,
+                  errorKey: item.errorKey,
+                  persistent: item.persistent,
                 });
                 const isUnreadVisual = !item.read || unreadSnapshotIds.has(item.id);
                 const alertItem = isAlertTone(item.tone);
@@ -457,8 +459,8 @@ export function NotificationCenter({
                         ) : null}
                         <span className="visually-hidden">{statusAnnouncement}</span>
                       </span>
-                      <p className="notification-item-message" title={headline.slice(0, 3000)}>
-                        {headline.slice(0, 3000)}
+                      <p className="notification-item-message" title={headline}>
+                        {headline}
                       </p>
                       <div className="notification-item-meta">
                         {item.count > 1 ? (
@@ -495,9 +497,17 @@ export function NotificationCenter({
                         className="notification-item-details"
                         label={t('editor.dialog.details')}
                       >
-                        <pre>
-                          {(hasSeparateDetail ? detail : full).slice(0, MAX_SESSION_DETAIL_LENGTH)}
-                        </pre>
+                        <p
+                          className="notice-detail-scope-note"
+                          data-testid="notice-detail-scope-note"
+                        >
+                          {t(
+                            item.persistedTruncated
+                              ? 'shell.notifications.detailTruncatedPersisted'
+                              : 'shell.notifications.detailFullReturned',
+                          )}
+                        </p>
+                        <pre>{hasSeparateDetail ? detail : full}</pre>
                       </Disclosure>
                     ) : null}
                     <div

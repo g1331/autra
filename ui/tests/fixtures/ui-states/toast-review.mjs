@@ -1,5 +1,5 @@
 /**
- * Wave B10 (#1307) Dual-Toast & Error-Summary UI Review Fixtures.
+ * Wave B10 (#1307) Dual-Notice & Error-Summary UI Review Fixtures.
  *
  * Kept in its own module (appended with a single spread in `registry.mjs`) so it stays
  * merge-isolated from concurrent PR #1313 work in `review-gates.mjs`.
@@ -21,6 +21,7 @@ import {
   buildDiagnosticsStressProjection,
   buildTestbenchSnapshot,
 } from './views-advanced.mjs';
+import { runToastPostCaptureInteractiveAssertions } from '../../ui-review/toast-assertions.mjs';
 
 const SHA_1 = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
 const SHA_2 = '11223344556677889900aabbccddeeff11223344556677889900aabbccddeeff';
@@ -57,13 +58,79 @@ function makeAutoOpenSession(overrides = {}) {
   };
 }
 
-function makeBitOverlapRejection(fieldId, pduObjectId, sigIds) {
+/**
+ * Evaluates real Intel (little-endian) bit ranges for a ComIPdu's signals after applying
+ * staged `set-field` changes, returning the first genuine overlap or `null` if disjoint.
+ */
+function findRealBitOverlap(projection, pduObjectId, changes = []) {
+  const valueOverrides = new Map();
+  for (const ch of changes) {
+    if (
+      (ch?.op === 'set-value' || ch?.op === 'set-field') &&
+      ch?.field?.kind === 'existing' &&
+      ch?.value?.state === 'explicit'
+    ) {
+      valueOverrides.set(ch.field.fieldId, ch.value.value?.lexeme);
+    }
+  }
+  const signalIds = projection.fields
+    .filter(
+      (f) =>
+        f.objectId === pduObjectId &&
+        f.definitionId.endsWith('/ComIPduSignalRef') &&
+        f.reference?.state === 'explicit' &&
+        f.reference.target?.kind === 'existing' &&
+        f.reference.target.objectId,
+    )
+    .map((f) => f.reference.target.objectId);
+
+  const ranges = [];
+  for (const sigId of signalIds) {
+    const posField = projection.fields.find(
+      (f) => f.objectId === sigId && f.definitionId.endsWith('/ComBitPosition'),
+    );
+    const lenField = projection.fields.find(
+      (f) => f.objectId === sigId && f.definitionId.endsWith('/ComBitSize'),
+    );
+    if (!posField || !lenField) continue;
+    const rawPos =
+      valueOverrides.get(posField.fieldId) ??
+      (posField.current?.state === 'explicit' ? posField.current.value?.lexeme : null);
+    const rawLen =
+      valueOverrides.get(lenField.fieldId) ??
+      (lenField.current?.state === 'explicit' ? lenField.current.value?.lexeme : null);
+    const start = Number.parseInt(String(rawPos ?? ''), 10);
+    const len = Number.parseInt(String(rawLen ?? ''), 10);
+    if (!Number.isFinite(start) || !Number.isFinite(len) || len <= 0) continue;
+    ranges.push({
+      sigId,
+      posFieldId: posField.fieldId,
+      start,
+      len,
+      bits: new Set(Array.from({ length: len }, (_, offset) => start + offset)),
+    });
+  }
+
+  for (let i = 0; i < ranges.length; i += 1) {
+    for (let j = i + 1; j < ranges.length; j += 1) {
+      const a = ranges[i];
+      const b = ranges[j];
+      const shared = [...a.bits].filter((bit) => b.bits.has(bit)).sort((x, y) => x - y);
+      if (shared.length > 0) {
+        return { first: a, second: b, sharedBits: shared };
+      }
+    }
+  }
+  return null;
+}
+
+function makeAuthenticBitOverlapRejection(pduObj, editedFieldId, overlap) {
   return [
     {
       key: 'backend.arxml.changes.field_change_context',
       params: {
         change_id: 'chg-bit-overlap-1',
-        field: JSON.stringify({ kind: 'existing', fieldId }),
+        field: JSON.stringify({ kind: 'existing', fieldId: editedFieldId }),
       },
     },
     [
@@ -76,9 +143,9 @@ function makeBitOverlapRejection(fieldId, pduObjectId, sigIds) {
           severity: '"error"',
           file: '/workspace/ecu-projects/demo-body-ecu/ecuc.arxml',
           source_id: SHA_1,
-          path: '/Configuration/Com/ComConfig/ComIPdu_EngineStatus',
-          object_id: pduObjectId || SHA_2,
-          field_id: fieldId || SHA_3,
+          path: pduObj.path,
+          object_id: pduObj.objectId,
+          field_id: editedFieldId,
         },
       },
       { key: 'backend.definitions.validation.signal_overlap', params: {} },
@@ -87,11 +154,19 @@ function makeBitOverlapRejection(fieldId, pduObjectId, sigIds) {
         key: 'backend.arxml.changes.validation_witness_context',
         params: {
           rule_id: 'native.definition.CAN_SIGNAL_OVERLAP',
-          subjects: JSON.stringify([SHA_1, SHA_2, SHA_3, SHA_4, ...sigIds]),
+          subjects: JSON.stringify([
+            SHA_1,
+            SHA_2,
+            SHA_3,
+            SHA_4,
+            pduObj.objectId,
+            overlap.first.sigId,
+            overlap.second.sigId,
+          ]),
         },
       },
       { key: 'backend.definitions.validation.disjoint_bit_ranges_constraint', params: {} },
-      '0:16:8:16:false:false:[8, 9, 10, 11, 12, 13, 14, 15]',
+      `${overlap.first.start}:${overlap.first.len}:${overlap.second.start}:${overlap.second.len}:false:false:[${overlap.sharedBits.join(', ')}]`,
     ],
   ];
 }
@@ -146,7 +221,8 @@ export function buildToastReviewFixtures() {
       view: 'communication',
       state: 'bit-overlap-dual-toast',
       kind: 'view',
-      title: 'Toast Gate · Dual Toasts (Persistent Save + Bit Overlap) Clear of Revert Bar',
+      title:
+        'Notice Gate · Dual In-Flow Notices (Save Permission + ChassisTelemetryFdRx 16–23 Overlap)',
       flagship: true,
       en1080: true,
       buildSession: ({ theme, language }) => {
@@ -154,14 +230,15 @@ export function buildToastReviewFixtures() {
           withOverlap: false,
           withLongChineseComments: false,
         });
-        const bitPosField = comm.projection.fields.find((f) =>
-          f.definitionId.endsWith('/ComBitPosition'),
-        );
-        const pduObj = comm.projection.objects.find((o) => o.definitionId.endsWith('/ComIPdu'));
-        const sigIds = comm.projection.objects
-          .filter((o) => o.definitionId.endsWith('/ComSignal'))
-          .slice(0, 2)
-          .map((o) => o.objectId);
+        // Start with genuinely disjoint Intel signals on ChassisTelemetryFdRx:
+        //   VehicleWheelSpeedFL: bits 8..23 (start 8, len 16)
+        //   YawRateOverlapSensor: bits 24..39 (start 24, len 16)
+        // Editing YawRateOverlapSensor start bit from 24 -> 16 triggers authentic 16..23 overlap!
+        const speedPosField = comm.projection.fields.find((f) => f.fieldId === 'f-sig-speed-pos');
+        if (speedPosField && speedPosField.current?.state === 'explicit') {
+          speedPosField.current.value.lexeme = '8';
+        }
+        const pduObj = comm.projection.objects.find((o) => o.objectId === 'compdu-fd-rx');
         return makeAutoOpenSession({
           capabilities: { appearance: theme, language },
           ...comm,
@@ -173,12 +250,20 @@ export function buildToastReviewFixtures() {
                 error:
                   'Permission denied (os error 13): /workspace/ecu-projects/demo-body-ecu/ecuc.arxml',
               }),
-            prepare_configuration_change: () => {
-              throw makeBitOverlapRejection(
-                bitPosField?.fieldId ?? 'fld-bitpos',
-                pduObj?.objectId ?? '',
-                sigIds,
-              );
+            prepare_configuration_change: ({ state, args, inputFp, reply }) => {
+              const changes = args?.changeSet?.changes ?? [];
+              const overlap = findRealBitOverlap(state.projection, pduObj.objectId, changes);
+              if (overlap) {
+                const editedFieldId =
+                  changes.find((c) => c?.field?.kind === 'existing')?.field?.fieldId ??
+                  overlap.second.posFieldId;
+                throw makeAuthenticBitOverlapRejection(pduObj, editedFieldId, overlap);
+              }
+              return reply(inputFp, {
+                changeRevision: 'rev-no-overlap',
+                files: [],
+                diagnostics: [],
+              });
             },
           },
         });
@@ -191,19 +276,31 @@ export function buildToastReviewFixtures() {
         await page.waitForSelector(
           '[data-testid="workspace-notice-toast"][data-persistent="true"]',
         );
-        // 2. Stage a start-bit edit so .batch-bar (Preview + Revert) appears, then click Preview -> bit-overlap toast
-        const startInput = page.locator('.comm-signals-table input.cell-input').first();
-        await startInput.click();
-        await startInput.fill('8');
-        await startInput.press('Tab');
+        // 2. Edit YawRateOverlapSensor start bit from 24 -> 16 (genuinely overlapping VehicleWheelSpeedFL 8..23 on 16–23)
+        const overlapStartInput = page
+          .locator('.comm-signals-table input.cell-input[data-field-id="f-sig-overlap-pos"]')
+          .first();
+        await overlapStartInput.click();
+        await overlapStartInput.fill('16');
+        await overlapStartInput.press('Tab');
         await page.waitForSelector('.batch-bar');
         await page.locator('.batch-bar button').first().click();
         await page.waitForFunction(
-          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length >= 2,
+          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 2,
           null,
           { timeout: 6000 },
         );
+        // Keep Communication scroll at top so header buttons (Export DBC), Gateway tab, filter bar,
+        // and sticky bottom .batch-bar are all simultaneously visible without obstruction.
+        await page.evaluate(() => {
+          const content = document.querySelector('.document-content');
+          if (content) content.scrollTop = 0;
+        });
       },
+      afterCapture: (page) =>
+        runToastPostCaptureInteractiveAssertions(page, {
+          fixtureId: 'toast-review/comm-bit-overlap-dual',
+        }),
     },
     {
       id: 'toast-review/diag-openuri-dual',
@@ -211,7 +308,7 @@ export function buildToastReviewFixtures() {
       state: 'openuri-dual-toast',
       kind: 'view',
       title:
-        'Toast Gate · Dual Toasts (Persistent Save + Linux OpenURI) Clear of Read-in-Testbench',
+        'Notice Gate · Dual In-Flow Notices (Save Permission + OpenURI) Clear of Header & Testbench CTAs',
       flagship: true,
       en1080: true,
       buildSession: ({ theme, language }) => {
@@ -290,7 +387,7 @@ export function buildToastReviewFixtures() {
                     args.path ||
                     '/workspace/ecu-projects/demo-body-ecu/application/src/EchoApplication.c',
                   error:
-                    'org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files',
+                    'org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.OpenURI was not provided by any .service files; portal OpenDirectory fallback failed: D-Bus session portal unavailable',
                 },
               };
             },
@@ -308,11 +405,21 @@ export function buildToastReviewFixtures() {
         // 2. Click "Implement callback" -> triggers OpenURI error toast alongside persistent save error
         await page.locator('[data-testid="diag-did-implement-callback"]').click();
         await page.waitForFunction(
-          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length >= 2,
+          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 2,
           null,
           { timeout: 6000 },
         );
+        // Reset scroll to top so header actions (Export ODX-D, Open Testbench, Fine-tune in ECUC)
+        // are cleanly visible below the in-flow notice region; bottom CTAs are verified in afterCapture.
+        await page.evaluate(() => {
+          const content = document.querySelector('.document-content');
+          if (content) content.scrollTop = 0;
+        });
       },
+      afterCapture: (page) =>
+        runToastPostCaptureInteractiveAssertions(page, {
+          fixtureId: 'toast-review/diag-openuri-dual',
+        }),
     },
     {
       id: 'toast-review/delivery-compile-dual',
@@ -320,7 +427,7 @@ export function buildToastReviewFixtures() {
       state: 'compile-error-dual-toast',
       kind: 'view',
       title:
-        'Toast Gate · Dual Toasts (Persistent Save + 90-line Ninja Error) Clear of Testbench CTA',
+        'Notice Gate · Dual In-Flow Notices (Save Permission + 90-line Ninja) Clear of Mode Cards & Testbench CTA',
       flagship: true,
       en1080: true,
       buildSession: ({ theme, language }) => {
@@ -417,20 +524,33 @@ export function buildToastReviewFixtures() {
         );
         await buildBtn.click();
         await page.waitForFunction(
-          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length >= 2,
+          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 2,
           null,
           { timeout: 6000 },
         );
-        // Close bottom Build tool window so host-verify-open-testbench stays in lower viewport
-        const closeToolBtn = page.locator('.bottom-tools .tool-window-close').first();
-        if (await closeToolBtn.isVisible().catch(() => false)) {
-          await closeToolBtn.click();
+        // Close bottom Build tool window via topbar toggle so Delivery mode cards and bottom CTAs
+        // have full unobstructed vertical workspace.
+        const bottomToggle = page.locator('[data-testid="layout-toggle-bottom"]');
+        if ((await bottomToggle.getAttribute('aria-pressed')) === 'true') {
+          await bottomToggle.click();
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector('[data-testid="layout-toggle-bottom"]')
+                ?.getAttribute('aria-pressed') === 'false',
+            null,
+            { timeout: 3000 },
+          );
         }
         await page.evaluate(() => {
-          const btn = document.querySelector('[data-testid="host-verify-open-testbench"]');
-          if (btn) btn.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const content = document.querySelector('.document-content');
+          if (content) content.scrollTop = 0;
         });
       },
+      afterCapture: (page) =>
+        runToastPostCaptureInteractiveAssertions(page, {
+          fixtureId: 'toast-review/delivery-compile-dual',
+        }),
     },
   ];
 }

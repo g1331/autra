@@ -326,7 +326,10 @@ export async function runScenario(
       caret: 'hide',
     });
 
-    await fixture.afterCapture?.(page, sessionConfig);
+    const postCaptureViolations = await fixture.afterCapture?.(page, sessionConfig);
+    if (Array.isArray(postCaptureViolations) && postCaptureViolations.length > 0) {
+      domAudit.violations.push(...postCaptureViolations);
+    }
     const assertions = buildAssertionVerdict(domAudit, { consoleErrors, pageErrors });
     const beforePath = baseDir ? path.join(baseDir, 'screenshots', `${scenarioId}.png`) : null;
     const diffOutPath = path.join(diffsDir, `${scenarioId}.png`);

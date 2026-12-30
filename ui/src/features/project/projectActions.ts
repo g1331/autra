@@ -23,6 +23,7 @@ import {
 import { isProjectManifestPath, type DroppedOpenRequest } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline, type Notice } from '../../shared/ui/forms';
+import { extractBackendErrorKey } from '../../app/errorSummary';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
@@ -2929,14 +2930,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       await invoke('open_in_file_manager', { path });
       return true;
     } catch (error) {
+      const errorKey = extractBackendErrorKey(error);
+      const isValidationRejection =
+        errorKey === 'backend.desktop.path_not_found' ||
+        errorKey === 'backend.desktop.unsafe_path' ||
+        errorKey === 'backend.desktop.path_required';
+      const allowCopyPath =
+        errorKey !== 'backend.desktop.unsafe_path' && errorKey !== 'backend.desktop.path_required';
       setNotice({
         tone: 'error',
-        text: composedMessage('controller.operation.failed', {
-          label: message('activity.openInFileManager'),
-          error: errorText(error),
-        }),
+        text: isValidationRejection
+          ? errorText(error)
+          : composedMessage('controller.operation.failed', {
+              label: message('activity.openInFileManager'),
+              error: errorText(error),
+            }),
         detail: errorText(error),
-        copyPath: path.trim(),
+        operation: 'open-file-manager',
+        ...(errorKey ? { errorKey } : {}),
+        ...(allowCopyPath ? { copyPath: path.trim() } : {}),
       });
       return false;
     }
