@@ -12,6 +12,8 @@ import { native } from '../../ipc/native';
 import { errorText } from '../../shared/ui/forms';
 import {
   activeSessionFingerprint,
+  beginMainResync,
+  isMainResyncCurrent,
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
@@ -49,26 +51,22 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       return null;
     }
     const generation = epoch.current;
-    const coordinator = getRefreshCoordinator(session);
     const hadMainSyncIssue =
       stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session);
     let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
     if (options?.force && hadMainSyncIssue) {
-      coordinator.resyncingMain.add('gateway');
+      const finishResync = beginMainResync(session, 'gateway');
       patchState({ gatewayProjectionStatus: 'loading', gatewayProjectionError: null });
       let sync;
       try {
         sync = await ensureMainProjectionSynced(session, { force: true });
-      } catch (error) {
-        coordinator.resyncingMain.delete('gateway');
-        throw error;
+      } finally {
+        finishResync();
       }
       if (generation !== epoch.current || sync.status === 'superseded') {
-        coordinator.resyncingMain.delete('gateway');
         return null;
       }
       if (sync.status === 'error') {
-        coordinator.resyncingMain.delete('gateway');
         patchState({
           gatewayProjection: null,
           gatewayProjectionStatus: 'error',
@@ -109,7 +107,6 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
       },
       { force: options?.force },
     );
-    coordinator.resyncingMain.delete('gateway');
     const loaded = await loadedPromise;
     if (pendingIntegrationSync) {
       await pendingIntegrationSync;
@@ -384,9 +381,8 @@ export function useSyncGatewayProjection(
     )
       return;
     if (!onCommunication) return;
-    const coordinator = getRefreshCoordinator(session);
     if (
-      coordinator.resyncingMain.has('gateway') ||
+      isMainResyncCurrent(session, 'gateway', fingerprint) ||
       isLaneInFlightForCurrent(session, 'gateway', fingerprint)
     ) {
       return;

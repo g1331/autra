@@ -2020,6 +2020,10 @@ describe('PR #1291 R3 final closure gates (P1-1..P1-3 & P2-1..P2-3)', () => {
       expect(startedHistView.getByTestId('tb-rt-drops-snapshot-hint').textContent).toBe(
         lastSnapshotText,
       );
+      expect(
+        startedHistView.getByTestId('tb-rt-live-drops').querySelector('.tb-rt-sublabel')
+          .textContent,
+      ).toMatch(/^(丢包统计|Drop Counters)$/);
       const histLinBadge = startedHistView.getByTestId('tb-rt-lin-drops-badge');
       expect(histLinBadge.getAttribute('data-channel-state')).toBe('snapshot');
       expect(histLinBadge.textContent).toBe('0');
@@ -2168,7 +2172,9 @@ describe('PR #1291 R3 final closure gates (P1-1..P1-3 & P2-1..P2-3)', () => {
         }),
       );
       const nullSummary = nullCtxView.getByTestId('tb-rt-dtc-summary');
-      expect(nullCtxView.getByTestId('tb-rt-dtc-unknown-scope')).toBeTruthy();
+      const hint = nullCtxView.getByTestId('tb-rt-dtc-unknown-scope');
+      expect(hint.classList.contains('tb-rt-scope-hint')).toBe(true);
+      expect(hint.textContent).toContain('19 02 FF');
       expect(nullCtxView.getByTestId('tb-rt-dtc-returned-count')).toBeTruthy();
       expect(nullSummary.textContent).toContain('0x001234');
       expect(nullSummary.querySelector('.is-ok')).toBeNull();

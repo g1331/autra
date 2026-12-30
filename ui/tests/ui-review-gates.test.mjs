@@ -19,6 +19,7 @@ const states = [
   'change-preview',
   'connection-preview',
   'can-remove-blocked',
+  'gateway-com-owned',
   'create-gateway-pdur',
   'create-gateway-com',
   'external-file-conflict',
@@ -209,6 +210,9 @@ test.each([
 test('G5 rejects a wrapped or overlapping gateway footer', () => {
   const boxes = [0, 120, 240, 360].map((x) => ({ x, y: 20, width: 110, height: 30 }));
   expect(() => assertGatewayRow(boxes)).not.toThrow();
+  expect(() =>
+    assertGatewayRow(boxes.map((box, i) => ({ ...box, y: [20, 19, 21, 20][i] }))),
+  ).toThrow(/wrapped/);
   boxes[3].y += 32;
   expect(() => assertGatewayRow(boxes)).toThrow(/wrapped/);
   boxes[3] = { ...boxes[2] };
@@ -222,11 +226,12 @@ test.each([
   ['escape', 'Tab escaped dialog'],
   ['reverse escape', 'Shift+Tab escaped dialog'],
   ['lost', 'No focused page control'],
+  ['wrong', 'Wrong dialog return target'],
   ['disabled', 'Returned control disabled'],
   ['dirty', expect.stringMatching(/^Escape changed the underlying workbench/)],
 ])('G5 afterCapture fails the scenario on %s', async (fault, message) => {
   document.body.innerHTML =
-    '<main><button>Open</button></main><section class="workbench-dialog"><button class="dialog-close-btn">Close</button><button>Cancel</button><button>Apply</button></section>';
+    '<main><button>Open</button><button class="toolbar-search">Search</button></main><section class="workbench-dialog"><button class="dialog-close-btn">Close</button><button>Cancel</button><button>Apply</button></section>';
   const shell = document.querySelector('main');
   const opener = shell.firstElementChild;
   const dialog = document.querySelector('.workbench-dialog');
@@ -253,8 +258,8 @@ test.each([
     screenshot: vi.fn(),
     evaluate: () => ({ violations: [], hoverTargetCount: 0 }),
     keyboard: { press },
-    locator: () => ({
-      evaluate: (fn) => fn(dialog),
+    locator: (selector) => ({
+      evaluate: (fn) => fn(selector === '.toolbar-search' ? shell.querySelector(selector) : dialog),
       locator: (selector) => dialog.querySelector(selector),
       waitFor: () => {
         if (dialog.isConnected) throw Error('Still mounted');
@@ -271,7 +276,9 @@ test.each([
       }),
     }),
   };
-  await expectFailure('settings-appearance', page, message, { navigate: vi.fn() });
+  await expectFailure(fault === 'wrong' ? 'help' : 'settings-appearance', page, message, {
+    navigate: vi.fn(),
+  });
   expect(page.screenshot).toHaveBeenCalledOnce();
   document.body.replaceChildren();
 });

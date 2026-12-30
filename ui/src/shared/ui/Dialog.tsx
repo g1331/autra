@@ -95,6 +95,12 @@ export function NoticeBanner({
   );
 }
 
+function stableOpener(active: HTMLElement) {
+  // A portalled menu item disappears when its command opens a dialog.
+  const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  return (trigger && document.getElementById(trigger)) || active;
+}
+
 export function rememberDialogOpener() {
   const active = document.activeElement;
   if (
@@ -103,9 +109,7 @@ export function rememberDialogOpener() {
     active.closest('[role="dialog"], [role="alertdialog"]')
   )
     return;
-  // A menu item leaves with its portalled menu; focus returns to the menu's trigger.
-  const menu = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
-  const opener = (menu && document.getElementById(menu)) || active;
+  const opener = stableOpener(active);
   document
     .querySelectorAll('[data-dialog-opener]')
     .forEach((element) => element.removeAttribute('data-dialog-opener'));
@@ -118,7 +122,7 @@ function dialogOpener() {
   return active instanceof HTMLElement &&
     active !== document.body &&
     !active.closest('[role="dialog"], [role="alertdialog"]')
-    ? active
+    ? stableOpener(active)
     : (document.querySelector<HTMLElement>('[data-dialog-opener]') ??
         document.querySelector<HTMLElement>('.menubar button'));
 }

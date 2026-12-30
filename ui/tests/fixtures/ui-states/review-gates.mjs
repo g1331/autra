@@ -407,7 +407,24 @@ export function buildReviewGates(fixtures) {
         await page.getByTestId('tb-doctor-popover').waitFor({ state: 'hidden' });
       },
       requireTools,
-      null,
+      async (page) => {
+        const hint = page.getByTestId('tb-rt-dtc-unknown-scope');
+        await read(hint, '19 02 FF');
+        // At 1216 px the runtime grid naturally fits three 181 px cards.
+        await page.setViewportSize({ width: 1216, height: 720 });
+        const card = await page.getByTestId('tb-rt-dtc-card').boundingBox();
+        assert(card && Math.abs(card.width - 181) <= 1, 'Expected a narrow DTC card');
+        await read(hint, '19 02 FF');
+        assert(
+          await hint.evaluate(
+            (el) =>
+              el.scrollHeight <= el.clientHeight &&
+              el.scrollWidth <= el.clientWidth &&
+              el.clientHeight > parseFloat(getComputedStyle(el).lineHeight),
+          ),
+          'DTC scope hint truncated',
+        );
+      },
       'testbench',
     ),
     gate(
@@ -464,6 +481,24 @@ export function buildReviewGates(fixtures) {
         await read(root.locator('.dialog-body > p').last());
         assert.equal(await root.locator('h3').count(), 4);
         await read(root.getByText('Ctrl+Shift+S', { exact: true }));
+      },
+      undefined,
+      async (page) => {
+        await closeDialog(page, { returnTo: page.locator('.toolbar-search') });
+        const trigger = page.getByRole('menubar').getByRole('menuitem', { name: /^(帮助|Help)$/ });
+        for (const method of ['click', 'Enter']) {
+          await openDialog(page, async () => {
+            if (method === 'click') await trigger.click();
+            else await trigger.press('ArrowDown');
+            const item = page
+              .getByRole('menu')
+              .getByRole('menuitem', { name: /^(支持范围与依赖|Support and dependencies)$/ });
+            if (method === 'click') await item.click();
+            else await item.press('Enter');
+          });
+          await read(page.locator('.workbench-dialog').getByText('Ctrl+Shift+S', { exact: true }));
+          await closeDialog(page, { returnTo: trigger });
+        }
       },
     ),
     gate(
@@ -536,6 +571,30 @@ export function buildReviewGates(fixtures) {
         assert(await page.getByTestId('can-remove-confirm-btn').isDisabled());
       },
       prepareBlockedRemoval,
+    ),
+    gate(
+      'gateway-com-owned',
+      'communication/gateway',
+      async (page) => {
+        await page.locator('.tool-rail .nav-rail-item').nth(1).click();
+        for (const id of ['comm-channel-tab-GW', 'gw-mode-pdur', 'gw-add-pdur-btn'])
+          await page.getByTestId(id).click();
+      },
+      async (page) => {
+        const hint = page
+          .getByTestId('gw-source-com-owned-warning')
+          .locator('[data-copy-key="editor.comm.gw.switchToComHint"][data-copy-role="standing"]');
+        await read(hint);
+        assert.equal(
+          await hint.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getClientRects().length;
+          }),
+          1,
+          'Com mapping hint wrapped',
+        );
+      },
     ),
     ...['pdur', 'com'].map((mode) =>
       gate(

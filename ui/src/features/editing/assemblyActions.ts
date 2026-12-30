@@ -14,6 +14,8 @@ import { native } from '../../ipc/native';
 import { errorText } from '../../shared/ui/forms';
 import {
   activeSessionFingerprint,
+  beginMainResync,
+  isMainResyncCurrent,
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
@@ -51,26 +53,22 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       return null;
     }
     const generation = epoch.current;
-    const coordinator = getRefreshCoordinator(session);
     const hadMainSyncIssue =
       stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session);
     let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
     if (options?.force && hadMainSyncIssue) {
-      coordinator.resyncingMain.add('assembly');
+      const finishResync = beginMainResync(session, 'assembly');
       patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
       let sync;
       try {
         sync = await ensureMainProjectionSynced(session, { force: true });
-      } catch (error) {
-        coordinator.resyncingMain.delete('assembly');
-        throw error;
+      } finally {
+        finishResync();
       }
       if (generation !== epoch.current || sync.status === 'superseded') {
-        coordinator.resyncingMain.delete('assembly');
         return null;
       }
       if (sync.status === 'error') {
-        coordinator.resyncingMain.delete('assembly');
         patchState({
           assemblyProjection: null,
           assemblyProjectionStatus: 'error',
@@ -130,7 +128,6 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       },
       { force: options?.force },
     );
-    coordinator.resyncingMain.delete('assembly');
     const loaded = await loadedPromise;
     if (pendingIntegrationSync) {
       await pendingIntegrationSync;
@@ -430,9 +427,8 @@ export function useSyncAssemblyProjection(
     )
       return;
     if (!needsAssembly) return;
-    const coordinator = getRefreshCoordinator(session);
     if (
-      coordinator.resyncingMain.has('assembly') ||
+      isMainResyncCurrent(session, 'assembly', fingerprint) ||
       isLaneInFlightForCurrent(session, 'assembly', fingerprint)
     ) {
       return;

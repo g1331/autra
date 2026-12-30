@@ -583,7 +583,10 @@ export function TestbenchRuntimePanel({
                             {rec.dtcHex}
                           </span>
                         ))}
-                        <span className="tb-rt-badge is-warn" data-testid="tb-rt-dtc-unknown-scope">
+                        <span
+                          className="tb-rt-badge is-warn tb-rt-scope-hint"
+                          data-testid="tb-rt-dtc-unknown-scope"
+                        >
                           {t('editor.testbench.rt.dtcProvenanceUnknown')}
                         </span>
                       </>
@@ -594,7 +597,10 @@ export function TestbenchRuntimePanel({
                             count: demState.configuredCount,
                           })}
                         </span>
-                        <span className="tb-rt-tag" data-testid="tb-rt-dtc-unknown-scope">
+                        <span
+                          className="tb-rt-tag tb-rt-scope-hint"
+                          data-testid="tb-rt-dtc-unknown-scope"
+                        >
                           {t('editor.testbench.rt.dtcProvenanceUnknown')}
                         </span>
                       </>

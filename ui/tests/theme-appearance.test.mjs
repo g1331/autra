@@ -201,6 +201,8 @@ describe('Theme engine, 5 built-in presets, 780 WCAG AA pairs, and accentFg audi
             expect(p.code.attr).toBe('#E50000');
             expect(p.code.xmlString).toBe('#0000FF');
           }
+          expect(contrastRatio(p.linkFg, p.canvas)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(p.linkFgHover, p.shell)).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(p.placeholder, p.input)).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(p.selectionText, p.selection)).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(p.text, p.selectionInactive)).toBeGreaterThanOrEqual(4.5);
@@ -304,6 +306,16 @@ describe('Theme engine, 5 built-in presets, 780 WCAG AA pairs, and accentFg audi
     ).toBeGreaterThanOrEqual(4.5);
   });
 
+  test('Dem links and update hover consume the audited link tokens', () => {
+    const css = (file) => readFileSync(join(import.meta.dirname, '../src', file), 'utf8');
+    expect(css('features/views/DomainViews.css')).toMatch(
+      /\.diag-stage [^{]+\.kv-link\s*\{[^}]*color:\s*var\(--link-fg\)/,
+    );
+    expect(css('app/Statusbar.css')).toMatch(
+      /\.statusbar-update-btn[^{]+:hover\s*\{[^}]*color:\s*var\(--link-fg-hover\)/,
+    );
+  });
+
   test('pre-paint init applies persisted v2/v1 preset & mode before React mounts without flashing Harbor gold', () => {
     const { html, script } = extractPrePaintScript();
     expect(html).toContain(APPEARANCE_STORAGE_KEY);
@@ -312,6 +324,11 @@ describe('Theme engine, 5 built-in presets, 780 WCAG AA pairs, and accentFg audi
     expect(html).toContain('modern');
     expect(html).toContain('meta name="theme-color" content="#f8f8f8"');
 
+    const slate = script.slice(script.indexOf('slate: {'), script.indexOf('mono: {'));
+    for (const mode of ['dark', 'light']) {
+      const { palette } = resolveThemePalette('slate', mode, {}, { autoAdjustAccent: false });
+      expect(slate).toContain("muted: '" + palette.muted + "'");
+    }
     // Fresh start -> Modern + system (never Harbor)
     clearRootThemeState();
     new Function(script)();
@@ -341,6 +358,31 @@ describe('Theme engine, 5 built-in presets, 780 WCAG AA pairs, and accentFg audi
 });
 
 describe('Reversible v1 -> v2 migration state machine (all 5 rules + pre-paint parity)', () => {
+  test('v1 hydration rechecks v2 immediately before writing its migration', () => {
+    const raw = '{"version":99}';
+    localStorage.setItem(
+      LEGACY_APPEARANCE_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        mode: 'dark',
+        activePreset: 'harbor',
+        presets: { harbor: { dark: {}, light: {} } },
+      }),
+    );
+    const read = Storage.prototype.getItem;
+    let legacyReads = 0;
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (key) {
+      const value = read.call(this, key);
+      if (key === LEGACY_APPEARANCE_STORAGE_KEY && ++legacyReads === 2)
+        localStorage.setItem(APPEARANCE_STORAGE_KEY, raw);
+      return value;
+    });
+    const store = createAppearanceStore();
+    expect(store.getSnapshot().storageStatus).toBe('corrupt');
+    expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(raw);
+    store.dispose();
+  });
+
   test('Rule 1: existing valid v2 record is respected verbatim and never re-applies v1 rules', () => {
     const v1 = {
       version: 1,
@@ -1447,6 +1489,18 @@ describe('Controlled JSON v1 import/export positive & negative validation (5 pre
     if (!violetRes.ok) throw new Error('expected violet ok');
     expect(violetRes.doc.dark.accent).toBe('#C5AAFF');
     expect(violetRes.doc.light.accent).toBe('#6234A6');
+    expect(violetRes.preview.darkAccent).toBe('#C5AAFF');
+    expect(violetRes.preview.lightAccent).toBe('#6234A6');
+    for (const [mode, ink] of [
+      ['dark', '#10141C'],
+      ['light', '#FFFFFF'],
+    ]) {
+      const { palette } = resolveThemePalette('harbor', mode, violetRes.doc[mode], {
+        autoAdjustAccent: false,
+      });
+      expect(palette.primaryText).toBe(ink);
+      expect(contrastRatio(palette.primary, ink)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test('negative: strictly rejects oversize, invalid UTF-8/JSON, prototype pollution, extra keys (including presetSource), engineering overrides, expressions, and low-contrast Modern/Harbor pairs without silent auto-fix', () => {
@@ -2077,6 +2131,65 @@ describe('AppearancePanel UI interactions, 5-preset cyclic switch, two-step impo
       appearance: 'dark',
     });
   });
+
+  test.each(['{broken', '{"version":99}'])(
+    'delayed migration and Harbor retry preserve newly arrived %s',
+    (raw) => {
+      const store = createAppearanceStore();
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, raw);
+      expect(store.migrateLegacyModeIfNeeded('dark')).toBe(false);
+      expect(store.getSnapshot().storageStatus).toBe('corrupt');
+      expect(store.switchBackToHarbor()).toBe(false);
+      expect(store.retrySaveAppearance()).toBe(false);
+      expect(localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBe(raw);
+      store.dispose();
+    },
+  );
+
+  test('before storage events, migration yields to persisted v2 and Harbor retry merges its latest overrides', () => {
+    const store = createAppearanceStore();
+    const latest = createDefaultAppearancePreferences();
+    latest.activePreset = 'slate';
+    latest.presetSource = 'explicit';
+    latest.mode = 'dark';
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(latest));
+    expect(store.migrateLegacyModeIfNeeded('light')).toBe(false);
+    expect(store.getSnapshot().prefs).toEqual(latest);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new Error('quota');
+    });
+    expect(store.switchBackToHarbor()).toBe(false);
+    latest.mode = 'light';
+    latest.presets.slate.dark.accent = '#C5AAFF';
+    localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(latest));
+    expect(store.retrySaveAppearance()).toBe(true);
+    expect(JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY))).toEqual({
+      ...latest,
+      activePreset: 'harbor',
+    });
+    store.dispose();
+  });
+
+  test.each(['edit', 'clear'])(
+    'accent %s targets the displayed preset and mode before a storage event',
+    (action) => {
+      const store = createAppearanceStore();
+      store.setMode('dark');
+      store.setCustomAccent('#C5AAFF');
+      const latest = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY));
+      latest.mode = 'light';
+      latest.activePreset = 'harbor';
+      latest.presets.harbor.light.accent = '#6234A6';
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(latest));
+      if (action === 'edit') store.setCustomAccent('#A591FF');
+      else store.clearCustomAccent();
+      expect(store.getSnapshot().prefs.presets.modern.dark.accent).toBe(
+        action === 'edit' ? '#A591FF' : undefined,
+      );
+      expect(store.getSnapshot().prefs.presets.harbor).toEqual(latest.presets.harbor);
+      store.dispose();
+    },
+  );
 
   test('delayed capabilities migration honors first-time upgrade onto Modern, skips after user interaction, and always keeps persisted v2', () => {
     const freshStore = createAppearanceStore();
