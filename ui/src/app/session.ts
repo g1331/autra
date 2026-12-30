@@ -1,6 +1,7 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { WorkbenchCall } from '../ipc';
 import type { UdsResponseView, WorkbenchCapabilities } from '../ipc/types';
+import type { WorkspaceRefreshCoordinator } from './refreshQueue';
 import type { WorkbenchState } from './state';
 
 export type CapturedUdsEntryMeta = {
@@ -32,6 +33,7 @@ export interface WorkbenchSession {
   draftSmokeSeq?: RefObject<number>;
   externalSdkSeq?: RefObject<number>;
   preferencePersistQueue?: RefObject<PreferencePersistQueue>;
+  refreshCoordinator?: RefObject<WorkspaceRefreshCoordinator>;
   commFocusSeq?: RefObject<number>;
   testbenchFocusSeq?: RefObject<number>;
   testbenchSessionSeq?: RefObject<number>;

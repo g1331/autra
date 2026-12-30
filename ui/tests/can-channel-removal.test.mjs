@@ -768,7 +768,7 @@ test('B6 (#1275): CanChannelRemovalDialog keeps inline failure reason and retry/
       case 'open_project':
         return reply(mockWorkspace({ name: 'DualCanEcu', dirty: false }));
       case 'project_projection':
-        return reply(twoModel.projection);
+        return reply({ ...twoModel.projection, inputFingerprint: '1:1' });
       case 'inspect_integration':
         return reply(twoModel.inspection);
       case 'preview_can_channel_removal':

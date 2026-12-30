@@ -15,6 +15,18 @@ import { openNativeDialog } from '../../ipc/dialog';
 import { native } from '../../ipc/native';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
+import {
+  activeSessionFingerprint,
+  ensureMainProjectionSynced,
+  getRefreshCoordinator,
+  invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
+  isMainProjectionMismatched,
+  isStaleSupersededError,
+  isStrictlyOlderFingerprint,
+  runLaneRefresh,
+  syncPendingIntegrationValidation,
+} from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 import type { WorkbenchState } from '../../app/state';
 import type { CommFocusRequest } from '../../app/shellState';
@@ -32,7 +44,7 @@ export function hasAnyLinModuleRoot(projection: ProjectProjection | null | undef
 interface Dependencies {
   invalidateAfterEdit: () => void;
   acceptIntegration: (report: IntegrationInspection) => void;
-  refreshProjection: () => Promise<void>;
+  refreshProjection: (options?: { force?: boolean; silentNotice?: boolean }) => Promise<unknown>;
   focusCommunication: (focus: CommFocusRequest) => void;
   refreshTestbenchStatus?: () => Promise<void>;
 }
@@ -85,29 +97,79 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
   const ldfPreviewSeq = session.ldfPreviewSeq ?? { current: 0 };
   const ldfPickerSeq = session.ldfPickerSeq ?? { current: 0 };
 
-  async function loadLinProjection(): Promise<LinCommunicationProjection | null> {
+  async function loadLinProjection(options?: {
+    force?: boolean;
+  }): Promise<LinCommunicationProjection | null> {
     if (!native || !capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
       return null;
     }
     const generation = epoch.current;
-    const expectedFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
-    patchState({ linProjectionStatus: 'loading' });
-    try {
-      const linProjection = await call('lin_communication_projection', { channelPath: null });
-      if (generation !== epoch.current) return null;
-      const latestFingerprint = stateRef.current.projection?.inputFingerprint ?? null;
-      if (expectedFingerprint && latestFingerprint && expectedFingerprint !== latestFingerprint) {
+    const coordinator = getRefreshCoordinator(session);
+    let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
+    if (
+      options?.force &&
+      (stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session))
+    ) {
+      coordinator.resyncingMain.add('lin');
+      patchState({ linProjectionStatus: 'loading', linProjectionError: null });
+      let sync;
+      try {
+        sync = await ensureMainProjectionSynced(session, { force: true });
+      } catch (error) {
+        coordinator.resyncingMain.delete('lin');
+        throw error;
+      }
+      if (generation !== epoch.current || sync.status === 'superseded') {
+        coordinator.resyncingMain.delete('lin');
         return null;
       }
-      patchState({ linProjection, linProjectionStatus: 'ready' });
-      return linProjection;
-    } catch {
-      if (generation === epoch.current) {
-        const hasLin = hasAnyLinModuleRoot(stateRef.current.projection);
-        patchState({ linProjectionStatus: hasLin ? 'error' : 'idle' });
+      if (sync.status === 'error') {
+        coordinator.resyncingMain.delete('lin');
+        patchState({
+          linProjectionStatus: 'error',
+          linProjectionError: sync.error,
+          linProjectionFingerprint: activeSessionFingerprint(session),
+        });
+        return null;
       }
-      return null;
+      pendingIntegrationSync = syncPendingIntegrationValidation(session, acceptIntegration);
     }
+    const loadedPromise = runLaneRefresh(
+      session,
+      'lin',
+      async (ctx) => {
+        patchState({ linProjectionStatus: 'loading', linProjectionError: null });
+        try {
+          const linProjection = await call('lin_communication_projection', { channelPath: null });
+          if (!ctx.isCurrent()) return null;
+          patchState({
+            linProjection,
+            linProjectionStatus: 'ready',
+            linProjectionError: null,
+            linProjectionFingerprint: ctx.fingerprint,
+          });
+          return linProjection;
+        } catch (error) {
+          if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+          const hasLin = hasAnyLinModuleRoot(stateRef.current.projection);
+          patchState({
+            linProjectionStatus: hasLin ? 'error' : 'idle',
+            linProjectionError: hasLin ? errorText(error) : null,
+            linProjectionFingerprint: ctx.fingerprint,
+          });
+          return null;
+        }
+      },
+      { force: options?.force },
+    );
+    coordinator.resyncingMain.delete('lin');
+    const loaded = await loadedPromise;
+    if (pendingIntegrationSync) {
+      await pendingIntegrationSync;
+    } else if (options?.force && generation === epoch.current) {
+      await syncPendingIntegrationValidation(session, acceptIntegration);
+    }
+    return loaded;
   }
 
   function openLdfImport(initialPath?: string) {
@@ -338,12 +400,33 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
         if (generation !== epoch.current) return null;
         appliedOutcome = outcome;
 
+        invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+        const coordinator = getRefreshCoordinator(session);
+        const nextFp = outcome.projection.inputFingerprint || activeSessionFingerprint(session);
+        if (nextFp) {
+          coordinator.autoInspectedFingerprint = nextFp;
+        }
+
         invalidateAfterEdit();
         patchState({
           workspace: outcome.workspace,
           projection: outcome.projection,
+          projectionStatus: 'ready',
+          projectionError: null,
           memberProjectPath: outcome.projection.projectPath,
           linProjection: outcome.linProjection,
+          linProjectionStatus: 'ready',
+          linProjectionError: null,
+          linProjectionFingerprint: nextFp,
+          assemblyProjection: null,
+          assemblyProjectionStatus: 'idle',
+          assemblyProjectionError: null,
+          assemblyProjectionFingerprint: null,
+          gatewayProjection: null,
+          gatewayProjectionStatus:
+            stateRef.current.activeDocument?.kind === 'communication' ? 'loading' : 'idle',
+          gatewayProjectionError: null,
+          gatewayProjectionFingerprint: null,
           integrationSavePending: false,
           savePreview: null,
           generationPreview: null,
@@ -368,11 +451,30 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
 
       try {
         if (appliedOutcome.workspace.integrationCandidate) {
+          const coordinator = getRefreshCoordinator(session);
+          const inspectSeq = ++coordinator.seq.integration;
           try {
             const report = await call('inspect_integration');
-            if (generation === epoch.current) acceptIntegration(report);
-          } catch {
-            // Non-blocking: validation diagnostics remain visible in Problems.
+            if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+              acceptIntegration(report);
+            }
+          } catch (error) {
+            if (
+              !isStaleSupersededError(error) &&
+              generation === epoch.current &&
+              coordinator.seq.integration === inspectSeq
+            ) {
+              const detail = errorText(error);
+              patchState({
+                stages: {
+                  ...stateRef.current.stages,
+                  validate: { state: 'failed', detail },
+                },
+                integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+                  error: detail,
+                }),
+              });
+            }
           }
         }
         if (refreshTestbenchStatus) {
@@ -460,12 +562,33 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       });
       if (generation !== epoch.current) return null;
 
+      invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
+      const nextFp = outcome.projection.inputFingerprint || activeSessionFingerprint(session);
+      if (nextFp) {
+        coordinator.autoInspectedFingerprint = nextFp;
+      }
+
       invalidateAfterEdit();
       patchState({
         workspace: outcome.workspace,
         projection: outcome.projection,
+        projectionStatus: 'ready',
+        projectionError: null,
         memberProjectPath: outcome.projection.projectPath,
         linProjection: outcome.linProjection,
+        linProjectionStatus: 'ready',
+        linProjectionError: null,
+        linProjectionFingerprint: nextFp,
+        assemblyProjection: null,
+        assemblyProjectionStatus: 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus:
+          stateRef.current.activeDocument?.kind === 'communication' ? 'loading' : 'idle',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -478,11 +601,29 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
         integrationPreview: null,
       });
       if (outcome.workspace.integrationCandidate || before.integrationInspection) {
+        const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
-          if (generation === epoch.current) acceptIntegration(report);
-        } catch {
-          // Non-blocking: validation diagnostics remain visible in Problems.
+          if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+            acceptIntegration(report);
+          }
+        } catch (error) {
+          if (
+            !isStaleSupersededError(error) &&
+            generation === epoch.current &&
+            coordinator.seq.integration === inspectSeq
+          ) {
+            const detail = errorText(error);
+            patchState({
+              stages: {
+                ...stateRef.current.stages,
+                validate: { state: 'failed', detail },
+              },
+              integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+                error: detail,
+              }),
+            });
+          }
         }
       }
       if (refreshTestbenchStatus) {
@@ -526,21 +667,36 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
 }
 
 export function useSyncLinProjection(
-  { state, patchState }: WorkbenchSession,
-  loadLinProjection: () => Promise<LinCommunicationProjection | null>,
+  session: WorkbenchSession,
+  loadLinProjection: (options?: { force?: boolean }) => Promise<LinCommunicationProjection | null>,
 ) {
+  const { state, patchState } = session;
   const fingerprint = state.projection?.inputFingerprint ?? null;
+  const capabilitiesFingerprint = state.capabilities?.fingerprint ?? null;
+  const projectionStatus = state.projectionStatus;
   const hasWorkspace = Boolean(state.workspace);
   const hasCapabilities = Boolean(state.capabilities?.hasWorkspace);
   const hasLinModules = hasAnyLinModuleRoot(state.projection);
   const needsLin =
     state.activeDocument.kind === 'communication' || state.activeDocument.kind === 'architecture';
+  const loadedFingerprint = state.linProjectionFingerprint;
+  const loadStatus = state.linProjectionStatus;
   const triggerLoad = useEffectEvent(() => {
     void loadLinProjection();
   });
   const clearProjection = useEffectEvent(() => {
-    if (state.linProjection !== null || state.linProjectionStatus !== 'idle') {
-      patchState({ linProjection: null, linProjectionStatus: 'idle' });
+    if (
+      state.linProjection !== null ||
+      state.linProjectionStatus !== 'idle' ||
+      state.linProjectionError !== null ||
+      state.linProjectionFingerprint !== null
+    ) {
+      patchState({
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
+      });
     }
   });
 
@@ -549,11 +705,39 @@ export function useSyncLinProjection(
       if (!hasWorkspace) clearProjection();
       return;
     }
+    if (projectionStatus === 'loading' || projectionStatus === 'error') return;
+    if (
+      capabilitiesFingerprint &&
+      fingerprint !== capabilitiesFingerprint &&
+      !isStrictlyOlderFingerprint(capabilitiesFingerprint, fingerprint)
+    )
+      return;
     if (!hasLinModules) {
-      clearProjection();
+      if (loadedFingerprint !== fingerprint) clearProjection();
       return;
     }
     if (!needsLin) return;
+    const coordinator = getRefreshCoordinator(session);
+    if (
+      coordinator.resyncingMain.has('lin') ||
+      isLaneInFlightForCurrent(session, 'lin', fingerprint)
+    ) {
+      return;
+    }
+    if (loadedFingerprint === fingerprint && (loadStatus === 'ready' || loadStatus === 'error')) {
+      return;
+    }
     triggerLoad();
-  }, [hasWorkspace, hasCapabilities, fingerprint, hasLinModules, needsLin]);
+  }, [
+    session,
+    hasWorkspace,
+    hasCapabilities,
+    fingerprint,
+    capabilitiesFingerprint,
+    projectionStatus,
+    hasLinModules,
+    needsLin,
+    loadedFingerprint,
+    loadStatus,
+  ]);
 }

@@ -1,14 +1,22 @@
 import { integrationPayload } from './signalSettings';
 import { useEffect, useEffectEvent } from 'react';
-import { message } from '../../i18n';
+import { composedMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
 import { native } from '../../ipc/native';
 import type { IntegrationInspection, WorkspaceView } from '../../ipc/types';
 import type { RunOperation } from '../../app/operationRunner';
+import {
+  activeSessionFingerprint,
+  getRefreshCoordinator,
+  invalidateRefreshLanes,
+  isLaneInFlightForCurrent,
+  isStaleSupersededError,
+  runLaneRefresh,
+} from '../../app/refreshQueue';
 import type { WorkbenchSession } from '../../app/session';
 import type { Stage, StageState } from '../delivery/stages';
 import { stageDefaults } from '../delivery/stages';
-import { errorText } from '../../shared/ui/forms';
+import { errorText, headline } from '../../shared/ui/forms';
 import { applicationPeriodDraft, applicationPeriodMs } from './applicationPeriod';
 import { formatHexIdentifier } from '../views/bitLayout';
 
@@ -25,36 +33,8 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
   const setNotice = field('notice');
   const setIntegrationNotice = field('integrationNotice');
 
-  function acceptIntegration(report: IntegrationInspection) {
-    const currentStages = stateRef.current.stages;
-    const hostApplicability = report.hostVerification ?? null;
-    let stagesPatch: { stages: typeof currentStages } | Record<string, never> = {};
-    if (
-      stateRef.current.deliveryMode !== 'config-only' &&
-      hostApplicability &&
-      !hostApplicability.applicable
-    ) {
-      stagesPatch = {
-        stages: {
-          ...currentStages,
-          virtual: {
-            state: 'not_applicable',
-            detail: hostApplicability.summary,
-          },
-        },
-      };
-    } else if (hostApplicability?.applicable && currentStages.virtual.state === 'not_applicable') {
-      stagesPatch = {
-        stages: {
-          ...currentStages,
-          virtual: stageDefaults.virtual,
-        },
-      };
-    }
+  function syncIntegrationDraftFields(report: IntegrationInspection) {
     patchState({
-      ...stagesPatch,
-      integrationInspection: report,
-      integrationIssues: report.diagnostics,
       integrationPreview: null,
       integrationUnapplied: false,
       connectionDrafts: [],
@@ -73,29 +53,76 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
     });
   }
 
-  function restoreIntegrationDraft() {
-    if (state.integrationInspection) acceptIntegration(state.integrationInspection);
+  function acceptIntegration(report: IntegrationInspection) {
+    const coordinator = getRefreshCoordinator(session);
+    const currentFp = activeSessionFingerprint(session);
+    if (currentFp) {
+      coordinator.autoInspectedFingerprint = currentFp;
+    }
+    const currentStages = stateRef.current.stages;
+    const hostApplicability = report.hostVerification ?? null;
+    const validationDetail = report.description
+      ? message('workflow.stage.integrationValidated')
+      : message('workflow.stage.blockingErrors', { count: report.diagnostics.length });
+    const nextStages: typeof currentStages = {
+      ...currentStages,
+      validate: {
+        state: report.description ? 'done' : 'failed',
+        detail: validationDetail,
+      },
+    };
+    if (
+      stateRef.current.deliveryMode !== 'config-only' &&
+      hostApplicability &&
+      !hostApplicability.applicable
+    ) {
+      nextStages.virtual = {
+        state: 'not_applicable',
+        detail: hostApplicability.summary,
+      };
+    } else if (hostApplicability?.applicable && currentStages.virtual.state === 'not_applicable') {
+      nextStages.virtual = stageDefaults.virtual;
+    }
+    patchState({
+      stages: nextStages,
+      integrationInspection: report,
+      integrationIssues: report.diagnostics,
+    });
+    syncIntegrationDraftFields(report);
   }
 
-  function runInspectIntegration(recordLog: boolean) {
+  function restoreIntegrationDraft() {
+    if (stateRef.current.integrationInspection) {
+      syncIntegrationDraftFields(stateRef.current.integrationInspection);
+    }
+  }
+
+  function inspectIntegration() {
+    const coordinator = getRefreshCoordinator(session);
+    const requestFp = activeSessionFingerprint(session);
+    invalidateRefreshLanes(session, ['integration']);
+    if (requestFp) {
+      coordinator.autoInspectedFingerprint = requestFp;
+    }
+    const seq = ++coordinator.seq.integration;
+    const generation = epoch.current;
     void run(
       { kind: 'action', label: message('activity.validate') },
       () => call('inspect_integration'),
       (report) => {
+        if (generation !== epoch.current || coordinator.seq.integration !== seq) return;
         acceptIntegration(report);
         const validationDetail = report.description
           ? message('workflow.stage.integrationValidated')
           : message('workflow.stage.blockingErrors', { count: report.diagnostics.length });
-        if (recordLog || !report.description) {
-          field('operationLog')((logs) => [
-            ...logs,
-            {
-              command: 'inspect_integration',
-              outcome: report.description ? 'done' : 'failed',
-              detail: validationDetail,
-            },
-          ]);
-        }
+        field('operationLog')((logs) => [
+          ...logs,
+          {
+            command: 'inspect_integration',
+            outcome: report.description ? 'done' : 'failed',
+            detail: validationDetail,
+          },
+        ]);
         setIntegrationNotice(
           message(
             report.description
@@ -103,18 +130,74 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
               : 'controller.integration.failed',
           ),
         );
-        // Standard inputs are validated by this inspection; every surface reads this stage.
-        markStage('validate', report.description ? 'done' : 'failed', validationDetail);
       },
+      'validate',
     );
   }
 
-  function inspectIntegration() {
-    runInspectIntegration(true);
-  }
-
   function inspectIntegrationAuto() {
-    runInspectIntegration(false);
+    if (!native || !session.capabilitiesRef.current?.hasWorkspace || !stateRef.current.workspace) {
+      return;
+    }
+    const coordinator = getRefreshCoordinator(session);
+    const label = message('activity.validate');
+    void runLaneRefresh(
+      session,
+      'integration',
+      async (ctx) => {
+        if (ctx.fingerprint) {
+          coordinator.autoInspectedFingerprint = ctx.fingerprint;
+        }
+        markStage(
+          'validate',
+          'running',
+          composedMessage('controller.operation.running', { label }),
+        );
+        try {
+          const report = await call('inspect_integration');
+          if (!ctx.isCurrent()) return null;
+          acceptIntegration(report);
+          const validationDetail = report.description
+            ? message('workflow.stage.integrationValidated')
+            : message('workflow.stage.blockingErrors', { count: report.diagnostics.length });
+          if (!report.description) {
+            field('operationLog')((logs) => [
+              ...logs,
+              {
+                command: 'inspect_integration',
+                outcome: 'failed',
+                detail: validationDetail,
+              },
+            ]);
+          }
+          setIntegrationNotice(
+            message(
+              report.description
+                ? 'controller.integration.validated'
+                : 'controller.integration.failed',
+            ),
+          );
+          return report;
+        } catch (error) {
+          if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+          const detail = errorText(error);
+          markStage('validate', 'failed', detail);
+          setIntegrationNotice(
+            composedMessage('workflow.error.integrationRecheckRequired', { error: detail }),
+          );
+          setNotice({
+            tone: 'error',
+            text: composedMessage('controller.operation.failed', {
+              label,
+              error: headline(error),
+            }),
+            detail,
+          });
+          return null;
+        }
+      },
+      { force: false },
+    );
   }
 
   function applyIntegration() {
@@ -135,7 +218,22 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
             changes,
           });
           if (generation !== epoch.current) return;
-          patchState({ integrationSavePending: true });
+          invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+          patchState({
+            integrationSavePending: true,
+            assemblyProjection: null,
+            assemblyProjectionStatus: 'idle',
+            assemblyProjectionError: null,
+            assemblyProjectionFingerprint: null,
+            gatewayProjection: null,
+            gatewayProjectionStatus: 'idle',
+            gatewayProjectionError: null,
+            gatewayProjectionFingerprint: null,
+            linProjection: null,
+            linProjectionStatus: 'idle',
+            linProjectionError: null,
+            linProjectionFingerprint: null,
+          });
           invalidateAfterEdit();
           acceptIntegration(report);
           setIntegrationNotice(message('controller.integration.modified'));
@@ -174,29 +272,43 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
   };
 }
 
-export function useInspectIntegration(
-  { state, running }: WorkbenchSession,
-  inspectIntegration: () => void,
-) {
+export function useInspectIntegration(session: WorkbenchSession, inspectIntegration: () => void) {
+  const { state, running } = session;
   const { workspace } = state;
   const inspectCurrentIntegration = useEffectEvent(() => inspectIntegration());
+  const currentFp = state.capabilities?.fingerprint ?? state.projection?.inputFingerprint ?? null;
+  const projectionFp = state.projection?.inputFingerprint ?? null;
   useEffect(() => {
     if (
       !native ||
       !workspace ||
       state.integrationInspection ||
       state.integrationIssues.length ||
-      !state.capabilities
+      !state.capabilities?.hasWorkspace
     )
       return;
     if (!workspace.integrationCandidate && state.activeDocument.kind !== 'integration') return;
+    if (state.projectionStatus === 'loading' || state.projectionStatus === 'error') return;
+    if (
+      state.capabilities.fingerprint &&
+      projectionFp &&
+      projectionFp !== state.capabilities.fingerprint
+    )
+      return;
+    const coordinator = getRefreshCoordinator(session);
+    if (currentFp && coordinator.autoInspectedFingerprint === currentFp) return;
+    if (isLaneInFlightForCurrent(session, 'integration', currentFp)) return;
     if (!running.current) inspectCurrentIntegration();
   }, [
+    session,
     workspace,
     state.activeDocument.kind,
     state.integrationInspection,
     state.integrationIssues.length,
     state.capabilities,
+    state.projectionStatus,
+    projectionFp,
+    currentFp,
     running,
   ]);
 }

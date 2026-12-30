@@ -57,6 +57,15 @@ pub(super) async fn validate_project(
     })
     .await
 }
+pub(crate) fn run_inspect_integration(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<IntegrationInspection>, Vec<PlanDiagnostic>> {
+    state.read_workspace_result(fingerprint, integration_failure, |workspace| {
+        Ok(workspace.inspect_integration())
+    })
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(super) async fn inspect_integration(
@@ -64,19 +73,7 @@ pub(super) async fn inspect_integration(
     fingerprint: String,
 ) -> Result<Reply<IntegrationInspection>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!("backend.operation.inspect_integration"),
-                OperationKind::Read,
-            )
-            .map_err(integration_failure)?;
-        let workspace = operation
-            .snapshot
-            .workspace()
-            .map_err(integration_failure)?;
-        let value = workspace.inspect_integration();
-        operation.commit(|_| Ok(value)).map_err(integration_failure)
+        run_inspect_integration(&state, &fingerprint)
     })
     .await
 }
@@ -88,19 +85,9 @@ pub(super) async fn preview_variant_selection(
     selection: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
 ) -> Result<Reply<Vec<autosar_config_core::integration::VariantDifference>>, Vec<PlanDiagnostic>> {
     integration_background(state, move |state| {
-        let operation = state
-            .begin(
-                &fingerprint,
-                autosar_config_core::product_message!("backend.operation.inspect_integration"),
-                OperationKind::Read,
-            )
-            .map_err(integration_failure)?;
-        let value = operation
-            .snapshot
-            .workspace()
-            .map_err(integration_failure)?
-            .preview_variant_selection(selection)?;
-        operation.commit(|_| Ok(value)).map_err(integration_failure)
+        state.read_workspace_result(&fingerprint, integration_failure, move |workspace| {
+            workspace.preview_variant_selection(selection)
+        })
     })
     .await
 }

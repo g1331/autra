@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDownLeft,
   ArrowUpRight,
   CircleCheck,
@@ -8,11 +9,13 @@ import {
   Info,
   Layers,
   MessageSquareText,
+  RefreshCw,
 } from 'lucide-react';
 import { useLocale } from '../../i18n';
+import type { Text } from '../../i18n';
 import type { CommBitByteSelection } from '../../app/viewNavigationMemory';
 import type { Workbench } from '../../app/useWorkbench';
-import { Badge, Button, HelpHint, SelectField } from '../../shared/ui';
+import { Badge, Banner, Button, HelpHint, SelectField } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatIdentifier, parseNonNegativeInt } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -83,6 +86,9 @@ export function CommFrameDetailPane({
   equivDrafts,
   idRadix,
   narrowDetail,
+  scalingMetaLoading = false,
+  scalingMetaError = null,
+  onRetryScalingMeta,
   onOpenGatewayForRxFrame,
 }: {
   controller: Workbench;
@@ -99,9 +105,12 @@ export function CommFrameDetailPane({
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
   idRadix: IdentifierRadix;
   narrowDetail: boolean;
+  scalingMetaLoading?: boolean;
+  scalingMetaError?: Text | null;
+  onRetryScalingMeta?: () => void;
   onOpenGatewayForRxFrame: (frame: CommFrameView) => void;
 }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const analysis = frame.analysis;
   const detailPaneRef = useRef<HTMLElement>(null);
   const splitBodyRef = useRef<HTMLDivElement>(null);
@@ -497,6 +506,38 @@ export function CommFrameDetailPane({
             </Button>
           ) : null}
         </div>
+      ) : null}
+
+      {scalingMetaError ? (
+        <Banner
+          tone="error"
+          className="gw-notice-strip is-error"
+          data-testid="comm-extract-error-banner"
+        >
+          <div className="gw-notice-main">
+            <AlertTriangle size={iconSize.inline} className="gw-notice-icon" aria-hidden="true" />
+            <div className="gw-notice-copy">
+              <span className="gw-notice-title">{t('editor.comm.extractMetaLoadFailed')}</span>
+              <span className="gw-notice-desc" data-copy-role="diagnostic">
+                {text(scalingMetaError)}
+              </span>
+            </div>
+          </div>
+          {onRetryScalingMeta ? (
+            <div className="gw-notice-actions">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw size={iconSize.inline - 2} />}
+                disabled={Boolean(c.busy)}
+                data-testid="comm-extract-retry-btn"
+                onClick={onRetryScalingMeta}
+              >
+                {t('action.retryRead')}
+              </Button>
+            </div>
+          ) : null}
+        </Banner>
       ) : null}
 
       {hasScalingMeta || showFirstTimeoutColumn ? (
@@ -1034,7 +1075,11 @@ export function CommFrameDetailPane({
                               : t('editor.comm.scaleReadonlyHint')
                           }
                         >
-                          <span className="comm-sig-scale-text">{sig.scaleText}</span>
+                          <span className="comm-sig-scale-text">
+                            {!sig.scalingMeta && (scalingMetaLoading || Boolean(scalingMetaError))
+                              ? '—'
+                              : sig.scaleText}
+                          </span>
                         </td>
                         <td className="comm-sig-pos-cell">
                           {isOverlap ? (

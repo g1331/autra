@@ -15,6 +15,12 @@ export type CommChannelInfo = {
   controllerObjectId: string | null;
   clusterPath: string | null;
   physicalChannelPath: string | null;
+  /**
+   * True when a generic ECUC controller (e.g. `Controller`, `Controller1`) has not yet
+   * been uniquely mapped to an extract cluster via explicit PDU trigger references or
+   * authoritative `integrationInspection` runtime channels (P1-3).
+   */
+  identityUnresolved?: boolean;
 };
 
 function formatBitrate(bps: number | null | undefined): string {
@@ -36,6 +42,8 @@ const GENERIC_PHYSICAL_CHANNEL_NAMES = new Set([
   'physicalchannel',
   'canphysicalchannel',
 ]);
+
+const GENERIC_CONTROLLER_NAME_RE = /^Controller(\d*)$/;
 
 /** Derives a human-readable channel label from an AUTOSAR physical channel path. */
 export function physicalChannelDisplayName(
@@ -112,6 +120,9 @@ export function collectCanChannels(
       : [];
 
   const canClusters = projection.objects.filter((obj) => obj.kind === 'CAN-CLUSTER');
+  const canPhysicalChannels = projection.objects.filter(
+    (obj) => obj.kind === 'CAN-PHYSICAL-CHANNEL',
+  );
   const findClusterPath = (
     physicalChannel: string | null | undefined,
     network: string | null | undefined,
@@ -131,6 +142,122 @@ export function collectCanChannels(
     );
     return byName.length === 1 ? byName[0].path : null;
   };
+
+  // Resolve controller -> physical channel / cluster ONLY from uniquely provable explicit
+  // PDU trigger references (`CanIf*PduCfg` -> `EcuC Pdu` -> all `SysTPduTo*TriggeringRef` values).
+  // Never guess by CanControllerId, suffix array index, or controller shortName in multi-cluster (P1-B).
+  const TRIGGER_REF_NAMES = new Set(['SysTPduToFrameTriggeringRef', 'SysTPduToPduTriggeringRef']);
+  type ResolvedExtractChannel = {
+    displayName: string;
+    clusterPath: string | null;
+    physicalChannelPath: string | null;
+  };
+  const candidatesByController = new Map<string, Map<string, ResolvedExtractChannel>>();
+  const conflictedControllers = new Set<string>();
+  if (runtimeChannels.length === 0 && (canClusters.length > 0 || canPhysicalChannels.length > 0)) {
+    const matchExtractChannelFromRefPath = (refPath: string): ResolvedExtractChannel | null => {
+      const phys = canPhysicalChannels.find(
+        (ch) => refPath === ch.path || refPath.startsWith(`${ch.path}/`),
+      );
+      if (phys) {
+        const clusterPath = findClusterPath(phys.path, null, phys.shortName);
+        return {
+          displayName: physicalChannelDisplayName(phys.path, clusterPath, phys.shortName),
+          clusterPath,
+          physicalChannelPath: phys.path,
+        };
+      }
+      const cluster = canClusters.find(
+        (c) => refPath === c.path || refPath.startsWith(`${c.path}/`),
+      );
+      if (cluster) {
+        const matchingPhys = canPhysicalChannels.filter((ch) =>
+          ch.path.startsWith(`${cluster.path}/`),
+        );
+        const uniquePhys = matchingPhys.length === 1 ? matchingPhys[0] : null;
+        return {
+          displayName: physicalChannelDisplayName(
+            uniquePhys?.path ?? null,
+            cluster.path,
+            cluster.shortName,
+          ),
+          clusterPath: cluster.path,
+          physicalChannelPath: uniquePhys?.path ?? null,
+        };
+      }
+      return null;
+    };
+
+    for (const obj of projection.objects) {
+      const defTail = shortDefName(obj.definitionId);
+      const isTx = defTail === 'CanIfTxPduCfg';
+      const isRx = defTail === 'CanIfRxPduCfg';
+      if (!isTx && !isRx) continue;
+      const ctrlName = resolveChannelForCanIfPdu(lookup, obj.objectId, isTx);
+      if (!ctrlName) continue;
+      const globalPduIds =
+        lookup.referencesByObject
+          .get(obj.objectId)
+          ?.get(isTx ? 'CanIfTxPduRef' : 'CanIfRxPduRef') ?? [];
+      for (const globalPduId of globalPduIds) {
+        // Count explicit trigger references per single PDU by field identity BEFORE
+        // cluster matching. Edges for the same fieldId only supplement the path without
+        // double-counting; any single PDU with > 1 explicit trigger ref (even if all
+        // paths are stale/unmatched) permanently locks the controller as conflicted (R4 #1).
+        const fieldPathsById = new Map<string, string>();
+        for (const f of lookup.byObjectIdList.get(globalPduId) ?? []) {
+          if (!TRIGGER_REF_NAMES.has(shortDefName(f.definitionId))) continue;
+          if (f.reference?.state !== 'explicit') continue;
+          const resolvedPath =
+            f.reference.rawPath ||
+            (f.reference.target?.kind === 'existing'
+              ? (lookup.objectById.get(f.reference.target.objectId)?.path ?? '')
+              : '');
+          fieldPathsById.set(f.fieldId, resolvedPath);
+        }
+        for (const edge of lookup.referencesByNodeId.get(globalPduId) ?? []) {
+          if (edge.objectId !== globalPduId) continue;
+          const field = lookup.byFieldId.get(edge.fieldId);
+          if (!field || !TRIGGER_REF_NAMES.has(shortDefName(field.definitionId))) continue;
+          if (field.reference && field.reference.state !== 'explicit') continue;
+          const edgePath =
+            (edge.targetId ? lookup.objectById.get(edge.targetId)?.path : null) ??
+            (field.reference?.state === 'explicit' ? field.reference.rawPath : null) ??
+            '';
+          if (!fieldPathsById.has(edge.fieldId)) {
+            if (edgePath) fieldPathsById.set(edge.fieldId, edgePath);
+          } else if (!fieldPathsById.get(edge.fieldId) && edgePath) {
+            fieldPathsById.set(edge.fieldId, edgePath);
+          }
+        }
+        if (fieldPathsById.size === 0) continue;
+        if (fieldPathsById.size > 1) {
+          conflictedControllers.add(ctrlName);
+          continue;
+        }
+
+        const [onlyPath] = fieldPathsById.values();
+        if (!onlyPath) continue;
+        const matched = matchExtractChannelFromRefPath(onlyPath);
+        if (!matched) continue;
+        const identityKey =
+          matched.clusterPath ?? matched.physicalChannelPath ?? matched.displayName;
+        let bucket = candidatesByController.get(ctrlName);
+        if (!bucket) candidatesByController.set(ctrlName, (bucket = new Map()));
+        if (!bucket.has(identityKey)) bucket.set(identityKey, matched);
+      }
+    }
+  }
+
+  const inferredByController = new Map<string, ResolvedExtractChannel>();
+  for (const [ctrlName, bucket] of candidatesByController.entries()) {
+    // Only bind when zero PDUs conflict and explicit references resolve to ONE unique cluster/channel.
+    if (conflictedControllers.has(ctrlName)) continue;
+    if (bucket.size === 1) {
+      const [only] = bucket.values();
+      if (only) inferredByController.set(ctrlName, only);
+    }
+  }
 
   for (const ch of runtimeChannels) {
     const shortName =
@@ -152,6 +279,7 @@ export function collectCanChannels(
       controllerObjectId: ctrlObj?.objectId ?? null,
       clusterPath: findClusterPath(ch.physicalChannel, ch.network, displayName),
       physicalChannelPath: ch.physicalChannel || null,
+      identityUnresolved: false,
     });
     if (ch.physicalChannel) {
       channelIdByPhysicalPath.set(ch.physicalChannel, shortName);
@@ -165,6 +293,7 @@ export function collectCanChannels(
     }
   }
 
+  let unresolvedCount = 0;
   for (const obj of projection.objects) {
     if (shortDefName(obj.definitionId) !== 'CanController') continue;
     const existing = channelMap.get(obj.shortName);
@@ -186,9 +315,42 @@ export function collectCanChannels(
       : null;
     if (!existing) {
       const fdEnabled = dataBitrate !== null && dataBitrate > 0;
+      const inferred = inferredByController.get(obj.shortName) ?? null;
+      const isGenericName = GENERIC_CONTROLLER_NAME_RE.test(obj.shortName);
+      const hasConflictingCandidates =
+        conflictedControllers.has(obj.shortName) ||
+        (candidatesByController.get(obj.shortName)?.size ?? 0) > 1;
+      const isMultiCluster = canClusters.length > 1 || canPhysicalChannels.length > 1;
+      const collidesWithClusterName = canClusters.some(
+        (cluster) => cluster.shortName.toLowerCase() === obj.shortName.toLowerCase(),
+      );
+      const unresolved =
+        !inferred &&
+        (hasConflictingCandidates || isMultiCluster || (isGenericName && canClusters.length > 0));
+      let displayName: string;
+      let clusterPath: string | null;
+      let physicalChannelPath: string | null;
+      if (inferred) {
+        displayName = inferred.displayName;
+        clusterPath = inferred.clusterPath;
+        physicalChannelPath = inferred.physicalChannelPath;
+      } else if (unresolved) {
+        if (isGenericName || collidesWithClusterName) {
+          unresolvedCount += 1;
+          displayName = unresolvedCount === 1 ? 'CAN —' : `CAN — #${unresolvedCount}`;
+        } else {
+          displayName = obj.shortName;
+        }
+        clusterPath = null;
+        physicalChannelPath = null;
+      } else {
+        displayName = obj.shortName;
+        clusterPath = isMultiCluster ? null : findClusterPath(null, null, obj.shortName);
+        physicalChannelPath = null;
+      }
       channelMap.set(obj.shortName, {
         id: obj.shortName,
-        name: obj.shortName,
+        name: displayName,
         fdEnabled,
         nominalBitrate,
         dataBitrate,
@@ -197,9 +359,20 @@ export function collectCanChannels(
         signalCount: 0,
         hasConflict: false,
         controllerObjectId: obj.objectId,
-        clusterPath: findClusterPath(null, null, obj.shortName),
-        physicalChannelPath: null,
+        clusterPath,
+        physicalChannelPath,
+        identityUnresolved: unresolved,
       });
+      if (physicalChannelPath) {
+        channelIdByPhysicalPath.set(physicalChannelPath, obj.shortName);
+        channelNameByPhysicalPath.set(physicalChannelPath, displayName);
+        const tail = physicalChannelPath.split('/').at(-1);
+        if (tail) {
+          let list = tailOccurrences.get(tail);
+          if (!list) tailOccurrences.set(tail, (list = []));
+          list.push(obj.shortName);
+        }
+      }
     } else if (!existing.controllerObjectId) {
       existing.controllerObjectId = obj.objectId;
     }

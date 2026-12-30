@@ -42,23 +42,14 @@ pub(crate) fn run_preview_ldf_import(
     fingerprint: &str,
     request: &LdfWorkspaceImportRequest,
 ) -> Result<Reply<LdfWorkspaceImportPreview>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
+    let trimmed = request.ldf_path.trim();
+    let dialog_path = (!trimmed.is_empty()).then(|| Path::new(trimmed));
+    state.read_workspace_with_dialog_dir(
         fingerprint,
-        autosar_config_core::product_message!("backend.operation.preview_ldf_import"),
-        OperationKind::Read,
-    )?;
-    let preview = preview_ldf_workspace_import(operation.snapshot.workspace()?, request)?;
-    let ldf_path = request.ldf_path.clone();
-    operation.commit(|session| {
-        if !ldf_path.trim().is_empty() {
-            state.record_dialog_directory_locked(
-                session,
-                DialogDirectoryKind::Dbc,
-                Path::new(ldf_path.trim()),
-            );
-        }
-        Ok(preview)
-    })
+        DialogDirectoryKind::Dbc,
+        dialog_path,
+        |workspace| preview_ldf_workspace_import(workspace, request),
+    )
 }
 
 pub(crate) fn run_apply_ldf_import(
@@ -105,13 +96,9 @@ pub(crate) fn run_lin_communication_projection(
     fingerprint: &str,
     channel_path: Option<&str>,
 ) -> Result<Reply<LinCommunicationProjection>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
-        fingerprint,
-        autosar_config_core::product_message!("backend.operation.lin_projection"),
-        OperationKind::Read,
-    )?;
-    let lin_proj = project_lin_communication(operation.snapshot.workspace()?, channel_path)?;
-    operation.commit(|_| Ok(lin_proj))
+    state.read_workspace(fingerprint, |workspace| {
+        project_lin_communication(workspace, channel_path)
+    })
 }
 
 pub(crate) fn run_preview_lin_schedule_edit(
@@ -119,13 +106,9 @@ pub(crate) fn run_preview_lin_schedule_edit(
     fingerprint: &str,
     request: &LinScheduleEditRequest,
 ) -> Result<Reply<LinScheduleEditPreview>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
-        fingerprint,
-        autosar_config_core::product_message!("backend.operation.lin_schedule_preview"),
-        OperationKind::Read,
-    )?;
-    let preview = core_preview_lin_schedule_edit(operation.snapshot.workspace()?, request)?;
-    operation.commit(|_| Ok(preview))
+    state.read_workspace(fingerprint, |workspace| {
+        core_preview_lin_schedule_edit(workspace, request)
+    })
 }
 
 pub(crate) fn run_apply_lin_schedule_edit(

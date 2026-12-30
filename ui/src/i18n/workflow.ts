@@ -221,6 +221,8 @@ export const workflowResources = {
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.channelAddedWithRemap':
       '已新增 CAN 通道 {{channel}}（{{frames}} 帧 / {{signals}} 信号，{{remapped}} 项重映射），可按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.channelAddedValidationFailed':
+      '已新增 CAN 通道 {{channel}}，但工程校验失败：{{error}}',
     'workflow.dbc.removeTitle': '移除 CAN 通道：{{channel}}',
     'workflow.dbc.removeScanning': '正在检查通道引用和文件改动…',
     'workflow.dbc.removeFailedEmpty': '未能生成通道移除预览',
@@ -273,6 +275,8 @@ export const workflowResources = {
       '已移除 CAN 通道 {{channel}}（清理 {{frames}} 帧 / {{signals}} 信号，剩余 {{remaining}} 通道），可按 Ctrl+Z 一步撤销。',
     'workflow.dbc.channelRemovedZero':
       '已移除最后一条 CAN 通道 {{channel}}（清理 {{frames}} 帧 / {{signals}} 信号），当前进入 0 通道态，可按 Ctrl+Z 一步撤销。',
+    'workflow.dbc.channelRemovedValidationFailed':
+      '已移除 CAN 通道 {{channel}}，但工程校验失败：{{error}}',
     'workflow.dbc.deltaTargetChannel': '目标 CAN 通道',
     'workflow.dbc.deltaSelectChannel': '选择目标通道',
     'workflow.dbc.deltaFilePath': '新版 DBC 文件',
@@ -774,6 +778,8 @@ export const workflowResources = {
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.channelAddedWithRemap':
       'Added CAN channel {{channel}} ({{frames}} frames / {{signals}} signals, {{remapped}} remapped). Press Ctrl+Z to undo in one step.',
+    'workflow.dbc.channelAddedValidationFailed':
+      'Added CAN channel {{channel}}, but project validation failed: {{error}}',
     'workflow.dbc.removeTitle': 'Remove CAN channel: {{channel}}',
     'workflow.dbc.removeScanning': 'Checking channel references and file changes…',
     'workflow.dbc.removeFailedEmpty': 'Could not build a removal preview',
@@ -832,6 +838,8 @@ export const workflowResources = {
       'Removed CAN channel {{channel}} ({{frames}} frames / {{signals}} signals removed, {{remaining}} remaining). Press Ctrl+Z to undo in one step.',
     'workflow.dbc.channelRemovedZero':
       'Removed the last CAN channel {{channel}} ({{frames}} frames / {{signals}} signals removed); project is now in 0-channel state. Press Ctrl+Z to undo in one step.',
+    'workflow.dbc.channelRemovedValidationFailed':
+      'Removed CAN channel {{channel}}, but project validation failed: {{error}}',
     'workflow.dbc.deltaTargetChannel': 'Target CAN channel',
     'workflow.dbc.deltaSelectChannel': 'Select target channel',
     'workflow.dbc.deltaFilePath': 'Updated .dbc file',

@@ -1,5 +1,5 @@
 use crate::{
-    run_workspace_apply, run_workspace_read,
+    background, run_workspace_apply, run_workspace_read,
     workbench::{AppState, Reply},
 };
 use autosar_config_core::{
@@ -20,18 +20,22 @@ pub(crate) struct AssemblyApplyResult {
     history_depth: u32,
 }
 
+pub(crate) fn run_assembly_projection(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+) -> Result<Reply<AssemblyProjection>, LocalizedText> {
+    state.read_workspace(fingerprint, |workspace| workspace.assembly_projection())
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn assembly_projection(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
 ) -> Result<Reply<AssemblyProjection>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.assembly.edit"),
-        |workspace| workspace.assembly_projection(),
-    )
+    background(state, move |state| {
+        run_assembly_projection(&state, &fingerprint)
+    })
     .await
 }
 
@@ -42,12 +46,9 @@ pub(crate) async fn preview_assembly_change(
     fingerprint: String,
     request: AssemblyChange,
 ) -> Result<Reply<AssemblyPreview>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.assembly.edit"),
-        move |workspace| workspace.preview_assembly_change(&request),
-    )
+    run_workspace_read(state, fingerprint, move |workspace| {
+        workspace.preview_assembly_change(&request)
+    })
     .await
 }
 
@@ -80,11 +81,8 @@ pub(crate) async fn assembly_candidates(
     fingerprint: String,
     query: ConnectionQuery,
 ) -> Result<Reply<Vec<AssemblyCandidate>>, LocalizedText> {
-    run_workspace_read(
-        state,
-        fingerprint,
-        autosar_config_core::product_message!("backend.assembly.edit"),
-        move |workspace| workspace.assembly_candidates(&query),
-    )
+    run_workspace_read(state, fingerprint, move |workspace| {
+        workspace.assembly_candidates(&query)
+    })
     .await
 }

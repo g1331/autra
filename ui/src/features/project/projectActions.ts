@@ -26,7 +26,16 @@ import { errorText, headline, type Notice } from '../../shared/ui/forms';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
+import { collectCanChannels } from '../views/model/canChannels';
+import { indexProjection } from '../views/model/shared';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
+import {
+  activeSessionFingerprint,
+  getRefreshCoordinator,
+  invalidateRefreshLanes,
+  isStaleSupersededError,
+} from '../../app/refreshQueue';
+import type { RefreshProjectionOutcome } from './projection';
 import type { DocumentTab, DraftGuardIntent } from './projectTypes';
 import { projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
@@ -48,7 +57,10 @@ import {
 interface Dependencies {
   invalidateOperation: () => void;
   acceptView: (view: WorkspaceView) => void;
-  refreshProjection: () => Promise<void>;
+  refreshProjection: (options?: {
+    force?: boolean;
+    silentNotice?: boolean;
+  }) => Promise<RefreshProjectionOutcome>;
   run: RunOperation;
   invalidateAfterEdit: () => void;
   acceptIntegration: (report: IntegrationInspection) => void;
@@ -558,11 +570,92 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     return exported;
   }
 
+  function resolveActionChannelInfo(
+    current: WorkbenchState,
+    query: {
+      id?: string;
+      name?: string;
+      clusterPath?: string | null;
+      physicalChannelPath?: string | null;
+    },
+  ) {
+    if (!current.projection) return null;
+    const lookup = indexProjection(current.projection);
+    const { channelMap } = collectCanChannels(
+      current.projection,
+      current.integrationInspection?.description ?? null,
+      lookup,
+      current.changes,
+    );
+    const trimmedId = query.id?.trim() ?? '';
+    if (trimmedId && channelMap.has(trimmedId)) {
+      return channelMap.get(trimmedId) ?? null;
+    }
+    const trimmedCluster = query.clusterPath?.trim() ?? '';
+    if (trimmedCluster) {
+      const byCluster = [...channelMap.values()].find(
+        (ch) => !ch.identityUnresolved && ch.clusterPath === trimmedCluster,
+      );
+      if (byCluster) return byCluster;
+    }
+    const trimmedPhys = query.physicalChannelPath?.trim() ?? '';
+    if (trimmedPhys) {
+      const byPhys = [...channelMap.values()].find(
+        (ch) => !ch.identityUnresolved && ch.physicalChannelPath === trimmedPhys,
+      );
+      if (byPhys) return byPhys;
+    }
+    const trimmedName = query.name?.trim() ?? '';
+    if (trimmedName) {
+      if (channelMap.has(trimmedName)) {
+        return channelMap.get(trimmedName) ?? null;
+      }
+      const byName = [...channelMap.values()].filter(
+        (ch) =>
+          ch.name === trimmedName ||
+          ch.name.toLowerCase() === trimmedName.toLowerCase() ||
+          ch.id.toLowerCase() === trimmedName.toLowerCase(),
+      );
+      if (byName.length === 1) return byName[0];
+      if (byName.some((ch) => ch.identityUnresolved)) {
+        return byName.find((ch) => ch.identityUnresolved) ?? null;
+      }
+    }
+    return null;
+  }
+
   async function openDbcDeltaUpdate(preferredChannel?: string, preferredMode?: DbcDialogMode) {
-    if (!stateRef.current.workspace) return;
-    if (stateRef.current.integrationInspection?.layers) {
+    const current = stateRef.current;
+    if (!current.workspace) return;
+    if (current.integrationInspection?.layers) {
       setNotice({ tone: 'error', text: message('shell.reason.layeredDbc') });
       return;
+    }
+    const trimmedPrefArg = preferredChannel?.trim() ?? '';
+    let resolvedPreferredChannel = trimmedPrefArg;
+    if (preferredMode !== 'add' && trimmedPrefArg) {
+      const liveChannel = resolveActionChannelInfo(current, {
+        id: trimmedPrefArg,
+        name: trimmedPrefArg,
+        clusterPath: trimmedPrefArg.startsWith('/') ? trimmedPrefArg : null,
+      });
+      if (liveChannel?.identityUnresolved) {
+        setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
+        return;
+      }
+      if (liveChannel?.clusterPath) {
+        if (
+          trimmedPrefArg.startsWith('/') &&
+          trimmedPrefArg !== liveChannel.clusterPath &&
+          !trimmedPrefArg.startsWith(`${liveChannel.clusterPath}/`)
+        ) {
+          setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
+          return;
+        }
+        // Prefer the authoritative clusterPath over raw controller ID/shortName so a controller
+        // named e.g. "ClusterB" mapped to "/Extract/ClusterA" always selects ClusterA (R4 #2).
+        resolvedPreferredChannel = liveChannel.clusterPath;
+      }
     }
     await guardContext(message('activity.previewDbcDelta'), async () => {
       rememberDialogOpener();
@@ -572,7 +665,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         (channels) => {
           const hasChannels = channels.length > 0;
           const mode: DbcDialogMode = !hasChannels ? 'add' : (preferredMode ?? 'delta');
-          const trimmedPref = preferredChannel?.trim() ?? '';
+          const trimmedPref = resolvedPreferredChannel;
           const matched =
             hasChannels && trimmedPref
               ? (channels.find(
@@ -589,7 +682,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
                   return nameMatches.length === 1 ? nameMatches[0] : undefined;
                 })())
               : undefined;
-          const selected = hasChannels ? (matched ?? channels[0]) : null;
+          // When an explicit target channel was requested for delta update and failed to match,
+          // NEVER silently fall back to channels[0] (P1-B).
+          const selected = hasChannels
+            ? trimmedPref && mode === 'delta'
+              ? (matched ?? null)
+              : (matched ?? channels[0])
+            : null;
           patchState({
             dbcDeltaOpen: true,
             dbcDialogMode: mode,
@@ -768,12 +867,38 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         appliedWorkspace = outcome.workspace;
         appliedProjection = outcome.projection;
         invalidateAfterEdit();
+        invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
+        const coordinator = getRefreshCoordinator(session);
+        const nextFp = outcome.projection.inputFingerprint || activeSessionFingerprint(session);
+        if (nextFp) {
+          coordinator.autoInspectedFingerprint = nextFp;
+        }
         const pruned = pruneSelectionForProjection(stateRef.current, outcome.projection);
+        const nextDocKind = pruned.activeDocument.kind;
         patchState({
           workspace: outcome.workspace,
           projection: outcome.projection,
+          projectionStatus: 'ready',
+          projectionError: null,
           memberProjectPath: outcome.projection.projectPath,
           ...pruned,
+          assemblyProjection: null,
+          assemblyProjectionStatus:
+            nextDocKind === 'scheduling' ||
+            nextDocKind === 'architecture' ||
+            nextDocKind === 'testbench'
+              ? 'loading'
+              : 'idle',
+          assemblyProjectionError: null,
+          assemblyProjectionFingerprint: null,
+          gatewayProjection: null,
+          gatewayProjectionStatus: nextDocKind === 'communication' ? 'loading' : 'idle',
+          gatewayProjectionError: null,
+          gatewayProjectionFingerprint: null,
+          linProjection: null,
+          linProjectionStatus: 'idle',
+          linProjectionError: null,
+          linProjectionFingerprint: null,
           integrationSavePending: false,
           savePreview: null,
           generationPreview: null,
@@ -825,11 +950,35 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     }
 
     if ((appliedWorkspace as WorkspaceView).integrationCandidate) {
+      const coordinator = getRefreshCoordinator(session);
+      const inspectSeq = ++coordinator.seq.integration;
       try {
         const report = await call('inspect_integration');
-        if (generation === epoch.current) acceptIntegration(report);
-      } catch {
-        // Non-blocking: integration diagnostics remain inspectable from Problems / Validation.
+        if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+          acceptIntegration(report);
+        }
+      } catch (error) {
+        if (
+          !isStaleSupersededError(error) &&
+          generation === epoch.current &&
+          coordinator.seq.integration === inspectSeq
+        ) {
+          const detail = errorText(error);
+          patchState({
+            stages: {
+              ...stateRef.current.stages,
+              validate: { state: 'failed', detail },
+            },
+            integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+              error: detail,
+            }),
+          });
+          setNotice({
+            tone: 'error',
+            text: composedMessage('workflow.error.batchRecheck', { error: detail }),
+            detail,
+          });
+        }
       }
     }
   }
@@ -981,8 +1130,24 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       });
       if (generation !== epoch.current) return;
       invalidateAfterEdit();
+      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
       patchState({
         workspace: outcome.workspace,
+        projectionStatus: 'loading',
+        projectionError: null,
+        assemblyProjection: null,
+        assemblyProjectionStatus: 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus: 'loading',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -1002,32 +1167,115 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         integrationIssues: [],
         integrationPreview: null,
       });
-      await refreshProjection();
+      const projOutcome = await refreshProjection({ force: true, silentNotice: true });
       if (generation !== epoch.current) return;
+      const refreshedFp = activeSessionFingerprint(session);
+      if (projOutcome.status === 'error') {
+        const detail = projOutcome.error;
+        patchState({
+          projectionStatus: 'error',
+          projectionError: detail,
+          gatewayProjection: null,
+          gatewayProjectionStatus: 'error',
+          gatewayProjectionError: detail,
+          gatewayProjectionFingerprint: refreshedFp,
+          assemblyProjection: null,
+          assemblyProjectionStatus: 'error',
+          assemblyProjectionError: detail,
+          assemblyProjectionFingerprint: refreshedFp,
+          stages: {
+            ...stateRef.current.stages,
+            validate: { state: 'failed', detail },
+          },
+          integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+            error: detail,
+          }),
+        });
+        focusCommunication({ channel: outcome.stats.channelName, subTab: 'matrix' });
+        setNotice({
+          tone: 'error',
+          text: composedMessage('controller.project.projectionFailed', { error: detail }),
+          detail,
+        });
+        return;
+      }
+      if (projOutcome.status === 'superseded') return;
+      let inspectFailed = false;
       if (outcome.workspace.integrationCandidate) {
+        if (refreshedFp) {
+          coordinator.autoInspectedFingerprint = refreshedFp;
+        }
+        const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
-          if (generation === epoch.current) acceptIntegration(report);
-        } catch {
-          // Non-blocking: integration diagnostics remain inspectable from Problems / Validation.
+          if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+            acceptIntegration(report);
+            if (!report.description) {
+              inspectFailed = true;
+              const detail =
+                report.diagnostics.length > 0
+                  ? errorText(report.diagnostics)
+                  : message('workflow.stage.blockingErrors', {
+                      count: report.diagnostics.length,
+                    });
+              setNotice({
+                tone: 'error',
+                text: composedMessage(
+                  'workflow.dbc.channelAddedValidationFailed',
+                  { error: detail },
+                  { channel: outcome.stats.channelName },
+                ),
+                detail,
+              });
+            }
+          }
+        } catch (error) {
+          if (
+            !isStaleSupersededError(error) &&
+            generation === epoch.current &&
+            coordinator.seq.integration === inspectSeq
+          ) {
+            inspectFailed = true;
+            const detail = errorText(error);
+            patchState({
+              stages: {
+                ...stateRef.current.stages,
+                validate: { state: 'failed', detail },
+              },
+              integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+                error: detail,
+              }),
+            });
+            setNotice({
+              tone: 'error',
+              text: composedMessage(
+                'workflow.dbc.channelAddedValidationFailed',
+                { error: detail },
+                { channel: outcome.stats.channelName },
+              ),
+              detail,
+            });
+          }
         }
       }
       if (generation !== epoch.current) return;
       focusCommunication({ channel: outcome.stats.channelName, subTab: 'matrix' });
-      setNotice({
-        tone: 'success',
-        text: message(
-          outcome.stats.remappedCount > 0
-            ? 'workflow.dbc.channelAddedWithRemap'
-            : 'workflow.dbc.channelAdded',
-          {
-            channel: outcome.stats.channelName,
-            frames: outcome.stats.addedFrames,
-            signals: outcome.stats.addedSignals,
-            remapped: outcome.stats.remappedCount,
-          },
-        ),
-      });
+      if (!inspectFailed && !stateRef.current.notice) {
+        setNotice({
+          tone: 'success',
+          text: message(
+            outcome.stats.remappedCount > 0
+              ? 'workflow.dbc.channelAddedWithRemap'
+              : 'workflow.dbc.channelAdded',
+            {
+              channel: outcome.stats.channelName,
+              frames: outcome.stats.addedFrames,
+              signals: outcome.stats.addedSignals,
+              remapped: outcome.stats.remappedCount,
+            },
+          ),
+        });
+      }
     } catch (error) {
       if (generation !== epoch.current) return;
       const detail = errorText(error);
@@ -1050,10 +1298,37 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     clusterPath?: string | null;
     physicalChannelPath?: string | null;
     adjacentChannel?: string | null;
+    identityUnresolved?: boolean;
   }) {
     const current = stateRef.current;
     if (!native || running.current) return;
     if (!current.workspace) return;
+    const requestedClusterPath = target.clusterPath?.trim() ?? '';
+    const liveChannel = resolveActionChannelInfo(current, {
+      id: target.id,
+      name: target.name,
+      clusterPath: requestedClusterPath || null,
+      physicalChannelPath: target.physicalChannelPath,
+    });
+    // Reject immediately (0 IPC calls) whenever the channel identity is unresolved—even if the
+    // caller supplied a stale non-empty clusterPath—or when the supplied clusterPath conflicts
+    // with the authoritative liveChannel.clusterPath (R4 #2).
+    const clusterPathConflictsWithAuthoritative = Boolean(
+      requestedClusterPath &&
+      liveChannel &&
+      !liveChannel.identityUnresolved &&
+      liveChannel.clusterPath &&
+      requestedClusterPath !== liveChannel.clusterPath &&
+      !requestedClusterPath.startsWith(`${liveChannel.clusterPath}/`),
+    );
+    if (
+      target.identityUnresolved ||
+      liveChannel?.identityUnresolved ||
+      clusterPathConflictsWithAuthoritative
+    ) {
+      setNotice({ tone: 'info', text: message('editor.comm.channelUnresolvedReason') });
+      return;
+    }
     if (current.integrationInspection?.layers) {
       const layeredNotice: NonNullable<Notice> = {
         tone: 'error',
@@ -1081,8 +1356,19 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const label = message('activity.previewCanChannelRemoval');
     const generation = epoch.current;
     running.current = true;
-    let resolvedClusterPath = target.clusterPath?.trim() ?? '';
-    const physicalChannelPath = target.physicalChannelPath?.trim() ?? null;
+    // Prefer authoritative liveChannel.clusterPath / physicalChannelPath / displayName over raw
+    // controller shortName when liveChannel identity is confirmed (R4 #2).
+    const authoritativeClusterPath =
+      liveChannel && !liveChannel.identityUnresolved ? (liveChannel.clusterPath?.trim() ?? '') : '';
+    let resolvedClusterPath = authoritativeClusterPath || requestedClusterPath;
+    const physicalChannelPath =
+      (liveChannel && !liveChannel.identityUnresolved
+        ? liveChannel.physicalChannelPath?.trim()
+        : null) ||
+      target.physicalChannelPath?.trim() ||
+      null;
+    const effectiveChannelName =
+      (liveChannel && !liveChannel.identityUnresolved ? liveChannel.name : null) || target.name;
     const adjacentChannel = target.adjacentChannel ?? null;
 
     patchState({
@@ -1092,7 +1378,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       canChannelRemovalTarget: {
         id: target.id,
         clusterPath: resolvedClusterPath,
-        channelName: target.name,
+        channelName: effectiveChannelName,
         physicalChannelPath,
         adjacentChannel,
       },
@@ -1108,6 +1394,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         const physicalPath = target.physicalChannelPath?.trim() ?? '';
         const trimmedName = target.name.trim();
         const trimmedId = target.id?.trim() ?? '';
+        const allowNameMatch =
+          channels.length <= 1 ||
+          Boolean(physicalPath) ||
+          Boolean(stateRef.current.integrationInspection?.description);
         const matched =
           (physicalPath
             ? channels.find(
@@ -1115,23 +1405,27 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
                   ch.clusterPath === physicalPath || physicalPath.startsWith(`${ch.clusterPath}/`),
               )
             : undefined) ??
-          (() => {
-            const nameMatches = channels.filter(
-              (ch) =>
-                ch.channelName === trimmedName ||
-                ch.clusterShortName === trimmedName ||
-                ch.channelName.toLowerCase() === trimmedName.toLowerCase() ||
-                (trimmedId !== '' &&
-                  (ch.channelName === trimmedId ||
-                    ch.clusterShortName === trimmedId ||
-                    ch.channelName.toLowerCase() === trimmedId.toLowerCase())),
-            );
-            return nameMatches.length === 1 ? nameMatches[0] : undefined;
-          })() ??
+          (allowNameMatch
+            ? (() => {
+                const nameMatches = channels.filter(
+                  (ch) =>
+                    ch.channelName === trimmedName ||
+                    ch.clusterShortName === trimmedName ||
+                    ch.channelName.toLowerCase() === trimmedName.toLowerCase() ||
+                    (trimmedId !== '' &&
+                      (ch.channelName === trimmedId ||
+                        ch.clusterShortName === trimmedId ||
+                        ch.channelName.toLowerCase() === trimmedId.toLowerCase())),
+                );
+                return nameMatches.length === 1 ? nameMatches[0] : undefined;
+              })()
+            : undefined) ??
           (channels.length === 1 ? channels[0] : undefined);
         if (!matched) {
           throw new ProductError(
-            message('workflow.dbc.removeChannelNotFound', { channel: target.name }),
+            !allowNameMatch
+              ? message('editor.comm.channelUnresolvedReason')
+              : message('workflow.dbc.removeChannelNotFound', { channel: target.name }),
           );
         }
         resolvedClusterPath = matched.clusterPath;
@@ -1221,15 +1515,40 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       });
       if (generation !== epoch.current) return;
       invalidateAfterEdit();
-
+      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
+      const coordinator = getRefreshCoordinator(session);
       const nextProjection = outcome.projection;
+      const nextFp = nextProjection.inputFingerprint || activeSessionFingerprint(session);
+      if (nextFp) {
+        coordinator.autoInspectedFingerprint = nextFp;
+      }
       const pruned = pruneSelectionForProjection(stateRef.current, nextProjection);
+      const nextDocKind = pruned.activeDocument.kind;
 
       patchState({
         workspace: outcome.workspace,
         projection: nextProjection,
+        projectionStatus: 'ready',
+        projectionError: null,
         memberProjectPath: nextProjection.projectPath,
         ...pruned,
+        assemblyProjection: null,
+        assemblyProjectionStatus:
+          nextDocKind === 'scheduling' ||
+          nextDocKind === 'architecture' ||
+          nextDocKind === 'testbench'
+            ? 'loading'
+            : 'idle',
+        assemblyProjectionError: null,
+        assemblyProjectionFingerprint: null,
+        gatewayProjection: null,
+        gatewayProjectionStatus: nextDocKind === 'communication' ? 'loading' : 'idle',
+        gatewayProjectionError: null,
+        gatewayProjectionFingerprint: null,
+        linProjection: null,
+        linProjectionStatus: 'idle',
+        linProjectionError: null,
+        linProjectionFingerprint: null,
         integrationSavePending: false,
         savePreview: null,
         generationPreview: null,
@@ -1277,12 +1596,60 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         }
       }
 
+      let inspectFailed = false;
+      const removedChannelName = outcome.stats.channelName || preview.channelName;
       if (outcome.workspace.integrationCandidate) {
+        const inspectSeq = ++coordinator.seq.integration;
         try {
           const report = await call('inspect_integration');
-          if (generation === epoch.current) acceptIntegration(report);
-        } catch {
-          // Non-blocking: 0-channel or partial integration diagnostics remain inspectable from Problems.
+          if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
+            acceptIntegration(report);
+            if (!report.description) {
+              inspectFailed = true;
+              const detail =
+                report.diagnostics.length > 0
+                  ? errorText(report.diagnostics)
+                  : message('workflow.stage.blockingErrors', {
+                      count: report.diagnostics.length,
+                    });
+              setNotice({
+                tone: 'error',
+                text: composedMessage(
+                  'workflow.dbc.channelRemovedValidationFailed',
+                  { error: detail },
+                  { channel: removedChannelName },
+                ),
+                detail,
+              });
+            }
+          }
+        } catch (error) {
+          if (
+            !isStaleSupersededError(error) &&
+            generation === epoch.current &&
+            coordinator.seq.integration === inspectSeq
+          ) {
+            inspectFailed = true;
+            const detail = errorText(error);
+            patchState({
+              stages: {
+                ...stateRef.current.stages,
+                validate: { state: 'failed', detail },
+              },
+              integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+                error: detail,
+              }),
+            });
+            setNotice({
+              tone: 'error',
+              text: composedMessage(
+                'workflow.dbc.channelRemovedValidationFailed',
+                { error: detail },
+                { channel: removedChannelName },
+              ),
+              detail,
+            });
+          }
         }
       }
       if (generation !== epoch.current) return;
@@ -1299,13 +1666,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         patchState({ commFocus: null });
       }
 
-      if (!stateRef.current.notice) {
+      if (!inspectFailed && !stateRef.current.notice) {
         setNotice({
           tone: 'success',
           text: message(
             remaining === 0 ? 'workflow.dbc.channelRemovedZero' : 'workflow.dbc.channelRemoved',
             {
-              channel: outcome.stats.channelName || preview.channelName,
+              channel: removedChannelName,
               frames: outcome.stats.removedFrames,
               signals: outcome.stats.removedSignals,
               remaining,
@@ -1396,8 +1763,27 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       externalSdkFocusRequestId: null,
       generationKind: view.integrationCandidate ? 'handoff' : 'project',
       projection: null,
+      projectionStatus: native ? 'loading' : 'idle',
+      projectionError: null,
       assemblyProjection: null,
+      assemblyProjectionStatus:
+        native &&
+        (initialActiveDocument.kind === 'scheduling' ||
+          initialActiveDocument.kind === 'architecture' ||
+          initialActiveDocument.kind === 'testbench')
+          ? 'loading'
+          : 'idle',
+      assemblyProjectionError: null,
+      assemblyProjectionFingerprint: null,
       gatewayProjection: null,
+      gatewayProjectionStatus:
+        native && initialActiveDocument.kind === 'communication' ? 'loading' : 'idle',
+      gatewayProjectionError: null,
+      gatewayProjectionFingerprint: null,
+      linProjection: null,
+      linProjectionStatus: 'idle',
+      linProjectionError: null,
+      linProjectionFingerprint: null,
       applicationPreview: null,
       applicationWarnings: [],
       applicationRecoveryFiles: [],
@@ -1551,8 +1937,20 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           externalSdkBuild: null,
           externalSdkFocusRequestId: null,
           projection: null,
+          projectionStatus: 'idle',
+          projectionError: null,
           assemblyProjection: null,
+          assemblyProjectionStatus: 'idle',
+          assemblyProjectionError: null,
+          assemblyProjectionFingerprint: null,
           gatewayProjection: null,
+          gatewayProjectionStatus: 'idle',
+          gatewayProjectionError: null,
+          gatewayProjectionFingerprint: null,
+          linProjection: null,
+          linProjectionStatus: 'idle',
+          linProjectionError: null,
+          linProjectionFingerprint: null,
           applicationPreview: null,
           applicationWarnings: [],
           applicationRecoveryFiles: [],
@@ -1745,10 +2143,48 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     return a.kind === b.kind && a.sourceId === b.sourceId;
   }
 
+  function derivedProjectionLoadingPatch(
+    current: WorkbenchState,
+    nextKind: DocumentTab['kind'],
+  ): Partial<WorkbenchState> {
+    if (!native || !current.workspace || !session.capabilitiesRef.current?.hasWorkspace) {
+      return {};
+    }
+    if (current.projectionStatus === 'error') {
+      return {};
+    }
+    const fp = session.capabilitiesRef.current.fingerprint ?? current.projection?.inputFingerprint;
+    if (!fp) return {};
+    const patch: Partial<WorkbenchState> = {};
+    if (
+      nextKind === 'communication' &&
+      !(
+        current.gatewayProjectionFingerprint === fp &&
+        (current.gatewayProjectionStatus === 'ready' || current.gatewayProjectionStatus === 'error')
+      )
+    ) {
+      patch.gatewayProjectionStatus = 'loading';
+      patch.gatewayProjectionError = null;
+    }
+    if (
+      (nextKind === 'scheduling' || nextKind === 'architecture' || nextKind === 'testbench') &&
+      !(
+        current.assemblyProjectionFingerprint === fp &&
+        (current.assemblyProjectionStatus === 'ready' ||
+          current.assemblyProjectionStatus === 'error')
+      )
+    ) {
+      patch.assemblyProjectionStatus = 'loading';
+      patch.assemblyProjectionError = null;
+    }
+    return patch;
+  }
+
   function openDocument(tab: DocumentTab, options?: { recordHistory?: boolean }) {
     const current = stateRef.current;
     const recordHistory = options?.recordHistory !== false && Boolean(current.workspace);
     patchState({
+      ...derivedProjectionLoadingPatch(current, tab.kind),
       tabs: current.tabs.some((other) => sameTab(other, tab))
         ? current.tabs
         : [...current.tabs, tab],
@@ -1797,6 +2233,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         ? current.activeDocument
         : (nextTabs[fallbackIndex] ?? nextTabs[0]);
       patchState({
+        ...(!activeStillOpen ? derivedProjectionLoadingPatch(current, activeDocument.kind) : {}),
         tabs: nextTabs,
         activeDocument,
         ...(!activeStillOpen && current.workspace
@@ -1842,6 +2279,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         ? (tabs[closingIndex] ?? tabs[closingIndex - 1] ?? { kind: 'architecture' })
         : current.activeDocument;
       patchState({
+        ...(closingActive ? derivedProjectionLoadingPatch(current, activeDocument.kind) : {}),
         tabs: tabs.length ? tabs : [{ kind: 'architecture' }],
         activeDocument,
         ...(closingActive && current.workspace
@@ -1911,6 +2349,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         }
       : focus;
     patchState({
+      ...derivedProjectionLoadingPatch(current, 'communication'),
       commFocus: stampedFocus,
       tabs: current.tabs.some((other) => sameTab(other, tab))
         ? current.tabs
@@ -1997,6 +2436,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       revision: focus.revision ?? current.projection?.inputFingerprint,
     };
     patchState({
+      ...derivedProjectionLoadingPatch(current, 'scheduling'),
       schedFocus: enriched,
       tabs: current.tabs.some((other) => sameTab(other, tab))
         ? current.tabs
@@ -2117,6 +2557,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           : entry.commFocus;
 
       patchState({
+        ...derivedProjectionLoadingPatch(current, entry.document.kind),
         tabs: nextTabs,
         activeDocument: entry.document,
         navigationHistory: nextHistory,
@@ -2441,7 +2882,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           { kind: 'action', label: message('activity.acceptDefinitions') },
           () => call('import_definition_catalog', { catalogPath }),
           (projection) => {
-            patchState({ projection });
+            patchState({ projection, projectionStatus: 'ready', projectionError: null });
             invalidateAfterEdit();
             setSettingsNotice({ tone: 'success', text: message('workflow.definitions.accepted') });
           },
@@ -2464,7 +2905,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         { kind: 'action', label: message('activity.removeDefinitions') },
         () => call('remove_definition_catalog', { catalogId }),
         (projection) => {
-          patchState({ projection });
+          patchState({ projection, projectionStatus: 'ready', projectionError: null });
           invalidateAfterEdit();
           setSettingsNotice({ tone: 'success', text: message('workflow.definitions.changed') });
         },

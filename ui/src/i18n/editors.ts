@@ -672,6 +672,8 @@ export const editorResources = {
       '周期超时未设或为 0 时，本项不监控。启用后，首次接收前按非零首帧期限，之后按周期超时。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
     'editor.comm.scaleUnit': '缩放 / 单位 (只读)',
     'editor.comm.scaleReadonlyHint': '按原始值收发，导出 DBC 时保留换算信息',
+    'editor.comm.extractMetaLoadFailed': '无法读取标定元数据',
+    'editor.comm.channelUnresolvedReason': '尚未确认通道映射，无法更新或删除',
     'editor.comm.frameCommentLabel': '报文说明',
     'editor.comm.valueTableLabel': '枚举值',
     'editor.comm.valueTableCount': '{{count}} 枚举值',
@@ -1644,6 +1646,7 @@ export const editorResources = {
     'editor.sched.assembly.appliedToast': '已应用组件装配与调度变更：{{name}}',
     'editor.sched.assembly.removedToast': '已移除：{{name}}',
     'editor.sched.assembly.appliedReloadNeeded': '变更已应用，但刷新视图失败，请重新加载视图。',
+    'editor.sched.assembly.invalidPayload': '组件装配数据不完整，请重新读取',
     'editor.sched.assembly.genDiagnosticsTitle': '生成检查提示（{{count}} 项）· 配置仍可独立编辑',
     'editor.sched.assembly.projectionUnavailable': '尚未加载组件装配',
     'editor.sched.assembly.noInstancesGuide': '添加组件实例后即可连线',
@@ -2820,6 +2823,9 @@ export const editorResources = {
       'Monitoring is inactive when the periodic timeout is unset or 0. Once enabled, a positive first timeout applies until the first reception, then the periodic timeout applies. Signals in the same frame without update bits share one timer using the smallest positive value for each deadline.',
     'editor.comm.scaleUnit': 'Scale / Unit (RO)',
     'editor.comm.scaleReadonlyHint': 'Transmits raw values, DBC export preserves physical scaling.',
+    'editor.comm.extractMetaLoadFailed': 'Could not read scaling metadata',
+    'editor.comm.channelUnresolvedReason':
+      'Channel mapping is not yet confirmed; updates and removal are disabled.',
     'editor.comm.frameCommentLabel': 'Frame comment',
     'editor.comm.valueTableLabel': 'Values',
     'editor.comm.valueTableCount': '{{count}} values',
@@ -3845,6 +3851,8 @@ export const editorResources = {
     'editor.sched.assembly.removedToast': 'Removed: {{name}}',
     'editor.sched.assembly.appliedReloadNeeded':
       'Change was applied, but reloading the view failed. Please reload.',
+    'editor.sched.assembly.invalidPayload':
+      'Component assembly payload is incomplete; retry reading',
     'editor.sched.assembly.genDiagnosticsTitle':
       'Generation diagnostics ({{count}}) · configuration editing remains available',
     'editor.sched.assembly.projectionUnavailable': 'Component assembly not loaded',

@@ -1171,13 +1171,17 @@ export default function App() {
   const hasUnsavedOrDrafts = c.unapplied || projectNeedsSave(c);
   const availableUpdateVersion =
     c.updateCheck?.available && c.updateCheck.version ? c.updateCheck.version : null;
+  const validationErrorCount =
+    (c.projection?.diagnostics ?? []).filter((issue) => issue.severity === 'error').length +
+    (c.workspace?.issues ?? []).filter((issue) => issue.severity === 'error').length;
+  const validationState = c.stages.validate.state;
   const validationSummary = c.busy
     ? t('shell.stage.running')
-    : `${t('shell.stage.validate')} · ${t(editorStatusKeys[c.stages.validate.state])}`;
+    : `${t('shell.stage.validate')} · ${t(editorStatusKeys[validationState])}`;
   const validationLabel = c.busy
     ? t('shell.busy', { operation: text(c.busy) })
-    : c.stages.validate.state === 'pending'
-      ? t('shell.app.autoCheck', { count: c.errorCount })
+    : validationState === 'pending'
+      ? t('shell.app.autoCheck', { count: validationErrorCount })
       : text(c.stages.validate.detail);
   const statusbarUpdatePercent =
     c.updateProgress?.phase === 'downloading'
@@ -2270,13 +2274,16 @@ export default function App() {
                   size="sm"
                   type="button"
                   className="statusbar-status-btn statusbar-validation"
+                  data-testid="statusbar-validation"
+                  data-validation-state={c.busy ? 'busy' : validationState}
                   aria-label={validationSummary}
                   icon={
-                    c.busy ? (
+                    c.busy || validationState === 'running' ? (
                       <span className="busy-indicator" aria-hidden="true" />
-                    ) : c.errorCount > 0 || c.stages.validate.state === 'failed' ? (
+                    ) : validationState === 'failed' ||
+                      (validationState === 'pending' && validationErrorCount > 0) ? (
                       <CircleX size={12} className="statusbar-icon is-error" aria-hidden="true" />
-                    ) : c.stages.validate.state === 'done' ? (
+                    ) : validationState === 'done' ? (
                       <CircleCheck
                         size={12}
                         className="statusbar-icon is-success"

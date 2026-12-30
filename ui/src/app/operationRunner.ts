@@ -69,12 +69,11 @@ export type RunOperation = <T>(
 
 export function createOperationRunner(
   session: WorkbenchSession,
-  refreshProjection: () => Promise<void>,
+  refreshProjection: () => Promise<unknown>,
   markStage: (key: Stage, state: StageState, detail: Text) => void,
 ): RunOperation {
   const { running, epoch, stateRef, capabilitiesRef, pendingReplacement, field, patchState } =
     session;
-  const { workspace } = session.state;
   const setBusy = field('busy');
   const setNotice = field('notice');
   const setSettingsNotice = field('settingsNotice');
@@ -112,7 +111,10 @@ export function createOperationRunner(
       const result = await job();
       if (generation !== epoch.current) return;
       onSuccess(result);
-      if (generation === epoch.current && capabilitiesRef.current?.hasWorkspace)
+      const currentFp = capabilitiesRef.current?.fingerprint ?? null;
+      const projectionFresh =
+        currentFp !== null && stateRef.current.projection?.inputFingerprint === currentFp;
+      if (generation === epoch.current && capabilitiesRef.current?.hasWorkspace && !projectionFresh)
         await refreshProjection();
     } catch (error) {
       if (generation !== epoch.current) return;
@@ -147,7 +149,7 @@ export function createOperationRunner(
       if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
       if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });
       if (
-        workspace?.integrationCandidate &&
+        stateRef.current.workspace?.integrationCandidate &&
         realConfigDiagnostics &&
         realConfigDiagnostics.length > 0
       ) {
