@@ -456,12 +456,12 @@ pub(super) fn labeled_config_data(
     labels: &[&str],
     init_only: bool,
 ) {
-    let definition = c_layout::labeled_initializer(
-        declaration,
-        &format!("RTE_{scope}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED"),
-        items,
-        labels,
-    );
+    let attribute = format!("RTE_{scope}_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED");
+    let definition = if labels.is_empty() {
+        c_layout::initializer(declaration, &attribute, items)
+    } else {
+        c_layout::labeled_initializer(declaration, &attribute, items, labels)
+    };
     let stop = c_layout::section(
         &format!("RTE_{scope}"),
         "Rte",

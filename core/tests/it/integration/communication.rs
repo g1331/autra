@@ -1274,6 +1274,43 @@ fn protected_com_rejects_invalid_headers_and_repetition() {
 }
 
 #[test]
+fn com_first_timeout_selects_the_generated_pdu_members() {
+    for (sources, enabled) in [
+        (inputs(), false),
+        (crate::support::uds::deadline_sources("1"), true),
+    ] {
+        let files = prepared_pipeline_files(&build(&sources).unwrap());
+        let text = |suffix: &str| {
+            let (_, bytes) = files
+                .iter()
+                .find(|(path, _)| path.ends_with(suffix))
+                .unwrap();
+            super::collapse_c_ws(std::str::from_utf8(bytes).unwrap())
+        };
+        let expected = if enabled { "STD_ON" } else { "STD_OFF" };
+        assert!(text("/Com_Cfg.h").contains(&format!("#define COM_FIRST_TIMEOUT {expected}")));
+        let config = text("/Ecu_RuntimeConfig.c");
+        let pdus = config
+            .split_once("com_pdus[]")
+            .unwrap()
+            .1
+            .split_once("};")
+            .unwrap()
+            .0;
+        assert_eq!(
+            pdus.matches(".first_ticks = ").count(),
+            if enabled {
+                pdus.matches(".pdu = ").count()
+            } else {
+                0
+            },
+            "{pdus}"
+        );
+        assert!(pdus.contains(".pdu = "));
+    }
+}
+
+#[test]
 fn rx_deadline_absence_disabled_event_and_group_contracts() {
     let mut omitted = inputs();
     xml_edit(

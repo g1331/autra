@@ -1468,7 +1468,7 @@ pub(super) fn emit_host_frame_policy(
             {
                 for route in &nm.receive {
                     nm_receive.push(row(&format!(
-                        "0x{:X}u, 0u, ECU_HOST_NM_WAKE_EXACT, {}, {handle}",
+                        "0x{:X}u, 0x0u, ECU_HOST_NM_WAKE_EXACT, {}, {handle}",
                         route.can_id,
                         name("Can", "CanController", &driver.controller)
                     )));

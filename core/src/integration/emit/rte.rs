@@ -566,8 +566,14 @@ static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_lost;
         for component in &composition.components {
             let scope = super::short_name(&component.component);
             section(&mut source, scope, "CONST_UNSPECIFIED", true);
+            let declaration = format!(
+                "const Rte_CDS_{scope} Rte_Instance_{}",
+                component.storage_scope()
+            );
+            let attribute = format!("RTE_{scope}_SEC_CONST_UNSPECIFIED");
             let mut values = Vec::new();
             if let Some(id) = component.instance_id {
+                let (_, indent) = c_layout::initializer_open(&declaration, &attribute);
                 // Follow the same ordered port and function maps as the CDS/PDS declarations.
                 for ((_, port), functions) in component.port_tables() {
                     let bindings = functions
@@ -575,13 +581,10 @@ static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_lost;
                         .map(|(field, entry)| format!(".{field} = {}", entry.symbol))
                         .collect::<Vec<_>>();
                     let inline = format!(".{port} = {{{}}}", bindings.join(", "));
-                    let value = if inline.len() + 5 <= 120 {
+                    let value = if indent.len() + inline.len() < c_layout::COLUMNS {
                         inline
                     } else {
-                        format!(
-                            ".{port} = {{\n        {},\n    }}",
-                            bindings.join(",\n        ")
-                        )
+                        format!(".{port} = {{\n    {},\n}}", bindings.join(",\n    "))
                     };
                     values.push(c_layout::Item::Value(value));
                 }
@@ -589,14 +592,7 @@ static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_lost;
             } else {
                 values.push(c_layout::Item::Value(".Rte_Dummy = 0u".into()));
             }
-            source.push_str(&c_layout::initializer(
-                &format!(
-                    "const Rte_CDS_{scope} Rte_Instance_{}",
-                    component.storage_scope()
-                ),
-                &format!("RTE_{scope}_SEC_CONST_UNSPECIFIED"),
-                &values,
-            ));
+            source.push_str(&c_layout::initializer(&declaration, &attribute, &values));
             source.push('\n');
             section(&mut source, scope, "CONST_UNSPECIFIED", false);
         }

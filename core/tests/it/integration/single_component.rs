@@ -3025,6 +3025,25 @@ fn com_retry_selects_scheduling_only_when_enabled() {
                 "{setting:?}: {name}"
             );
         }
+        let (_, bytes) = files
+            .iter()
+            .find(|(path, _)| path.ends_with("/Ecu_RuntimeConfig.c"))
+            .unwrap();
+        let config = super::collapse_c_ws(std::str::from_utf8(bytes).unwrap());
+        let object = config
+            .split_once("Com_ConfigType com_config")
+            .unwrap()
+            .1
+            .split_once("};")
+            .unwrap()
+            .0;
+        for field in ["policies", "transfers"] {
+            assert_eq!(
+                object.contains(&format!(".{field} = com_{field}")),
+                expected == "STD_ON",
+                "{object}"
+            );
+        }
     }
 }
 

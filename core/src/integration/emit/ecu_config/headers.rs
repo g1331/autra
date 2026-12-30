@@ -765,7 +765,7 @@ pub(super) fn emit_schm_and_target_headers(
             (
                 "ECU_TARGET_DIAGNOSTIC_RX_CAN_ID",
                 format!(
-                    "{}u",
+                    "0x{:X}u",
                     description
                         .diagnostic_transport
                         .as_ref()

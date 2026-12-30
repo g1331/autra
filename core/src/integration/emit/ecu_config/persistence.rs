@@ -665,7 +665,7 @@ extern NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer;
             "0u".into(),
             "0u".into(),
             "0u".into(),
-            "0u".into(),
+            "NVM_BLOCK_NATIVE".into(),
             "0u".into(),
             "0u".into(),
             "0u".into(),

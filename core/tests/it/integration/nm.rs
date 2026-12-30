@@ -767,6 +767,11 @@ fn cannm_static_pn_binds_mask_timebase_and_routes() {
     // Verifies: ECUC_Nm_00250–00259, ECUC_CanNm_00030, 00056, 00057, 00066, 00068, 00073, 00086
     let sources = crate::support::nm::partial_network();
     let nm = nm_output(&sources, "/Nm_PBcfg.c");
+    let wake = nm_output(&sources, "/Ecu_HostNetworkPolicy.h");
+    assert!(
+        wake.contains(".limit = 0x0u, .filter = ECU_HOST_NM_WAKE_EXACT"),
+        "{wake}"
+    );
     assert!(
         nm.contains(".passive = FALSE, .filter = 5u, .reset = 12u"),
         "{nm}"
@@ -1192,6 +1197,22 @@ fn oseknm_only_range_mask_and_extended_generate_complete_stack() {
             "CANIF_RX_RANGE"
         };
         assert!(canif_pbcfg.contains(expected_filter), "{canif_pbcfg}");
+        let (base, mask, limit) = match (spec.use_mask, spec.extended) {
+            (false, false) => ("0x400u", "0x0u", "0x4FFu"),
+            (true, false) => ("0x400u", "0x7C0u", "0x7C0u"),
+            (false, true) => ("0x18FF1000u", "0x0u", "0x18FF10FFu"),
+            _ => unreachable!(),
+        };
+        let osek = super::collapse_c_ws(&text("OsekNm_PBcfg.c"));
+        assert!(
+            osek.contains(&format!(".base_id = {base}, .id_mask = {mask},")),
+            "{osek}"
+        );
+        assert!(
+            super::collapse_c_ws(&canif_pbcfg)
+                .contains(&format!(".kind = {expected_filter}, .limit = {limit}")),
+            "{canif_pbcfg}"
+        );
         assert!(canif_pbcfg.contains("OsekNm_BusOff("), "{canif_pbcfg}");
         assert!(
             canif_pbcfg.contains("CanSM_ControllerBusOff("),

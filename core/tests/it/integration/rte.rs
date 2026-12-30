@@ -1161,6 +1161,40 @@ fn derived_lsdur_configuration_macro_cannot_be_shadowed() {
 }
 
 #[test]
+fn multi_instance_long_port_indents_bindings_relative_to_the_cds() {
+    use autosar_config_core::{
+        arxml::DeliveryMode, prepared::prepare_ecu_project_for_mode, target::BuildTarget,
+    };
+    let mut sources = crate::support::rte_tasks::multi_sources(false);
+    let port = "ResultServiceForTheLongRunningOperation";
+    replace_all(&mut sources, "ResultService", port);
+    let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+    let config = prepare_ecu_project_for_mode(
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap();
+    let source = config
+        .files()
+        .iter()
+        .find(|f| f.path.ends_with("src/Rte.c"))
+        .unwrap();
+    let rte = std::str::from_utf8(&source.bytes).unwrap();
+    for name in ["Left", "Right"] {
+        let binding = format!(".Call_Transform = Rte_Call_Observe_{port}_Transform_{name}");
+        assert!(format!("    .{port} = {{{binding}}},").len() > 120);
+        assert!(
+            rte.contains(&format!(
+                "\n    .{port} = {{\n        {binding},\n    }},\n"
+            )),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn multi_instance_contract_is_shared_and_mappings_are_instance_local() {
     // Verifies: SWS_Rte_02008, SWS_Rte_02009, SWS_Rte_03711, SWS_Rte_03712, SWS_Rte_03715
     // Verifies: SWS_Rte_07838, SWS_Rte_07839, SWS_Rte_03731, SWS_Rte_07137
