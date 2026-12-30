@@ -683,6 +683,8 @@ export const shellResources = {
     'shell.toast.summary.openUriWithPath': '无法唤起系统文件管理器或关联程序，请手动打开：{{path}}',
     'shell.toast.summary.openUriGeneric':
       '无法唤起系统文件管理器或关联程序，请展开详情查看系统错误。',
+    'shell.toast.summary.openUriCancelledWithPath': '已取消在文件管理器中打开：{{path}}',
+    'shell.toast.summary.openUriCancelledGeneric': '已取消在文件管理器中打开目标路径。',
     'shell.toast.summary.savePermissionDenied': '保存失败，当前目录无写入权限。',
     'shell.toast.summary.saveReadOnlyFs': '保存失败，目标目录位于只读文件系统。',
     'shell.notifications.detailFullReturned': '显示本次操作返回的完整输出（按输出流尾部采集）。',
@@ -1483,6 +1485,8 @@ export const shellResources = {
       'Could not open system file manager or associated app. Open manually: {{path}}',
     'shell.toast.summary.openUriGeneric':
       'Could not open system file manager or associated app. Expand details for system error.',
+    'shell.toast.summary.openUriCancelledWithPath': 'Cancelled opening in file manager: {{path}}',
+    'shell.toast.summary.openUriCancelledGeneric': 'Cancelled opening target path in file manager.',
     'shell.toast.summary.savePermissionDenied':
       'Save failed: no write permission for the current directory.',
     'shell.toast.summary.saveReadOnlyFs':

@@ -23,7 +23,7 @@ import {
 import { isProjectManifestPath, type DroppedOpenRequest } from './externalOpen';
 import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline, type Notice } from '../../shared/ui/forms';
-import { extractBackendErrorKey } from '../../app/errorSummary';
+import { extractBackendErrorKey, isOpenFileManagerCancelled } from '../../app/errorSummary';
 import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
@@ -2931,6 +2931,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       return true;
     } catch (error) {
       const errorKey = extractBackendErrorKey(error);
+      const isCancelled = isOpenFileManagerCancelled(error);
       const isValidationRejection =
         errorKey === 'backend.desktop.path_not_found' ||
         errorKey === 'backend.desktop.unsafe_path' ||
@@ -2938,13 +2939,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       const allowCopyPath =
         errorKey !== 'backend.desktop.unsafe_path' && errorKey !== 'backend.desktop.path_required';
       setNotice({
-        tone: 'error',
-        text: isValidationRejection
-          ? errorText(error)
-          : composedMessage('controller.operation.failed', {
-              label: message('activity.openInFileManager'),
-              error: errorText(error),
-            }),
+        tone: isCancelled ? 'info' : 'error',
+        text:
+          isValidationRejection || isCancelled
+            ? errorText(error)
+            : composedMessage('controller.operation.failed', {
+                label: message('activity.openInFileManager'),
+                error: errorText(error),
+              }),
         detail: errorText(error),
         operation: 'open-file-manager',
         ...(errorKey ? { errorKey } : {}),

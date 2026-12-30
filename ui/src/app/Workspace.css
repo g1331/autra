@@ -155,6 +155,9 @@
   overflow: auto;
   scrollbar-gutter: stable;
 }
+.central-workspace:not(:has(> .bottom-tools.is-maximized)) > .document-content {
+  min-height: min(180px, 30dvh);
+}
 .document-view-fallback {
   width: 100%;
   min-height: 100%;

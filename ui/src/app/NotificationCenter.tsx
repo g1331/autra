@@ -418,6 +418,7 @@ export function NotificationCenter({
                   detail,
                   hasSeparateDetail,
                   isLongHeadline,
+                  isProcessOutput,
                   copyPayload,
                   copyPath,
                 } = formatNoticeContent(resolvedText, resolvedDetail, {
@@ -497,16 +498,18 @@ export function NotificationCenter({
                         className="notification-item-details"
                         label={t('editor.dialog.details')}
                       >
-                        <p
-                          className="notice-detail-scope-note"
-                          data-testid="notice-detail-scope-note"
-                        >
-                          {t(
-                            item.persistedTruncated
-                              ? 'shell.notifications.detailTruncatedPersisted'
-                              : 'shell.notifications.detailFullReturned',
-                          )}
-                        </p>
+                        {item.persistedTruncated || isProcessOutput ? (
+                          <p
+                            className="notice-detail-scope-note"
+                            data-testid="notice-detail-scope-note"
+                          >
+                            {t(
+                              item.persistedTruncated
+                                ? 'shell.notifications.detailTruncatedPersisted'
+                                : 'shell.notifications.detailFullReturned',
+                            )}
+                          </p>
+                        ) : null}
                         <pre>{hasSeparateDetail ? detail : full}</pre>
                       </Disclosure>
                     ) : null}

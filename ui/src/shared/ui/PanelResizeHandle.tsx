@@ -27,6 +27,9 @@ const panels = {
 } as const;
 type Panel = keyof typeof panels;
 
+const MIN_DOCUMENT_CONTENT_HEIGHT_PX = 180;
+const MIN_CLAMPED_TOOLS_HEIGHT_PX = 64;
+
 function geometry(handle: HTMLElement, kind: Panel) {
   const container = handle.closest<HTMLElement>(
     kind === 'tools' ? '.central-workspace' : '.workspace-frame',
@@ -48,7 +51,29 @@ function geometry(handle: HTMLElement, kind: Panel) {
   const spec = panels[kind];
   const vertical = kind === 'tools';
   let available = container.clientHeight * 0.6;
-  if (!vertical) {
+  if (vertical) {
+    // Always reserve an operable minimum viewport for `.document-content` even when
+    // in-flow workbench notices (collapsed or expanded) and non-maximized bottom tools
+    // are open simultaneously. User preferred `--panel-tools-height` is preserved untouched.
+    const tabsHeight =
+      container.querySelector<HTMLElement>('.document-tabs-shell')?.getBoundingClientRect()
+        .height ?? 0;
+    const noticeHeight =
+      container.querySelector<HTMLElement>('.notice-toast-stack')?.getBoundingClientRect().height ??
+      0;
+    const toolHeaderHeight =
+      handle
+        .closest('.bottom-tools')
+        ?.querySelector<HTMLElement>('.tool-header')
+        ?.getBoundingClientRect().height || 30;
+    const minDocumentHeight = Math.min(
+      MIN_DOCUMENT_CONTENT_HEIGHT_PX,
+      Math.round(container.clientHeight * 0.3),
+    );
+    const remainingForTools =
+      container.clientHeight - (tabsHeight + noticeHeight + toolHeaderHeight) - minDocumentHeight;
+    available = Math.min(available, remainingForTools);
+  } else {
     const overlay = getComputedStyle(panel).position === 'absolute';
     const opposite = container.querySelector<HTMLElement>(
       kind === 'tree' ? '.inspector-pane' : '.project-tree',
@@ -60,7 +85,8 @@ function geometry(handle: HTMLElement, kind: Panel) {
     const rail = container.querySelector('.tool-rail')?.getBoundingClientRect().width ?? 42;
     available = container.clientWidth - rail - (overlay ? 32 : occupied + 320);
   }
-  const maximum = Math.max(100, Math.floor(Math.min(600, available)));
+  const floor = vertical ? MIN_CLAMPED_TOOLS_HEIGHT_PX : 100;
+  const maximum = Math.max(floor, Math.floor(Math.min(600, available)));
   return {
     root,
     panel,
@@ -120,11 +146,14 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     const node = handle.current;
     if (!node) return;
     let frame = 0;
+    let lastPanel: HTMLElement | null = null;
     const sync = () => {
       const current = geometry(node, kind);
       if (!current) return;
+      lastPanel = current.panel;
       // Constrain the rendered panel without overwriting the user's preferred
-      // size, so shrinking and restoring the window restores the layout too.
+      // size, so shrinking the window or expanding workbench notices preserves
+      // `.document-content` and automatically restores the layout afterwards.
       const limit = kind === 'tools' ? 'maxHeight' : 'maxWidth';
       const maximum = `${current.maximum}px`;
       if (current.panel.style[limit] !== maximum) current.panel.style[limit] = maximum;
@@ -136,23 +165,45 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
       );
       setRange({ minimum: current.minimum, maximum: current.maximum, size });
     };
-    const observer = new ResizeObserver(() => {
+    const scheduleSync = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(sync);
-    });
+    };
+    const observed = new Set<Element>();
+    const observer = new ResizeObserver(scheduleSync);
+    const observeTarget = (el: Element | null) => {
+      if (!el || observed.has(el)) return;
+      observer.observe(el);
+      observed.add(el);
+    };
     const container = node.closest(kind === 'tools' ? '.central-workspace' : '.workspace-frame');
-    if (container) {
-      observer.observe(container);
+    const syncObservedChildren = () => {
+      if (!container) return;
+      observeTarget(container);
       for (const panel of container.querySelectorAll(
-        '.project-tree, .inspector-pane, .tool-content',
+        '.project-tree, .inspector-pane, .tool-content, .document-tabs-shell, .notice-toast-stack',
       )) {
-        observer.observe(panel);
+        observeTarget(panel);
       }
+    };
+    syncObservedChildren();
+    let mutationObserver: MutationObserver | null = null;
+    if (container && kind === 'tools' && typeof MutationObserver === 'function') {
+      mutationObserver = new MutationObserver(() => {
+        syncObservedChildren();
+        scheduleSync();
+      });
+      mutationObserver.observe(container, { childList: true });
     }
+    sync();
     frame = requestAnimationFrame(sync);
     return () => {
       observer.disconnect();
+      mutationObserver?.disconnect();
       cancelAnimationFrame(frame);
+      if (kind === 'tools' && lastPanel) {
+        lastPanel.style.removeProperty('max-height');
+      }
       drag.current?.root.classList.remove('panel-resizing');
       drag.current?.root.style.removeProperty('--panel-resize-cursor');
       drag.current = null;

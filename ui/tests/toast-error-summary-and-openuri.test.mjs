@@ -6,9 +6,11 @@ import { localize, previewLanguage, translate } from '../src/i18n';
 import {
   extractBackendErrorKey,
   formatBitRanges,
+  isOpenFileManagerCancelled,
   summarizeBitOverlapFromAst,
   summarizeNoticeContent,
 } from '../src/app/errorSummary';
+import { PanelResizeHandle } from '../src/shared/ui/PanelResizeHandle';
 import { WorkspaceNoticeToast } from '../src/app/NoticeToast';
 import { NotificationCenter } from '../src/app/NotificationCenter';
 import {
@@ -22,6 +24,7 @@ import { mockCapabilities, mockProjection, mockWorkspace } from './support/workb
 import {
   assertStateRestored,
   auditToastLayoutAssertions,
+  runTrialClicks,
   TOAST_FIXTURE_SPECS,
   TOAST_MAX_COLLAPSED_HEIGHT_PX,
 } from './ui-review/toast-assertions.mjs';
@@ -1155,6 +1158,7 @@ describe('Issue #1307 R2 P2-5: real App dual-card persistence, independent dismi
     const stack = document.querySelector('[data-testid="workspace-notice-stack"]');
     const toasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
     const clippedMsg = toasts[1].querySelector('.notice-toast-message');
+    mockRect(clippedMsg, { left: 680, top: 180, right: 880, bottom: 220 });
     Object.defineProperty(clippedMsg, 'clientHeight', { configurable: true, value: 40 });
     Object.defineProperty(clippedMsg, 'scrollHeight', { configurable: true, value: 64 });
     Object.defineProperty(clippedMsg, 'clientWidth', { configurable: true, value: 200 });
@@ -1250,6 +1254,14 @@ describe('Issue #1307 R2 P2-5: real App dual-card persistence, independent dismi
     mockRect(okStack, { left: 54, top: 76, right: 1068, bottom: 204 });
     mockRect(okToasts[0], { left: 66, top: 82, right: 1056, bottom: 138 }); // 56px <= 160px
     mockRect(okToasts[1], { left: 66, top: 144, right: 1056, bottom: 198 }); // 54px <= 160px
+    for (const toast of okToasts) {
+      const msgEl = toast.querySelector('.notice-toast-message');
+      mockRect(msgEl, { left: 160, top: 90, right: 860, bottom: 112 });
+      Object.defineProperty(msgEl, 'clientHeight', { configurable: true, value: 22 });
+      Object.defineProperty(msgEl, 'scrollHeight', { configurable: true, value: 22 });
+      Object.defineProperty(msgEl, 'clientWidth', { configurable: true, value: 700 });
+      Object.defineProperty(msgEl, 'scrollWidth', { configurable: true, value: 700 });
+    }
     const headerBtns = [
       document.querySelector('[data-testid="diag-export-odx"]'),
       document.querySelector('[data-testid="diag-open-testbench"]'),
@@ -1282,5 +1294,302 @@ describe('Issue #1307 R2 P2-5: real App dual-card persistence, independent dismi
     } finally {
       document.elementFromPoint = origHit;
     }
+
+    // Negative C (P2-1): Hidden (`display: none` / 0px) headline, partially clipped control outside
+    // `.document-content`, and crushed `.document-content` (`0px`) with open bottom drawer MUST fail!
+    document.body.innerHTML = `
+      <section class="central-workspace">
+        <div class="notice-toast-stack" data-testid="workspace-notice-stack">
+          <aside class="notice-toast" data-testid="workspace-notice-toast" data-persistent="true" data-summary-kind="save-permission" data-details-open="false">
+            <p class="notice-toast-message" style="display: none">保存失败，当前目录无写入权限。</p>
+          </aside>
+          <aside class="notice-toast" data-testid="workspace-notice-toast" data-summary-kind="open-uri" data-details-open="false">
+            <p class="notice-toast-message">无法唤起系统文件管理器或关联程序，请手动打开：…/src/EchoApplication.c</p>
+          </aside>
+        </div>
+        <div class="document-content">
+          <button type="button" data-testid="diag-export-odx">导出 ODX-D</button>
+          <button type="button" data-testid="diag-open-testbench">打开虚拟 ECU 测试台</button>
+          <button type="button" data-testid="diag-open-ecuc">在标准模块树中精调</button>
+        </div>
+        <section class="bottom-tools is-open"></section>
+      </section>
+    `;
+    const negStack = document.querySelector('[data-testid="workspace-notice-stack"]');
+    const negToasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
+    const negDocContent = document.querySelector('.document-content');
+    mockRect(negStack, { left: 54, top: 76, right: 1068, bottom: 204 });
+    mockRect(negToasts[0], { left: 66, top: 82, right: 1056, bottom: 138 });
+    mockRect(negToasts[1], { left: 66, top: 144, right: 1056, bottom: 198 });
+    const visibleMsg = negToasts[1].querySelector('.notice-toast-message');
+    mockRect(visibleMsg, { left: 160, top: 150, right: 860, bottom: 172 });
+    Object.defineProperty(visibleMsg, 'clientHeight', { configurable: true, value: 22 });
+    Object.defineProperty(visibleMsg, 'scrollHeight', { configurable: true, value: 22 });
+    Object.defineProperty(visibleMsg, 'clientWidth', { configurable: true, value: 700 });
+    Object.defineProperty(visibleMsg, 'scrollWidth', { configurable: true, value: 700 });
+    // Crushed `.document-content` (height 40px < 160px) and partially clipped button extending past bottom
+    mockRect(negDocContent, { left: 54, top: 204, right: 1068, bottom: 244 });
+    const negBtns = [
+      document.querySelector('[data-testid="diag-export-odx"]'),
+      document.querySelector('[data-testid="diag-open-testbench"]'),
+      document.querySelector('[data-testid="diag-open-ecuc"]'),
+    ];
+    mockRect(negBtns[0], { left: 560, top: 210, right: 650, bottom: 238 });
+    mockRect(negBtns[1], { left: 660, top: 210, right: 840, bottom: 268 }); // extends 24px past docContent bottom!
+    mockRect(negBtns[2], { left: 850, top: 210, right: 1040, bottom: 238 });
+    document.elementFromPoint = () => negBtns[0];
+    try {
+      const negAudit = auditToastLayoutAssertions({
+        doc: document,
+        win: window,
+        fixtureId: 'toast-review/diag-openuri-dual',
+        fixtureSpec: serializedDiagSpec,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+      });
+      const negCats = new Set(negAudit.violations.map((v) => v.category));
+      expect(negCats.has('toast-headline-invisible')).toBe(true);
+      expect(negCats.has('toast-document-content-crushed')).toBe(true);
+      expect(negCats.has('toast-target-control-missing')).toBe(true);
+    } finally {
+      document.elementFromPoint = origHit;
+    }
+
+    // Negative D (P2-1): Disabled button on a `trialClick: true` control MUST NEVER count as passed!
+    const fakeDisabledPage = {
+      locator: () => ({
+        count: async () => 1,
+        nth: () => ({
+          isVisible: async () => true,
+          evaluate: async () => true, // simulates `disabled` or `aria-disabled="true"`
+          click: async () => {},
+        }),
+      }),
+    };
+    const disabledViolations = await runTrialClicks(fakeDisabledPage, [
+      {
+        selector: '[data-testid="diag-export-odx"]',
+        minCount: 1,
+        label: 'Diagnostics Export ODX-D header button',
+        trialClick: true,
+      },
+    ]);
+    expect(disabledViolations.some((v) => v.category === 'toast-trial-click-disabled')).toBe(true);
+    expect(disabledViolations.some((v) => v.category === 'toast-trial-click-missing')).toBe(true);
+  });
+
+  test('P2-2/P2-3/P2-4/P1-2: flat-array bare signal_overlap isolation, case/space compile dedupe, SaveConfig.c boundary, process scope note, and portal cancel', () => {
+    previewLanguage('zh-CN');
+
+    // P2-2: Flat array where a bare `signal_overlap` (no own diagnostic context!) immediately
+    // follows an explicit non-overlap `LIMIT_ERROR` diagnostic for FrameA MUST NOT borrow FrameA!
+    const projection = mockProjection({
+      objects: [
+        {
+          objectId: 'pdu-a',
+          shortName: 'FrameA',
+          path: '/Configuration/Com/Config/FrameA',
+          definitionId: '/AUTOSAR/EcucDefs/Com/ComConfig/ComIPdu',
+        },
+      ],
+    });
+    const flatBareOverlapAst = [
+      {
+        key: 'backend.arxml.changes.configuration_diagnostic_context',
+        params: {
+          code: 'LIMIT_ERROR',
+          rule_id: 'native.definition.LIMIT_ERROR',
+          scope: '"definition"',
+          severity: '"error"',
+          file: '/workspace/ecuc.arxml',
+          source_id: SHA_1,
+          path: '/Configuration/Com/Config/FrameA',
+          object_id: 'pdu-a',
+          field_id: 'f-limit',
+        },
+      },
+      // Diagnostic B has NO configuration_diagnostic_context node at all!
+      { key: 'backend.definitions.validation.signal_overlap', params: {} },
+      '8:16:16:16:false:false:[16, 17, 18, 19, 20, 21, 22, 23]',
+    ];
+    const bareSummary = summarizeBitOverlapFromAst(flatBareOverlapAst, projection);
+    expect(bareSummary).not.toBeNull();
+    const renderedBare = localize(bareSummary);
+    expect(renderedBare).not.toContain('FrameA');
+    expect(renderedBare).toContain('信号位重叠');
+
+    // P2-3: Compile dedupe preserves exact path case and internal spaces (Linux case-sensitivity)
+    const exactDupLog = [
+      "/workspace/src/A.c:10:5: error: expected ';'",
+      "/workspace/src/A.c:10:5: error: expected ';'",
+    ].join('\n');
+    const exactDup = summarizeNoticeContent(exactDupLog);
+    expect(exactDup.kind).toBe('compile');
+    expect(exactDup.headline).not.toContain('已识别 2 条诊断');
+
+    const caseDiffLog = [
+      "/workspace/src/A.c:10:5: error: expected ';'",
+      "/workspace/src/a.c:10:5: error: expected ';'",
+    ].join('\n');
+    const caseDiff = summarizeNoticeContent(caseDiffLog);
+    expect(caseDiff.kind).toBe('compile');
+    expect(caseDiff.headline).toContain('已识别 2 条诊断');
+
+    const spaceDiffLog = [
+      "/workspace/my dir/A.c:10:5: error: expected ';'",
+      "/workspace/my  dir/A.c:10:5: error: expected ';'",
+    ].join('\n');
+    const spaceDiff = summarizeNoticeContent(spaceDiffLog);
+    expect(spaceDiff.kind).toBe('compile');
+    expect(spaceDiff.headline).toContain('已识别 2 条诊断');
+
+    // P2-4: `SaveConfig.c:42:5: fatal error: config.h: Permission denied` MUST stay `compile`,
+    // NEVER misclassified as save-permission!
+    const saveConfigCompile = summarizeNoticeContent(
+      '/workspace/src/SaveConfig.c:42:5: fatal error: config.h: Permission denied',
+    );
+    expect(saveConfigCompile.kind).toBe('compile');
+    expect(saveConfigCompile.isProcessOutput).toBe(true);
+    expect(saveConfigCompile.headline).toContain(
+      'SaveConfig.c:42:5: fatal error: config.h: Permission denied',
+    );
+    expect(saveConfigCompile.headline).not.toContain('保存失败');
+
+    // P2-4: `os error 50` must NOT trigger `os error 5` word-boundary permission regex
+    const osError50 = summarizeNoticeContent('保存失败：os error 50 unknown status', undefined, {
+      operation: 'save',
+      persistent: true,
+    });
+    expect(osError50.kind).not.toBe('save-permission');
+
+    // P2-4: Authentic save permission failure (`os error 5` / `Permission denied`) -> `save-permission`
+    const genuineSavePerm = summarizeNoticeContent('Access is denied (os error 5)', undefined, {
+      operation: 'save',
+      persistent: true,
+    });
+    expect(genuineSavePerm.kind).toBe('save-permission');
+    expect(genuineSavePerm.isProcessOutput).toBe(false);
+    expect(genuineSavePerm.headline).toBe('保存失败，当前目录无写入权限。');
+
+    // P2-4: Non-process error toast omits stream-tail caption; compile error toast renders it!
+    const nonProcessView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: {
+          tone: 'error',
+          text: 'Permission denied (os error 13): /workspace/ecuc.arxml',
+          persistent: true,
+          operation: 'save',
+        },
+        onDismiss: () => {},
+      }),
+    );
+    expect(nonProcessView.queryByTestId('notice-detail-scope-note')).toBeNull();
+    nonProcessView.unmount();
+
+    const processView = render(
+      React.createElement(WorkspaceNoticeToast, {
+        notice: {
+          tone: 'error',
+          text: 'command=["ninja"]\nstdout:\n/workspace/EchoApplication.c:42:5: error: bad',
+          operation: 'compile',
+        },
+        onDismiss: () => {},
+      }),
+    );
+    expect(processView.getByTestId('notice-detail-scope-note').textContent).toBe(
+      translate('shell.notifications.detailFullReturned'),
+    );
+    processView.unmount();
+
+    // P1-2: User-cancelled OpenURI portal response (`response=1`) renders calm cancelled notice
+    const cancelErr = {
+      key: 'backend.desktop.open_file_manager_failed',
+      params: {
+        path: '/workspace/src/EchoApplication.c',
+        error: 'portal OpenDirectory request cancelled by user (response=1)',
+      },
+    };
+    expect(isOpenFileManagerCancelled(cancelErr)).toBe(true);
+    const cancelSummary = summarizeNoticeContent(
+      '无法在文件管理器中打开 /workspace/src/EchoApplication.c：portal OpenDirectory request cancelled by user (response=1)',
+      undefined,
+      {
+        operation: 'open-file-manager',
+        errorKey: 'backend.desktop.open_file_manager_failed',
+        copyPath: '/workspace/src/EchoApplication.c',
+      },
+    );
+    expect(cancelSummary.headline).toContain('已取消在文件管理器中打开');
+    expect(cancelSummary.headline).not.toContain('无法唤起系统文件管理器');
+    expect(cancelSummary.copyPath).toBe('/workspace/src/EchoApplication.c');
+  });
+
+  test('P1-3: PanelResizeHandle dynamically clamps bottom tools max-height for expanded in-flow notices without overwriting user preference', async () => {
+    const view = render(
+      React.createElement(
+        'div',
+        { className: 'app-shell', style: { '--panel-tools-height': '387px' } },
+        React.createElement(
+          'section',
+          { className: 'central-workspace' },
+          React.createElement('div', { className: 'document-tabs-shell' }),
+          React.createElement('div', { className: 'notice-toast-stack' }),
+          React.createElement('div', { className: 'document-content' }),
+          React.createElement(
+            'section',
+            { className: 'bottom-tools is-open' },
+            React.createElement(PanelResizeHandle, { kind: 'tools' }),
+            React.createElement('div', { className: 'tool-header' }),
+            React.createElement('div', { className: 'tool-content' }),
+          ),
+        ),
+      ),
+    );
+
+    const shell = view.container.querySelector('.app-shell');
+    const workspace = view.container.querySelector('.central-workspace');
+    const tabs = view.container.querySelector('.document-tabs-shell');
+    const noticeStack = view.container.querySelector('.notice-toast-stack');
+    const toolHeader = view.container.querySelector('.tool-header');
+    const toolContent = view.container.querySelector('.tool-content');
+
+    Object.defineProperty(workspace, 'clientWidth', { configurable: true, value: 1012 });
+    Object.defineProperty(workspace, 'clientHeight', { configurable: true, value: 646 });
+    const setRect = (el, width, height) => {
+      const r = { width, height, top: 0, left: 0, right: width, bottom: height };
+      el.getClientRects = () => [r];
+      el.getBoundingClientRect = () => r;
+    };
+    setRect(tabs, 1012, 36);
+    setRect(noticeStack, 1012, 220); // expanded dual notice capped at 220px
+    setRect(toolHeader, 1012, 30);
+    setRect(toolContent, 1012, 387);
+
+    // Trigger recalculation via keyboard resize observation
+    const sep = view.getByRole('separator');
+    fireEvent.keyDown(sep, { key: 'End' });
+
+    await waitFor(() => {
+      // 646 - 36 (tabs) - 220 (notices) - 30 (tool header) - 180 (min doc height) = 180px!
+      const clampedMax = Number.parseInt(
+        shell.style.getPropertyValue('--panel-tools-max-height'),
+        10,
+      );
+      expect(clampedMax).toBeLessThanOrEqual(180);
+      expect(clampedMax).toBeGreaterThanOrEqual(160);
+    });
+
+    // Now simulate user preference set to 387px BEFORE notices unmount -> unmounting notice stack
+    // restores `--panel-tools-max-height` back to 60% (`387px`) without clobbering user's `--panel-tools-height`!
+    shell.style.setProperty('--panel-tools-height', '387px');
+    noticeStack.remove();
+
+    await waitFor(() => {
+      const restoredMax = Number.parseInt(
+        shell.style.getPropertyValue('--panel-tools-max-height'),
+        10,
+      );
+      expect(restoredMax).toBeGreaterThanOrEqual(380);
+      expect(shell.style.getPropertyValue('--panel-tools-height')).toBe('387px');
+    });
   });
 });

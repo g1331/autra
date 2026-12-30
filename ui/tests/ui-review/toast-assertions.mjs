@@ -16,6 +16,7 @@
  */
 
 export const TOAST_MAX_COLLAPSED_HEIGHT_PX = 160;
+export const MIN_DOCUMENT_CONTENT_HEIGHT_PX = 160;
 
 export const TOAST_FIXTURE_SPECS = {
   'toast-review/comm-bit-overlap-dual': {
@@ -28,9 +29,31 @@ export const TOAST_FIXTURE_SPECS = {
     },
     requiredControls: [
       {
-        selector: '.comm-page-header button',
-        minCount: 3,
-        label: 'Communication header action buttons (incl. Export DBC)',
+        selector: '[data-testid="comm-dbc-delta-btn"]',
+        minCount: 1,
+        label: 'Communication Import / Update DBC header button (draft-disabled geometry)',
+        trialClick: false,
+        geometryOnly: true,
+        expectDisabled: true,
+      },
+      {
+        selector: '[data-testid="comm-import-ldf-btn"]',
+        minCount: 1,
+        label: 'Communication Import LDF header button (draft-disabled geometry)',
+        trialClick: false,
+        geometryOnly: true,
+        expectDisabled: true,
+      },
+      {
+        selector: '.comm-page-header button:has(svg.lucide-download)',
+        minCount: 1,
+        label: 'Communication Export channel DBC header button',
+        trialClick: true,
+      },
+      {
+        selector: '.comm-page-header button:has(svg.lucide-folder-tree)',
+        minCount: 1,
+        label: 'Communication Fine-tune in module tree header button',
         trialClick: true,
       },
       {
@@ -244,6 +267,23 @@ export function auditToastLayoutAssertions(options = {}) {
     return rect.bottom > 1 && rect.top < vh - 1 && rect.right > 1 && rect.left < vw - 1;
   };
 
+  // Full bounding-rect containment check for required key controls (not just center point).
+  const isFullyWithinVisibleScrollport = (el) => {
+    const rect = el.getBoundingClientRect();
+    if (rect.left < -1 || rect.right > vw + 1 || rect.top < -1 || rect.bottom > vh + 1) {
+      return false;
+    }
+    if (docContent && docContentRect && docContent.contains(el)) {
+      return (
+        rect.top >= docContentRect.top - 1 &&
+        rect.bottom <= docContentRect.bottom + 1 &&
+        rect.left >= docContentRect.left - 1 &&
+        rect.right <= docContentRect.right + 1
+      );
+    }
+    return true;
+  };
+
   const activeDialog = doc.querySelector('[role="dialog"], [role="alertdialog"]');
   const isToastReviewFixture =
     typeof fixtureId === 'string' && fixtureId.startsWith('toast-review/');
@@ -331,13 +371,29 @@ export function auditToastLayoutAssertions(options = {}) {
       });
     }
 
-    // Prove headline text is not visibly clipped (line-clamp / overflow truncation hiding bit ranges, paths, or counts)
+    // Prove headline text is genuinely visible (not display:none / 0px) AND not visually clipped
+    // (line-clamp / overflow truncation hiding bit ranges, paths, or counts).
     if (
-      messageEl &&
-      typeof messageEl.clientHeight === 'number' &&
-      messageEl.clientHeight > 0 &&
-      (messageEl.scrollHeight > messageEl.clientHeight + 2 ||
-        messageEl.scrollWidth > messageEl.clientWidth + 2)
+      !messageEl ||
+      !isVisible(messageEl) ||
+      typeof messageEl.clientHeight !== 'number' ||
+      messageEl.clientHeight <= 0 ||
+      typeof messageEl.clientWidth !== 'number' ||
+      messageEl.clientWidth <= 0
+    ) {
+      violations.push({
+        category: 'toast-headline-invisible',
+        selector: describeEl(toast),
+        message: `Notice headline element is not visibly rendered: "${headlineText.slice(0, 120)}"`,
+        detail: {
+          hasMessageEl: Boolean(messageEl),
+          clientHeight: messageEl?.clientHeight ?? 0,
+          clientWidth: messageEl?.clientWidth ?? 0,
+        },
+      });
+    } else if (
+      messageEl.scrollHeight > messageEl.clientHeight + 2 ||
+      messageEl.scrollWidth > messageEl.clientWidth + 2
     ) {
       violations.push({
         category: 'toast-headline-clipped',
@@ -438,7 +494,26 @@ export function auditToastLayoutAssertions(options = {}) {
     obstructionBoxes.push({ el: noticeStack, rect: stackRect });
   }
 
-  // Verify fixture-specific required controls exist and are visible inside the viewport.
+  // Guard against non-maximized bottom tool windows + expanded in-flow notices crushing `.document-content`.
+  const openNonMaximizedBottomTools = doc.querySelector('.bottom-tools.is-open:not(.is-maximized)');
+  if (openNonMaximizedBottomTools && docContent) {
+    const docRect = docContent.getBoundingClientRect();
+    const minDocHeight = options.minDocumentContentHeightPx ?? 160;
+    if (docRect.height < minDocHeight - 0.5) {
+      violations.push({
+        category: 'toast-document-content-crushed',
+        selector: '.document-content',
+        message: `Document content height (${Math.round(docRect.height)}px) dropped below ${minDocHeight}px while bottom tools and notices are open`,
+        detail: {
+          documentHeight: Math.round(docRect.height),
+          minDocumentContentHeightPx: minDocHeight,
+          stackHeight: stackRect ? Math.round(stackRect.height) : 0,
+        },
+      });
+    }
+  }
+
+  // Verify fixture-specific required controls exist and their FULL bounding rect fits in viewport/scrollport.
   const requiredList = checkScrolledBottomOnly
     ? fixtureSpec?.bottomControlsAfterScroll || []
     : fixtureSpec?.requiredControls || [];
@@ -448,13 +523,13 @@ export function auditToastLayoutAssertions(options = {}) {
     const matched = [...doc.querySelectorAll(req.selector)].filter((el) => {
       if (!isVisible(el)) return false;
       if (activeDialog && !activeDialog.contains(el)) return false;
-      return isWithinVisibleScrollport(el);
+      return isFullyWithinVisibleScrollport(el);
     });
     if (matched.length < (req.minCount ?? 1)) {
       violations.push({
         category: 'toast-target-control-missing',
         selector: req.selector,
-        message: `Expected at least ${req.minCount ?? 1} visible control(s) for ${req.label} (${req.selector}), found ${matched.length}`,
+        message: `Expected at least ${req.minCount ?? 1} fully visible control(s) for ${req.label} (${req.selector}), found ${matched.length}`,
       });
     }
     requiredElements.push(...matched);
@@ -545,10 +620,10 @@ function serializeFixtureSpec(fixtureId) {
   };
 }
 
-async function runTrialClicks(page, controls) {
+export async function runTrialClicks(page, controls) {
   const violations = [];
   for (const req of controls) {
-    if (!req.trialClick) continue;
+    if (!req.trialClick || req.geometryOnly) continue;
     const locator = page.locator(req.selector);
     const count = await locator.count();
     const checked = Math.min(count, Math.max(req.minCount ?? 1, 4));
@@ -556,15 +631,18 @@ async function runTrialClicks(page, controls) {
     for (let i = 0; i < checked; i += 1) {
       const item = locator.nth(i);
       if (!(await item.isVisible().catch(() => false))) continue;
-      // Skip disabled buttons from Playwright click trial (Playwright refuses clicking disabled buttons,
-      // while DOM bounding-rect & elementFromPoint hit checks already verified zero obstruction).
+      // Disabled buttons MUST NEVER count as clickable passes for `trialClick: true` controls.
       const disabled = await item
         .evaluate(
           (el) => el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true',
         )
         .catch(() => false);
       if (disabled) {
-        triedVisible += 1;
+        violations.push({
+          category: 'toast-trial-click-disabled',
+          selector: `${req.selector} (nth ${i})`,
+          message: `Required clickable control ${req.label} is disabled and cannot be clicked`,
+        });
         continue;
       }
       try {
@@ -582,7 +660,7 @@ async function runTrialClicks(page, controls) {
       violations.push({
         category: 'toast-trial-click-missing',
         selector: req.selector,
-        message: `Expected at least ${req.minCount ?? 1} trial-clickable control(s) for ${req.label}, verified ${triedVisible}`,
+        message: `Expected at least ${req.minCount ?? 1} clickable control(s) for ${req.label}, verified ${triedVisible}`,
       });
     }
   }
@@ -679,6 +757,112 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
     });
     violations.push(...(expandedAudit?.violations || []));
     violations.push(...(await runTrialClicks(page, serializedSpec.requiredControls)));
+
+    // P2-1: Keep details EXPANDED while scrolling to verify Diagnostics & Delivery bottom CTAs!
+    if (serializedSpec.bottomControlsAfterScroll?.length) {
+      const firstBottomSel = serializedSpec.bottomControlsAfterScroll[0].selector;
+      const bottomTarget = page.locator(firstBottomSel).first();
+      await bottomTarget.scrollIntoViewIfNeeded({ timeout: 3000 });
+      const expandedBottomAudit = await page.evaluate(auditToastLayoutAssertions, {
+        fixtureId,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+        allowExpandedDetails: true,
+        checkScrolledBottomOnly: true,
+        protectedSelectors: PROTECTED_CONTROL_SELECTORS,
+        fixtureSpec: serializedSpec,
+      });
+      violations.push(...(expandedBottomAudit?.violations || []));
+      violations.push(...(await runTrialClicks(page, serializedSpec.bottomControlsAfterScroll)));
+      await page.evaluate(() => {
+        const content = document.querySelector('.document-content');
+        if (content) content.scrollTop = 0;
+      });
+    }
+
+    // P1-3: Non-maximized Operation Log dragged to 60% ceiling + expanded dual notices must keep
+    // `.document-content` >= 160 px with unobstructed, clickable document controls and restore
+    // preferred panel height after notices collapse.
+    if (fixtureId === 'toast-review/comm-bit-overlap-dual') {
+      const openLogBtn = targetToast
+        .locator('button')
+        .filter({ hasText: /查看操作日志|Operation Log/i })
+        .first();
+      await openLogBtn.click({ timeout: 3000 });
+      await page.waitForSelector('.bottom-tools.is-open:not(.is-maximized) .panel-resize-tools', {
+        timeout: 3000,
+      });
+      // 1) Simulate user having dragged bottom tool window to the full 60% preferred ceiling
+      //    (`390px`) BEFORE dual notices expanded -> `--panel-tools-max-height` must dynamically
+      //    clamp `.tool-content` so `.document-content` stays >= 160 px without clobbering
+      //    the user's preferred `--panel-tools-height`.
+      await page.evaluate(async () => {
+        const shell = document.querySelector('.app-shell');
+        if (shell) shell.style.setProperty('--panel-tools-height', '390px');
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      });
+      const drawerProtectedSelectors = ['.comm-page-header button', '.batch-bar button'];
+      const drawerControls = serializedSpec.requiredControls.filter(
+        (c) => c.selector.includes('.comm-page-header') || c.selector.includes('.batch-bar'),
+      );
+      const preDragDrawerAudit = await page.evaluate(auditToastLayoutAssertions, {
+        fixtureId,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+        minDocumentContentHeightPx: MIN_DOCUMENT_CONTENT_HEIGHT_PX,
+        allowExpandedDetails: true,
+        protectedSelectors: drawerProtectedSelectors,
+        fixtureSpec: {
+          ...serializedSpec,
+          requiredControls: drawerControls,
+        },
+      });
+      violations.push(...(preDragDrawerAudit?.violations || []));
+      const preservedPrefHeight = await page.evaluate(() =>
+        document.querySelector('.app-shell')?.style.getPropertyValue('--panel-tools-height'),
+      );
+      if (preservedPrefHeight?.trim() !== '390px') {
+        violations.push({
+          category: 'toast-tools-pref-clobbered',
+          selector: '.app-shell',
+          message: `Expected preferred --panel-tools-height to stay 390px under dynamic clamp, found ${preservedPrefHeight}`,
+        });
+      }
+
+      // 2) Pressing `End` on the resize handle drags to the maximum allowed height -> still keeps
+      //    `.document-content` >= 160 px with unobstructed, clickable header & `.batch-bar` CTAs!
+      const drawerHandle = page.locator('.panel-resize-tools').first();
+      await drawerHandle.focus();
+      await drawerHandle.press('End');
+      await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      });
+      const drawerExpandedAudit = await page.evaluate(auditToastLayoutAssertions, {
+        fixtureId,
+        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
+        minDocumentContentHeightPx: MIN_DOCUMENT_CONTENT_HEIGHT_PX,
+        allowExpandedDetails: true,
+        protectedSelectors: drawerProtectedSelectors,
+        fixtureSpec: {
+          ...serializedSpec,
+          requiredControls: drawerControls,
+        },
+      });
+      violations.push(...(drawerExpandedAudit?.violations || []));
+      violations.push(...(await runTrialClicks(page, drawerControls)));
+
+      // Restore bottom tool window closed cleanly (never swallowing restore errors).
+      const closeDrawerViolation = await assertStateRestored('close-bottom-drawer', async () => {
+        const bottomToggle = page.locator('[data-testid="layout-toggle-bottom"]');
+        await bottomToggle.click({ timeout: 3000 });
+        await page.waitForFunction(() => !document.querySelector('.bottom-tools.is-open'), null, {
+          timeout: 3000,
+        });
+        await page.evaluate(() => {
+          const shell = document.querySelector('.app-shell');
+          if (shell) shell.style.removeProperty('--panel-tools-height');
+        });
+      });
+      if (closeDrawerViolation) violations.push(closeDrawerViolation);
+    }
 
     // Collapse details cleanly and assert collapsed state returns
     const collapseRestoreViolation = await assertStateRestored('collapse-details', async () => {

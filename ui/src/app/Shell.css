@@ -887,6 +887,9 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   background: var(--well);
   border-bottom: 1px solid var(--line);
 }
+.central-workspace:has(> .bottom-tools.is-open:not(.is-maximized)) > .notice-toast-stack {
+  max-height: min(220px, 34dvh);
+}
 .notice-toast-stack.is-welcome {
   border-bottom: 1px solid var(--line);
 }

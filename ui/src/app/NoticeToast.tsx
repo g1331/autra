@@ -251,13 +251,22 @@ export function WorkspaceNoticeToast({
   const Icon = toastIcons[notice.tone];
   const fullText = text(notice.text);
   const rawDetail = notice.detail === undefined ? undefined : text(notice.detail);
-  const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload, copyPath, kind } =
-    formatNoticeContent(fullText, rawDetail, {
-      copyPath: notice.copyPath,
-      operation: notice.operation,
-      errorKey: notice.errorKey,
-      persistent: notice.persistent,
-    });
+  const {
+    full,
+    headline,
+    detail,
+    hasSeparateDetail,
+    isLongHeadline,
+    isProcessOutput,
+    copyPayload,
+    copyPath,
+    kind,
+  } = formatNoticeContent(fullText, rawDetail, {
+    copyPath: notice.copyPath,
+    operation: notice.operation,
+    errorKey: notice.errorKey,
+    persistent: notice.persistent,
+  });
   const isErrorOrWarning = notice.tone === 'error' || notice.tone === 'warning';
   const countLabel = count > 99 ? '×99+' : `×${count}`;
 
@@ -380,9 +389,11 @@ export function WorkspaceNoticeToast({
           label={t('editor.dialog.details')}
           onOpenChange={(nextOpen) => setDetailsOpenKey(nextOpen ? detailsKey : null)}
         >
-          <p className="notice-detail-scope-note" data-testid="notice-detail-scope-note">
-            {t('shell.notifications.detailFullReturned')}
-          </p>
+          {isProcessOutput ? (
+            <p className="notice-detail-scope-note" data-testid="notice-detail-scope-note">
+              {t('shell.notifications.detailFullReturned')}
+            </p>
+          ) : null}
           <pre>{hasSeparateDetail ? detail : full}</pre>
         </Disclosure>
       ) : null}

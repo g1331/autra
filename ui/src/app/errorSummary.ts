@@ -12,6 +12,7 @@ export type FormattedNoticeContent = {
   detail: string;
   hasSeparateDetail: boolean;
   isLongHeadline: boolean;
+  isProcessOutput: boolean;
   copyPayload: string;
   copyPath?: string;
   kind: NoticeSummaryKind;
@@ -34,12 +35,20 @@ const DESKTOP_VALIDATION_TEXT_RE =
   /目标路径不存在[：:]|Target path does not exist:|不允许通过文件管理器打开此路径[：:]|is not allowed to be opened in the file manager|请提供要打开的文件或目录路径|Provide a file or directory path|backend\.desktop\.(?:path_not_found|unsafe_path|path_required)/i;
 
 const STRICT_OPEN_URI_MARKER_RE =
-  /org\.freedesktop\.portal\.OpenURI|org\.freedesktop\.FileManager1|open_in_file_manager|open_file_manager_failed|无法在文件管理器中打开|打开文件管理器失败|Could not open .+ in the file manager|Opening file manager failed|portal OpenDirectory fallback failed|parent directory fallback failed/i;
+  /org\.freedesktop\.portal\.OpenURI|org\.freedesktop\.FileManager1|open_in_file_manager|open_file_manager_failed|无法在文件管理器中打开|打开文件管理器失败|Could not open .+ in the file manager|Opening file manager failed|portal OpenDirectory fallback failed|parent directory fallback failed|portal OpenDirectory request cancelled by user \(response=1\)/i;
+
+const PORTAL_OPEN_DIR_CANCELLED_RE =
+  /portal OpenDirectory request cancelled by user \(response=1\)/i;
 
 const SAVE_PERMISSION_RE =
-  /Permission denied|os error 13|os error 5|\bEACCES\b|\bEPERM\b|Access is denied|Read-only file system|os error 30|\bEROFS\b/i;
+  /\bPermission denied\b|\bos error 13\b|\bos error 5\b|\bEACCES\b|\bEPERM\b|\bAccess is denied\b|\bRead-only file system\b|\bos error 30\b|\bEROFS\b/i;
 
-const SAVE_READONLY_FS_RE = /Read-only file system|os error 30|\bEROFS\b/i;
+const SAVE_READONLY_FS_RE = /\bRead-only file system\b|\bos error 30\b|\bEROFS\b/i;
+
+const HISTORICAL_SAVE_CONTEXT_RE =
+  /(?:保存(?:失败|配置|工程|标准输入)|无法保存|Save failed|Failed to save|Could not save|save_(?:project|integration|as_project))/i;
+
+const PROCESS_STREAM_OUTPUT_RE = /(?:^|\n)\s*(?:stdout|stderr):/i;
 
 const COMPILE_COMMAND_MARKER_RE =
   /\bcommand=\[|受控命令失败|Owned command failed|ninja:\s*build stopped|^\[\d+\/\d+\]\s+(?:Building|Linking|Compiling)/m;
@@ -92,6 +101,31 @@ function compactDisplayPath(rawPath: string, maxChars = 48): string {
   const headLen = Math.max(8, Math.floor((maxChars - 1) * 0.4));
   const tailLen = Math.max(12, maxChars - 1 - headLen);
   return `${normalized.slice(0, headLen)}…${normalized.slice(-tailLen)}`;
+}
+
+/** Detects user-cancelled XDG OpenURI portal requests (`response=1`). */
+export function isOpenFileManagerCancelled(error: unknown, depth = 0): boolean {
+  if (depth > 8 || error == null) return false;
+  if (typeof error === 'string') return PORTAL_OPEN_DIR_CANCELLED_RE.test(error);
+  if (error instanceof Error) return PORTAL_OPEN_DIR_CANCELLED_RE.test(error.message);
+  if (isMessage(error)) {
+    for (const val of Object.values(error.params)) {
+      if (isOpenFileManagerCancelled(val, depth + 1)) return true;
+    }
+    if ('values' in error && error.values) {
+      for (const nested of Object.values(error.values)) {
+        if (isOpenFileManagerCancelled(nested, depth + 1)) return true;
+      }
+    }
+    return false;
+  }
+  if (Array.isArray(error)) {
+    return error.some((item) => isOpenFileManagerCancelled(item, depth + 1));
+  }
+  if (typeof error === 'object' && 'message' in error) {
+    return isOpenFileManagerCancelled((error as { message: unknown }).message, depth + 1);
+  }
+  return false;
 }
 
 /** Extracts the primary backend `LocalizedText` key from an IPC error payload when present. */
@@ -232,6 +266,7 @@ function buildBitOverlapMessage(
 
 type BitOverlapEntry = {
   isBitOverlap: boolean;
+  hasExplicitNonOverlapRule: boolean;
   frameName: string | null;
   signalNames: string[];
   bits: string | null;
@@ -240,6 +275,7 @@ type BitOverlapEntry = {
 function emptyBitOverlapEntry(): BitOverlapEntry {
   return {
     isBitOverlap: false,
+    hasExplicitNonOverlapRule: false,
     frameName: null,
     signalNames: [],
     bits: null,
@@ -254,6 +290,24 @@ function isDiagnosticBoundaryNode(node: unknown): boolean {
     node.key === 'backend.arxml.changes.field_change_context' ||
     node.key.startsWith('backend.dbc.finding.')
   );
+}
+
+function isOverlapIndicatorNode(node: unknown): boolean {
+  if (typeof node === 'string') {
+    return BIT_OVERLAP_MARKER_RE.test(node) || parseCounterexampleBits(node) !== null;
+  }
+  if (!isMessage(node)) return false;
+  if (
+    node.key === 'backend.definitions.validation.signal_overlap' ||
+    node.key === 'backend.dbc.finding.signal_bit_overlap'
+  ) {
+    return true;
+  }
+  if (node.key === 'backend.arxml.changes.validation_witness_context') {
+    const ruleId = String(node.params.rule_id ?? '');
+    return /CAN_SIGNAL_OVERLAP|BIT_OVERLAP/i.test(ruleId);
+  }
+  return false;
 }
 
 /**
@@ -294,11 +348,18 @@ export function summarizeBitOverlapFromAst(
       if (sigB) entry.signalNames.push(sigB);
       return;
     }
-    if (node.key === 'backend.arxml.changes.configuration_diagnostic_context') {
+    if (
+      node.key === 'backend.arxml.changes.configuration_diagnostic_context' ||
+      node.key === 'backend.arxml.integration_diagnostic_context'
+    ) {
       const code = String(node.params.code ?? '');
       const ruleId = String(node.params.rule_id ?? '');
       if (/CAN_SIGNAL_OVERLAP|BIT_OVERLAP/i.test(code) || /CAN_SIGNAL_OVERLAP/i.test(ruleId)) {
         entry.isBitOverlap = true;
+      } else if (code || ruleId) {
+        // Explicit non-overlap rule (e.g. LIMIT_ERROR): never allow a subsequent bare
+        // `signal_overlap` node without its own context to borrow this diagnostic's frameName.
+        entry.hasExplicitNonOverlapRule = true;
       }
       const objId = String(node.params.object_id ?? '');
       const resolvedObj = objId ? objectById.get(objId) : undefined;
@@ -384,6 +445,12 @@ export function summarizeBitOverlapFromAst(
         current = emptyBitOverlapEntry();
         applyNodeToEntry(current, item);
         continue;
+      }
+      if (current?.hasExplicitNonOverlapRule && isOverlapIndicatorNode(item)) {
+        // Bare `signal_overlap` following an explicit non-overlap diagnostic starts its own
+        // isolated record so it never steals the earlier diagnostic's frame/object name.
+        flushCurrent();
+        current = emptyBitOverlapEntry();
       }
       if (current === null) {
         current = emptyBitOverlapEntry();
@@ -489,11 +556,12 @@ function isCompilerInvocationLine(line: string): boolean {
 }
 
 function normalizePathKey(rawPath: string): string {
+  // Preserve exact case (case-sensitive Linux paths like `/src/A.c` vs `/src/a.c`)
+  // and internal spaces (`/src/my dir/A.c` vs `/src/my  dir/A.c`).
   return rawPath
     .trim()
     .replace(/^["']|["']$/g, '')
-    .replaceAll('\\', '/')
-    .toLowerCase();
+    .replaceAll('\\', '/');
 }
 
 function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
@@ -503,7 +571,7 @@ function extractCompilerDiagnostics(source: string): CompilerDiagnostic[] {
 
   const pushUnique = (dedupeKey: string, text: string) => {
     const normalized = text.replace(/\s+/g, ' ').trim();
-    const key = dedupeKey.replace(/\s+/g, ' ').trim();
+    const key = dedupeKey.trim();
     if (!normalized || !key || seen.has(key)) return;
     seen.add(key);
     found.push({ text: normalized });
@@ -689,16 +757,26 @@ function summarizeOpenUriFailure(
   copyPath?: string;
 } {
   const targetPath = extractOpenUriTargetPath(combined, explicitPath);
+  const cancelled = PORTAL_OPEN_DIR_CANCELLED_RE.test(combined);
   if (targetPath) {
     return {
-      headline: translate('shell.toast.summary.openUriWithPath', {
-        path: compactDisplayPath(targetPath),
-      }),
+      headline: translate(
+        cancelled
+          ? 'shell.toast.summary.openUriCancelledWithPath'
+          : 'shell.toast.summary.openUriWithPath',
+        {
+          path: compactDisplayPath(targetPath),
+        },
+      ),
       copyPath: targetPath,
     };
   }
   return {
-    headline: translate('shell.toast.summary.openUriGeneric'),
+    headline: translate(
+      cancelled
+        ? 'shell.toast.summary.openUriCancelledGeneric'
+        : 'shell.toast.summary.openUriGeneric',
+    ),
   };
 }
 
@@ -769,6 +847,7 @@ function finalizeSummary({
   preservedDetail,
   explicitDetail,
   kind,
+  isProcessOutput = false,
   copyPath,
   forceSeparateDetail = false,
 }: {
@@ -777,6 +856,7 @@ function finalizeSummary({
   preservedDetail: string;
   explicitDetail: string | undefined;
   kind: NoticeSummaryKind;
+  isProcessOutput?: boolean;
   copyPath?: string;
   forceSeparateDetail?: boolean;
 }): FormattedNoticeContent {
@@ -799,6 +879,7 @@ function finalizeSummary({
     detail,
     hasSeparateDetail,
     isLongHeadline,
+    isProcessOutput,
     copyPayload,
     ...(copyPath ? { copyPath } : {}),
     kind: scrubbed.scrubbed && kind === 'plain' ? 'sanitized' : kind,
@@ -837,6 +918,10 @@ export function summarizeNoticeContent(
   const compilerDiagnostics = extractCompilerDiagnostics(rawCombined);
   const looksLikeBuildOrCompile =
     COMPILE_COMMAND_MARKER_RE.test(rawCombined) || compilerDiagnostics.length > 0;
+  const isProcessOutput =
+    looksLikeBuildOrCompile ||
+    options?.operation === 'compile' ||
+    PROCESS_STREAM_OUTPUT_RE.test(rawCombined);
 
   if (isDesktopValidationRejection) {
     return finalizeSummary({
@@ -845,6 +930,7 @@ export function summarizeNoticeContent(
       preservedDetail,
       explicitDetail: rawDetail,
       kind: 'plain',
+      isProcessOutput: false,
       copyPath: explicitCopyPath,
     });
   }
@@ -866,15 +952,24 @@ export function summarizeNoticeContent(
       preservedDetail,
       explicitDetail: rawDetail,
       kind: 'open-uri',
+      isProcessOutput: false,
       copyPath,
       forceSeparateDetail: true,
     });
   }
 
   // 3. Persistent save permission / read-only filesystem failure (#1282 + Wave B10 polish).
-  const isSaveContext =
-    options?.operation === 'save' || options?.persistent === true || /(?:保存|save)/i.test(rawText);
-  if (isSaveContext && SAVE_PERMISSION_RE.test(rawCombined)) {
+  //    Strictly require explicit save operation/persistent save slot or non-build save copy so
+  //    build failures on files containing "Save" (e.g. `SaveConfig.c: Permission denied`) stay
+  //    classified as compiler diagnostics instead of save-permission errors.
+  const isExplicitSaveContext = options?.operation === 'save' || options?.persistent === true;
+  const isHistoricalSaveContext =
+    !looksLikeBuildOrCompile &&
+    options?.operation !== 'compile' &&
+    options?.operation !== 'validation' &&
+    options?.operation !== 'open-file-manager' &&
+    HISTORICAL_SAVE_CONTEXT_RE.test(rawText);
+  if ((isExplicitSaveContext || isHistoricalSaveContext) && SAVE_PERMISSION_RE.test(rawCombined)) {
     const saveHeadline = SAVE_READONLY_FS_RE.test(rawCombined)
       ? translate('shell.toast.summary.saveReadOnlyFs')
       : translate('shell.toast.summary.savePermissionDenied');
@@ -884,6 +979,7 @@ export function summarizeNoticeContent(
       preservedDetail,
       explicitDetail: rawDetail,
       kind: 'save-permission',
+      isProcessOutput: false,
       copyPath: explicitCopyPath,
       forceSeparateDetail: true,
     });
@@ -904,6 +1000,7 @@ export function summarizeNoticeContent(
       preservedDetail,
       explicitDetail: rawDetail,
       kind: 'bit-overlap',
+      isProcessOutput: false,
       copyPath: explicitCopyPath,
       forceSeparateDetail: true,
     });
@@ -919,6 +1016,7 @@ export function summarizeNoticeContent(
         preservedDetail,
         explicitDetail: rawDetail,
         kind: 'compile',
+        isProcessOutput: true,
         copyPath: explicitCopyPath,
         forceSeparateDetail: true,
       });
@@ -940,6 +1038,7 @@ export function summarizeNoticeContent(
       preservedDetail,
       explicitDetail: rawDetail,
       kind: 'sanitized',
+      isProcessOutput,
       copyPath: explicitCopyPath,
       forceSeparateDetail: true,
     });
@@ -952,6 +1051,7 @@ export function summarizeNoticeContent(
     preservedDetail,
     explicitDetail: rawDetail,
     kind: 'plain',
+    isProcessOutput,
     copyPath: explicitCopyPath,
   });
 }
