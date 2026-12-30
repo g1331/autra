@@ -3330,3 +3330,123 @@ describe('Multi-instance authoring and task mapping', () => {
     ).toBe(TASK_32);
   });
 });
+describe('#1306 assembly and architecture', () => {
+  test.each([
+    [0, 0, 12],
+    [0, 0, 11],
+    [0, 1, 12],
+    [2, 1, 12],
+  ])('pending badge for %i required, %i unknown, %i direct', (required, unknown, direct) => {
+    const model = buildMultiInstanceAssemblyProjection();
+    const [periodic, , server, missing, uncertain] = model.events;
+    const copies = (event, count) =>
+      Array.from({ length: count }, (_, i) => ({ ...event, event: event.event + i }));
+    model.events = [
+      ...copies(periodic, 17 - direct),
+      ...copies(
+        { ...server, state: 'unbound', task: null, bindingMode: 'directlyInvoked' },
+        direct,
+      ),
+      ...copies(missing, required),
+      ...copies(uncertain, unknown),
+    ];
+    model.generationDiagnostics = [{ code: 'INSTANCE_MAPPING', object: missing.instance }];
+    const view = render(
+      React.createElement(SchedulingView, {
+        controller: makeController({ assemblyProjection: model, schedFocus: { tab: 'assembly' } }),
+      }),
+    );
+    const pills = within(view.getByTestId('asm-stats-pills'));
+    expect(pills.getByText(`${required + unknown} 待处理`).dataset.tone).toBe(
+      required + unknown ? 'warning' : 'success',
+    );
+    expect(pills.getByTestId('asm-stat-directly-invoked').textContent).toContain(
+      `${direct} 直接调用`,
+    );
+  });
+
+  test('inspection fallback names and targets individual prototypes and counts connector paths once', () => {
+    const names = ['Left', 'Right', 'ServerLeft', 'ServerRight', 'Ingress', 'Dcm', 'ComM'];
+    const components = names.map((name, i) => ({
+      instance: COMP + '/' + name,
+      component: '/Application/' + (i < 2 ? 'Observe' : i < 4 ? 'Process' : name),
+      dataPorts: [],
+      modePorts: [],
+      operations: [],
+      runnables: [],
+    }));
+    const composition = {
+      components,
+      connections: [1, 2, 2, 3, 4].map((n) => ({ path: COMP + '/link' + n })),
+      modeConnections: [{ path: COMP + '/mode' }],
+    };
+    const c = makeController({
+      assemblyProjection: null,
+      integrationInspection: {
+        description: { composition, signals: [], channels: [], endpoints: [], gateways: [] },
+        diagnostics: [],
+      },
+    });
+    const view = render(React.createElement(ArchitectureCanvas, { controller: c }));
+    expect(view.getByTestId('arch-app-head').textContent).toContain('7 个实例 · 5 条连接');
+    for (const { instance } of components.slice(0, 4)) {
+      const card = view.container.querySelector(`[data-swc-instance="${instance}"]`);
+      expect(card.querySelector('.mod-name').textContent).toBe(instance.split('/').at(-1));
+      fireEvent.click(card);
+      expect(c.focusScheduling).toHaveBeenLastCalledWith(
+        expect.objectContaining({ instancePath: instance, composition: COMP, tab: 'tasks' }),
+      );
+    }
+  });
+});
+
+test('INSTANCE_MAPPING repair targets the unbound prototype even when the same event is selected on its peer', async () => {
+  const model = buildMultiInstanceAssemblyProjection();
+  const left = {
+    ...model.events[0],
+    instance: COMP + '/ServerLeft',
+    event: '/Process/Behavior/Periodic10ms',
+    runnable: '/Process/Behavior/Periodic',
+    position: 7,
+  };
+  const right = {
+    ...left,
+    instance: COMP + '/ServerRight',
+    mapping: '/Configuration/Rte/ProcessRight/Pulse',
+    state: 'unbound',
+    task: null,
+    position: null,
+    timingSource: null,
+    osEvent: null,
+  };
+  model.tasks[0].isOwner = true;
+  model.tasks[0].reservedPositions = [0, 1, 2, 3, 4, 5, 6, 9, 10];
+  model.events = [left, right];
+  model.generationDiagnostics = [{ code: 'INSTANCE_MAPPING', object: right.mapping }];
+  const c = makeController({
+    assemblyProjection: model,
+    schedFocus: { tab: 'tasks', instancePath: left.instance, eventPath: left.event },
+    applyAssemblyChange: vi.fn().mockResolvedValue({ result: { path: right.mapping } }),
+  });
+  const view = render(React.createElement(SchedulingView, { controller: c }));
+  fireEvent.click(view.getByTestId('event-move-to-ServerLeft-Periodic10ms'));
+  const dialog = within(view.getByTestId('event-bind-dialog-body'));
+  expect(dialog.getByText(/ServerRight\.Periodic/)).toBeTruthy();
+  expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(true);
+  fireEvent.click(dialog.getByTestId('repair-event-mapping'));
+  expect(view.getByTestId('event-bind-source-summary').textContent).toContain('ServerRight');
+  fireEvent.click(view.getByTestId('event-bind-apply-btn'));
+  await waitFor(() =>
+    expect(c.applyAssemblyChange).toHaveBeenCalledWith(
+      {
+        bind: expect.objectContaining({
+          instance: right.instance,
+          event: right.event,
+          position: 8,
+          timingSource: model.timingSources[0],
+        }),
+      },
+      expect.anything(),
+    ),
+  );
+});

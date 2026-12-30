@@ -89,7 +89,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: none;
+  height: 24px;
   padding: 0 6px;
   border: 0;
   font-size: 12px;
@@ -112,7 +114,12 @@
 .arch-flow-icon.is-active {
   color: var(--accent-fg);
 }
+.arch-flow-text {
+  white-space: nowrap;
+}
 .arch-flow-text.is-active {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 600;
 }
 .arch-flow-legend {
@@ -411,8 +418,9 @@
 .mod-card.is-unconfigured .mod-name {
   color: var(--secondary);
 }
-.mod-card.is-unconfigured:hover:not(:disabled) {
-  opacity: 1;
+.arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.is-unconfigured:hover {
+  background: var(--card);
+  border-color: var(--line);
 }
 
 /* Hover / Focus Path Highlight States */
@@ -493,6 +501,11 @@
   white-space: normal;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+.bsw-column .mod-metric {
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .mod-card.planned .mod-metric {

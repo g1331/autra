@@ -218,6 +218,14 @@ export function SchedulingTasksPanel({
     () => assembly.allEvents.filter((e) => eventIsBindable(e, assembly.tasks)),
     [assembly.allEvents, assembly.tasks],
   );
+  // INSTANCE_MAPPING also covers other failures. Only offer repair for an exact mapping path.
+  const blockedMapping = assembly.unboundEvents.find(
+    (event) =>
+      event.mapping &&
+      assembly.generationDiagnostics.some(
+        (diag) => diag.code === 'INSTANCE_MAPPING' && diag.object === event.mapping,
+      ),
+  );
   const openBindDialog = (mode: EventBindDialogMode) => {
     const initial =
       mode.kind === 'move'
@@ -230,6 +238,24 @@ export function SchedulingTasksPanel({
       pendingCreatedTaskPath: null,
     });
   };
+  const repairNotice = blockedMapping ? (
+    <Banner tone="warning" className="gw-notice-strip is-warning sched-inline-alert">
+      <span>
+        {t('editor.sched.events.mappingBlocked', {
+          name: `${shortPathName(blockedMapping.instance)}.${shortPathName(blockedMapping.runnable)} · ${shortPathName(blockedMapping.event)}`,
+        })}
+      </span>
+      <Button
+        size="sm"
+        variant="secondary"
+        data-testid="repair-event-mapping"
+        disabled={assemblyWriteBlocked || Boolean(c.busy)}
+        onClick={() => openBindDialog({ kind: 'bind', initialEvent: blockedMapping })}
+      >
+        {t('editor.sched.events.repairMapping')}
+      </Button>
+    </Banner>
+  ) : null;
   const bindActionDisabled =
     assemblyWriteBlocked ||
     (assembly.tasks.length === 0 &&
@@ -856,6 +882,18 @@ export function SchedulingTasksPanel({
     <>
       {bindDialog ? (
         <EventBindingDialog
+          key={
+            bindDialog.mode.kind === 'move'
+              ? 'move'
+              : bindDialog.mode.initialEvent
+                ? eventIdentityKey(bindDialog.mode.initialEvent)
+                : 'bind'
+          }
+          blockedNotice={
+            blockedMapping && bindDialog.selectedEventKey !== eventIdentityKey(blockedMapping)
+              ? repairNotice
+              : null
+          }
           mode={bindDialog.mode}
           controller={c}
           model={assembly}
@@ -1328,6 +1366,7 @@ export function SchedulingTasksPanel({
       {/* Right Detail Canvas */}
       <div className="sched-md-main">
         <div className="sched-md-inner">
+          {repairNotice}
           {assembly.readOnlyReason ? (
             <Banner
               tone="warning"

@@ -106,6 +106,7 @@ export type ArchitectureModel = {
     dids: number;
     tasks: number;
     swcs: number;
+    connectors: number;
     runnables: number;
     ports: number;
   };
@@ -256,6 +257,13 @@ function computeArchitectureModel(
   const plan = inspection?.description ?? null;
   const lookup = indexProjection(projection);
   let totalRunnables = 0;
+  const usedIds = new Set<string>();
+  function swcId(name: string, path: string) {
+    const base = `SWC_${name}`;
+    const id = usedIds.has(base) ? `SWC_${path}` : base;
+    usedIds.add(id);
+    return id;
+  }
 
   if (assembly && assembly.instances.length > 0) {
     const typeCounts = new Map<string, number>();
@@ -263,14 +271,10 @@ function computeArchitectureModel(
       typeCounts.set(inst.typePath, (typeCounts.get(inst.typePath) ?? 0) + 1);
     }
     const seenRunnables = new Set<string>();
-    const usedIds = new Set<string>();
     for (const inst of assembly.instances) {
       const instShort = inst.path.split('/').at(-1) ?? inst.path;
       const typeShort = inst.typePath.split('/').at(-1) ?? inst.typePath;
       const shared = (typeCounts.get(inst.typePath) ?? 0) > 1;
-      const baseId = `SWC_${instShort}`;
-      const uniqueId = usedIds.has(baseId) ? `SWC_${inst.path.replace(/\W+/g, '_')}` : baseId;
-      usedIds.add(uniqueId);
       const instObj = lookup.objectByPath.get(inst.path) ?? lookup.objectByPath.get(inst.typePath);
       const ports = assembly.ports.filter((p) => p.endpoint.context === inst.path);
       const instEvents = assembly.events.filter((e) => e.instance === inst.path);
@@ -284,7 +288,7 @@ function computeArchitectureModel(
       const periodMs =
         Number.isFinite(periodSec) && periodSec > 0 ? Math.round(periodSec * 1000) : null;
       swcs.push({
-        id: uniqueId,
+        id: swcId(instShort, inst.path),
         name: shared ? `${instShort} (${typeShort})` : instShort,
         objectId: instObj?.objectId ?? null,
         portCount: ports.length,
@@ -300,11 +304,11 @@ function computeArchitectureModel(
   } else if (plan?.composition?.components?.length) {
     for (const comp of plan.composition.components) {
       const name =
-        comp.component?.split('/').at(-1) ??
         comp.instance?.split('/').at(-1) ??
+        comp.component?.split('/').at(-1) ??
         comp.component ??
         'SWC';
-      const obj = comp.component ? lookup.objectByPath.get(comp.component) : undefined;
+      const obj = lookup.objectByPath.get(comp.instance) ?? lookup.objectByPath.get(comp.component);
       const dataPorts = comp.dataPorts ?? [];
       const operations = comp.operations ?? [];
       const modePorts = comp.modePorts ?? [];
@@ -318,7 +322,7 @@ function computeArchitectureModel(
           ? [comp.instance]
           : [];
       swcs.push({
-        id: `SWC_${name}`,
+        id: swcId(name, comp.instance),
         name,
         objectId: obj?.objectId ?? null,
         portCount,
@@ -1214,6 +1218,15 @@ function computeArchitectureModel(
       dids: diag.dids.length,
       tasks: sched.tasks.length,
       swcs: swcs.length,
+      // Integration expands a connector into one row per operation or data element.
+      connectors: assembly?.instances.length
+        ? assembly.connectors.length
+        : new Set(
+            [
+              ...(plan?.composition?.connections ?? []),
+              ...(plan?.composition?.modeConnections ?? []),
+            ].map((connection) => connection.path),
+          ).size,
       runnables: totalRunnables,
       ports: sched.ports.length,
     },

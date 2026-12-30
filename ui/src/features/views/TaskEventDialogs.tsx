@@ -80,6 +80,7 @@ function formatEventTriggerSummary(
 
 export function EventBindingDialog({
   mode,
+  blockedNotice,
   controller: c,
   model,
   osModuleObjectId = null,
@@ -93,6 +94,7 @@ export function EventBindingDialog({
   onApplied,
 }: {
   mode: EventBindDialogMode;
+  blockedNotice?: React.ReactNode;
   controller: Workbench;
   model: AssemblyViewModel;
   osModuleObjectId?: string | null;
@@ -458,6 +460,7 @@ export function EventBindingDialog({
 
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const formReady =
+    !blockedNotice &&
     Boolean(buildRequest()) &&
     model.available &&
     !waitingForCreatedTask &&
@@ -782,6 +785,7 @@ export function EventBindingDialog({
           </p>
         ) : null}
 
+        {blockedNotice}
         <div className="diag-form-stack">
           {!isMove ? (
             <div className="diag-field">
