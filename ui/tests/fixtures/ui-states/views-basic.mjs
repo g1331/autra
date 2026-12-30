@@ -5,6 +5,7 @@
  *   3. communication (empty, stress-can-fd, lin-schedule, gateway)
  *   4. scheduling (empty, stress-multi-swc, stress-ports, error)
  */
+import { verifyArchitecturePaths, verifyArchitectureFocus } from '../../ui-review/architecture.mjs';
 import { verifyMatrix } from '../../ui-review/comm-matrix.mjs';
 import {
   makeCapabilities,
@@ -2128,6 +2129,7 @@ export function buildBasicViewFixtures() {
     },
     {
       id: 'architecture/stress-38',
+      afterCapture: verifyArchitecturePaths,
       view: 'architecture',
       state: 'stress-38',
       kind: 'view',
@@ -2160,6 +2162,7 @@ export function buildBasicViewFixtures() {
     },
     {
       id: 'architecture/error',
+      afterCapture: verifyArchitectureFocus,
       view: 'architecture',
       state: 'error',
       kind: 'view',

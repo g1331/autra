@@ -1029,3 +1029,126 @@ fn server_task_priority_31_above_30_and_true_priority_and_capacity_ceilings() {
             .is_err()
     );
 }
+
+#[test]
+fn multi_instance_binding_requires_repair_of_the_unbound_periodic_mapping() {
+    let dir = Scratch::new();
+    let (mut w, _) = open(&dir, rte_tasks::multi_sources(false));
+    let original = w.assembly_projection().unwrap();
+    let right = original
+        .events
+        .iter()
+        .find(|e| e.instance.ends_with("/ServerRight") && e.kind == "TIMING-EVENT")
+        .unwrap();
+    let left = original
+        .events
+        .iter()
+        .find(|e| e.instance.ends_with("/ServerLeft") && e.event == right.event)
+        .unwrap();
+    apply(
+        &mut w,
+        AssemblyChange::Unbind {
+            instance: right.instance.clone(),
+            event: right.event.clone(),
+        },
+    );
+    let p = w.assembly_projection().unwrap();
+    let diagnostic = &p.generation_diagnostics[0];
+    assert_eq!(diagnostic.code, "INSTANCE_MAPPING");
+    assert_eq!(diagnostic.object, right.mapping);
+    let second = AssemblyChange::Unbind {
+        instance: left.instance.clone(),
+        event: left.event.clone(),
+    };
+    assert_eq!(
+        w.preview_assembly_change(&second).unwrap().blockers,
+        [right.mapping.clone().unwrap()]
+    );
+    let error = w.apply_assembly_change(&second, None).unwrap_err();
+    assert_eq!(
+        error,
+        autosar_config_core::product_message!(
+            "backend.assembly.unbind_blocked_by_pending_mapping",
+            "path" => right.mapping.as_ref().unwrap()
+        )
+    );
+    let request = AssemblyChange::Bind(binding(left));
+    assert!(w.preview_assembly_change(&request).is_err());
+    assert!(w.apply_assembly_change(&request, None).is_err());
+    assert_eq!(w.assembly_projection().unwrap().events, p.events);
+    // Unbind compacts the task. The dialog appends at the free application
+    // position before the next reserved BSW slot.
+    let mut repair = binding(right);
+    assert_eq!(repair.position, 7);
+    repair.position = 8;
+    let restored = apply(&mut w, AssemblyChange::Bind(repair));
+    assert!(restored.generation_diagnostics.is_empty());
+    assert!(w.assembly_projection().unwrap().events.contains(left));
+
+    let server = original
+        .events
+        .iter()
+        .find(|e| e.instance.ends_with("/ServerLeft") && e.runnable.ends_with("/ServerTransform"))
+        .unwrap();
+    let direct = |p: &AssemblyProjection| {
+        p.events
+            .iter()
+            .filter(|e| e.binding_mode == EventBindingMode::DirectlyInvoked)
+            .count()
+    };
+    assert_eq!(direct(&original), 12);
+    let created = apply(
+        &mut w,
+        AssemblyChange::AddTask {
+            name: "DedicatedServer".into(),
+            priority: 9,
+        },
+    );
+    apply(
+        &mut w,
+        AssemblyChange::Bind(EventBinding {
+            instance: server.instance.clone(),
+            event: server.event.clone(),
+            task: created.path,
+            os_event: None,
+            position: 0,
+            timing_source: None,
+        }),
+    );
+    assert_eq!(direct(&w.assembly_projection().unwrap()), 11);
+}
+
+#[test]
+fn missing_timing_mapping_also_blocks_a_second_required_unbind() {
+    let dir = Scratch::new();
+    let mut sources = rte_tasks::multi_sources(false);
+    super::xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| {
+            super::named(n, "ECUC-CONTAINER-VALUE", "Periodic10ms")
+                && n.ancestors()
+                    .any(|a| super::named(a, "ECUC-CONTAINER-VALUE", "ProcessRight"))
+        },
+        |_| String::new(),
+    );
+    let (mut w, _) = open(&dir, sources);
+    let p = w.assembly_projection().unwrap();
+    let pending = p
+        .events
+        .iter()
+        .find(|e| e.instance.ends_with("/ServerRight") && e.kind == "TIMING-EVENT")
+        .unwrap();
+    assert_eq!(pending.state, BindingState::Unbound);
+    assert!(pending.mapping.is_none());
+    let request = AssemblyChange::Unbind {
+        instance: format!("{ROOT}/ServerLeft"),
+        event: pending.event.clone(),
+    };
+    assert_eq!(
+        w.preview_assembly_change(&request).unwrap().blockers,
+        std::slice::from_ref(&pending.event)
+    );
+    assert!(w.apply_assembly_change(&request, None).is_err());
+    assert_eq!(w.assembly_projection().unwrap().events, p.events);
+}

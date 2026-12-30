@@ -47,6 +47,7 @@ import {
 import { DIRECTLY_INVOKED_BUCKET_ID, UNBOUND_BUCKET_ID, UNKNOWN_BUCKET_ID } from './SchedulingView';
 
 type ActiveBindDialogState = {
+  openNonce: number;
   mode: EventBindDialogMode;
   selectedEventKey: string | null;
   fallbackEvent: InstanceEvent | null;
@@ -218,18 +219,54 @@ export function SchedulingTasksPanel({
     () => assembly.allEvents.filter((e) => eventIsBindable(e, assembly.tasks)),
     [assembly.allEvents, assembly.tasks],
   );
+  // Mapping diagnostics also cover other failures. Only offer repair for an exact mapping path.
+  const blockedMapping = assembly.unboundEvents.find(
+    (event) =>
+      event.mapping &&
+      assembly.generationDiagnostics.some(
+        (diag) =>
+          (diag.code === 'INSTANCE_MAPPING' || diag.code === 'DATA_RECEIVED_MAPPING') &&
+          diag.object === event.mapping,
+      ),
+  );
   const openBindDialog = (mode: EventBindDialogMode) => {
     const initial =
       mode.kind === 'move'
         ? mode.event
         : (mode.initialEvent ?? assembly.unboundEvents[0] ?? bindableEvents[0] ?? null);
-    setBindDialog({
+    setUnbindTarget(null);
+    setBindDialog((previous) => ({
+      openNonce: (previous?.openNonce ?? 0) + 1,
       mode,
       selectedEventKey: initial ? eventIdentityKey(initial) : null,
       fallbackEvent: initial,
       pendingCreatedTaskPath: null,
-    });
+    }));
   };
+  const mappingNotice = (pending: InstanceEvent, unbind: boolean) => {
+    const name = `${shortPathName(pending.instance)}.${shortPathName(pending.runnable)} · ${shortPathName(pending.event)}`;
+    const reason = unbind
+      ? t('backend.assembly.unbind_blocked_by_pending_mapping', { path: name })
+      : t('editor.sched.events.mappingBlocked', { name });
+    return {
+      reason,
+      content: (
+        <Banner tone="warning" className="gw-notice-strip is-warning sched-inline-alert">
+          <span>{reason}</span>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="repair-event-mapping"
+            disabled={assemblyWriteBlocked}
+            onClick={() => openBindDialog({ kind: 'bind', initialEvent: pending })}
+          >
+            {t('editor.sched.events.repairMapping')}
+          </Button>
+        </Banner>
+      ),
+    };
+  };
+  const repairNotice = blockedMapping ? mappingNotice(blockedMapping, false) : null;
   const bindActionDisabled =
     assemblyWriteBlocked ||
     (assembly.tasks.length === 0 &&
@@ -856,6 +893,12 @@ export function SchedulingTasksPanel({
     <>
       {bindDialog ? (
         <EventBindingDialog
+          key={bindDialog.openNonce}
+          blockedNotice={
+            blockedMapping && bindDialog.selectedEventKey !== eventIdentityKey(blockedMapping)
+              ? repairNotice
+              : null
+          }
           mode={bindDialog.mode}
           controller={c}
           model={assembly}
@@ -896,6 +939,20 @@ export function SchedulingTasksPanel({
       {unbindTarget ? (
         <EventUnbindDialog
           event={unbindTarget}
+          blockedNotice={
+            blockedMapping && unbindTarget.kind !== 'OPERATION-INVOKED-EVENT'
+              ? mappingNotice(blockedMapping, true)
+              : null
+          }
+          resolveBlocker={(path) => {
+            // A timing event without a mapping may have a shared event path.
+            const matches = assembly.unboundEvents.filter((pending) =>
+              pending.mapping
+                ? pending.mapping === path
+                : pending.kind === 'TIMING-EVENT' && pending.event === path,
+            );
+            return matches.length === 1 ? mappingNotice(matches[0], true) : null;
+          }}
           controller={c}
           onClose={() => setUnbindTarget(null)}
           onApplied={() => setUnbindTarget(null)}
@@ -1328,6 +1385,7 @@ export function SchedulingTasksPanel({
       {/* Right Detail Canvas */}
       <div className="sched-md-main">
         <div className="sched-md-inner">
+          {!bindDialog && !unbindTarget ? repairNotice?.content : null}
           {assembly.readOnlyReason ? (
             <Banner
               tone="warning"

@@ -1,4 +1,4 @@
-import { Badge, Button, Banner, PageHeader, FilterBar, Section } from '../../shared/ui';
+import { Tooltip, Badge, Button, Banner, PageHeader, FilterBar, Section } from '../../shared/ui';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
@@ -474,7 +474,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         data-companion={options?.companionTag ? 'true' : undefined}
         data-role={mod.planned || isUnconfigured ? undefined : mod.role}
         title={accessibleTitle}
-        onMouseEnter={canHover ? () => setHoveredMod(modId) : undefined}
+        // A stationary pointer can enter a card as the workspace replaces the welcome screen.
+        onMouseEnter={canHover && !isUnconfigured ? () => setHoveredMod(modId) : undefined}
+        onMouseMove={canHover && isUnconfigured ? () => setHoveredMod(modId) : undefined}
         onMouseLeave={
           canHover ? () => setHoveredMod((prev) => (prev === modId ? null : prev)) : undefined
         }
@@ -851,19 +853,31 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         className="arch-flow-strip"
         data-testid="arch-flow-strip"
       >
-        <div className="arch-flow-chain" title={flowLabel}>
+        <div className="arch-flow-chain">
           <ArrowRight
             size={iconSize.inline}
             className={activePath ? 'arch-flow-icon is-active' : 'arch-flow-icon'}
             aria-hidden="true"
           />
-          <span
-            className={activePath ? 'arch-flow-text is-active' : 'arch-flow-text'}
-            data-copy-role={activePath ? 'data' : 'standing'}
-            data-copy-key={activePath ? activePath.labelKey : 'editor.arch.flowIdle'}
-          >
-            {flowLabel}
-          </span>
+          {activePath ? (
+            <Tooltip label={flowLabel} openOnOverflow>
+              <span
+                className="arch-flow-text is-active"
+                data-copy-role="data"
+                data-copy-key={activePath.labelKey}
+              >
+                {flowLabel}
+              </span>
+            </Tooltip>
+          ) : (
+            <span
+              className="arch-flow-text"
+              data-copy-role="standing"
+              data-copy-key="editor.arch.flowIdle"
+            >
+              {flowLabel}
+            </span>
+          )}
           {!activePath ? (
             <HelpHint
               label={t('editor.arch.flowHelpLabel')}
@@ -940,8 +954,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 ) : (
                   <span className="arch-app-head-summary mono">
                     {t('editor.arch.appLayerSummary', {
-                      instances: c.assemblyProjection?.instances.length ?? arch.swcs.length,
-                      connectors: c.assemblyProjection?.connectors.length ?? 0,
+                      instances: arch.summary.swcs,
+                      connectors: arch.summary.connectors,
                     })}
                   </span>
                 )}

@@ -541,13 +541,7 @@ export function buildAssemblyViewModel(
     tasks.find((tk) => tk.task.reservedPositions.length > 0) ??
     (tasks.length === 1 ? tasks[0] : null);
 
-  const unconnectedPorts = internalPorts.filter((p) => p.connectionCount === 0).length;
-  // Directly invoked callbacks are executed synchronously by generated Rte.c and are never pending.
-  const pendingCount =
-    unconnectedPorts +
-    unboundEvents.length +
-    unknownEvents.length +
-    assembly.generationDiagnostics.length;
+  const pendingCount = unboundEvents.length + unknownEvents.length;
 
   return {
     available: true,

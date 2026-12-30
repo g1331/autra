@@ -187,6 +187,24 @@ impl Edit<'_, '_> {
         if b.is_none() && e.state != BindingState::Bound {
             return Err(task_error(event));
         }
+        // Bind validates the whole plan. Two disabled required mappings would
+        // make either single-event repair fail on the other one.
+        if b.is_none() && e.kind != "OPERATION-INVOKED-EVENT" {
+            for pending in &self.p.events {
+                if pending.state == BindingState::Unbound
+                    && pending.binding_mode == EventBindingMode::MustBind
+                {
+                    if let Some(mapping) = &pending.mapping {
+                        self.preview.blockers.push(mapping.clone());
+                    } else if pending.kind == "TIMING-EVENT" {
+                        self.preview.blockers.push(pending.event.clone());
+                    }
+                }
+            }
+            if !self.preview.blockers.is_empty() {
+                return Ok(());
+            }
+        }
         self.reorder(e, b)?;
         let source = b.and_then(|b| b.timing_source.as_ref().or(e.timing_source.as_ref()));
         if b.is_some()

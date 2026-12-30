@@ -1607,6 +1607,8 @@ export const editorResources = {
     'editor.sched.events.confirmMove': '确认移位',
     'editor.sched.events.unbindDialogTitle': '解绑 RTE 事件',
     'editor.sched.events.confirmUnbind': '确认解绑',
+    'editor.sched.events.mappingBlocked': '{{name}} 尚未绑定。请先补绑该事件，再提交其他绑定。',
+    'editor.sched.events.repairMapping': '立即补绑',
     'editor.sched.events.unbindPreservesHint': '仅解除映射，保留事件、任务和 Runnable',
     'editor.sched.events.selectEventLabel': '实例与 RTE 事件',
     'editor.sched.events.targetTaskLabel': '目标 OS Task',
@@ -3809,6 +3811,9 @@ export const editorResources = {
     'editor.sched.events.confirmMove': 'Confirm move',
     'editor.sched.events.unbindDialogTitle': 'Unbind RTE event',
     'editor.sched.events.confirmUnbind': 'Confirm unbind',
+    'editor.sched.events.mappingBlocked':
+      '{{name}} is unbound. Bind it before submitting other mappings.',
+    'editor.sched.events.repairMapping': 'Bind event',
     'editor.sched.events.unbindPreservesHint':
       'Removes the task mapping only, keeping the Runnable, RTE event, and OS task.',
     'editor.sched.events.selectEventLabel': 'Instance & RTE event',
