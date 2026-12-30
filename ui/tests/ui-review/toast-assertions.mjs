@@ -29,6 +29,7 @@ export const TOAST_FIXTURE_SPECS = {
     },
     requiredControls: [
       {
+        role: 'header',
         selector: '[data-testid="comm-dbc-delta-btn"]',
         minCount: 1,
         label: 'Communication Import / Update DBC header button (draft-disabled geometry)',
@@ -37,6 +38,7 @@ export const TOAST_FIXTURE_SPECS = {
         expectDisabled: true,
       },
       {
+        role: 'header',
         selector: '[data-testid="comm-import-ldf-btn"]',
         minCount: 1,
         label: 'Communication Import LDF header button (draft-disabled geometry)',
@@ -45,30 +47,35 @@ export const TOAST_FIXTURE_SPECS = {
         expectDisabled: true,
       },
       {
+        role: 'header',
         selector: '.comm-page-header button:has(svg.lucide-download)',
         minCount: 1,
         label: 'Communication Export channel DBC header button',
         trialClick: true,
       },
       {
+        role: 'header',
         selector: '.comm-page-header button:has(svg.lucide-folder-tree)',
         minCount: 1,
         label: 'Communication Fine-tune in module tree header button',
         trialClick: true,
       },
       {
+        role: 'tabs',
         selector: '[data-testid="comm-channel-tab-GW"]',
         minCount: 1,
         label: 'Communication Gateway tab',
         trialClick: true,
       },
       {
+        role: 'filter',
         selector: '.comm-search-input',
         minCount: 1,
         label: 'Communication filter search input',
         trialClick: true,
       },
       {
+        role: 'bottom-bar',
         selector: '.batch-bar button',
         minCount: 2,
         label: 'Communication bottom .batch-bar Preview & Revert buttons',
@@ -494,7 +501,8 @@ export function auditToastLayoutAssertions(options = {}) {
     obstructionBoxes.push({ el: noticeStack, rect: stackRect });
   }
 
-  // Guard against non-maximized bottom tool windows + expanded in-flow notices crushing `.document-content`.
+  // Guard against non-maximized bottom tool windows + expanded in-flow notices crushing `.document-content`
+  // or overflowing the `.central-workspace` bottom boundary.
   const openNonMaximizedBottomTools = doc.querySelector('.bottom-tools.is-open:not(.is-maximized)');
   if (openNonMaximizedBottomTools && docContent) {
     const docRect = docContent.getBoundingClientRect();
@@ -511,9 +519,30 @@ export function auditToastLayoutAssertions(options = {}) {
         },
       });
     }
+    const centralWorkspace = doc.querySelector('.central-workspace');
+    const toolContent = openNonMaximizedBottomTools.querySelector('.tool-content');
+    if (centralWorkspace && toolContent && isVisible(toolContent)) {
+      const wsRect = centralWorkspace.getBoundingClientRect();
+      const toolsRect = toolContent.getBoundingClientRect();
+      const bottomToolsRect = openNonMaximizedBottomTools.getBoundingClientRect();
+      const overflowBottom = Math.max(toolsRect.bottom, bottomToolsRect.bottom);
+      if (overflowBottom > wsRect.bottom + 1.5) {
+        violations.push({
+          category: 'toast-tools-overflow-workspace',
+          selector: '.bottom-tools .tool-content',
+          message: `Bottom tool window extends past .central-workspace bottom (${Math.round(overflowBottom)}px > ${Math.round(wsRect.bottom)}px)`,
+          detail: {
+            toolContentBottom: Math.round(toolsRect.bottom),
+            bottomToolsBottom: Math.round(bottomToolsRect.bottom),
+            workspaceBottom: Math.round(wsRect.bottom),
+          },
+        });
+      }
+    }
   }
 
-  // Verify fixture-specific required controls exist and their FULL bounding rect fits in viewport/scrollport.
+  // Verify fixture-specific required controls exist, their FULL bounding rect fits in viewport/scrollport,
+  // and any `expectDisabled: true` control is genuinely disabled.
   const requiredList = checkScrolledBottomOnly
     ? fixtureSpec?.bottomControlsAfterScroll || []
     : fixtureSpec?.requiredControls || [];
@@ -526,11 +555,47 @@ export function auditToastLayoutAssertions(options = {}) {
       return isFullyWithinVisibleScrollport(el);
     });
     if (matched.length < (req.minCount ?? 1)) {
+      const sampleEl = doc.querySelector(req.selector);
+      const sampleRect = sampleEl ? sampleEl.getBoundingClientRect() : null;
       violations.push({
         category: 'toast-target-control-missing',
         selector: req.selector,
         message: `Expected at least ${req.minCount ?? 1} fully visible control(s) for ${req.label} (${req.selector}), found ${matched.length}`,
+        detail: {
+          scrollTop: docContent ? Math.round(docContent.scrollTop) : null,
+          docContentRect: docContentRect
+            ? {
+                left: Math.round(docContentRect.left),
+                top: Math.round(docContentRect.top),
+                right: Math.round(docContentRect.right),
+                bottom: Math.round(docContentRect.bottom),
+              }
+            : null,
+          sampleRect: sampleRect
+            ? {
+                left: Math.round(sampleRect.left),
+                top: Math.round(sampleRect.top),
+                right: Math.round(sampleRect.right),
+                bottom: Math.round(sampleRect.bottom),
+              }
+            : null,
+          vw,
+          vh,
+        },
       });
+    }
+    if (req.expectDisabled) {
+      for (const el of matched) {
+        const isDisabled =
+          el.hasAttribute('disabled') || el.getAttribute('aria-disabled') === 'true';
+        if (!isDisabled) {
+          violations.push({
+            category: 'toast-expected-disabled-control-enabled',
+            selector: req.selector,
+            message: `Control ${req.label} (${req.selector}) is declared expectDisabled=true but is unexpectedly enabled`,
+          });
+        }
+      }
     }
     requiredElements.push(...matched);
   }
@@ -601,6 +666,76 @@ export function auditToastLayoutAssertions(options = {}) {
     toastCount: visibleToasts.length,
     checkedControls: candidateControls.length,
   };
+}
+
+/**
+ * Selects ALL drawer-mode required controls by explicit role (`header` + `bottom-bar`),
+ * ensuring all 4 Communication header actions (including the 2 testid-selected import buttons)
+ * and bottom `.batch-bar` CTAs are audited when the non-maximized drawer is open.
+ */
+export function selectDrawerControls(spec) {
+  return (spec?.requiredControls || []).filter(
+    (c) => c.role === 'header' || c.role === 'bottom-bar',
+  );
+}
+
+/**
+ * Pure verifier for the live bottom-drawer height lifecycle while the drawer remains open
+ * across: (a) before notices / baseline ceiling -> (b) expanded dual notices clamp ->
+ * (c) after notices removed (automatic height restoration without clobbering user preference).
+ */
+export function verifyDrawerHeightRestoration({
+  preferredHeight,
+  actualPreferredCssVar,
+  expectedNoNoticeHeight,
+  expandedDualNoticeHeight,
+  restoredNoNoticeHeight,
+  workspaceBottom,
+  toolContentBottom,
+  documentContentHeight,
+  minDocumentContentHeightPx = MIN_DOCUMENT_CONTENT_HEIGHT_PX,
+}) {
+  const violations = [];
+  if (
+    typeof actualPreferredCssVar === 'string' &&
+    actualPreferredCssVar.trim() !== `${preferredHeight}px`
+  ) {
+    violations.push({
+      category: 'toast-tools-pref-clobbered',
+      selector: '.app-shell',
+      message: `Expected preferred --panel-tools-height to stay ${preferredHeight}px under dynamic clamp, found "${actualPreferredCssVar}"`,
+    });
+  }
+  if (toolContentBottom > workspaceBottom + 1.5) {
+    violations.push({
+      category: 'toast-tools-overflow-workspace',
+      selector: '.bottom-tools .tool-content',
+      message: `Bottom tool window extends past .central-workspace bottom after notice removal (${Math.round(toolContentBottom)}px > ${Math.round(workspaceBottom)}px)`,
+    });
+  }
+  if (documentContentHeight < minDocumentContentHeightPx - 0.5) {
+    violations.push({
+      category: 'toast-document-content-crushed',
+      selector: '.document-content',
+      message: `Document content height (${Math.round(documentContentHeight)}px) dropped below ${minDocumentContentHeightPx}px after drawer restoration`,
+    });
+  }
+  if (
+    restoredNoNoticeHeight < expectedNoNoticeHeight - 6 ||
+    restoredNoNoticeHeight <= expandedDualNoticeHeight + 20
+  ) {
+    violations.push({
+      category: 'toast-tools-height-not-restored',
+      selector: '.bottom-tools .tool-content',
+      message: `Bottom tool content height failed to restore after notices were removed (expanded=${Math.round(expandedDualNoticeHeight)}px, restored=${Math.round(restoredNoNoticeHeight)}px, expected~=${Math.round(expectedNoNoticeHeight)}px)`,
+      detail: {
+        expandedDualNoticeHeight: Math.round(expandedDualNoticeHeight),
+        restoredNoNoticeHeight: Math.round(restoredNoNoticeHeight),
+        expectedNoNoticeHeight: Math.round(expectedNoNoticeHeight),
+      },
+    });
+  }
+  return violations;
 }
 
 function serializeFixtureSpec(fixtureId) {
@@ -748,6 +883,15 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
       });
     }
 
+    // Wait a frame so view-level ResizeObservers (e.g. CommFrameDetailPane's #1315 draft-row
+    // scroll keeper) settle after `.document-content` shrinks, then scroll to top so header,
+    // tab, filter, and sticky bottom controls are audited from the scrollport's top position.
+    await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const content = document.querySelector('.document-content');
+      if (content) content.scrollTop = 0;
+    });
+
     const expandedAudit = await page.evaluate(auditToastLayoutAssertions, {
       fixtureId,
       maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
@@ -779,10 +923,20 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
       });
     }
 
-    // P1-3: Non-maximized Operation Log dragged to 60% ceiling + expanded dual notices must keep
-    // `.document-content` >= 160 px with unobstructed, clickable document controls and restore
-    // preferred panel height after notices collapse.
+    // P1-3 + P2-2: Non-maximized Operation Log + expanded dual notices must:
+    //   (a) keep `.document-content` >= 160 px & `.tool-content` inside `.central-workspace`,
+    //   (b) verify ALL 4 Communication header roles (incl. expectDisabled on import buttons) & `.batch-bar`,
+    //   (c) while drawer STAYS OPEN, automatically restore `.tool-content` height back to available user
+    //       preference once notices are removed (before separately exercising keyboard `End` resize).
     if (fixtureId === 'toast-review/comm-bit-overlap-dual') {
+      const drawerProtectedSelectors = [
+        '[data-testid="comm-dbc-delta-btn"]',
+        '[data-testid="comm-import-ldf-btn"]',
+        '.comm-page-header button',
+        '.batch-bar button',
+      ];
+      const drawerControls = selectDrawerControls(serializedSpec);
+
       const openLogBtn = targetToast
         .locator('button')
         .filter({ hasText: /查看操作日志|Operation Log/i })
@@ -791,20 +945,44 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
       await page.waitForSelector('.bottom-tools.is-open:not(.is-maximized) .panel-resize-tools', {
         timeout: 3000,
       });
-      // 1) Simulate user having dragged bottom tool window to the full 60% preferred ceiling
-      //    (`390px`) BEFORE dual notices expanded -> `--panel-tools-max-height` must dynamically
-      //    clamp `.tool-content` so `.document-content` stays >= 160 px without clobbering
-      //    the user's preferred `--panel-tools-height`.
-      await page.evaluate(async () => {
+
+      // Compute exact 60% preferred ceiling for current viewport (e.g. 391px at 1080x720, 495px at 1440x900).
+      const baselineBudget = await page.evaluate(async () => {
+        const ws = document.querySelector('.central-workspace');
+        const tabs =
+          document.querySelector('.document-tabs-shell')?.getBoundingClientRect().height ?? 0;
+        const toolHeader =
+          document.querySelector('.bottom-tools .tool-header')?.getBoundingClientRect().height ||
+          30;
+        const wsHeight = ws?.clientHeight ?? 650;
+        const preferred = Math.floor(Math.min(600, wsHeight * 0.6));
+        const minDoc = Math.min(180, Math.round(wsHeight * 0.3));
+        const expectedNoNoticeHeight = Math.max(
+          64,
+          Math.floor(Math.min(preferred, wsHeight - tabs - toolHeader - minDoc)),
+        );
         const shell = document.querySelector('.app-shell');
-        if (shell) shell.style.setProperty('--panel-tools-height', '390px');
+        if (shell) shell.style.setProperty('--panel-tools-height', `${preferred}px`);
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const content = document.querySelector('.document-content');
+        if (content) content.scrollTop = 0;
+        await new Promise((r) => requestAnimationFrame(r));
+        const toolsRect = document
+          .querySelector('.bottom-tools .tool-content')
+          ?.getBoundingClientRect();
+        const wsRect = ws?.getBoundingClientRect();
+        const docRect = document.querySelector('.document-content')?.getBoundingClientRect();
+        return {
+          preferred,
+          expectedNoNoticeHeight,
+          expandedDualNoticeHeight: toolsRect?.height ?? 0,
+          expandedToolsBottom: toolsRect?.bottom ?? 0,
+          expandedWorkspaceBottom: wsRect?.bottom ?? 0,
+          expandedDocHeight: docRect?.height ?? 0,
+        };
       });
-      const drawerProtectedSelectors = ['.comm-page-header button', '.batch-bar button'];
-      const drawerControls = serializedSpec.requiredControls.filter(
-        (c) => c.selector.includes('.comm-page-header') || c.selector.includes('.batch-bar'),
-      );
-      const preDragDrawerAudit = await page.evaluate(auditToastLayoutAssertions, {
+
+      const expandedDrawerAudit = await page.evaluate(auditToastLayoutAssertions, {
         fixtureId,
         maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
         minDocumentContentHeightPx: MIN_DOCUMENT_CONTENT_HEIGHT_PX,
@@ -815,53 +993,172 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
           requiredControls: drawerControls,
         },
       });
-      violations.push(...(preDragDrawerAudit?.violations || []));
-      const preservedPrefHeight = await page.evaluate(() =>
-        document.querySelector('.app-shell')?.style.getPropertyValue('--panel-tools-height'),
-      );
-      if (preservedPrefHeight?.trim() !== '390px') {
+      violations.push(...(expandedDrawerAudit?.violations || []));
+      violations.push(...(await runTrialClicks(page, drawerControls)));
+
+      // Collapse details cleanly (drawer remains OPEN)
+      const collapseRestoreViolation = await assertStateRestored('collapse-details', async () => {
+        await detailsTrigger.click({ timeout: 3000 });
+        await page.waitForFunction(
+          (kind) =>
+            document
+              .querySelector(`[data-testid="workspace-notice-toast"][data-summary-kind="${kind}"]`)
+              ?.getAttribute('data-details-open') === 'false',
+          spec.expandKind,
+          { timeout: 3000 },
+        );
+      });
+      if (collapseRestoreViolation) violations.push(collapseRestoreViolation);
+
+      // Real click on Revert changes (drawer remains OPEN): `.batch-bar` detaches, persistent save error stays.
+      const revertBtn = page.locator('.batch-bar button').nth(1);
+      await revertBtn.click({ timeout: 3000 });
+      await page.waitForSelector('.batch-bar', { state: 'detached', timeout: 3000 });
+      const persistentAfterRevert = await page
+        .locator('[data-testid="workspace-notice-toast"][data-persistent="true"]')
+        .count();
+      if (persistentAfterRevert !== 1) {
         violations.push({
-          category: 'toast-tools-pref-clobbered',
-          selector: '.app-shell',
-          message: `Expected preferred --panel-tools-height to stay 390px under dynamic clamp, found ${preservedPrefHeight}`,
+          category: 'toast-persistent-contract',
+          selector: '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+          message: `Expected persistent saveErrorNotice to remain after Revert changes click, found ${persistentAfterRevert}`,
         });
       }
 
-      // 2) Pressing `End` on the resize handle drags to the maximum allowed height -> still keeps
-      //    `.document-content` >= 160 px with unobstructed, clickable header & `.batch-bar` CTAs!
+      // Dismiss persistent save error first, then any remaining non-persistent notice while drawer
+      // STAYS OPEN -> 0 notices remain!
+      const closePersistentBtn = page
+        .locator(
+          '[data-testid="workspace-notice-toast"][data-persistent="true"] .notice-toast-close',
+        )
+        .first();
+      await closePersistentBtn.click({ timeout: 3000 });
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll(
+            '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+          ).length === 0,
+        null,
+        { timeout: 3000 },
+      );
+      while ((await page.locator('[data-testid="workspace-notice-toast"]').count()) > 0) {
+        await page
+          .locator('[data-testid="workspace-notice-toast"] .notice-toast-close')
+          .first()
+          .click({ timeout: 3000 });
+        await page.waitForTimeout(80);
+      }
+      await page.waitForFunction(
+        () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 0,
+        null,
+        { timeout: 3000 },
+      );
+
+      // Measure live restored tool-content height & workspace bottom boundary with 0 notices!
+      const restoredMetrics = await page.evaluate(async () => {
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const wsRect = document.querySelector('.central-workspace')?.getBoundingClientRect();
+        const toolsRect = document
+          .querySelector('.bottom-tools .tool-content')
+          ?.getBoundingClientRect();
+        const docRect = document.querySelector('.document-content')?.getBoundingClientRect();
+        const prefVar =
+          document.querySelector('.app-shell')?.style.getPropertyValue('--panel-tools-height') ||
+          '';
+        return {
+          restoredNoNoticeHeight: toolsRect?.height ?? 0,
+          toolContentBottom: toolsRect?.bottom ?? 0,
+          workspaceBottom: wsRect?.bottom ?? 0,
+          documentContentHeight: docRect?.height ?? 0,
+          actualPreferredCssVar: prefVar,
+        };
+      });
+      violations.push(
+        ...verifyDrawerHeightRestoration({
+          preferredHeight: baselineBudget.preferred,
+          actualPreferredCssVar: restoredMetrics.actualPreferredCssVar,
+          expectedNoNoticeHeight: baselineBudget.expectedNoNoticeHeight,
+          expandedDualNoticeHeight: baselineBudget.expandedDualNoticeHeight,
+          restoredNoNoticeHeight: restoredMetrics.restoredNoNoticeHeight,
+          workspaceBottom: restoredMetrics.workspaceBottom,
+          toolContentBottom: restoredMetrics.toolContentBottom,
+          documentContentHeight: restoredMetrics.documentContentHeight,
+          minDocumentContentHeightPx: MIN_DOCUMENT_CONTENT_HEIGHT_PX,
+        }),
+      );
+
+      // Separately test re-mounting a notice while drawer is open + keyboard `End` resize ceiling!
+      await page.keyboard.press('Control+s');
+      await page.waitForSelector('[data-testid="workspace-notice-toast"][data-persistent="true"]', {
+        timeout: 3000,
+      });
       const drawerHandle = page.locator('.panel-resize-tools').first();
       await drawerHandle.focus();
       await drawerHandle.press('End');
-      await page.evaluate(async () => {
+      const endKeyMetrics = await page.evaluate(async () => {
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const wsRect = document.querySelector('.central-workspace')?.getBoundingClientRect();
+        const toolsRect = document
+          .querySelector('.bottom-tools .tool-content')
+          ?.getBoundingClientRect();
+        const docRect = document.querySelector('.document-content')?.getBoundingClientRect();
+        return {
+          docHeight: docRect?.height ?? 0,
+          toolsBottom: toolsRect?.bottom ?? 0,
+          wsBottom: wsRect?.bottom ?? 0,
+        };
       });
-      const drawerExpandedAudit = await page.evaluate(auditToastLayoutAssertions, {
-        fixtureId,
-        maxCollapsedHeightPx: TOAST_MAX_COLLAPSED_HEIGHT_PX,
-        minDocumentContentHeightPx: MIN_DOCUMENT_CONTENT_HEIGHT_PX,
-        allowExpandedDetails: true,
-        protectedSelectors: drawerProtectedSelectors,
-        fixtureSpec: {
-          ...serializedSpec,
-          requiredControls: drawerControls,
-        },
-      });
-      violations.push(...(drawerExpandedAudit?.violations || []));
-      violations.push(...(await runTrialClicks(page, drawerControls)));
+      if (endKeyMetrics.docHeight < MIN_DOCUMENT_CONTENT_HEIGHT_PX - 0.5) {
+        violations.push({
+          category: 'toast-document-content-crushed',
+          selector: '.document-content',
+          message: `After End key resize with notice open, .document-content height (${Math.round(endKeyMetrics.docHeight)}px) dropped below ${MIN_DOCUMENT_CONTENT_HEIGHT_PX}px`,
+        });
+      }
+      if (endKeyMetrics.toolsBottom > endKeyMetrics.wsBottom + 1.5) {
+        violations.push({
+          category: 'toast-tools-overflow-workspace',
+          selector: '.bottom-tools .tool-content',
+          message: `After End key resize, .tool-content bottom (${Math.round(endKeyMetrics.toolsBottom)}px) exceeded .central-workspace bottom (${Math.round(endKeyMetrics.wsBottom)}px)`,
+        });
+      }
 
-      // Restore bottom tool window closed cleanly (never swallowing restore errors).
-      const closeDrawerViolation = await assertStateRestored('close-bottom-drawer', async () => {
-        const bottomToggle = page.locator('[data-testid="layout-toggle-bottom"]');
-        await bottomToggle.click({ timeout: 3000 });
-        await page.waitForFunction(() => !document.querySelector('.bottom-tools.is-open'), null, {
-          timeout: 3000,
-        });
-        await page.evaluate(() => {
-          const shell = document.querySelector('.app-shell');
-          if (shell) shell.style.removeProperty('--panel-tools-height');
-        });
-      });
-      if (closeDrawerViolation) violations.push(closeDrawerViolation);
+      // Cleanly dismiss re-triggered persistent notice and close bottom drawer (never swallowing errors).
+      const closeAfterEndViolation = await assertStateRestored(
+        'close-notice-and-bottom-drawer',
+        async () => {
+          await page
+            .locator(
+              '[data-testid="workspace-notice-toast"][data-persistent="true"] .notice-toast-close',
+            )
+            .first()
+            .click({ timeout: 3000 });
+          await page.waitForFunction(
+            () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 0,
+            null,
+            { timeout: 3000 },
+          );
+          const bottomToggle = page.locator('[data-testid="layout-toggle-bottom"]');
+          await bottomToggle.click({ timeout: 3000 });
+          await page.waitForFunction(() => !document.querySelector('.bottom-tools.is-open'), null, {
+            timeout: 3000,
+          });
+          await page.evaluate(() => {
+            const shell = document.querySelector('.app-shell');
+            if (shell) shell.style.removeProperty('--panel-tools-height');
+          });
+        },
+      );
+      if (closeAfterEndViolation) violations.push(closeAfterEndViolation);
+
+      // Verify remaining header & tab controls stay unobstructed and clickable after full teardown.
+      violations.push(
+        ...(await runTrialClicks(
+          page,
+          serializedSpec.requiredControls.filter((c) => c.role !== 'bottom-bar'),
+        )),
+      );
+      return violations;
     }
 
     // Collapse details cleanly and assert collapsed state returns
@@ -885,51 +1182,8 @@ export async function runToastPostCaptureInteractiveAssertions(page, { fixtureId
     });
   }
 
-  // 2. Real bottom primary CTA click verification (after screenshot, so zero risk to capture!)
-  if (fixtureId === 'toast-review/comm-bit-overlap-dual') {
-    const revertBtn = page.locator('.batch-bar button').nth(1);
-    try {
-      await revertBtn.click({ timeout: 3000 });
-      await page.waitForSelector('.batch-bar', { state: 'detached', timeout: 3000 });
-      const persistentCount = await page
-        .locator('[data-testid="workspace-notice-toast"][data-persistent="true"]')
-        .count();
-      if (persistentCount !== 1) {
-        violations.push({
-          category: 'toast-persistent-contract',
-          selector: '[data-testid="workspace-notice-toast"][data-persistent="true"]',
-          message: `Expected persistent saveErrorNotice to remain after Revert changes click, found ${persistentCount}`,
-        });
-      }
-      // Verify dismissing the persistent notice leaves 0 notices and keeps header controls unobstructed
-      const closeBtn = page
-        .locator(
-          '[data-testid="workspace-notice-toast"][data-persistent="true"] .notice-toast-close',
-        )
-        .first();
-      await closeBtn.click({ timeout: 3000 });
-      await page.waitForFunction(
-        () =>
-          document.querySelectorAll(
-            '[data-testid="workspace-notice-toast"][data-persistent="true"]',
-          ).length === 0,
-        null,
-        { timeout: 3000 },
-      );
-      violations.push(
-        ...(await runTrialClicks(
-          page,
-          serializedSpec.requiredControls.filter((c) => !c.selector.includes('.batch-bar')),
-        )),
-      );
-    } catch (err) {
-      violations.push({
-        category: 'toast-real-click-blocked',
-        selector: '.batch-bar button:nth-of-type(2)',
-        message: `Real click on Revert changes button failed under dual notices: ${err instanceof Error ? err.message : String(err)}`,
-      });
-    }
-  } else if (fixtureId === 'toast-review/diag-openuri-dual') {
+  // 2. Real bottom primary CTA click verification for Diagnostics & Delivery (after screenshot, zero risk to capture!)
+  if (fixtureId === 'toast-review/diag-openuri-dual') {
     const readBtn = page.locator('[data-testid="diag-did-read-testbench"]');
     try {
       await readBtn.scrollIntoViewIfNeeded({ timeout: 3000 });

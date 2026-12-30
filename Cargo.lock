@@ -261,7 +261,9 @@ dependencies = [
 name = "autosar-config-desktop"
 version = "0.5.0"
 dependencies = [
+ "async-io",
  "autosar-config-core",
+ "futures-lite",
  "heck",
  "libc",
  "parking_lot",

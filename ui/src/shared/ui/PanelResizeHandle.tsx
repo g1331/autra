@@ -147,10 +147,16 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     if (!node) return;
     let frame = 0;
     let lastPanel: HTMLElement | null = null;
+    let lastRoot: HTMLElement | null = null;
+    const container = node.closest(kind === 'tools' ? '.central-workspace' : '.workspace-frame');
+    const fallbackRoot =
+      node.closest<HTMLElement>('.app-shell') ??
+      (container instanceof HTMLElement ? container : null);
     const sync = () => {
       const current = geometry(node, kind);
       if (!current) return;
       lastPanel = current.panel;
+      lastRoot = current.root;
       // Constrain the rendered panel without overwriting the user's preferred
       // size, so shrinking the window or expanding workbench notices preserves
       // `.document-content` and automatically restores the layout afterwards.
@@ -171,19 +177,26 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     };
     const observed = new Set<Element>();
     const observer = new ResizeObserver(scheduleSync);
-    const observeTarget = (el: Element | null) => {
-      if (!el || observed.has(el)) return;
-      observer.observe(el);
-      observed.add(el);
-    };
-    const container = node.closest(kind === 'tools' ? '.central-workspace' : '.workspace-frame');
     const syncObservedChildren = () => {
       if (!container) return;
-      observeTarget(container);
+      const nextTargets = new Set<Element>([container]);
       for (const panel of container.querySelectorAll(
         '.project-tree, .inspector-pane, .tool-content, .document-tabs-shell, .notice-toast-stack',
       )) {
-        observeTarget(panel);
+        nextTargets.add(panel);
+      }
+      // Release removed nodes promptly so dynamically mounted/unmounted notice stacks never leak.
+      for (const prev of Array.from(observed)) {
+        if (!nextTargets.has(prev)) {
+          observer.unobserve(prev);
+          observed.delete(prev);
+        }
+      }
+      for (const target of nextTargets) {
+        if (!observed.has(target)) {
+          observer.observe(target);
+          observed.add(target);
+        }
       }
     };
     syncObservedChildren();
@@ -199,10 +212,13 @@ export function PanelResizeHandle({ kind }: { kind: Panel }) {
     frame = requestAnimationFrame(sync);
     return () => {
       observer.disconnect();
+      observed.clear();
       mutationObserver?.disconnect();
       cancelAnimationFrame(frame);
-      if (kind === 'tools' && lastPanel) {
-        lastPanel.style.removeProperty('max-height');
+      if (kind === 'tools') {
+        lastPanel?.style.removeProperty('max-height');
+        // Clear dynamic ceiling variable on unmount while strictly preserving `--panel-tools-height`.
+        (lastRoot ?? fallbackRoot)?.style.removeProperty(panels[kind].maxVariable);
       }
       drag.current?.root.classList.remove('panel-resizing');
       drag.current?.root.style.removeProperty('--panel-resize-cursor');

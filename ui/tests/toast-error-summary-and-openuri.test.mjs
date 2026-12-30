@@ -25,8 +25,10 @@ import {
   assertStateRestored,
   auditToastLayoutAssertions,
   runTrialClicks,
+  selectDrawerControls,
   TOAST_FIXTURE_SPECS,
   TOAST_MAX_COLLAPSED_HEIGHT_PX,
+  verifyDrawerHeightRestoration,
 } from './ui-review/toast-assertions.mjs';
 
 const SHA_1 = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
@@ -1591,5 +1593,278 @@ describe('Issue #1307 R2 P2-5: real App dual-card persistence, independent dismi
       expect(restoredMax).toBeGreaterThanOrEqual(380);
       expect(shell.style.getPropertyValue('--panel-tools-height')).toBe('387px');
     });
+  });
+
+  test('R4 P2-1: PanelResizeHandle unobserves removed notice nodes across mount/remount cycles and clears root --panel-tools-max-height on unmount while preserving --panel-tools-height', async () => {
+    const activeObserved = new Set();
+    const unobservedLog = [];
+    const OriginalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class SpyResizeObserver {
+      observe(el) {
+        activeObserved.add(el);
+      }
+      unobserve(el) {
+        activeObserved.delete(el);
+        unobservedLog.push(el);
+      }
+      disconnect() {
+        activeObserved.clear();
+      }
+    };
+
+    try {
+      const view = render(
+        React.createElement(
+          'div',
+          { className: 'app-shell', style: { '--panel-tools-height': '387px' } },
+          React.createElement(
+            'section',
+            { className: 'central-workspace' },
+            React.createElement('div', { className: 'document-tabs-shell' }),
+            React.createElement('div', { className: 'document-content' }),
+            React.createElement(
+              'section',
+              { className: 'bottom-tools is-open' },
+              React.createElement(PanelResizeHandle, { kind: 'tools' }),
+              React.createElement('div', { className: 'tool-header' }),
+              React.createElement('div', { className: 'tool-content' }),
+            ),
+          ),
+        ),
+      );
+
+      const shell = view.container.querySelector('.app-shell');
+      const workspace = view.container.querySelector('.central-workspace');
+      const tabs = view.container.querySelector('.document-tabs-shell');
+      const docContent = view.container.querySelector('.document-content');
+      const toolHeader = view.container.querySelector('.tool-header');
+      const toolContent = view.container.querySelector('.tool-content');
+      Object.defineProperty(workspace, 'clientWidth', { configurable: true, value: 1012 });
+      Object.defineProperty(workspace, 'clientHeight', { configurable: true, value: 646 });
+      const setRect = (el, w, h) => {
+        const r = { width: w, height: h, top: 0, left: 0, right: w, bottom: h };
+        el.getClientRects = () => [r];
+        el.getBoundingClientRect = () => r;
+      };
+      setRect(tabs, 1012, 36);
+      setRect(toolHeader, 1012, 30);
+      setRect(toolContent, 1012, 230);
+
+      // Cycle 1: mount notice #1 -> observed; remove notice #1 -> unobserved & deleted from active set
+      const notice1 = document.createElement('div');
+      notice1.className = 'notice-toast-stack';
+      setRect(notice1, 1012, 138);
+      workspace.insertBefore(notice1, docContent);
+      await waitFor(() => expect(activeObserved.has(notice1)).toBe(true));
+
+      notice1.remove();
+      await waitFor(() => {
+        expect(activeObserved.has(notice1)).toBe(false);
+        expect(unobservedLog).toContain(notice1);
+      });
+
+      // Cycle 2: mount notice #2 -> ONLY notice #2 is observed (notice #1 stays gone!)
+      const notice2 = document.createElement('div');
+      notice2.className = 'notice-toast-stack';
+      setRect(notice2, 1012, 220);
+      workspace.insertBefore(notice2, docContent);
+      await waitFor(() => {
+        expect(activeObserved.has(notice2)).toBe(true);
+        expect(activeObserved.has(notice1)).toBe(false);
+      });
+
+      // Trigger sync to publish root `--panel-tools-max-height`, then remove notice #2
+      fireEvent.keyDown(view.getByRole('separator'), { key: 'End' });
+      await waitFor(() =>
+        expect(shell.style.getPropertyValue('--panel-tools-max-height')).toMatch(/^\d+px$/),
+      );
+      shell.style.setProperty('--panel-tools-height', '387px');
+      notice2.remove();
+      await waitFor(() => {
+        expect(activeObserved.has(notice2)).toBe(false);
+        expect(unobservedLog).toContain(notice2);
+      });
+
+      // Unmount handle -> root `--panel-tools-max-height` & inline `max-height` are cleared,
+      // while user preferred `--panel-tools-height` is strictly preserved!
+      view.unmount();
+      expect(shell.style.getPropertyValue('--panel-tools-max-height')).toBe('');
+      expect(toolContent.style.maxHeight).toBe('');
+      expect(shell.style.getPropertyValue('--panel-tools-height')).toBe('387px');
+      expect(activeObserved.size).toBe(0);
+    } finally {
+      globalThis.ResizeObserver = OriginalResizeObserver;
+    }
+  });
+
+  test('R4 P2-2: falsifiable negative counterexamples for drawer 4 header roles, expectDisabled enforcement, workspace bottom overflow, and height restoration', () => {
+    const commSpec = TOAST_FIXTURE_SPECS['toast-review/comm-bit-overlap-dual'];
+    const drawerControls = selectDrawerControls(commSpec);
+
+    // Must explicitly select ALL 4 Communication header roles (incl. both testid import buttons) + .batch-bar!
+    const drawerSelectors = drawerControls.map((c) => c.selector);
+    expect(drawerSelectors).toContain('[data-testid="comm-dbc-delta-btn"]');
+    expect(drawerSelectors).toContain('[data-testid="comm-import-ldf-btn"]');
+    expect(drawerSelectors.filter((s) => s.includes('.comm-page-header'))).toHaveLength(2);
+    expect(drawerSelectors).toContain('.batch-bar button');
+    expect(drawerControls.filter((c) => c.role === 'header')).toHaveLength(4);
+
+    const mockRect = (el, { left, top, right, bottom }) => {
+      const rect = {
+        left,
+        top,
+        right,
+        bottom,
+        width: right - left,
+        height: bottom - top,
+        x: left,
+        y: top,
+      };
+      el.getBoundingClientRect = () => rect;
+    };
+
+    // Build drawer-mode DOM with 3 falsifiable bugs injected:
+    //  ① Missing `[data-testid="comm-import-ldf-btn"]` ONLY in drawer state -> `toast-target-control-missing`
+    //  ② `[data-testid="comm-dbc-delta-btn"]` is mistakenly ENABLED despite `expectDisabled: true` -> `toast-expected-disabled-control-enabled`
+    //  ③ `.tool-content` extends 40px past `.central-workspace` bottom -> `toast-tools-overflow-workspace`
+    document.body.innerHTML = `
+      <section class="central-workspace">
+        <div class="notice-toast-stack" data-testid="workspace-notice-stack">
+          <aside class="notice-toast" data-testid="workspace-notice-toast" data-persistent="true" data-summary-kind="save-permission" data-details-open="false">
+            <p class="notice-toast-message">保存失败，当前目录无写入权限。</p>
+          </aside>
+          <aside class="notice-toast" data-testid="workspace-notice-toast" data-summary-kind="bit-overlap" data-details-open="true">
+            <p class="notice-toast-message">信号位重叠：ChassisTelemetryFdRx 中 VehicleWheelSpeedFL / YawRateOverlapSensor 在位 16–23 冲突。</p>
+          </aside>
+        </div>
+        <div class="document-content">
+          <div class="comm-page-header">
+            <button type="button" data-testid="comm-dbc-delta-btn">导入 / 更新 DBC</button>
+            <button type="button" data-testid="comm-export-dbc-btn">按通道导出 DBC</button>
+            <button type="button" data-testid="comm-ecuc-btn">在标准模块树中精调</button>
+          </div>
+          <div class="batch-bar">
+            <button type="button">预览更改</button>
+            <button type="button">还原更改</button>
+          </div>
+        </div>
+        <section class="bottom-tools is-open">
+          <div class="tool-content"></div>
+        </section>
+      </section>
+    `;
+
+    const ws = document.querySelector('.central-workspace');
+    const stack = document.querySelector('[data-testid="workspace-notice-stack"]');
+    const toasts = [...document.querySelectorAll('[data-testid="workspace-notice-toast"]')];
+    const docContent = document.querySelector('.document-content');
+    const bottomTools = document.querySelector('.bottom-tools');
+    const toolContent = document.querySelector('.tool-content');
+    mockRect(ws, { left: 54, top: 40, right: 1066, bottom: 692 });
+    mockRect(stack, { left: 54, top: 76, right: 1066, bottom: 296 });
+    mockRect(toasts[0], { left: 64, top: 82, right: 1056, bottom: 140 });
+    mockRect(toasts[1], { left: 64, top: 145, right: 1056, bottom: 290 });
+    for (const toast of toasts) {
+      const msg = toast.querySelector('.notice-toast-message');
+      mockRect(msg, { left: 160, top: 90, right: 860, bottom: 112 });
+      Object.defineProperty(msg, 'clientHeight', { configurable: true, value: 22 });
+      Object.defineProperty(msg, 'scrollHeight', { configurable: true, value: 22 });
+      Object.defineProperty(msg, 'clientWidth', { configurable: true, value: 700 });
+      Object.defineProperty(msg, 'scrollWidth', { configurable: true, value: 700 });
+    }
+    mockRect(docContent, { left: 54, top: 296, right: 1066, bottom: 476 }); // 180px >= 160px
+    // Overflow past workspace bottom (732 > 692)!
+    mockRect(bottomTools, { left: 54, top: 476, right: 1066, bottom: 732 });
+    mockRect(toolContent, { left: 54, top: 506, right: 1066, bottom: 732 });
+
+    const dbcBtn = document.querySelector('[data-testid="comm-dbc-delta-btn"]');
+    const exportBtn = document.querySelector('[data-testid="comm-export-dbc-btn"]');
+    const ecucBtn = document.querySelector('[data-testid="comm-ecuc-btn"]');
+    const batchBtns = [...document.querySelectorAll('.batch-bar button')];
+    mockRect(dbcBtn, { left: 500, top: 304, right: 620, bottom: 332 });
+    mockRect(exportBtn, { left: 630, top: 304, right: 760, bottom: 332 });
+    mockRect(ecucBtn, { left: 770, top: 304, right: 900, bottom: 332 });
+    mockRect(batchBtns[0], { left: 820, top: 430, right: 910, bottom: 458 });
+    mockRect(batchBtns[1], { left: 920, top: 430, right: 1010, bottom: 458 });
+
+    const allBtns = [dbcBtn, exportBtn, ecucBtn, ...batchBtns];
+    const origHit = document.elementFromPoint;
+    document.elementFromPoint = (x, y) =>
+      allBtns.find((b) => {
+        const r = b.getBoundingClientRect();
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      }) || document.body;
+
+    // jsdom-safe drawer controls mirroring the 4 header roles + .batch-bar
+    const jsdomDrawerSpec = {
+      expectedCount: 2,
+      expectedPersistentCount: 1,
+      expectedKinds: ['save-permission', 'bit-overlap'],
+      expectedHeadlinePatterns: {},
+      requiredControls: [
+        drawerControls[0], // [data-testid="comm-dbc-delta-btn"] expectDisabled: true
+        drawerControls[1], // [data-testid="comm-import-ldf-btn"] (MISSING from DOM!)
+        {
+          role: 'header',
+          selector: '[data-testid="comm-export-dbc-btn"]',
+          minCount: 1,
+          label: 'Export DBC',
+          trialClick: true,
+        },
+        {
+          role: 'header',
+          selector: '[data-testid="comm-ecuc-btn"]',
+          minCount: 1,
+          label: 'ECUC',
+          trialClick: true,
+        },
+        drawerControls[4], // .batch-bar button
+      ],
+    };
+
+    try {
+      const badDrawer = auditToastLayoutAssertions({
+        doc: document,
+        win: window,
+        fixtureId: 'toast-review/comm-bit-overlap-dual',
+        allowExpandedDetails: true,
+        fixtureSpec: jsdomDrawerSpec,
+        protectedSelectors: ['.comm-page-header button', '.batch-bar button'],
+      });
+      const cats = new Set(badDrawer.violations.map((v) => v.category));
+      expect(cats.has('toast-target-control-missing')).toBe(true);
+      expect(cats.has('toast-expected-disabled-control-enabled')).toBe(true);
+      expect(cats.has('toast-tools-overflow-workspace')).toBe(true);
+    } finally {
+      document.elementFromPoint = origHit;
+    }
+
+    // ④ Negative counterexample: Drawer height FAILS to restore after notices are removed -> hard failure!
+    const stuckViolations = verifyDrawerHeightRestoration({
+      preferredHeight: 390,
+      actualPreferredCssVar: '390px',
+      expectedNoNoticeHeight: 390,
+      expandedDualNoticeHeight: 185,
+      restoredNoNoticeHeight: 185, // stayed stuck at clamped 185px instead of restoring to ~390px!
+      workspaceBottom: 692,
+      toolContentBottom: 692,
+      documentContentHeight: 400,
+    });
+    expect(stuckViolations.some((v) => v.category === 'toast-tools-height-not-restored')).toBe(
+      true,
+    );
+
+    // Clean pass for verifyDrawerHeightRestoration:
+    const okRestore = verifyDrawerHeightRestoration({
+      preferredHeight: 390,
+      actualPreferredCssVar: '390px',
+      expectedNoNoticeHeight: 390,
+      expandedDualNoticeHeight: 185,
+      restoredNoNoticeHeight: 390,
+      workspaceBottom: 692,
+      toolContentBottom: 692,
+      documentContentHeight: 196,
+    });
+    expect(okRestore).toEqual([]);
   });
 });
