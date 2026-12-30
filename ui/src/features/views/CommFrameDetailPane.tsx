@@ -6,16 +6,18 @@ import {
   ArrowUpRight,
   CircleCheck,
   GitFork,
+  HelpCircle,
   Info,
   Layers,
   MessageSquareText,
   RefreshCw,
 } from 'lucide-react';
+import { Popover } from 'radix-ui';
 import { useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { CommBitByteSelection } from '../../app/viewNavigationMemory';
 import type { Workbench } from '../../app/useWorkbench';
-import { Badge, Banner, Button, HelpHint, SelectField } from '../../shared/ui';
+import { Badge, Banner, Button, Tooltip, SelectField } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
 import { formatIdentifier, parseNonNegativeInt } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -32,7 +34,7 @@ import { disambiguateSignalLabels } from './signalLabelDisambiguation';
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
 const FD_DLC_OPTIONS = [1, 2, 4, 6, 8, 12, 16, 20, 24, 32, 48, 64];
-const DEFAULT_SIGNAL_RATIO = 0.3;
+const DEFAULT_SIGNAL_RATIO = 0.46;
 const MIN_SIGNAL_RATIO = 0.22;
 const MAX_SIGNAL_RATIO = 0.72;
 const LONG_FRAME_COMMENT_LEN = 48;
@@ -41,7 +43,7 @@ const DEFAULT_VISIBLE_VAL_CHIPS = 4;
 const COMPACT_DETAIL_MAX_WIDTH = 740;
 const FIXED_COLS_WITH_FIRST_TIMEOUT_PX = 582;
 const FIXED_COLS_BASE_PX = 560;
-const NAME_CELL_CHROME_PX = 22;
+const NAME_CELL_CHROME_PX = 26;
 const MONO_CHAR_WIDTH_PX = 7.6;
 
 function endianOptionLabel(lexeme: string): string {
@@ -69,6 +71,37 @@ function signalTypeOptionLabel(lexeme: string): string {
     SINT64: 'Sint64',
   };
   return map[lexeme.toUpperCase()] ?? lexeme;
+}
+
+function FirstTimeoutHelp() {
+  const { t } = useLocale();
+  const label = t('editor.comm.firstTimeoutHelpLabel');
+  return (
+    <Popover.Root>
+      <Popover.Trigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="help-hint-btn comm-timeout-trigger"
+          aria-label={label}
+          data-testid="comm-first-timeout-help"
+          icon={<HelpCircle size={iconSize.inline} aria-hidden="true" />}
+        />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="comm-timeout-popover"
+          aria-label={label}
+          side="top"
+          sideOffset={4}
+          collisionPadding={8}
+          onOpenAutoFocus={(event) => event.preventDefault()}
+        >
+          {t('editor.comm.firstTimeoutHelp')}
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
 }
 
 export function CommFrameDetailPane({
@@ -116,6 +149,7 @@ export function CommFrameDetailPane({
   const splitBodyRef = useRef<HTMLDivElement>(null);
   const tableWrapRef = useRef<HTMLDivElement>(null);
   const [detailWidth, setDetailWidth] = useState<number | null>(null);
+  const compactTable = detailWidth !== null && detailWidth <= COMPACT_DETAIL_MAX_WIDTH;
   const [nameColWidth, setNameColWidth] = useState<number | null>(null);
   const [signalRatio, setSignalRatio] = useState(DEFAULT_SIGNAL_RATIO);
   const [resizingSplit, setResizingSplit] = useState(false);
@@ -175,7 +209,9 @@ export function CommFrameDetailPane({
       const wrapRect = wrap.getBoundingClientRect();
       const rowRect = row.getBoundingClientRect();
       if (wrapRect.height <= 0 || rowRect.height <= 0) return;
-      const theadHeight = wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+      const theadHeight = compactTable
+        ? 0
+        : (wrap.querySelector('thead')?.getBoundingClientRect().height ?? 0);
       const visibleTop = wrapRect.top + theadHeight;
       if (rowRect.top < visibleTop) {
         wrap.scrollTop = Math.max(0, wrap.scrollTop - (visibleTop - rowRect.top) - 2);
@@ -189,11 +225,34 @@ export function CommFrameDetailPane({
   }, [
     frame.id,
     selectedSignalId,
+    compactTable,
     frameCommentExpanded,
     signalMetaExpanded,
     narrowDetail,
     narrowTab,
   ]);
+
+  // Keep the editor above the sticky batch actions when the log drawer resizes the document.
+  const hasDraft = c.changes.length > 0;
+  useLayoutEffect(() => {
+    const wrap = tableWrapRef.current;
+    const viewport = wrap?.closest('.document-content');
+    if (!wrap || !viewport || !hasDraft || !narrowDetail || narrowTab !== 'signals') return;
+    const reveal = () => {
+      if (document.activeElement?.closest('.comm-master-pane')) return;
+      const bar = viewport.querySelector('.batch-bar');
+      if (!bar || viewport.clientHeight === 0) return;
+      const bottom = viewport.getBoundingClientRect().bottom - bar.getBoundingClientRect().height;
+      const delta = wrap.getBoundingClientRect().bottom - bottom;
+      if (delta > 0) viewport.scrollTop += Math.ceil(delta);
+    };
+    reveal();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(viewport);
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, [hasDraft, narrowDetail, narrowTab]);
 
   const overlapIds = useMemo(() => {
     const ids = new Set<string>();
@@ -242,9 +301,8 @@ export function CommFrameDetailPane({
     });
     observer.observe(pane);
     return () => observer.disconnect();
-  }, [frame.id, showFirstTimeoutColumn]);
+  }, [frame.id, showFirstTimeoutColumn, narrowTab]);
 
-  const compactTable = detailWidth !== null && detailWidth <= COMPACT_DETAIL_MAX_WIDTH;
   const signalNameLabels = useMemo(() => {
     const rawNames = frame.signals.map((sig) => sig.name);
     if (detailWidth === null || detailWidth <= 0) return rawNames;
@@ -255,7 +313,7 @@ export function CommFrameDetailPane({
             (showFirstTimeoutColumn ? FIXED_COLS_WITH_FIRST_TIMEOUT_PX : FIXED_COLS_BASE_PX)) -
         NAME_CELL_CHROME_PX;
     if (availableNamePx <= 0) return rawNames;
-    const maxChars = Math.max(12, Math.floor(availableNamePx / MONO_CHAR_WIDTH_PX));
+    const maxChars = Math.max(7, Math.floor(availableNamePx / MONO_CHAR_WIDTH_PX));
     return disambiguateSignalLabels(rawNames, maxChars);
   }, [compactTable, detailWidth, frame.signals, nameColWidth, showFirstTimeoutColumn]);
 
@@ -556,13 +614,7 @@ export function CommFrameDetailPane({
               <span data-copy-role="standing" data-copy-key="editor.comm.firstTimeoutGuidance">
                 {t('editor.comm.firstTimeoutGuidance')}
               </span>
-              {compactTable ? (
-                <HelpHint
-                  label={t('editor.comm.firstTimeoutHelpLabel')}
-                  content={t('editor.comm.firstTimeoutHelp')}
-                  testId="comm-first-timeout-help"
-                />
-              ) : null}
+              {compactTable ? <FirstTimeoutHelp /> : null}
             </div>
           ) : null}
         </div>
@@ -590,15 +642,6 @@ export function CommFrameDetailPane({
             >
               {t('editor.comm.signalsSubtitle')}
             </span>
-            {canMoveSelected ? (
-              <span
-                className="comm-subhead-hint"
-                data-copy-role="standing"
-                data-copy-key="editor.comm.placeBitHint"
-              >
-                {t('editor.comm.placeBitHint')}
-              </span>
-            ) : null}
           </div>
           <div ref={tableWrapRef} className="eng-table-wrap comm-signals-table-wrap">
             <table
@@ -631,11 +674,7 @@ export function CommFrameDetailPane({
                       ) : (
                         <span className="comm-th-with-help">
                           <span>{t('editor.comm.firstTimeout')}</span>
-                          <HelpHint
-                            label={t('editor.comm.firstTimeoutHelpLabel')}
-                            content={t('editor.comm.firstTimeoutHelp')}
-                            testId="comm-first-timeout-help"
-                          />
+                          <FirstTimeoutHelp />
                         </span>
                       )}
                     </th>
@@ -750,13 +789,17 @@ export function CommFrameDetailPane({
                             />
                             <div className="sig-name-stack">
                               <div className="sig-name-primary-row">
-                                <span
-                                  className="mono cell-ellipsis"
-                                  title={sig.name}
-                                  data-signal-name={sig.name}
-                                >
-                                  {signalNameLabels[idx] ?? sig.name}
-                                </span>
+                                <Tooltip label={sig.name}>
+                                  <span
+                                    tabIndex={0}
+                                    aria-label={sig.name}
+                                    className="mono cell-ellipsis"
+                                    title={sig.name}
+                                    data-signal-name={sig.name}
+                                  >
+                                    {signalNameLabels[idx] ?? sig.name}
+                                  </span>
+                                </Tooltip>
                                 {sig.valueDescriptions.length > 0 ? (
                                   <Badge
                                     tone="neutral"
@@ -1082,6 +1125,15 @@ export function CommFrameDetailPane({
                           </span>
                         </td>
                         <td className="comm-sig-pos-cell">
+                          {!isErr && (sig.staged || sig.modified) ? (
+                            <span className="comm-edit-state">
+                              {t(
+                                sig.staged
+                                  ? 'editor.container.unapplied'
+                                  : 'editor.container.modified',
+                              )}
+                            </span>
+                          ) : null}
                           {isOverlap ? (
                             <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
                           ) : isOverflow ? (
@@ -1269,6 +1321,7 @@ export function CommFrameDetailPane({
             overlapIds={overlapIds}
             overflowIds={overflowIds}
             canMoveSelected={canMoveSelected}
+            visible={!narrowDetail || narrowTab === 'bitgrid'}
             editBlocked={editBlocked}
             onMoveSignalToBit={moveSignalToBit}
           />

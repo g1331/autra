@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import {
@@ -118,6 +126,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     );
     return { saved, hasFreshFocus, focus: hasFreshFocus ? c.commFocus : null };
   });
+  const draftOrder = useRef<Workbench['changes']>([]);
+  useLayoutEffect(() => {
+    draftOrder.current = initialNav.saved?.draftOrder?.flatMap((ref) => ref.deref() ?? []) ?? [];
+  }, [initialNav]);
   const [channelTab, setChannelTab] = useState<string>(() =>
     initialNav.focus
       ? resolveFocusChannelTab(initialNav.focus) || (initialNav.saved?.channelTab ?? '')
@@ -777,6 +789,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     if (!c.projection) return;
     navMemory.markCommFocusConsumed(navProjectKey, c.commFocus);
     navMemory.setCommunication(navProjectKey, {
+      draftOrder: draftOrder.current.map((change) => new WeakRef(change)),
+      lastRejection:
+        c.notice?.rejected && draftOrder.current.length ? new WeakRef(c.notice) : undefined,
       channelTab: activeChannelTab || channelTab,
       channelSubTab,
       selectedFrameId: activeFrame?.id ?? selectedFrameId,
@@ -800,6 +815,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   }, [
     c.projection,
     c.commFocus,
+    c.changes,
+    c.notice,
     navMemory,
     navProjectKey,
     activeChannelTab,
@@ -1087,6 +1104,65 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     activeChannel &&
     effectiveSubTab === 'matrix',
   );
+
+  // stageChange replaces a field in place. Keep unchanged draft objects in edit
+  // order and append only new or replaced fields, without reordering the batch.
+  useLayoutEffect(() => {
+    const pending = new Set(
+      c.changes.filter((change) => comm.stagedChangeIds.has(change.changeId)),
+    );
+    const retained = draftOrder.current.filter((change) => pending.delete(change));
+    draftOrder.current = [...retained, ...pending];
+  }, [c.changes, comm.stagedChangeIds]);
+
+  // Submitting an older draft can reject it without changing the draft itself.
+  useLayoutEffect(() => {
+    if (!c.notice?.rejected || !c.notice.fieldId) return;
+    // Returning to an existing rejection must not promote it over a more recent edit.
+    if (initialNav.saved?.lastRejection?.deref() === c.notice) return;
+    const rejected = findStagedChange(draftOrder.current, c.notice.fieldId);
+    if (rejected) {
+      draftOrder.current = [
+        ...draftOrder.current.filter((change) => change !== rejected),
+        rejected,
+      ];
+    }
+  }, [c.notice, initialNav]);
+
+  // The shell listens on window. Consume only drafts owned by this matrix,
+  // leaving text editing, modal shortcuts and applied history to their owners.
+  const undoMatrixDraft = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.code !== 'KeyZ' ||
+      document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+      )
+    )
+      return;
+    const editing = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest(
+        'input, textarea, select, [role="combobox"], [contenteditable]:not([contenteditable="false"])',
+      );
+    if (editing(event.target) || editing(document.activeElement)) return;
+    const discard = c.commands.find((command) => command.id === 'discard-changes');
+    const latest = draftOrder.current.at(-1);
+    if (!latest || !discard || discard.reason || c.busy) return;
+    event.preventDefault();
+    c.discardChanges(latest.changeId);
+  });
+  const hasMatrixDraft = showingMatrix && comm.stagedChangeIds.size > 0;
+  useEffect(() => {
+    if (!hasMatrixDraft) return;
+    const handleUndo = (event: globalThis.KeyboardEvent) => undoMatrixDraft(event);
+    document.addEventListener('keydown', handleUndo);
+    return () => document.removeEventListener('keydown', handleUndo);
+  }, [hasMatrixDraft]);
 
   if (!c.projection) {
     if (c.projectionStatus === 'error') {

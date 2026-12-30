@@ -5,6 +5,7 @@
  *   3. communication (empty, stress-can-fd, lin-schedule, gateway)
  *   4. scheduling (empty, stress-multi-swc, stress-ports, error)
  */
+import { verifyMatrix } from '../../ui-review/comm-matrix.mjs';
 import {
   makeCapabilities,
   makeField,
@@ -2245,6 +2246,12 @@ export function buildBasicViewFixtures() {
       kind: 'view',
       title: 'Communication · 64B CAN FD + Chinese Comments + Signal Group + Bit Overlap',
       flagship: true,
+      afterCapture: async (page) => {
+        const tab = page.getByTestId('comm-detail-tab-bitgrid');
+        if (await tab.count()) await tab.click();
+        await page.getByTestId('bit-overview-byte-63').click();
+        await page.locator('[data-testid="bit-local-ruler"][data-selected-byte="63"]').waitFor();
+      },
       buildSession: ({ theme, language }) =>
         makeAutoOpenSession({
           capabilities: { appearance: theme, language },
@@ -2257,6 +2264,7 @@ export function buildBasicViewFixtures() {
     },
     {
       id: 'communication/bms-prefix-first-timeout',
+      afterCapture: verifyMatrix,
       view: 'communication',
       state: 'bms-prefix-first-timeout',
       kind: 'view',
@@ -2297,7 +2305,7 @@ export function buildBasicViewFixtures() {
         const frameDefs = [
           {
             key: 'bms2d5',
-            name: 'BMS_2D5Pdu',
+            name: 'BMS_BatteryPackContactorStatus_01Pdu',
             canId: '725',
             idType: 'STANDARD_CAN',
             dir: 'RECEIVE',
@@ -2305,7 +2313,7 @@ export function buildBasicViewFixtures() {
           },
           {
             key: 'bms3d1',
-            name: 'BMS_3D1Pdu',
+            name: 'BMS_BatteryPackContactorStatus_04Pdu',
             canId: '977',
             idType: 'STANDARD_CAN',
             dir: 'RECEIVE',
@@ -2419,8 +2427,9 @@ export function buildBasicViewFixtures() {
         }
         const sigs = [
           {
-            key: 'csc',
-            name: 'BMS_Max_CellVolt_CSCNo',
+            key: 'command',
+            enumCount: 4,
+            name: 'BMS_MainPosContactorCommand',
             pos: '7',
             len: '8',
             endian: 'BIG_ENDIAN',
@@ -2428,8 +2437,9 @@ export function buildBasicViewFixtures() {
             fto: '0',
           },
           {
-            key: 'pos',
-            name: 'BMS_Max_CellVolt_Position',
+            key: 'feedback',
+            enumCount: 6,
+            name: 'BMS_MainPosContactorFeedback',
             pos: '15',
             len: '8',
             endian: 'BIG_ENDIAN',
@@ -2438,7 +2448,7 @@ export function buildBasicViewFixtures() {
           },
           {
             key: 'val',
-            name: 'BMS_Max_CellVolt_Value',
+            name: 'BMS_PackTotalCurrent',
             pos: '23',
             len: '16',
             endian: 'BIG_ENDIAN',
@@ -2454,6 +2464,19 @@ export function buildBasicViewFixtures() {
             type: 'BOOLEAN',
             fto: '0',
           },
+          ...[
+            'DCDC_OperatingModeRequest',
+            'DCDC_OperatingModeStatus',
+            'BMS_Max_CellVolt_Value',
+          ].map((name, index) => ({
+            key: 'aux' + index,
+            name,
+            pos: String(40 + 8 * index),
+            len: '8',
+            endian: 'LITTLE_ENDIAN',
+            type: 'UINT8',
+            fto: '0',
+          })),
         ];
         for (const s of sigs) {
           const sigId = `sig-${s.key}`;
@@ -2538,6 +2561,18 @@ export function buildBasicViewFixtures() {
         return makeAutoOpenSession({
           capabilities: { appearance: theme, language },
           workspace: makeWorkspace({ name: 'BmsPrefixMatrixEcu' }),
+          sourcesById: {
+            'src-extract': `<AUTOSAR>${sigs
+              .filter((s) => s.enumCount)
+              .map(
+                ({ name, enumCount }) =>
+                  `<I-SIGNAL><SHORT-NAME>${name}</SHORT-NAME><ADMIN-DATA><SDGS><SDG GID="DbcSource">
+               <SD GID="signalName">${name}</SD>
+               <SD GID="valueTable">${JSON.stringify(['Off', 'On', 'Fault', 'Pending', 'Unknown', 'Invalid'].slice(0, enumCount).map((description, value) => ({ value, description })))}</SD>
+             </SDG></SDGS></ADMIN-DATA></I-SIGNAL>`,
+              )
+              .join('')}</AUTOSAR>`,
+          },
           projection: makeProjection({ objects, fields, references }),
         });
       },

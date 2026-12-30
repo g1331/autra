@@ -69,6 +69,7 @@ export const LEFT_ACCENT_AUDIT_SELECTORS = [
   '.scope-notice',
   '.tb-prereq-strip',
   '.tb-alert-box',
+  '.comm-master-row, .comm-master-cell, .comm-signals-table tbody tr, .comm-sig-name-td',
   '.gw-item-card',
   '.gw-item-select',
   '.gw-bridge-card',
@@ -1186,7 +1187,10 @@ export function auditDomHardAssertions(options = {}) {
       requireCommMatrixAudit || fixtureId === 'communication/bms-prefix-first-timeout';
     let visibleStdIdCount = 0;
     let visibleExtIdCount = 0;
-    let visibleEndianTriggerCount = 0;
+    const byteOrderCounts = new Map([
+      ['Motorola (BE)', 0],
+      ['Intel (LE)', 0],
+    ]);
     let visiblePosCellCount = 0;
 
     for (const row of doc.querySelectorAll('.comm-master-row')) {
@@ -1236,7 +1240,8 @@ export function auditDomHardAssertions(options = {}) {
     )) {
       if (!isVisible(valEl)) continue;
       if (activeDialog && !activeDialog.contains(valEl)) continue;
-      visibleEndianTriggerCount += 1;
+      const label = valEl.textContent.trim();
+      if (byteOrderCounts.has(label)) byteOrderCounts.set(label, byteOrderCounts.get(label) + 1);
       const cw = valEl.clientWidth || Math.floor(valEl.getBoundingClientRect().width);
       const sw = valEl.scrollWidth;
       if (cw > 0 && sw > cw) {
@@ -1367,12 +1372,12 @@ export function auditDomHardAssertions(options = {}) {
           message: 'Strict BMS audit requires visible first-timeout signals table',
         });
       }
-      if (visibleEndianTriggerCount === 0) {
+      for (const [order, count] of byteOrderCounts) {
+        if (count) continue;
         violations.push({
           category: 'comm-matrix-selector-missing',
           selector: '.comm-signals-table .comm-select-endian .select-trigger-value',
-          message:
-            'Strict BMS audit requires at least 1 visible editable byte-order select trigger',
+          message: `Strict BMS audit requires a visible editable ${order} select trigger`,
         });
       }
       if (!signalsTableWrapVisible || visiblePosCellCount === 0) {

@@ -841,6 +841,24 @@ describe('Hard DOM assertion negative counterexamples (#1128)', () => {
     expect(strictCats).toContain('comm-pos-cell-clipped');
     expect(strictCats).toContain('comm-first-timeout-help-missing');
 
+    for (const [present, missing] of [
+      ['Motorola (BE)', 'Intel (LE)'],
+      ['Intel (LE)', 'Motorola (BE)'],
+    ]) {
+      document.querySelector('[data-testid="motorola-1px"]').textContent = present;
+      const issues = auditDomHardAssertions({
+        doc: document,
+        win: window,
+        requireCommMatrixAudit: true,
+      }).violations.filter(
+        (v) =>
+          v.selector.includes('comm-select-endian') &&
+          v.category === 'comm-matrix-selector-missing',
+      );
+      expect(issues).toHaveLength(1);
+      expect(issues[0].message).toContain(missing);
+    }
+
     // Moving the single help button out of clipped thead into the guidance bar satisfies compact layout
     const guidanceBar = document.createElement('div');
     guidanceBar.setAttribute('data-testid', 'comm-first-timeout-guidance');

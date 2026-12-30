@@ -25,6 +25,7 @@ export function CommSignalBitGrid({
   overlapIds,
   overflowIds,
   canMoveSelected,
+  visible = true,
   editBlocked,
   onMoveSignalToBit,
 }: {
@@ -37,6 +38,7 @@ export function CommSignalBitGrid({
   overlapIds: ReadonlySet<string>;
   overflowIds: ReadonlySet<string>;
   canMoveSelected: boolean;
+  visible?: boolean;
   editBlocked: boolean;
   onMoveSignalToBit: (signal: CommSignalView, absBit: number) => void;
 }) {
@@ -188,9 +190,18 @@ export function CommSignalBitGrid({
             ({frame.dlc * 8} bits · b7 MSB → b0 LSB)
           </span>
         </div>
+        {visible && canMoveSelected ? (
+          <span
+            className="comm-subhead-hint"
+            data-copy-role="standing"
+            data-copy-key="editor.comm.placeBitHint"
+          >
+            {t('editor.comm.placeBitHint')}
+          </span>
+        ) : null}
         <div className="bitgrid-controls">
           <span className="mono secondary bitgrid-key-hint">
-            L=LSB · M=MSB · ← LE · → BE · · Opaque
+            L=LSB · M=MSB · ← LE · → BE · {t('editor.comm.opaqueOrder')}
           </span>
         </div>
       </div>
@@ -296,7 +307,10 @@ export function CommSignalBitGrid({
         </div>
       ) : null}
 
-      <div className="bitgrid-body" data-testid="bitgrid-body">
+      <div
+        className={frame.dlc === 8 ? 'bitgrid-body is-classic-grid' : 'bitgrid-body'}
+        data-testid="bitgrid-body"
+      >
         {/* 8-Column Byte Overview: separated row base + column offset, 8 short ticks per byte */}
         <div
           className="bit-overview"

@@ -115,6 +115,7 @@ export type GatewayRouteView = {
 };
 
 export type CommunicationModel = {
+  stagedChangeIds: ReadonlySet<string>;
   channels: CommChannelInfo[];
   frames: CommFrameView[];
   routes: GatewayRouteView[];
@@ -164,6 +165,7 @@ export function buildCommunicationModel(
 ): CommunicationModel {
   if (!projection) {
     return {
+      stagedChangeIds: new Set(),
       channels: [],
       frames: [],
       routes: [],
@@ -223,6 +225,17 @@ function computeCommunicationModel(
   frameMetaByFrame?: ReadonlyMap<string, FrameDbcMeta> | null,
 ): CommunicationModel {
   const lookup = indexProjection(projection);
+  const stagedChangeIds = new Set<string>();
+  function collectDrafts(fields: FieldDescriptor[]) {
+    let staged = false;
+    for (const field of fields) {
+      const change = findStagedChange(changes, field.fieldId);
+      if (!change) continue;
+      staged = true;
+      if (change.op === 'set-value') stagedChangeIds.add(change.changeId);
+    }
+    return staged;
+  }
   const plan = inspection?.description ?? null;
 
   const { channelMap, channelNameByPhysicalPath, resolvePhysicalChannelId } = collectCanChannels(
@@ -345,7 +358,7 @@ function computeCommunicationModel(
       timeoutField,
       firstTimeoutField,
     ].filter((f): f is FieldDescriptor => f !== null);
-    const staged = fields.some((f) => Boolean(findStagedChange(changes, f.fieldId)));
+    const staged = collectDrafts(fields);
     const modified = fields.some((f) => isFieldModified(f));
 
     // AUTOSAR ComTimeout & ComFirstTimeout are always expressed in seconds (0 disables monitoring).
@@ -619,9 +632,7 @@ function computeCommunicationModel(
     const frameFields = [canIdField, idTypeField, effectiveDlcField, periodField].filter(
       (f): f is FieldDescriptor => f !== null,
     );
-    const frameStaged =
-      frameFields.some((f) => Boolean(findStagedChange(changes, f.fieldId))) ||
-      signals.some((s) => s.staged);
+    const frameStaged = collectDrafts(frameFields) || signals.some((s) => s.staged);
     const frameModified =
       frameFields.some((f) => isFieldModified(f)) || signals.some((s) => s.modified);
     const groupErrors = signalGroups.reduce(
@@ -863,6 +874,7 @@ function computeCommunicationModel(
   const gatewayCount = routes.filter((route) => route.mode === 'gateway').length;
 
   return {
+    stagedChangeIds,
     channels: [...channelMap.values()],
     frames,
     routes,

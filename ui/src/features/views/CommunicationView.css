@@ -3,11 +3,33 @@
 
 .comm-stage.is-matrix-layout {
   height: 100%;
-  min-height: 540px;
+  min-height: 100%;
   display: flex;
   flex-direction: column;
   padding-top: var(--space-2);
   padding-bottom: var(--space-2);
+}
+
+/* Let the document scroll its toolbars out of view before shrinking signal rows. */
+.comm-stage.is-matrix-layout:has(.comm-master-detail.is-narrow) {
+  height: auto;
+}
+
+.comm-stage.is-matrix-layout > .batch-bar {
+  z-index: 3;
+  flex: none;
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+}
+
+/* A rejected edit can leave a persistent notification over the bottom-right corner. */
+.comm-stage.is-matrix-layout .batch-actions {
+  order: -1;
+  margin-left: 0;
+}
+
+.comm-stage.is-matrix-layout > .disclosure {
+  flex: none;
 }
 
 .comm-stage.is-matrix-layout > .comm-page-header {
@@ -44,7 +66,7 @@
 }
 
 .cell-input:focus {
-  border-color: var(--focus);
+  border-color: var(--input-focus-border);
   background: var(--input);
   outline: none;
   box-shadow: 0 0 0 2px var(--primary-ring);
@@ -205,7 +227,7 @@
 }
 
 .comm-search-wrap:focus-within {
-  border-color: var(--focus);
+  border-color: var(--input-focus-border);
   box-shadow: 0 0 0 2px var(--primary-ring);
 }
 
@@ -302,7 +324,7 @@
 /* Master–Detail Two-Column Matrix Workspace */
 .comm-master-detail {
   flex: 1 1 0;
-  min-height: 0;
+  min-height: 460px;
   display: grid;
   grid-template-columns: var(--comm-master-width, 336px) 8px minmax(0, 1fr);
   align-items: stretch;
@@ -315,6 +337,8 @@
 }
 
 .comm-master-detail.is-narrow {
+  flex: 1 0 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -483,12 +507,22 @@
   color: var(--secondary);
 }
 
-.comm-master-row.row-error .comm-master-cell {
-  box-shadow: inset 2px 0 0 var(--error);
+.comm-master-row.row-error,
+.comm-signals-table tr.row-error {
+  outline: 1px solid var(--error);
+  outline-offset: -1px;
 }
 
-.comm-master-row.row-modified .comm-master-cell {
-  box-shadow: inset 2px 0 0 var(--warning);
+.comm-master-row.row-modified,
+.comm-signals-table tr.row-modified {
+  outline: 1px solid var(--warning);
+  outline-offset: -1px;
+}
+
+.comm-edit-state {
+  display: block;
+  color: var(--warning);
+  font-size: var(--font-size-xs);
 }
 
 .comm-master-cell {
@@ -526,7 +560,7 @@
   width: 66px;
   min-width: 54px;
   max-width: 66px;
-  height: 20px;
+  height: var(--control-height-sm);
   padding: 0 var(--space-1);
   font-size: var(--font-size-xs);
   text-align: right;
@@ -534,6 +568,12 @@
   font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
   flex: 0 0 auto;
+}
+
+.cell-input.comm-master-id-input:not(:focus) {
+  background: var(--input);
+  border-color: var(--border-control);
+  color: var(--text);
 }
 
 .cell-input.comm-master-id-input.is-ext {
@@ -684,7 +724,8 @@
 
 .comm-detail-frame-name {
   font-size: var(--font-size-md);
-  max-width: 240px;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -784,6 +825,18 @@
   min-width: 0;
 }
 
+@container comm-detail (width > 740px) {
+  .sig-name-primary-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+}
+
+.sig-name-primary-row [data-signal-name] {
+  max-width: 100%;
+}
+
 .comm-sig-comment {
   display: -webkit-box;
   -webkit-line-clamp: 1;
@@ -816,6 +869,8 @@
   line-height: var(--line-height-sm);
   flex: none;
   min-width: 0;
+  max-height: 68px;
+  overflow-y: auto;
 }
 
 .comm-selected-signal-meta.is-expanded {
@@ -902,7 +957,7 @@
 
 .comm-detail-notes {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 3px;
   margin-bottom: 3px;
   flex: none;
@@ -910,6 +965,7 @@
 }
 
 .comm-scale-note {
+  flex: auto;
   display: flex;
   align-items: center;
   gap: var(--space-1);
@@ -938,8 +994,8 @@
 }
 
 .comm-signals-pane {
-  flex: 0 0 var(--comm-signals-ratio, 30%);
-  min-height: 120px;
+  flex: 0 1 var(--comm-signals-ratio, 46%);
+  min-height: 190px;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -963,10 +1019,31 @@
   overflow: hidden;
 }
 
-.comm-detail-pane.is-narrow .comm-signals-pane,
-.comm-detail-pane.is-narrow .comm-bitgrid-pane {
-  flex: 1 1 0;
+.comm-detail-pane.is-narrow,
+.comm-detail-pane.is-narrow .comm-detail-split-body,
+.comm-detail-pane.is-narrow .comm-signals-pane {
+  flex: 1 0 auto;
   min-height: 0;
+}
+
+.comm-detail-pane.is-narrow .comm-signals-table-wrap {
+  height: 0;
+  /* Sticky header plus three rows with enum badges and comments. */
+  min-height: 200px;
+}
+
+.comm-detail-pane.is-narrow .comm-bitgrid-pane {
+  flex: 1 0 320px;
+}
+
+@container comm-detail (max-width: 740px) {
+  .comm-signals-pane {
+    min-height: 222px;
+  }
+
+  .comm-detail-pane.is-narrow .comm-signals-table-wrap {
+    min-height: 160px;
+  }
 }
 
 .comm-signals-pane.is-tab-hidden,
@@ -1038,14 +1115,6 @@
 
 .eng-table tbody tr.selected td:first-child {
   font-weight: var(--font-weight-semibold);
-}
-
-.eng-table tbody tr.row-error td:first-child {
-  box-shadow: inset 2px 0 0 var(--error);
-}
-
-.eng-table tbody tr.row-modified td:first-child {
-  box-shadow: inset 2px 0 0 var(--warning);
 }
 
 .empty-table-cell {
@@ -1336,6 +1405,10 @@
 }
 
 @container comm-detail (max-width: 520px) {
+  .comm-detail-pane.is-narrow .comm-signals-table-wrap {
+    min-height: 236px;
+  }
+
   .comm-signals-table tbody tr {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1377,6 +1450,44 @@
 .dir-badge.tx {
   background: var(--direction-tx-bg);
   color: var(--direction-tx-fg);
+}
+
+.autra-btn.help-hint-btn.comm-timeout-trigger {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  cursor: pointer;
+}
+
+.comm-timeout-popover {
+  z-index: 40;
+  max-width: min(36ch, calc(100vw - 16px));
+  max-height: 45vh;
+  overflow: auto;
+  padding: var(--space-3);
+  background: var(--overlay);
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-md);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-overlay);
+  transform-origin: var(--radix-popover-content-transform-origin);
+  animation: autra-overlay-in var(--motion-overlay) var(--motion-ease-out);
+}
+
+.comm-timeout-popover[data-side='top'] {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: 6px;
+}
+
+.comm-timeout-popover[data-side='bottom'] {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: -6px;
+}
+
+.comm-timeout-popover[data-state='closed'] {
+  animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
+  pointer-events: none;
 }
 
 .comm-subhead {
@@ -2379,6 +2490,45 @@
   .bit-overview-ticks {
     flex: 1 1 auto;
     height: 8px;
+  }
+}
+
+/* Eight-byte frames fit one selectable byte per row beside the bit ruler. */
+@container comm-detail (min-width: 680px) {
+  .bitgrid-body.is-classic-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .is-classic-grid .bit-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .is-classic-grid :is(.bit-overview-corner, .bit-overview-col-head, .bit-overview-row-base) {
+    display: none;
+  }
+
+  .comm-stage
+    .is-classic-grid
+    .bit-overview-grid
+    button.autra-btn.autra-btn-ghost.bit-overview-cell {
+    min-height: var(--control-height-sm);
+  }
+
+  .is-classic-grid .bit-overview-ticks {
+    height: 16px;
+    font-size: var(--font-size-xs);
+    line-height: var(--line-height-xs);
+  }
+
+  .is-classic-grid .bit-tick.is-overlap {
+    color: var(--canvas);
+  }
+
+  .is-classic-grid .bit-tick::after {
+    content: attr(data-tick-bit);
   }
 }
 
