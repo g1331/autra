@@ -731,6 +731,7 @@ test.each(languages)(
       name: translate('shell.command.help'),
     });
     await act(async () => {
+      helpItem.focus();
       fireEvent.click(helpItem);
     });
     const helpDialog = await waitFor(() => {
@@ -742,6 +743,21 @@ test.each(languages)(
     expect(helpDialog.textContent).toContain(translate('shell.help.instructions'));
     expect(helpDialog.textContent).not.toMatch(/受控目标|controlled target|原字节|byte for byte/i);
     expect(findInternalCopyViolations(helpDialog.textContent ?? '')).toEqual([]);
+    const trigger = within(view.getByRole('menubar', { hidden: true })).getByRole('menuitem', {
+      name: translate('shell.menu.help'),
+      hidden: true,
+    });
+    fireEvent.keyDown(helpDialog, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    const item = openMenu(view, 'help').getByRole('menuitem', {
+      name: translate('shell.command.help'),
+    });
+    act(() => item.focus());
+    fireEvent.keyDown(item, { key: 'Enter' });
+    const reopened = await view.findByRole('dialog');
+    expect(reopened.textContent).toContain('Ctrl+Shift+S');
+    fireEvent.keyDown(reopened, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
   },
 );
 

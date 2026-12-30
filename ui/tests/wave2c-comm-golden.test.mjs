@@ -1569,5 +1569,10 @@ test.each([
   expect(stateRef.current.changes).toEqual(batch.filter((change) => change.changeId === remaining));
   expect(input('f-val-ini').value).toBe(remaining === 'f-val-ini' ? '2' : '0');
   expect(input('f-val-pos').value).toBe(remaining === 'f-val-pos' ? '7' : '23');
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  refresh();
+  expect(stateRef.current.changes).toEqual([]);
+  expect(input('f-val-pos').value).toBe('23');
+  expect(input('f-val-ini').value).toBe('0');
   expect(call.mock.calls.map(([cmd]) => cmd)).not.toContain('undo_workspace');
 });

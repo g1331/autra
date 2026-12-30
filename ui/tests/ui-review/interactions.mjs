@@ -65,7 +65,7 @@ function dialogFocus(dialog) {
   return { count: controls.length, index: controls.indexOf(document.activeElement) };
 }
 
-export async function closeDialog(page) {
+export async function closeDialog(page, { returnTo } = {}) {
   const shell = page.getByTestId('app-shell');
   const workbenchState = () =>
     shell.evaluate((el) => ({
@@ -97,6 +97,12 @@ export async function closeDialog(page) {
   const restored = shell.locator(':focus');
   await restored.waitFor({ state: 'visible' });
   assert(await restored.isEnabled(), 'Returned control disabled');
+  if (returnTo) {
+    assert(
+      await returnTo.evaluate((el) => el === document.activeElement),
+      'Wrong dialog return target',
+    );
+  }
   await restored.click({ trial: true });
   assert.deepEqual(await workbenchState(), before, 'Escape changed the underlying workbench');
 }
@@ -104,8 +110,9 @@ export async function closeDialog(page) {
 export function assertGatewayRow(boxes) {
   assert(boxes.length === 4 && boxes.every(Boolean), 'Missing gateway footer controls');
   const center = (box) => box.y + box.height / 2;
+  const centers = boxes.map(center);
+  assert(Math.max(...centers) - Math.min(...centers) <= 1, 'Gateway footer wrapped');
   for (const [i, box] of boxes.entries()) {
-    assert(Math.abs(center(box) - center(boxes[0])) <= 1, 'Gateway footer wrapped');
     if (i) assert(boxes[i - 1].x + boxes[i - 1].width <= box.x, 'Gateway footer overlap');
   }
 }

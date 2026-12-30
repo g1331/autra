@@ -3,6 +3,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App';
+import { beginMainResync, isMainResyncCurrent } from '../src/app/refreshQueue';
 import { useWorkbench } from '../src/app/useWorkbench';
 import { CommunicationView } from '../src/features/views/CommunicationView';
 import { SchedulingView } from '../src/features/views/SchedulingView';
@@ -5150,114 +5151,154 @@ test('R4 #2: action layer prefers authoritative liveChannel.clusterPath on verba
   expect(result.current.dbcDialogMode).toBe('add');
 });
 
-test('R4 #3: held revision-R gateway_projection never blocks revision-(R+1) gateway_projection after Ctrl+S save, and late R response never overwrites R+1', async () => {
-  let rev = 1;
-  const heldGwRev1 = Promise.withResolvers();
-  let gwRev1Calls = 0;
-  let gwRev2Calls = 0;
+test.each(['gateway', 'assembly', 'lin'])(
+  '%s retry cleanup cannot release another owner',
+  (lane) => {
+    const session = { epoch: { current: 1 }, capabilitiesRef: { current: { fingerprint: 'R' } } };
+    const releaseFirst = beginMainResync(session, lane);
+    expect(isMainResyncCurrent(session, lane, 'R')).toBe(true);
+    expect(isMainResyncCurrent(session, lane, 'R+1')).toBe(false);
+    session.epoch.current++;
+    expect(isMainResyncCurrent(session, lane, 'R')).toBe(false);
+    const releaseNext = beginMainResync(session, lane);
+    releaseFirst();
+    expect(isMainResyncCurrent(session, lane, 'R')).toBe(true);
+    releaseNext();
+    expect(isMainResyncCurrent(session, lane, 'R')).toBe(false);
+  },
+);
 
-  const currentCaps = () =>
-    mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: `inst-r4-3:${rev}` });
-  const reply = (args, value) => ({
-    inputFingerprint: args?.fingerprint ?? `inst-r4-3:${rev}`,
-    capabilities: currentCaps(),
-    value,
-  });
+test.each(['gateway_projection', 'project_projection retry'])(
+  'held revision-R %s cannot block the single R+1 gateway read after Ctrl+S or overwrite its result',
+  async (held) => {
+    const holdMain = held === 'project_projection retry';
+    let mainCalls = 0;
+    let retry;
+    let rev = 1;
+    const heldRev1 = Promise.withResolvers();
+    let gwRev1Calls = 0;
+    let gwRev2Calls = 0;
 
-  native.invoke.mockImplementation(async (command, args = {}) => {
-    if (command === 'workbench_capabilities') return currentCaps();
-    if (command === 'open_member_project') {
-      rev = 1;
-      return reply(args, mockWorkspace({ name: 'SaveInFlightEcu', dirty: true }));
-    }
-    if (command === 'project_projection') {
-      return reply(
-        args,
-        makeDbcLikeProjection({ fingerprint: `inst-r4-3:${rev}`, dirty: rev === 1 }),
-      );
-    }
-    if (command === 'gateway_projection') {
-      if (args.fingerprint === 'inst-r4-3:1') {
-        gwRev1Calls += 1;
-        return heldGwRev1.promise;
+    const currentCaps = () =>
+      mockCapabilities({ language: 'zh-CN', hasWorkspace: true, fingerprint: `inst-r4-3:${rev}` });
+    const reply = (args, value) => ({
+      inputFingerprint: args?.fingerprint ?? `inst-r4-3:${rev}`,
+      capabilities: currentCaps(),
+      value,
+    });
+
+    native.invoke.mockImplementation(async (command, args = {}) => {
+      if (command === 'workbench_capabilities') return currentCaps();
+      if (command === 'open_member_project') {
+        rev = 1;
+        return reply(args, mockWorkspace({ name: 'SaveInFlightEcu', dirty: true }));
       }
-      gwRev2Calls += 1;
-      return reply(
-        args,
-        makeGatewayProjection({
-          revision: 'inst-r4-3:2',
-          pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Save_1' }, { path: '/Ecuc/PduR/Gw_Save_2' }],
-        }),
+      if (command === 'project_projection') {
+        if (holdMain && rev === 1) {
+          if (++mainCalls === 1) throw new Error('Initial projection failed');
+          return heldRev1.promise;
+        }
+        return reply(
+          args,
+          makeDbcLikeProjection({ fingerprint: `inst-r4-3:${rev}`, dirty: rev === 1 }),
+        );
+      }
+      if (command === 'gateway_projection') {
+        if (args.fingerprint === 'inst-r4-3:1') {
+          gwRev1Calls += 1;
+          return heldRev1.promise;
+        }
+        gwRev2Calls += 1;
+        return reply(
+          args,
+          makeGatewayProjection({
+            revision: 'inst-r4-3:2',
+            pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Save_1' }, { path: '/Ecuc/PduR/Gw_Save_2' }],
+          }),
+        );
+      }
+      if (command === 'preview_save_project') {
+        return reply(args, {
+          revision: 'save-rev-1',
+          files: [
+            {
+              path: 'config/CanIf.arxml',
+              changed: true,
+              before: '<OLD/>',
+              after: '<NEW/>',
+            },
+          ],
+        });
+      }
+      if (command === 'save_project') {
+        rev = 2;
+        return reply(args, {
+          workspace: mockWorkspace({ name: 'SaveInFlightEcu', dirty: false }),
+          error: null,
+        });
+      }
+      return reply(args, null);
+    });
+
+    const { result } = renderHook(() => useWorkbench());
+    await waitFor(() => expect(result.current.capabilities).not.toBeNull());
+    await act(async () => {
+      await result.current.openMemberProjectPath('/workspace/r4-3.autra');
+    });
+    act(() => {
+      result.current.openDocument({ kind: 'communication' });
+    });
+
+    if (holdMain) {
+      expect(result.current.projectionStatus).toBe('error');
+      act(() => {
+        retry = result.current.loadGatewayProjection({ force: true });
+      });
+      await waitFor(() => expect(mainCalls).toBe(2));
+      expect(gwRev1Calls).toBe(0);
+    } else {
+      await waitFor(() => expect(gwRev1Calls).toBe(1));
+    }
+    expect(result.current.gatewayProjectionStatus).toBe('loading');
+
+    // Execute Ctrl+S save advancing revision 1 -> 2 while the old read is held.
+    await act(async () => {
+      await result.current.directSaveProject();
+    });
+
+    // BEFORE releasing rev-1, rev-2 main projection AND rev-2 gateway_projection MUST independently complete!
+    await waitFor(() => {
+      expect(result.current.projection?.inputFingerprint).toBe('inst-r4-3:2');
+      expect(gwRev2Calls).toBe(1);
+      expect(result.current.gatewayProjectionStatus).toBe('ready');
+      expect(result.current.gatewayProjection?.revision).toBe('inst-r4-3:2');
+      expect(result.current.gatewayProjection?.pdurRoutes).toHaveLength(2);
+    });
+
+    // Now release late rev-1 response -> MUST NEVER overwrite rev-2!
+    await act(async () => {
+      heldRev1.resolve(
+        reply(
+          { fingerprint: 'inst-r4-3:1' },
+          holdMain
+            ? makeDbcLikeProjection({ fingerprint: 'inst-r4-3:1', dirty: true })
+            : makeGatewayProjection({
+                revision: 'inst-r4-3:1',
+                pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Stale_1' }],
+              }),
+        ),
       );
-    }
-    if (command === 'preview_save_project') {
-      return reply(args, {
-        revision: 'save-rev-1',
-        files: [
-          {
-            path: 'config/CanIf.arxml',
-            changed: true,
-            before: '<OLD/>',
-            after: '<NEW/>',
-          },
-        ],
-      });
-    }
-    if (command === 'save_project') {
-      rev = 2;
-      return reply(args, {
-        workspace: mockWorkspace({ name: 'SaveInFlightEcu', dirty: false }),
-        error: null,
-      });
-    }
-    return reply(args, null);
-  });
-
-  const { result } = renderHook(() => useWorkbench());
-  await waitFor(() => expect(result.current.capabilities).not.toBeNull());
-  await act(async () => {
-    await result.current.openMemberProjectPath('/workspace/r4-3.autra');
-  });
-  act(() => {
-    result.current.openDocument({ kind: 'communication' });
-  });
-
-  // Confirm revision-1 gateway_projection started and is held in flight
-  await waitFor(() => expect(gwRev1Calls).toBe(1));
-  expect(result.current.gatewayProjectionStatus).toBe('loading');
-
-  // Execute Ctrl+S save advancing revision 1 -> 2 while rev-1 gateway_projection is STILL HELD!
-  await act(async () => {
-    await result.current.directSaveProject();
-  });
-
-  // BEFORE releasing rev-1, rev-2 main projection AND rev-2 gateway_projection MUST independently complete!
-  await waitFor(() => {
-    expect(result.current.projection?.inputFingerprint).toBe('inst-r4-3:2');
+      await retry;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
     expect(gwRev2Calls).toBe(1);
+    expect(result.current.projection?.inputFingerprint).toBe('inst-r4-3:2');
     expect(result.current.gatewayProjectionStatus).toBe('ready');
     expect(result.current.gatewayProjection?.revision).toBe('inst-r4-3:2');
     expect(result.current.gatewayProjection?.pdurRoutes).toHaveLength(2);
-  });
-
-  // Now release late rev-1 response -> MUST NEVER overwrite rev-2!
-  await act(async () => {
-    heldGwRev1.resolve(
-      reply(
-        { fingerprint: 'inst-r4-3:1' },
-        makeGatewayProjection({
-          revision: 'inst-r4-3:1',
-          pdurRoutes: [{ path: '/Ecuc/PduR/Gw_Stale_1' }],
-        }),
-      ),
-    );
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  expect(result.current.gatewayProjectionStatus).toBe('ready');
-  expect(result.current.gatewayProjection?.revision).toBe('inst-r4-3:2');
-  expect(result.current.gatewayProjection?.pdurRoutes).toHaveLength(2);
-});
+  },
+);
 
 test('R4 #4: capabilities advancing to R+1 before held write reply keeps CommunicationView and SchedulingView in loading (zero error banners, + Add disabled), while real projection error stays visible', async () => {
   let rev = 1;

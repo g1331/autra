@@ -17,7 +17,7 @@ export interface LaneInFlight {
 export interface WorkspaceRefreshCoordinator {
   seq: Record<RefreshLane, number>;
   inFlight: Partial<Record<RefreshLane, LaneInFlight>>;
-  resyncingMain: Set<RefreshLane>;
+  resyncingMain: Map<RefreshLane, Omit<LaneInFlight, 'promise'>>;
   autoInspectedFingerprint: string | null;
   queueTail: Promise<void>;
 }
@@ -104,7 +104,7 @@ export function createWorkspaceRefreshCoordinator(): WorkspaceRefreshCoordinator
       lin: 0,
     },
     inFlight: {},
-    resyncingMain: new Set(),
+    resyncingMain: new Map(),
     autoInspectedFingerprint: null,
     queueTail: Promise.resolve(),
   };
@@ -169,6 +169,35 @@ export function isLaneInFlightForCurrent(
   const existing = getRefreshCoordinator(session).inFlight[lane];
   return Boolean(
     existing && existing.epoch === session.epoch.current && existing.fingerprint === fingerprint,
+  );
+}
+
+// A forced retry owns this lane only until its main projection settles.
+// A newer revision may already have started its own retry by then.
+export function beginMainResync(session: WorkbenchSession, lane: RefreshLane) {
+  const { seq, resyncingMain } = getRefreshCoordinator(session);
+  const token = {
+    epoch: session.epoch.current,
+    fingerprint: activeSessionFingerprint(session),
+    seq: ++seq[lane],
+  };
+  resyncingMain.set(lane, token);
+  return () => {
+    if (resyncingMain.get(lane)?.seq === token.seq) resyncingMain.delete(lane);
+  };
+}
+
+export function isMainResyncCurrent(
+  session: WorkbenchSession,
+  lane: RefreshLane,
+  fingerprint: string,
+) {
+  const { seq, resyncingMain } = getRefreshCoordinator(session);
+  const token = resyncingMain.get(lane);
+  return (
+    token?.epoch === session.epoch.current &&
+    token.fingerprint === fingerprint &&
+    token.seq === seq[lane]
   );
 }
 

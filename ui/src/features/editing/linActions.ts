@@ -17,6 +17,8 @@ import { rememberDialogOpener } from '../../shared/ui/Dialog';
 import { errorText, headline } from '../../shared/ui/forms';
 import {
   activeSessionFingerprint,
+  beginMainResync,
+  isMainResyncCurrent,
   ensureMainProjectionSynced,
   getRefreshCoordinator,
   invalidateRefreshLanes,
@@ -104,27 +106,23 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       return null;
     }
     const generation = epoch.current;
-    const coordinator = getRefreshCoordinator(session);
     let pendingIntegrationSync: Promise<IntegrationInspection | null> | null = null;
     if (
       options?.force &&
       (stateRef.current.projectionStatus === 'error' || isMainProjectionMismatched(session))
     ) {
-      coordinator.resyncingMain.add('lin');
+      const finishResync = beginMainResync(session, 'lin');
       patchState({ linProjectionStatus: 'loading', linProjectionError: null });
       let sync;
       try {
         sync = await ensureMainProjectionSynced(session, { force: true });
-      } catch (error) {
-        coordinator.resyncingMain.delete('lin');
-        throw error;
+      } finally {
+        finishResync();
       }
       if (generation !== epoch.current || sync.status === 'superseded') {
-        coordinator.resyncingMain.delete('lin');
         return null;
       }
       if (sync.status === 'error') {
-        coordinator.resyncingMain.delete('lin');
         patchState({
           linProjectionStatus: 'error',
           linProjectionError: sync.error,
@@ -162,7 +160,6 @@ export function createLinActions(session: WorkbenchSession, dependencies: Depend
       },
       { force: options?.force },
     );
-    coordinator.resyncingMain.delete('lin');
     const loaded = await loadedPromise;
     if (pendingIntegrationSync) {
       await pendingIntegrationSync;
@@ -717,9 +714,8 @@ export function useSyncLinProjection(
       return;
     }
     if (!needsLin) return;
-    const coordinator = getRefreshCoordinator(session);
     if (
-      coordinator.resyncingMain.has('lin') ||
+      isMainResyncCurrent(session, 'lin', fingerprint) ||
       isLaneInFlightForCurrent(session, 'lin', fingerprint)
     ) {
       return;

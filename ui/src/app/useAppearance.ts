@@ -93,8 +93,18 @@ export function createAppearanceStore(): AppearanceStore {
   let palette = applyAppearanceToDocument(prefs, systemDark);
 
   function loadAndHydrateFromStorage() {
-    const rawPair = readRawStoragePair();
-    const loaded = loadAppearancePreferences();
+    let rawPair = readRawStoragePair();
+    let loaded = loadAppearancePreferences();
+    let migrate = loaded.needsPersistMigration;
+    if (migrate) {
+      // Do not publish a stale v1 migration over a concurrent write.
+      const latest = readRawStoragePair();
+      if (!latest.readable || latest.rawV2 !== null || latest.rawV1 !== rawPair.rawV1) {
+        rawPair = latest;
+        loaded = loadAppearancePreferences();
+        migrate = false;
+      }
+    }
     prefs = loaded.prefs;
     hasPersisted = loaded.hasPersisted;
     storageStatus = loaded.status;
@@ -104,7 +114,7 @@ export function createAppearanceStore(): AppearanceStore {
     userModified = false;
     undoResetSnapshot = null;
 
-    if (loaded.needsPersistMigration) {
+    if (migrate) {
       const saved = saveAppearancePreferences(prefs);
       storageAvailable = saved;
       if (saved) {
@@ -116,9 +126,8 @@ export function createAppearanceStore(): AppearanceStore {
       }
     }
 
-    const postPair = readRawStoragePair();
-    lastRawV2 = postPair.readable ? postPair.rawV2 : rawPair.rawV2;
-    lastRawV1 = postPair.readable ? postPair.rawV1 : rawPair.rawV1;
+    lastRawV2 = migrate && hasPersisted ? JSON.stringify(prefs) : rawPair.rawV2;
+    lastRawV1 = rawPair.rawV1;
     palette = applyAppearanceToDocument(prefs, systemDark);
   }
 
@@ -302,6 +311,16 @@ export function createAppearanceStore(): AppearanceStore {
     emit();
   }
 
+  function switchBackToHarbor() {
+    const next = basePrefsForMutation();
+    next.activePreset = 'harbor';
+    next.presetSource = 'explicit';
+    return commit(next, {
+      clearMigrationNotice: true,
+      trackSwitchBackFailure: true,
+    });
+  }
+
   return {
     getSnapshot() {
       return snapshot;
@@ -326,23 +345,9 @@ export function createAppearanceStore(): AppearanceStore {
       next.presetSource = 'explicit';
       commit(next, { clearMigrationNotice: true });
     },
-    switchBackToHarbor() {
-      const next = basePrefsForMutation();
-      next.activePreset = 'harbor';
-      next.presetSource = 'explicit';
-      return commit(next, {
-        clearMigrationNotice: true,
-        trackSwitchBackFailure: true,
-      });
-    },
-    retrySaveAppearance() {
-      const next = cloneAppearancePreferences(prefs);
-      return commit(next, {
-        persist: true,
-        clearMigrationNotice: true,
-        trackSwitchBackFailure: true,
-      });
-    },
+    switchBackToHarbor,
+    // Replay just the failed switch, preserving intervening edits in another window.
+    retrySaveAppearance: switchBackToHarbor,
     dismissDefaultThemeNotice() {
       if (!defaultThemeUpdatedNotice && !switchBackWriteFailed) return;
       defaultThemeUpdatedNotice = false;
@@ -354,11 +359,12 @@ export function createAppearanceStore(): AppearanceStore {
         return { ok: false, reason: 'invalid-hex' };
       }
       const next = basePrefsForMutation();
-      const resolvedMode = resolveThemeMode(next.mode, systemDark);
-      const currentOverrides = next.presets[next.activePreset][resolvedMode];
+      const { resolvedMode } = snapshot;
+      const preset = prefs.activePreset;
+      const currentOverrides = next.presets[preset][resolvedMode];
       const requested = normalizeHex(hex);
       const resolved = resolveThemePalette(
-        next.activePreset,
+        preset,
         resolvedMode,
         { ...currentOverrides, accent: requested },
         { autoAdjustAccent: true },
@@ -366,9 +372,9 @@ export function createAppearanceStore(): AppearanceStore {
       if (!resolved.ok) {
         return { ok: false, reason: 'unresolvable' };
       }
-      next.presetSource = 'explicit';
-      next.presets[next.activePreset][resolvedMode] = {
-        ...next.presets[next.activePreset][resolvedMode],
+      if (next.activePreset === preset) next.presetSource = 'explicit';
+      next.presets[preset][resolvedMode] = {
+        ...next.presets[preset][resolvedMode],
         accent: resolved.palette.primary,
       };
       commit(next, { clearMigrationNotice: true });
@@ -380,19 +386,20 @@ export function createAppearanceStore(): AppearanceStore {
     },
     clearCustomAccent() {
       const next = basePrefsForMutation();
-      const resolvedMode = resolveThemeMode(next.mode, systemDark);
-      const modeOverrides = { ...next.presets[next.activePreset][resolvedMode] };
+      const { resolvedMode } = snapshot;
+      const preset = prefs.activePreset;
+      const modeOverrides = { ...next.presets[preset][resolvedMode] };
       delete modeOverrides.accent;
       // Ensure clearing accent never leaves an incompatible custom canvas behind.
       if (
         modeOverrides.canvas &&
-        !resolveThemePalette(next.activePreset, resolvedMode, modeOverrides, {
+        !resolveThemePalette(preset, resolvedMode, modeOverrides, {
           autoAdjustAccent: false,
         }).ok
       ) {
         delete modeOverrides.canvas;
       }
-      next.presets[next.activePreset][resolvedMode] = modeOverrides;
+      next.presets[preset][resolvedMode] = modeOverrides;
       commit(next);
     },
     applyImportedTheme(doc) {
@@ -423,14 +430,18 @@ export function createAppearanceStore(): AppearanceStore {
     },
     migrateLegacyModeIfNeeded(legacyAppearance) {
       if (userModified || storageStatus !== 'empty') return false;
+      // Desktop capabilities may arrive before the other window's storage event.
+      if (inspectAppearanceStorageForWrite().status !== 'empty') {
+        syncFromStorageIfChanged();
+        return false;
+      }
       const migrated = migrateLegacyAppearanceMode(prefs, storageStatus, legacyAppearance);
       if (!migrated.migrated) return false;
-      commit(migrated.prefs, {
+      return commit(migrated.prefs, {
         persist: true,
         nextUndo: undoResetSnapshot,
         markUserModified: false,
       });
-      return true;
     },
     syncFromStorageIfChanged,
     refreshFromStorage() {

@@ -2212,6 +2212,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.tb-rt-scope-hint {
+  flex: 0 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+}
 .tb-rt-badge.is-ok {
   border-color: var(--success);
   background: var(--success-bg);
