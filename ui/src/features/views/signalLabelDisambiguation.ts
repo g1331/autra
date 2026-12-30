@@ -7,41 +7,42 @@
 
 const ELLIPSIS = '…';
 const MIN_DISAMBIGUATED_CHARS = 7;
+type CodePoints = readonly string[];
 
-function commonPrefixLen(a: string, b: string): number {
+function commonPrefixLen(a: CodePoints, b: CodePoints): number {
   const limit = Math.min(a.length, b.length);
   let idx = 0;
-  while (idx < limit && a.charCodeAt(idx) === b.charCodeAt(idx)) {
+  while (idx < limit && a[idx] === b[idx]) {
     idx += 1;
   }
   return idx;
 }
 
-function commonSuffixLen(a: string, b: string, prefixLen: number): number {
+function commonSuffixLen(a: CodePoints, b: CodePoints, prefixLen: number): number {
   const maxSuffix = Math.min(a.length, b.length) - prefixLen;
   let idx = 0;
-  while (idx < maxSuffix && a.charCodeAt(a.length - 1 - idx) === b.charCodeAt(b.length - 1 - idx)) {
+  while (idx < maxSuffix && a[a.length - 1 - idx] === b[b.length - 1 - idx]) {
     idx += 1;
   }
   return idx;
 }
 
-function twoPartTruncate(name: string, maxChars: number, tailLen: number): string {
-  if (name.length <= maxChars) return name;
+function twoPartTruncate(name: CodePoints, maxChars: number, tailLen: number): string {
+  if (name.length <= maxChars) return name.join('');
   const clampedTail = Math.max(1, Math.min(maxChars - 2, tailLen));
   const headLen = maxChars - 1 - clampedTail;
-  if (headLen <= 0) return `${ELLIPSIS}${name.slice(-(maxChars - 1))}`;
-  return `${name.slice(0, headLen)}${ELLIPSIS}${name.slice(-clampedTail)}`;
+  if (headLen <= 0) return `${ELLIPSIS}${name.slice(-(maxChars - 1)).join('')}`;
+  return `${name.slice(0, headLen).join('')}${ELLIPSIS}${name.slice(-clampedTail).join('')}`;
 }
 
 function renderWithMidAndTail(
-  name: string,
+  name: CodePoints,
   maxChars: number,
   midStart: number,
   midEnd: number,
   tailReserve: number,
 ): string {
-  if (name.length <= maxChars) return name;
+  if (name.length <= maxChars) return name.join('');
   const safeMidStart = Math.max(0, Math.min(name.length - 1, midStart));
   const safeMidEnd = Math.max(safeMidStart + 1, Math.min(name.length, midEnd));
 
@@ -66,7 +67,7 @@ function renderWithMidAndTail(
     );
     const headEnd = maxChars - 1 - tailLen;
     if (headEnd >= actualMidEnd) {
-      return `${name.slice(0, headEnd)}${ELLIPSIS}${name.slice(-tailLen)}`;
+      return `${name.slice(0, headEnd).join('')}${ELLIPSIS}${name.slice(-tailLen).join('')}`;
     }
   }
 
@@ -78,9 +79,10 @@ function renderWithMidAndTail(
     // Tight budget: center directly on the differing span.
     const centerAvail = maxChars - 1;
     const start = Math.max(0, Math.min(name.length - centerAvail, actualMidStart));
-    if (start === 0) return `${name.slice(0, centerAvail)}${ELLIPSIS}`;
-    if (start + centerAvail >= name.length) return `${ELLIPSIS}${name.slice(-centerAvail)}`;
-    return `${ELLIPSIS}${name.slice(start, start + maxChars - 2)}${ELLIPSIS}`;
+    if (start === 0) return `${name.slice(0, centerAvail).join('')}${ELLIPSIS}`;
+    if (start + centerAvail >= name.length)
+      return `${ELLIPSIS}${name.slice(-centerAvail).join('')}`;
+    return `${ELLIPSIS}${name.slice(start, start + maxChars - 2).join('')}${ELLIPSIS}`;
   }
 
   let tailLen = Math.max(
@@ -101,11 +103,15 @@ function renderWithMidAndTail(
     return twoPartTruncate(name, maxChars, name.length - actualMidStart);
   }
 
-  return `${name.slice(0, headLen)}${ELLIPSIS}${midText}${ELLIPSIS}${name.slice(-tailLen)}`;
+  return `${name.slice(0, headLen).join('')}${ELLIPSIS}${midText.join('')}${ELLIPSIS}${name.slice(-tailLen).join('')}`;
 }
 
-function abbreviateAgainstPeers(name: string, peers: readonly string[], maxChars: number): string {
-  if (name.length <= maxChars) return name;
+function abbreviateAgainstPeers(
+  name: CodePoints,
+  peers: readonly CodePoints[],
+  maxChars: number,
+): string {
+  if (name.length <= maxChars) return name.join('');
 
   let bestTailLcp = 0;
   let hasTailDiff = false;
@@ -168,7 +174,7 @@ function abbreviateAgainstPeers(name: string, peers: readonly string[], maxChars
   return twoPartTruncate(name, maxChars, desiredTail);
 }
 
-function groupPrefixSuffix(group: readonly string[]): { lcp: number; lcs: number } {
+function groupPrefixSuffix(group: readonly CodePoints[]): { lcp: number; lcs: number } {
   let lcp = group[0]!.length;
   for (let i = 1; i < group.length; i += 1) {
     lcp = Math.min(lcp, commonPrefixLen(group[0]!, group[i]!));
@@ -189,15 +195,15 @@ export function disambiguateSignalLabels(names: readonly string[], maxChars: num
   if (!Number.isFinite(maxChars) || maxChars <= 0) return [...names];
   const budget = Math.max(MIN_DISAMBIGUATED_CHARS, Math.floor(maxChars));
 
-  const uniqueNames = [...new Set(names)];
-  const labelByName = new Map<string, string>();
+  const uniqueNames = [...new Set(names)].map((name) => Array.from(name));
+  const labelByName = new Map<CodePoints, string>();
   for (const name of uniqueNames) {
     labelByName.set(name, abbreviateAgainstPeers(name, uniqueNames, budget));
   }
 
   // Set-level collision resolution: re-anchor any colliding bucket on its exact differing core.
   for (let pass = 0; pass < 3; pass += 1) {
-    const buckets = new Map<string, string[]>();
+    const buckets = new Map<string, CodePoints[]>();
     for (const name of uniqueNames) {
       const label = labelByName.get(name)!;
       const list = buckets.get(label);
@@ -211,7 +217,7 @@ export function disambiguateSignalLabels(names: readonly string[], maxChars: num
       const { lcp, lcs } = groupPrefixSuffix(group);
       for (const name of group) {
         if (name.length <= budget) {
-          labelByName.set(name, name);
+          labelByName.set(name, name.join(''));
           continue;
         }
         const diffStart = Math.min(lcp, name.length - 1);
@@ -226,7 +232,7 @@ export function disambiguateSignalLabels(names: readonly string[], maxChars: num
                 const slice = name.slice(start, start + windowAvail);
                 const lead = start > 0 ? ELLIPSIS : '';
                 const trail = start + windowAvail < name.length ? ELLIPSIS : '';
-                return `${lead}${slice}${trail}`;
+                return `${lead}${slice.join('')}${trail}`;
               })();
         labelByName.set(name, nextLabel);
       }
@@ -235,7 +241,7 @@ export function disambiguateSignalLabels(names: readonly string[], maxChars: num
   }
 
   // Final deterministic fallback if extreme budget still leaves a duplicate.
-  const finalBuckets = new Map<string, string[]>();
+  const finalBuckets = new Map<string, CodePoints[]>();
   for (const name of uniqueNames) {
     const label = labelByName.get(name)!;
     const list = finalBuckets.get(label);
@@ -247,19 +253,24 @@ export function disambiguateSignalLabels(names: readonly string[], maxChars: num
     const taken = new Set(labelByName.values());
     group.forEach((name, idx) => {
       let tag = `#${idx + 1}`;
-      let candidate = `${labelByName.get(name)!.slice(0, Math.max(1, budget - tag.length))}${tag}`;
+      let candidate = `${Array.from(labelByName.get(name)!)
+        .slice(0, Math.max(1, budget - tag.length))
+        .join('')}${tag}`;
       let bump = idx + 1;
       while (taken.has(candidate)) {
         bump += 1;
         tag = `#${bump}`;
-        candidate = `${labelByName.get(name)!.slice(0, Math.max(1, budget - tag.length))}${tag}`;
+        candidate = `${Array.from(labelByName.get(name)!)
+          .slice(0, Math.max(1, budget - tag.length))
+          .join('')}${tag}`;
       }
       taken.add(candidate);
       labelByName.set(name, candidate);
     });
   }
 
-  return names.map((name) => labelByName.get(name) ?? name);
+  const labels = new Map(uniqueNames.map((name) => [name.join(''), labelByName.get(name)!]));
+  return names.map((name) => labels.get(name)!);
 }
 
 /**

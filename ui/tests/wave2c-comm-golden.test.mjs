@@ -11,6 +11,9 @@ import {
   formatBitRanges,
   groupByteConflicts,
 } from '../src/features/views/bitLayout';
+import { auditDraftViewport } from './ui-review/comm-matrix.mjs';
+import { createBatchEditing } from '../src/features/editing/batchEditing';
+import { workbenchCommands } from '../src/app/commands';
 import { CommunicationView } from '../src/features/views/CommunicationView';
 import {
   CommSignalBitGrid,
@@ -22,6 +25,7 @@ import { TooltipProvider } from '../src/shared/ui';
 import { TestbenchView } from '../src/features/views/TestbenchView';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
 import {
+  buildBasicViewFixtures,
   buildCanFdStressScenario,
   buildGatewayProjection,
   buildLinProjection,
@@ -942,11 +946,13 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     const helpBtnEn = view.getByTestId('comm-first-timeout-help');
     expect(helpBtnEn.disabled).toBe(false);
     expect(helpBtnEn.tabIndex).toBeGreaterThanOrEqual(0);
-    const helpTextEn = helpBtnEn.getAttribute('data-tooltip-label') || '';
+    fireEvent.click(helpBtnEn);
+    const helpTextEn = view.getByRole('dialog').textContent;
+    fireEvent.click(helpBtnEn);
     // SWS_Com_00333 / 00291 / 00716: must explicitly qualify inactive monitoring when periodic timeout is unset or 0
     expect(helpTextEn).toContain('Monitoring is inactive when the periodic timeout is unset or 0.');
     expect(helpTextEn).toContain(
-      'Once enabled, a positive first timeout applies until the first reception, then the periodic timeout applies.',
+      'Once enabled, a positive first timeout starts the timer. After the first reception or the first expiry, the timer reloads with the periodic timeout.',
     );
     expect(helpTextEn).toContain(
       'Signals in the same frame without update bits share one timer using the smallest positive value for each deadline.',
@@ -964,10 +970,10 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     expect(view.getByTestId('comm-first-timeout-guidance').textContent).toBe(
       '0 表示本项不设首帧期限',
     );
-    const helpTextZh =
-      view.getByTestId('comm-first-timeout-help').getAttribute('data-tooltip-label') || '';
+    fireEvent.click(view.getByTestId('comm-first-timeout-help'));
+    const helpTextZh = view.getByRole('dialog').textContent;
     expect(helpTextZh).toBe(
-      '周期超时未设或为 0 时，本项不监控。启用后，首次接收前按非零首帧期限，之后按周期超时。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
+      '周期超时未设或为 0 时，本项不监控。启用后，先按非零首帧期限计时。首次接收或首次超时后，按周期超时重新装载。无更新位的同帧信号共享计时，各期限分别取最小非零值。',
     );
   });
 
@@ -1042,8 +1048,14 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       expect(helpAt741[0].closest('[data-testid="comm-first-timeout-guidance"]')).toBeNull();
       act(() => helpAt741[0].focus());
       expect(document.activeElement).toBe(helpAt741[0]);
+      fireEvent.click(helpAt741[0]);
+      expect(helpAt741[0].getAttribute('aria-expanded')).toBe('true');
       fireEvent.keyDown(helpAt741[0], { key: 'Escape' });
       expect(helpAt741[0].getAttribute('data-state')).toBe('closed');
+      expect(document.activeElement).toBe(helpAt741[0]);
+      fireEvent.click(helpAt741[0]);
+      expect(helpAt741[0].getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(helpAt741[0]);
 
       // At 740px (compact card mode): exactly 1 help button moved into guidance bar, 0 trapped inside clipped thead
       fireWidth(740);
@@ -1055,8 +1067,14 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       expect(helpAt740[0].tabIndex).toBeGreaterThanOrEqual(0);
       act(() => helpAt740[0].focus());
       expect(document.activeElement).toBe(helpAt740[0]);
+      fireEvent.click(helpAt740[0]);
+      expect(helpAt740[0].getAttribute('aria-expanded')).toBe('true');
       fireEvent.keyDown(helpAt740[0], { key: 'Escape' });
       expect(helpAt740[0].getAttribute('data-state')).toBe('closed');
+      expect(document.activeElement).toBe(helpAt740[0]);
+      fireEvent.click(helpAt740[0]);
+      expect(helpAt740[0].getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(helpAt740[0]);
     } finally {
       globalThis.ResizeObserver = PrevRO;
     }
@@ -1151,6 +1169,11 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     }
 
     expect(() => assertCommCascadeContract(commCss, domainCss)).not.toThrow();
+    expect(commCss).toMatch(
+      /\.cell-input\.comm-master-id-input:not\(:focus\)\s*\{[^}]*border-color: var\(--border-control\)/,
+    );
+    expect(commCss).toMatch(/\.comm-detail-frame-name\s*\{[^}]*max-width: 100%/);
+    expect(commCss).not.toMatch(/inset 2px 0 0/);
 
     // Negative mutation 1: trailing .cell-input { width: 100% } after .comm-master-id-input MUST fail
     expect(() =>
@@ -1247,6 +1270,12 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
         { id: 's-vld', name: 'BMS_Max_CellVolt_Valid', startBit: 32, bitLength: 1 },
       ]);
       frame.signals[0].firstTimeoutMs = 0;
+      for (const [i, count] of [4, 6].entries()) {
+        frame.signals[i].valueDescriptions = Array.from({ length: count }, (_, value) => ({
+          value,
+          description: 'state' + value,
+        }));
+      }
       const view = render(
         React.createElement(
           TooltipProvider,
@@ -1285,6 +1314,10 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
       );
       const texts = renderedCells.map((el) => el.textContent?.trim());
       expect(new Set(texts).size).toBe(4);
+      expect(renderedCells.every((el) => el.tabIndex === 0)).toBe(true);
+      expect(texts[0]).toContain('CSCNo');
+      expect(texts[1]).toContain('Position');
+      expect(view.container.querySelectorAll('.comm-sig-val-tag')).toHaveLength(2);
       expect(texts[2]).toContain('Value');
       expect(texts[3]).toContain('Valid');
       expect(renderedCells[2].getAttribute('title')).toBe('BMS_Max_CellVolt_Value');
@@ -1294,3 +1327,135 @@ describe('Wave 2C (#1235): CommunicationView Golden Template 2', () => {
     }
   });
 });
+
+test('signal labels retain astral code points in head, distinguishing segment, suffix and fallback', () => {
+  const names = [
+    'BMS_🚙_Temperature_First_🟢',
+    'BMS_🚙_Temperature_Second_🟢',
+    'BMS_🚙_Temperature_First_🔴',
+    '🚗'.repeat(18) + 'a',
+    '🚗'.repeat(18) + 'b',
+  ];
+  for (let budget = 7; budget <= 26; budget++) {
+    const labels = disambiguateSignalLabels(names, budget);
+    expect(new Set(labels).size).toBe(names.length);
+    for (const label of labels) {
+      expect(Array.from(label).length).toBeLessThanOrEqual(budget);
+      expect(label).not.toMatch(/[\uD800-\uDFFF]/u);
+    }
+  }
+});
+
+test('draft viewport audit catches a clipped third row and a sticky header stealing either action', () => {
+  document.body.innerHTML = `<div class="document-content"><div class="comm-stage">
+    <div class="comm-signals-table-wrap"><table><thead><tr><th>Signal</th></tr></thead>
+    <tbody>${'<tr data-signal-row><td></td></tr>'.repeat(3)}</tbody></table></div>
+    <div class="batch-bar"><div class="batch-actions"><button><span>Preview</span></button><button>Revert</button></div></div>
+    </div></div>`;
+  const box = (el, top, bottom, left = 0) => setRect(el, { left, right: left + 60, top, bottom });
+  box(document.querySelector('.document-content'), 76, 430);
+  const wrap = document.querySelector('.comm-signals-table-wrap');
+  box(wrap, 230, 390);
+  box(document.querySelector('th'), 230, 270);
+  document.querySelectorAll('tbody tr').forEach((row, i) => box(row, 270 + i * 40, 310 + i * 40));
+  box(document.querySelector('.batch-bar'), 390, 430);
+  const [preview, revert] = document.querySelectorAll('button');
+  box(preview, 395, 420, 100);
+  box(revert, 395, 420, 200);
+  const doc = {
+    querySelector: (selector) => document.querySelector(selector),
+    elementFromPoint: (x) => (x < 200 ? preview.firstChild : revert),
+  };
+  expect(auditDraftViewport(doc)).toEqual([]);
+  box(wrap, 230, 389);
+  doc.elementFromPoint = () => document.querySelector('th');
+  expect(auditDraftViewport(doc)).toEqual([
+    'Only 2 complete signal rows',
+    'Preview hit TH',
+    'Revert hit TH',
+  ]);
+});
+
+test.each(['Control+Z', 'Revert'])(
+  '%s drops a rejected 23 → 7 overlap and preserves the applied initial value',
+  async (method) => {
+    const fixture = buildBasicViewFixtures().find((f) => f.state === 'bms-prefix-first-timeout');
+    const { workspace, projection, integrationInspection } = fixture.buildSession({
+      theme: 'dark',
+      language: 'en',
+    });
+    const stateRef = {
+      current: mockController({
+        workspace,
+        projection,
+        capabilities: mockCapabilities({ hasWorkspace: true }),
+        native: false,
+      }),
+    };
+    const patchState = (patch) => {
+      stateRef.current = { ...stateRef.current, ...patch };
+    };
+    const call = vi.fn(async (command, args) => {
+      if (command === 'inspect_integration') return integrationInspection;
+      if (command === 'workspace_view') return { ...workspace, dirty: true };
+      const [change] = args.changeSet.changes;
+      if (command === 'prepare_configuration_change') {
+        if (change.changeId === 'f-val-pos' && change.value.value.lexeme === '7')
+          throw new Error('BMS_PackTotalCurrent overlaps BMS_MainPosContactorCommand');
+        return { changeRevision: 'accepted' };
+      }
+      const applied = structuredClone(projection);
+      applied.fields.find((field) => field.fieldId === change.changeId).current = change.value;
+      return { projection: { ...applied, dirty: true }, createdIds: [] };
+    });
+    const editing = createBatchEditing(
+      {
+        stateRef,
+        patchState,
+        call,
+        field: (key) => (value) => patchState({ [key]: value }),
+        running: { current: false },
+        epoch: { current: 1 },
+        capabilitiesRef: { current: stateRef.current.capabilities },
+        changeConfirmation: { current: null },
+      },
+      { invalidateAfterEdit: vi.fn(), acceptIntegration: vi.fn() },
+    );
+    const renderMatrix = () => {
+      const controller = { ...stateRef.current, ...editing };
+      controller.commands = workbenchCommands(controller);
+      return React.createElement(CommunicationView, { controller });
+    };
+    const view = render(renderMatrix());
+    expect(view.container.querySelector('.comm-subhead-hint')).toBeNull();
+    fireEvent.click(view.getByTestId('comm-detail-tab-bitgrid'));
+    expect(view.container.querySelector('.bitgrid-header .comm-subhead-hint')).not.toBeNull();
+    expect(view.container.querySelector('.bitgrid-key-hint').textContent).not.toContain('· ·');
+    fireEvent.click(view.getByTestId('comm-detail-tab-signals'));
+    const input = (id) => view.container.querySelector('[data-field-id="' + id + '"]');
+    fireEvent.change(input('f-val-ini'), { target: { value: '9' } });
+    expect(stateRef.current.changes).toHaveLength(1);
+    expect(await editing.applyField('f-val-ini')).toBe(true);
+    view.rerender(renderMatrix());
+    fireEvent.change(input('f-val-pos'), { target: { value: '7' } });
+    expect(await editing.applyField('f-val-pos')).toBe(false);
+    view.rerender(renderMatrix());
+    expect(stateRef.current.notice.fieldId).toBe('f-val-pos');
+    expect(input('f-val-pos').value).toBe('7');
+    expect(input('f-val-pos').closest('tr').classList.contains('row-error')).toBe(true);
+    const undo = { code: 'KeyZ', key: 'z', ctrlKey: true };
+    act(() => input('f-val-pos').focus());
+    expect(fireEvent.keyDown(input('f-val-pos'), undo)).toBe(true);
+    expect(stateRef.current.changes).toHaveLength(1);
+    act(() => input('f-val-pos').blur());
+    if (method === 'Control+Z') expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+    else fireEvent.click(view.container.querySelector('.batch-actions button:last-child'));
+    view.rerender(renderMatrix());
+    expect(stateRef.current.changes).toEqual([]);
+    expect(stateRef.current.fieldErrors).toEqual({});
+    expect(input('f-val-pos').value).toBe('23');
+    expect(input('f-val-ini').value).toBe('9');
+    expect(call.mock.calls.filter(([cmd]) => cmd === 'apply_configuration_change')).toHaveLength(1);
+    expect(fireEvent.keyDown(document.body, undo)).toBe(true);
+  },
+);

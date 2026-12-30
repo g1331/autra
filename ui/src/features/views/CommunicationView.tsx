@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import { ContextMenu } from 'radix-ui';
 import {
@@ -1087,6 +1095,44 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     activeChannel &&
     effectiveSubTab === 'matrix',
   );
+
+  // The shell listens on window. Consume only drafts owned by this matrix,
+  // leaving text editing, modal shortcuts and applied history to their owners.
+  const undoMatrixDraft = useEffectEvent((event: globalThis.KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      !(event.ctrlKey || event.metaKey) ||
+      event.altKey ||
+      event.shiftKey ||
+      event.code !== 'KeyZ' ||
+      document.querySelector(
+        '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]',
+      )
+    )
+      return;
+    const editing = (target: EventTarget | null) =>
+      target instanceof Element &&
+      target.closest(
+        'input, textarea, select, [role="combobox"], [contenteditable]:not([contenteditable="false"])',
+      );
+    if (editing(event.target) || editing(document.activeElement)) return;
+    const discard = c.commands.find((command) => command.id === 'discard-changes');
+    if (!discard || discard.reason || c.busy) return;
+    event.preventDefault();
+    if (comm.stagedChangeIds.size === c.changes.length) {
+      void discard.run();
+    } else {
+      for (const id of comm.stagedChangeIds) c.discardChanges(id);
+    }
+  });
+  const hasMatrixDraft = showingMatrix && comm.stagedChangeIds.size > 0;
+  useEffect(() => {
+    if (!hasMatrixDraft) return;
+    const handleUndo = (event: globalThis.KeyboardEvent) => undoMatrixDraft(event);
+    document.addEventListener('keydown', handleUndo);
+    return () => document.removeEventListener('keydown', handleUndo);
+  }, [hasMatrixDraft]);
 
   if (!c.projection) {
     if (c.projectionStatus === 'error') {

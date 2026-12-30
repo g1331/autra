@@ -559,6 +559,14 @@ export function CommFrameListPane({
                             <Badge tone="error">
                               {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
                             </Badge>
+                          ) : frame.staged || frame.modified ? (
+                            <span className="comm-edit-state">
+                              {t(
+                                frame.staged
+                                  ? 'editor.container.unapplied'
+                                  : 'editor.container.modified',
+                              )}
+                            </span>
                           ) : (
                             <CircleCheck
                               size={12}
