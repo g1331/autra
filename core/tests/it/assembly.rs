@@ -1064,7 +1064,14 @@ fn multi_instance_binding_requires_repair_of_the_unbound_periodic_mapping() {
         w.preview_assembly_change(&second).unwrap().blockers,
         [right.mapping.clone().unwrap()]
     );
-    assert!(w.apply_assembly_change(&second, None).is_err());
+    let error = w.apply_assembly_change(&second, None).unwrap_err();
+    assert_eq!(
+        error,
+        autosar_config_core::product_message!(
+            "backend.assembly.unbind_blocked_by_pending_mapping",
+            "path" => right.mapping.as_ref().unwrap()
+        )
+    );
     let request = AssemblyChange::Bind(binding(left));
     assert!(w.preview_assembly_change(&request).is_err());
     assert!(w.apply_assembly_change(&request, None).is_err());
@@ -1109,4 +1116,39 @@ fn multi_instance_binding_requires_repair_of_the_unbound_periodic_mapping() {
         }),
     );
     assert_eq!(direct(&w.assembly_projection().unwrap()), 11);
+}
+
+#[test]
+fn missing_timing_mapping_also_blocks_a_second_required_unbind() {
+    let dir = Scratch::new();
+    let mut sources = rte_tasks::multi_sources(false);
+    super::xml_edit(
+        &mut sources,
+        "ecuc.arxml",
+        |n| {
+            super::named(n, "ECUC-CONTAINER-VALUE", "Periodic10ms")
+                && n.ancestors()
+                    .any(|a| super::named(a, "ECUC-CONTAINER-VALUE", "ProcessRight"))
+        },
+        |_| String::new(),
+    );
+    let (mut w, _) = open(&dir, sources);
+    let p = w.assembly_projection().unwrap();
+    let pending = p
+        .events
+        .iter()
+        .find(|e| e.instance.ends_with("/ServerRight") && e.kind == "TIMING-EVENT")
+        .unwrap();
+    assert_eq!(pending.state, BindingState::Unbound);
+    assert!(pending.mapping.is_none());
+    let request = AssemblyChange::Unbind {
+        instance: format!("{ROOT}/ServerLeft"),
+        event: pending.event.clone(),
+    };
+    assert_eq!(
+        w.preview_assembly_change(&request).unwrap().blockers,
+        std::slice::from_ref(&pending.event)
+    );
+    assert!(w.apply_assembly_change(&request, None).is_err());
+    assert_eq!(w.assembly_projection().unwrap().events, p.events);
 }

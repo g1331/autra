@@ -33,6 +33,8 @@ import {
   type AssemblyViewModel,
 } from './model/assembly';
 
+type MappingNotice = { reason: string; content: React.ReactNode };
+
 export type EventBindDialogMode =
   { kind: 'bind'; initialEvent?: InstanceEvent | null } | { kind: 'move'; event: InstanceEvent };
 
@@ -94,7 +96,7 @@ export function EventBindingDialog({
   onApplied,
 }: {
   mode: EventBindDialogMode;
-  blockedNotice?: React.ReactNode;
+  blockedNotice?: MappingNotice | null;
   controller: Workbench;
   model: AssemblyViewModel;
   osModuleObjectId?: string | null;
@@ -691,6 +693,7 @@ export function EventBindingDialog({
           : undefined;
   const bindFormDisabledReason =
     bindBusyReason ??
+    blockedNotice?.reason ??
     (hasDraftChanges
       ? t('shell.reason.draft')
       : model.readOnlyReason
@@ -785,7 +788,7 @@ export function EventBindingDialog({
           </p>
         ) : null}
 
-        {blockedNotice}
+        {blockedNotice?.content}
         <div className="diag-form-stack">
           {!isMove ? (
             <div className="diag-field">
@@ -1238,11 +1241,15 @@ export function EventBindingDialog({
 
 export function EventUnbindDialog({
   event,
+  blockedNotice,
+  resolveBlocker,
   controller: c,
   onClose,
   onApplied,
 }: {
   event: InstanceEvent;
+  blockedNotice?: MappingNotice | null;
+  resolveBlocker?: (path: string) => MappingNotice | null;
   controller: Workbench;
   onClose: () => void;
   onApplied: () => void;
@@ -1269,7 +1276,7 @@ export function EventUnbindDialog({
       const next = await c.previewAssemblyChange(request);
       setPreview(next);
       setDiffPath(next.files[0]?.path ?? '');
-      setDiffOpen(true);
+      setDiffOpen(next.blockers.length === 0);
     } catch (error) {
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
@@ -1295,6 +1302,13 @@ export function EventUnbindDialog({
     }
   };
 
+  const blockers = preview?.blockers ?? [];
+  const warning = blockedNotice ?? (blockers.length === 1 ? resolveBlocker?.(blockers[0]) : null);
+  const blockedReason =
+    warning?.reason ??
+    (blockers.length
+      ? t('backend.assembly.unbind_blocked_by_pending_mapping', { path: blockers.join(', ') })
+      : undefined);
   const unbindBusyReason = submitting
     ? t('activity.deleteAssemblyItem')
     : previewing
@@ -1314,8 +1328,8 @@ export function EventUnbindDialog({
             variant="secondary"
             className="diag-delete-diff-toggle"
             icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
-            disabled={previewing || submitting}
-            disabledReason={previewing || submitting ? unbindBusyReason : undefined}
+            disabled={previewing || submitting || Boolean(blockedNotice)}
+            disabledReason={unbindBusyReason ?? blockedNotice?.reason}
             onClick={() => void handlePreview()}
           >
             {t('editor.sched.assembly.previewDiff')}
@@ -1330,8 +1344,8 @@ export function EventUnbindDialog({
           </Button>
           <Button
             variant="danger"
-            disabled={submitting || previewing}
-            disabledReason={submitting || previewing ? unbindBusyReason : undefined}
+            disabled={submitting || previewing || Boolean(blockedReason)}
+            disabledReason={unbindBusyReason ?? blockedReason}
             onClick={() => void handleConfirm()}
             data-testid="event-unbind-confirm-btn"
           >
@@ -1341,6 +1355,8 @@ export function EventUnbindDialog({
       }
     >
       <div className="diag-delete-body">
+        {warning?.content ??
+          (blockedReason ? <Banner tone="warning">{blockedReason}</Banner> : null)}
         <Card className="diag-delete-target">
           <Badge tone="neutral">{t(eventKindLabelKey(event.kind))}</Badge>
           <span className="mono diag-delete-target-name">

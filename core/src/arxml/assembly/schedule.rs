@@ -193,9 +193,12 @@ impl Edit<'_, '_> {
             for pending in &self.p.events {
                 if pending.state == BindingState::Unbound
                     && pending.binding_mode == EventBindingMode::MustBind
-                    && let Some(mapping) = &pending.mapping
                 {
-                    self.preview.blockers.push(mapping.clone());
+                    if let Some(mapping) = &pending.mapping {
+                        self.preview.blockers.push(mapping.clone());
+                    } else if pending.kind == "TIMING-EVENT" {
+                        self.preview.blockers.push(pending.event.clone());
+                    }
                 }
             }
             if !self.preview.blockers.is_empty() {

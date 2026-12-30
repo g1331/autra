@@ -3400,7 +3400,7 @@ describe('#1306 assembly and architecture', () => {
   });
 });
 
-test('INSTANCE_MAPPING repair targets the unbound prototype even when the same event is selected on its peer', async () => {
+function pendingMappingFixture(code = 'INSTANCE_MAPPING') {
   const model = buildMultiInstanceAssemblyProjection();
   const left = {
     ...model.events[0],
@@ -3421,13 +3421,38 @@ test('INSTANCE_MAPPING repair targets the unbound prototype even when the same e
   };
   model.tasks[0].isOwner = true;
   model.tasks[0].reservedPositions = [0, 1, 2, 3, 4, 5, 6, 9, 10];
-  model.events = [left, right];
-  model.generationDiagnostics = [{ code: 'INSTANCE_MAPPING', object: right.mapping }];
+  const direct = {
+    ...model.events[2],
+    instance: left.instance,
+    event: '/Process/Behavior/Transform',
+    runnable: '/Process/Behavior/ServerTransform',
+    state: 'unbound',
+    task: null,
+    position: null,
+    bindingMode: 'directlyInvoked',
+    compatibleTasks: [],
+    canCreateCompatibleTask: true,
+  };
+  if (code === 'DATA_RECEIVED_MAPPING') {
+    Object.assign(right, {
+      kind: 'DATA-RECEIVED-EVENT',
+      event: '/Process/Behavior/Consume',
+      runnable: '/Process/Behavior/ConsumeValue',
+      periodSeconds: null,
+    });
+  }
+  model.events = [left, right, direct];
+  model.generationDiagnostics = [{ code, object: right.mapping }];
   const c = makeController({
     assemblyProjection: model,
     schedFocus: { tab: 'tasks', instancePath: left.instance, eventPath: left.event },
     applyAssemblyChange: vi.fn().mockResolvedValue({ result: { path: right.mapping } }),
   });
+  return { model, left, right, direct, c };
+}
+
+test('INSTANCE_MAPPING repair targets the unbound prototype even when the same event is selected on its peer', async () => {
+  const { model, right, c } = pendingMappingFixture();
   const view = render(React.createElement(SchedulingView, { controller: c }));
   fireEvent.click(view.getByTestId('event-move-to-ServerLeft-Periodic10ms'));
   const dialog = within(view.getByTestId('event-bind-dialog-body'));
@@ -3449,4 +3474,103 @@ test('INSTANCE_MAPPING repair targets the unbound prototype even when the same e
       expect.anything(),
     ),
   );
+});
+
+test.each(['INSTANCE_MAPPING', 'DATA_RECEIVED_MAPPING'])(
+  '%s blocks preview and confirmation before a second required unbind',
+  (code) => {
+    const { right, c } = pendingMappingFixture(code);
+    c.previewAssemblyChange = vi.fn();
+    const view = render(React.createElement(SchedulingView, { controller: c }));
+    fireEvent.click(view.getByTestId('event-unbind-ServerLeft-Periodic10ms'));
+    const body = document.querySelector('.diag-delete-body');
+    expect(body.textContent).toContain('ServerRight.' + right.runnable.split('/').at(-1));
+    expect(body.textContent).toContain('再解绑其他必绑事件');
+    const preview = document.querySelector('.diag-delete-diff-toggle');
+    const confirm = view.getByTestId('event-unbind-confirm-btn');
+    expect(preview.disabled).toBe(true);
+    expect(confirm.disabled).toBe(true);
+    fireEvent.click(preview);
+    fireEvent.click(confirm);
+    expect(c.previewAssemblyChange).not.toHaveBeenCalled();
+    expect(c.applyAssemblyChange).not.toHaveBeenCalled();
+    fireEvent.click(view.getByTestId('repair-event-mapping'));
+    expect(view.queryByTestId('event-unbind-confirm-btn')).toBeNull();
+    expect(view.getByTestId('event-bind-source-summary').textContent).toContain('ServerRight');
+  },
+);
+
+test.each(['missing mapping', 'unknown path'])(
+  'unbind renders preview blockers with no matching diagnostic (%s)',
+  async (kind) => {
+    const { model, right, c } = pendingMappingFixture();
+    model.generationDiagnostics[0].object = right.instance;
+    right.mapping = null;
+    const path = kind === 'missing mapping' ? right.event : '/Other/Unknown';
+    c.previewAssemblyChange = vi.fn().mockResolvedValue({ blockers: [path], files: [] });
+    const view = render(React.createElement(SchedulingView, { controller: c }));
+    fireEvent.click(view.getByTestId('event-unbind-ServerLeft-Periodic10ms'));
+    const confirm = view.getByTestId('event-unbind-confirm-btn');
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(document.querySelector('.diag-delete-diff-toggle'));
+    await waitFor(() =>
+      expect(document.querySelector('.diag-delete-body').textContent).toContain(
+        '再解绑其他必绑事件',
+      ),
+    );
+    expect(view.getByTestId('event-unbind-confirm-btn').disabled).toBe(true);
+    expect(document.querySelector('.diag-delete-dialog.is-diff-open')).toBeNull();
+    if (kind === 'missing mapping') {
+      fireEvent.click(view.getByTestId('repair-event-mapping'));
+      expect(view.getByTestId('event-bind-source-summary').textContent).toContain('ServerRight');
+    } else {
+      expect(document.querySelector('.diag-delete-body').textContent).toContain(path);
+      expect(view.queryByTestId('repair-event-mapping')).toBeNull();
+    }
+  },
+);
+
+test('repair after switching to a server event resets the position to the free task slot', () => {
+  const { direct, c } = pendingMappingFixture();
+  const view = render(React.createElement(SchedulingView, { controller: c }));
+  fireEvent.click(view.getByTestId('repair-event-mapping'));
+  chooseSelectOption(
+    document.getElementById('sched-bind-event'),
+    direct.instance + '::' + direct.event,
+  );
+  expect(view.getByTestId('event-bind-source-summary').textContent).toContain('ServerTransform');
+  const apply = view.getByTestId('event-bind-apply-btn');
+  expect(apply.disabled).toBe(true);
+  expect(document.getElementById(apply.getAttribute('aria-describedby')).textContent).toContain(
+    'ServerRight.Periodic',
+  );
+  fireEvent.click(view.getByTestId('repair-event-mapping'));
+  expect(view.getByTestId('event-bind-source-summary').textContent).toContain(
+    'ServerRight.Periodic',
+  );
+  expect(document.getElementById('sched-bind-position-input').value).toBe('8');
+  expect(view.getByTestId('event-bind-apply-btn').disabled).toBe(false);
+});
+
+test.each(['INSTANCE_MAPPING', 'DATA_RECEIVED_MAPPING'])(
+  '%s on a different object does not block a required unbind',
+  (code) => {
+    const { model, right, c } = pendingMappingFixture(code);
+    model.generationDiagnostics[0].object = right.instance;
+    const view = render(React.createElement(SchedulingView, { controller: c }));
+    expect(view.queryByTestId('repair-event-mapping')).toBeNull();
+    fireEvent.click(view.getByTestId('event-unbind-ServerLeft-Periodic10ms'));
+    expect(document.querySelector('.diag-delete-diff-toggle').disabled).toBe(false);
+    expect(view.getByTestId('event-unbind-confirm-btn').disabled).toBe(false);
+  },
+);
+
+test('pending mapping allows a bound operation to return to direct invocation', () => {
+  const { left, c } = pendingMappingFixture();
+  left.kind = 'OPERATION-INVOKED-EVENT';
+  const view = render(React.createElement(SchedulingView, { controller: c }));
+  expect(view.getByTestId('repair-event-mapping')).toBeTruthy();
+  fireEvent.click(view.getByTestId('event-unbind-ServerLeft-Periodic10ms'));
+  expect(document.querySelector('.diag-delete-diff-toggle').disabled).toBe(false);
+  expect(view.getByTestId('event-unbind-confirm-btn').disabled).toBe(false);
 });

@@ -106,7 +106,12 @@ impl Workspace {
             return Err(crate::product_message!("backend.assembly.stale"));
         }
         let candidate = candidate.ok_or_else(|| {
-            crate::product_message!("backend.assembly.blocked", "path" => preview.blockers.join(", "))
+            let path = preview.blockers.join(", ");
+            if matches!(request, AssemblyChange::Unbind { .. }) {
+                crate::product_message!("backend.assembly.unbind_blocked_by_pending_mapping", "path" => path)
+            } else {
+                crate::product_message!("backend.assembly.blocked", "path" => path)
+            }
         })?;
         self.publish_replacements(candidate, crate::product_message!("backend.assembly.edit"))?;
         Ok(preview.path)
