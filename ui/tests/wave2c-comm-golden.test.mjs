@@ -14,6 +14,7 @@ import {
 import { auditDraftViewport } from './ui-review/comm-matrix.mjs';
 import { createBatchEditing } from '../src/features/editing/batchEditing';
 import { workbenchCommands } from '../src/app/commands';
+import { ViewNavigationMemoryProvider } from '../src/app/viewNavigationMemory';
 import { CommunicationView } from '../src/features/views/CommunicationView';
 import {
   CommSignalBitGrid,
@@ -1421,10 +1422,15 @@ function renderDraftMatrix() {
     },
     { invalidateAfterEdit: vi.fn(), acceptIntegration: vi.fn() },
   );
-  const renderMatrix = () => {
+  let projectKey = 'project:/a.autra';
+  const renderMatrix = (showMatrix = true) => {
     const controller = { ...stateRef.current, ...editing };
     controller.commands = workbenchCommands(controller);
-    return React.createElement(CommunicationView, { controller });
+    return React.createElement(
+      ViewNavigationMemoryProvider,
+      { projectKey },
+      showMatrix ? React.createElement(CommunicationView, { key: projectKey, controller }) : null,
+    );
   };
   const view = render(renderMatrix());
   const input = (id) => view.container.querySelector('[data-field-id="' + id + '"]');
@@ -1433,7 +1439,12 @@ function renderDraftMatrix() {
     fireEvent.change(input(id), { target: { value } });
     refresh();
   };
-  return { view, input, edit, refresh, editing, stateRef, call };
+  const remount = (nextProject = projectKey) => {
+    view.rerender(renderMatrix(false));
+    projectKey = nextProject;
+    refresh();
+  };
+  return { view, input, edit, refresh, remount, editing, stateRef, call };
 }
 
 test.each(['Control+Z', 'Revert'])(
@@ -1491,7 +1502,7 @@ test.each(['Control+Z', 'Revert'])(
 );
 
 test('matrix undo follows last edit even when a field is replaced in place or resubmitted', async () => {
-  const { edit, refresh, stateRef, editing } = renderDraftMatrix();
+  const { edit, refresh, remount, stateRef, editing } = renderDraftMatrix();
   edit('f-val-ini', '1');
   edit('f-val-pos', '7');
   edit('f-val-ini', '2');
@@ -1500,6 +1511,14 @@ test('matrix undo follows last edit even when a field is replaced in place or re
   expect(stateRef.current.changes.map((c) => c.changeId)).toEqual(['f-val-pos']);
 
   edit('f-val-ini', '3');
+  expect(await editing.applyField('f-val-pos')).toBe(false);
+  refresh();
+  edit('f-val-ini', '4');
+  remount();
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  refresh();
+  expect(stateRef.current.changes.map((c) => c.changeId)).toEqual(['f-val-pos']);
+  edit('f-val-ini', '5');
   expect(await editing.applyField('f-val-pos')).toBe(false);
   refresh();
   expect(fireEvent.keyDown(document.body, undo)).toBe(false);
@@ -1529,4 +1548,26 @@ test('matrix undo leaves redo, modal shortcuts and non-matrix drafts alone', () 
   refresh();
   expect(stateRef.current.changes).toEqual([unrelated]);
   expect(fireEvent.keyDown(document.body, undo)).toBe(true);
+});
+
+test.each([
+  ['same project', 'project:/a.autra', 'f-val-pos'],
+  ['different project', 'project:/b.autra', 'f-val-ini'],
+])('matrix undo after remount respects edit order scoped to the %s', (_, project, remaining) => {
+  const { edit, input, refresh, remount, stateRef, call } = renderDraftMatrix();
+  edit('f-val-ini', '1');
+  edit('f-val-pos', '7');
+  edit('f-val-ini', '2');
+  const batch = stateRef.current.changes;
+  expect(batch.map((change) => change.changeId)).toEqual(['f-val-ini', 'f-val-pos']);
+  // Reuse even the same draft objects to ensure only the project key isolates the order.
+  remount(project);
+  expect(input('f-val-ini').value).toBe('2');
+  expect(input('f-val-pos').value).toBe('7');
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  refresh();
+  expect(stateRef.current.changes).toEqual(batch.filter((change) => change.changeId === remaining));
+  expect(input('f-val-ini').value).toBe(remaining === 'f-val-ini' ? '2' : '0');
+  expect(input('f-val-pos').value).toBe(remaining === 'f-val-pos' ? '7' : '23');
+  expect(call.mock.calls.map(([cmd]) => cmd)).not.toContain('undo_workspace');
 });

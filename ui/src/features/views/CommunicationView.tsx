@@ -126,6 +126,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     );
     return { saved, hasFreshFocus, focus: hasFreshFocus ? c.commFocus : null };
   });
+  const draftOrder = useRef<Workbench['changes']>([]);
+  useLayoutEffect(() => {
+    draftOrder.current = initialNav.saved?.draftOrder?.flatMap((ref) => ref.deref() ?? []) ?? [];
+  }, [initialNav]);
   const [channelTab, setChannelTab] = useState<string>(() =>
     initialNav.focus
       ? resolveFocusChannelTab(initialNav.focus) || (initialNav.saved?.channelTab ?? '')
@@ -785,6 +789,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     if (!c.projection) return;
     navMemory.markCommFocusConsumed(navProjectKey, c.commFocus);
     navMemory.setCommunication(navProjectKey, {
+      draftOrder: draftOrder.current.map((change) => new WeakRef(change)),
+      lastRejection:
+        c.notice?.rejected && draftOrder.current.length ? new WeakRef(c.notice) : undefined,
       channelTab: activeChannelTab || channelTab,
       channelSubTab,
       selectedFrameId: activeFrame?.id ?? selectedFrameId,
@@ -808,6 +815,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   }, [
     c.projection,
     c.commFocus,
+    c.changes,
+    c.notice,
     navMemory,
     navProjectKey,
     activeChannelTab,
@@ -1098,7 +1107,6 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   // stageChange replaces a field in place. Keep unchanged draft objects in edit
   // order and append only new or replaced fields, without reordering the batch.
-  const draftOrder = useRef<Workbench['changes']>([]);
   useLayoutEffect(() => {
     const pending = new Set(
       c.changes.filter((change) => comm.stagedChangeIds.has(change.changeId)),
@@ -1110,6 +1118,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   // Submitting an older draft can reject it without changing the draft itself.
   useLayoutEffect(() => {
     if (!c.notice?.rejected || !c.notice.fieldId) return;
+    // Returning to an existing rejection must not promote it over a more recent edit.
+    if (initialNav.saved?.lastRejection?.deref() === c.notice) return;
     const rejected = findStagedChange(draftOrder.current, c.notice.fieldId);
     if (rejected) {
       draftOrder.current = [
@@ -1117,7 +1127,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         rejected,
       ];
     }
-  }, [c.notice]);
+  }, [c.notice, initialNav]);
 
   // The shell listens on window. Consume only drafts owned by this matrix,
   // leaving text editing, modal shortcuts and applied history to their owners.

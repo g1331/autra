@@ -7,6 +7,8 @@ import {
   useState,
 } from 'react';
 import type { ReactNode } from 'react';
+import type { ConfigurationChange } from '../ipc/types';
+import type { Notice } from '../shared/ui/forms';
 import type { CommFocusRequest, SchedFocusRequest, SchedFocusTab } from './shellState';
 import type { IdentifierRadix } from '../features/views/bitLayout';
 import type { GatewaySubMode } from '../features/views/model';
@@ -54,6 +56,9 @@ export type CommGatewayReturnContext = {
 };
 
 export type CommunicationViewMemory = {
+  // Navigation must not keep discarded drafts or dismissed notices alive.
+  draftOrder?: WeakRef<ConfigurationChange>[];
+  lastRejection?: WeakRef<NonNullable<Notice>>;
   channelTab: string;
   channelSubTab: 'matrix' | 'nm';
   selectedFrameId: string | null;
