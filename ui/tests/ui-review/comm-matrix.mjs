@@ -50,7 +50,15 @@ async function verifyHelp(page) {
   for (const key of ['click', 'click', 'Enter', 'Space']) {
     if (key === 'click') await trigger.click();
     else await page.keyboard.press(key);
-    await page.locator('.comm-timeout-popover[data-state="open"]').waitFor();
+    const popover = page.locator('.comm-timeout-popover[data-state="open"]');
+    await popover.waitFor();
+    const layer = await popover.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { zIndex: getComputedStyle(el).zIndex, hit: el.contains(hit) };
+    });
+    assert.ok(Number(layer.zIndex) >= 40, 'Help z-index: ' + layer.zIndex);
+    assert.ok(layer.hit, 'Help center is covered');
     await page.keyboard.press('Escape');
     await page.locator('.comm-timeout-popover').waitFor({ state: 'hidden' });
     assert.equal(await trigger.evaluate((el) => document.activeElement === el), true);
@@ -87,7 +95,8 @@ export async function verifyMatrix(page, session) {
   }
   await page.locator('.project-tree').waitFor();
   for (const suffix of ['Command', 'Feedback']) {
-    const label = page.locator('.comm-sig-name-td [data-signal-name$="' + suffix + '"]');
+    const fullName = 'BMS_MainPosContactor' + suffix;
+    const label = page.locator('.comm-sig-name-td [data-signal-name="' + fullName + '"]');
     assert.ok((await label.textContent()).endsWith(suffix));
     assert.ok(
       await label.evaluate(
@@ -97,6 +106,18 @@ export async function verifyMatrix(page, session) {
           !!el.parentElement.querySelector('.comm-sig-val-tag'),
       ),
     );
+    // Start at the help button, then traverse the previous signal's editable cells.
+    for (let step = 0; step < 12; step++) {
+      await page.keyboard.press('Tab');
+      if (await label.evaluate((el) => document.activeElement === el)) break;
+    }
+    assert.ok(await label.evaluate((el) => document.activeElement === el), fullName);
+    const tooltip = page.getByRole('tooltip').filter({ hasText: fullName });
+    await tooltip.waitFor();
+    assert.equal(await tooltip.textContent(), fullName);
+    await page.keyboard.press('Escape');
+    await tooltip.waitFor({ state: 'hidden' });
+    assert.ok(await label.evaluate((el) => document.activeElement === el), fullName);
   }
   // Rejection notifications must not intercept the one-click revert action.
   const current = page.locator('[data-field-id="f-val-pos"]');
@@ -164,6 +185,7 @@ export async function verifyMatrix(page, session) {
   await page.locator('.panel-resize-tree').press('Shift+ArrowRight');
   await page.locator('.comm-detail-notes [data-testid="comm-first-timeout-help"]').waitFor();
   await check();
+  await verifyHelp(page);
   await current.blur();
   await page.keyboard.press('Control+z');
   assert.equal(await current.inputValue(), '23');

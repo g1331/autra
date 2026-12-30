@@ -1096,6 +1096,29 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     effectiveSubTab === 'matrix',
   );
 
+  // stageChange replaces a field in place. Keep unchanged draft objects in edit
+  // order and append only new or replaced fields, without reordering the batch.
+  const draftOrder = useRef<Workbench['changes']>([]);
+  useLayoutEffect(() => {
+    const pending = new Set(
+      c.changes.filter((change) => comm.stagedChangeIds.has(change.changeId)),
+    );
+    const retained = draftOrder.current.filter((change) => pending.delete(change));
+    draftOrder.current = [...retained, ...pending];
+  }, [c.changes, comm.stagedChangeIds]);
+
+  // Submitting an older draft can reject it without changing the draft itself.
+  useLayoutEffect(() => {
+    if (!c.notice?.rejected || !c.notice.fieldId) return;
+    const rejected = findStagedChange(draftOrder.current, c.notice.fieldId);
+    if (rejected) {
+      draftOrder.current = [
+        ...draftOrder.current.filter((change) => change !== rejected),
+        rejected,
+      ];
+    }
+  }, [c.notice]);
+
   // The shell listens on window. Consume only drafts owned by this matrix,
   // leaving text editing, modal shortcuts and applied history to their owners.
   const undoMatrixDraft = useEffectEvent((event: globalThis.KeyboardEvent) => {
@@ -1118,13 +1141,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       );
     if (editing(event.target) || editing(document.activeElement)) return;
     const discard = c.commands.find((command) => command.id === 'discard-changes');
-    if (!discard || discard.reason || c.busy) return;
+    const latest = draftOrder.current.at(-1);
+    if (!latest || !discard || discard.reason || c.busy) return;
     event.preventDefault();
-    if (comm.stagedChangeIds.size === c.changes.length) {
-      void discard.run();
-    } else {
-      for (const id of comm.stagedChangeIds) c.discardChanges(id);
-    }
+    c.discardChanges(latest.changeId);
   });
   const hasMatrixDraft = showingMatrix && comm.stagedChangeIds.size > 0;
   useEffect(() => {

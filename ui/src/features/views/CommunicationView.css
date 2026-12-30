@@ -1459,6 +1459,7 @@
 }
 
 .comm-timeout-popover {
+  z-index: 40;
   max-width: min(36ch, calc(100vw - 16px));
   max-height: 45vh;
   overflow: auto;
@@ -1472,6 +1473,16 @@
   box-shadow: var(--shadow-overlay);
   transform-origin: var(--radix-popover-content-transform-origin);
   animation: autra-overlay-in var(--motion-overlay) var(--motion-ease-out);
+}
+
+.comm-timeout-popover[data-side='top'] {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: 6px;
+}
+
+.comm-timeout-popover[data-side='bottom'] {
+  --overlay-shift-x: 0px;
+  --overlay-shift-y: -6px;
 }
 
 .comm-timeout-popover[data-state='closed'] {

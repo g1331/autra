@@ -1376,86 +1376,157 @@ test('draft viewport audit catches a clipped third row and a sticky header steal
   ]);
 });
 
+const undo = { code: 'KeyZ', key: 'z', ctrlKey: true };
+
+function renderDraftMatrix() {
+  const fixture = buildBasicViewFixtures().find((f) => f.state === 'bms-prefix-first-timeout');
+  const { workspace, projection, integrationInspection } = fixture.buildSession({
+    theme: 'dark',
+    language: 'en',
+  });
+  const stateRef = {
+    current: mockController({
+      workspace,
+      projection,
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      native: false,
+    }),
+  };
+  const patchState = (patch) => {
+    stateRef.current = { ...stateRef.current, ...patch };
+  };
+  const call = vi.fn(async (command, args) => {
+    if (command === 'inspect_integration') return integrationInspection;
+    if (command === 'workspace_view') return { ...workspace, dirty: true };
+    const [change] = args.changeSet.changes;
+    if (command === 'prepare_configuration_change') {
+      if (change.changeId === 'f-val-pos' && change.value.value.lexeme === '7')
+        throw new Error('BMS_PackTotalCurrent overlaps BMS_MainPosContactorCommand');
+      return { changeRevision: 'accepted' };
+    }
+    const applied = structuredClone(projection);
+    applied.fields.find((field) => field.fieldId === change.changeId).current = change.value;
+    return { projection: { ...applied, dirty: true }, createdIds: [] };
+  });
+  const editing = createBatchEditing(
+    {
+      stateRef,
+      patchState,
+      call,
+      field: (key) => (value) => patchState({ [key]: value }),
+      running: { current: false },
+      epoch: { current: 1 },
+      capabilitiesRef: { current: stateRef.current.capabilities },
+      changeConfirmation: { current: null },
+    },
+    { invalidateAfterEdit: vi.fn(), acceptIntegration: vi.fn() },
+  );
+  const renderMatrix = () => {
+    const controller = { ...stateRef.current, ...editing };
+    controller.commands = workbenchCommands(controller);
+    return React.createElement(CommunicationView, { controller });
+  };
+  const view = render(renderMatrix());
+  const input = (id) => view.container.querySelector('[data-field-id="' + id + '"]');
+  const refresh = () => view.rerender(renderMatrix());
+  const edit = (id, value) => {
+    fireEvent.change(input(id), { target: { value } });
+    refresh();
+  };
+  return { view, input, edit, refresh, editing, stateRef, call };
+}
+
 test.each(['Control+Z', 'Revert'])(
   '%s drops a rejected 23 → 7 overlap and preserves the applied initial value',
   async (method) => {
-    const fixture = buildBasicViewFixtures().find((f) => f.state === 'bms-prefix-first-timeout');
-    const { workspace, projection, integrationInspection } = fixture.buildSession({
-      theme: 'dark',
-      language: 'en',
-    });
-    const stateRef = {
-      current: mockController({
-        workspace,
-        projection,
-        capabilities: mockCapabilities({ hasWorkspace: true }),
-        native: false,
-      }),
-    };
-    const patchState = (patch) => {
-      stateRef.current = { ...stateRef.current, ...patch };
-    };
-    const call = vi.fn(async (command, args) => {
-      if (command === 'inspect_integration') return integrationInspection;
-      if (command === 'workspace_view') return { ...workspace, dirty: true };
-      const [change] = args.changeSet.changes;
-      if (command === 'prepare_configuration_change') {
-        if (change.changeId === 'f-val-pos' && change.value.value.lexeme === '7')
-          throw new Error('BMS_PackTotalCurrent overlaps BMS_MainPosContactorCommand');
-        return { changeRevision: 'accepted' };
-      }
-      const applied = structuredClone(projection);
-      applied.fields.find((field) => field.fieldId === change.changeId).current = change.value;
-      return { projection: { ...applied, dirty: true }, createdIds: [] };
-    });
-    const editing = createBatchEditing(
-      {
-        stateRef,
-        patchState,
-        call,
-        field: (key) => (value) => patchState({ [key]: value }),
-        running: { current: false },
-        epoch: { current: 1 },
-        capabilitiesRef: { current: stateRef.current.capabilities },
-        changeConfirmation: { current: null },
-      },
-      { invalidateAfterEdit: vi.fn(), acceptIntegration: vi.fn() },
-    );
-    const renderMatrix = () => {
-      const controller = { ...stateRef.current, ...editing };
-      controller.commands = workbenchCommands(controller);
-      return React.createElement(CommunicationView, { controller });
-    };
-    const view = render(renderMatrix());
+    const { view, input, edit, refresh, editing, stateRef, call } = renderDraftMatrix();
     expect(view.container.querySelector('.comm-subhead-hint')).toBeNull();
     fireEvent.click(view.getByTestId('comm-detail-tab-bitgrid'));
     expect(view.container.querySelector('.bitgrid-header .comm-subhead-hint')).not.toBeNull();
     expect(view.container.querySelector('.bitgrid-key-hint').textContent).not.toContain('· ·');
     fireEvent.click(view.getByTestId('comm-detail-tab-signals'));
-    const input = (id) => view.container.querySelector('[data-field-id="' + id + '"]');
-    fireEvent.change(input('f-val-ini'), { target: { value: '9' } });
-    expect(stateRef.current.changes).toHaveLength(1);
+    edit('f-val-ini', '9');
     expect(await editing.applyField('f-val-ini')).toBe(true);
-    view.rerender(renderMatrix());
-    fireEvent.change(input('f-val-pos'), { target: { value: '7' } });
+    refresh();
+
+    act(() => input('f-bms3d1-id').focus());
+    edit('f-bms3d1-id', '0x3D2');
+    act(() => input('f-bms3d1-id').blur());
+    const [otherFrame] = stateRef.current.changes;
+    expect(otherFrame.changeId).toBe('f-bms3d1-id');
+    fireEvent.click(input('f-bms2d5-id').closest('tr'));
+    edit('f-val-pos', '7');
     expect(await editing.applyField('f-val-pos')).toBe(false);
-    view.rerender(renderMatrix());
+    refresh();
     expect(stateRef.current.notice.fieldId).toBe('f-val-pos');
     expect(input('f-val-pos').value).toBe('7');
     expect(input('f-val-pos').closest('tr').classList.contains('row-error')).toBe(true);
-    const undo = { code: 'KeyZ', key: 'z', ctrlKey: true };
     act(() => input('f-val-pos').focus());
     expect(fireEvent.keyDown(input('f-val-pos'), undo)).toBe(true);
-    expect(stateRef.current.changes).toHaveLength(1);
+    expect(stateRef.current.changes).toHaveLength(2);
     act(() => input('f-val-pos').blur());
-    if (method === 'Control+Z') expect(fireEvent.keyDown(document.body, undo)).toBe(false);
-    else fireEvent.click(view.container.querySelector('.batch-actions button:last-child'));
-    view.rerender(renderMatrix());
+    if (method === 'Control+Z') {
+      expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+      refresh();
+      expect(stateRef.current.changes).toEqual([otherFrame]);
+      expect(input('f-bms3d1-id').value).toBe('0x3D2');
+      expect(input('f-val-pos').value).toBe('23');
+      expect(input('f-val-ini').value).toBe('9');
+      expect(stateRef.current.fieldErrors).toEqual({});
+      expect(stateRef.current.notice).toBeNull();
+      expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+    } else {
+      fireEvent.click(view.container.querySelector('.batch-actions button:last-child'));
+    }
+    refresh();
     expect(stateRef.current.changes).toEqual([]);
     expect(stateRef.current.fieldErrors).toEqual({});
+    expect(input('f-bms3d1-id').value).toBe('0x3D1');
     expect(input('f-val-pos').value).toBe('23');
     expect(input('f-val-ini').value).toBe('9');
     expect(call.mock.calls.filter(([cmd]) => cmd === 'apply_configuration_change')).toHaveLength(1);
+    expect(call.mock.calls.map(([cmd]) => cmd)).not.toContain('undo_workspace');
     expect(fireEvent.keyDown(document.body, undo)).toBe(true);
   },
 );
+
+test('matrix undo follows last edit even when a field is replaced in place or resubmitted', async () => {
+  const { edit, refresh, stateRef, editing } = renderDraftMatrix();
+  edit('f-val-ini', '1');
+  edit('f-val-pos', '7');
+  edit('f-val-ini', '2');
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  refresh();
+  expect(stateRef.current.changes.map((c) => c.changeId)).toEqual(['f-val-pos']);
+
+  edit('f-val-ini', '3');
+  expect(await editing.applyField('f-val-pos')).toBe(false);
+  refresh();
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  expect(stateRef.current.changes.map((c) => c.changeId)).toEqual(['f-val-ini']);
+});
+
+test('matrix undo leaves redo, modal shortcuts and non-matrix drafts alone', () => {
+  const { edit, refresh, stateRef, editing } = renderDraftMatrix();
+  edit('f-val-pos', '7');
+  const unrelated = {
+    ...stateRef.current.changes[0],
+    changeId: 'other',
+    field: { kind: 'existing', fieldId: 'other' },
+  };
+  editing.stageChange(unrelated);
+  refresh();
+  expect(fireEvent.keyDown(document.body, { ...undo, shiftKey: true })).toBe(true);
+  for (const role of ['dialog', 'menu', 'listbox']) {
+    const overlay = document.createElement('div');
+    overlay.setAttribute('role', role);
+    document.body.append(overlay);
+    expect(fireEvent.keyDown(document.body, undo)).toBe(true);
+    overlay.remove();
+  }
+  expect(stateRef.current.changes).toHaveLength(2);
+  expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+  refresh();
+  expect(stateRef.current.changes).toEqual([unrelated]);
+  expect(fireEvent.keyDown(document.body, undo)).toBe(true);
+});
