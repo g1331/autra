@@ -1,4 +1,5 @@
 use super::*;
+use crate::dem_layout::{EventLayout, image_size};
 const BLOCK: &str = "NvM/NvMBlockDescriptor";
 const EVENT: &str = "Dem/DemConfigSet/DemEventParameter";
 const SLOT: &str = "RteBswPositionInTask";
@@ -27,7 +28,7 @@ fn module_xml(k: &str, contents: &str) -> String {
         part("CONTAINERS", contents)
     )
 }
-impl Edit<'_> {
+impl<'a> Edit<'a> {
     // Insert between Dcm and the cyclic CAN functions on the standard 1 ms task.
     fn schedule(&mut self, modules: &[(&str, u8)], add: bool) -> Result<()> {
         let dcm = self.get("/Configuration/Rte/Dcm")?;
@@ -188,22 +189,88 @@ impl Edit<'_> {
         }
         Ok(path)
     }
-    fn resize(&mut self, block: N, len: u16) -> Result<()> {
-        if kind(block) != "NvMBlockDescriptor"
+    fn linked(&self, owner: N, key: &str) -> Result<Vec<N<'a>>> {
+        child(owner, "REFERENCE-VALUES")
+            .into_iter()
+            .flat_map(|refs| refs.children())
+            .filter(|r| kind(*r) == key)
+            .map(|r| {
+                let path = child(r, "VALUE-REF")
+                    .and_then(|v| v.text())
+                    .ok_or_else(|| invalid(key))?;
+                self.get(path.trim())
+            })
+            .collect()
+    }
+
+    fn event_layout(&self, event: N) -> Result<EventLayout> {
+        let Ok(dtc) = value(event, "DemDTCRef") else {
+            return Ok(EventLayout::default());
+        };
+        let attrs = self.get(value(self.get(dtc)?, "DemDTCAttributesRef")?)?;
+        let aging = value(attrs, "DemAgingCycleCounterThreshold").is_ok();
+        let frames = self.linked(attrs, "DemFreezeFrameClassRef")?;
+        let lists = self.linked(attrs, "DemFreezeFrameRecNumClassRef")?;
+        let (records, lengths) = match (frames.as_slice(), lists.as_slice()) {
+            ([], []) => (0, Vec::new()),
+            ([frame], [list]) => {
+                let records = self.linked(*list, "DemFreezeFrameRecordClassRef")?;
+                let mut lengths = Vec::new();
+                for did in self.linked(*frame, "DemDidClassRef")? {
+                    let data = self.get(value(did, "DemDidDataElementClassRef")?)?;
+                    lengths.push(num(data, "DemDataElementArraySize")?);
+                }
+                (records.len(), lengths)
+            }
+            _ => return Err(invalid("DemFreezeFrameClassRef")),
+        };
+        EventLayout::new(aging, records, lengths.into_iter())
+            .ok_or_else(|| invalid("NvMNvBlockLength"))
+    }
+
+    // Patches are staged. Exclude removed rows and include the new plain event
+    // without requiring the old NvM image to pass integration validation.
+    fn storage_length(&self, events: &[N], adding: bool) -> Result<u16> {
+        let mut layouts = Vec::new();
+        for &event in events {
+            if !self.removed.contains(&path_of(event)) {
+                layouts.push(self.event_layout(event)?);
+            }
+        }
+        if adding {
+            layouts.push(EventLayout::default());
+        }
+        image_size(layouts.into_iter()).ok_or_else(|| invalid("NvMNvBlockLength"))
+    }
+
+    fn storage_block(&self, storage: N) -> Result<N<'a>> {
+        let block = self.get(value(storage, "DemNvRamBlockIdRef")?)?;
+        // PrimaryStorage is explicitly bound for Dem use and survives detachment.
+        // Only the automatic binding may remove the generated descriptor.
+        let managed = match name(storage).as_str() {
+            "AutomaticPrimaryStorage" => name(block) == STORAGE,
+            "PrimaryStorage" => true,
+            _ => false,
+        };
+        if !managed
+            || kind(block) != "NvMBlockDescriptor"
             || value(block, "AutraNvMRomDefaultHex")?
                 .bytes()
                 .any(|b| b != b'0')
         {
             return Err(invalid("DemNvRamBlockIdRef"));
         }
+        Ok(block)
+    }
+
+    fn resize(&mut self, block: N, len: u16) -> Result<()> {
         self.set(block, "NvMNvBlockLength", len)?;
         self.set(block, "AutraNvMRomDefaultHex", "00".repeat(len.into()))
     }
     fn memory(&mut self, v: &DemEventRequest) -> Result<()> {
         let general = self.one("DemGeneral")?;
         let events = self.all("DemEventParameter");
-        let len = u16::try_from((events.len() + 1) * crate::DEM_ENTRY_BYTES)
-            .map_err(|_| invalid("NvMNvBlockLength"))?;
+        let len = self.storage_length(&events, true)?;
         let primary = self.one("DemPrimaryMemory")?;
         let count = self.all("DemDTC").len() + 1;
         if usize::from(num(primary, "DemMaxNumberEventEntryPrimary")?) < count {
@@ -266,11 +333,12 @@ impl Edit<'_> {
                 self.schedule(&[("Dem", 54)], true)?;
             }
         } else {
-            let p = value(self.one("DemNvRamBlockId")?, "DemNvRamBlockIdRef")?;
+            let storage = self.one("DemNvRamBlockId")?;
+            let p = value(storage, "DemNvRamBlockIdRef")?;
             if v.nvm_block.as_ref().is_some_and(|s| s != p) {
                 return Err(invalid("DemNvRamBlockIdRef"));
             }
-            self.resize(self.get(p)?, len)?;
+            self.resize(self.storage_block(storage)?, len)?;
         }
         self.add_dtc_services()
     }
@@ -481,13 +549,14 @@ impl Edit<'_> {
             }
         }
         let storage = self.one("DemNvRamBlockId")?;
-        let block = self.get(value(storage, "DemNvRamBlockIdRef")?)?;
+        let block = self.storage_block(storage)?;
         // Only undo the standard template activation when the last real event
         // goes away. A user-selected NvM block has independent ownership.
         let events = self.all("DemEventParameter");
         if events.len() == 2
             && let Some(placeholder) = events
-                .into_iter()
+                .iter()
+                .copied()
                 .find(|row| name(*row) == "UnavailableControllerEvent")
             && matches!(
                 name(storage).as_str(),
@@ -516,8 +585,7 @@ impl Edit<'_> {
             }
             return self.schedule(&[("Dem", 54)], false);
         }
-        let len = u16::try_from((self.all("DemEventParameter").len() - 1) * crate::DEM_ENTRY_BYTES)
-            .map_err(|_| invalid("NvMNvBlockLength"))?;
+        let len = self.storage_length(&events, false)?;
         self.resize(block, len)
     }
 }

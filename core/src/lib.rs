@@ -1,6 +1,7 @@
 pub mod arxml;
 pub mod dbc;
 pub mod definitions;
+mod dem_layout;
 pub mod doctor;
 pub mod execution;
 pub mod generator;

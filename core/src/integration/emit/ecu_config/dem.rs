@@ -18,11 +18,7 @@ pub(super) fn emit(
         .map(|event| event.conditions.len())
         .sum::<usize>()
         .max(1);
-    let image_size = config
-        .events
-        .iter()
-        .map(|event| event.image_size())
-        .sum::<usize>();
+    let image_size = usize::from(config.image_size);
     let record_capacity = config
         .events
         .iter()
@@ -56,7 +52,7 @@ pub(super) fn emit(
     let max = config
         .events
         .iter()
-        .map(|e| e.frame_size())
+        .map(|e| e.layout.frame_bytes)
         .max()
         .unwrap_or(0);
     macros.push_str(&format!("#define DEM_HISTORY_SIZE {extra}u /**< Additional bytes after the status pairs. */\n#define DEM_FRAME_SIZE {max}u /**< Largest single snapshot in bytes. */\n"));
@@ -384,7 +380,7 @@ fn history(config: &DemContract) -> String {
         };
         rows.push(c_layout::Item::Row(vec![
             format!("{offset}u"),
-            format!("{}u", event.frame_size()),
+            format!("{}u", event.layout.frame_bytes),
             format!("{}u", event.aging_threshold.unwrap_or(0)),
             format!("{}u", event.records.len()),
             format!("{}u", event.dids.len()),
@@ -393,7 +389,7 @@ fn history(config: &DemContract) -> String {
             flag(config.aging_requires_test).into(),
             flag(config.aging_requires_clean).into(),
         ]));
-        offset += event.image_size() - crate::DEM_ENTRY_BYTES;
+        offset += event.layout.history_bytes;
     }
     let history_def = c_layout::initializer(
         "DEM_SEC_CONFIG_DATA const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT]",

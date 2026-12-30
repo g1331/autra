@@ -4,6 +4,7 @@ use super::*;
 mod communication;
 mod contracts;
 mod dem;
+mod dem_storage;
 mod descriptions;
 mod det;
 mod diagnostic_configuration;
