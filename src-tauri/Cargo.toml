@@ -28,6 +28,12 @@ autosar-config-core = { path = "../core" }
 webview2-com = "0.39"
 windows-core = "0.62"
 
+[target.'cfg(any(target_os = "linux", target_os = "dragonfly", target_os = "freebsd", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+async-io = "2"
+futures-lite = "2"
+libc = "0.2"
+zbus = "5.9"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

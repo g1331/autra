@@ -1224,21 +1224,52 @@ export default function App() {
   const saveErrorNotice = c.saveErrorNotice ?? null;
   const saveErrorNoticeId = c.saveErrorNoticeId ?? (saveErrorNotice ? 'save-error-active' : null);
   const saveErrorNoticeSeq = c.saveErrorNoticeSeq ?? 0;
-  const showingSaveError = Boolean(saveErrorNotice);
-  const floatingNotice = showingSaveError ? saveErrorNotice : c.notice;
-  const floatingNoticeId = showingSaveError ? saveErrorNoticeId : (c.activeNoticeId ?? null);
-  const floatingNoticeSeq = showingSaveError ? saveErrorNoticeSeq : (c.activeNoticeSeq ?? 0);
-  const activeNotification = floatingNoticeId
-    ? notifications.find((item) => item.id === floatingNoticeId)
-    : undefined;
-  const showFloatingToast =
-    Boolean(floatingNotice) &&
-    Boolean(floatingNoticeId) &&
+  const showSaveErrorToast =
+    Boolean(saveErrorNotice) &&
+    Boolean(saveErrorNoticeId) &&
     !previewOpen &&
     !c.settingsOpen &&
-    (!startSurface || (showingSaveError && Boolean(c.workspace))) &&
+    (!startSurface || Boolean(c.workspace)) &&
+    !notificationCenterOpen;
+  const activeNoticeId = c.activeNoticeId ?? null;
+  const activeNoticeSeq = c.activeNoticeSeq ?? 0;
+  const showTransientToast =
+    Boolean(c.notice) &&
+    Boolean(activeNoticeId) &&
+    (!showSaveErrorToast || activeNoticeId !== saveErrorNoticeId) &&
+    !previewOpen &&
+    !c.settingsOpen &&
+    !startSurface &&
     !notificationCenterOpen &&
-    (!notificationsMuted || floatingNotice?.tone === 'error');
+    (!notificationsMuted || c.notice?.tone === 'error');
+  const saveCommand = commands.find((entry) => entry.id === 'save');
+  const floatingToasts: Array<{
+    slot: 'save-error' | 'active';
+    notice: NonNullable<typeof c.notice>;
+    noticeId: string;
+    noticeSeq: number;
+    count: number;
+  }> = [];
+  if (showSaveErrorToast && saveErrorNotice && saveErrorNoticeId) {
+    const saveItem = notifications.find((item) => item.id === saveErrorNoticeId);
+    floatingToasts.push({
+      slot: 'save-error',
+      notice: saveErrorNotice,
+      noticeId: saveErrorNoticeId,
+      noticeSeq: saveErrorNoticeSeq,
+      count: saveItem?.count ?? 1,
+    });
+  }
+  if (showTransientToast && c.notice && activeNoticeId) {
+    const transientItem = notifications.find((item) => item.id === activeNoticeId);
+    floatingToasts.push({
+      slot: 'active',
+      notice: c.notice,
+      noticeId: activeNoticeId,
+      noticeSeq: activeNoticeSeq,
+      count: transientItem?.count ?? 1,
+    });
+  }
   const openRejectionDetails = () => {
     c.setToolWindow('problems');
     requestAnimationFrame(() =>
@@ -1247,32 +1278,159 @@ export default function App() {
     );
   };
   const copyPathWithFeedback = (value: string) => {
-    const clipboard = navigator.clipboard;
-    if (!clipboard?.writeText) {
-      c.setNotice({
-        tone: 'error',
-        text: message('editor.dialog.copyFailed'),
-        detail: value,
-      });
-      return;
-    }
-    void clipboard
-      .writeText(value)
-      .then(() => {
+    void (async () => {
+      try {
+        const clipboard = globalThis.navigator?.clipboard;
+        if (!clipboard || typeof clipboard.writeText !== 'function') {
+          c.setNotice({
+            tone: 'error',
+            text: message('editor.dialog.copyFailed'),
+            detail: value,
+          });
+          return;
+        }
+        await clipboard.writeText(value);
         c.setNotice({
           tone: 'success',
           text: message('editor.dialog.copied'),
           detail: value,
         });
-      })
-      .catch(() => {
+      } catch {
         c.setNotice({
           tone: 'error',
           text: message('editor.dialog.copyFailed'),
           detail: value,
         });
-      });
+      }
+    })();
   };
+
+  const workbenchNoticeRegion =
+    floatingToasts.length > 0 ? (
+      <div
+        className={`notice-toast-stack${c.workspace ? '' : ' is-welcome'}`}
+        data-testid="workspace-notice-stack"
+        role="region"
+        aria-label={t('shell.notifications.title')}
+      >
+        {floatingToasts.map((entry) => (
+          <WorkspaceNoticeToast
+            key={`${entry.slot}:${entry.noticeId}`}
+            notice={entry.notice}
+            noticeId={entry.noticeId}
+            noticeSeq={entry.noticeSeq}
+            count={entry.count}
+            hasProblems={c.problemCount > 0}
+            onCollapse={
+              entry.notice.persistent
+                ? undefined
+                : () => {
+                    if (c.collapseActiveNotice) c.collapseActiveNotice();
+                    else c.setNotice(null);
+                  }
+            }
+            onDismiss={() => {
+              if (c.dismissActiveNotice) c.dismissActiveNotice(entry.slot);
+              else c.setNotice(null);
+            }}
+            onRetrySave={
+              entry.slot === 'save-error' && saveCommand ? () => dispatchCommand('save') : undefined
+            }
+            retrySaveDisabledReason={
+              entry.slot === 'save-error' && saveCommand
+                ? text(saveCommand.reason) || undefined
+                : undefined
+            }
+            onOpenProblems={() => c.setToolWindow('problems')}
+            onOpenLog={() => c.setToolWindow('log')}
+            onFocusExternalSdkInput={c.focusExternalSdkInput}
+            onDetails={entry.notice.rejected && c.rejection ? openRejectionDetails : undefined}
+          />
+        ))}
+      </div>
+    ) : defaultThemeUpdatedNotice || switchBackWriteFailed ? (
+      <div
+        className={`notice-toast-stack${c.workspace ? '' : ' is-welcome'}`}
+        data-testid="workspace-notice-stack"
+        role="region"
+        aria-label={t('shell.notifications.title')}
+      >
+        <aside
+          className={`notice-toast ${switchBackWriteFailed ? 'toast-warning' : 'toast-info'}`}
+          data-testid="appearance-migration-notice"
+          data-tone={switchBackWriteFailed ? 'warning' : 'info'}
+          data-state={switchBackWriteFailed ? 'write-failed' : 'migrated'}
+          role="status"
+          aria-live="polite"
+        >
+          <div className="notice-toast-main">
+            <div className="notice-toast-lead">
+              <span className="notice-toast-title">
+                {switchBackWriteFailed ? (
+                  <TriangleAlert
+                    size={iconSize.control}
+                    className="notice-toast-icon"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Info size={iconSize.control} className="notice-toast-icon" aria-hidden="true" />
+                )}
+                <strong>
+                  {switchBackWriteFailed
+                    ? t('shell.settings.switchBackWriteFailedTitle')
+                    : t('shell.settings.defaultThemeUpdated')}
+                </strong>
+              </span>
+              <div className="notice-toast-body">
+                <p className="notice-toast-message">
+                  {switchBackWriteFailed
+                    ? appearanceStorageStatus === 'corrupt'
+                      ? t('shell.settings.themeStorageCorruptSessionOnly')
+                      : t('shell.settings.switchBackWriteFailedMessage')
+                    : t('shell.settings.defaultThemeUpdatedMessage')}
+                </p>
+              </div>
+            </div>
+            <div className="notice-toast-controls">
+              <div className="notice-toast-actions">
+                {switchBackWriteFailed ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="appearance-retry-save"
+                    onClick={() => appearanceStore.retrySaveAppearance()}
+                  >
+                    {t('shell.settings.switchBackRetrySave')}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    data-testid="appearance-switch-back-harbor"
+                    onClick={() => appearanceStore.switchBackToHarbor()}
+                  >
+                    {t('shell.settings.switchBackToHarbor')}
+                  </Button>
+                )}
+              </div>
+              <span className="notice-toast-head-actions">
+                <Tooltip side="top" label={t('editor.dialog.dismiss')}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="notice-toast-close"
+                    data-testid="appearance-migration-dismiss"
+                    aria-label={t('editor.dialog.dismiss')}
+                    icon={<X size={iconSize.inline} aria-hidden="true" />}
+                    onClick={() => appearanceStore.dismissDefaultThemeNotice()}
+                  />
+                </Tooltip>
+              </span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    ) : null;
 
   return (
     <WorkbenchStoreContext.Provider value={c.store}>
@@ -2063,6 +2221,7 @@ export default function App() {
                       />
                     </div>
                   </div>
+                  {workbenchNoticeRegion}
                   <div
                     className="document-content"
                     {...tabPanelProps('documents', tabKey(activeDocument))}
@@ -2167,7 +2326,10 @@ export default function App() {
                   </div>
                 </>
               ) : (
-                <SourceEntry controller={c} logo={logo} />
+                <>
+                  {workbenchNoticeRegion}
+                  <SourceEntry controller={c} logo={logo} />
+                </>
               )}
               {!c.native ? <p className="notice info">{t('shell.app.browser')}</p> : null}
               {c.capabilities?.ruleError ? (
@@ -2410,106 +2572,6 @@ export default function App() {
               onOpenRejectionDetails={openRejectionDetails}
             />
           </footer>
-          {showFloatingToast && floatingNotice ? (
-            <WorkspaceNoticeToast
-              notice={floatingNotice}
-              noticeId={floatingNoticeId}
-              noticeSeq={floatingNoticeSeq}
-              count={activeNotification?.count ?? 1}
-              hasProblems={c.problemCount > 0}
-              onCollapse={
-                floatingNotice.persistent
-                  ? undefined
-                  : () => {
-                      if (c.collapseActiveNotice) c.collapseActiveNotice();
-                      else c.setNotice(null);
-                    }
-              }
-              onDismiss={() => {
-                if (c.dismissActiveNotice) c.dismissActiveNotice();
-                else c.setNotice(null);
-              }}
-              onOpenProblems={() => c.setToolWindow('problems')}
-              onOpenLog={() => c.setToolWindow('log')}
-              onFocusExternalSdkInput={c.focusExternalSdkInput}
-              onDetails={floatingNotice.rejected && c.rejection ? openRejectionDetails : undefined}
-            />
-          ) : defaultThemeUpdatedNotice || switchBackWriteFailed ? (
-            <aside
-              className={`notice-toast ${switchBackWriteFailed ? 'toast-warning' : 'toast-info'}`}
-              data-testid="appearance-migration-notice"
-              data-tone={switchBackWriteFailed ? 'warning' : 'info'}
-              data-state={switchBackWriteFailed ? 'write-failed' : 'migrated'}
-              role="status"
-              aria-live="polite"
-            >
-              <div className="notice-toast-head">
-                <span className="notice-toast-title">
-                  {switchBackWriteFailed ? (
-                    <TriangleAlert
-                      size={iconSize.control}
-                      className="notice-toast-icon"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Info
-                      size={iconSize.control}
-                      className="notice-toast-icon"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <strong>
-                    {switchBackWriteFailed
-                      ? t('shell.settings.switchBackWriteFailedTitle')
-                      : t('shell.settings.defaultThemeUpdated')}
-                  </strong>
-                </span>
-                <span className="notice-toast-head-actions">
-                  <Tooltip side="top" label={t('editor.dialog.dismiss')}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="notice-toast-close"
-                      data-testid="appearance-migration-dismiss"
-                      aria-label={t('editor.dialog.dismiss')}
-                      icon={<X size={iconSize.inline} aria-hidden="true" />}
-                      onClick={() => appearanceStore.dismissDefaultThemeNotice()}
-                    />
-                  </Tooltip>
-                </span>
-              </div>
-              <div className="notice-toast-body">
-                <p className="notice-toast-message">
-                  {switchBackWriteFailed
-                    ? appearanceStorageStatus === 'corrupt'
-                      ? t('shell.settings.themeStorageCorruptSessionOnly')
-                      : t('shell.settings.switchBackWriteFailedMessage')
-                    : t('shell.settings.defaultThemeUpdatedMessage')}
-                </p>
-              </div>
-              <div className="notice-toast-actions">
-                {switchBackWriteFailed ? (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    data-testid="appearance-retry-save"
-                    onClick={() => appearanceStore.retrySaveAppearance()}
-                  >
-                    {t('shell.settings.switchBackRetrySave')}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    data-testid="appearance-switch-back-harbor"
-                    onClick={() => appearanceStore.switchBackToHarbor()}
-                  >
-                    {t('shell.settings.switchBackToHarbor')}
-                  </Button>
-                )}
-              </div>
-            </aside>
-          ) : null}
           {c.settingsOpen ? (
             <Suspense fallback={modalLoadingShield}>
               <SettingsPage controller={c} />

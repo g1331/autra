@@ -1,5 +1,6 @@
 import { i18n, localize, type Text } from '../i18n';
-import type { Notice, NoticeFocusAction, NoticeTone } from '../shared/ui/forms';
+import type { Notice, NoticeFocusAction, NoticeOperation, NoticeTone } from '../shared/ui/forms';
+import { summarizeNoticeContent, type FormattedNoticeContent } from './errorSummary';
 
 export const NOTIFICATIONS_STORAGE_KEY = 'autra.shell.notifications.v1';
 export const NOTIFICATIONS_MUTED_STORAGE_KEY = 'autra.shell.notificationsMuted';
@@ -8,9 +9,8 @@ export const MAX_NOTIFICATIONS = 60;
 export const MAX_PERSISTED_BYTES = 120 * 1024;
 export const MAX_FALLBACK_TEXT_LENGTH = 2000;
 export const MAX_FALLBACK_DETAIL_LENGTH = 4000;
-export const MAX_SESSION_TEXT_LENGTH = 3000;
-export const MAX_SESSION_DETAIL_LENGTH = 12000;
 export const MAX_SOURCE_JSON_LENGTH = 4096;
+export const MAX_PERSISTED_COPY_PATH_BYTES = 32 * 1024;
 export const MAX_REPEAT_COUNT = 999;
 
 export const NOTICE_AUTO_COLLAPSE_MS: Record<NoticeTone, number> = {
@@ -25,14 +25,22 @@ export const AUTO_COLLAPSE_RESUME_GRACE_MS = 1500;
 export type NotificationItem = {
   id: string;
   tone: NoticeTone;
-  /** Structured Text AST for live zh-CN <-> en re-translation; omitted when over size cap. */
+  /** Structured Text AST for live zh-CN <-> en re-translation; omitted on persistence when over size cap. */
   textSource?: Text;
-  /** Rendered text snapshot at capture time for cross-version resilience. */
+  /** Complete rendered text in live session memory; bounded only on localStorage persistence. */
   fallbackText: string;
   detailSource?: Text;
+  /** Complete rendered detail in live session memory; bounded only on localStorage persistence. */
   fallbackDetail?: string;
+  /** Set when cross-session persistence truncated fallbackText/fallbackDetail to fit localStorage budget. */
+  persistedTruncated?: true;
   focusAction?: NoticeFocusAction;
   rejected?: true;
+  persistent?: true;
+  /** Unmodified full target path for one-click copy; never truncated to a partial path. */
+  copyPath?: string;
+  operation?: NoticeOperation;
+  errorKey?: string;
   /** Consecutive duplicate merge count (default 1, displayed up to x99+). */
   count: number;
   createdAt: number;
@@ -46,6 +54,12 @@ type PersistedNotificationsPayload = {
 };
 
 const VALID_TONES = new Set<NoticeTone>(['error', 'warning', 'info', 'success']);
+const VALID_OPERATIONS = new Set<NoticeOperation>([
+  'open-file-manager',
+  'save',
+  'compile',
+  'validation',
+]);
 
 export function isAlertTone(tone: NoticeTone): boolean {
   return tone === 'error' || tone === 'warning';
@@ -98,12 +112,16 @@ export function hasAllKnownKeys(value: Text | undefined, depth = 0): boolean {
   return true;
 }
 
-function keepSerializableSource(source: Text | undefined): Text | undefined {
+function keepSerializableSource(
+  source: Text | undefined,
+  maxJsonLength?: number,
+): Text | undefined {
   if (source === undefined || typeof source === 'string') return undefined;
   if (!isSerializableText(source)) return undefined;
   try {
     const encoded = JSON.stringify(source);
-    if (!encoded || encoded.length > MAX_SOURCE_JSON_LENGTH) return undefined;
+    if (!encoded) return undefined;
+    if (maxJsonLength !== undefined && encoded.length > maxJsonLength) return undefined;
     return JSON.parse(encoded) as Text;
   } catch {
     return undefined;
@@ -122,24 +140,29 @@ export function resolveNotificationText(source: Text | undefined, fallback: stri
   return fallback;
 }
 
-export function formatNoticeContent(rawText: string, rawDetail?: string) {
-  const full = rawText;
-  const headline = full.replace(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+[:：]\s*/g, '');
-  const detail = rawDetail === undefined ? (headline === full ? '' : full) : rawDetail;
-  const hasSeparateDetail = Boolean(detail && detail !== headline);
-  const isLongHeadline = headline.length > 220;
-  const copyPayload = detail || full;
-  return { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload };
+export function formatNoticeContent(
+  rawText: string,
+  rawDetail?: string,
+  options?: {
+    copyPath?: string;
+    operation?: NoticeOperation;
+    errorKey?: string;
+    persistent?: boolean;
+  },
+): FormattedNoticeContent {
+  return summarizeNoticeContent(rawText, rawDetail, options);
 }
 
 export function notificationSignature(
   tone: NoticeTone,
   renderedText: string,
   renderedDetail?: string,
+  copyPath?: string,
 ): string {
   const normalizedHeadline = renderedText.trim();
   const normalizedDetail = (renderedDetail ?? '').trim();
-  return `${tone}\0${normalizedHeadline}\0${normalizedDetail}`;
+  const normalizedPath = (copyPath ?? '').trim();
+  return `${tone}\0${normalizedHeadline}\0${normalizedDetail}\0${normalizedPath}`;
 }
 
 function safeLocalize(value: Text | undefined): string {
@@ -157,7 +180,7 @@ export function itemSignature(item: NotificationItem): string {
     item.detailSource !== undefined || item.fallbackDetail !== undefined
       ? resolveNotificationText(item.detailSource, item.fallbackDetail ?? '')
       : undefined;
-  return notificationSignature(item.tone, renderedText, renderedDetail);
+  return notificationSignature(item.tone, renderedText, renderedDetail, item.copyPath);
 }
 
 export function recordNotification(
@@ -169,16 +192,21 @@ export function recordNotification(
   activeNoticeId: string;
   activeNoticeSeq: number;
 } {
-  const renderedText = safeLocalize(notice.text).slice(0, MAX_SESSION_TEXT_LENGTH);
+  // Keep full backend-returned text, details, AST sources, and copyPath intact in live session memory.
+  const renderedText = safeLocalize(notice.text);
   const hasDetail = notice.detail !== undefined;
-  const renderedDetail = hasDetail
-    ? safeLocalize(notice.detail).slice(0, MAX_SESSION_DETAIL_LENGTH)
-    : undefined;
+  const renderedDetail = hasDetail ? safeLocalize(notice.detail) : undefined;
   const textSource = keepSerializableSource(notice.text);
   const detailSource = hasDetail ? keepSerializableSource(notice.detail) : undefined;
+  const copyPath = notice.copyPath?.trim() || undefined;
   const nextSeq = shell.activeNoticeSeq + 1;
   const alertTone = isAlertTone(notice.tone);
-  const incomingSignature = notificationSignature(notice.tone, renderedText, renderedDetail);
+  const incomingSignature = notificationSignature(
+    notice.tone,
+    renderedText,
+    renderedDetail,
+    copyPath,
+  );
 
   const head = shell.notifications[0];
   if (head && itemSignature(head) === incomingSignature) {
@@ -190,6 +218,10 @@ export function recordNotification(
       ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
       ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
       ...(notice.rejected ? { rejected: true as const } : {}),
+      ...(notice.persistent ? { persistent: true as const } : {}),
+      ...(copyPath ? { copyPath } : {}),
+      ...(notice.operation ? { operation: notice.operation } : {}),
+      ...(notice.errorKey ? { errorKey: notice.errorKey } : {}),
       count: Math.min(MAX_REPEAT_COUNT, head.count + 1),
       updatedAt: now,
       read: alertTone ? false : head.read,
@@ -217,6 +249,10 @@ export function recordNotification(
     ...(renderedDetail !== undefined ? { fallbackDetail: renderedDetail } : {}),
     ...(notice.focusAction ? { focusAction: notice.focusAction } : {}),
     ...(notice.rejected ? { rejected: true as const } : {}),
+    ...(notice.persistent ? { persistent: true as const } : {}),
+    ...(copyPath ? { copyPath } : {}),
+    ...(notice.operation ? { operation: notice.operation } : {}),
+    ...(notice.errorKey ? { errorKey: notice.errorKey } : {}),
     count: 1,
     createdAt: now,
     updatedAt: now,
@@ -274,8 +310,19 @@ function utf8ByteLength(value: string): number {
 }
 
 function sanitizeItemForPersistence(item: NotificationItem): NotificationItem {
-  const textSource = keepSerializableSource(item.textSource);
-  const detailSource = keepSerializableSource(item.detailSource);
+  const textSource = keepSerializableSource(item.textSource, MAX_SOURCE_JSON_LENGTH);
+  const detailSource = keepSerializableSource(item.detailSource, MAX_SOURCE_JSON_LENGTH);
+  const textTruncated = item.fallbackText.length > MAX_FALLBACK_TEXT_LENGTH;
+  const detailTruncated =
+    item.fallbackDetail !== undefined && item.fallbackDetail.length > MAX_FALLBACK_DETAIL_LENGTH;
+  const persistedTruncated = Boolean(item.persistedTruncated || textTruncated || detailTruncated);
+  // Preserve copyPath verbatim when complete; omit rather than saving a corrupted truncated path.
+  const trimmedCopyPath = typeof item.copyPath === 'string' ? item.copyPath.trim() : '';
+  const completeCopyPath =
+    trimmedCopyPath && utf8ByteLength(trimmedCopyPath) <= MAX_PERSISTED_COPY_PATH_BYTES
+      ? trimmedCopyPath
+      : undefined;
+
   return {
     id: item.id,
     tone: item.tone,
@@ -285,8 +332,17 @@ function sanitizeItemForPersistence(item: NotificationItem): NotificationItem {
     ...(item.fallbackDetail !== undefined
       ? { fallbackDetail: item.fallbackDetail.slice(0, MAX_FALLBACK_DETAIL_LENGTH) }
       : {}),
+    ...(persistedTruncated ? { persistedTruncated: true as const } : {}),
     ...(item.focusAction === 'external-sdk-input' ? { focusAction: item.focusAction } : {}),
     ...(item.rejected ? { rejected: true as const } : {}),
+    ...(item.persistent ? { persistent: true as const } : {}),
+    ...(completeCopyPath ? { copyPath: completeCopyPath } : {}),
+    ...(item.operation && VALID_OPERATIONS.has(item.operation)
+      ? { operation: item.operation }
+      : {}),
+    ...(typeof item.errorKey === 'string' && item.errorKey.trim()
+      ? { errorKey: item.errorKey.trim() }
+      : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(item.count))),
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
@@ -337,11 +393,16 @@ function parsePersistedNotificationItem(raw: unknown): NotificationItem | null {
 
   const textSource =
     raw.textSource !== undefined && isSerializableText(raw.textSource)
-      ? keepSerializableSource(raw.textSource)
+      ? keepSerializableSource(raw.textSource, MAX_SOURCE_JSON_LENGTH)
       : undefined;
   const detailSource =
     raw.detailSource !== undefined && isSerializableText(raw.detailSource)
-      ? keepSerializableSource(raw.detailSource)
+      ? keepSerializableSource(raw.detailSource, MAX_SOURCE_JSON_LENGTH)
+      : undefined;
+  const rawCopyPath = typeof raw.copyPath === 'string' ? raw.copyPath.trim() : '';
+  const completeCopyPath =
+    rawCopyPath && utf8ByteLength(rawCopyPath) <= MAX_PERSISTED_COPY_PATH_BYTES
+      ? rawCopyPath
       : undefined;
 
   return {
@@ -353,10 +414,19 @@ function parsePersistedNotificationItem(raw: unknown): NotificationItem | null {
     ...(typeof raw.fallbackDetail === 'string'
       ? { fallbackDetail: raw.fallbackDetail.slice(0, MAX_FALLBACK_DETAIL_LENGTH) }
       : {}),
+    ...(raw.persistedTruncated === true ? { persistedTruncated: true as const } : {}),
     ...(raw.focusAction === 'external-sdk-input'
       ? { focusAction: 'external-sdk-input' as const }
       : {}),
     ...(raw.rejected === true ? { rejected: true as const } : {}),
+    ...(raw.persistent === true ? { persistent: true as const } : {}),
+    ...(completeCopyPath ? { copyPath: completeCopyPath } : {}),
+    ...(typeof raw.operation === 'string' && VALID_OPERATIONS.has(raw.operation as NoticeOperation)
+      ? { operation: raw.operation as NoticeOperation }
+      : {}),
+    ...(typeof raw.errorKey === 'string' && raw.errorKey.trim()
+      ? { errorKey: raw.errorKey.trim() }
+      : {}),
     count: Math.max(1, Math.min(MAX_REPEAT_COUNT, Math.floor(raw.count))),
     createdAt: raw.createdAt,
     updatedAt: raw.updatedAt,

@@ -19,7 +19,6 @@ import { iconSize } from '../shared/ui/icons';
 import {
   AUTO_COLLAPSE_RESUME_GRACE_MS,
   formatNoticeContent,
-  MAX_SESSION_DETAIL_LENGTH,
   NOTICE_AUTO_COLLAPSE_MS,
 } from './notifications';
 
@@ -132,6 +131,8 @@ export function WorkspaceNoticeToast({
   onOpenProblems,
   onOpenLog,
   onFocusExternalSdkInput,
+  onRetrySave,
+  retrySaveDisabledReason,
   hasProblems = false,
 }: {
   notice: NonNullable<Notice>;
@@ -146,6 +147,8 @@ export function WorkspaceNoticeToast({
   onOpenProblems?: () => void;
   onOpenLog?: () => void;
   onFocusExternalSdkInput?: () => void;
+  onRetrySave?: () => void;
+  retrySaveDisabledReason?: string;
   hasProblems?: boolean;
 }) {
   const { t, text } = useLocale();
@@ -248,8 +251,22 @@ export function WorkspaceNoticeToast({
   const Icon = toastIcons[notice.tone];
   const fullText = text(notice.text);
   const rawDetail = notice.detail === undefined ? undefined : text(notice.detail);
-  const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload } =
-    formatNoticeContent(fullText, rawDetail);
+  const {
+    full,
+    headline,
+    detail,
+    hasSeparateDetail,
+    isLongHeadline,
+    isProcessOutput,
+    copyPayload,
+    copyPath,
+    kind,
+  } = formatNoticeContent(fullText, rawDetail, {
+    copyPath: notice.copyPath,
+    operation: notice.operation,
+    errorKey: notice.errorKey,
+    persistent: notice.persistent,
+  });
   const isErrorOrWarning = notice.tone === 'error' || notice.tone === 'warning';
   const countLabel = count > 99 ? '×99+' : `×${count}`;
 
@@ -260,6 +277,8 @@ export function WorkspaceNoticeToast({
       data-testid="workspace-notice-toast"
       data-tone={notice.tone}
       data-persistent={notice.persistent ? 'true' : undefined}
+      data-details-open={detailsOpen ? 'true' : 'false'}
+      data-summary-kind={kind}
       data-state={closing ? 'closed' : 'open'}
       data-paused={paused ? 'true' : 'false'}
       role={notice.tone === 'error' ? 'alert' : 'status'}
@@ -273,89 +292,111 @@ export function WorkspaceNoticeToast({
         }
       }}
     >
-      <div className="notice-toast-head">
-        <span className="notice-toast-title">
-          <Icon size={iconSize.control} className="notice-toast-icon" aria-hidden="true" />
-          <strong>{t(toastTitleKeys[notice.tone])}</strong>
-          {count > 1 ? (
-            <span className="notice-count-badge mono" data-testid="notice-toast-count">
-              {countLabel}
-            </span>
-          ) : null}
-        </span>
-        <span className="notice-toast-head-actions">
-          {onCollapse ? (
-            <Tooltip side="top" label={t('shell.notifications.collapse')}>
+      <div className="notice-toast-main">
+        <div className="notice-toast-lead">
+          <span className="notice-toast-title">
+            <Icon size={iconSize.control} className="notice-toast-icon" aria-hidden="true" />
+            <strong>{t(toastTitleKeys[notice.tone])}</strong>
+            {count > 1 ? (
+              <span className="notice-count-badge mono" data-testid="notice-toast-count">
+                {countLabel}
+              </span>
+            ) : null}
+          </span>
+          <div className="notice-toast-body">
+            <p className="notice-toast-message" title={headline}>
+              {headline}
+            </p>
+          </div>
+        </div>
+        <div className="notice-toast-controls">
+          <div className="notice-toast-actions">
+            {onRetrySave ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="notice-toast-retry-save"
+                disabled={Boolean(retrySaveDisabledReason)}
+                disabledReason={retrySaveDisabledReason}
+                onClick={onRetrySave}
+              >
+                {t('shell.toast.retrySave')}
+              </Button>
+            ) : null}
+            {copyPath ? <CopyText text={copyPath} label={t('action.copyPath')} /> : null}
+            <CopyText text={copyPayload} label={t('action.copy')} />
+            {notice.rejected && onDetails ? (
+              <Button variant="secondary" size="sm" onClick={onDetails}>
+                {t('action.viewDetails')}
+              </Button>
+            ) : notice.focusAction === 'external-sdk-input' && onFocusExternalSdkInput ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="notice-toast-focus-sdk"
+                onClick={onFocusExternalSdkInput}
+              >
+                {t('action.focusExternalSdkInput')}
+              </Button>
+            ) : isErrorOrWarning && hasProblems && onOpenProblems ? (
+              <Button variant="secondary" size="sm" onClick={onOpenProblems}>
+                {t('shell.toast.openProblems')}
+              </Button>
+            ) : null}
+            {isErrorOrWarning && onOpenLog ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ScrollText size={iconSize.inline - 1} aria-hidden="true" />}
+                onClick={onOpenLog}
+              >
+                {t('shell.toast.openLog')}
+              </Button>
+            ) : null}
+          </div>
+          <span className="notice-toast-head-actions">
+            {onCollapse ? (
+              <Tooltip side="top" label={t('shell.notifications.collapse')}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="notice-toast-collapse"
+                  data-testid="notice-toast-collapse"
+                  aria-label={t('shell.notifications.collapse')}
+                  icon={<ChevronDown size={iconSize.inline} aria-hidden="true" />}
+                  onClick={() => requestExit('collapse')}
+                />
+              </Tooltip>
+            ) : null}
+            <Tooltip side="top" label={t('editor.dialog.dismiss')}>
               <Button
                 variant="ghost"
                 size="sm"
-                className="notice-toast-collapse"
-                data-testid="notice-toast-collapse"
-                aria-label={t('shell.notifications.collapse')}
-                icon={<ChevronDown size={iconSize.inline} aria-hidden="true" />}
-                onClick={() => requestExit('collapse')}
+                className="notice-toast-close"
+                aria-label={t('editor.dialog.dismiss')}
+                icon={<X size={iconSize.inline} aria-hidden="true" />}
+                onClick={() => requestExit('dismiss')}
               />
             </Tooltip>
+          </span>
+        </div>
+      </div>
+      {hasSeparateDetail || isLongHeadline ? (
+        <Disclosure
+          key={detailsKey}
+          variant="inline"
+          className="notice-toast-details"
+          label={t('editor.dialog.details')}
+          onOpenChange={(nextOpen) => setDetailsOpenKey(nextOpen ? detailsKey : null)}
+        >
+          {isProcessOutput ? (
+            <p className="notice-detail-scope-note" data-testid="notice-detail-scope-note">
+              {t('shell.notifications.detailFullReturned')}
+            </p>
           ) : null}
-          <Tooltip side="top" label={t('editor.dialog.dismiss')}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="notice-toast-close"
-              aria-label={t('editor.dialog.dismiss')}
-              icon={<X size={iconSize.inline} aria-hidden="true" />}
-              onClick={() => requestExit('dismiss')}
-            />
-          </Tooltip>
-        </span>
-      </div>
-      <div className="notice-toast-body">
-        <p className="notice-toast-message" title={headline.slice(0, 3000)}>
-          {headline.slice(0, 3000)}
-        </p>
-        {hasSeparateDetail || isLongHeadline ? (
-          <Disclosure
-            key={detailsKey}
-            variant="inline"
-            className="notice-toast-details"
-            label={t('editor.dialog.details')}
-            onOpenChange={(nextOpen) => setDetailsOpenKey(nextOpen ? detailsKey : null)}
-          >
-            <pre>{(hasSeparateDetail ? detail : full).slice(0, MAX_SESSION_DETAIL_LENGTH)}</pre>
-          </Disclosure>
-        ) : null}
-      </div>
-      <div className="notice-toast-actions">
-        <CopyText text={copyPayload} label={t('action.copy')} />
-        {notice.rejected && onDetails ? (
-          <Button variant="secondary" size="sm" onClick={onDetails}>
-            {t('action.viewDetails')}
-          </Button>
-        ) : notice.focusAction === 'external-sdk-input' && onFocusExternalSdkInput ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            data-testid="notice-toast-focus-sdk"
-            onClick={onFocusExternalSdkInput}
-          >
-            {t('action.focusExternalSdkInput')}
-          </Button>
-        ) : isErrorOrWarning && hasProblems && onOpenProblems ? (
-          <Button variant="secondary" size="sm" onClick={onOpenProblems}>
-            {t('shell.toast.openProblems')}
-          </Button>
-        ) : null}
-        {isErrorOrWarning && onOpenLog ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={<ScrollText size={iconSize.inline - 1} aria-hidden="true" />}
-            onClick={onOpenLog}
-          >
-            {t('shell.toast.openLog')}
-          </Button>
-        ) : null}
-      </div>
+          <pre>{hasSeparateDetail ? detail : full}</pre>
+        </Disclosure>
+      ) : null}
       {effectiveAutoHideMs > 0 ? (
         <span
           key={resetKey}

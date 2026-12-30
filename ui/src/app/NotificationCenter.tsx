@@ -22,7 +22,6 @@ import { iconSize } from '../shared/ui/icons';
 import {
   formatNoticeContent,
   isAlertTone,
-  MAX_SESSION_DETAIL_LENGTH,
   resolveNotificationText,
   type NotificationItem,
 } from './notifications';
@@ -413,8 +412,21 @@ export function NotificationCenter({
                   item.detailSource !== undefined || item.fallbackDetail !== undefined
                     ? resolveNotificationText(item.detailSource, item.fallbackDetail ?? '')
                     : undefined;
-                const { full, headline, detail, hasSeparateDetail, isLongHeadline, copyPayload } =
-                  formatNoticeContent(resolvedText, resolvedDetail);
+                const {
+                  full,
+                  headline,
+                  detail,
+                  hasSeparateDetail,
+                  isLongHeadline,
+                  isProcessOutput,
+                  copyPayload,
+                  copyPath,
+                } = formatNoticeContent(resolvedText, resolvedDetail, {
+                  copyPath: item.copyPath,
+                  operation: item.operation,
+                  errorKey: item.errorKey,
+                  persistent: item.persistent,
+                });
                 const isUnreadVisual = !item.read || unreadSnapshotIds.has(item.id);
                 const alertItem = isAlertTone(item.tone);
                 const countLabel = item.count > 99 ? '×99+' : `×${item.count}`;
@@ -448,8 +460,8 @@ export function NotificationCenter({
                         ) : null}
                         <span className="visually-hidden">{statusAnnouncement}</span>
                       </span>
-                      <p className="notification-item-message" title={headline.slice(0, 3000)}>
-                        {headline.slice(0, 3000)}
+                      <p className="notification-item-message" title={headline}>
+                        {headline}
                       </p>
                       <div className="notification-item-meta">
                         {item.count > 1 ? (
@@ -486,15 +498,26 @@ export function NotificationCenter({
                         className="notification-item-details"
                         label={t('editor.dialog.details')}
                       >
-                        <pre>
-                          {(hasSeparateDetail ? detail : full).slice(0, MAX_SESSION_DETAIL_LENGTH)}
-                        </pre>
+                        {item.persistedTruncated || isProcessOutput ? (
+                          <p
+                            className="notice-detail-scope-note"
+                            data-testid="notice-detail-scope-note"
+                          >
+                            {t(
+                              item.persistedTruncated
+                                ? 'shell.notifications.detailTruncatedPersisted'
+                                : 'shell.notifications.detailFullReturned',
+                            )}
+                          </p>
+                        ) : null}
+                        <pre>{hasSeparateDetail ? detail : full}</pre>
                       </Disclosure>
                     ) : null}
                     <div
                       className="notification-item-actions"
                       onClick={() => handleMarkItemRead(item.id)}
                     >
+                      {copyPath ? <CopyText text={copyPath} label={t('action.copyPath')} /> : null}
                       <CopyText text={copyPayload} label={t('action.copy')} />
                       {showRejectionAction ? (
                         <Button

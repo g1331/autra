@@ -261,8 +261,11 @@ dependencies = [
 name = "autosar-config-desktop"
 version = "0.5.0"
 dependencies = [
+ "async-io",
  "autosar-config-core",
+ "futures-lite",
  "heck",
+ "libc",
  "parking_lot",
  "serde",
  "serde_json",
@@ -277,6 +280,7 @@ dependencies = [
  "tauri-specta",
  "webview2-com",
  "windows-core",
+ "zbus",
 ]
 
 [[package]]
