@@ -733,10 +733,23 @@ fn timing_objects(
                 increment,
             ]));
         }
-        objects.push(c_layout::initializer(
+        objects.push(c_layout::labeled_initializer(
             "OS_MEMMAP static const Os_AlarmConfigType configured_alarms[]",
             "",
             &alarms,
+            &[
+                "id",
+                "counter",
+                "action",
+                "task",
+                "event",
+                "callback",
+                "autostart_modes",
+                "absolute",
+                "start",
+                "cycle",
+                "increment_counter",
+            ],
         ));
     }
     let mut table_entries = Vec::new();
@@ -749,10 +762,11 @@ fn timing_objects(
                 .iter()
                 .map(|action| action_fields(plan, action).map(row))
                 .collect::<Result<Vec<_>, _>>()?;
-            objects.push(c_layout::initializer(
+            objects.push(c_layout::labeled_initializer(
                 &format!("OS_MEMMAP static const Os_ExpiryActionType {name}[]"),
                 "",
                 &actions,
+                &["action", "task", "event"],
             ));
             points.push(row([
                 format!("UINT64_C({})", point.offset),
@@ -760,10 +774,11 @@ fn timing_objects(
                 format!("{}u", actions.len()),
             ]));
         }
-        objects.push(c_layout::initializer(
+        objects.push(c_layout::labeled_initializer(
             &format!("OS_MEMMAP static const Os_ExpiryPointType table_points_{id}[]"),
             "",
             &points,
+            &["offset", "actions", "action_count"],
         ));
         let [modes, absolute, start] = start_fields(table.autostart.as_ref());
         table_entries.push(row([
@@ -780,10 +795,22 @@ fn timing_objects(
         ]));
     }
     if !table_entries.is_empty() {
-        objects.push(c_layout::initializer(
+        objects.push(c_layout::labeled_initializer(
             "OS_MEMMAP static const Os_ScheduleTableConfigType schedule_tables[]",
             "",
             &table_entries,
+            &[
+                "id",
+                "counter",
+                "duration",
+                "points",
+                "point_count",
+                "repeating",
+                "synchronization",
+                "autostart_modes",
+                "absolute",
+                "start",
+            ],
         ));
     }
     Ok(objects)
@@ -826,10 +853,18 @@ pub(in crate::integration) fn os_configuration(
                 .into_iter()
                 .map(Item::Value)
                 .collect::<Vec<_>>();
-            objects.push(c_layout::initializer(
+            objects.push(c_layout::labeled_initializer(
                 "OS_MEMMAP static const Os_ResourceConfigType scheduler_resource",
                 "",
                 &items,
+                &[
+                    "id",
+                    "ceiling",
+                    "task_access",
+                    "isr_access",
+                    "linked",
+                    "link",
+                ],
             ));
             "&scheduler_resource"
         }
@@ -838,10 +873,18 @@ pub(in crate::integration) fn os_configuration(
                 .iter()
                 .map(|resource| Item::Row(resource_items(resource)))
                 .collect::<Vec<_>>();
-            objects.push(c_layout::initializer(
+            objects.push(c_layout::labeled_initializer(
                 "OS_MEMMAP static const Os_ResourceConfigType ecu_resources[]",
                 "",
                 &rows,
+                &[
+                    "id",
+                    "ceiling",
+                    "task_access",
+                    "isr_access",
+                    "linked",
+                    "link",
+                ],
             ));
             "ecu_resources"
         }
@@ -862,10 +905,11 @@ pub(in crate::integration) fn os_configuration(
                 ])
             })
             .collect::<Vec<_>>();
-        objects.push(c_layout::initializer(
+        objects.push(c_layout::labeled_initializer(
             "OS_MEMMAP static const Os_InternalResourceConfigType ecu_internal_resources[]",
             "",
             &rows,
+            &["id", "ceiling"],
         ));
         "ecu_internal_resources"
     };
@@ -913,7 +957,7 @@ pub(in crate::integration) fn os_configuration(
         })
         .collect();
     let isr_config = if entries.is_empty() {
-        "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {\n    .priorities = {[OS_INPUT_INTERRUPT] = 1u},\n};".into()
+        "OS_MEMMAP static const Os_IsrConfigType ecu_interrupts = {\n    .priorities = {[OS_INPUT_INTERRUPT] = 1u},\n    .entries = NULL,\n};".into()
     } else {
         let entries = c_layout::initializer(
             "OS_MEMMAP static const Os_IsrEntryType ecu_isr_entries[OS_MAX_INTERRUPTS]",

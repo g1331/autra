@@ -568,14 +568,26 @@ static RTE_{scope}_SEC_VAR_CLEARED_UNSPECIFIED boolean {name}_lost;
             section(&mut source, scope, "CONST_UNSPECIFIED", true);
             let mut values = Vec::new();
             if let Some(id) = component.instance_id {
-                for functions in component.port_tables().into_values() {
-                    values.push(c_layout::Item::Row(
-                        functions.into_values().map(|entry| entry.symbol).collect(),
-                    ));
+                // Follow the same ordered port and function maps as the CDS/PDS declarations.
+                for ((_, port), functions) in component.port_tables() {
+                    let bindings = functions
+                        .into_iter()
+                        .map(|(field, entry)| format!(".{field} = {}", entry.symbol))
+                        .collect::<Vec<_>>();
+                    let inline = format!(".{port} = {{{}}}", bindings.join(", "));
+                    let value = if inline.len() + 5 <= 120 {
+                        inline
+                    } else {
+                        format!(
+                            ".{port} = {{\n        {},\n    }}",
+                            bindings.join(",\n        ")
+                        )
+                    };
+                    values.push(c_layout::Item::Value(value));
                 }
-                values.push(c_layout::Item::Value(format!("{id}u")));
+                values.push(c_layout::Item::Value(format!(".Instance_Id = {id}u")));
             } else {
-                values.push(c_layout::Item::Value("0u".into()));
+                values.push(c_layout::Item::Value(".Rte_Dummy = 0u".into()));
             }
             source.push_str(&c_layout::initializer(
                 &format!(

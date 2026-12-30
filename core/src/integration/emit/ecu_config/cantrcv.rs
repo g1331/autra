@@ -119,10 +119,19 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
             wu_cb.into(),
         ]));
     }
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const CANTRCV_SEC_CONFIG_DATA CanTrcv_ChannelConfigType cantrcv_channels[CANTRCV_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "channel_id",
+            "channel_used",
+            "init_state",
+            "max_baudrate_kbps",
+            "wakeup_by_bus_used",
+            "wakeup_source_mask",
+            "wakeup_notification",
+        ],
     );
 
     let source = format!(
@@ -130,11 +139,11 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
 {includes}#include "CanTrcv_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config = {{
-    cantrcv_channels,
-    CANTRCV_CHANNEL_COUNT,
-    {det},
-    {polling},
-    NULL_PTR,
+    .channels = cantrcv_channels,
+    .channel_count = CANTRCV_CHANNEL_COUNT,
+    .dev_error_detect = {det},
+    .wakeup_by_polling = {polling},
+    .mode_indication = NULL_PTR,
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

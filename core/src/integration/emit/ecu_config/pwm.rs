@@ -112,10 +112,18 @@ extern const PWM_SEC_CONFIG_DATA Pwm_ConfigType Pwm_Config;
             level_lit(ch.idle_high).into(),
         ]));
     }
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const PWM_SEC_CONFIG_DATA Pwm_ChannelConfigType pwm_cfg_channels[PWM_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "channel_id",
+            "channel_class",
+            "default_period",
+            "default_duty_cycle",
+            "polarity",
+            "idle_state",
+        ],
     );
 
     let source = format!(
@@ -123,15 +131,15 @@ extern const PWM_SEC_CONFIG_DATA Pwm_ConfigType Pwm_Config;
 {includes}#include "Pwm_Cfg.h"
 {versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const PWM_SEC_CONFIG_DATA Pwm_ConfigType Pwm_Config = {{
-    pwm_cfg_channels,
-    PWM_CHANNEL_COUNT,
-    {det},
-    {deinit},
-    {set_duty},
-    {set_period},
-    {set_idle},
-    {get_out},
-    {ver},
+    .channels = pwm_cfg_channels,
+    .channel_count = PWM_CHANNEL_COUNT,
+    .dev_error_detect = {det},
+    .deinit_api = {deinit},
+    .set_duty_cycle_api = {set_duty},
+    .set_period_and_duty_api = {set_period},
+    .set_output_to_idle_api = {set_idle},
+    .get_output_state_api = {get_out},
+    .version_info_api = {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

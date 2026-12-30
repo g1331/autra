@@ -80,11 +80,11 @@ extern const WDG_SEC_CONFIG_DATA Wdg_ConfigType Wdg_Config;
         r#"/** @file Selected Wdg MCAL configuration set. */
 {includes}#include "Wdg_Cfg.h"
 {versions}{checks}{public_data}{config_start}const WDG_SEC_CONFIG_DATA Wdg_ConfigType Wdg_Config = {{
-    {default_mode},
-    {initial_ms}u,
-    {max_ms}u,
-    {disable_allowed},
-    {det},
+    .default_mode = {default_mode},
+    .initial_timeout_ms = {initial_ms}u,
+    .max_timeout_ms = {max_ms}u,
+    .disable_allowed = {disable_allowed},
+    .dev_error_detect = {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -173,10 +173,11 @@ fn emit_wdg_if(
             ])
         })
         .collect();
-    let devices_table = c_layout::initializer(
+    let devices_table = c_layout::labeled_initializer(
         "static const WDGIF_SEC_CONFIG_DATA WdgIf_DeviceType wdgif_devices[WDGIF_NUMBER_OF_DEVICES]",
         "",
         &rows,
+        &["device_index", "set_mode", "set_trigger_condition"],
     );
 
     let source = format!(
@@ -185,9 +186,9 @@ fn emit_wdg_if(
 #include "Wdg.h"
 {versions}{checks}{private_data}{config_start}{devices_table}
 {config_stop}{public_data}{config_start}const WDGIF_SEC_CONFIG_DATA WdgIf_ConfigType WdgIf_Config = {{
-    wdgif_devices,
-    WDGIF_NUMBER_OF_DEVICES,
-    {det},
+    .devices = wdgif_devices,
+    .device_count = WDGIF_NUMBER_OF_DEVICES,
+    .dev_error_detect = {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -389,13 +390,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
             format!("{}u", se.checkpoints.len()),
         ]));
     }
-    private_data.push_str(&c_layout::initializer(
+    private_data.push_str(&c_layout::labeled_initializer(
         &format!(
             "static const WDGM_SEC_CONFIG_DATA WdgM_SupervisedEntityConfigType wdgm_entities[{}u]",
             config.entities.len()
         ),
         "",
         &se_rows,
+        &["se_id", "checkpoints", "checkpoint_count"],
     ));
     private_data.push('\n');
 
@@ -414,14 +416,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                     ])
                 })
                 .collect();
-            private_data.push_str(&c_layout::initializer(
+            private_data.push_str(&c_layout::labeled_initializer(
                 &format!(
                     "static const WDGM_SEC_CONFIG_DATA WdgM_LocalStatusParamType wdgm_m{midx}_local[{}u]",
                     mode.local_status_params.len()
                 ),
                 "",
                 &rows,
-            ));
+            &["se_id", "failed_alive_ref_cycle_tol"]));
             private_data.push('\n');
             (
                 format!("wdgm_m{midx}_local"),
@@ -446,14 +448,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                     ])
                 })
                 .collect();
-            private_data.push_str(&c_layout::initializer(
+            private_data.push_str(&c_layout::labeled_initializer(
                 &format!(
                     "static const WDGM_SEC_CONFIG_DATA WdgM_AliveSupervisionConfigType wdgm_m{midx}_alive[{}u]",
                     mode.alive_supervisions.len()
                 ),
                 "",
                 &rows,
-            ));
+            &["se_id", "checkpoint_id", "expected_indications", "min_margin", "max_margin", "supervision_ref_cycle"]));
             private_data.push('\n');
             (format!("wdgm_m{midx}_alive"), mode.alive_supervisions.len())
         };
@@ -475,14 +477,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                     ])
                 })
                 .collect();
-            private_data.push_str(&c_layout::initializer(
+            private_data.push_str(&c_layout::labeled_initializer(
                 &format!(
                     "static const WDGM_SEC_CONFIG_DATA WdgM_DeadlineSupervisionConfigType wdgm_m{midx}_deadlines[{}u]",
                     mode.deadlines.len()
                 ),
                 "",
                 &rows,
-            ));
+            &["se_id", "start_cp_id", "stop_cp_id", "os_counter_id", "min_ticks", "max_ticks"]));
             private_data.push('\n');
             (format!("wdgm_m{midx}_deadlines"), mode.deadlines.len())
         };
@@ -507,14 +509,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                             ])
                         })
                         .collect();
-                    private_data.push_str(&c_layout::initializer(
+                    private_data.push_str(&c_layout::labeled_initializer(
                         &format!(
                             "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalNodeConfigType wdgm_m{midx}_g{gidx}_nodes[{}u]",
                             graph.nodes.len()
                         ),
                         "",
                         &n_rows,
-                    ));
+                    &["se_id", "checkpoint_id", "is_initial", "is_final"]));
                     private_data.push('\n');
                     (format!("wdgm_m{midx}_g{gidx}_nodes"), graph.nodes.len())
                 };
@@ -533,14 +535,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                             ])
                         })
                         .collect();
-                    private_data.push_str(&c_layout::initializer(
+                    private_data.push_str(&c_layout::labeled_initializer(
                         &format!(
                             "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalTransitionConfigType wdgm_m{midx}_g{gidx}_tr[{}u]",
                             graph.transitions.len()
                         ),
                         "",
                         &t_rows,
-                    ));
+                    &["src_se_id", "src_cp_id", "dst_se_id", "dst_cp_id"]));
                     private_data.push('\n');
                     (format!("wdgm_m{midx}_g{gidx}_tr"), graph.transitions.len())
                 };
@@ -551,14 +553,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                     format!("{t_cnt}u"),
                 ]));
             }
-            private_data.push_str(&c_layout::initializer(
+            private_data.push_str(&c_layout::labeled_initializer(
                 &format!(
                     "static const WDGM_SEC_CONFIG_DATA WdgM_LogicalGraphConfigType wdgm_m{midx}_graphs[{}u]",
                     mode.logical_graphs.len()
                 ),
                 "",
                 &g_rows,
-            ));
+            &["nodes", "node_count", "transitions", "transition_count"]));
             private_data.push('\n');
             (format!("wdgm_m{midx}_graphs"), mode.logical_graphs.len())
         };
@@ -577,14 +579,14 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
                     ])
                 })
                 .collect();
-            private_data.push_str(&c_layout::initializer(
+            private_data.push_str(&c_layout::labeled_initializer(
                 &format!(
                     "static const WDGM_SEC_CONFIG_DATA WdgM_TriggerConfigType wdgm_m{midx}_triggers[{}u]",
                     mode.triggers.len()
                 ),
                 "",
                 &rows,
-            ));
+            &["wdg_device_index", "wdg_mode", "trigger_condition_ms"]));
             private_data.push('\n');
             (format!("wdgm_m{midx}_triggers"), mode.triggers.len())
         };
@@ -604,13 +606,27 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
             format!("{tr_cnt}u"),
         ]));
     }
-    private_data.push_str(&c_layout::initializer(
+    private_data.push_str(&c_layout::labeled_initializer(
         &format!(
             "static const WDGM_SEC_CONFIG_DATA WdgM_ModeConfigType wdgm_modes[{}u]",
             config.modes.len()
         ),
         "",
         &mode_rows,
+        &[
+            "mode_id",
+            "expired_supervision_cycle_tol",
+            "local_status_params",
+            "local_status_param_count",
+            "alive_supervisions",
+            "alive_count",
+            "deadlines",
+            "deadline_count",
+            "logical_graphs",
+            "logical_graph_count",
+            "triggers",
+            "trigger_count",
+        ],
     ));
     private_data.push('\n');
 
@@ -618,17 +634,17 @@ WdgM_OsGetElapsedValue(WdgM_CounterIdType CounterID, WdgM_TickType *Value, WdgM_
         r#"/** @file Selected WdgM post-build supervision and trigger configuration. */
 {includes}#include "WdgM_Cfg.h"
 {extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const WDGM_SEC_CONFIG_DATA WdgM_ConfigType WdgM_Config = {{
-    {init_mode}u,
-    wdgm_entities,
-    {entity_count}u,
-    wdgm_modes,
-    {mode_count}u,
-    {det},
-    {off_mode},
-    {timeout_det},
-    {immediate_reset},
-    {get_counter_fn},
-    {get_elapsed_fn},
+    .initial_mode = {init_mode}u,
+    .entities = wdgm_entities,
+    .entity_count = {entity_count}u,
+    .modes = wdgm_modes,
+    .mode_count = {mode_count}u,
+    .dev_error_detect = {det},
+    .off_mode_enabled = {off_mode},
+    .enable_timeout_detection = {timeout_det},
+    .immediate_reset = {immediate_reset},
+    .get_counter_value = {get_counter_fn},
+    .get_elapsed_value = {get_elapsed_fn},
 }};
 {config_stop}{public_functions}"#,
         includes = c_layout::banner("Includes"),

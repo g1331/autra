@@ -1136,6 +1136,11 @@ fn fim_generates_selected_tables_and_rejects_invalid_relations() {
             .unwrap();
         std::str::from_utf8(&file.1).unwrap()
     };
+    assert!(generated("FiM_PBcfg.c").contains(concat!(
+        "    {.event = 0u, .function = 0u, .mask = FIM_LAST_FAILED      },\n",
+        "    {.event = 0u, .function = 1u, .mask = FIM_TESTED_AND_FAILED},\n",
+        "    {.event = 1u, .function = 0u, .mask = FIM_LAST_FAILED      },\n",
+    )));
     let fim_cfg_ws = super::collapse_c_ws(generated("FiM_Cfg.h"));
     for option in [
         "FIM_DEV_ERROR_DETECT",

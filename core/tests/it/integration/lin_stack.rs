@@ -191,7 +191,7 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
     }
 
     let driver_cfg = file(&standalone_files, "generated/src/Lin_PBcfg.c");
-    assert!(driver_cfg.contains(", 19200u, "));
+    assert!(super::collapse_c_ws(driver_cfg).contains(".baudrate = 19200u,"));
     let runtime_cfg = file(&standalone_files, "generated/src/Ecu_RuntimeConfig.c");
     assert!(runtime_cfg.contains("Lin_Init(&Lin_Config);"));
     assert!(runtime_cfg.contains("LinTrcv_Init(&LinTrcv_Config);"));

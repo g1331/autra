@@ -115,6 +115,10 @@ fn cantp_transport_configuration_is_derived_from_arxml() {
             .windows(3)
             .any(|tokens| tokens == ["#define", "CANTP_CONNECTION_CAPACITY", "2u"])
     );
+    let can_if = super::collapse_c_ws(delivered("generated/src/CanIf_PBcfg.c"));
+    for id in ["0x320u", "0x80000320u", "0x40000700u", "0x40000708u"] {
+        assert!(can_if.contains(&format!(".can_id = {id},")), "{id}");
+    }
     let runtime = delivered("generated/src/Ecu_RuntimeConfig.c");
     let initializer = |name| {
         let (_, declaration) = runtime.split_once(name).unwrap();
@@ -126,7 +130,14 @@ fn cantp_transport_configuration_is_derived_from_arxml() {
             .split(|character: char| character.is_whitespace() || "{}, ".contains(character))
             .filter(|token| !token.is_empty())
             .collect::<Vec<_>>(),
-        ["tp_connections", "2u"]
+        [
+            ".connections",
+            "=",
+            "tp_connections",
+            ".connection_count",
+            "=",
+            "2u"
+        ]
     );
     let first_connection = initializer("tp_connections[]").split_once('}').unwrap().0;
     let fields: Vec<_> = first_connection
@@ -134,8 +145,8 @@ fn cantp_transport_configuration_is_derived_from_arxml() {
         .split(',')
         .map(str::trim)
         .collect();
-    assert_eq!(fields[6], "37u"); // N_Ar
-    assert_eq!(fields[10], "53u"); // N_Cs
+    assert_eq!(super::collapse_c_ws(fields[6]), ".n_ar = 37u");
+    assert_eq!(super::collapse_c_ws(fields[10]), ".n_cs = 53u");
 
     parameter(&mut sources, "DiagRequest", "CanTpNar", "0.001");
     assert!(build(&sources).err().unwrap().iter().any(|issue| {
@@ -549,7 +560,7 @@ fn reference_shape_records_independent_verification_inputs() {
     let config =
         std::fs::read_to_string(project.join("generated/src/Ecu_RuntimeConfig.c")).unwrap();
     assert!(
-        config.contains("Ecu_DcmAuthenticationMode,\n    2u,\n    NULL_PTR,\n};"),
+        super::collapse_c_ws(&config).contains(".authentication_mode = &Ecu_DcmAuthenticationMode, .max_did_to_read = 2u, .uds = NULL_PTR, };"),
         "DcmDspMaxDidToRead"
     );
     assert!(config.contains("Det_Init(&det_config);"));
@@ -2397,16 +2408,20 @@ fn canif_buffers_only_selected_transmit_pdus_and_preserves_shared_slice() {
         .unwrap()
         .0;
     let buffers = super::collapse_c_ws(buffers);
-    assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_TxValue, 0u, 3u"));
-    assert!(buffers.contains("CanIfConf_CanIfTxPduCfg_DiagResponse, 0u, 3u"));
+    assert!(buffers.contains(".pdu = CanIfConf_CanIfTxPduCfg_TxValue, .first = 0u, .count = 3u"));
+    assert!(
+        buffers.contains(".pdu = CanIfConf_CanIfTxPduCfg_DiagResponse, .first = 0u, .count = 3u")
+    );
     assert!(!buffers.contains("UnusedTx"), "{buffers}");
-    let tokens: Vec<_> = can_if.split_whitespace().collect();
-    for array in ["can_tx,", "canif_buffers,"] {
-        assert!(
-            tokens.windows(2).any(|pair| pair == [array, "2u,"]),
-            "{can_if}"
-        );
-    }
+    let config = super::collapse_c_ws(can_if);
+    assert!(
+        config.contains(".transmit = can_tx, .transmit_count = 2u,"),
+        "{can_if}"
+    );
+    assert!(
+        config.contains(".buffer_routes = canif_buffers, .buffer_route_count = 2u,"),
+        "{can_if}"
+    );
 }
 
 #[test]
@@ -3325,7 +3340,8 @@ fn pdur_mandatory_general_and_configuration_id_are_required_and_generated() {
         .map(|(_, bytes)| std::str::from_utf8(bytes).unwrap())
         .unwrap();
     assert!(
-        config.contains("PduR_Config RTE_PduR_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {\n    7u,\n"),
+        super::collapse_c_ws(config)
+            .contains("PduR_Config RTE_PduR_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = { .id = 7u,"),
         "{config}"
     );
 }

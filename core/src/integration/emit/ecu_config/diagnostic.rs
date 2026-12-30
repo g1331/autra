@@ -32,7 +32,7 @@ fn append_functional_receive(
         &description.schedule.counter,
     )?;
     routing.receive.push(row(&format!(
-        "{}u, {can_rx}, 8u, FALSE, {controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
+        "0x{:X}u, {can_rx}, 8u, FALSE, {controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
         rx.can_id,
     )));
     routing
@@ -42,7 +42,7 @@ fn append_functional_receive(
         "{pd_rx}, {dcm_rx}, 0u, 0u, &Dcm_StartOfReception, &Dcm_CopyRxData, &Dcm_TpRxIndication, NULL_PTR, NULL_PTR, TRUE"
     )));
     tp_connections.push(row(&format!(
-        ".receive = {tp_rx_sdu}, .lower_receive = {tp_rx}, .upper_receive = {pd_rx}, .maximum_length = {}u, .rx_max_dl = 8u, .n_br = {n_br}u, .functional_rx = TRUE", rx.max_payload
+        "{tp_rx_sdu}, 0u, {tp_rx}, 0u, {}u, 0u, 0u, {n_br}u, 0u, 0u, 0u, 0u, 0u, 0u, {pd_rx}, 0u, 0u, 8u, 0u, TRUE, FALSE", rx.max_payload
     )));
     Ok(dcm_rx)
 }
@@ -85,7 +85,7 @@ pub(super) fn append_diagnostic_transport_config(
         let (rx_controller, hrh) = can_if_route(description, &tp.can_if_rx_pdu, true)?;
         let (tx_controller, hth) = can_if_route(description, &tp.can_if_tx_pdu, false)?;
         routing.receive.push(row(&format!(
-            "{}u, {can_rx}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
+            "0x{:X}u, {can_rx}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
             tp.encoded_request_id(),
             tp.rx_min_dl,
             if tp.request_accepts_fd {
@@ -96,7 +96,7 @@ pub(super) fn append_diagnostic_transport_config(
         )));
         if emitted_tx.insert(&tp.can_if_tx_pdu) {
             routing.transmit.push(row(&format!(
-                "{}u, {can_tx}, {}u, {tx_controller}, {hth}, 0u, 0u",
+                "0x{:X}u, {can_tx}, {}u, {tx_controller}, {hth}, 0u, 0u",
                 tp.encoded_response_id(),
                 tp.tx_dl
             )));
@@ -236,7 +236,10 @@ pub(super) fn append_diagnostic_transport_config(
 }
 
 fn access(value: Access) -> String {
-    format!("{{{}u, {}ull}}", value.sessions, value.security)
+    format!(
+        "{{.sessions = {}u, .security = {}ull}}",
+        value.sessions, value.security
+    )
 }
 
 fn append_uds(
@@ -268,7 +271,9 @@ fn append_uds(
         let rules = control
             .sub
             .iter()
-            .map(|(sid, sub, rights)| row(&format!("{sid}u, {sub}u, {}", access(*rights))))
+            .map(|(sid, sub, rights)| {
+                c_layout::Item::Row(vec![format!("{sid}u"), format!("{sub}u"), access(*rights)])
+            })
             .collect::<Vec<_>>();
         config_data(
             config,
@@ -336,22 +341,27 @@ fn append_uds(
                 arguments.push("error".into());
                 let call = c_layout::call("    ", &format!("return {symbol}"), &arguments, ";");
                 adapters.push_str(&format!("{call}\n}}\n"));
-                entries.push(format!(
-                    "{{{}u, {}u, {}, &{adapter}}}",
-                    action.request_length,
-                    action.response_length,
-                    access(action.access)
-                ));
+                entries.push(c_layout::Item::Row(vec![
+                    format!("{}u", action.request_length),
+                    format!("{}u", action.response_length),
+                    access(action.access),
+                    format!("&{adapter}"),
+                ]));
             } else {
-                entries.push("{0u, 0u, {0u, 0ull}, NULL_PTR}".into());
+                entries.push(c_layout::Item::Row(vec![
+                    "0u".into(),
+                    "0u".into(),
+                    "{.sessions = 0u, .security = 0ull}".into(),
+                    "NULL_PTR".into(),
+                ]));
             }
         }
-        let actions_inline = format!("{{{}}}", entries.join(", "));
-        let actions_field = if actions_inline.len() + 9 <= 120 {
-            actions_inline
-        } else {
-            format!("{{{}}}", entries.join(",\n         "))
-        };
+        let actions = c_layout::table_rows(
+            &entries,
+            &["request_length", "response_length", "access", "invoke"],
+            "            ",
+        );
+        let actions_field = format!("{{\n{actions}        }}");
         routine_rows.push(c_layout::Item::Row(vec![
             format!("{}u", routine.id),
             actions_field,

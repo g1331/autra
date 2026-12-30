@@ -75,12 +75,13 @@ pub(super) fn emit(
             write.into(),
         ]));
     }
-    let regions_table = c_layout::initializer(
+    let regions_table = c_layout::labeled_initializer(
         "static XCP_SEC_CONFIG_DATA const Xcp_MemoryRegionType Xcp_Regions[]",
         "",
         &regions,
+        &["address", "size", "read", "write"],
     );
-    let xcp_config = c_layout::initializer(
+    let xcp_config = c_layout::labeled_initializer(
         "XCP_SEC_CONFIG_DATA const Xcp_ConfigType Xcp_Config",
         "",
         &[
@@ -90,6 +91,7 @@ pub(super) fn emit(
             c_layout::Item::Value(format!("{}u", x.tx_id)),
             c_layout::Item::Value(format!("{}u", x.rx.length)),
         ],
+        &["regions", "count", "rx", "tx", "cto"],
     );
     let mut header =
         c_layout::banner("Includes") + "#include \"Xcp_Types.h\"\n#include \"MemMap_Version.h\"\n";

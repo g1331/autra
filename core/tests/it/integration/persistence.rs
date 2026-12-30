@@ -115,7 +115,10 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
     let fee_cfg_ws = super::collapse_c_ws(text("generated/include/Fee_Cfg.h"));
     assert!(fee_cfg_ws.contains("#define FEE_POLLING_MODE STD_OFF"));
     assert!(fee_cfg_ws.contains("#define FEE_ADDRESS_AREA_ID 7u"));
-    assert!(super::collapse_c_ws(text("generated/src/Fee_PBcfg.c")).contains("TRUE, 10000u"));
+    assert!(
+        super::collapse_c_ws(text("generated/src/Fee_PBcfg.c"))
+            .contains(".immediate = TRUE, .write_cycles = 10000u")
+    );
     let fls_cfg_ws = super::collapse_c_ws(text("generated/include/Fls_Cfg.h"));
     assert!(fls_cfg_ws.contains("#define FLS_ERASE_VERIFICATION_ENABLED STD_ON"));
     assert!(fls_cfg_ws.contains("#define FLS_WRITE_VERIFICATION_ENABLED STD_ON"));
