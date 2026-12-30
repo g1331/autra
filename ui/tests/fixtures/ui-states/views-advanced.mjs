@@ -1479,6 +1479,8 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
           supportsStart: true,
           supportsStop: true,
           supportsResults: true,
+          sessions: [3],
+          securityLevels: [1],
           subfunctions: [
             { subfunction: 1, name: 'start', sessions: [3], securityLevels: [1] },
             { subfunction: 2, name: 'stop', sessions: [3], securityLevels: [1] },
@@ -1589,6 +1591,9 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
             channelName: 'PowertrainFdChannel',
             direction: 'rx',
             rawValue: 1280,
+            hexValue: '0x0500',
+            nativeType: 'uint16',
+            updatedEpochMs: 1100,
             displayValue: '80.0 km/h',
           },
           {
@@ -1600,6 +1605,9 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
             channelName: 'PowertrainFdChannel',
             direction: 'tx',
             rawValue: 145,
+            hexValue: '0x0091',
+            nativeType: 'sint16',
+            updatedEpochMs: 1010,
             displayValue: '145 Nm',
           },
         ]
@@ -3621,6 +3629,352 @@ export function buildAdvancedViewAndModalFixtures() {
           '[data-testid="tb-rt-dtc-summary"][data-dem-state="missing-read-service"]',
           { timeout: 8000 },
         );
+      },
+    },
+    {
+      id: 'testbench/narrow-dual-tree',
+      view: 'testbench',
+      state: 'narrow-dual-tree',
+      kind: 'view',
+      title: 'Testbench · 1080×720 Default Left Tree Open Side-by-Side Dual Column (#1321)',
+      flagship: true,
+      en1080: true,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'RunningVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: buildTestbenchSnapshot({ running: true }),
+          handlers: {
+            ...buildTestbenchHandlers(),
+            save_integration: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                workspace: state.workspace,
+                error:
+                  'Permission denied (os error 13): /workspace/ecu-projects/running-virtual-ecu/ecuc.arxml',
+              }),
+            build_testbench_ecu: () => {
+              throw new Error('ninja: build stopped: subcommand failed in CanIf_Cfg.c');
+            },
+          },
+        }),
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        await page.waitForFunction(
+          () => {
+            const tree = document.querySelector('.project-tree');
+            const stage = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+            return (
+              tree &&
+              tree.getBoundingClientRect().width >= 200 &&
+              stage?.getAttribute('data-layout-mode') === 'dual'
+            );
+          },
+          null,
+          { timeout: 8000 },
+        );
+      },
+      afterCapture: async (page) => {
+        const violations = [];
+        const checkDualGeometry = async (label) => {
+          const g = await page.evaluate(() => {
+            const stage = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+            const stim = stage?.querySelector('.tb-col-stimulus');
+            const mon = stage?.querySelector('.tb-col-monitor');
+            const sendBtn = stage?.querySelector('[data-testid="tb-send-can-btn"]');
+            const traceList = stage?.querySelector('[data-testid="tb-trace-list"]');
+            const stimR = stim?.getBoundingClientRect();
+            const monR = mon?.getBoundingClientRect();
+            const sendR = sendBtn?.getBoundingClientRect();
+            const traceR = traceList?.getBoundingClientRect();
+            const sendCenterEl = sendR
+              ? document.elementFromPoint(
+                  sendR.left + sendR.width / 2,
+                  sendR.top + sendR.height / 2,
+                )
+              : null;
+            const overflows = [];
+            for (const sel of [
+              '.testbench-stage',
+              '.tb-col-stimulus',
+              '.tb-col-monitor',
+              '.tb-table-wrap',
+            ]) {
+              const el = document.querySelector(sel);
+              if (el && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
+                overflows.push(`${sel}: ${el.scrollWidth}>${el.clientWidth}`);
+              }
+            }
+            return {
+              mode: stage?.getAttribute('data-layout-mode'),
+              compactPane: stage?.getAttribute('data-compact-pane'),
+              stimHidden: stim?.hidden ?? true,
+              monHidden: mon?.hidden ?? true,
+              sideBySide:
+                Boolean(stimR && monR) &&
+                Math.abs(stimR.top - monR.top) <= 2 &&
+                monR.left - stimR.right >= 10 &&
+                monR.left - stimR.right <= 14,
+              gap: stimR && monR ? Math.round(monR.left - stimR.right) : null,
+              sendHit: Boolean(sendBtn && sendCenterEl && sendBtn.contains(sendCenterEl)),
+              sendVisible: Boolean(
+                sendR && sendR.width > 0 && sendR.bottom <= window.innerHeight - 28,
+              ),
+              traceVisible: Boolean(
+                traceR && traceR.width > 0 && traceR.top < window.innerHeight * 0.72,
+              ),
+              overflows,
+            };
+          });
+          if (g.mode !== 'dual' || g.compactPane !== null || g.stimHidden || g.monHidden) {
+            violations.push({
+              category: 'testbench-responsive-dual',
+              selector: '[data-testid="virtual-ecu-testbench"]',
+              message: `${label}: expected dual mode with both columns visible, got ${JSON.stringify(g)}`,
+            });
+          }
+          if (!g.sideBySide) {
+            violations.push({
+              category: 'testbench-responsive-dual',
+              selector: '.tb-split',
+              message: `${label}: expected side-by-side columns with 12px gap, got gap=${g.gap}`,
+            });
+          }
+          if (g.overflows.length > 0) {
+            violations.push({
+              category: 'testbench-responsive-overflow',
+              selector: '.testbench-stage',
+              message: `${label}: horizontal overflow ${g.overflows.join(', ')}`,
+            });
+          }
+          return g;
+        };
+
+        const initial = await checkDualGeometry('initial-tree-open');
+        if (!initial.sendVisible || !initial.sendHit || !initial.traceVisible) {
+          violations.push({
+            category: 'testbench-responsive-fold',
+            selector: '[data-testid="tb-send-can-btn"]',
+            message: `initial-tree-open: expected send button and live trace simultaneously above fold & hit-testable (${JSON.stringify(initial)})`,
+          });
+        }
+        await page.locator('[data-testid="tb-send-can-btn"]').click({ trial: true });
+
+        // Sweep Monitor sub-tabs (Signals, UDS, Logs, Traces) and UDS sub-tabs for zero horizontal overflow.
+        for (const tabId of ['tb-tab-signals', 'tb-tab-uds', 'tb-tab-logs', 'tb-tab-traces']) {
+          await page.locator(`[data-testid="${tabId}"]`).click();
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+          await checkDualGeometry(`monitor-${tabId}`);
+        }
+        for (const udsTabId of [
+          'tb-uds-tab-did',
+          'tb-uds-tab-routine',
+          'tb-uds-tab-dtc',
+          'tb-uds-tab-raw',
+          'tb-uds-tab-session',
+        ]) {
+          await page.locator(`[data-testid="${udsTabId}"]`).click();
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+          await checkDualGeometry(`uds-${udsTabId}`);
+        }
+
+        // Toggle bottom tool window open & closed: verify #1314 >= 180px floor and dual layout intact.
+        await page.locator('[data-testid="layout-toggle-bottom"]').click();
+        await page.waitForSelector('.bottom-tools.is-open', { timeout: 5000 });
+        const docContentHeight = await page.evaluate(
+          () => document.querySelector('.document-content')?.getBoundingClientRect().height ?? 0,
+        );
+        if (docContentHeight < 179) {
+          violations.push({
+            category: 'testbench-bottom-floor',
+            selector: '.document-content',
+            message: `Bottom drawer compressed .document-content below 180px floor (${Math.round(docContentHeight)}px)`,
+          });
+        }
+        await checkDualGeometry('bottom-drawer-open');
+        await page.locator('[data-testid="layout-toggle-bottom"]').click();
+        await page.waitForFunction(() => !document.querySelector('.bottom-tools.is-open'), null, {
+          timeout: 5000,
+        });
+
+        // Trigger dual in-flow notices (Ctrl+S persistent save error + rebuild error) & verify layout remains clean.
+        await page.keyboard.press('Control+s');
+        await page.waitForSelector(
+          '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+          {
+            timeout: 5000,
+          },
+        );
+        await page.locator('[data-testid="tb-rebuild-btn"]').click();
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 2,
+          null,
+          { timeout: 5000 },
+        );
+        await checkDualGeometry('dual-notices-open');
+        const closeBtns = page.locator(
+          '[data-testid="workspace-notice-toast"] .notice-toast-close',
+        );
+        while ((await closeBtns.count()) > 0) {
+          await closeBtns.first().click();
+          await page.waitForTimeout(40);
+        }
+
+        // Cross below 720px threshold -> compact mode with live reply summary -> Send updates summary -> jump to Monitor.
+        const vpBefore = page.viewportSize();
+        await page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell"]');
+          if (shell) shell.style.setProperty('--panel-tree-width', '340px');
+        });
+        if (vpBefore && vpBefore.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="compact"]',
+          { timeout: 5000 },
+        );
+        const countBefore = Number(
+          (await page.locator('[data-testid="tb-compact-trace-count"]').textContent()) || '0',
+        );
+        await page.locator('[data-testid="tb-send-can-btn"]').click();
+        await page.waitForFunction(
+          (prev) =>
+            Number(
+              document.querySelector('[data-testid="tb-compact-trace-count"]')?.textContent || '0',
+            ) >=
+            prev + 2,
+          countBefore,
+          { timeout: 5000 },
+        );
+        const summaryText =
+          (await page.locator('[data-testid="tb-live-summary-bar"]').textContent()) || '';
+        if (!summaryText.includes('0x110') && !summaryText.includes('PowertrainCommandFdTx')) {
+          violations.push({
+            category: 'testbench-compact-summary',
+            selector: '[data-testid="tb-live-summary-bar"]',
+            message: `Expected live summary bar to reflect newly echoed CAN reply, got "${summaryText}"`,
+          });
+        }
+        await page.locator('[data-testid="tb-live-summary-jump"]').click();
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-compact-pane="monitor"]',
+          { timeout: 5000 },
+        );
+
+        // Resize round-trip (1080x720 <-> 1440x900) and restore tree width -> verify clean dual restoration.
+        if (vpBefore && vpBefore.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell"]');
+          if (shell) shell.style.setProperty('--panel-tree-width', '220px');
+        });
+        const altVp =
+          vpBefore && vpBefore.width <= 1080
+            ? { width: 1440, height: 900 }
+            : { width: 1080, height: 720 };
+        await page.setViewportSize(altVp);
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        if (vpBefore) {
+          await page.setViewportSize(vpBefore);
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+        }
+        await checkDualGeometry('after-roundtrip-restore');
+        return violations;
+      },
+    },
+    {
+      id: 'testbench/narrow-compact-summary',
+      view: 'testbench',
+      state: 'narrow-compact-summary',
+      kind: 'view',
+      title: 'Testbench · Ultra-Narrow Single-Column Master-Detail with Live Reply Summary (#1321)',
+      flagship: false,
+      en1080: true,
+      localStorage: {
+        'autra.shell.treeWidth': '320',
+      },
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'RunningVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: buildTestbenchSnapshot({ running: true }),
+          handlers: buildTestbenchHandlers(),
+        }),
+      navigate: async (page, baseline) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        if (baseline.viewport.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="compact"]',
+          { timeout: 8000 },
+        );
+        await page.waitForSelector('[data-testid="tb-live-summary-bar"]', { timeout: 8000 });
+      },
+      afterCapture: async (page) => {
+        const violations = [];
+        const sendBtn = page.locator('[data-testid="tb-send-can-btn"]');
+        await sendBtn.click({ trial: true });
+        const countBefore = Number(
+          (await page.locator('[data-testid="tb-compact-trace-count"]').textContent()) || '0',
+        );
+        await sendBtn.click();
+        await page.waitForFunction(
+          (prev) =>
+            Number(
+              document.querySelector('[data-testid="tb-compact-trace-count"]')?.textContent || '0',
+            ) >=
+            prev + 2,
+          countBefore,
+          { timeout: 5000 },
+        );
+        await page.locator('[data-testid="tb-live-summary-jump"]').click();
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-compact-pane="monitor"]',
+          { timeout: 5000 },
+        );
+        const monitorTop = await page.evaluate(
+          () =>
+            document
+              .querySelector('[data-testid="tb-trace-list"]')
+              ?.closest('.tb-pane')
+              ?.getBoundingClientRect().top ?? 9999,
+        );
+        const vh = page.viewportSize()?.height ?? 720;
+        if (monitorTop >= vh * 0.72) {
+          violations.push({
+            category: 'testbench-compact-monitor-jump',
+            selector: '[data-testid="tb-trace-list"]',
+            message: `After jumping to monitor in compact mode, monitor top (${Math.round(monitorTop)}px) exceeded fold limit`,
+          });
+        }
+        // Collapse side panels -> verify clean return to dual-column layout.
+        const inspOpen = await page
+          .locator('[data-testid="layout-toggle-right"]')
+          .getAttribute('aria-pressed');
+        if (inspOpen === 'true') {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="dual"]',
+          { timeout: 5000 },
+        );
+        return violations;
       },
     },
 

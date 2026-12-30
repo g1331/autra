@@ -75,6 +75,21 @@ import {
 
 type MonitorTab = 'traces' | 'signals' | 'uds' | 'logs';
 type StimulusMode = 'configured' | 'raw';
+type CompactPane = 'stimulus' | 'monitor';
+
+/**
+ * Safe minimum `.testbench-stage` content-box width (px) for side-by-side dual-column layout:
+ * 336 px (Stimulus + UDS min) + 12 px (column gap) + 372 px (Monitor + Trace min) = 720 px.
+ * Strictly mirrors `@container testbench (max-width: 719.99px)` in `TestbenchView.css`.
+ */
+export const TESTBENCH_DUAL_MIN_WIDTH_PX = 720;
+
+function readStageContentWidth(el: HTMLElement): number {
+  const cs = window.getComputedStyle(el);
+  const padX = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+  const width = el.clientWidth - padX;
+  return Number.isFinite(width) && width > 0 ? width : 0;
+}
 
 const CHANNEL_MODE_OPTIONS: { value: TestbenchChannelMode; label: string }[] = [
   { value: 'STARTED', label: 'STARTED' },
@@ -252,12 +267,12 @@ export type SignalOverrideValue = SignalDraftValue | TestbenchSignalValue;
 
 export function effectiveSignalKind(sig: {
   signalKind?: TestbenchSignalKind | null;
-  nativeType: string;
+  nativeType?: string | null;
 }): TestbenchSignalKind {
   if (sig.signalKind && sig.signalKind !== 'integer') {
     return sig.signalKind;
   }
-  switch (sig.nativeType.toLowerCase()) {
+  switch ((sig.nativeType ?? '').toLowerCase()) {
     case 'float32':
       return 'float32';
     case 'uint8_n':
@@ -550,6 +565,11 @@ function sessionLabel(
 export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
   const canPanelId = useId();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const [stageContentWidth, setStageContentWidth] = useState<number | null>(null);
+  const [compactPane, setCompactPane] = useState<CompactPane>(() =>
+    !c.testbenchFocus?.udsTab && c.testbenchFocus?.monitorTab ? 'monitor' : 'stimulus',
+  );
   const { collapsed: canCollapsed, toggle: toggleCanCollapsed } = usePersistedCollapse(
     TESTBENCH_CAN_PANEL_EXPANDED_KEY,
     true,
@@ -597,6 +617,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     if (incoming) {
       if (incoming.udsTab) setUdsConsoleTab(incoming.udsTab);
       if (incoming.monitorTab) setMonitorTab(incoming.monitorTab);
+      if (incoming.udsTab) {
+        setCompactPane('stimulus');
+      } else if (incoming.monitorTab) {
+        setCompactPane('monitor');
+      }
       if (incoming.didHex) {
         setLocalDidTarget({
           didHex: incoming.didHex,
@@ -608,6 +633,34 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       }
     }
   }
+
+  const hasWorkspace = Boolean(c.workspace);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!hasWorkspace || !el) return;
+    const applyWidth = (raw: number) => {
+      if (!Number.isFinite(raw) || raw <= 0) return;
+      const next = Math.floor(raw);
+      if (next <= 0) return;
+      setStageContentWidth((prev) => (prev === next ? prev : next));
+    };
+    applyWidth(readStageContentWidth(el));
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const inlineSize =
+        Array.isArray(entry.contentBoxSize) && entry.contentBoxSize[0]
+          ? entry.contentBoxSize[0].inlineSize
+          : entry.contentRect.width;
+      applyWidth(inlineSize > 0 ? inlineSize : readStageContentWidth(el));
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasWorkspace]);
+
+  const isCompactLayout =
+    stageContentWidth !== null && stageContentWidth < TESTBENCH_DUAL_MIN_WIDTH_PX;
 
   const incomingTestbenchFocus = c.testbenchFocus ?? null;
   const clearTestbenchFocus = c.setTestbenchFocus;
@@ -1200,6 +1253,36 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     return base;
   }, [channels, linChannels, hasNmConsole, unfilteredTraces, t]);
 
+  const latestBusTrace =
+    unfilteredTraces.length > 0 ? unfilteredTraces[unfilteredTraces.length - 1]! : null;
+  const latestUdsReply = udsHistory[0] ?? null;
+  const latestSummaryUsesUds =
+    latestUdsReply !== null &&
+    (latestBusTrace === null || latestUdsReply.epochMs > latestBusTrace.epochMs);
+  const latestSummaryTone = latestSummaryUsesUds
+    ? latestUdsReply.status === 'positive'
+      ? 'is-positive'
+      : latestUdsReply.status === 'negative'
+        ? 'is-negative'
+        : ''
+    : latestBusTrace?.kind === 'uds_positive'
+      ? 'is-positive'
+      : latestBusTrace?.kind === 'uds_negative' || latestBusTrace?.kind === 'reject'
+        ? 'is-negative'
+        : '';
+
+  const openMonitorFromSummary = () => {
+    if (latestSummaryUsesUds) {
+      setMonitorTab('uds');
+    } else {
+      setMonitorTab('traces');
+      if (latestBusTrace && !visibleTraces.some((tr) => tr.id === latestBusTrace.id)) {
+        setTraceFilter('ALL');
+      }
+    }
+    setCompactPane('monitor');
+  };
+
   if (!c.workspace) {
     return (
       <div className="document-page stage-fluid testbench-stage">
@@ -1220,7 +1303,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   }
 
   return (
-    <div className="document-page stage-fluid testbench-stage" data-testid="virtual-ecu-testbench">
+    <div
+      ref={stageRef}
+      className="document-page stage-fluid testbench-stage"
+      data-testid="virtual-ecu-testbench"
+      data-layout-mode={isCompactLayout ? 'compact' : 'dual'}
+      data-compact-pane={isCompactLayout ? compactPane : undefined}
+    >
       <PageHeader
         as="h1"
         title={t('editor.testbench.title')}
@@ -1741,10 +1830,135 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
       ) : null}
 
+      {/* Ultra-narrow single-column master-detail switcher & live response feedback */}
+      {isCompactLayout ? (
+        <div className="tb-compact-dock" data-testid="tb-compact-dock">
+          <div className="tb-compact-switcher">
+            <div
+              className="seg-group"
+              role="tablist"
+              aria-label={t('editor.testbench.compactSwitcherAria')}
+            >
+              <Button
+                variant="ghost"
+                size="sm"
+                role="tab"
+                aria-selected={compactPane === 'stimulus'}
+                className={`seg-btn${compactPane === 'stimulus' ? ' active' : ''}`}
+                onClick={() => setCompactPane('stimulus')}
+                data-testid="tb-compact-tab-stimulus"
+              >
+                {t('editor.testbench.compactTabStimulus')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                role="tab"
+                aria-selected={compactPane === 'monitor'}
+                className={`seg-btn${compactPane === 'monitor' ? ' active' : ''}`}
+                onClick={() => setCompactPane('monitor')}
+                data-testid="tb-compact-tab-monitor"
+              >
+                <span>{t('editor.testbench.compactTabMonitor')}</span>
+                {unfilteredTraces.length > 0 ? (
+                  <span className="tb-compact-count mono" data-testid="tb-compact-trace-count">
+                    {unfilteredTraces.length}
+                  </span>
+                ) : null}
+              </Button>
+            </div>
+          </div>
+
+          {compactPane === 'stimulus' ? (
+            <div
+              className={`tb-live-summary-bar${latestSummaryTone ? ` ${latestSummaryTone}` : ''}`}
+              role="status"
+              data-testid="tb-live-summary-bar"
+            >
+              <div className="tb-live-summary-main">
+                <span className="tb-live-summary-label">
+                  {t('editor.testbench.liveSummaryLabel')}
+                </span>
+                {latestSummaryUsesUds && latestUdsReply ? (
+                  <>
+                    <Badge
+                      tone={
+                        latestUdsReply.status === 'positive'
+                          ? 'success'
+                          : latestUdsReply.status === 'negative'
+                            ? 'error'
+                            : 'neutral'
+                      }
+                      className="mono"
+                    >
+                      UDS
+                    </Badge>
+                    <span className="tb-live-summary-id mono">{latestUdsReply.requestHex}</span>
+                    <span className="tb-live-summary-epoch mono">{latestUdsReply.epochMs} ms</span>
+                    <span
+                      className="tb-live-summary-detail mono"
+                      title={latestUdsReply.responseHex ?? latestUdsReply.requestHex}
+                    >
+                      {latestUdsReply.responseHex ??
+                        (latestUdsReply.nrcCode != null
+                          ? `NRC 0x${latestUdsReply.nrcCode.toString(16).toUpperCase().padStart(2, '0')}`
+                          : '—')}
+                    </span>
+                  </>
+                ) : latestBusTrace ? (
+                  (() => {
+                    const dir = traceDirection(latestBusTrace);
+                    const idText = `${traceIdentifier(latestBusTrace)}${latestBusTrace.fd ? ' FD' : ''}`;
+                    const detailText = [latestBusTrace.payloadHex, latestBusTrace.summary]
+                      .filter(Boolean)
+                      .join(' · ');
+                    return (
+                      <>
+                        <Badge
+                          tone={dir === 'Tx' ? 'tx' : dir === 'Rx' ? 'rx' : 'neutral'}
+                          className="mono"
+                        >
+                          {dir}
+                        </Badge>
+                        <span className="tb-live-summary-id mono">{idText}</span>
+                        <span className="tb-live-summary-epoch mono">
+                          {latestBusTrace.epochMs} ms
+                        </span>
+                        <span className="tb-live-summary-detail mono" title={detailText}>
+                          {detailText}
+                        </span>
+                      </>
+                    );
+                  })()
+                ) : (
+                  <span className="tb-live-summary-empty">
+                    {t('editor.testbench.liveSummaryEmpty')}
+                  </span>
+                )}
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="tb-jump-btn"
+                onClick={openMonitorFromSummary}
+                data-testid="tb-live-summary-jump"
+              >
+                {latestSummaryUsesUds
+                  ? t('editor.testbench.liveSummaryOpenUds')
+                  : t('editor.testbench.liveSummaryOpenMonitor')}
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Balanced Left / Right Dual-Column Testbench */}
       <div className="tb-split">
         {/* LEFT: CAN Stimulus + UDS Quick Panel */}
-        <div className="tb-col">
+        <div
+          className="tb-col tb-col-stimulus"
+          hidden={isCompactLayout && compactPane !== 'stimulus'}
+        >
           <Section
             className="tb-pane"
             aria-label={t('editor.testbench.canPaneTitle')}
@@ -2612,7 +2826,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         </div>
 
         {/* RIGHT: Live Bus Monitor (above fold) + Collapsed Fault Injection & Replay/Bridge */}
-        <div className="tb-col tb-col-monitor">
+        <div
+          className="tb-col tb-col-monitor"
+          hidden={isCompactLayout && compactPane !== 'monitor'}
+        >
           <Section className="tb-pane" aria-label={t('editor.testbench.monitorTitle')}>
             <div className="tb-pane-head tb-monitor-head">
               <span className="tb-pane-title">{t('editor.testbench.monitorTitle')}</span>

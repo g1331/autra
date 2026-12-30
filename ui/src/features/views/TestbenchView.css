@@ -2,6 +2,7 @@
 
 .testbench-stage {
   container-type: inline-size;
+  container-name: testbench;
 }
 
 /* Honest Build / Execution Freshness Banner */
@@ -306,6 +307,116 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+}
+.tb-col[hidden] {
+  display: none;
+}
+.tb-col-stimulus {
+  container: stimulus / inline-size;
+}
+
+/* Ultra-narrow compact master-detail switcher & live response summary strip */
+.tb-compact-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.tb-compact-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-compact-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.tb-live-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  min-width: 0;
+}
+.tb-live-summary-bar.is-positive {
+  border-color: var(--success);
+  background: var(--success-bg);
+}
+.tb-live-summary-bar.is-negative {
+  border-color: var(--error);
+  background: var(--error-bg);
+}
+.tb-live-summary-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.tb-live-summary-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tb-live-summary-id {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+}
+.tb-live-summary-epoch {
+  font-size: 11px;
+  color: var(--secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.tb-live-summary-detail {
+  font-size: 11px;
+  color: var(--text);
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-variant-ligatures: none;
+}
+.tb-live-summary-empty {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   min-width: 0;
 }
 
@@ -846,6 +957,7 @@
 .tb-dtc-snap-table {
   table-layout: fixed;
   width: 100%;
+  min-width: 0;
 }
 .tb-dtc-snap-table .col-dtc-hex {
   width: 82px;
@@ -1219,6 +1331,19 @@
   background: var(--surface);
   border: 1px solid var(--line);
   font-size: 11px;
+  max-width: 100%;
+  min-width: 0;
+}
+.tb-channel-mode-item > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-channel-mode-item .select-trigger.tb-compact-select {
+  width: auto;
+  min-width: 96px;
+  flex: 0 0 auto;
 }
 
 /* UDS Quick Grid */
@@ -1509,7 +1634,7 @@
 .tb-nm-bor-badge.is-warn {
   color: var(--warning);
 }
-@media (max-width: 1240px) {
+@container stimulus (max-width: 480px) {
   .tb-nm-stepper {
     gap: 4px;
   }
@@ -1534,7 +1659,7 @@
     font-size: 11px;
   }
 }
-@container (max-width: 560px) {
+@container stimulus (max-width: 420px) {
   .tb-nm-stepper {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -2383,7 +2508,7 @@
   align-items: center;
   min-width: 0;
 }
-@container (max-width: 640px) {
+@container monitor (max-width: 520px) {
   .tb-br-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2428,21 +2553,89 @@
   color: var(--muted);
 }
 
-@container (max-width: 960px) {
-  .tb-split {
-    grid-template-columns: 1fr;
+/* Container-driven responsive layout (replaces conflicting viewport <= 1024px / <= 960px fold) */
+@container testbench (max-width: 960px) {
+  .autra-page-header {
+    margin-bottom: var(--space-2);
   }
-  .tb-col-monitor {
-    order: -1;
+  .tb-status-banner {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+  .tb-split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.11fr);
+    gap: 12px;
+  }
+  .tb-col {
+    gap: 10px;
+  }
+  .tb-pane-head {
+    padding: 7px 10px;
+    gap: 6px;
+  }
+  .tb-pane-body {
+    padding: 10px;
+    gap: 8px;
   }
 }
 
-@media (max-width: 1024px) {
+@container testbench (max-width: 719.99px) {
+  .tb-status-banner {
+    flex-wrap: wrap;
+  }
   .tb-split {
     grid-template-columns: 1fr;
   }
-  .tb-col-monitor {
-    order: -1;
+}
+
+/* Tighten left Stimulus + UDS controls when column narrows (e.g., 720-960px dual-column) */
+@container stimulus (max-width: 440px) {
+  .tb-frame-select {
+    min-width: 0;
+    flex: 1 1 160px;
+  }
+  .tb-compact-select {
+    min-width: 112px;
+  }
+  .tb-uds-select-flex {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+  .tb-signal-row {
+    grid-template-columns: minmax(84px, 116px) minmax(48px, 1fr) 96px;
+    gap: 6px;
+    padding: 3px 4px;
+  }
+  .tb-signal-row.is-typed {
+    grid-template-columns: minmax(84px, 116px) minmax(0, 1fr);
+  }
+  .tb-signal-wide-input,
+  .tb-signal-float-input {
+    min-width: 72px;
+  }
+  .tb-signal-bytes-input {
+    min-width: 88px;
+  }
+  .tb-action-bar {
+    gap: 4px;
+  }
+  .tb-action-bar .autra-btn {
+    padding: 0 7px;
+  }
+  .tb-uds-ctrl-grid {
+    grid-template-columns: minmax(72px, auto) minmax(0, 1fr);
+    gap: 5px 6px;
+  }
+  .tb-dtc-ctrl-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .tb-uds-flex-input {
+    flex: 1 1 120px;
+  }
+  .tb-uds-status-echo,
+  .tb-seed-strip {
+    flex-wrap: wrap;
   }
 }
 .tb-uds-btn .autra-btn-content {
@@ -2571,5 +2764,108 @@
   .tb-trace-table:not(.tb-signal-watch-table) tbody .tb-col-action {
     grid-column: 4/-1;
     justify-self: end;
+  }
+}
+
+/* Keep Monitor sub-tabs (Signals, UDS, Runtime, Fault/Bridge) overflow-free at narrow column widths */
+@container monitor (max-width: 560px) {
+  .tb-instrument {
+    padding: var(--space-2) var(--space-3);
+  }
+  .tb-readings strong {
+    font-size: var(--font-size-lg);
+    line-height: var(--line-height-lg);
+  }
+  .tb-trace-toolbar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .tb-table-wrap {
+    max-height: 440px;
+  }
+  .tb-signal-watch-table {
+    display: block;
+  }
+  .tb-signal-watch-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .tb-signal-watch-table tbody {
+    display: block;
+  }
+  .tb-signal-watch-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+  .tb-signal-watch-table tbody td {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+  }
+  .tb-signal-watch-table tbody .tb-sig-col-name {
+    grid-column: 1 / 2;
+  }
+  .tb-signal-watch-table tbody .tb-sig-col-val {
+    grid-column: 2 / 3;
+    text-align: right;
+  }
+  .tb-signal-watch-table tbody .tb-sig-col-val .tb-sig-val-stack {
+    align-items: flex-end;
+  }
+  .tb-signal-watch-table tbody .tb-sig-col-frame {
+    grid-column: 1 / 2;
+  }
+  .tb-signal-watch-table tbody .tb-sig-col-type {
+    grid-column: 2 / 3;
+    justify-self: end;
+    color: var(--secondary);
+  }
+  .tb-signal-watch-table tbody .tb-col-epoch {
+    grid-column: 1 / 2;
+    color: var(--secondary);
+  }
+  .tb-signal-watch-table tbody .tb-col-action {
+    grid-column: 2 / 3;
+    justify-self: end;
+  }
+}
+
+@container monitor (max-width: 460px) {
+  .tb-pane-head-pills {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .tb-uds-card .tb-alert-head,
+  .tb-uds-card-actions {
+    flex-wrap: wrap;
+  }
+  .tb-uds-kv {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 5px 8px;
+  }
+  .tb-did-readout-kv {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .tb-dtc-snap-table .col-dtc-hex {
+    width: 68px;
+  }
+  .tb-dtc-snap-table .col-dtc-event {
+    width: 96px;
+    max-width: 96px;
+  }
+  .tb-dtc-snap-table .col-dtc-byte {
+    width: 48px;
+  }
+  .tb-dtc-snap-table .col-dtc-action {
+    width: 56px;
   }
 }
