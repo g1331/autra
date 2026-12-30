@@ -653,7 +653,10 @@ fn add_second_did(sources: &mut [InputSource]) {
 }
 
 pub(crate) fn sources() -> Vec<InputSource> {
-    let mut sources = super::dem::sources();
+    with_dcm(super::dem::sources())
+}
+
+fn with_dcm(mut sources: Vec<InputSource>) -> Vec<InputSource> {
     ecu_config(&mut sources);
     add_bindings(&mut sources);
     add_second_did(&mut sources);
@@ -718,7 +721,23 @@ pub(crate) fn deadline_sources(first: &str) -> Vec<InputSource> {
     sources
 }
 
-pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -> Vec<InputSource> {
+pub(crate) fn snapshot_records(sources: Vec<InputSource>, threshold: &str) -> Vec<InputSource> {
+    let mut sources = with_snapshot(sources, threshold);
+    xml_edit(
+        &mut sources,
+        "services.arxml",
+        |node| named(node, "IMPLEMENTATION-DATA-TYPE", "Dem_MaxDataValueType"),
+        |xml| xml.replace("<ARRAY-SIZE>1</ARRAY-SIZE>", "<ARRAY-SIZE>8</ARRAY-SIZE>"),
+    );
+    sources
+}
+
+// Keep the Dcm readers but omit optional RTE ports whose array type fixes the frame width.
+pub(crate) fn editable_snapshot() -> Vec<InputSource> {
+    with_snapshot(with_dcm(super::dem::without_services()), "1")
+}
+
+fn with_snapshot(mut sources: Vec<InputSource>, threshold: &str) -> Vec<InputSource> {
     let sub = format!("{SERVICE}/DcmDsdSubService");
     append(
         &mut sources,
@@ -867,12 +886,6 @@ pub(crate) fn snapshot_records(mut sources: Vec<InputSource>, threshold: &str) -
         "General",
         "DemAgingRequiresTestedCycle",
         "true",
-    );
-    xml_edit(
-        &mut sources,
-        "services.arxml",
-        |node| named(node, "IMPLEMENTATION-DATA-TYPE", "Dem_MaxDataValueType"),
-        |xml| xml.replace("<ARRAY-SIZE>1</ARRAY-SIZE>", "<ARRAY-SIZE>8</ARRAY-SIZE>"),
     );
     parameter(&mut sources, "Redundant", "NvMNvBlockLength", "33");
     parameter(

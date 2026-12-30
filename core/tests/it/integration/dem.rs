@@ -242,6 +242,11 @@ fn snapshot_records_require_an_exact_nvm_image_and_matching_reader() {
     let scratch = Scratch::new();
     let (project, _) =
         single_component_project_from(&scratch.0, BuildTarget::LinuxX64ControlledV1, &plan);
+    let header = std::fs::read_to_string(project.join("generated/include/Dem_Cfg.h")).unwrap();
+    let macros = super::collapse_c_ws(&header);
+    assert!(macros.contains("#define DEM_IMAGE_SIZE 33u"));
+    assert!(macros.contains("#define DEM_HISTORY_SIZE 9u"));
+    assert!(macros.contains("#define DEM_FRAME_SIZE 8u"));
     let types = std::fs::read_to_string(project.join("generated/include/Rte_Type.h")).unwrap();
     assert!(types.contains("typedef uint8 Dem_MaxDataValueType[8];"));
     let readers = std::fs::read_to_string(project.join("generated/src/Dem_PBcfg.c")).unwrap();

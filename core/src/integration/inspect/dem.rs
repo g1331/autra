@@ -4,6 +4,7 @@ use super::mode::fail as reject;
 use super::persistence::PersistenceContract;
 use super::schedule::{definition_is, value, values};
 use super::{DiagnosticCategory, PlanDiagnostic};
+use crate::dem_layout::{EventLayout, image_size};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +22,8 @@ pub struct DemContract {
     #[serde(skip)]
     pub(in crate::integration) fim: Option<fim::FiMContract>,
     pub block_id: u16,
+    #[serde(skip)]
+    pub(in crate::integration) image_size: u16,
     #[serde(skip)]
     pub aging_requires_test: bool,
     #[serde(skip)]
@@ -61,6 +64,8 @@ pub struct DemEvent {
     pub records: Vec<u8>,
     #[serde(skip)]
     pub dids: Vec<DemDid>,
+    #[serde(skip)]
+    pub(in crate::integration) layout: EventLayout,
 }
 
 #[derive(Clone, Debug)]
@@ -101,7 +106,7 @@ impl DemContract {
     pub(in crate::integration) fn max_data_size(&self) -> usize {
         self.events
             .iter()
-            .map(DemEvent::frame_size)
+            .map(|e| e.layout.frame_bytes)
             .max()
             .unwrap_or(0)
             .max(1)
@@ -541,9 +546,9 @@ pub(super) fn inspect(
     let ram = persistence
         .and_then(|config| config.blocks.iter().find(|item| item.id == block_id))
         .ok_or_else(|| reject(graph, block, "DEM_NVM_BLOCK_REFERENCE"))?;
-    if ram.rom.len() != events.iter().map(DemEvent::image_size).sum::<usize>()
-        || ram.rom.iter().any(|byte| *byte != 0)
-    {
+    let image_size = image_size(events.iter().map(|event| event.layout))
+        .ok_or_else(|| reject(graph, block, "DEM_NVM_BLOCK_LAYOUT"))?;
+    if ram.rom.len() != usize::from(image_size) || ram.rom.iter().any(|byte| *byte != 0) {
         return Err(reject(graph, block, "DEM_NVM_BLOCK_LAYOUT"));
     }
     let fim = fim
@@ -554,6 +559,7 @@ pub(super) fn inspect(
         dev_error_detect,
         fim,
         block_id,
+        image_size,
         aging_requires_test: matches!(profile("DemAgingRequiresTestedCycle"), Some("true" | "1")),
         aging_requires_clean: matches!(
             profile("DemAgingRequiresNotFailedCycle"),
@@ -700,12 +706,19 @@ fn events(
             aging_threshold: None,
             records: Vec::new(),
             dids: Vec::new(),
+            layout: EventLayout::default(),
         };
         if let Some(attrs) = target(graph, index, "DemDTCRef")
             .and_then(|dtc| target(graph, dtc, "DemDTCAttributesRef"))
         {
             event.configure_memory(graph, attrs, primary, cycles, &mut record_classes)?;
         }
+        event.layout = EventLayout::new(
+            event.aging_threshold.is_some(),
+            event.records.len(),
+            event.dids.iter().map(|did| did.length),
+        )
+        .ok_or_else(|| reject(graph, index, "DEM_NVM_BLOCK_LAYOUT"))?;
         events.push(event);
     }
     if let Some((&index, _)) = codes.first_key_value() {
@@ -755,22 +768,6 @@ fn linked(
 }
 
 impl DemEvent {
-    pub(in crate::integration) fn frame_size(&self) -> usize {
-        if self.dids.is_empty() {
-            0
-        } else {
-            2 + self
-                .dids
-                .iter()
-                .map(|did| 2 + usize::from(did.length))
-                .sum::<usize>()
-        }
-    }
-    pub(in crate::integration) fn image_size(&self) -> usize {
-        crate::DEM_ENTRY_BYTES
-            + usize::from(self.aging_threshold.is_some())
-            + self.records.len() * self.frame_size()
-    }
     fn configure_memory(
         &mut self,
         graph: &Graph,

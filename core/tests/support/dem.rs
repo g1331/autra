@@ -125,6 +125,10 @@ fn monitor(base: &str, name: &str, code: &str, id: &str, counter: bool) -> Strin
 }
 
 pub(crate) fn sources() -> Vec<InputSource> {
+    super::dem_services::with_services(without_services())
+}
+
+pub(super) fn without_services() -> Vec<InputSource> {
     let mut sources = super::persistence::sources();
     schedule(&mut sources);
     for (object, name, value) in [
@@ -260,7 +264,7 @@ pub(crate) fn sources() -> Vec<InputSource> {
     );
     parameter(&mut sources, "CounterMonitor", "DemEventAvailable", "true");
     parameter(&mut sources, "ShutdownMonitor", "DemEventAvailable", "true");
-    super::dem_services::with_services(sources)
+    sources
 }
 
 pub(crate) fn with_callbacks() -> Vec<InputSource> {
