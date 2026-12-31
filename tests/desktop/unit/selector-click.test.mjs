@@ -6,6 +6,9 @@ import {
   containerObjectFocused,
   createSelectorClick,
   fieldClickPoint,
+  fieldDisclosureSettled,
+  fieldPresent,
+  importFormReady,
   objectFocusSettled,
   objectRowClickPoint,
   ownedLogByTail,
@@ -77,7 +80,7 @@ test('selector clicks wait for settled panels, stationary bounds and an unobstru
   assert.deepEqual(clicks, [[120, 20]]);
 });
 
-test('selector clicks keep special characters in WebDriver args and preserve object target modes', async () => {
+test('selector clicks keep data in WebDriver args and reject expression targets', async () => {
   const trickySelector = '[data-testid="a\\"b</script>\u2028"]';
   const makeTarget = (x, y) => ({
     getClientRects: () => [{}],
@@ -85,14 +88,12 @@ test('selector clicks keep special characters in WebDriver args and preserve obj
     getBoundingClientRect: () => ({ x, left: x, y, top: y, width: 20, height: 10 }),
   });
   const stringTarget = makeTarget(10, 20);
-  const exprTarget = makeTarget(50, 60);
   const resolverTarget = makeTarget(90, 100);
   const document = {
     defaultView: { requestAnimationFrame: (callback) => callback() },
     querySelector: (selector) => (selector === trickySelector ? stringTarget : null),
     querySelectorAll: () => [],
-    elementFromPoint: (x) => (x < 40 ? stringTarget : x < 80 ? exprTarget : resolverTarget),
-    __exprTarget: exprTarget,
+    elementFromPoint: (x) => (x < 40 ? stringTarget : resolverTarget),
     __resolverTarget: resolverTarget,
   };
   const sample = runInNewContext(`(${sampleDomQuery})`, { document });
@@ -105,17 +106,18 @@ test('selector clicks keep special characters in WebDriver args and preserve obj
   const clickSelector = createSelectorClick(until, (x, y) => clicks.push([x, y]));
 
   await clickSelector(trickySelector);
-  await clickSelector({
-    expression: 'document.__exprTarget',
-    description: 'custom expression target',
-  });
+  await assert.rejects(clickSelector({ expression: 'document.__resolverTarget' }), TypeError);
+  await assert.rejects(
+    clickSelector({ resolver: selectorClickPoint, description: 'missing args' }),
+    TypeError,
+  );
   await clickSelector({
     resolver: '(key) => document[key].getBoundingClientRect()',
     args: ['__resolverTarget'],
     description: 'parameterized resolver target',
   });
 
-  assert.equal(observedCalls.length, 3);
+  assert.equal(observedCalls.length, 2);
   assert.ok(
     !observedCalls[0].expression.includes('</script>'),
     'string selector must not be interpolated into JS source',
@@ -123,13 +125,11 @@ test('selector clicks keep special characters in WebDriver args and preserve obj
   assert.deepEqual(observedCalls[0].fnArgs, [trickySelector]);
   assert.equal(
     observedCalls[1].description,
-    'actual target ready and stable: custom expression target',
+    'actual target ready and stable: parameterized resolver target',
   );
-  assert.equal(observedCalls[1].fnArgs, undefined);
-  assert.deepEqual(observedCalls[2].fnArgs, ['__resolverTarget']);
+  assert.deepEqual(observedCalls[1].fnArgs, ['__resolverTarget']);
   assert.deepEqual(clicks, [
     [20, 25],
-    [60, 65],
     [90, 100],
   ]);
 });
@@ -207,10 +207,10 @@ test('production fieldClickPoint normalizes label whitespace, strips nested cont
     props: { tagName: 'INPUT' },
   });
 
-  function makeLabel({ ownText, nestedTexts = [], control }) {
+  function makeLabel({ ownText, nestedTexts = [], leading = false, control }) {
     return {
       cloneNode() {
-        let texts = [ownText, ...nestedTexts];
+        const texts = leading ? [...nestedTexts, ownText] : [ownText, ...nestedTexts];
         const nestedNodes = nestedTexts.map((nested) => ({
           remove() {
             const idx = texts.indexOf(nested);
@@ -233,6 +233,12 @@ test('production fieldClickPoint normalizes label whitespace, strips nested cont
   }
 
   const labels = [
+    makeLabel({
+      ownText: '工程名称',
+      nestedTexts: ['帮助'],
+      leading: true,
+      control: projectInput,
+    }),
     makeLabel({
       ownText: '  工程\n\t 名称  ',
       nestedTexts: ['嵌套按钮文本', '隐藏选项'],
@@ -281,7 +287,49 @@ test('production fieldClickPoint normalizes label whitespace, strips nested cont
   assert.deepEqual({ ...prefixed.point }, { x: 230, y: 95 });
 
   // Nested control text is stripped so it cannot match as a label name.
+  const project = await sample(fieldClickPoint, ['工程名称']);
+  assert.deepEqual({ ...project.point }, { x: 140, y: 52 });
+  assert.equal((await sample(fieldClickPoint, ['帮助'])).value, false);
   assert.equal((await sample(fieldClickPoint, ['嵌套按钮文本'])).value, false);
+});
+
+test('field waits check the control, import dialog and disclosure separately', async () => {
+  const name = 'ARXML 路径（每行一份）';
+  const state = { open: false, inert: false, animating: false, height: 0 };
+  const panel = makeCollapsiblePanel(state);
+  const section = {
+    querySelectorAll: (selector) => (selector === '.collapsible-grid' ? [panel] : []),
+  };
+  panel.closest = (selector) => (selector === '.start-form-section' ? section : null);
+  const area = { closest: (selector) => (selector === '.collapsible-grid' ? panel : null) };
+  const label = {
+    cloneNode: () => ({ textContent: name, querySelectorAll: () => [] }),
+    querySelector: () => area,
+  };
+  let dialogOpen = true;
+  const document = {
+    querySelector: (selector) => (selector === '[role=dialog]' && dialogOpen ? {} : null),
+    querySelectorAll: (selector) => (selector === 'label' ? [label] : []),
+  };
+  const sample = runInNewContext(`(${sampleDomQuery})`, { document });
+  assert.equal((await sample(fieldPresent, ['工程名称'])).value, false);
+  assert.equal((await sample(fieldPresent, [name])).value, true);
+  assert.equal((await sample(importFormReady, [name])).value, false);
+  dialogOpen = false;
+  assert.equal((await sample(importFormReady, ['missing'])).value, false);
+  assert.equal((await sample(importFormReady, [name])).value, true);
+
+  assert.equal((await sample(fieldDisclosureSettled, [name])).value, false);
+  state.open = true;
+  state.height = 120;
+  state.inert = true;
+  assert.equal((await sample(fieldDisclosureSettled, [name])).value, false);
+  state.inert = false;
+  state.animating = true;
+  assert.equal((await sample(fieldDisclosureSettled, [name])).value, false);
+  state.animating = false;
+  assert.equal((await sample(fieldDisclosureSettled, ['missing'])).value, false);
+  assert.equal((await sample(fieldDisclosureSettled, [name])).value, true);
 });
 
 test('production selectOptionClickPoint passes (document, value) to findSelectOption and matches options', async () => {
