@@ -888,8 +888,8 @@ EcuM_GetState(EcuM_StateType *state)
 ECUM_SEC_CODE void
 EcuM_MainFunction(void)
 {
-    boolean               timed_out     = FALSE;
-    EcuM_PhaseCalloutType sleep_callout = NULL_PTR;
+    boolean timed_out     = FALSE;
+    boolean entered_sleep = FALSE;
     SchM_Enter_EcuM_ECUM_STATE();
     if ((ecum_state.initialized == TRUE) && (ecum_config != NULL_PTR))
     {
@@ -907,13 +907,14 @@ EcuM_MainFunction(void)
                 }
             }
         }
-        /* Resolve the sleep wakeup only after all source timers have been updated. */
-        if ((timed_out == TRUE) && (ecum_state.state == ECUM_STATE_WAKEUP) && (ecum_state.pending_wakeups == 0u))
+
+        /* The last pending source may have been cleared between ticks. */
+        if ((ecum_state.state == ECUM_STATE_WAKEUP) && (ecum_state.pending_wakeups == 0u))
         {
             if (ecum_state.validated_wakeups == 0u)
             {
                 ecum_state.state = ECUM_STATE_SLEEP;
-                sleep_callout    = ecum_config->go_sleep_callout;
+                entered_sleep    = TRUE;
             }
             else
             {
@@ -927,13 +928,34 @@ EcuM_MainFunction(void)
         }
     }
     SchM_Exit_EcuM_ECUM_STATE();
-    if (sleep_callout != NULL_PTR)
-    {
-        sleep_callout();
-    }
+
+    /* Report before a potentially blocking sleep callout. Det may reenter EcuM. */
     if (timed_out == TRUE)
     {
         ecum_report_runtime(ECUM_MAIN_FUNCTION_ID, ECUM_E_WAKEUP_TIMEOUT);
+    }
+    if (entered_sleep == TRUE)
+    {
+        EcuM_PhaseCalloutType sleep_callout = NULL_PTR;
+        SchM_Enter_EcuM_ECUM_STATE();
+        if ((ecum_state.initialized == TRUE) && (ecum_config != NULL_PTR) && (ecum_state.state == ECUM_STATE_SLEEP))
+        {
+            /* RequestRUN records the request without changing SLEEP. */
+            if (ecum_state.run_request_mask != 0u)
+            {
+                ecum_state.state = ECUM_STATE_RUN;
+            }
+            else
+            {
+                sleep_callout = ecum_config->go_sleep_callout;
+            }
+        }
+        SchM_Exit_EcuM_ECUM_STATE();
+
+        if (sleep_callout != NULL_PTR)
+        {
+            sleep_callout();
+        }
     }
 }
 

@@ -1145,6 +1145,8 @@ MemAcc_HwSpecificService(
                 st->job_type             = MEMACC_MEMHWSPECIFIC_JOB;
                 st->status               = MEMACC_JOB_PENDING;
                 st->sub_index            = sub_idx;
+                st->logical              = 0u;
+                st->physical             = 0u;
                 st->hw_service           = HwServiceId;
                 st->read_ptr             = DataPtr;
                 st->hw_length_ptr        = LengthPtr;
