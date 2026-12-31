@@ -90,7 +90,7 @@ fn full_storage_lower_sources() -> Vec<autosar_config_core::integration::InputSo
 #[test]
 fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsupported_options() {
     // Verifies: ECUC_Fee_00039, 00040, 00043, 00110, 00111, 00112, 00113, 00114, 00115, 00116, 00117, 00118, 00148, 00150, 00151, 00153, 00154, 00155, 00156, 00157
-    // Verifies: ECUC_Fls_00001, 00169, 00170, 00172, 00174, 00178, 00198, 00201, 00202, 00270, 00274, 00275, 00276, 00277, 00278, 00279, 00280, 00281, 00282, 00283, 00284, 00285, 00286, 00287, 00288, 00289, 00290, 00291, 00292, 00293, 00294, 00295, 00296, 00297, 00298, 00299, 00300, 00301, 00305, 00306, 00307, 00316, 00317, 00318, 00319, 00320, 00321, 00322, 00323
+    // Verifies: ECUC_Fls_00001, 00169, 00170, 00172, 00174, 00178, 00198, 00201, 00202, 00270, 00274, 00275, 00276, 00277, 00278, 00280, 00281, 00282, 00283, 00285, 00286, 00287, 00288, 00289, 00290, 00291, 00292, 00293, 00294, 00295, 00296, 00297, 00298, 00299, 00300, 00301, 00305, 00306, 00307, 00317, 00318, 00319, 00320, 00321, 00322, 00323
     let base = full_storage_lower_sources();
     let plan = build(&base).unwrap_or_else(|issues| panic!("{issues:?}"));
     let files = prepared_pipeline_files(&plan);
@@ -148,7 +148,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             "true",
             "FEE_CONFIGURATION",
         ),
-        // Rejects: ECUC_Fee_00116 => ECUC_Fee_00116
+        // Rejects invalid FeeVirtualPageSize (must align with FlsPageSize and divide sector size).
         (
             "FeeGeneral",
             "FeeVirtualPageSize",
@@ -183,7 +183,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             "true",
             "FLS_CONFIGURATION",
         ),
-        // Rejects: ECUC_Fls_00292 => SWS_Fls_00110
+        // Rejects: ECUC_Fls_00292
         (
             "FlsGeneral",
             "FlsUseInterrupts",
@@ -207,7 +207,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
         // Rejects: ECUC_Fls_00279 => ECUC_Fls_00279
         ("FlsConfigSet", "FlsProtection", "1", "FLS_CONFIGURATION"),
         // Verifies: SWS_Fls_00205
-        // Rejects: ECUC_Fls_00281 => SWS_Fls_00268
+        // Rejects invalid FlsPageSize (sector size must be an integer multiple of page size).
         ("Sector0", "FlsPageSize", "48", "FLS_CONFIGURATION"),
     ] {
         let mut mutated = base.clone();
@@ -253,8 +253,8 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
             .any(|d| d.code == "MEMACC_CONFIGURATION")
     );
 
-    // Rejects: ECUC_Fee_00112 => SWS_Fee_00052
-    // Rejects: ECUC_Fee_00113 => SWS_Fee_00052
+    // Rejects: ECUC_Fee_00112
+    // Rejects: ECUC_Fee_00113
     for (param, val) in [
         ("FeeNvmJobEndNotification", "User_EndCbk"),
         ("FeeNvmJobErrorNotification", "User_ErrCbk"),
@@ -298,7 +298,7 @@ fn storage_lower_chain_consumes_r24_11_memif_fee_memacc_fls_and_rejects_unsuppor
 fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_options() {
     // Verifies: ECUC_NvM_00028, 00033, 00036, 00061, 00062, 00072, 00116, 00117, 00119
     // Verifies: ECUC_NvM_00476, 00477, 00478, 00479, 00480, 00481, 00482, 00483, 00484, 00485
-    // Verifies: ECUC_NvM_00486, 00487, 00488, 00489, 00490, 00491, 00492, 00493, 00494, 00495
+    // Verifies: ECUC_NvM_00486, 00489, 00490, 00491, 00492, 00493, 00494, 00495
     // Verifies: ECUC_NvM_00497, 00498, 00499, 00500, 00501, 00502, 00503, 00504, 00505, 00506
     // Verifies: ECUC_NvM_00518, 00519, 00520, 00521, 00532, 00533, 00534, 00538, 00539, 00541
     // Verifies: ECUC_NvM_00542, 00543, 00544, 00545, 00546, 00548, 00549, 00550, 00551
@@ -440,7 +440,7 @@ fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_o
     for (container, param, val) in [
         // Rejects: ECUC_NvM_00505 => SWS_NvM_00452, 00613
         ("Common", "NvMVersionInfoApi", "true"),
-        // Rejects: ECUC_NvM_00497 => SWS_NvM_00034, 00073, 00248, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00311, 00312, 00313, 00547, 00669, 00671, 00672, 00673, 00674, 00688, 00733, 00812, 00912
+        // Rejects: ECUC_NvM_00497 => SWS_NvM_00034, 00073, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00311, 00312, 00313, 00547, 00669, 00671, 00672, 00673, 00674, 00688, 00733, 00812, 00912
         ("Common", "NvMDynamicConfiguration", "true"),
         // Rejects: ECUC_NvM_00550 => SWS_NvM_00745, 00746, 00888, 00889, 00890, 00891, 00892, 00949, 00950
         ("Common", "NvMBswMMultiBlockJobStatusInformation", "true"),

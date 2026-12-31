@@ -1012,8 +1012,9 @@ test_online_redundant_read_repair_and_dem_failure_path(void)
 static void
 test_multiblock_selection_cancel_validate_firstinit_and_notifications(void)
 {
-    /* Verifies: SWS_NvM_00018, 00118, 00235, 00237, 00238, 00243–00254, 00344, 00345,
-     * SWS_NvM_00453, 00458, 00460–00463, 00468, 00549, 00855–00862, 00916–00928, 91001 */
+    /* Verifies: SWS_NvM_00018, 00118, 00235, 00237, 00238, 00243–00247, 00251–00254, 00344, 00345,
+     * SWS_NvM_00453, 00458, 00460–00463, 00468, 00549, 00855, 00856, 00858–00862, 00916–00928,
+     * 91001 */
     rich_cfg.polling_mode  = FALSE;
     notify_nvm_on_fee_done = TRUE;
     NvM_Init(&rich_cfg);

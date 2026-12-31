@@ -2,6 +2,7 @@
  */
 #include "Det.h"
 #include "Fee.h"
+#include "Fee_Cfg.h"
 #include "Fls.h"
 #include "Fls_HostSector.h"
 #include "MemAcc.h"
@@ -125,6 +126,16 @@ static const MemAcc_AddressAreaConfigType memacc_areas[1] = {
 };
 
 static const MemAcc_ConfigType memacc = {memacc_areas, 1u};
+
+static const MemAcc_AddressAreaConfigType memacc_areas_no_cb[1] = {
+    {
+     0u, 0u,
+     1u, NULL_PTR,
+     memacc_sub, 1u,
+     }
+};
+
+static const MemAcc_ConfigType memacc_no_cb = {memacc_areas_no_cb, 1u};
 
 void
 SchM_Enter_Fee_FEE_STATE(void)
@@ -381,7 +392,7 @@ cut_write(uint32 cut, boolean invalidate)
 static void
 test_SWS_Fee_00037_blank_slice_overwrite_and_invalidate(void)
 {
-    /* Verifies: SWS_Fee_00021, 00023, 00024, 00025, 00026, 00034, 00035, 00036, 00049, 00052 */
+    /* Verifies: SWS_Fee_00021, 00023, 00024, 00025, 00026, 00034, 00035, 00036, 00049 */
     /* Verifies: SWS_Fee_00055, 00056, 00057, 00075, 00084, 00085, 00087, 00088, 00090, 00091 */
     /* Verifies: SWS_Fee_00092, 00095, 00097, 00104, 00105, 00153, 00154, 00155, 00159, 00160 */
     /* Verifies: SWS_Fee_00168, 00169, 00187, 00188, 00192, 00193, 00194 */
@@ -610,6 +621,42 @@ test_inline_lower_completion(void)
 }
 
 static void
+test_SWS_Fee_00052_job_end_notification_forwards_completion(void)
+{
+    /* Verifies: SWS_Fee_00052 */
+    uint8 actual[sizeof(live_b)] = {0u};
+    initialize();
+    settle();
+    write_data(BLOCK_B, live_b);
+
+    /* Detach the direct MemAcc callback so only Fee_JobEndNotification can signal completion. */
+    MemAcc_DeInit();
+    MemAcc_Init(&memacc_no_cb);
+    const unsigned prev_end = obs.end_callbacks;
+    TEST_ASSERT_EQUAL_UINT(E_OK, Fee_Read(BLOCK_B, 0u, actual, sizeof(actual)));
+    Fee_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(0u));
+    MemAcc_MainFunction();
+    Fls_MainFunction();
+    MemAcc_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_IDLE, MemAcc_GetJobStatus(0u));
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(0u));
+#if (FEE_POLLING_MODE == STD_OFF)
+    Fee_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_BUSY, Fee_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_PENDING, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(prev_end, obs.end_callbacks);
+#endif
+    Fee_JobEndNotification();
+    Fee_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMIF_IDLE, Fee_GetStatus());
+    TEST_ASSERT_EQUAL_INT(MEMIF_JOB_OK, Fee_GetJobResult());
+    TEST_ASSERT_EQUAL_UINT(prev_end + 1u, obs.end_callbacks);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.err_callbacks);
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(live_b, actual, sizeof(live_b));
+}
+
+static void
 test_unissued_notification(void)
 {
     initialize();
@@ -663,6 +710,7 @@ main(void)
 {
     UNITY_BEGIN();
     RUN_TEST(test_inline_lower_completion);
+    RUN_TEST(test_SWS_Fee_00052_job_end_notification_forwards_completion);
     RUN_TEST(test_unissued_notification);
     RUN_TEST(test_cancel_queued_during_scan);
     RUN_TEST(test_requeue_during_fls_cancel);

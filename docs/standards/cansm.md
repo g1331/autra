@@ -3,8 +3,8 @@
 固定依据为 [AUTOSAR CP R24-11 CAN State Manager](https://www.autosar.org/fileadmin/standards/R24-11/CP/AUTOSAR_CP_SWS_CANStateManager.pdf)。
 
 - 不适用（归属：AUTOSAR 上游需求映射）：SWS_CanSM_NA_00001–00003。
-- 差距 #1081：SWS_CanSM_00413–00415、00419–00422、00436–00462、00607–00634。尚缺 PN 唤醒标志请求、PN 可用性确认和 EcuM 唤醒验证状态机。
-- 差距 #1081：ECUC_CanSM_00137、00344。提供收发器引用与选择性唤醒配置。
+- 差距 #1102：SWS_CanSM_00413–00415、00419–00422、00436–00462、00607–00634。尚缺 PN 唤醒标志请求、PN 可用性确认和 EcuM 唤醒验证状态机。
+- 差距 #1102：ECUC_CanSM_00137、00344。提供收发器引用与选择性唤醒配置。
 
 ## 非 PN 网络的状态与时序
 
