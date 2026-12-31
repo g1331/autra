@@ -37,7 +37,8 @@ export const existing = (objectId) => ({ kind: 'existing', objectId });
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const json = JSON.stringify;
 
-// Fixed WebView functions. Command text travels only in WebDriver arguments.
+// Fixed WebView functions. Dynamic selectors, labels and values travel only in
+// WebDriver arguments instead of being interpolated into evaluated JS source.
 const setCommandSearch = `(command) => {
   const input = document.querySelector('[role=dialog]:not([inert]) input[aria-label="搜索命令"]');
   if (!input || input.disabled || input.readOnly || !input.getClientRects().length) return false;
@@ -57,18 +58,140 @@ const commandClickPoint = `((stable) => (command) => stable(() => {
   );
 }))(${stableClickPoint.toString()})`;
 
+function findFieldControl(doc, name) {
+  return (
+    [...doc.querySelectorAll('label')]
+      .find((node) => {
+        const copy = node.cloneNode(true);
+        copy
+          .querySelectorAll('input,select,textarea,button,option')
+          .forEach((child) => child.remove());
+        const text = copy.textContent.replace(/\s+/g, ' ').trim();
+        return text === name || text.startsWith(`${name} `);
+      })
+      ?.querySelector('input,select,textarea,button[role="combobox"]') ?? null
+  );
+}
+
+function findOwnedLog(doc, tail) {
+  return (
+    [...doc.querySelectorAll('.owned-log')].find(
+      (node) => node.querySelector('pre')?.textContent === tail,
+    ) ?? null
+  );
+}
+
+export const selectorClickPoint = `((stable, settled) => (selector) =>
+  stable(() => document.querySelector(selector), document, settled)
+)(${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+export const fieldClickPoint = `((findField, stable, settled) => (name) =>
+  stable(() => findField(document, name), document, settled)
+)(${findFieldControl.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+export const selectOptionClickPoint = `((find, stable, settled) => (value) =>
+  stable(() => find(document, value), document, settled)
+)(${findSelectOption.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+export const objectRowClickPoint = `((stable, settled) => (objectId) =>
+  stable(
+    () =>
+      [...document.querySelectorAll('[role=tree] [data-object-id]')]
+        .find((node) => node.dataset.objectId === objectId)
+        ?.querySelector('.tree-name') ??
+      [...document.querySelectorAll('[data-object-row]')]
+        .find((row) => row.dataset.objectRow === objectId)
+        ?.querySelector('button.table-link'),
+    document,
+    settled,
+  )
+)(${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+export const probeInputTarget = `((findField, isSelect) => (kind, key, description) => {
+  const node = kind === 'selector' ? document.querySelector(key) : findField(document, key);
+  if (!node || node.disabled || node.readOnly || !node.getClientRects().length) {
+    throw new Error('Actual input not editable: ' + description);
+  }
+  return isSelect(node);
+})(${findFieldControl.toString()}, ${isSelectTrigger.toString()})`;
+
+export const selectPopoverClosed = `((findField, popoverOpen) => (kind, key) => {
+  const node = kind === 'selector' ? document.querySelector(key) : findField(document, key);
+  return !popoverOpen(document) && node?.getAttribute('aria-expanded') !== 'true';
+})(${findFieldControl.toString()}, ${selectPopoverOpen.toString()})`;
+
+export const setInputTargetValue = `((findField) => (kind, key, description, value) => {
+  const node = kind === 'selector' ? document.querySelector(key) : findField(document, key);
+  if (!node || node.disabled || node.readOnly || !node.getClientRects().length) {
+    throw new Error('Actual input not editable: ' + description);
+  }
+  node.focus();
+  if (node.tagName === 'SELECT') {
+    node.value = value;
+    node.dispatchEvent(new Event('change', { bubbles: true }));
+  } else {
+    Object.getOwnPropertyDescriptor(
+      node.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
+      'value',
+    ).set.call(node, value);
+    node.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  return true;
+})(${findFieldControl.toString()})`;
+
+export const treeObjectVisible = `(objectId) => Boolean(
+  [...document.querySelectorAll('[role=tree] [data-object-id]')]
+    .find((node) => node.dataset.objectId === objectId)
+    ?.querySelector('.tree-name'),
+)`;
+
+export const objectFocusSettled = `(objectId) =>
+  document.querySelector('[data-object-title]')?.dataset.objectTitle === objectId ||
+  [...document.querySelectorAll('[data-object-row]')].some(
+    (row) => row.dataset.objectRow === objectId && row.getAttribute('aria-current') === 'true',
+  ) ||
+  Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`;
+
+export const containerObjectFocused = `(objectId) =>
+  document.querySelector('[data-object-title]')?.dataset.objectTitle === objectId`;
+
+export const ownedLogByTail = `((findOwned) => (tail) => findOwned(document, tail))(${findOwnedLog.toString()})`;
+
+export const ownedLogDisclosureClickPoint = `((findOwned, stable, settled) => (tail) =>
+  stable(
+    () =>
+      findOwned(document, tail)?.closest('.disclosure')?.querySelector('.disclosure-trigger') ??
+      null,
+    document,
+    settled,
+  )
+)(${findOwnedLog.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
 // Resolve the target again on every frame, including scoped and data-dependent
 // targets that cannot be identified by a CSS selector alone.
 export function createSelectorClick(until, pointer) {
   return async function clickSelector(target) {
-    const { expression, description } =
+    const point =
       typeof target === 'string'
-        ? { expression: `document.querySelector(${json(target)})`, description: target }
-        : target;
-    const point = await until(
-      `(${stableClickPoint.toString()})(() => ${expression}, document, ${collapsiblesSettled.toString()})`,
-      `actual target ready and stable: ${description}`,
-    );
+        ? await until(
+            selectorClickPoint,
+            `actual target ready and stable: ${target}`,
+            undefined,
+            undefined,
+            [target],
+          )
+        : typeof target.resolver === 'string'
+          ? await until(
+              target.resolver,
+              `actual target ready and stable: ${target.description}`,
+              undefined,
+              undefined,
+              target.args ?? [],
+            )
+          : await until(
+              `(${stableClickPoint.toString()})(() => ${target.expression}, document, ${collapsiblesSettled.toString()})`,
+              `actual target ready and stable: ${target.description}`,
+            );
     await pointer(point.x, point.y);
   };
 }
@@ -285,49 +408,62 @@ export async function openWorkbench(name, options) {
   async function click(text, scope = 'document') {
     // Unavailable commands stay focusable with aria-disabled; moving or obscured
     // controls (for example during Disclosure height transitions) must settle before clicking.
-    const point = await until(
-      `((find, stable, settled) => (targetText) =>
-        stable(
-          () => find(${scope}, targetText),
-          document,
-          () => settled(${scope}),
+    const scoped =
+      typeof scope === 'object' && scope !== null && typeof scope.resolver === 'string';
+    const point = scoped
+      ? await until(
+          `((resolveScope, find, stable, settled) => (targetText, ...scopeArgs) =>
+            stable(
+              () => find(resolveScope(...scopeArgs), targetText),
+              document,
+              () => settled(resolveScope(...scopeArgs)),
+            )
+          )(${scope.resolver}, ${findButton.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`,
+          `actual button ready and stable: ${text}`,
+          60000,
+          evaluate,
+          [text, ...(scope.args ?? [])],
         )
-      )(${findButton.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`,
-      `actual button ready and stable: ${text}`,
-      60000,
-      evaluate,
-      [text],
-    );
+      : await until(
+          `((find, stable, settled) => (targetText) =>
+            stable(
+              () => find(${scope}, targetText),
+              document,
+              () => settled(${scope}),
+            )
+          )(${findButton.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`,
+          `actual button ready and stable: ${text}`,
+          60000,
+          evaluate,
+          [text],
+        );
     await pointer(point.x, point.y);
   }
   async function input(target, value) {
-    const description = typeof target === 'string' ? target : target.field;
-    const targetExpr =
-      typeof target === 'string' ? `document.querySelector(${json(target)})` : target.expression;
-    const isSelect = await evaluate(`(() => {
-      const node = ${targetExpr};
-      if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
-      return (${isSelectTrigger.toString()})(node);
-    })()`);
+    const isStringTarget = typeof target === 'string';
+    const targetKind = isStringTarget ? 'selector' : 'field';
+    const targetKey = isStringTarget ? target : target.field;
+    const description = targetKey;
+    const isSelect = await evaluate(probeInputTarget, [targetKind, targetKey, description]);
     if (isSelect) {
-      await clickSelector({ expression: targetExpr, description });
+      await clickSelector(
+        isStringTarget ? target : { resolver: fieldClickPoint, args: [target.field], description },
+      );
       await clickSelector({
-        expression: `(${findSelectOption.toString()})(document, ${json(value)})`,
+        resolver: selectOptionClickPoint,
+        args: [value],
         description: `select option: ${value}`,
       });
       await until(
-        `!(${selectPopoverOpen.toString()})(document) && (${targetExpr})?.getAttribute('aria-expanded') !== 'true'`,
+        selectPopoverClosed,
         `select popover closed after choosing ${value}`,
+        undefined,
+        undefined,
+        [targetKind, targetKey],
       );
       return;
     }
-    await evaluate(`(() => {
-      const node = ${targetExpr};
-      if (!node || node.disabled || node.readOnly || !node.getClientRects().length) throw new Error('Actual input not editable: ' + ${json(description)});
-      node.focus();
-      if (node.tagName === 'SELECT') { node.value = ${json(value)}; node.dispatchEvent(new Event('change', {bubbles: true})); }
-      else { Object.getOwnPropertyDescriptor(node.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set.call(node, ${json(value)}); node.dispatchEvent(new Event('input', {bubbles: true})); }
-    })()`);
+    await evaluate(setInputTargetValue, [targetKind, targetKey, description, value]);
   }
   const label = (name) => `[aria-label=${json(name)}]`;
   /** A form control named by its visible <label> text (or the label's leading words), as users find it. */
@@ -735,8 +871,7 @@ export async function openWorkbench(name, options) {
     }
     await click('对象', "document.querySelector('[aria-label=" + json('工程树视图') + "]')");
     await input(label('搜索工程树名称、路径、定义、值'), '');
-    const target = `[...document.querySelectorAll('[role=tree] [data-object-id]')].find(node => node.dataset.objectId === ${json(objectId)})?.querySelector('.tree-name')`;
-    if (!(await evaluate(`Boolean(${target})`))) {
+    if (!(await evaluate(treeObjectVisible, [objectId]))) {
       const object = (await projection()).objects.find((object) => object.objectId === objectId);
       assert(object, 'The requested object must belong to the current projection');
       if (object.kind === 'AR-PACKAGE') {
@@ -746,22 +881,29 @@ export async function openWorkbench(name, options) {
       } else {
         // A viewport row can be absent without being absent from the logical tree.
         await input(label('搜索工程树名称、路径、定义、值'), object.path);
-        await until(`Boolean(${target})`, 'requested object appears in the searched tree');
+        await until(
+          treeObjectVisible,
+          'requested object appears in the searched tree',
+          undefined,
+          undefined,
+          [objectId],
+        );
       }
     }
     await clickSelector({
-      expression: `${target} ?? [...document.querySelectorAll('[data-object-row]')].find(row => row.dataset.objectRow === ${json(objectId)})?.querySelector('button.table-link')`,
+      resolver: objectRowClickPoint,
+      args: [objectId],
       description: `object row: ${objectId}`,
     });
-    await until(
-      `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)} || [...document.querySelectorAll('[data-object-row]')].some(row => row.dataset.objectRow === ${json(objectId)} && row.getAttribute('aria-current') === 'true') || Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`,
-      'object focus',
-    );
+    await until(objectFocusSettled, 'object focus', undefined, undefined, [objectId]);
     if (!(await evaluate(`Boolean(document.querySelector('[role=dialog],[role=alertdialog]'))`))) {
       await configurationView('容器');
       await until(
-        `document.querySelector('[data-object-title]')?.dataset.objectTitle === ${json(objectId)}`,
+        containerObjectFocused,
         'container view focused on object',
+        undefined,
+        undefined,
+        [objectId],
       );
       await input(label('搜索工程树名称、路径、定义、值'), '');
     }

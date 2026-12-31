@@ -215,19 +215,6 @@
   min-width: 0;
   min-height: 0;
 }
-.preview-file-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 14px;
-  padding: 7px 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  flex: none;
-  min-width: 0;
-}
 .preview-file-meta-path {
   min-width: 0;
   flex: 1 1 200px;

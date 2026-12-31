@@ -625,6 +625,15 @@ export function buildReviewGates(fixtures) {
             await read(page.getByTestId('gw-create-' + id));
           const label = page.locator('.workbench-dialog footer .diag-continue-check');
           await read(label);
+          if (mode === 'com') {
+            await read(page.getByTestId('gw-create-com-scope-note'));
+          } else {
+            assert.equal(
+              await page.getByTestId('gw-create-com-scope-note').count(),
+              0,
+              'PduR create dialog must not render COM ARXML-only scope note',
+            );
+          }
           const controls = [
             label,
             ...['cancel', 'preview', 'submit'].map((action) =>

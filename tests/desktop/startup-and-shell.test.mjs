@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { access, readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { dialogNamed, json, openWorkbench } from './support/workbench.mjs';
+import {
+  dialogNamed,
+  json,
+  openWorkbench,
+  ownedLogByTail,
+  ownedLogDisclosureClickPoint,
+} from './support/workbench.mjs';
 
 const {
   check,
@@ -316,14 +322,16 @@ check('owned-process-failure-and-cancel-fence', async () => {
   assert.equal(lines[0], `Owned failure detail 000000: ${'x'.repeat(100)}`);
   assert.equal(lines[20000], 'Deliberate native acceptance failure');
   const tail = actual.text.slice(-12000);
-  const owned = `([...document.querySelectorAll('.owned-log')].find(node => node.querySelector('pre')?.textContent === ${json(tail)}))`;
   await clickSelector({
-    expression: `${owned}?.closest('.disclosure')?.querySelector('.disclosure-trigger')`,
+    resolver: ownedLogDisclosureClickPoint,
+    args: [tail],
     description: 'disclosure trigger for the owned failure log',
   });
   await until(
-    `(() => {
-      const log = ${owned};
+    `(tail) => {
+      const log = [...document.querySelectorAll('.owned-log')].find(
+        (node) => node.querySelector('pre')?.textContent === tail,
+      );
       const disclosure = log?.closest('.disclosure');
       const panel = log?.closest('.collapsible-grid');
       if (disclosure?.dataset.open !== 'true' || !panel || panel.hasAttribute('inert')) return false;
@@ -339,10 +347,13 @@ check('owned-process-failure-and-cancel-fence', async () => {
       if (box.width <= 4 || box.height <= 4) return false;
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return Boolean(hit && btn.contains(hit));
-    })()`,
+    }`,
     'actual owned failure details opened and settled',
+    undefined,
+    undefined,
+    [tail],
   );
-  await clipboard(actual.text, owned);
+  await clipboard(actual.text, { resolver: ownedLogByTail, args: [tail] });
 
   // Cancel + late-reply fence.
   const before = await projection();

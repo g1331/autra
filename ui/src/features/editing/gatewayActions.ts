@@ -135,6 +135,7 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
     if (running.current) return null;
 
     const isDelete = 'deletePduR' in request || 'deleteComGw' in request;
+    const isComAuthoring = 'createComGw' in request || 'addComGwDestination' in request;
     const activityKey = isDelete ? 'activity.deleteGatewayItem' : 'activity.applyGatewayChange';
     running.current = true;
     const generation = epoch.current;
@@ -314,9 +315,16 @@ export function createGatewayActions(session: WorkbenchSession, dependencies: De
         const displayName = options?.label || result.path.split('/').at(-1) || result.path;
         setNotice({
           tone: 'success',
-          text: message(isDelete ? 'editor.comm.gw.deletedToast' : 'editor.comm.gw.createdToast', {
-            name: displayName,
-          }),
+          text: message(
+            isDelete
+              ? 'editor.comm.gw.deletedToast'
+              : isComAuthoring
+                ? 'editor.comm.gw.createdComToast'
+                : 'editor.comm.gw.createdToast',
+            {
+              name: displayName,
+            },
+          ),
         });
       }
 

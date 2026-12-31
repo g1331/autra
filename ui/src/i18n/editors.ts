@@ -471,7 +471,9 @@ export const editorResources = {
     'editor.comm.gw.applyNow': '直接应用',
     'editor.comm.gw.confirmApply': '确认应用',
     'editor.comm.gw.continueAdding': '应用后继续新增',
+    'editor.comm.gw.comArxmlOnlyFooterNote': '仅写入 ARXML，暂不生成 C 代码',
     'editor.comm.gw.createdToast': '已应用网关映射 {{name}}',
+    'editor.comm.gw.createdComToast': '网关映射 {{name}} 已应用到 ARXML，暂不生成 C 代码',
     'editor.comm.gw.deletedToast': '已删除网关映射 {{name}}',
     'editor.comm.gw.appliedReloadNeeded': '变更已应用，但视图刷新失败，请点击重新加载视图。',
     'editor.comm.gw.reloadView': '重新加载视图',
@@ -2636,7 +2638,10 @@ export const editorResources = {
     'editor.comm.gw.applyNow': 'Apply now',
     'editor.comm.gw.confirmApply': 'Confirm apply',
     'editor.comm.gw.continueAdding': 'Add another',
+    'editor.comm.gw.comArxmlOnlyFooterNote': 'Writes ARXML only, C codegen not yet supported',
     'editor.comm.gw.createdToast': 'Applied gateway mapping {{name}}',
+    'editor.comm.gw.createdComToast':
+      'Applied gateway mapping {{name}} to ARXML. C code generation is not yet supported.',
     'editor.comm.gw.deletedToast': 'Deleted gateway mapping {{name}}',
     'editor.comm.gw.appliedReloadNeeded':
       'Applied, but refreshing the view failed. Reload view to sync.',
