@@ -440,7 +440,7 @@ fn nvm_r24_11_consumes_classes_queues_dataset_dem_refs_and_rejects_unsupported_o
     for (container, param, val) in [
         // Rejects: ECUC_NvM_00505 => SWS_NvM_00452, 00613
         ("Common", "NvMVersionInfoApi", "true"),
-        // Rejects: ECUC_NvM_00497 => SWS_NvM_00034, 00073, 00248, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00311, 00312, 00313, 00547, 00669, 00671, 00672, 00673, 00674, 00688, 00733, 00812, 00912
+        // Rejects: ECUC_NvM_00497 => SWS_NvM_00034, 00073, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00311, 00312, 00313, 00547, 00669, 00671, 00672, 00673, 00674, 00688, 00733, 00812, 00912
         ("Common", "NvMDynamicConfiguration", "true"),
         // Rejects: ECUC_NvM_00550 => SWS_NvM_00745, 00746, 00888, 00889, 00890, 00891, 00892, 00949, 00950
         ("Common", "NvMBswMMultiBlockJobStatusInformation", "true"),

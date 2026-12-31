@@ -375,7 +375,7 @@ fn inspect_fls(graph: &Graph, module: Option<usize>) -> Result<ParsedFls, Vec<Pl
     let cfg_set = cfg_sets[0];
 
     // Rejects: ECUC_Fls_00293 => SWS_Fls_00363
-    // Rejects: ECUC_Fls_00292 => SWS_Fls_00110
+    // Rejects: ECUC_Fls_00292
     // Rejects: ECUC_Fls_00284 => SWS_Fls_00211, SWS_Fls_00212
     // Rejects: ECUC_Fls_00322 => SWS_Fls_00359, SWS_Fls_00360
     if parse_bool(graph, general, "FlsVersionInfoApi") == Some(true)
@@ -745,7 +745,7 @@ pub(in crate::integration) fn inspect(
         return Err(invalid_nvm(graph, nvm));
     }
     // Rejects: ECUC_NvM_00505 => SWS_NvM_00452, 00613
-    // Rejects: ECUC_NvM_00497 => SWS_NvM_00248, 00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00547, 00733, 00912
+    // Rejects: ECUC_NvM_00497 => SWS_NvM_00249, 00304, 00305, 00306, 00307, 00308, 00309, 00310, 00547, 00733, 00912
     // Rejects: ECUC_NvM_00550 => SWS_NvM_00745, 00746, 00966
     // Rejects: ECUC_NvM_00572 => SWS_NvM_00976
     // Rejects: ECUC_NvM_00518 => SWS_NvM_00517, 00838
@@ -1181,8 +1181,8 @@ fn inspect_fee(
         {
             return Err(invalid_lower(graph, general, "FEE_CONFIGURATION"));
         }
-        // Rejects: ECUC_Fee_00112 => SWS_Fee_00052
-        // Rejects: ECUC_Fee_00113 => SWS_Fee_00052
+        // Rejects: ECUC_Fee_00112
+        // Rejects: ECUC_Fee_00113
         if value(graph, general, "FeeNvmJobEndNotification", false).is_some()
             || value(graph, general, "FeeNvmJobErrorNotification", false).is_some()
         {
