@@ -470,10 +470,13 @@ class CiSelectionTests(unittest.TestCase):
     def test_python_files_and_configuration_select_python_checks(self):
         for path in (
             "tools/python/src/autosar_tooling/quality.py",
+            "tools/python/src/autosar_tooling/ui_size_baseline.json",
             "tests/python/test_quality.py",
             "scripts/publish_coverage.py",
             "core/tests/fixtures/com-rejection/consumers.py",
             "ui/tests/example.py",
+            "ui/tests/workspace-refresh-queue-and-status.test.mjs",
+            "ui/index.html",
             "docs/example.py",
             "pyproject.toml",
         ):
@@ -481,6 +484,8 @@ class CiSelectionTests(unittest.TestCase):
                 with self.subTest(path=path, status=status):
                     selected = select_changes([{"filename": path, "status": status}])
                     self.assertTrue(selected["python"])
+                    if path.startswith("ui/"):
+                        self.assertTrue(selected["ui"])
 
     def test_renamed_python_file_selects_python_checks(self):
         selected = select_changes(

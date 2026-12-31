@@ -23,8 +23,9 @@ PYTHON_PREFIXES = (
     "tests/python/",
     "scripts/",
     ".github/workflows/",
+    "ui/tests/",
 )
-PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version"}
+PYTHON_FILES = {"pyproject.toml", "uv.lock", ".python-version", "ui/index.html"}
 CORE_PREFIXES = ("core/", "core-assets/", "cli/", "runtime/", "third_party/freertos/", "fuzz/")
 CORE_FILES = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "LICENSE", "NOTICE"}
 C_UNIT_PREFIXES = ("tests/c/", "runtime/", "fuzz/c/", "third_party/unity/", "third_party/freertos/")

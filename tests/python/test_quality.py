@@ -2231,5 +2231,147 @@ class TestEntrypointPlacementTests(unittest.TestCase):
             self.assertTrue(any("final top-level statement" in e for e in reg_errors), reg_errors)
 
 
+class UiFileSizeRatchetTests(unittest.TestCase):
+    @staticmethod
+    def _write_lines(path: Path, count: int, *, crlf: bool = False) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ending = b"\r\n" if crlf else b"\n"
+        path.write_bytes((b"x" + ending) * count)
+
+    def test_repository_ui_size_ratchet_passes_and_excludes_split_refresh_test(self):
+        self.assertEqual(quality.ui_file_size_errors(), [])
+        baseline = quality._load_ui_size_baseline(quality.ROOT)
+        self.assertNotIn(
+            "ui/tests/workspace-refresh-queue-and-status.test.mjs",
+            baseline["ui_tests"],
+        )
+        self.assertIn("ui/src/app/theme.ts", baseline["hotspots"])
+        self.assertIn("src-tauri/src/desktop.rs", baseline["hotspots"])
+
+    def test_new_oversized_ui_test_and_index_html_exceeding_limits_fail(self):
+        baseline = {"ui_tests": {}, "hotspots": {}}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write_lines(root / "ui/index.html", quality.UI_INDEX_HTML_MAX_LINES)
+            self._write_lines(
+                root / "ui/tests/within-limit.test.mjs",
+                quality.UI_TEST_MAX_LINES,
+                crlf=True,
+            )
+            self.assertEqual(quality.ui_file_size_errors(root, baseline=baseline), [])
+
+            # 1) New UI test > 1,500 lines fails.
+            self._write_lines(
+                root / "ui/tests/oversized-new.test.mjs",
+                quality.UI_TEST_MAX_LINES + 1,
+            )
+            # 2) ui/index.html > 250 lines fails.
+            self._write_lines(root / "ui/index.html", quality.UI_INDEX_HTML_MAX_LINES + 1)
+
+            errors = quality.ui_file_size_errors(root, baseline=baseline)
+            self.assertEqual(len(errors), 2, errors)
+            self.assertTrue(
+                any(
+                    e.startswith(
+                        f"ui/index.html: {quality.UI_INDEX_HTML_MAX_LINES + 1} lines exceeds"
+                    )
+                    for e in errors
+                ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    e.startswith(
+                        f"ui/tests/oversized-new.test.mjs: {quality.UI_TEST_MAX_LINES + 1} lines exceeds"
+                    )
+                    for e in errors
+                ),
+                errors,
+            )
+
+    def test_baselined_ratchet_blocks_growth_allows_shrink_and_requires_cleanup_below_target_or_deletion(
+        self,
+    ):
+        baseline = {
+            "ui_tests": {"ui/tests/legacy-big.test.mjs": 1800},
+            "hotspots": {"ui/src/app/theme.ts": 1986},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            legacy_test = root / "ui/tests/legacy-big.test.mjs"
+            hotspot = root / "ui/src/app/theme.ts"
+            self._write_lines(root / "ui/index.html", 180)
+            self._write_lines(legacy_test, 1800)
+            self._write_lines(hotspot, 1986)
+
+            # At exact baseline cap -> passes.
+            self.assertEqual(quality.ui_file_size_errors(root, baseline=baseline), [])
+
+            # Shrinking while still above target threshold -> passes.
+            self._write_lines(legacy_test, 1650)
+            self._write_lines(hotspot, 1750)
+            self.assertEqual(quality.ui_file_size_errors(root, baseline=baseline), [])
+
+            # +1 line over baseline cap -> fails immediately for both UI test and hotspot.
+            self._write_lines(legacy_test, 1801)
+            self._write_lines(hotspot, 1987)
+            growth_errors = quality.ui_file_size_errors(root, baseline=baseline)
+            self.assertEqual(len(growth_errors), 2, growth_errors)
+            self.assertTrue(
+                any("ui/tests/legacy-big.test.mjs: 1801 lines exceeds" in e for e in growth_errors),
+                growth_errors,
+            )
+            self.assertTrue(
+                any("ui/src/app/theme.ts: 1987 lines exceeds" in e for e in growth_errors),
+                growth_errors,
+            )
+
+            # Dropping below target limit or deleting file requires cleaning stale baseline entries.
+            self._write_lines(legacy_test, quality.UI_TEST_MAX_LINES)
+            hotspot.unlink()
+            cleanup_errors = quality.ui_file_size_errors(root, baseline=baseline)
+            self.assertEqual(len(cleanup_errors), 2, cleanup_errors)
+            self.assertTrue(
+                any(
+                    "ui/tests/legacy-big.test.mjs" in e and "remove it" in e for e in cleanup_errors
+                ),
+                cleanup_errors,
+            )
+            self.assertTrue(
+                any("ui/src/app/theme.ts" in e and "no longer exists" in e for e in cleanup_errors),
+                cleanup_errors,
+            )
+
+    def test_source_quality_propagates_ui_file_size_failures(self):
+        import io
+        from contextlib import ExitStack, redirect_stdout
+
+        from autosar_tooling import documentation
+
+        with ExitStack() as stack:
+            for name in (
+                "commit_range_errors",
+                "source_paths",
+                "scoped_paths",
+                "document_size_errors",
+                "text_leak_errors",
+                "paired_tool_errors",
+            ):
+                stack.enter_context(patch.object(quality, name, return_value=[]))
+            stack.enter_context(patch.object(quality, "changed_files", return_value=set()))
+            stack.enter_context(patch.object(quality, "renamed_sources", return_value={}))
+            stack.enter_context(patch.object(documentation, "check", return_value=[]))
+            stack.enter_context(
+                patch.object(
+                    quality,
+                    "ui_file_size_errors",
+                    return_value=["ui/index.html: 300 lines exceeds the 250-line limit"],
+                )
+            )
+            with redirect_stdout(io.StringIO()):
+                errors = quality.check("base", scope="ui")
+            self.assertEqual(errors, ["ui/index.html: 300 lines exceeds the 250-line limit"])
+
+
 if __name__ == "__main__":
     unittest.main()
