@@ -489,8 +489,8 @@ test('R3 P1-B: isolates display name from clusterPath across ClusterB-named, Bod
 });
 
 test('R4 #1: single PDU with multiple stale unmatched explicit trigger refs permanently locks controller despite a second clean PDU, while same-field edge never double-counts', async () => {
-  const c0Chain = makeCanIfCtrlChain(0, 'ctrl-0', 'Controller0');
-  const c1Chain = makeCanIfCtrlChain(1, 'ctrl-1', 'Controller1');
+  const c0Chain = makeCanIfCtrlChain(0, 'ctrl-0', 'Controller0', { lowerMultiplicity: 0 });
+  const c1Chain = makeCanIfCtrlChain(1, 'ctrl-1', 'Controller1', { lowerMultiplicity: 0 });
   const rxA = makeRxPduBinding({
     rxId: 'canif-rx-a',
     rxName: 'RxA',
@@ -499,6 +499,7 @@ test('R4 #1: single PDU with multiple stale unmatched explicit trigger refs perm
     hrhId: c0Chain.hrhId,
     hrhPath: c0Chain.hrhPath,
     fieldPrefix: 'rxa',
+    lowerMultiplicity: 0,
   });
   const rxBStale = makeRxPduBinding({
     rxId: 'canif-rx-b-stale-dual',
@@ -508,6 +509,7 @@ test('R4 #1: single PDU with multiple stale unmatched explicit trigger refs perm
     hrhId: c1Chain.hrhId,
     hrhPath: c1Chain.hrhPath,
     fieldPrefix: 'rxb1',
+    lowerMultiplicity: 0,
   });
   const rxBClean = makeRxPduBinding({
     rxId: 'canif-rx-b-clean',
@@ -517,6 +519,7 @@ test('R4 #1: single PDU with multiple stale unmatched explicit trigger refs perm
     hrhId: c1Chain.hrhId,
     hrhPath: c1Chain.hrhPath,
     fieldPrefix: 'rxb2',
+    lowerMultiplicity: 0,
   });
 
   const proj = mockProjection({

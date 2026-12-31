@@ -457,7 +457,7 @@ def ui_file_size_errors(
         test_files = sorted(
             path
             for path in ui_tests_dir.rglob("*.test.*")
-            if path.is_file() and path.suffix in {".mjs", ".ts"}
+            if path.is_file() and path.name.endswith((".test.mjs", ".test.ts"))
         )
         for path in test_files:
             rel = path.relative_to(base).as_posix()

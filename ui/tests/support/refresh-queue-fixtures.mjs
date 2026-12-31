@@ -643,7 +643,12 @@ export function makeProjectPaths(projectRoot) {
   };
 }
 
-export function makeCanIfCtrlChain(index, ctrlObjectId, ctrlShortName, sourceId = 's1') {
+export function makeCanIfCtrlChain(
+  index,
+  ctrlObjectId,
+  ctrlShortName,
+  { sourceId = 's1', lowerMultiplicity = 1 } = {},
+) {
   const ctrlId = `canif-ctrl-${index}`;
   const hrhId = `canif-hrh-${index}`;
   const ctrlPath = `/Ecuc/CanIf/Ctrl${index}`;
@@ -674,6 +679,7 @@ export function makeCanIfCtrlChain(index, ctrlObjectId, ctrlShortName, sourceId 
         '/AUTOSAR/EcucDefs/CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg/CanIfCtrlCanCtrlRef',
         `/Ecuc/Can/CanConfigSet/${ctrlShortName}`,
         ctrlObjectId,
+        { lowerMultiplicity },
       ),
       makeRefField(
         `f-h${index}-ref`,
@@ -681,6 +687,7 @@ export function makeCanIfCtrlChain(index, ctrlObjectId, ctrlShortName, sourceId 
         '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfInitHohCfg/CanIfHrhCfg/CanIfHrhCanCtrlIdRef',
         ctrlPath,
         ctrlId,
+        { lowerMultiplicity },
       ),
     ],
   };
@@ -696,6 +703,7 @@ export function makeRxPduBinding({
   fieldPrefix,
   includePduObject = true,
   sourceId = 's1',
+  lowerMultiplicity = 1,
 }) {
   const pduPath = `/Ecuc/EcuC/${pduName}`;
   return {
@@ -727,6 +735,7 @@ export function makeRxPduBinding({
         '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduHrhIdRef',
         hrhPath,
         hrhId,
+        { lowerMultiplicity },
       ),
       makeRefField(
         `f-${fieldPrefix}-pdu`,
@@ -734,6 +743,7 @@ export function makeRxPduBinding({
         '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg/CanIfRxPduCfg/CanIfRxPduRef',
         pduPath,
         pduId,
+        { lowerMultiplicity },
       ),
     ],
   };

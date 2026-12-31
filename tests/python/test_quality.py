@@ -2249,6 +2249,8 @@ class UiFileSizeRatchetTests(unittest.TestCase):
         self.assertIn("src-tauri/src/desktop.rs", baseline["hotspots"])
 
     def test_new_oversized_ui_test_and_index_html_exceeding_limits_fail(self):
+        self.assertEqual(quality.UI_TEST_MAX_LINES, 1500)
+        self.assertEqual(quality.UI_INDEX_HTML_MAX_LINES, 250)
         baseline = {"ui_tests": {}, "hotspots": {}}
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -2258,18 +2260,31 @@ class UiFileSizeRatchetTests(unittest.TestCase):
                 quality.UI_TEST_MAX_LINES,
                 crlf=True,
             )
+            # Non-test helper/fixture files matching *.test.* must not be flagged.
+            self._write_lines(
+                root / "ui/tests/example.test.fixture.ts",
+                quality.UI_TEST_MAX_LINES + 50,
+            )
+            self._write_lines(
+                root / "ui/tests/support/example.test.helper.mjs",
+                quality.UI_TEST_MAX_LINES + 50,
+            )
             self.assertEqual(quality.ui_file_size_errors(root, baseline=baseline), [])
 
-            # 1) New UI test > 1,500 lines fails.
+            # 1) New UI tests (.test.mjs and nested .test.ts) > 1,500 lines fail.
             self._write_lines(
                 root / "ui/tests/oversized-new.test.mjs",
+                quality.UI_TEST_MAX_LINES + 1,
+            )
+            self._write_lines(
+                root / "ui/tests/nested/oversized-nested.test.ts",
                 quality.UI_TEST_MAX_LINES + 1,
             )
             # 2) ui/index.html > 250 lines fails.
             self._write_lines(root / "ui/index.html", quality.UI_INDEX_HTML_MAX_LINES + 1)
 
             errors = quality.ui_file_size_errors(root, baseline=baseline)
-            self.assertEqual(len(errors), 2, errors)
+            self.assertEqual(len(errors), 3, errors)
             self.assertTrue(
                 any(
                     e.startswith(
@@ -2286,6 +2301,19 @@ class UiFileSizeRatchetTests(unittest.TestCase):
                     )
                     for e in errors
                 ),
+                errors,
+            )
+            self.assertTrue(
+                any(
+                    e.startswith(
+                        f"ui/tests/nested/oversized-nested.test.ts: {quality.UI_TEST_MAX_LINES + 1} lines exceeds"
+                    )
+                    for e in errors
+                ),
+                errors,
+            )
+            self.assertFalse(
+                any("test.fixture.ts" in e or "test.helper.mjs" in e for e in errors),
                 errors,
             )
 
