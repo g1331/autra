@@ -89,6 +89,20 @@ export const fieldClickPoint = `((findField, stable, settled) => (name) =>
   stable(() => findField(document, name), document, settled)
 )(${findFieldControl.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
 
+export const fieldPresent = `((findField) => (name) =>
+  Boolean(findField(document, name))
+)(${findFieldControl.toString()})`;
+
+export const importFormReady = `((present) => (name) =>
+  !document.querySelector('[role=dialog]') && present(name)
+)(${fieldPresent})`;
+
+export const fieldDisclosureSettled = `((findField, settled) => (name) => {
+  const panel = findField(document, name)?.closest('.collapsible-grid');
+  if (!panel || panel.dataset.open !== 'true' || panel.hasAttribute('inert')) return false;
+  return settled(panel.closest('.start-form-section') ?? document);
+})(${findFieldControl.toString()}, ${collapsiblesSettled.toString()})`;
+
 export const selectOptionClickPoint = `((find, stable, settled) => (value) =>
   stable(() => find(document, value), document, settled)
 )(${findSelectOption.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
@@ -171,27 +185,20 @@ export const ownedLogDisclosureClickPoint = `((findOwned, stable, settled) => (t
 // targets that cannot be identified by a CSS selector alone.
 export function createSelectorClick(until, pointer) {
   return async function clickSelector(target) {
-    const point =
+    const { resolver, args, description } =
       typeof target === 'string'
-        ? await until(
-            selectorClickPoint,
-            `actual target ready and stable: ${target}`,
-            undefined,
-            undefined,
-            [target],
-          )
-        : typeof target.resolver === 'string'
-          ? await until(
-              target.resolver,
-              `actual target ready and stable: ${target.description}`,
-              undefined,
-              undefined,
-              target.args ?? [],
-            )
-          : await until(
-              `(${stableClickPoint.toString()})(() => ${target.expression}, document, ${collapsiblesSettled.toString()})`,
-              `actual target ready and stable: ${target.description}`,
-            );
+        ? { resolver: selectorClickPoint, args: [target], description: target }
+        : (target ?? {});
+    if (typeof resolver !== 'string' || !Array.isArray(args) || typeof description !== 'string') {
+      throw new TypeError('Expected a CSS selector or { resolver, args, description }');
+    }
+    const point = await until(
+      resolver,
+      `actual target ready and stable: ${description}`,
+      undefined,
+      undefined,
+      args,
+    );
     await pointer(point.x, point.y);
   };
 }
@@ -467,15 +474,7 @@ export async function openWorkbench(name, options) {
   }
   const label = (name) => `[aria-label=${json(name)}]`;
   /** A form control named by its visible <label> text (or the label's leading words), as users find it. */
-  const field = (name) => ({
-    field: name,
-    expression: `[...document.querySelectorAll('label')].find((node) => {
-      const copy = node.cloneNode(true);
-      copy.querySelectorAll('input,select,textarea,button,option').forEach((child) => child.remove());
-      const text = copy.textContent.replace(/\\s+/g, ' ').trim();
-      return text === ${json(name)} || text.startsWith(${json(name + ' ')});
-    })?.querySelector('input,select,textarea,button[role="combobox"]')`,
-  });
+  const field = (name) => ({ field: name });
   async function menu(command) {
     // Global shortcuts leave text fields alone; leave the field as a user would.
     await evaluate(
@@ -530,21 +529,16 @@ export async function openWorkbench(name, options) {
   async function importSourcesFromWelcome(sources, description) {
     const pathLines = field('ARXML 路径（每行一份）');
     await menu('导入 ARXML');
-    await until(
-      `!document.querySelector('[role=dialog]') && Boolean(${pathLines.expression})`,
-      'ARXML import form ready',
-    );
+    await until(importFormReady, 'ARXML import form ready', undefined, undefined, [
+      pathLines.field,
+    ]);
     await click('编辑路径文本');
     await until(
-      `(() => {
-        const area = ${pathLines.expression};
-        const panel = area?.closest('.collapsible-grid');
-        if (!area || !panel || panel.dataset.open !== 'true' || panel.hasAttribute('inert')) {
-          return false;
-        }
-        return (${collapsiblesSettled.toString()})(panel.closest('.start-form-section') ?? document);
-      })()`,
+      fieldDisclosureSettled,
       'ARXML path text disclosure settled',
+      undefined,
+      undefined,
+      [pathLines.field],
     );
     await input(pathLines, sources.join('\n'));
     await click('导入');
@@ -707,8 +701,9 @@ export async function openWorkbench(name, options) {
   }
   async function create(name, { initAppScaffold = true } = {}) {
     await menu('新建工程');
-    await until(`Boolean(${field('工程名称').expression})`, 'new project entry');
-    await input(field('工程名称'), name);
+    const projectName = field('工程名称');
+    await until(fieldPresent, 'new project entry', undefined, undefined, [projectName.field]);
+    await input(projectName, name);
     const directory = path.join(scratch, 'projects', name);
     await mkdir(directory);
     await choose(
