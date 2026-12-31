@@ -37,7 +37,8 @@ export const existing = (objectId) => ({ kind: 'existing', objectId });
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 export const json = JSON.stringify;
 
-// Fixed WebView functions. Command text travels only in WebDriver arguments.
+// Fixed WebView functions. Dynamic selectors, labels and values travel only in
+// WebDriver arguments instead of being interpolated into evaluated JS source.
 const setCommandSearch = `(command) => {
   const input = document.querySelector('[role=dialog]:not([inert]) input[aria-label="搜索命令"]');
   if (!input || input.disabled || input.readOnly || !input.getClientRects().length) return false;
@@ -57,18 +58,71 @@ const commandClickPoint = `((stable) => (command) => stable(() => {
   );
 }))(${stableClickPoint.toString()})`;
 
+const selectorClickPoint = `((stable, settled) => (selector) =>
+  stable(() => document.querySelector(selector), document, settled)
+)(${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+const fieldClickPoint = `((stable, settled) => (name) =>
+  stable(
+    () =>
+      [...document.querySelectorAll('label')]
+        .find((node) => {
+          const copy = node.cloneNode(true);
+          copy
+            .querySelectorAll('input,select,textarea,button,option')
+            .forEach((child) => child.remove());
+          const text = copy.textContent.replace(/\\s+/g, ' ').trim();
+          return text === name || text.startsWith(name + ' ');
+        })
+        ?.querySelector('input,select,textarea,button[role="combobox"]'),
+    document,
+    settled,
+  )
+)(${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+const selectOptionClickPoint = `((find, stable, settled) => (value) =>
+  stable(() => find(document, value), document, settled)
+)(${findSelectOption.toString()}, ${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
+const objectRowClickPoint = `((stable, settled) => (objectId) =>
+  stable(
+    () =>
+      [...document.querySelectorAll('[role=tree] [data-object-id]')]
+        .find((node) => node.dataset.objectId === objectId)
+        ?.querySelector('.tree-name') ??
+      [...document.querySelectorAll('[data-object-row]')]
+        .find((row) => row.dataset.objectRow === objectId)
+        ?.querySelector('button.table-link'),
+    document,
+    settled,
+  )
+)(${stableClickPoint.toString()}, ${collapsiblesSettled.toString()})`;
+
 // Resolve the target again on every frame, including scoped and data-dependent
 // targets that cannot be identified by a CSS selector alone.
 export function createSelectorClick(until, pointer) {
   return async function clickSelector(target) {
-    const { expression, description } =
+    const point =
       typeof target === 'string'
-        ? { expression: `document.querySelector(${json(target)})`, description: target }
-        : target;
-    const point = await until(
-      `(${stableClickPoint.toString()})(() => ${expression}, document, ${collapsiblesSettled.toString()})`,
-      `actual target ready and stable: ${description}`,
-    );
+        ? await until(
+            selectorClickPoint,
+            `actual target ready and stable: ${target}`,
+            undefined,
+            undefined,
+            [target],
+          )
+        : typeof target.resolver === 'string'
+          ? await until(
+              target.resolver,
+              `actual target ready and stable: ${target.description}`,
+              undefined,
+              undefined,
+              target.args ?? [],
+            )
+          : await until(
+              `(${stableClickPoint.toString()})(() => ${target.expression}, document, ${collapsiblesSettled.toString()})`,
+              `actual target ready and stable: ${target.description}`,
+            );
     await pointer(point.x, point.y);
   };
 }
@@ -310,9 +364,14 @@ export async function openWorkbench(name, options) {
       return (${isSelectTrigger.toString()})(node);
     })()`);
     if (isSelect) {
-      await clickSelector({ expression: targetExpr, description });
+      await clickSelector(
+        typeof target === 'string'
+          ? target
+          : { resolver: fieldClickPoint, args: [target.field], description },
+      );
       await clickSelector({
-        expression: `(${findSelectOption.toString()})(document, ${json(value)})`,
+        resolver: selectOptionClickPoint,
+        args: [value],
         description: `select option: ${value}`,
       });
       await until(
@@ -750,7 +809,8 @@ export async function openWorkbench(name, options) {
       }
     }
     await clickSelector({
-      expression: `${target} ?? [...document.querySelectorAll('[data-object-row]')].find(row => row.dataset.objectRow === ${json(objectId)})?.querySelector('button.table-link')`,
+      resolver: objectRowClickPoint,
+      args: [objectId],
       description: `object row: ${objectId}`,
     });
     await until(

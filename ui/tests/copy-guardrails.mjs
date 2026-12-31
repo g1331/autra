@@ -286,6 +286,7 @@ export const STANDING_COPY_KEYS = [
   'editor.comm.lin.multiSchedulePrompt',
   'editor.comm.gw.singleChannelHint',
   'editor.comm.gw.comGenNoticeBody',
+  'editor.comm.gw.comArxmlOnlyFooterNote',
   'editor.comm.gw.switchToComHint',
   'editor.comm.gw.selectSourceFirst',
   'editor.comm.gw.emptyFromSource',

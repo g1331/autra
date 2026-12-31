@@ -16,13 +16,14 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { CommunicationView } from '../src/features/views/CommunicationView';
+import { createGatewayActions } from '../src/features/editing/gatewayActions';
 import { useWorkbench } from '../src/app/useWorkbench';
 import {
   buildGatewayViewModel,
   evaluateComGwCandidate,
   evaluatePduRCandidate,
 } from '../src/features/views/model';
-import { previewLanguage, translate } from '../src/i18n';
+import { localize, previewLanguage, translate } from '../src/i18n';
 import {
   mockCapabilities,
   mockController,
@@ -1714,5 +1715,188 @@ test.each(['zh-CN', 'en'])(
     expect(
       within(comDialog).getByLabelText(translate('editor.comm.gw.fieldSourceSignal')).textContent,
     ).toBe(initialComSrcSigText);
+  },
+);
+
+test.each(['zh-CN', 'en'])(
+  'Issue #1336 %s: COM create and add-branch dialogs surface ARXML-only notice in footer and continue-adding toast while PduR stays unchanged',
+  async (language) => {
+    previewLanguage(language);
+    const gw = makeThreeChannelGatewayProjection();
+    const { objects, fields, references } = makeThreeChannelProjection();
+    const applyGatewayChange = vi.fn().mockResolvedValue({
+      result: { path: '/Configuration/Com/Config/Created', revision: 'gw-v2' },
+    });
+    const controller = mockController({
+      workspace: mockWorkspace({ name: 'GwNoticeEcu' }),
+      capabilities: mockCapabilities({ hasWorkspace: true }),
+      projection: mockProjection({ objects, fields, references }),
+      gatewayProjection: gw,
+      applyGatewayChange,
+      previewGatewayChange: vi.fn(),
+    });
+    const view = render(React.createElement(CommunicationView, { controller }));
+    fireEvent.click(view.getByTestId('comm-channel-tab-GW'));
+
+    // 1. PduR dialog omits COM ARXML-only footer hint and keeps standard createdToast
+    fireEvent.click(view.getByTestId('gw-add-pdur-btn'));
+    const pdurDialog = document.querySelector('[role="dialog"]');
+    expect(pdurDialog).not.toBeNull();
+    expect(within(pdurDialog).queryByTestId('gw-create-com-scope-note')).toBeNull();
+    fireEvent.click(within(pdurDialog).getByRole('radio', { name: 'CanIfTx_C_123' }));
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-continue-checkbox'));
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-submit-btn'));
+    const pdurStatus = await waitFor(() => {
+      const node = pdurDialog.querySelector('.notice.success');
+      expect(node).not.toBeNull();
+      return node;
+    });
+    expect(pdurStatus.textContent).toContain(
+      translate('editor.comm.gw.createdToast', { name: 'Gw_CanIfRx_A_Free' }),
+    );
+    expect(pdurStatus.textContent).not.toContain('ARXML');
+    fireEvent.click(within(pdurDialog).getByTestId('gw-create-cancel-btn'));
+
+    // 2. COM create dialog renders ARXML-only footer hint and ARXML-only continue-adding toast
+    fireEvent.click(view.getByTestId('gw-mode-com'));
+    fireEvent.click(view.getByTestId('gw-add-com-btn'));
+    const comDialog = document.querySelector('[role="dialog"]');
+    expect(comDialog).not.toBeNull();
+    const comFooter = comDialog.querySelector('footer');
+    const comScopeNote = within(comFooter).getByTestId('gw-create-com-scope-note');
+    expect(comScopeNote.textContent).toContain(translate('editor.comm.gw.comArxmlOnlyFooterNote'));
+    const standingSpan = comScopeNote.querySelector('[data-copy-role="standing"]');
+    expect(standingSpan?.getAttribute('data-copy-key')).toBe(
+      'editor.comm.gw.comArxmlOnlyFooterNote',
+    );
+    fireEvent.click(within(comDialog).getByRole('checkbox', { name: 'ClusterSpeed' }));
+    fireEvent.click(within(comDialog).getByTestId('gw-create-continue-checkbox'));
+    fireEvent.click(within(comDialog).getByTestId('gw-create-submit-btn'));
+    const comStatus = await waitFor(() => {
+      const node = comDialog.querySelector('.notice.success');
+      expect(node).not.toBeNull();
+      return node;
+    });
+    expect(comStatus.textContent).toContain(
+      translate('editor.comm.gw.createdComToast', { name: 'GwSig_SpeedRaw' }),
+    );
+    fireEvent.click(within(comDialog).getByTestId('gw-create-cancel-btn'));
+
+    // 3. COM add-branch dialog also renders ARXML-only footer hint
+    fireEvent.click(view.getByTestId('gw-add-com-branch-GwSig_Speed'));
+    const branchDialog = document.querySelector('[role="dialog"]');
+    expect(branchDialog).not.toBeNull();
+    const branchFooter = branchDialog.querySelector('footer');
+    const branchScopeNote = within(branchFooter).getByTestId('gw-create-com-scope-note');
+    expect(branchScopeNote.textContent).toContain(
+      translate('editor.comm.gw.comArxmlOnlyFooterNote'),
+    );
+  },
+);
+
+test.each(['zh-CN', 'en'])(
+  'Issue #1336 %s: applyGatewayChange sets ARXML-only success notice for COM create/branch and keeps PduR/delete unchanged',
+  async (language) => {
+    previewLanguage(language);
+    const makeSession = () => {
+      const stateRef = {
+        current: {
+          workspace: mockWorkspace({ name: 'GwToastEcu', integrationCandidate: false }),
+          changes: [],
+          integrationUnapplied: false,
+          notice: null,
+          activeDocument: { kind: 'communication' },
+          stages: {},
+          integrationInspection: null,
+        },
+      };
+      return {
+        stateRef,
+        running: { current: false },
+        capabilitiesRef: { current: { hasWorkspace: false } },
+        epoch: { current: 1 },
+        call: vi.fn().mockResolvedValue({
+          workspace: mockWorkspace({
+            name: 'GwToastEcu',
+            dirty: true,
+            integrationCandidate: false,
+          }),
+          path: '/Configuration/Gateway/Created',
+        }),
+        patchState: (patch) => {
+          Object.assign(stateRef.current, patch);
+        },
+        field: (key) => (value) => {
+          stateRef.current[key] = value;
+        },
+      };
+    };
+
+    const cases = [
+      {
+        request: {
+          createComGw: {
+            name: 'GwSig_New',
+            sourceSignal: '/Config/Com/Src',
+            destSignals: ['/Config/Com/Dst'],
+          },
+        },
+        label: 'GwSig_New',
+        expectedKey: 'editor.comm.gw.createdComToast',
+        expectArxml: true,
+      },
+      {
+        request: {
+          addComGwDestination: {
+            mappingPath: '/Config/Com/GwSig_Speed',
+            destSignal: '/Config/Com/ClusterSpeed',
+          },
+        },
+        label: 'GwSig_Speed',
+        expectedKey: 'editor.comm.gw.createdComToast',
+        expectArxml: true,
+      },
+      {
+        request: {
+          createPduR: {
+            name: 'Gw_A_to_C',
+            sourceCanIfPdu: '/Config/CanIf/Rx',
+            destCanIfPdu: '/Config/CanIf/Tx',
+            dataProvision: 'PDUR_DIRECT',
+          },
+        },
+        label: 'Gw_A_to_C',
+        expectedKey: 'editor.comm.gw.createdToast',
+        expectArxml: false,
+      },
+      {
+        request: {
+          deleteComGw: {
+            mappingPath: '/Config/Com/GwSig_Speed',
+            destinationPath: null,
+          },
+        },
+        label: 'GwSig_Speed',
+        expectedKey: 'editor.comm.gw.deletedToast',
+        expectArxml: false,
+      },
+    ];
+
+    for (const item of cases) {
+      const session = makeSession();
+      const actions = createGatewayActions(session, {
+        invalidateAfterEdit: vi.fn(),
+        acceptIntegration: vi.fn(),
+      });
+      await actions.applyGatewayChange(item.request, { label: item.label });
+      expect(session.stateRef.current.notice?.tone).toBe('success');
+      const rendered = localize(session.stateRef.current.notice.text);
+      expect(rendered).toBe(translate(item.expectedKey, { name: item.label }));
+      if (item.expectArxml) {
+        expect(rendered).toContain('ARXML');
+      } else {
+        expect(rendered).not.toContain('ARXML');
+      }
+    }
   },
 );

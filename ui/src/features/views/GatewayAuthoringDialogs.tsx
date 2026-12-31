@@ -500,7 +500,9 @@ export function GatewayCreateDialog({
         );
         setNotice({
           tone: 'success',
-          text: message('editor.comm.gw.createdToast', { name: built.label }),
+          text: message(isPduR ? 'editor.comm.gw.createdToast' : 'editor.comm.gw.createdComToast', {
+            name: built.label,
+          }),
         });
       } else {
         onClose();
@@ -563,6 +565,18 @@ export function GatewayCreateDialog({
       onClose={onClose}
       footer={
         <>
+          {!isPduR ? (
+            <div className="gw-footer-scope-note" data-testid="gw-create-com-scope-note">
+              <AlertTriangle
+                size={iconSize.inline - 2}
+                className="gw-footer-scope-icon"
+                aria-hidden="true"
+              />
+              <span data-copy-role="standing" data-copy-key="editor.comm.gw.comArxmlOnlyFooterNote">
+                {t('editor.comm.gw.comArxmlOnlyFooterNote')}
+              </span>
+            </div>
+          ) : null}
           {!isAddBranch ? (
             <label className="diag-continue-check">
               <input
