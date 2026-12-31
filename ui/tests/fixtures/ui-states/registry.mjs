@@ -95,8 +95,8 @@ export function expandFixtureMatrix({ filter = '' } = {}) {
   const scenarios = [];
   for (const fixture of selectedFixtures) {
     const baselines = fixture.fullMatrix ? [...fullMatrix] : [...ORTHOGONAL_BASELINES];
-    if (fixture.flagship) baselines.push(FLAGSHIP_EXTRA_BASELINE);
-    if (fixture.en1080) baselines.push(EN_1080_EXTRA_BASELINE);
+    if (!fixture.fullMatrix && fixture.flagship) baselines.push(FLAGSHIP_EXTRA_BASELINE);
+    if (!fixture.fullMatrix && fixture.en1080) baselines.push(EN_1080_EXTRA_BASELINE);
 
     for (const baseline of baselines) {
       scenarios.push({

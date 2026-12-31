@@ -1479,6 +1479,8 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
           supportsStart: true,
           supportsStop: true,
           supportsResults: true,
+          sessions: [3],
+          securityLevels: [1],
           subfunctions: [
             { subfunction: 1, name: 'start', sessions: [3], securityLevels: [1] },
             { subfunction: 2, name: 'stop', sessions: [3], securityLevels: [1] },
@@ -1589,6 +1591,9 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
             channelName: 'PowertrainFdChannel',
             direction: 'rx',
             rawValue: 1280,
+            hexValue: '0x0500',
+            nativeType: 'uint16',
+            updatedEpochMs: 1100,
             displayValue: '80.0 km/h',
           },
           {
@@ -1600,6 +1605,9 @@ export function buildTestbenchSnapshot({ running = true } = {}) {
             channelName: 'PowertrainFdChannel',
             direction: 'tx',
             rawValue: 145,
+            hexValue: '0x0091',
+            nativeType: 'sint16',
+            updatedEpochMs: 1010,
             displayValue: '145 Nm',
           },
         ]
@@ -1767,6 +1775,13 @@ export function buildTestbenchHandlers() {
         const req = args.request || {};
         const nextId = (snap.traces.at(-1)?.id ?? 0) + 1;
         snap.epochMs += 20;
+        const replyEpochMs = snap.epochMs + 10;
+        const seqByte = ((nextId + 1) & 0xff).toString(16).toUpperCase().padStart(2, '0');
+        const firstSigVal = Object.values(req.signalValues || {})[0];
+        const sigByte =
+          firstSigVal !== undefined && Number.isFinite(Number(firstSigVal))
+            ? (Number(firstSigVal) & 0xff).toString(16).toUpperCase().padStart(2, '0')
+            : '00';
         snap.traces.push(
           {
             id: nextId,
@@ -1790,7 +1805,7 @@ export function buildTestbenchHandlers() {
           },
           {
             id: nextId + 1,
-            epochMs: snap.epochMs + 10,
+            epochMs: replyEpochMs,
             channelId: req.channelId ?? 0,
             channelName: 'PowertrainFdChannel',
             direction: 'Tx',
@@ -1798,7 +1813,7 @@ export function buildTestbenchHandlers() {
             extended: false,
             fd: true,
             dlc: 8,
-            payloadHex: 'C8 00 00 00 00 00 00 00',
+            payloadHex: `C8 ${seqByte} ${sigByte} 00 00 00 00 00`,
             kind: 'can',
             isNm: false,
             frameId: 'tx-torque-110',
@@ -1807,6 +1822,7 @@ export function buildTestbenchHandlers() {
             signals: [],
           },
         );
+        snap.epochMs = replyEpochMs;
       }
       return reply(inputFp, {
         snapshot: state.testbenchSnapshot,
@@ -1817,14 +1833,37 @@ export function buildTestbenchHandlers() {
       const snap = state.testbenchSnapshot;
       if (snap) {
         const req = args.request || {};
-        const bytes = Array.isArray(req.payload) ? req.payload : [0x10, 0x03];
+        const parsedHexBytes =
+          typeof req.requestHex === 'string'
+            ? req.requestHex
+                .trim()
+                .split(/[\s,:-]+/)
+                .filter(Boolean)
+                .map((tok) => Number.parseInt(tok.replace(/^0x/i, ''), 16))
+                .filter((n) => Number.isFinite(n) && n >= 0 && n <= 255)
+            : [];
+        const bytes =
+          Array.isArray(req.payload) && req.payload.length > 0
+            ? req.payload
+            : parsedHexBytes.length > 0
+              ? parsedHexBytes
+              : [0x10, 0x03];
         const reqHex = bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
         const sid = bytes[0] ?? 0x10;
         const posSid = (sid + 0x40).toString(16).toUpperCase().padStart(2, '0');
-        const sub = (bytes[1] ?? 0x01).toString(16).toUpperCase().padStart(2, '0');
-        const respHex = `${posSid} ${sub} 00 32 01 F4`;
+        const restHex = bytes
+          .slice(1)
+          .map((b) => b.toString(16).toUpperCase().padStart(2, '0'))
+          .join(' ');
+        const respHex =
+          sid === 0x10
+            ? `${posSid} ${restHex || '01'} 00 32 01 F4`
+            : sid === 0x22
+              ? `${posSid} ${restHex} AA BB`
+              : `${posSid}${restHex ? ` ${restHex}` : ''}`;
         const nextId = (snap.traces.at(-1)?.id ?? 0) + 1;
         snap.epochMs += 20;
+        const respEpochMs = snap.epochMs + 5;
         if (sid === 0x10) snap.activeSession = bytes[1] ?? 3;
         snap.traces.push(
           {
@@ -1847,14 +1886,14 @@ export function buildTestbenchHandlers() {
           },
           {
             id: nextId + 1,
-            epochMs: snap.epochMs + 5,
+            epochMs: respEpochMs,
             channelId: 0,
             channelName: 'PowertrainFdChannel',
             direction: 'Tx',
             canId: 0x7e8,
             extended: false,
             fd: false,
-            dlc: 6,
+            dlc: respHex.split(' ').length,
             payloadHex: respHex,
             kind: 'uds_positive',
             isNm: false,
@@ -1870,8 +1909,9 @@ export function buildTestbenchHandlers() {
           status: 'positive',
           nrc: null,
           summary: `Positive response (${respHex})`,
-          epochMs: snap.epochMs + 5,
+          epochMs: respEpochMs,
         };
+        snap.epochMs = respEpochMs;
       }
       return reply(inputFp, {
         snapshot: state.testbenchSnapshot,
@@ -3621,6 +3661,758 @@ export function buildAdvancedViewAndModalFixtures() {
           '[data-testid="tb-rt-dtc-summary"][data-dem-state="missing-read-service"]',
           { timeout: 8000 },
         );
+      },
+    },
+    {
+      id: 'testbench/narrow-dual-tree',
+      view: 'testbench',
+      state: 'narrow-dual-tree',
+      kind: 'view',
+      title: 'Testbench · 1080×720 Default Left Tree Open Side-by-Side Dual Column (#1321)',
+      fullMatrix: true,
+      flagship: false,
+      en1080: false,
+      buildSession: ({ theme, language }) =>
+        makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'RunningVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: buildTestbenchSnapshot({ running: true }),
+          handlers: {
+            ...buildTestbenchHandlers(),
+            save_integration: ({ state, inputFp, reply }) =>
+              reply(inputFp, {
+                workspace: state.workspace,
+                error:
+                  'Permission denied (os error 13): /workspace/ecu-projects/running-virtual-ecu/ecuc.arxml',
+              }),
+            build_testbench_ecu: () => {
+              throw new Error('ninja: build stopped: subcommand failed in CanIf_Cfg.c');
+            },
+          },
+        }),
+      navigate: async (page) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        await page.waitForFunction(
+          () => {
+            const tree = document.querySelector('.project-tree');
+            const stage = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+            return (
+              tree &&
+              tree.getBoundingClientRect().width >= 200 &&
+              stage?.getAttribute('data-layout-mode') === 'dual'
+            );
+          },
+          null,
+          { timeout: 8000 },
+        );
+      },
+      afterCapture: async (page) => {
+        const violations = [];
+        const checkDualGeometry = async (
+          label,
+          {
+            activeMonitorSelector = '[data-testid="tb-trace-list"]',
+            activeUdsPanelSelector = null,
+            requireSendInView = true,
+            allowScrollForSend = false,
+            requireMonitorBeforeScroll = true,
+          } = {},
+        ) => {
+          const g = await page.evaluate(
+            ({ monSel, udsSel, allowScroll }) => {
+              const docContent = document.querySelector('.document-content');
+              const getScrollport = (el) => {
+                let top = 0;
+                let bottom = window.innerHeight;
+                let left = 0;
+                let right = window.innerWidth;
+                let cur = el?.parentElement ?? null;
+                while (cur && cur !== document.documentElement && cur !== document.body) {
+                  const st = getComputedStyle(cur);
+                  const ovY = st.overflowY || st.overflow || '';
+                  const ovX = st.overflowX || st.overflow || '';
+                  const cr = cur.getBoundingClientRect();
+                  if (
+                    cr.height > 0 &&
+                    (ovY === 'auto' || ovY === 'scroll' || ovY === 'hidden' || ovY === 'clip')
+                  ) {
+                    top = Math.max(top, cr.top);
+                    bottom = Math.min(bottom, cr.bottom);
+                  }
+                  if (
+                    cr.width > 0 &&
+                    (ovX === 'auto' || ovX === 'scroll' || ovX === 'hidden' || ovX === 'clip')
+                  ) {
+                    left = Math.max(left, cr.left);
+                    right = Math.min(right, cr.right);
+                  }
+                  cur = cur.parentElement;
+                }
+                return { top, bottom, left, right };
+              };
+              const measure = (el) => {
+                if (!el) {
+                  return {
+                    exists: false,
+                    fullyInView: false,
+                    intersects: false,
+                    visibleHeight: 0,
+                    visibleTop: 9999,
+                    hit: false,
+                  };
+                }
+                const r = el.getBoundingClientRect();
+                const vp = getScrollport(el);
+                const visibleTop = Math.max(r.top, vp.top);
+                const visibleBottom = Math.min(r.bottom, vp.bottom);
+                const visibleLeft = Math.max(r.left, vp.left);
+                const visibleRight = Math.min(r.right, vp.right);
+                const visibleHeight = visibleBottom - visibleTop;
+                const visibleWidth = visibleRight - visibleLeft;
+                const minH = Math.min(r.height, 32);
+                const fullyInView =
+                  r.width > 0 &&
+                  r.height > 0 &&
+                  r.top >= vp.top - 1 &&
+                  r.bottom <= vp.bottom + 1 &&
+                  r.left >= vp.left - 1 &&
+                  r.right <= vp.right + 1;
+                const intersects =
+                  r.width > 0 && r.height > 0 && visibleWidth > 0 && visibleHeight >= minH - 1;
+                let hit = false;
+                if (visibleWidth > 1 && visibleHeight > 1) {
+                  const ptEl = document.elementFromPoint(
+                    visibleLeft + visibleWidth / 2,
+                    visibleTop + visibleHeight / 2,
+                  );
+                  hit = Boolean(ptEl && (el.contains(ptEl) || ptEl.contains(el)));
+                }
+                return {
+                  exists: true,
+                  width: Math.round(r.width),
+                  height: Math.round(r.height),
+                  top: Math.round(r.top),
+                  bottom: Math.round(r.bottom),
+                  vpTop: Math.round(vp.top),
+                  vpBottom: Math.round(vp.bottom),
+                  visibleTop: Math.round(visibleTop),
+                  visibleHeight: Math.round(visibleHeight),
+                  fullyInView,
+                  intersects,
+                  hit,
+                };
+              };
+
+              const stage = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+              const stim = stage?.querySelector('.tb-col-stimulus');
+              const mon = stage?.querySelector('.tb-col-monitor');
+              const sendBtn = stage?.querySelector('[data-testid="tb-send-can-btn"]');
+              const activeMonitor = stage?.querySelector(monSel);
+              const activeUdsPanel = udsSel ? stage?.querySelector(udsSel) : null;
+              const stimR = stim?.getBoundingClientRect();
+              const monR = mon?.getBoundingClientRect();
+              const overflows = [];
+              for (const sel of [
+                '.testbench-stage',
+                '.tb-col-stimulus',
+                '.tb-col-monitor',
+                '.tb-table-wrap',
+                ...(udsSel ? [udsSel] : []),
+              ]) {
+                const el = document.querySelector(sel);
+                if (el && el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1) {
+                  overflows.push(`${sel}: ${el.scrollWidth}>${el.clientWidth}`);
+                }
+              }
+
+              const monitorBox = measure(activeMonitor);
+              let sendBox = measure(sendBtn);
+              let monitorAfterScroll = monitorBox;
+              if (allowScroll && sendBtn && (!sendBox.fullyInView || !sendBox.hit)) {
+                const prevScrollTop = docContent?.scrollTop ?? 0;
+                sendBtn.scrollIntoView({ block: 'center', behavior: 'auto' });
+                sendBox = measure(sendBtn);
+                monitorAfterScroll = measure(activeMonitor);
+                if (docContent) docContent.scrollTop = prevScrollTop;
+              }
+              const udsPanelBox = udsSel ? measure(activeUdsPanel) : null;
+              return {
+                mode: stage?.getAttribute('data-layout-mode'),
+                compactPane: stage?.getAttribute('data-compact-pane'),
+                stimHidden: stim?.hidden ?? true,
+                monHidden: mon?.hidden ?? true,
+                sideBySide:
+                  Boolean(stimR && monR) &&
+                  Math.abs(stimR.top - monR.top) <= 2 &&
+                  monR.left - stimR.right >= 10 &&
+                  monR.left - stimR.right <= 14,
+                gap: stimR && monR ? Math.round(monR.left - stimR.right) : null,
+                sendBox,
+                monitorBox,
+                monitorAfterScroll,
+                udsPanelBox,
+                foldLimit: Math.round(window.innerHeight * 0.72),
+                overflows,
+              };
+            },
+            {
+              monSel: activeMonitorSelector,
+              udsSel: activeUdsPanelSelector,
+              allowScroll: allowScrollForSend,
+            },
+          );
+          if (g.mode !== 'dual' || g.compactPane !== null || g.stimHidden || g.monHidden) {
+            violations.push({
+              category: 'testbench-responsive-dual',
+              selector: '[data-testid="virtual-ecu-testbench"]',
+              message: `${label}: expected dual mode with both columns visible, got ${JSON.stringify(g)}`,
+            });
+          }
+          if (!g.sideBySide) {
+            violations.push({
+              category: 'testbench-responsive-dual',
+              selector: '.tb-split',
+              message: `${label}: expected side-by-side columns with 12px gap, got gap=${g.gap}`,
+            });
+          }
+          if (g.overflows.length > 0) {
+            violations.push({
+              category: 'testbench-responsive-overflow',
+              selector: '.testbench-stage',
+              message: `${label}: horizontal overflow ${g.overflows.join(', ')}`,
+            });
+          }
+          if (
+            requireMonitorBeforeScroll &&
+            (!g.monitorBox.intersects || g.monitorBox.visibleTop >= g.foldLimit)
+          ) {
+            violations.push({
+              category: 'testbench-responsive-fold',
+              selector: activeMonitorSelector,
+              message: `${label}: monitor content not intersecting scrollport above fold (${JSON.stringify(g.monitorBox)}, foldLimit=${g.foldLimit})`,
+            });
+          }
+          if (requireSendInView || allowScrollForSend) {
+            if (!g.sendBox.fullyInView || !g.sendBox.hit) {
+              violations.push({
+                category: 'testbench-responsive-fold',
+                selector: '[data-testid="tb-send-can-btn"]',
+                message: `${label}: send button not reachable/hit-testable in scrollport (${JSON.stringify(g.sendBox)})`,
+              });
+            }
+            if (allowScrollForSend && !g.monitorAfterScroll.intersects) {
+              violations.push({
+                category: 'testbench-responsive-fold',
+                selector: activeMonitorSelector,
+                message: `${label}: monitor lost scrollport visibility when reaching send button (${JSON.stringify(g.monitorAfterScroll)})`,
+              });
+            }
+          }
+          if (
+            activeUdsPanelSelector &&
+            (!g.udsPanelBox?.exists || g.udsPanelBox.width <= 0 || g.udsPanelBox.height <= 0)
+          ) {
+            violations.push({
+              category: 'testbench-responsive-uds',
+              selector: activeUdsPanelSelector,
+              message: `${label}: active UDS panel missing or collapsed (${JSON.stringify(g.udsPanelBox)})`,
+            });
+          }
+          return g;
+        };
+
+        await checkDualGeometry('initial-tree-open', { requireSendInView: true });
+        await page.locator('[data-testid="tb-send-can-btn"]').click({ trial: true });
+
+        // Sweep Monitor sub-tabs (Signals, UDS, Logs, Traces) and assert active pane & send reachability.
+        for (const [tabId, contentSel] of [
+          ['tb-tab-signals', '[data-testid="tb-signal-table"]'],
+          ['tb-tab-uds', '.tb-uds-detail'],
+          ['tb-tab-logs', '[data-testid="tb-logs-view"]'],
+          ['tb-tab-traces', '[data-testid="tb-trace-list"]'],
+        ]) {
+          await page.locator(`[data-testid="${tabId}"]`).click();
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+          await checkDualGeometry(`monitor-${tabId}`, {
+            activeMonitorSelector: contentSel,
+            requireSendInView: true,
+          });
+        }
+        for (const [udsTabId, panelSel] of [
+          ['tb-uds-tab-did', '[data-testid="tb-uds-panel-did"]'],
+          ['tb-uds-tab-routine', '[data-testid="tb-uds-panel-routine"]'],
+          ['tb-uds-tab-dtc', '[data-testid="tb-uds-panel-dtc"]'],
+          ['tb-uds-tab-raw', '[data-testid="tb-uds-panel-raw"]'],
+          ['tb-uds-tab-session', '[data-testid="tb-uds-panel-session"]'],
+        ]) {
+          await page.locator(`[data-testid="${udsTabId}"]`).click();
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+          await checkDualGeometry(`uds-${udsTabId}`, {
+            activeUdsPanelSelector: panelSel,
+            requireSendInView: true,
+          });
+        }
+
+        // Toggle bottom tool window open & closed: verify #1314 >= 180px floor, monitor visibility & send reachability.
+        await page.locator('[data-testid="layout-toggle-bottom"]').click();
+        await page.waitForSelector('.bottom-tools.is-open', { timeout: 5000 });
+        const docContentHeight = await page.evaluate(
+          () => document.querySelector('.document-content')?.getBoundingClientRect().height ?? 0,
+        );
+        if (docContentHeight < 179) {
+          violations.push({
+            category: 'testbench-bottom-floor',
+            selector: '.document-content',
+            message: `Bottom drawer compressed .document-content below 180px floor (${Math.round(docContentHeight)}px)`,
+          });
+        }
+        await checkDualGeometry('bottom-drawer-open', {
+          requireSendInView: false,
+          allowScrollForSend: true,
+        });
+        await page.locator('[data-testid="layout-toggle-bottom"]').click();
+        await page.waitForFunction(() => !document.querySelector('.bottom-tools.is-open'), null, {
+          timeout: 5000,
+        });
+
+        // Trigger dual in-flow notices (Ctrl+S persistent save error + rebuild error) & verify reachability.
+        await page.keyboard.press('Control+s');
+        await page.waitForSelector(
+          '[data-testid="workspace-notice-toast"][data-persistent="true"]',
+          {
+            timeout: 5000,
+          },
+        );
+        await page.locator('[data-testid="tb-rebuild-btn"]').click();
+        await page.waitForFunction(
+          () => document.querySelectorAll('[data-testid="workspace-notice-toast"]').length === 2,
+          null,
+          { timeout: 5000 },
+        );
+        // Build failure also renders an inline alert box above .tb-split; verify the alert is shown
+        // and scrolling .document-content brings sendBtn & live monitor simultaneously into scrollport.
+        await page.waitForSelector(
+          '[data-testid="tb-runtime-error-box"], [data-testid="tb-error-box"]',
+          { timeout: 5000 },
+        );
+        await checkDualGeometry('dual-notices-open', {
+          requireSendInView: false,
+          allowScrollForSend: true,
+          requireMonitorBeforeScroll: false,
+        });
+        const closeBtns = page.locator(
+          '[data-testid="workspace-notice-toast"] .notice-toast-close',
+        );
+        while ((await closeBtns.count()) > 0) {
+          await closeBtns.first().click();
+          await page.waitForTimeout(40);
+        }
+
+        // Cross below 720px threshold -> compact mode with live reply summary -> Send updates unique epoch + payload.
+        const vpBefore = page.viewportSize();
+        await page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell"]');
+          if (shell) shell.style.setProperty('--panel-tree-width', '340px');
+        });
+        if (vpBefore && vpBefore.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="compact"]',
+          { timeout: 5000 },
+        );
+        const countBefore = Number(
+          (await page.locator('[data-testid="tb-compact-trace-count"]').textContent()) || '0',
+        );
+        await page.locator('.tb-signal-input').first().fill('4660');
+        await page.locator('[data-testid="tb-send-can-btn"]').click();
+        await page.waitForFunction(
+          (prev) =>
+            Number(
+              document.querySelector('[data-testid="tb-compact-trace-count"]')?.textContent || '0',
+            ) >=
+            prev + 2,
+          countBefore,
+          { timeout: 5000 },
+        );
+        const summaryText =
+          (await page.locator('[data-testid="tb-live-summary-bar"]').textContent()) || '';
+        for (const expectedToken of ['0x110', '1270 ms', 'C8 06 34 00 00 00 00 00']) {
+          if (!summaryText.includes(expectedToken)) {
+            violations.push({
+              category: 'testbench-compact-summary',
+              selector: '[data-testid="tb-live-summary-bar"]',
+              message: `Expected live summary bar to contain unique reply token "${expectedToken}", got "${summaryText}"`,
+            });
+          }
+        }
+        await page.locator('[data-testid="tb-live-summary-jump"]').click();
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-compact-pane="monitor"]',
+          { timeout: 5000 },
+        );
+
+        // Restore tree width and verify 719 / 720 / 721 px exact stage content-width boundary behavior.
+        if (vpBefore && vpBefore.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.evaluate(() => {
+          const shell = document.querySelector('[data-testid="app-shell"]');
+          if (shell) shell.style.setProperty('--panel-tree-width', '220px');
+        });
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        const measureStageContentW = () =>
+          page.evaluate(() => {
+            const el = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+            if (!el) return 0;
+            const split = el.querySelector('.tb-split');
+            const splitW = split?.getBoundingClientRect().width ?? 0;
+            if (splitW > 0) return Math.floor(splitW);
+            const cs = getComputedStyle(el);
+            const padX =
+              (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
+            const rectW = el.getBoundingClientRect().width;
+            return Math.floor((rectW > 0 ? rectW : el.clientWidth) - padX);
+          });
+        const boundaryHeight = vpBefore?.height ?? 720;
+        let probeVpW = vpBefore?.width ?? 1080;
+        for (const targetContentW of [719, 720, 721]) {
+          for (let attempt = 0; attempt < 3; attempt += 1) {
+            const curW = await measureStageContentW();
+            if (curW === targetContentW) break;
+            probeVpW += targetContentW - curW;
+            await page.setViewportSize({ width: probeVpW, height: boundaryHeight });
+            await page.evaluate(
+              () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+            );
+          }
+          const actualW = await measureStageContentW();
+          if (actualW !== targetContentW) {
+            violations.push({
+              category: 'testbench-boundary-width',
+              selector: '[data-testid="virtual-ecu-testbench"]',
+              message: `Failed to calibrate exact ${targetContentW}px stage net width (got ${actualW}px)`,
+            });
+          } else if (targetContentW === 719) {
+            const b719 = await page.evaluate(() => {
+              const stage = document.querySelector('[data-testid="virtual-ecu-testbench"]');
+              const split = stage?.querySelector('.tb-split');
+              const dock = stage?.querySelector('[data-testid="tb-compact-dock"]');
+              const cols = split
+                ? getComputedStyle(split).gridTemplateColumns.trim().split(/\s+/).length
+                : 0;
+              return {
+                mode: stage?.getAttribute('data-layout-mode'),
+                dockVisible: Boolean(dock && dock.getBoundingClientRect().height > 0),
+                cols,
+                overflow: Boolean(stage && stage.scrollWidth > stage.clientWidth + 1),
+              };
+            });
+            if (b719.mode !== 'compact' || !b719.dockVisible || b719.cols !== 1 || b719.overflow) {
+              violations.push({
+                category: 'testbench-boundary-width',
+                selector: '[data-testid="virtual-ecu-testbench"]',
+                message: `719px boundary expected clean single-column compact mode, got ${JSON.stringify(b719)}`,
+              });
+            }
+          } else {
+            await checkDualGeometry(`boundary-${targetContentW}px`, {
+              requireSendInView: true,
+            });
+          }
+        }
+
+        // Resize round-trip (1080x720 <-> 1440x900) with geometry assertion AT intermediate viewport too.
+        const altVp =
+          vpBefore && vpBefore.width <= 1080
+            ? { width: 1440, height: 900 }
+            : { width: 1080, height: 720 };
+        await page.setViewportSize(altVp);
+        await page.evaluate(
+          () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+        );
+        await checkDualGeometry(`roundtrip-intermediate-${altVp.width}x${altVp.height}`, {
+          requireSendInView: true,
+        });
+        if (vpBefore) {
+          await page.setViewportSize(vpBefore);
+          await page.evaluate(
+            () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+          );
+        }
+        await checkDualGeometry('after-roundtrip-restore', { requireSendInView: true });
+        return violations;
+      },
+    },
+    {
+      id: 'testbench/narrow-compact-summary',
+      view: 'testbench',
+      state: 'narrow-compact-summary',
+      kind: 'view',
+      title: 'Testbench · Ultra-Narrow Single-Column Master-Detail with Live Reply Summary (#1321)',
+      fullMatrix: true,
+      flagship: false,
+      en1080: false,
+      localStorage: {
+        'autra.shell.treeWidth': '320',
+      },
+      buildSession: ({ theme, language }) => {
+        const compactSnapshot = buildTestbenchSnapshot({ running: true });
+        const rxFrame = compactSnapshot.catalog?.frames?.find((f) => f.id === 'rx-chassis-100');
+        if (rxFrame) {
+          rxFrame.dlc = 64;
+          const extraSignals = Array.from({ length: 12 }, (_, idx) => {
+            const num = idx + 1;
+            const sigName = `ChassisTelemetryAux${String(num).padStart(2, '0')}`;
+            return {
+              id: `sig-aux-${num}`,
+              name: sigName,
+              comSignalPath: `/Configuration/Com/Config/${sigName}`,
+              framePath: rxFrame.framePath,
+              startBit: 32 + idx * 16,
+              bitLength: 16,
+              bigEndian: false,
+              signed: false,
+              nativeType: 'uint16',
+              signalKind: 'integer',
+              signalGroup: null,
+              initialValue: 0,
+              minValue: 0,
+              maxValue: 65535,
+            };
+          });
+          rxFrame.signals.push(...extraSignals);
+        }
+        return makeAutoOpenSession({
+          capabilities: { appearance: theme, language },
+          workspace: makeWorkspace({ name: 'RunningVirtualEcu' }),
+          projection: diagProjection,
+          testbenchSnapshot: compactSnapshot,
+          handlers: buildTestbenchHandlers(),
+        });
+      },
+      navigate: async (page, baseline) => {
+        await page.locator('[data-testid="nav-rail-testbench"]').click();
+        await page.waitForSelector('[data-testid="tb-trace-list"]', { timeout: 8000 });
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        if (baseline.viewport.width > 1280) {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="compact"]',
+          { timeout: 8000 },
+        );
+        await page.waitForSelector('[data-testid="tb-live-summary-bar"]', { timeout: 8000 });
+      },
+      afterCapture: async (page) => {
+        const violations = [];
+        const scrollToControlBelowDock = async (selector) =>
+          page.evaluate((sel) => {
+            const scroller = document.querySelector('.document-content');
+            const target = document.querySelector(sel);
+            const dock = document.querySelector('[data-testid="tb-compact-dock"]');
+            if (!scroller || !target) return { scrollTop: 0 };
+            const scRect = scroller.getBoundingClientRect();
+            const dockH = dock ? dock.getBoundingClientRect().height : 84;
+            const targetR = target.getBoundingClientRect();
+            const desiredTop = scRect.top + dockH + Math.max(24, (scRect.height - dockH) * 0.45);
+            scroller.scrollTop += targetR.top - desiredTop;
+            return { scrollTop: Math.round(scroller.scrollTop) };
+          }, selector);
+
+        const assertStickyAndActionInScrollport = async (label, buttonSel, expectedTokens) => {
+          const check = await page.evaluate(
+            ({ sel, tokens }) => {
+              const scroller = document.querySelector('.document-content');
+              const dock = document.querySelector('[data-testid="tb-compact-dock"]');
+              const summary = document.querySelector('[data-testid="tb-live-summary-bar"]');
+              const btn = document.querySelector(sel);
+              if (!scroller || !dock || !summary || !btn) {
+                return { missing: true };
+              }
+              const scR = scroller.getBoundingClientRect();
+              const vpTop = Math.max(0, scR.top);
+              const vpBottom = Math.min(window.innerHeight, scR.bottom);
+              const vpLeft = Math.max(0, scR.left);
+              const vpRight = Math.min(window.innerWidth, scR.right);
+              const dockR = dock.getBoundingClientRect();
+              const sumR = summary.getBoundingClientRect();
+              const btnR = btn.getBoundingClientRect();
+              const insideVp = (r) =>
+                r.width > 0 &&
+                r.height > 0 &&
+                r.top >= vpTop - 1 &&
+                r.bottom <= vpBottom + 1 &&
+                r.left >= vpLeft - 1 &&
+                r.right <= vpRight + 1;
+              const sumHitEl = document.elementFromPoint(
+                sumR.left + sumR.width / 2,
+                sumR.top + sumR.height / 2,
+              );
+              const btnHitEl = document.elementFromPoint(
+                btnR.left + btnR.width / 2,
+                btnR.top + btnR.height / 2,
+              );
+              const summaryText = summary.textContent || '';
+              const missingTokens = tokens.filter((tok) => !summaryText.includes(tok));
+              return {
+                missing: false,
+                scrollTop: Math.round(scroller.scrollTop),
+                dockPinned: dockR.top >= vpTop - 1 && dockR.top <= vpTop + 8,
+                summaryInView: insideVp(sumR),
+                summaryHit: Boolean(sumHitEl && summary.contains(sumHitEl)),
+                btnInView: insideVp(btnR),
+                btnBelowDock: btnR.top >= dockR.bottom - 1,
+                btnHit: Boolean(btnHitEl && btn.contains(btnHitEl)),
+                missingTokens,
+                summaryText,
+                coords: {
+                  vp: [Math.round(vpTop), Math.round(vpBottom)],
+                  dock: [Math.round(dockR.top), Math.round(dockR.bottom)],
+                  summary: [Math.round(sumR.top), Math.round(sumR.bottom)],
+                  btn: [Math.round(btnR.top), Math.round(btnR.bottom)],
+                },
+              };
+            },
+            { sel: buttonSel, tokens: expectedTokens },
+          );
+          if (
+            check.missing ||
+            check.scrollTop <= 0 ||
+            !check.dockPinned ||
+            !check.summaryInView ||
+            !check.summaryHit ||
+            !check.btnInView ||
+            !check.btnBelowDock ||
+            !check.btnHit ||
+            check.missingTokens.length > 0
+          ) {
+            violations.push({
+              category: 'testbench-compact-sticky-summary',
+              selector: buttonSel,
+              message: `${label}: sticky summary or send button failed scrollport check (${JSON.stringify(check)})`,
+            });
+          }
+        };
+
+        // Scenario 1: Long signal list scrolled down -> CAN send -> summary + send button BOTH visible BEFORE any scroll-back.
+        await page.locator('.tb-signal-input').first().fill('4660');
+        await scrollToControlBelowDock('[data-testid="tb-send-can-btn"]');
+        const sendBtn = page.locator('[data-testid="tb-send-can-btn"]');
+        await sendBtn.click({ trial: true });
+        const countBeforeCan = Number(
+          (await page.locator('[data-testid="tb-compact-trace-count"]').textContent()) || '0',
+        );
+        await sendBtn.click();
+        await page.waitForFunction(
+          (prev) =>
+            Number(
+              document.querySelector('[data-testid="tb-compact-trace-count"]')?.textContent || '0',
+            ) >=
+            prev + 2,
+          countBeforeCan,
+          { timeout: 5000 },
+        );
+        await assertStickyAndActionInScrollport(
+          'long-signal-can-send',
+          '[data-testid="tb-send-can-btn"]',
+          ['0x110', '1270 ms', 'C8 06 34 00 00 00 00 00'],
+        );
+
+        // Scenario 2: Scroll down to lower UDS Raw send -> send 22 F1 90 -> summary + UDS send button BOTH visible BEFORE any scroll-back.
+        await page.locator('[data-testid="tb-uds-tab-raw"]').click();
+        await page.waitForSelector('[data-testid="tb-custom-uds-input"]', { timeout: 5000 });
+        await page.locator('[data-testid="tb-custom-uds-input"]').fill('22 F1 90');
+        await scrollToControlBelowDock('[data-testid="tb-custom-uds-send"]');
+        const udsSendBtn = page.locator('[data-testid="tb-custom-uds-send"]');
+        await udsSendBtn.click({ trial: true });
+        const countBeforeUds = Number(
+          (await page.locator('[data-testid="tb-compact-trace-count"]').textContent()) || '0',
+        );
+        await udsSendBtn.click();
+        await page.waitForFunction(
+          (prev) =>
+            Number(
+              document.querySelector('[data-testid="tb-compact-trace-count"]')?.textContent || '0',
+            ) >=
+            prev + 2,
+          countBeforeUds,
+          { timeout: 5000 },
+        );
+        await assertStickyAndActionInScrollport(
+          'lower-uds-raw-send',
+          '[data-testid="tb-custom-uds-send"]',
+          ['0x7E8', '1295 ms', '62 F1 90 AA BB'],
+        );
+
+        // Scenario 3: Keyboard-activate summary jump -> unmount summary, focus monitor tab, verify real scrollport intersection.
+        const jumpBtn = page.locator('[data-testid="tb-live-summary-jump"]');
+        await jumpBtn.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-compact-pane="monitor"]',
+          { timeout: 5000 },
+        );
+        const monitorJumpCheck = await page.evaluate(() => {
+          const scroller = document.querySelector('.document-content');
+          const scR = scroller?.getBoundingClientRect();
+          const vpTop = scR ? Math.max(0, scR.top) : 0;
+          const vpBottom = scR ? Math.min(window.innerHeight, scR.bottom) : window.innerHeight;
+          const tracePane = document
+            .querySelector('[data-testid="tb-trace-list"]')
+            ?.closest('.tb-pane');
+          const r = tracePane?.getBoundingClientRect();
+          const visTop = r ? Math.max(r.top, vpTop) : 9999;
+          const visBottom = r ? Math.min(r.bottom, vpBottom) : 0;
+          const activeTestId = document.activeElement?.getAttribute?.('data-testid') ?? null;
+          return {
+            visibleHeight: Math.round(visBottom - visTop),
+            visibleTop: Math.round(visTop),
+            foldLimit: Math.round(window.innerHeight * 0.72),
+            activeTestId,
+            activeTag: document.activeElement?.tagName?.toLowerCase() ?? null,
+          };
+        });
+        if (
+          monitorJumpCheck.visibleHeight < 32 ||
+          monitorJumpCheck.visibleTop >= monitorJumpCheck.foldLimit
+        ) {
+          violations.push({
+            category: 'testbench-compact-monitor-jump',
+            selector: '[data-testid="tb-trace-list"]',
+            message: `After jumping to monitor in compact mode, monitor failed scrollport visibility (${JSON.stringify(monitorJumpCheck)})`,
+          });
+        }
+        if (monitorJumpCheck.activeTestId !== 'tb-tab-traces') {
+          violations.push({
+            category: 'testbench-compact-focus-handoff',
+            selector: '[data-testid="tb-live-summary-jump"]',
+            message: `Expected keyboard jump focus handoff to tb-tab-traces, got ${JSON.stringify(monitorJumpCheck)}`,
+          });
+        }
+
+        // Collapse side panels -> verify clean return to dual-column layout.
+        const inspOpen = await page
+          .locator('[data-testid="layout-toggle-right"]')
+          .getAttribute('aria-pressed');
+        if (inspOpen === 'true') {
+          await page.locator('[data-testid="layout-toggle-right"]').click();
+        }
+        await page.locator('[data-testid="layout-toggle-left"]').click();
+        await page.waitForSelector(
+          '[data-testid="virtual-ecu-testbench"][data-layout-mode="dual"]',
+          { timeout: 5000 },
+        );
+        return violations;
       },
     },
 
