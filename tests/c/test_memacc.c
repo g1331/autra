@@ -369,6 +369,146 @@ test_priority_arbitration_and_cancel(void)
     TEST_ASSERT_EQUAL_INT(MEMACC_CANCELED, cb_log.last_result);
 }
 
+static void
+assert_completed_write_info(void)
+{
+    MemAcc_JobInfoType info;
+    MemAcc_GetJobInfo(1u, &info);
+    TEST_ASSERT_EQUAL_INT(MEMACC_WRITE_JOB, info.CurrentJob);
+    TEST_ASSERT_EQUAL_UINT(0x2004u, info.LogicalAddress);
+    TEST_ASSERT_EQUAL_UINT(4u, info.Length);
+    TEST_ASSERT_EQUAL_UINT(1u, info.HwId);
+    TEST_ASSERT_EQUAL_UINT(0u, info.MemInstanceId);
+    TEST_ASSERT_EQUAL_UINT(36u, info.MemAddress);
+    TEST_ASSERT_EQUAL_UINT(4u, info.MemLength);
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, info.MemResult);
+    TEST_ASSERT_EQUAL_UINT(4u, MemAcc_GetProcessedLength(1u));
+}
+
+static void
+assert_lock_info(void)
+{
+    MemAcc_JobInfoType info;
+    MemAcc_GetJobInfo(1u, &info);
+    TEST_ASSERT_EQUAL_INT(MEMACC_REQUESTLOCK_JOB, info.CurrentJob);
+    TEST_ASSERT_EQUAL_UINT(0x2010u, info.LogicalAddress);
+    TEST_ASSERT_EQUAL_UINT(16u, info.Length);
+    TEST_ASSERT_EQUAL_UINT(1u, info.HwId);
+    TEST_ASSERT_EQUAL_UINT(0u, info.MemInstanceId);
+    TEST_ASSERT_EQUAL_UINT(48u, info.MemAddress);
+    TEST_ASSERT_EQUAL_UINT(16u, info.MemLength);
+    TEST_ASSERT_EQUAL_UINT(0u, MemAcc_GetProcessedLength(1u));
+}
+
+/* Verifies: SWS_MemAcc_10030, 10022, 00120, 00020, 00104 */
+static void
+test_lock_replaces_write_range_and_progress_through_release(void)
+{
+    const uint8 tx[4] = {0x11u, 0x22u, 0x33u, 0x44u};
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_Write(1u, 0x2004u, tx, sizeof(tx)));
+    pump(8u);
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(1u));
+    assert_completed_write_info();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, MemAcc_RequestLock(1u, 0x2010u, 0u, on_lock_granted));
+    TEST_ASSERT_EQUAL_UINT(1u, det_log.count);
+    TEST_ASSERT_EQUAL_HEX8(MEMACC_E_PARAM_ADDRESS_LENGTH, det_log.error_id);
+    assert_completed_write_info();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, MemAcc_RequestLock(1u, 0x2010u, 17u, on_lock_granted));
+    TEST_ASSERT_EQUAL_UINT(2u, det_log.count);
+    TEST_ASSERT_EQUAL_HEX8(MEMACC_E_PARAM_ADDRESS_LENGTH, det_log.error_id);
+    assert_completed_write_info();
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_RequestLock(1u, 0x2010u, 16u, on_lock_granted));
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(1u));
+    TEST_ASSERT_EQUAL_UINT(0u, cb_log.lock_granted);
+    assert_lock_info();
+    MemAcc_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_IDLE, MemAcc_GetJobStatus(1u));
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(1u));
+    TEST_ASSERT_EQUAL_UINT(1u, cb_log.lock_granted);
+    TEST_ASSERT_EQUAL_UINT(1u, cb_log.count);
+    assert_lock_info();
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, MemAcc_ReleaseLock(1u, 0x2004u, 4u));
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_ReleaseLock(1u, 0x2010u, 16u));
+    assert_lock_info();
+}
+
+static void
+init_two_sub_areas(void)
+{
+    static MemAcc_SubAddressAreaConfigType subs[2];
+    static MemAcc_AddressAreaConfigType    area;
+    static const MemAcc_ConfigType         config = {.areas = &area, .area_count = 1u};
+    subs[0]                                       = fls_sub_high[0];
+    subs[1]                                       = mock_sub[0];
+    subs[1].mem_instance_id                       = 7u;
+    area                                          = areas[1];
+    area.sub_areas                                = subs;
+    area.sub_area_count                           = 2u;
+    MemAcc_Init(&config);
+}
+
+/* Verifies: SWS_MemAcc_00021, 00092, 00105 */
+static void
+test_canceled_lock_and_retry_in_another_sub_area(void)
+{
+    MemAcc_JobInfoType info;
+    init_two_sub_areas();
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_RequestLock(1u, 0x2010u, 16u, on_lock_granted));
+    MemAcc_Cancel(1u);
+    MemAcc_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(0u, cb_log.lock_granted);
+    TEST_ASSERT_EQUAL_INT(MEMACC_CANCELED, MemAcc_GetJobResult(1u));
+    assert_lock_info();
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_RequestLock(1u, 0x3004u, 8u, on_lock_granted));
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(1u));
+    MemAcc_GetJobInfo(1u, &info);
+    TEST_ASSERT_EQUAL_INT(MEMACC_REQUESTLOCK_JOB, info.CurrentJob);
+    TEST_ASSERT_EQUAL_UINT(0x3004u, info.LogicalAddress);
+    TEST_ASSERT_EQUAL_UINT(8u, info.Length);
+    TEST_ASSERT_EQUAL_UINT(2u, info.HwId);
+    TEST_ASSERT_EQUAL_UINT(7u, info.MemInstanceId);
+    TEST_ASSERT_EQUAL_UINT(4u, info.MemAddress);
+    TEST_ASSERT_EQUAL_UINT(8u, info.MemLength);
+    TEST_ASSERT_EQUAL_INT(MEMACC_CANCELED, info.MemResult);
+    TEST_ASSERT_EQUAL_UINT(0u, MemAcc_GetProcessedLength(1u));
+    TEST_ASSERT_EQUAL_INT(MEMACC_CANCELED, MemAcc_GetJobResult(1u));
+    MemAcc_MainFunction();
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(1u));
+    TEST_ASSERT_EQUAL_UINT(1u, cb_log.lock_granted);
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_ReleaseLock(1u, 0x3004u, 8u));
+    MemAcc_Init(&memacc_cfg);
+}
+
+static void
+test_hw_service_clears_previous_sub_area_addresses(void)
+{
+    const uint8        tx[4]  = {1u, 2u, 3u, 4u};
+    uint8              buf[2] = {0u};
+    MemAcc_LengthType  len    = sizeof(buf);
+    MemAcc_JobInfoType info;
+    init_two_sub_areas();
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_Write(1u, 0x2004u, tx, sizeof(tx)));
+    pump(8u);
+    assert_completed_write_info();
+
+    TEST_ASSERT_EQUAL_UINT(E_OK, MemAcc_HwSpecificService(1u, 2u, 0x42u, buf, &len));
+    TEST_ASSERT_EQUAL_INT(MEMACC_JOB_PENDING, MemAcc_GetJobStatus(1u));
+    MemAcc_GetJobInfo(1u, &info);
+    TEST_ASSERT_EQUAL_INT(MEMACC_MEMHWSPECIFIC_JOB, info.CurrentJob);
+    TEST_ASSERT_EQUAL_UINT(2u, info.HwId);
+    TEST_ASSERT_EQUAL_UINT(7u, info.MemInstanceId);
+    TEST_ASSERT_EQUAL_UINT(0u, info.LogicalAddress);
+    TEST_ASSERT_EQUAL_UINT(0u, info.MemAddress);
+    TEST_ASSERT_EQUAL_UINT(sizeof(buf), info.Length);
+    TEST_ASSERT_EQUAL_UINT(sizeof(buf), info.MemLength);
+    TEST_ASSERT_EQUAL_UINT(0u, MemAcc_GetProcessedLength(1u));
+    pump(6u);
+    TEST_ASSERT_EQUAL_UINT(1u, mock_drv.hw_calls);
+    TEST_ASSERT_EQUAL_INT(MEMACC_OK, MemAcc_GetJobResult(1u));
+}
+
 /* Verifies: SWS_MemAcc_00100, 10028 */
 static void
 test_retries_lock_activate_and_hw_specific(void)
@@ -429,6 +569,9 @@ main(void)
     RUN_TEST(test_logical_to_physical_translation_and_memory_info);
     RUN_TEST(test_pending_area_rejects_read_and_preserves_compare);
     RUN_TEST(test_priority_arbitration_and_cancel);
+    RUN_TEST(test_lock_replaces_write_range_and_progress_through_release);
+    RUN_TEST(test_canceled_lock_and_retry_in_another_sub_area);
+    RUN_TEST(test_hw_service_clears_previous_sub_area_addresses);
     RUN_TEST(test_retries_lock_activate_and_hw_specific);
     RUN_TEST(test_det_checks_on_uninit_and_invalid_arguments);
     return UNITY_END();

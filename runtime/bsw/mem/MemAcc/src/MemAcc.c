@@ -1145,6 +1145,8 @@ MemAcc_HwSpecificService(
                 st->job_type             = MEMACC_MEMHWSPECIFIC_JOB;
                 st->status               = MEMACC_JOB_PENDING;
                 st->sub_index            = sub_idx;
+                st->logical              = 0u;
+                st->physical             = 0u;
                 st->hw_service           = HwServiceId;
                 st->read_ptr             = DataPtr;
                 st->hw_length_ptr        = LengthPtr;
@@ -1197,21 +1199,32 @@ MemAcc_RequestLock(
         {
             error = MEMACC_E_BUSY;
         }
-        else if (
-            (Length == 0u) || (memacc_find_sub_area(&memacc_config->areas[idx], Address, Length) == MEMACC_NO_AREA))
-        {
-            error = MEMACC_E_PARAM_ADDRESS_LENGTH;
-        }
         else
         {
-            MemAcc_AreaStateType *st = &memacc_areas[idx];
-            st->job_type             = MEMACC_REQUESTLOCK_JOB;
-            st->status               = MEMACC_JOB_PENDING;
-            st->lock_start           = Address;
-            st->lock_length          = Length;
-            st->lock_cb              = LockNotificationFctPtr;
-            st->cancel_requested     = FALSE;
-            rc                       = E_OK;
+            const MemAcc_AddressAreaConfigType *area = &memacc_config->areas[idx];
+            const uint16 sub_idx = (Length == 0u) ? MEMACC_NO_AREA : memacc_find_sub_area(area, Address, Length);
+            if (sub_idx == MEMACC_NO_AREA)
+            {
+                error = MEMACC_E_PARAM_ADDRESS_LENGTH;
+            }
+            else
+            {
+                const MemAcc_SubAddressAreaConfigType *sub = &area->sub_areas[sub_idx];
+                MemAcc_AreaStateType                  *st  = &memacc_areas[idx];
+                /* SWS_MemAcc_00092 keeps the last result until this request completes. */
+                st->job_type         = MEMACC_REQUESTLOCK_JOB;
+                st->status           = MEMACC_JOB_PENDING;
+                st->sub_index        = sub_idx;
+                st->logical          = Address;
+                st->physical         = sub->physical_start + (Address - sub->logical_start);
+                st->length           = Length;
+                st->processed        = 0u;
+                st->lock_start       = Address;
+                st->lock_length      = Length;
+                st->lock_cb          = LockNotificationFctPtr;
+                st->cancel_requested = FALSE;
+                rc                   = E_OK;
+            }
         }
     }
     SchM_Exit_MemAcc_MEMACC_STATE();
