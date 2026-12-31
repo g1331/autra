@@ -86,6 +86,17 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
             .any(|ch| ch.wakeup_source_id.is_some());
     let mut extra_includes = String::new();
     let mut extra_checks = String::new();
+    let indication = if config.channels.iter().any(|ch| ch.can_if.is_some()) {
+        extra_includes.push_str("#include \"CanIf_CanTrcv.h\"\n");
+        extra_checks.push_str(&c_layout::release_check(
+            "CanTrcv_PBcfg.c",
+            "CanIf_CanTrcv.h",
+            "CANIF",
+        ));
+        "&CanIf_TrcvModeIndication"
+    } else {
+        "NULL_PTR"
+    };
     if wire_ecum {
         extra_includes.push_str("#include \"EcuM.h\"\n");
         extra_checks.push_str(&c_layout::release_check(
@@ -117,6 +128,8 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
             bool_lit(ch.wakeup_by_bus_used).into(),
             wu_mask,
             wu_cb.into(),
+            bool_lit(ch.can_if.is_some()).into(),
+            format!("{}u", ch.can_if.as_ref().map_or(0, |(_, id)| *id)),
         ]));
     }
     let channels_table = c_layout::labeled_initializer(
@@ -131,6 +144,8 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
             "wakeup_by_bus_used",
             "wakeup_source_mask",
             "wakeup_notification",
+            "can_if_bound",
+            "can_if_id",
         ],
     );
 
@@ -143,7 +158,8 @@ extern const CANTRCV_SEC_CONFIG_DATA CanTrcv_ConfigType CanTrcv_Config;
     .channel_count = CANTRCV_CHANNEL_COUNT,
     .dev_error_detect = {det},
     .wakeup_by_polling = {polling},
-    .mode_indication = NULL_PTR,
+    .mode_indication = {indication},
+    .control_available = NULL_PTR,
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

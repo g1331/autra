@@ -32,12 +32,15 @@
   - `AUTRA_GENDATA_WERROR` 默认开启。外部工程可用 `-DAUTRA_GENDATA_WERROR=OFF` 关闭 GenData 目标的 `-Werror`，保留 `-Wall -Wextra`；
   - `AUTRA_BSW_INCLUDE_DIRS`：分号分隔的外部标准 BSW / OS / Common 头目录（与既往独立静态分析入口完全兼容）；
   - `AUTRA_EXTERNAL_CAN_MCAL`（默认 `OFF`）：设为 `ON` 时排除 `generated/mcal/include/`（`Can_Cfg.h`、`Can_MemMap.h`、`SchM_Can.h`），防止 Autra 的 CAN MCAL 回退头遮蔽外置原厂 CAN MCAL 的同名头文件；
+  - `AUTRA_EXTERNAL_CANTRCV`（默认 `OFF`）独立于 CAN MCAL。开启时两个目标都排除 `generated/cantrcv/include/`（CanTrcv_Cfg.h、SchM_CanTrcv.h、SchM_CanTrcv_Type.h、CanTrcv_MemMap.h），对象目标排除 `generated/src/CanTrcv_PBcfg.c`。固件提供 `CanTrcv.h`、配置、驱动、初始化和调度，勿链接虚拟 CanTrcv.c。SDK 探测到 CanTrcv.h 会自动选用外部模式。
   - `AUTRA_EXTERNAL_COMSTACK_CFG`（默认 `OFF`）：设为 `ON` 时排除 `generated/platform/include/`（`ComStack_Cfg.h`），由外置芯片 SDK 独占提供 `ComStack_Cfg.h` 与 `ComStack_Types.h`，确保外置 MCAL 与 Autra BSW/`GenData` 使用完全一致的 `PduLengthType` 位宽（如 32-bit `uint32`），避免同名头文件遮蔽导致静默 ABI 分裂；
   - `AUTRA_EXTERNAL_OS`（默认 `OFF`）：设为 `ON` 时排除 `generated/os/include/`（`Os_Cfg.h`、`Os_Counter.h`、`Rte_Os.h`）并从 `autra_gendata` 源码中省略 `generated/src/Rte_OsService.c`，防止大小写不敏感文件系统上的 `Os_cfg.h` 误命中以及 64-bit `TimeInMicrosecondsType` 与外置目标 OS 32-bit `TickRefType` 的类型冲突；
   - `AUTRA_EXTERNAL_MCAL_AR_MINOR`（默认空，严格 `4.10`）：显式设为 `4`（R4.4）或 `7`（R21-11 `4.7`）时，在 `autra_gendata`（`PUBLIC`）与 `autra_gendata_headers`（`INTERFACE`）上传递 `AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=4U` 或 `7U`，仅在外置平台/CAN MCAL 边界头文件（`Platform_Types.h`、`Std_Types.h`、`Os.h`、`Can_GeneralTypes.h`、`Can.h`、`Can_Cfg.h`）以及 `CanIf_Can.h` / `CanIf_Cbk.h` 的边界发布宏（`CANIF_CAN_AR_RELEASE_MINOR_VERSION`、`CANIF_CBK_AR_RELEASE_MINOR_VERSION`）上精确接受对应次版本（`4.4` 与 `4.7` 严格互斥）；空值继续强制 R24-11 `4.10`，其他任何非 `4`/`7` 取值在 CMake 配置阶段即拒绝，且所有 Autra 内部 BSW 互检（含 `CanIf.h` 的 `CANIF_AR_RELEASE_MINOR_VERSION`）保持严格 `4.10`。
 - 导出的目标：
   - `autra_gendata_headers`（`INTERFACE`）：优先搜索 `generated/include`（分别按 `AUTRA_EXTERNAL_CAN_MCAL=OFF`、`AUTRA_EXTERNAL_COMSTACK_CFG=OFF`、`AUTRA_EXTERNAL_OS=OFF` 附带 `generated/mcal/include`、`generated/platform/include`、`generated/os/include`）。接入 SDK 时，SDK 和 BSW 回退目录按此顺序作为 `SYSTEM` 目录传递。单独提供 BSW 目录时保留普通头文件检查；
   - `autra_gendata`（`OBJECT`）：编译全部 `generated/src/*.c`（含 `CanIf_PBcfg.c`、`LSduR_PBcfg.c`、`PduR_PBcfg.c`、`Com_PBcfg.c`、`Rte.c`、`SchM_Main.c` 及已启用模块 `*_PBcfg.c`；`AUTRA_EXTERNAL_OS=ON` 时自动省略 `Rte_OsService.c`）。GNU、Clang 和 AppleClang 默认使用 `-std=c99 -Wall -Wextra -Werror`，MSVC 使用 C11，其他编译器沿用工具链设置。
+
+绑定收发器后，CanIf_PBcfg.c 经标准 CanTrcv.h 绑定 SetOpMode/GetOpMode，传入 CanTrcvChannelId。外部驱动须将通道反查为 CanIfTrcvId，达到目标后经 CanIf_CanTrcv.h 或 CanIf_Cbk.h 调用 CanIf_TrcvModeIndication。CANIF_CANTRCV_AR_RELEASE_* 与 CANIF_CAN_AR_RELEASE_* 使用相同版本选择。E_OK 仅代表受理。LISTEN、GOACTIVE 等中间状态禁止报告 NORMAL。同通道请求应串行化并丢弃失效完成事件。
 
 ### 最小外部工程接入示例
 
@@ -50,6 +53,8 @@ set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS
 # 当外置原厂 MCAL 提供自有 Can_Cfg.h / Can.h / Can.c、ComStack_Cfg.h 与目标 Os.h 时
 # （例如 AUTOSAR R4.4 设为 "4"，AUTOSAR R21-11 4.7 设为 "7"）：
 set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
+# 外置收发器驱动提供 CanTrcv.h 时开启
+set(AUTRA_EXTERNAL_CANTRCV ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_MCAL_AR_MINOR "7" CACHE STRING "" FORCE)
@@ -90,7 +95,7 @@ autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk
 autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --json
 
 # 同步执行一次隔离的 Config-Only GenData CMake C99 编译接缝校验
-# 自动识别外部 SDK 提供的 Can_Cfg.h / ComStack_Cfg.h / Os.h / Os_Cfg.h 隔离开关，
+# 自动识别外部 SDK 提供的 Can_Cfg.h / CanTrcv.h / ComStack_Cfg.h / Os.h / Os_Cfg.h 隔离开关，
 # 并从标准 *_AR_RELEASE_*_VERSION 宏识别 R4.4 (4.4) / R21-11 (4.7) / R24-11 (4.10)
 autra sdk-check path/to/project.autra --sdk-dir /path/to/vendor-chip-sdk --verify-build
 

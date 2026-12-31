@@ -769,8 +769,8 @@ static void
 test_non_pn_deferred_modes_and_wakeup(void)
 {
     static const CanSM_TransceiverType     binding = {7u, request_mode};
-    static const CanTrcv_ChannelConfigType channel = {7u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1u, TRUE, 4u, wakeup};
-    static const CanTrcv_ConfigType        driver  = {&channel, 1u, TRUE, TRUE, mode_indicated};
+    static const CanTrcv_ChannelConfigType channel = {7u, TRUE, CANTRCV_TRCVMODE_SLEEP, 1u, TRUE, 4u, wakeup, TRUE, 7u};
+    static const CanTrcv_ConfigType        driver  = {&channel, 1u, TRUE, TRUE, mode_indicated, NULL_PTR};
     network.transceiver                            = &binding;
     deferred                                       = TRUE;
     indications                                    = 0u;
@@ -782,6 +782,7 @@ test_non_pn_deferred_modes_and_wakeup(void)
     CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_NORMAL);
     both(CAN_CS_SLEEP);
     EXPECT(100u);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_SLEEP);
     CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
     CanSM_CheckTransceiverWakeFlagIndication(7u);
     CanSM_MainFunction();
@@ -824,6 +825,9 @@ test_non_pn_deferred_modes_and_wakeup(void)
     deferred = FALSE;
     CanSM_MainFunction();
     EXPECT(100u, STOP, STOP + 1);
+    /* Late confirmations after the transition cannot advance the controller wait. */
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_NORMAL);
+    CanSM_TransceiverModeIndication(7u, CANTRCV_TRCVMODE_STANDBY);
     TEST_ASSERT_EQUAL_UINT(7u, indications);
     TEST_ASSERT_EQUAL_UINT(1u, runtime_errors);
     CanTrcv_MainFunction();

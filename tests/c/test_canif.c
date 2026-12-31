@@ -445,10 +445,88 @@ trigger_requires_an_online_route(void)
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_TriggerTransmit(2u, &info));
 }
 
+static uint8          trcv_error;
+static unsigned       trcv_confirmations;
+static Std_ReturnType trcv_result;
+
+Std_ReturnType
+Det_ReportError(uint16 module, uint8 instance, uint8 api, uint8 error)
+{
+    TEST_ASSERT_FALSE(seen.area);
+    TEST_ASSERT_EQUAL_UINT(CANIF_MODULE_ID, module);
+    TEST_ASSERT_EQUAL_UINT(0u, instance);
+    TEST_ASSERT_TRUE((api == 0x0Du) || (api == 0x0Eu) || (api == 0x22u));
+    trcv_error = error;
+    return E_OK;
+}
+
+static Std_ReturnType
+set_mode(uint8 channel, CanTrcv_TrcvModeType target)
+{
+    TEST_ASSERT_FALSE(seen.area);
+    TEST_ASSERT_EQUAL_UINT(7u, channel);
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_NORMAL, target);
+    return trcv_result;
+}
+
+static Std_ReturnType
+get_mode(uint8 channel, CanTrcv_TrcvModeType *actual)
+{
+    TEST_ASSERT_FALSE(seen.area);
+    TEST_ASSERT_EQUAL_UINT(7u, channel);
+    *actual = CANTRCV_TRCVMODE_STANDBY;
+    return trcv_result;
+}
+
+static void
+indicate(uint8 id, CanTrcv_TrcvModeType actual)
+{
+    TEST_ASSERT_FALSE(seen.area);
+    TEST_ASSERT_EQUAL_UINT(0u, id);
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_NORMAL, actual);
+    ++trcv_confirmations;
+}
+
+const CanIf_TransceiverType CanIf_Transceivers[CANIF_TRCV_COUNT] = {
+    {.channel = 7u, .set_mode = set_mode, .get_mode = get_mode, .indicate = indicate}
+};
+
+/* Verifies: SWS_CANIF_00287, 00288, 00358, 00363, 00364, 00538, 00648, 00650, 00706, 00708, 00764 */
+static void
+trcv_acceptance_is_not_confirmation(void)
+{
+    CanTrcv_TrcvModeType actual = CANTRCV_TRCVMODE_SLEEP;
+    trcv_result                 = E_NOT_OK;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_GetTrcvMode(0u, &actual));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_SLEEP, actual);
+    trcv_result = E_OK;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanIf_GetTrcvMode(0u, &actual));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_STANDBY, actual);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(7u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(17u, trcv_error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, (CanTrcv_TrcvModeType)99));
+    TEST_ASSERT_EQUAL_UINT(18u, trcv_error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_GetTrcvMode(7u, &actual));
+    TEST_ASSERT_EQUAL_UINT(17u, trcv_error);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_GetTrcvMode(0u, NULL_PTR));
+    TEST_ASSERT_EQUAL_UINT(20u, trcv_error);
+    CanIf_TrcvModeIndication(7u, CANTRCV_TRCVMODE_NORMAL);
+    TEST_ASSERT_EQUAL_UINT(17u, trcv_error);
+    TEST_ASSERT_EQUAL_UINT(0u, trcv_confirmations);
+    CanIf_TrcvModeIndication(0u, CANTRCV_TRCVMODE_NORMAL);
+    CanIf_DeInit();
+    CanIf_TrcvModeIndication(0u, CANTRCV_TRCVMODE_NORMAL);
+    TEST_ASSERT_EQUAL_UINT(30u, trcv_error);
+    TEST_ASSERT_EQUAL_UINT(1u, trcv_confirmations);
+}
+
 int
 main(void)
 {
     (void)UNITY_BEGIN();
+    RUN_TEST(trcv_acceptance_is_not_confirmation);
     RUN_TEST(trigger_requires_an_online_route);
     RUN_TEST(buffers_busy_pdus_and_drains_in_can_priority_order);
     RUN_TEST(shared_driver_slot_drains_both_hths_in_can_priority_order);

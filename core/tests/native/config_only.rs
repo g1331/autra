@@ -248,6 +248,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             super::mainline::build(&super::gpt_hardware_counter_variant()).unwrap(),
         ),
         (
+            "host-can-transceiver",
+            super::mainline::build(&super::nm::transceiver()).unwrap(),
+        ),
+        (
             "host-ecum-wdg-cantrcv",
             super::mainline::build(&super::ecum_wdg_cantrcv::full_stack_variant()).unwrap(),
         ),
@@ -370,6 +374,12 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                         .unwrap()
                         .iter(),
                 )
+                .chain(
+                    manifest["canTrcvFallbackHeaders"]
+                        .as_array()
+                        .unwrap()
+                        .iter(),
+                )
                 .chain(manifest["osFallbackHeaders"].as_array().unwrap().iter())
                 .map(|h| h.as_str().unwrap())
                 .filter(|rel| !rel.ends_with("_MemMap.h"))
@@ -399,7 +409,9 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
                     .arg("-I")
                     .arg(pkg.join("generated/platform/include"))
                     .arg("-I")
-                    .arg(pkg.join("generated/os/include"));
+                    .arg(pkg.join("generated/os/include"))
+                    .arg("-I")
+                    .arg(pkg.join("generated/cantrcv/include"));
                 for inc in &bsw_includes {
                     syntax.arg("-I").arg(inc);
                 }
@@ -910,6 +922,75 @@ StatusType GetElapsedValue(CounterType CounterID, TickRefType Value, TickRefType
     .unwrap();
 }
 
+fn write_external_transceiver(sdk: &Path, minor: u8) {
+    fs::write(sdk.join("Compiler_Cfg.h"), "#ifndef COMPILER_CFG_H\n#define COMPILER_CFG_H\n#define CANTRCV_CODE vendor_code\n#define CANTRCV_CONST vendor_const\n#endif\n").unwrap();
+    fs::write(
+        sdk.join("CanTrcv.h"),
+        r#"#ifndef MOCK_CANTRCV_H
+#define MOCK_CANTRCV_H
+#include "Compiler_Cfg.h"
+#include "Can_GeneralTypes.h"
+#define CANTRCV_AR_RELEASE_MAJOR_VERSION 4U
+#define CANTRCV_AR_RELEASE_MINOR_VERSION MINOR_VALUE
+Std_ReturnType CanTrcv_SetOpMode(uint8 channel, CanTrcv_TrcvModeType mode);
+Std_ReturnType CanTrcv_GetOpMode(uint8 channel, CanTrcv_TrcvModeType *mode);
+#endif
+"#
+        .replace("MINOR_VALUE", &format!("{minor}U")),
+    )
+    .unwrap();
+    fs::write(sdk.join("CanTrcv.c"),r#"#include "Compiler_Cfg.h"
+#include "CanTrcv.h"
+#include "CanIf_Cbk.h"
+#include "CanSM.h"
+#include "SchM_CanSM.h"
+#if CANIF_CANTRCV_AR_RELEASE_MAJOR_VERSION != 4U || CANIF_CANTRCV_AR_RELEASE_MINOR_VERSION != CANTRCV_AR_RELEASE_MINOR_VERSION || CANIF_CANTRCV_AR_RELEASE_REVISION_VERSION != 0U
+#error "Unexpected CanIf_CanTrcv release"
+#endif
+#if defined(__has_include)
+#if __has_include("CanTrcv_Cfg.h") || __has_include("SchM_CanTrcv.h") || __has_include("SchM_CanTrcv_Type.h") || __has_include("CanTrcv_MemMap.h")
+#error "Virtual transceiver fallback leaked"
+#endif
+#endif
+static unsigned requests;
+static CanTrcv_TrcvModeType target;
+static CanTrcv_TrcvModeType reached = CANTRCV_TRCVMODE_STANDBY;
+Std_ReturnType CanTrcv_SetOpMode(uint8 channel, CanTrcv_TrcvModeType mode)
+{
+    if (channel != 7U) { return E_NOT_OK; }
+    target = mode;
+    ++requests;
+    return requests == 1U ? E_NOT_OK : E_OK;
+}
+Std_ReturnType CanTrcv_GetOpMode(uint8 channel, CanTrcv_TrcvModeType *mode)
+{
+    if (channel != 7U) { return E_NOT_OK; }
+    *mode = reached;
+    return E_OK;
+}
+int check_transceiver(void)
+{
+    CanTrcv_TrcvModeType actual;
+    for (unsigned i = 0; i < 20U && requests < 2U; ++i) { CanSM_MainFunction(); }
+    if (requests != 2U || target != CANTRCV_TRCVMODE_NORMAL) { return 1; }
+    CanIf_TrcvModeIndication(0U, CANTRCV_TRCVMODE_SLEEP);
+    CanIf_TrcvModeIndication(0U, CANTRCV_TRCVMODE_STANDBY);
+    for (unsigned i = 0; i < 20U && requests < 3U; ++i) { CanSM_MainFunction(); }
+    if (requests != 3U || target != CANTRCV_TRCVMODE_NORMAL) { return 2; }
+    if (CanIf_GetTrcvMode(0U, &actual) != E_OK || actual != CANTRCV_TRCVMODE_STANDBY) { return 3; }
+    reached = target;
+    CanIf_TrcvModeIndication(0U, reached);
+    for (unsigned i = 0; i < 10U && requests < 4U; ++i) { CanSM_MainFunction(); }
+    if (requests != 4U || target != CANTRCV_TRCVMODE_STANDBY) { return 4; }
+    CanIf_TrcvModeIndication(0U, CANTRCV_TRCVMODE_NORMAL);
+    reached = target;
+    CanIf_TrcvModeIndication(0U, reached);
+    CanSM_MainFunction();
+    return CanIf_GetTrcvMode(0U, &actual) != E_OK || actual != CANTRCV_TRCVMODE_STANDBY;
+}
+"#).unwrap();
+}
+
 #[test]
 fn config_only_external_r44_can_mcal_compiles_links_runs_and_enforces_strict_versions() {
     let root = repo_root();
@@ -918,7 +999,7 @@ fn config_only_external_r44_can_mcal_compiles_links_runs_and_enforces_strict_ver
     let cmake = tooling::cmake_executable();
 
     // 1. Export a minimal CAN Config-Only package (CanSM + CanIf + LSduR + PduR + Com + ComM + BswM + Det + Rte).
-    let plan = super::mainline::build(&super::nm::sources(1, 0, false, false)).unwrap();
+    let plan = super::mainline::build(&super::nm::transceiver()).unwrap();
     let gendata_dir = work.join("gendata");
     prepare_ecu_project_for_mode(
         &plan,
@@ -972,6 +1053,7 @@ fn config_only_external_r44_can_mcal_compiles_links_runs_and_enforces_strict_ver
     let sdk_inc = sdk_dir.join("include");
     write_mock_r44_external_mcal_headers(&sdk_inc, MockR44HeaderSpec::default());
 
+    write_external_transceiver(&sdk_inc, 4);
     let app_dir = work.join("app");
     fs::create_dir_all(&app_dir).unwrap();
     fs::write(
@@ -1207,6 +1289,7 @@ BufReq_ReturnType Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const Re
 }
 void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result) { (void)id; (void)result; }
 
+int check_transceiver(void);
 int main(void)
 {
     const Can_ConfigType can_cfg = {1U};
@@ -1218,6 +1301,7 @@ int main(void)
     LSduR_Init(&LSduR_Config);
     PduR_Init(&PduR_Config);
     Com_Init(&Com_Config);
+    if (check_transceiver() != 0) { return 42; }
 
     if (CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_Controller, CAN_CS_STARTED) != E_OK)
     {
@@ -1311,6 +1395,7 @@ project(autra_r44_external_can_mcal_e2e LANGUAGES C)
 set(AUTRA_EXTERNAL_SDK_DIR "{sdk_dir}")
 set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "{sdk_inc}")
 set(AUTRA_BSW_INCLUDE_DIRS "{bsw_inc}")
+set(AUTRA_EXTERNAL_CANTRCV ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_MCAL_AR_MINOR "4" CACHE STRING "" FORCE)
 set(AUTRA_GENDATA_WERROR ON CACHE BOOL "" FORCE)
@@ -1334,6 +1419,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 
 add_executable(r44_can_e2e
+  "{sdk_inc}/CanTrcv.c"
   "{app_dir}/mock_can.c"
   "{app_dir}/main.c"
 )
@@ -1433,6 +1519,8 @@ endif()
             .arg(gendata_dir.join("generated/platform/include"))
             .arg("-I")
             .arg(gendata_dir.join("generated/os/include"))
+            .arg("-I")
+            .arg(gendata_dir.join("generated/cantrcv/include"))
             .arg("-I")
             .arg(&neg_sdk)
             .arg("-I")
@@ -2401,7 +2489,7 @@ fn config_only_external_r47_comstack_os_and_cortex_m_seam_compiles_links_runs_an
     let cmake = tooling::cmake_executable();
 
     // 1. Export a minimal CAN Config-Only package.
-    let plan = super::mainline::build(&super::nm::sources(1, 0, false, false)).unwrap();
+    let plan = super::mainline::build(&super::nm::transceiver()).unwrap();
     let gendata_dir = work.join("gendata");
     prepare_ecu_project_for_mode(
         &plan,
@@ -2480,6 +2568,7 @@ fn config_only_external_r47_comstack_os_and_cortex_m_seam_compiles_links_runs_an
     let sdk_inc = sdk_dir.join("include");
     write_mock_r47_external_mcal_headers(&sdk_inc, MockR47HeaderSpec::default());
 
+    write_external_transceiver(&sdk_inc, 7);
     let app_dir = work.join("app");
     fs::create_dir_all(&app_dir).unwrap();
     fs::write(
@@ -2737,6 +2826,7 @@ BufReq_ReturnType Dcm_CopyTxData(PduIdType id, const PduInfoType *info, const Re
 }
 void Dcm_TpTxConfirmation(PduIdType id, Std_ReturnType result) { (void)id; (void)result; }
 
+int check_transceiver(void);
 int main(void)
 {
     if (CortexMSeam_CheckWidths() != 10U)
@@ -2753,6 +2843,7 @@ int main(void)
     LSduR_Init(&LSduR_Config);
     PduR_Init(&PduR_Config);
     Com_Init(&Com_Config);
+    if (check_transceiver() != 0) { return 42; }
 
     if (CanIf_SetControllerMode(CanIfConf_CanIfCtrlCfg_Controller, CAN_CS_STARTED) != E_OK)
     {
@@ -2842,6 +2933,7 @@ project(autra_r47_external_can_mcal_e2e LANGUAGES C)
 set(AUTRA_EXTERNAL_SDK_DIR "{sdk_dir}")
 set(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS "{sdk_inc}")
 set(AUTRA_BSW_INCLUDE_DIRS "{bsw_inc}")
+set(AUTRA_EXTERNAL_CANTRCV ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)
@@ -2870,6 +2962,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
 endif()
 
 add_executable(r47_can_e2e
+  "{sdk_inc}/CanTrcv.c"
   "{app_dir}/mock_can.c"
   "{app_dir}/cortex_m_seam_check.c"
   "{app_dir}/main.c"
@@ -2964,6 +3057,8 @@ endif()
             .arg("-Wundef")
             .arg("-I")
             .arg(gendata_dir.join("generated/include"))
+            .arg("-I")
+            .arg(gendata_dir.join("generated/cantrcv/include"))
             .arg("-I")
             .arg(&neg_sdk)
             .arg("-I")

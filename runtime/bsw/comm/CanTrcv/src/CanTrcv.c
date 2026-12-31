@@ -165,6 +165,57 @@ cantrcv_report_det(boolean enabled, uint8 api_id, uint8 error_id)
     }
 }
 
+/* Called with CANTRCV_STATE held for a validated channel and mode. */
+static CANTRCV_SEC_CODE uint8
+CanTrcv_Prv_Transition(uint8 slot, CanTrcv_TrcvModeType mode)
+{
+    const CanTrcv_TrcvModeType current = cantrcv_states[slot].op_mode;
+    uint8                      error   = CANTRCV_ERROR_NONE;
+    if (mode != current)
+    {
+        if ((mode == CANTRCV_TRCVMODE_SLEEP) && (current != CANTRCV_TRCVMODE_STANDBY))
+        {
+            error = CANTRCV_E_TRCV_NOT_STANDBY;
+        }
+        else if ((mode == CANTRCV_TRCVMODE_STANDBY) && (current != CANTRCV_TRCVMODE_NORMAL))
+        {
+            error = CANTRCV_E_TRCV_NOT_NORMAL;
+        }
+        else
+        {
+            cantrcv_states[slot].op_mode = mode;
+            if ((mode == CANTRCV_TRCVMODE_NORMAL) && (cantrcv_states[slot].wakeup_pending == FALSE) &&
+                (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE))
+            {
+                cantrcv_states[slot].wu_reason = CANTRCV_WU_INTERNALLY;
+            }
+        }
+    }
+    return error;
+}
+
+static CANTRCV_SEC_CODE boolean
+CanTrcv_Prv_Control(const CanTrcv_ConfigType *config, uint8 channel, uint8 service)
+{
+    const boolean available = (config->control_available == NULL_PTR) || config->control_available(channel);
+    if (!available)
+    {
+        (void)Det_ReportRuntimeError(CANTRCV_MODULE_ID, CANTRCV_INSTANCE_ID, service, CANTRCV_E_NO_TRCV_CONTROL);
+    }
+    return available;
+}
+
+/* Init is non-reentrant. Snapshot the immutable binding before invoking the link probe. */
+static CANTRCV_SEC_CODE boolean
+CanTrcv_Prv_Access(uint8 channel, uint8 service)
+{
+    SchM_Enter_CanTrcv_CANTRCV_STATE();
+    const CanTrcv_ConfigType *config = cantrcv_config;
+    const boolean             valid  = cantrcv_find_slot(channel) < CANTRCV_MAX_CHANNELS;
+    SchM_Exit_CanTrcv_CANTRCV_STATE();
+    return !valid || CanTrcv_Prv_Control(config, channel, service);
+}
+
 /* ============================================================================
  *  [07] PUBLIC API
  * ============================================================================ */
@@ -179,9 +230,18 @@ CanTrcv_Init(const CanTrcv_ConfigType *ConfigPtr)
     }
     else
     {
-        SchM_Enter_CanTrcv_CANTRCV_STATE();
-        cantrcv_config = ConfigPtr;
+        boolean available = TRUE;
         for (uint8 i = 0u; i < ConfigPtr->channel_count; ++i)
+        {
+            const CanTrcv_ChannelConfigType *channel = &ConfigPtr->channels[i];
+            if (channel->channel_used && !CanTrcv_Prv_Control(ConfigPtr, channel->channel_id, CANTRCV_INIT_ID))
+            {
+                available = FALSE;
+            }
+        }
+        SchM_Enter_CanTrcv_CANTRCV_STATE();
+        cantrcv_config = available ? ConfigPtr : NULL_PTR;
+        for (uint8 i = 0u; available && (i < ConfigPtr->channel_count); ++i)
         {
             cantrcv_states[i].op_mode     = ConfigPtr->channels[i].init_state;
             cantrcv_states[i].wakeup_mode = CANTRCV_WUMODE_ENABLE;
@@ -220,115 +280,89 @@ CanTrcv_GetVersionInfo(Std_VersionInfoType *versioninfo)
 CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_SetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType OpMode)
 {
-    CanTrcv_ModeIndicationType indicate    = NULL_PTR;
-    Std_ReturnType             status      = E_NOT_OK;
-    uint8                      det_error   = CANTRCV_ERROR_NONE;
-    boolean                    det_enabled = TRUE;
-    SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR)
+    Std_ReturnType status = E_NOT_OK;
+    if (!cantrcv_valid_op_mode(OpMode) || CanTrcv_Prv_Access(Transceiver, CANTRCV_SET_OP_MODE_ID))
     {
-        det_error = CANTRCV_E_UNINIT;
-    }
-    else
-    {
-        const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled      = cantrcv_config->dev_error_detect;
-        if (slot >= CANTRCV_MAX_CHANNELS)
+        uint8                      abstract_id = 0u;
+        CanTrcv_ModeIndicationType indicate    = NULL_PTR;
+        uint8                      det_error;
+        boolean                    det_enabled = TRUE;
+        SchM_Enter_CanTrcv_CANTRCV_STATE();
+        if (cantrcv_config == NULL_PTR)
         {
-            det_error = CANTRCV_E_INVALID_TRANSCEIVER;
-        }
-        else if (!cantrcv_valid_op_mode(OpMode))
-        {
-            det_error = CANTRCV_E_PARAM_TRCV_OPMODE;
+            det_error = CANTRCV_E_UNINIT;
         }
         else
         {
-            const CanTrcv_TrcvModeType current = cantrcv_states[slot].op_mode;
-            if (OpMode == current)
+            const uint8 slot = cantrcv_find_slot(Transceiver);
+            det_enabled      = cantrcv_config->dev_error_detect;
+            if (slot >= CANTRCV_MAX_CHANNELS)
             {
-                status = E_OK;
+                det_error = CANTRCV_E_INVALID_TRANSCEIVER;
             }
-            else if (OpMode == CANTRCV_TRCVMODE_SLEEP)
+            else if (!cantrcv_valid_op_mode(OpMode))
             {
-                if (current == CANTRCV_TRCVMODE_STANDBY)
-                {
-                    cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_SLEEP;
-                    status                       = E_OK;
-                }
-                else
-                {
-                    det_error = CANTRCV_E_TRCV_NOT_STANDBY;
-                }
-            }
-            else if (OpMode == CANTRCV_TRCVMODE_STANDBY)
-            {
-                if (current == CANTRCV_TRCVMODE_NORMAL)
-                {
-                    cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_STANDBY;
-                    status                       = E_OK;
-                }
-                else
-                {
-                    det_error = CANTRCV_E_TRCV_NOT_NORMAL;
-                }
+                det_error = CANTRCV_E_PARAM_TRCV_OPMODE;
             }
             else
             {
-                cantrcv_states[slot].op_mode = CANTRCV_TRCVMODE_NORMAL;
-                if ((cantrcv_states[slot].wakeup_pending == FALSE) &&
-                    (cantrcv_config->channels[slot].wakeup_by_bus_used == TRUE))
+                det_error = CanTrcv_Prv_Transition(slot, OpMode);
+                if (det_error == CANTRCV_ERROR_NONE)
                 {
-                    cantrcv_states[slot].wu_reason = CANTRCV_WU_INTERNALLY;
+                    status = E_OK;
+                    /* SWS_CanTrcv_00158, SWS_CanTrcv_00161: also confirm same-mode requests. */
+                    if (cantrcv_config->channels[slot].can_if_bound)
+                    {
+                        abstract_id = cantrcv_config->channels[slot].can_if_id;
+                        indicate    = cantrcv_config->mode_indication;
+                    }
                 }
-                status = E_OK;
             }
         }
+        SchM_Exit_CanTrcv_CANTRCV_STATE();
+        if (indicate != NULL_PTR)
+        {
+            indicate(abstract_id, OpMode);
+        }
+        cantrcv_report_det(det_enabled, CANTRCV_SET_OP_MODE_ID, det_error);
     }
-    /* SWS_CanTrcv_00158, SWS_CanTrcv_00161: also confirm same-mode requests. */
-    if (status == E_OK)
-    {
-        indicate = cantrcv_config->mode_indication;
-    }
-    SchM_Exit_CanTrcv_CANTRCV_STATE();
-    if (indicate != NULL_PTR)
-    {
-        indicate(Transceiver, OpMode);
-    }
-    cantrcv_report_det(det_enabled, CANTRCV_SET_OP_MODE_ID, det_error);
     return status;
 }
 
 CANTRCV_SEC_CODE Std_ReturnType
 CanTrcv_GetOpMode(uint8 Transceiver, CanTrcv_TrcvModeType *OpMode)
 {
-    Std_ReturnType status      = E_NOT_OK;
-    uint8          det_error   = CANTRCV_ERROR_NONE;
-    boolean        det_enabled = TRUE;
-    SchM_Enter_CanTrcv_CANTRCV_STATE();
-    if (cantrcv_config == NULL_PTR)
+    Std_ReturnType status = E_NOT_OK;
+    if ((OpMode == NULL_PTR) || CanTrcv_Prv_Access(Transceiver, CANTRCV_GET_OP_MODE_ID))
     {
-        det_error = CANTRCV_E_UNINIT;
-    }
-    else
-    {
-        const uint8 slot = cantrcv_find_slot(Transceiver);
-        det_enabled      = cantrcv_config->dev_error_detect;
-        if (OpMode == NULL_PTR)
+        uint8   det_error   = CANTRCV_ERROR_NONE;
+        boolean det_enabled = TRUE;
+        SchM_Enter_CanTrcv_CANTRCV_STATE();
+        if (cantrcv_config == NULL_PTR)
         {
-            det_error = CANTRCV_E_PARAM_POINTER;
-        }
-        else if (slot >= CANTRCV_MAX_CHANNELS)
-        {
-            det_error = CANTRCV_E_INVALID_TRANSCEIVER;
+            det_error = CANTRCV_E_UNINIT;
         }
         else
         {
-            *OpMode = cantrcv_states[slot].op_mode;
-            status  = E_OK;
+            const uint8 slot = cantrcv_find_slot(Transceiver);
+            det_enabled      = cantrcv_config->dev_error_detect;
+            if (OpMode == NULL_PTR)
+            {
+                det_error = CANTRCV_E_PARAM_POINTER;
+            }
+            else if (slot >= CANTRCV_MAX_CHANNELS)
+            {
+                det_error = CANTRCV_E_INVALID_TRANSCEIVER;
+            }
+            else
+            {
+                *OpMode = cantrcv_states[slot].op_mode;
+                status  = E_OK;
+            }
         }
+        SchM_Exit_CanTrcv_CANTRCV_STATE();
+        cantrcv_report_det(det_enabled, CANTRCV_GET_OP_MODE_ID, det_error);
     }
-    SchM_Exit_CanTrcv_CANTRCV_STATE();
-    cantrcv_report_det(det_enabled, CANTRCV_GET_OP_MODE_ID, det_error);
     return status;
 }
 

@@ -751,6 +751,19 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
     )?;
     a.default(general, "CanDevErrorDetect", "false");
 
+    let trcv = "CanIf/CanIfTrcvDrvCfg/CanIfTrcvCfg";
+    a.container("CanIf/CanIfTrcvDrvCfg", 0, None)?;
+    a.container(trcv, 1, None)?;
+    a.integers(trcv, "CanIfTrcvId", "0", U8, 1)?;
+    a.booleans(trcv, "CanIfTrcvWakeupSupport", 1)?;
+    a.default(trcv, "CanIfTrcvWakeupSupport", "false");
+    a.reference(
+        trcv,
+        "CanIfTrcvCanTrcvRef",
+        "CanTrcv/CanTrcvConfigSet/CanTrcvChannel",
+        1,
+        Some(1),
+    )?;
     let ctrl = "CanIf/CanIfCtrlDrvCfg/CanIfCtrlCfg";
     a.container("CanIf/CanIfCtrlDrvCfg", 1, None)?;
     a.container(ctrl, 1, None)?;
@@ -772,6 +785,18 @@ fn communication(a: &mut Author<'_>) -> Result<(), crate::message::LocalizedText
         Some(1),
     )?;
     a.container("CanIf/CanIfDispatchCfg", 1, Some(1))?;
+    a.enumeration(
+        "CanIf/CanIfDispatchCfg",
+        "CanIfDispatchUserTrcvModeIndicationUL",
+        "CAN_SM CDD",
+        0,
+    )?;
+    a.field(
+        "CanIf/CanIfDispatchCfg",
+        "CanIfDispatchUserTrcvModeIndicationName",
+        ValueKind::FunctionName,
+        0,
+    )?;
     a.enumeration(
         "CanIf/CanIfDispatchCfg",
         "CanIfDispatchUserCtrlBusOffUL CanIfDispatchUserCtrlModeIndicationUL",

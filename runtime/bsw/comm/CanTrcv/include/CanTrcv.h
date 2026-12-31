@@ -79,6 +79,7 @@
 #define CANTRCV_E_TRCV_NOT_NORMAL        0x22u /**< NORMAL mode required before STANDBY. */
 #define CANTRCV_E_PARAM_TRCV_WAKEUP_MODE 0x23u /**< Invalid CanTrcv_TrcvWakeupModeType value. */
 #define CANTRCV_E_PARAM_TRCV_OPMODE      0x24u /**< Invalid CanTrcv_TrcvModeType value. */
+#define CANTRCV_E_NO_TRCV_CONTROL        0x26u /**< Runtime loss of communication with the transceiver. */
 #define CANTRCV_E_INIT_FAILED            0x27u /**< Invalid configuration passed to CanTrcv_Init. */
 
 /* ============================================================================
@@ -101,6 +102,8 @@ typedef struct
     boolean                        wakeup_by_bus_used;  /**< TRUE when bus wakeup is enabled. */
     uint32                         wakeup_source_mask;  /**< Associated EcuM wakeup bitmask. */
     CanTrcv_WakeupNotificationType wakeup_notification; /**< Optional EcuM callback, or NULL_PTR. */
+    boolean                        can_if_bound;        /**< TRUE when a CanIfTrcvCfg references this channel. */
+    uint8                          can_if_id;           /**< Abstract CanIfTrcvId, valid only when bound. */
 } CanTrcv_ChannelConfigType;
 
 /** Configuration set passed to CanTrcv_Init (SWS_CanTrcv_00210). */
@@ -111,6 +114,7 @@ typedef struct
     boolean                          dev_error_detect;  /**< TRUE when DET reporting is enabled. */
     boolean                          wakeup_by_polling; /**< TRUE for CANTRCV_WAKEUP_BY_POLLING. */
     CanTrcv_ModeIndicationType       mode_indication;   /**< Optional CanIf binding. */
+    boolean (*control_available)(uint8 channel); /**< Optional virtual link probe, invoked outside CANTRCV_STATE. */
 } CanTrcv_ConfigType;
 
 /* ============================================================================

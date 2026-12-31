@@ -1883,8 +1883,6 @@ fn canif_definitions_outside_the_selection_are_refused_at_their_source() {
     ];
     // (owner, definition, "" for a container or "KIND:value" for a parameter)
     for (owner, name, value) in [
-        // Rejects: ECUC_CanIf_00273
-        ("CanIf", "CanIfTrcvDrvCfg", ""),
         // Rejects: ECUC_CanIf_00849
         ("CanIf", "CanIfSecurityEventRefs", ""),
         // Rejects: ECUC_CanIf_00860
@@ -1909,12 +1907,6 @@ fn canif_definitions_outside_the_selection_are_refused_at_their_source() {
         ("Config", "CanIfMaxTxPduCfg", "INTEGER:2"),
         // Rejects: ECUC_CanIf_00830
         ("Config", "CanIfMaxRxPduCfg", "INTEGER:2"),
-        // Rejects: ECUC_CanIf_00686
-        (
-            "Dispatch",
-            "CanIfDispatchUserTrcvModeIndicationUL",
-            "ENUMERATION:CDD",
-        ),
         // Rejects: ECUC_CanIf_00790
         (
             "Dispatch",

@@ -230,6 +230,8 @@ fn config_data_with_reason(
             "transport_count",
         ],
 
+        Some("CanIf_TransceiverType") => &["channel", "set_mode", "get_mode", "indicate"],
+        Some("CanSM_TransceiverType") => &["id", "set_mode"],
         Some("CanIf_ControllerConfigType") => &["controller", "driver_controller"],
         Some("CanIf_RxFilterType") => &["pdu", "kind", "limit"],
         Some("CanIf_RxPduConfigType") => &[

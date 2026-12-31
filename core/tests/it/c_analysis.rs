@@ -196,6 +196,7 @@ fn generated_c_analysis_samples() {
         ("host-uds", "UINT16", "UINT16", 25),
         ("host-control", "UINT16", "UINT16", 28),
         ("host-nm", "UINT16", "UINT16", 28),
+        ("host-can-transceiver", "UINT16", "UINT16", 25),
         ("host-ecum-wdg-cantrcv", "UINT16", "UINT16", 28),
         ("host-io-mcal", "UINT16", "UINT16", 27),
         ("host-lin-stack", "UINT16", "UINT16", 27),

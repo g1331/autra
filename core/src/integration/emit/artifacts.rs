@@ -1458,6 +1458,8 @@ fn render_module_entries_and_entities(
                     | "ComM_Nm_UpdateEIRA"
                     | "PduR_CanNmTxConfirmation"
                     | "PduR_CanNmTriggerTransmit"
+                    | "CanIf_TrcvModeIndication"
+                    | "CanSM_TransceiverModeIndication"
                     | "CanIf_ControllerModeIndication"
                     | "CanIf_ControllerBusOff"
                     | "CanSM_ControllerBusOff"
@@ -1660,6 +1662,24 @@ fn render_module_dependencies(
         ],
         _ => vec![],
     };
+    if plan
+        .cantrcv
+        .as_ref()
+        .is_some_and(|cfg| cfg.channels.iter().any(|ch| ch.can_if.is_some()))
+    {
+        match module {
+            "CanIf" => imported_entries.extend([
+                ("CanTrcv", "CanTrcv_SetOpMode"),
+                ("CanTrcv", "CanTrcv_GetOpMode"),
+                ("Det", "Det_ReportError"),
+            ]),
+            "CanTrcv" => imported_entries.push(("CanIf", "CanIf_TrcvModeIndication")),
+            _ => {}
+        }
+    }
+    if module == "CanTrcv" {
+        imported_entries.push(("Det", "Det_ReportRuntimeError"));
+    }
     if plan.xcp.is_some() {
         match module {
             "Xcp" => imported_entries.push(("PduR", "PduR_XcpTransmit")),
@@ -1693,6 +1713,9 @@ fn render_module_dependencies(
                     imported_entries.push(("CanIf", "CanIf_SetBaudrate"));
                 }
                 let networks = &mode.network.can_sm;
+                if networks.iter().any(|n| n.transceiver.is_some()) {
+                    imported_entries.push(("CanIf", "CanIf_SetTrcvMode"));
+                }
                 if networks.iter().any(|n| n.polling) {
                     imported_entries.push(("CanIf", "CanIf_GetTxConfirmationState"));
                 }
@@ -1711,6 +1734,9 @@ fn render_module_dependencies(
                     ("CanSM", "CanSM_ControllerModeIndication"),
                     ("CanSM", "CanSM_ControllerBusOff"),
                 ]);
+                if mode.network.can_sm.iter().any(|n| n.transceiver.is_some()) {
+                    imported_entries.push(("CanSM", "CanSM_TransceiverModeIndication"));
+                }
                 if general.baud {
                     imported_entries.push(("Can", "Can_SetBaudrate"));
                 }
@@ -2362,6 +2388,19 @@ pub(in crate::integration) fn files(
         entries.entry("EcuM".into()).or_default();
     }
     merge_delivered_header_contracts(delivered, &mut entries)?;
+    if let Some(contracts) = entries.get_mut("CanIf")
+        && !plan
+            .cantrcv
+            .as_ref()
+            .is_some_and(|cfg| cfg.channels.iter().any(|ch| ch.can_if.is_some()))
+    {
+        contracts.retain(|entry| {
+            !matches!(
+                entry.symbol.as_str(),
+                "CanIf_SetTrcvMode" | "CanIf_GetTrcvMode" | "CanIf_TrcvModeIndication"
+            )
+        });
+    }
     if let Some(contracts) = entries.get_mut("CanSM")
         && let Some(general) = plan
             .mode_runtime

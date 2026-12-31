@@ -20,6 +20,8 @@ Apache-2.0, silicon-independent ARMv7-M (Cortex-M3 / M4 / M4F / M7) target port 
 
 ## CMake Integration (External SDK / `Config-Only` Projects)
 
+For a board-owned non-PN transceiver, set `AUTRA_EXTERNAL_CANTRCV=ON` before including GenData (default `OFF`). Supply `CanTrcv.h`, the driver and its initialization and scheduling. Omit the virtual `CanTrcv.c`. GenData excludes `generated/cantrcv/include` and `CanTrcv_PBcfg.c`. Set/Get receive driver channel IDs. After hardware confirmation, use `CanIf_CanTrcv.h` to report the abstract CanIf ID and reached mode. Serialize completions per channel, including retries. The callback boundary follows `AUTRA_EXTERNAL_MCAL_AR_MINOR` (4, 7 or empty).
+
 ```cmake
 set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)
 set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)

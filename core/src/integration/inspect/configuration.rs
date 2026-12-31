@@ -13,6 +13,7 @@ CanBusoffProcessing CanControllerActivation CanControllerBaudRate CanControllerI
 CanControllerFdBaudRate CanControllerTxBitRateSwitch CanFdPaddingValue
 CanHwPnSupport CanRxProcessing CanTxProcessing CanWakeupProcessing CanWakeupSupport
 CanHandleType CanHwObjectCount CanIdType CanObjectId CanObjectType
+CanIfTrcvId CanIfTrcvWakeupSupport CanIfDispatchUserTrcvModeIndicationUL CanIfDispatchUserTrcvModeIndicationName
 CanIfCtrlId CanIfBufferSize CanIfPublicTxBuffering CanIfDispatchUserCtrlBusOffName CanIfDispatchUserCtrlBusOffUL
 CanIfDispatchUserCtrlModeIndicationName CanIfDispatchUserCtrlModeIndicationUL CanIfHrhSoftwareFilter CanIfRxPduCanId CanIfRxPduCanIdType
 CanIfRxPduDataLength CanIfRxPduDataLengthCheck CanIfRxPduId CanIfRxPduReadData
@@ -80,7 +81,7 @@ const MODULES: &[&str] = &[
 ];
 
 const SUPPORTED_REFERENCES: &str = "
-CanControllerDefaultBaudrate CanControllerRef CanIfBufferHthRef CanIfCtrlCanCtrlRef
+CanControllerDefaultBaudrate CanControllerRef CanIfBufferHthRef CanIfCtrlCanCtrlRef CanIfTrcvCanTrcvRef
 CanIfHrhCanCtrlIdRef CanIfHrhIdSymRef CanIfHthCanCtrlIdRef CanIfHthIdSymRef
 CanIfRxPduHrhIdRef CanIfRxPduRef CanIfTxPduBufferRef CanIfTxPduRef
 CanTpRxFcNPduRef CanTpRxNPduRef CanTpRxNSduRef CanTpTxFcNPduRef CanTpTxNPduRef CanTpTxNSduRef
@@ -347,6 +348,29 @@ fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
             };
             return Err(reject(graph, dispatch, "CANIF_DISPATCH", remedy));
         }
+    }
+    let trcv_ul = value(
+        graph,
+        dispatch,
+        "CanIfDispatchUserTrcvModeIndicationUL",
+        false,
+    );
+    let trcv_name = value(
+        graph,
+        dispatch,
+        "CanIfDispatchUserTrcvModeIndicationName",
+        false,
+    );
+    if (trcv_ul.is_some() || trcv_name.is_some())
+        && (graph.containers("CanIfTrcvCfg").is_empty()
+            || trcv_ul != Some("CAN_SM")
+            || trcv_name.is_some_and(|n| n != "CanSM_TransceiverModeIndication"))
+    {
+        return Err(super::ecuc_helpers::reject(
+            graph,
+            dispatch,
+            "TARGET_PARAMETER_UNSUPPORTED",
+        ));
     }
     canif_hardware(graph, handles)
 }

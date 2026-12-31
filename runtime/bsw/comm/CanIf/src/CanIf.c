@@ -152,6 +152,44 @@ static CanIf_BufferSlotType canif_pool[CANIF_TX_BUFFER_CAPACITY] CANIF_SEC_VAR_C
  *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
 
+#if (CANIF_TRCV_COUNT > 0u)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+
+static CANIF_SEC_CODE boolean
+CanIf_Prv_CheckTrcv(uint8 id, uint8 service, uint8 parameter_error)
+{
+    uint8 error = parameter_error;
+    SchM_Enter_CanIf_CANIF_STATE();
+    const boolean initialized = canif_configuration != NULL_PTR;
+    SchM_Exit_CanIf_CANIF_STATE();
+    if (!initialized)
+    {
+        error = CANIF_E_UNINIT;
+    }
+    if (initialized && (id >= CANIF_TRCV_COUNT))
+    {
+        error = CANIF_E_PARAM_TRCV;
+    }
+    if (error != 0u)
+    {
+        (void)Det_ReportError(CANIF_MODULE_ID, 0u, service, error);
+    }
+    return error == 0u;
+}
+
+static CANIF_SEC_CODE uint8
+CanIf_Prv_ModeError(CanTrcv_TrcvModeType mode)
+{
+    return ((mode == CANTRCV_TRCVMODE_NORMAL) || (mode == CANTRCV_TRCVMODE_STANDBY) || (mode == CANTRCV_TRCVMODE_SLEEP))
+        ? 0u
+        : CANIF_E_PARAM_TRCVMODE;
+}
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif
+
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 static CANIF_SEC_CODE boolean
@@ -1338,3 +1376,54 @@ CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 }
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"
+
+#if (CANIF_TRCV_COUNT > 0u)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+
+CANIF_SEC_CODE Std_ReturnType
+CanIf_SetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
+{
+    Std_ReturnType status = E_NOT_OK;
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_SET_TRCV_MODE, CanIf_Prv_ModeError(TransceiverMode)))
+    {
+        const CanIf_TransceiverType *binding = &CanIf_Transceivers[TransceiverId];
+        status                               = binding->set_mode(binding->channel, TransceiverMode);
+    }
+    return status;
+}
+
+CANIF_SEC_CODE Std_ReturnType
+CanIf_GetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType *TransceiverModePtr)
+{
+    const uint8    error  = (TransceiverModePtr == NULL_PTR) ? CANIF_E_PARAM_POINTER : 0u;
+    Std_ReturnType status = E_NOT_OK;
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_GET_TRCV_MODE, error))
+    {
+        const CanIf_TransceiverType *binding = &CanIf_Transceivers[TransceiverId];
+        CanTrcv_TrcvModeType         mode    = CANTRCV_TRCVMODE_STANDBY;
+        status                               = binding->get_mode(binding->channel, &mode);
+        if (status == E_OK)
+        {
+            *TransceiverModePtr = mode;
+        }
+    }
+    return status;
+}
+
+CANIF_SEC_CODE void
+CanIf_TrcvModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
+{
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_TRCV_INDICATION, CanIf_Prv_ModeError(TransceiverMode)))
+    {
+        const CanIf_TransceiverType *binding = &CanIf_Transceivers[TransceiverId];
+        if (binding->indicate != NULL_PTR)
+        {
+            binding->indicate(TransceiverId, TransceiverMode);
+        }
+    }
+}
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif

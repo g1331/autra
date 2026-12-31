@@ -9,7 +9,7 @@
  *  @file      CanIf_Cbk.h
  *  @module    CanIf  (BSW / Communication)
  *  @brief     AUTOSAR R4.4 compatible lower-layer callback header forwarding
- *             to CanIf_Can.h without duplicate declarations.
+ *             to CanIf_Can.h and CanIf_CanTrcv.h without duplicate declarations.
  *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
  *  @license   SPDX-License-Identifier: Apache-2.0
  * ============================================================================
@@ -22,6 +22,7 @@
  * ============================================================================ */
 
 #include "CanIf_Can.h"
+#include "CanIf_CanTrcv.h"
 
 /* ============================================================================
  *  [02] VERSION CHECKS

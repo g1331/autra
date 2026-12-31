@@ -2314,6 +2314,9 @@ fn canif_header_declares_only_standard_services() {
         .collect();
     let standard: std::collections::BTreeSet<_> = [
         "CanIf_Init",
+        "CanIf_SetTrcvMode",
+        "CanIf_GetTrcvMode",
+        "CanIf_TrcvModeIndication",
         "CanIf_DeInit",
         "CanIf_Transmit",
         "CanIf_SetControllerMode",
@@ -2346,6 +2349,9 @@ fn canif_header_declares_only_standard_services() {
             "#include \"ComStack_Types.h\"",
             "#include \"Can_GeneralTypes.h\"",
             "#include \"MemMap_Version.h\"",
+            "#include \"Bsw_ProfileConfig.h\"",
+            "#include \"CanIf_MemMap.h\"",
+            "#include \"CanIf_MemMap.h\"",
             "#include \"CanIf_MemMap.h\"",
             "#include \"CanIf_MemMap.h\""
         ]

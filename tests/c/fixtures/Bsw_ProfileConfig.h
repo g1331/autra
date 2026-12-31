@@ -11,6 +11,7 @@
 #define ECU_OSEKNM_ENABLED        STD_ON
 #define ECU_LINIF_ENABLED         STD_ON
 #define ECU_LINSM_ENABLED         STD_ON
+#define CANIF_TRCV_COUNT          1u
 #define CANIF_CONTROLLER_CAPACITY 1u
 #define CANIF_RX_CAPACITY         4u
 #define CANIF_TX_CAPACITY         4u

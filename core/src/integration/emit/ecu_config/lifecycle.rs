@@ -736,7 +736,7 @@ It intentionally excludes host simulation glue, virtual ECU testbench executable
 Consume this directory directly from an external MCU SDK, IAR, GreenHills, Make, or CMake project:
 
 - **CMake (`add_subdirectory` or `include`)**: include `autra_gendata.cmake` or `add_subdirectory(<path-to-gendata> autra_gendata)` and link against `autra_gendata` (object library) or `autra_gendata_headers` (interface headers), supplying your external SDK headers via `AUTRA_EXTERNAL_SDK_INCLUDE_DIRS` and BSW headers via `AUTRA_BSW_INCLUDE_DIRS`. Pass `-DAUTRA_EXTERNAL_CAN_MCAL=ON` when an external vendor CAN MCAL supplies its own `Can_Cfg.h`/`Can_MemMap.h`/`SchM_Can.h`, `-DAUTRA_EXTERNAL_COMSTACK_CFG=ON` when the external SDK owns `ComStack_Cfg.h`, `-DAUTRA_EXTERNAL_OS=ON` when an external target OS owns `Os.h`/`Os_Cfg.h`/`Os_Types.h`, and optionally `-DAUTRA_EXTERNAL_MCAL_AR_MINOR=4` (R4.4) or `7` (R21-11 `4.7`) to opt into exact external MCAL header boundaries (default remains strict R24-11 `4.10`).
-- **File inventory (`meta/gendata-manifest.json`)**: machine-readable list of `includeDirs`, `mcalFallbackIncludeDirs`, `platformFallbackIncludeDirs`, `osFallbackIncludeDirs`, `sources`, `headers`, `memmapHeaders`, `mcalFallbackHeaders`, `platformFallbackHeaders`, `osFallbackHeaders`, `descriptions`, `templates`, and input provenance SHA-256 fingerprints for non-CMake toolchains.
+- **File inventory (`meta/gendata-manifest.json`)**: machine-readable list of `includeDirs`, `mcalFallbackIncludeDirs`, `platformFallbackIncludeDirs`, `osFallbackIncludeDirs`, `canTrcvFallbackIncludeDirs`, `sources`, `headers`, `memmapHeaders`, `mcalFallbackHeaders`, `platformFallbackHeaders`, `osFallbackHeaders`, `canTrcvFallbackHeaders`, `descriptions`, `templates`, and input provenance SHA-256 fingerprints for non-CMake toolchains.
 - **Standalone static/syntax check**:
 
 ```sh
@@ -749,6 +749,7 @@ cmake --build build
 - `generated/include/`: Standard `*_Cfg.h`, `Bsw_ProfileConfig.h`, `Com_PBcfg.h`, `Rte*.h`, `SchM_*.h`, and `{Mip}_MemMap.h`.
 - `generated/mcal/include/`: Optional Autra CAN MCAL fallback headers (`Can_Cfg.h`, `Can_MemMap.h`, `SchM_Can.h`), automatically excluded when `AUTRA_EXTERNAL_CAN_MCAL=ON`.
 - `generated/platform/include/`: Optional Autra `ComStack_Cfg.h` fallback header, automatically excluded when `AUTRA_EXTERNAL_COMSTACK_CFG=ON`.
+- `generated/cantrcv/include/`: Optional CanTrcv configuration, SchM and MemMap headers. Set `AUTRA_EXTERNAL_CANTRCV=ON` to exclude these and `CanTrcv_PBcfg.c`. Supply CanTrcv.h, the driver, initialization and scheduling externally. Report reached modes with abstract CanIf IDs.
 - `generated/os/include/`: Optional Autra OS fallback headers (`Os_Cfg.h`, `Os_Counter.h`, `Rte_Os.h`), automatically excluded (along with `generated/src/Rte_OsService.c`) when `AUTRA_EXTERNAL_OS=ON`.
 - `generated/src/`: Standard `*_PBcfg.c` (including `Com_PBcfg.c`), target-neutral `Rte.c`, and `SchM_Main.c`.
 - `generated/descriptions/`: `Os_Arti.arxml` description.

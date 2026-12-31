@@ -25,6 +25,7 @@
 #include "ComStack_Types.h"
 #include "Can_GeneralTypes.h"
 #include "MemMap_Version.h"
+#include "Bsw_ProfileConfig.h"
 
 /* ============================================================================
  *  [02] VERSION CHECKS
@@ -109,6 +110,16 @@
 /* ============================================================================
  *  [03] PUBLIC MACROS & CONSTANTS
  * ============================================================================ */
+
+#if (CANIF_TRCV_COUNT > 0u)
+#define CANIF_SID_SET_TRCV_MODE   0x0Du /**< SWS_CANIF_00287. */
+#define CANIF_SID_GET_TRCV_MODE   0x0Eu /**< SWS_CANIF_00288. */
+#define CANIF_SID_TRCV_INDICATION 0x22u /**< SWS_CANIF_00764. */
+#define CANIF_E_PARAM_TRCV        17u   /**< Invalid abstract handle. */
+#define CANIF_E_PARAM_TRCVMODE    18u   /**< Invalid mode. */
+#define CANIF_E_PARAM_POINTER     20u   /**< Missing output. */
+#define CANIF_E_UNINIT            30u   /**< Service used before initialization. */
+#endif
 
 #define CANIF_SID_TRANSMIT      0x49u /**< SWS_CANIF_00005: service ID. */
 #define CANIF_SID_RX_INDICATION 0x14u /**< SWS_CANIF_00006: service ID. */
@@ -230,8 +241,26 @@ typedef struct
     uint16                            filter_count;       /**< Number of entries in filters. */
 } CanIf_ConfigType;
 
+#if (CANIF_TRCV_COUNT > 0u)
+/** Immutable pre-compile bindings indexed by CanIfTrcvId. */
+typedef struct
+{
+    uint8 channel;                                                         /**< Driver-local CanTrcvChannelId. */
+    Std_ReturnType (*set_mode)(uint8 channel, CanTrcv_TrcvModeType mode);  /**< Submit request. */
+    Std_ReturnType (*get_mode)(uint8 channel, CanTrcv_TrcvModeType *mode); /**< Read driver state. */
+    void (*indicate)(uint8 id, CanTrcv_TrcvModeType mode);                 /**< Optional CanSM dispatch. */
+} CanIf_TransceiverType;
+
 /* ============================================================================
- *  [05] PUBLIC API
+ *  [05] PUBLIC DATA
+ * ============================================================================ */
+
+/** Generated only for a configured CanIfTrcvDrvCfg. */
+extern const CanIf_TransceiverType CanIf_Transceivers[CANIF_TRCV_COUNT];
+#endif
+
+/* ============================================================================
+ *  [06] PUBLIC API
  * ============================================================================ */
 
 #define CANIF_START_SEC_CODE
@@ -433,5 +462,47 @@ CANIF_SEC_CODE Std_ReturnType CanIf_SetBaudrate(uint8 ControllerId, uint16 BaudR
 
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"
+
+#if (CANIF_TRCV_COUNT > 0u)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+
+/** Request a mode transition. Acceptance does not confirm completion.
+ * @param[in] TransceiverId Abstract CanIf handle.
+ * @param[in] TransceiverMode Requested or reached mode.
+ * @return E_OK on acceptance or successful read, E_NOT_OK otherwise.
+ * Preconditions: CanIf and the driver are initialized.
+ * Context: Task or ISR.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No pointers retained.
+ */
+CANIF_SEC_CODE Std_ReturnType CanIf_SetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
+
+/** Read the current mode. Leave the output unchanged on failure.
+ * @param[in] TransceiverId Abstract CanIf handle.
+ * @param[out] TransceiverModePtr Current driver mode.
+ * @return E_OK on acceptance or successful read, E_NOT_OK otherwise.
+ * Preconditions: CanIf and the driver are initialized.
+ * Context: Task or ISR.
+ * Reentrancy: Non-reentrant.
+ * Ownership: No pointers retained.
+ */
+CANIF_SEC_CODE Std_ReturnType CanIf_GetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType *TransceiverModePtr);
+
+/** Dispatch the reached mode to the configured upper layer.
+ * @param[in] TransceiverId Abstract CanIf handle.
+ * @param[in] TransceiverMode Requested or reached mode.
+ * @par Return
+ * None.
+ * Preconditions: CanIf and the driver are initialized.
+ * Context: Task or ISR.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointers retained.
+ */
+CANIF_SEC_CODE void CanIf_TrcvModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode);
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif
 
 #endif

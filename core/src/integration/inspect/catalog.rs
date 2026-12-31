@@ -606,6 +606,11 @@ pub(in crate::integration) fn nm_callback(symbol: &str) -> bool {
 pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     // Reentrant on distinct network handles counts as a capability here.
     match symbol {
+        "CanIf_TrcvModeIndication" | "CanSM_TransceiverModeIndication" | "CanTrcv_GetOpMode" => {
+            return (true, true);
+        }
+        "CanIf_SetTrcvMode" => return (false, false),
+        "CanTrcv_SetOpMode" => return (true, false),
         "CanSM_RequestComMode" => return (true, false),
         "CanSM_GetCurrentComMode"
         | "CanSM_GetBusOffCount"
