@@ -441,7 +441,12 @@ class CiSelectionTests(unittest.TestCase):
                 self.assertTrue(selected["desktop_windows"])
 
     def test_ui_change_runs_ui_and_desktop_without_core_or_native(self):
-        for path in ("ui/src/App.tsx", "ui/src/i18n/actions.ts"):
+        for path in (
+            "ui/src/App.tsx",
+            "ui/src/i18n/actions.ts",
+            "ui/tests/workspace-refresh-queue-and-status.test.mjs",
+            "ui/index.html",
+        ):
             with self.subTest(path=path):
                 selected = select_changes([{"filename": path, "status": "modified"}])
                 self.assertTrue(selected["ui"])
@@ -470,6 +475,7 @@ class CiSelectionTests(unittest.TestCase):
     def test_python_files_and_configuration_select_python_checks(self):
         for path in (
             "tools/python/src/autosar_tooling/quality.py",
+            "tools/python/src/autosar_tooling/ui_size_baseline.json",
             "tests/python/test_quality.py",
             "scripts/publish_coverage.py",
             "core/tests/fixtures/com-rejection/consumers.py",

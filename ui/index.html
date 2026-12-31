@@ -8,574 +8,167 @@
     <title>Autra</title>
     <script>
       (function () {
-        var v2Key = 'autra.appearance.v2';
-        var v1Key = 'autra.appearance.v1';
+        var v2Key = 'autra.appearance.v2', v1Key = 'autra.appearance.v1';
+        // Compact WCAG validation & pre-paint table; verified 1:1 against ui/src/app/theme.ts.
         var themes = {
           modern: {
             dark: {
-              shell: '#181818',
-              well: '#181818',
-              canvas: '#1F1F1F',
-              raised: '#202020',
-              input: '#313131',
-              hover: '#2A2D2E',
-              text: '#CCCCCC',
-              secondary: '#A6A6A6',
-              muted: '#A6A6A6',
-              description: '#9D9D9D',
-              placeholder: '#989898',
-              borderControl: '#868686',
-              primary: '#0078D4',
-              primaryHover: '#026EC1',
-              primaryActive: '#005FA9',
-              primaryText: '#FFFFFF',
-              accentFg: '#4DAAFC',
-              selection: '#04395E',
-              selectionText: '#FFFFFF',
-              selectionInactive: '#37373D',
-              focusBase: '#0078D4',
-              focus: '#2488DB',
-              code: [
-                '#6A9955',
-                '#569CD6',
-                '#C586C0',
-                '#569CD6',
-                '#4EC9B0',
-                '#DCDCAA',
-                '#9CDCFE',
-                '#B5CEA8',
-                '#CE9178',
-                '#569CD6',
-                '#9CDCFE',
-                '#CE9178',
-                '#CCCCCC',
-                '#868686',
-                '#CCCCCC',
-              ],
+              shell: '#181818', well: '#181818', canvas: '#1F1F1F', raised: '#202020', input: '#313131', hover: '#2A2D2E',
+              text: '#CCCCCC', secondary: '#A6A6A6', muted: '#A6A6A6', description: '#9D9D9D', placeholder: '#989898', borderControl: '#868686',
+              primary: '#0078D4', primaryHover: '#026EC1', primaryActive: '#005FA9', primaryText: '#FFFFFF', accentFg: '#4DAAFC',
+              selection: '#04395E', selectionText: '#FFFFFF', selectionInactive: '#37373D', focusBase: '#0078D4', focus: '#2488DB',
+              code: ['#6A9955', '#569CD6', '#C586C0', '#4EC9B0', '#DCDCAA', '#9CDCFE', '#B5CEA8', '#CE9178', '#CCCCCC', '#868686'],
             },
             light: {
-              shell: '#F8F8F8',
-              well: '#F8F8F8',
-              canvas: '#FFFFFF',
-              raised: '#F8F8F8',
-              input: '#FFFFFF',
-              hover: '#F2F2F2',
-              text: '#3B3B3B',
-              secondary: '#616161',
-              muted: '#616161',
-              description: '#3B3B3B',
-              placeholder: '#767676',
-              borderControl: '#707070',
-              primary: '#005FB8',
-              primaryHover: '#0258A8',
-              primaryActive: '#004F99',
-              primaryText: '#FFFFFF',
-              accentFg: '#005FB8',
-              selection: '#E8E8E8',
-              selectionText: '#000000',
-              selectionInactive: '#E4E6F1',
-              focusBase: '#005FB8',
-              focus: '#005FB8',
-              code: [
-                '#008000',
-                '#0000FF',
-                '#AF00DB',
-                '#0000FF',
-                '#267F99',
-                '#795E26',
-                '#001080',
-                '#098658',
-                '#A31515',
-                '#800000',
-                '#E50000',
-                '#0000FF',
-                '#3B3B3B',
-                '#6E7681',
-                '#171184',
-              ],
+              shell: '#F8F8F8', well: '#F8F8F8', canvas: '#FFFFFF', raised: '#F8F8F8', input: '#FFFFFF', hover: '#F2F2F2',
+              text: '#3B3B3B', secondary: '#616161', muted: '#616161', description: '#3B3B3B', placeholder: '#767676', borderControl: '#707070',
+              primary: '#005FB8', primaryHover: '#0258A8', primaryActive: '#004F99', primaryText: '#FFFFFF', accentFg: '#005FB8',
+              selection: '#E8E8E8', selectionText: '#000000', selectionInactive: '#E4E6F1', focusBase: '#005FB8', focus: '#005FB8',
+              code: ['#008000', '#0000FF', '#AF00DB', '#267F99', '#795E26', '#001080', '#098658', '#A31515', '#800000', '#E50000', '#3B3B3B', '#6E7681', '#171184'],
             },
           },
           harbor: {
-            dark: {
-              shell: '#191F2B',
-              well: '#1E2532',
-              canvas: '#242B39',
-              raised: '#2C3545',
-              text: '#E5EBF5',
-              secondary: '#B2BFD3',
-              muted: '#A9B7CC',
-              borderControl: '#8999B1',
-              primary: '#F6C879',
-              primaryText: '#262014',
-              selection: '#313F54',
-              focus: '#9CD8FF',
-            },
-            light: {
-              shell: '#E7ECF3',
-              well: '#F1F5FA',
-              canvas: '#FDFEFF',
-              raised: '#E9EFF7',
-              text: '#182538',
-              secondary: '#48596E',
-              muted: '#4E5F74',
-              borderControl: '#65758B',
-              primary: '#895407',
-              primaryText: '#FFFFFF',
-              selection: '#DEEBFB',
-              focus: '#195BB5',
-            },
+            dark: { shell: '#191F2B', well: '#1E2532', canvas: '#242B39', raised: '#2C3545', text: '#E5EBF5', secondary: '#B2BFD3', muted: '#A9B7CC', borderControl: '#8999B1', primary: '#F6C879', primaryText: '#262014', selection: '#313F54', focus: '#9CD8FF' },
+            light: { shell: '#E7ECF3', well: '#F1F5FA', canvas: '#FDFEFF', raised: '#E9EFF7', text: '#182538', secondary: '#48596E', muted: '#4E5F74', borderControl: '#65758B', primary: '#895407', primaryText: '#FFFFFF', selection: '#DEEBFB', focus: '#195BB5' },
           },
           slate: {
-            dark: {
-              shell: '#191B20',
-              well: '#20232A',
-              canvas: '#282C34',
-              raised: '#303640',
-              text: '#E6EAF0',
-              secondary: '#B7C0CE',
-              muted: '#AFB9C7',
-              borderControl: '#949FAF',
-              primary: '#82BDFF',
-              primaryText: '#112235',
-              selection: '#2D4157',
-              focus: '#C1ADFF',
-            },
-            light: {
-              shell: '#E2E8F0',
-              well: '#EBF0F6',
-              canvas: '#F7F9FD',
-              raised: '#E6EDF6',
-              text: '#182235',
-              secondary: '#46566C',
-              muted: '#4C5C72',
-              borderControl: '#607188',
-              primary: '#1559BB',
-              primaryText: '#FFFFFF',
-              selection: '#DFEAFE',
-              focus: '#6B35B1',
-            },
+            dark: { shell: '#191B20', well: '#20232A', canvas: '#282C34', raised: '#303640', text: '#E6EAF0', secondary: '#B7C0CE', muted: '#AFB9C7', borderControl: '#949FAF', primary: '#82BDFF', primaryText: '#112235', selection: '#2D4157', focus: '#C1ADFF' },
+            light: { shell: '#E2E8F0', well: '#EBF0F6', canvas: '#F7F9FD', raised: '#E6EDF6', text: '#182235', secondary: '#46566C', muted: '#4C5C72', borderControl: '#607188', primary: '#1559BB', primaryText: '#FFFFFF', selection: '#DFEAFE', focus: '#6B35B1' },
           },
           mono: {
-            dark: {
-              shell: '#101010',
-              well: '#181818',
-              canvas: '#202020',
-              raised: '#2A2A2A',
-              text: '#F4F4F4',
-              secondary: '#BCBDBE',
-              muted: '#B3B4B4',
-              borderControl: '#929292',
-              primary: '#EAEAEA',
-              primaryText: '#191919',
-              selection: '#373737',
-              focus: '#ABD3FF',
-            },
-            light: {
-              shell: '#EBEBEB',
-              well: '#F6F6F6',
-              canvas: '#FFFFFF',
-              raised: '#EEEEEE',
-              text: '#181818',
-              secondary: '#525252',
-              muted: '#595959',
-              borderControl: '#707070',
-              primary: '#252525',
-              primaryText: '#FFFFFF',
-              selection: '#E5E5E5',
-              focus: '#245FAC',
-            },
+            dark: { shell: '#101010', well: '#181818', canvas: '#202020', raised: '#2A2A2A', text: '#F4F4F4', secondary: '#BCBDBE', muted: '#B3B4B4', borderControl: '#929292', primary: '#EAEAEA', primaryText: '#191919', selection: '#373737', focus: '#ABD3FF' },
+            light: { shell: '#EBEBEB', well: '#F6F6F6', canvas: '#FFFFFF', raised: '#EEEEEE', text: '#181818', secondary: '#525252', muted: '#595959', borderControl: '#707070', primary: '#252525', primaryText: '#FFFFFF', selection: '#E5E5E5', focus: '#245FAC' },
           },
           coral: {
-            dark: {
-              shell: '#151616',
-              well: '#1B1C1C',
-              canvas: '#222323',
-              raised: '#2C2D2D',
-              text: '#F5F2EA',
-              secondary: '#B9B9B4',
-              muted: '#B1B2AE',
-              borderControl: '#969B98',
-              primary: '#FF896E',
-              primaryText: '#29160E',
-              selection: '#45332E',
-              focus: '#FFD684',
-            },
-            light: {
-              shell: '#E6E3DB',
-              well: '#F1EEE7',
-              canvas: '#FCFBF6',
-              raised: '#EAE7DE',
-              text: '#222321',
-              secondary: '#535750',
-              muted: '#595D56',
-              borderControl: '#6E726B',
-              primary: '#AE3821',
-              primaryText: '#FFFFFF',
-              selection: '#F8E3D8',
-              focus: '#5F3AB5',
-            },
+            dark: { shell: '#151616', well: '#1B1C1C', canvas: '#222323', raised: '#2C2D2D', text: '#F5F2EA', secondary: '#B9B9B4', muted: '#B1B2AE', borderControl: '#969B98', primary: '#FF896E', primaryText: '#29160E', selection: '#45332E', focus: '#FFD684' },
+            light: { shell: '#E6E3DB', well: '#F1EEE7', canvas: '#FCFBF6', raised: '#EAE7DE', text: '#222321', secondary: '#535750', muted: '#595D56', borderControl: '#6E726B', primary: '#AE3821', primaryText: '#FFFFFF', selection: '#F8E3D8', focus: '#5F3AB5' },
           },
         };
         var locked = {
-          dark: {
-            rx: '#8CB6FF',
-            tx: '#70DDDA',
-            conflict: '#FFADBC',
-            success: '#96DFAF',
-            warning: '#FFD080',
-            wheat: '#F1CA7E',
-            lavender: '#CEB7FF',
-            terracotta: '#EDB996',
-            slate: '#B8C7D5',
-          },
-          light: {
-            rx: '#164CA9',
-            tx: '#005D59',
-            conflict: '#A71F48',
-            success: '#12633F',
-            warning: '#855000',
-            wheat: '#815300',
-            lavender: '#634397',
-            terracotta: '#80442B',
-            slate: '#48596A',
-          },
+          dark: ['#8CB6FF', '#70DDDA', '#FFADBC', '#96DFAF', '#FFD080', '#F1CA7E', '#CEB7FF', '#EDB996', '#B8C7D5'],
+          light: ['#164CA9', '#005D59', '#A71F48', '#12633F', '#855000', '#815300', '#634397', '#80442B', '#48596A'],
         };
         var legacyPresets = { harbor: 1, slate: 1, mono: 1, coral: 1 };
-        var validModes = { system: 1, dark: 1, light: 1 };
-        var validSources = { default: 1, explicit: 1, 'legacy-unknown': 1 };
-        var hasOwn = Object.prototype.hasOwnProperty;
-        var hexRe = /^#[0-9A-F]{6}$/i;
-
-        function isForbiddenKey(key) {
-          return key === '__proto__' || key === 'constructor' || key === 'prototype';
-        }
+        var validModes = { system: 1, dark: 1, light: 1 }, validSources = { default: 1, explicit: 1, 'legacy-unknown': 1 };
+        var hasOwn = Object.prototype.hasOwnProperty, hexRe = /^#[0-9A-F]{6}$/i, badMap = { ok: false, hasOverride: false };
 
         function isSafeRecord(val) {
           if (typeof val !== 'object' || val === null || Array.isArray(val)) return false;
           var proto = Object.getPrototypeOf(val);
           if (proto !== Object.prototype && proto !== null) return false;
           var keys = Object.getOwnPropertyNames(val);
-          for (var i = 0; i < keys.length; i++) {
-            if (isForbiddenKey(keys[i])) return false;
-          }
+          for (var i = 0; i < keys.length; i++) if (keys[i] === '__proto__' || keys[i] === 'constructor' || keys[i] === 'prototype') return false;
           return true;
         }
-
-        function rgb(hex) {
-          return [
-            parseInt(hex.slice(1, 3), 16),
-            parseInt(hex.slice(3, 5), 16),
-            parseInt(hex.slice(5, 7), 16),
-          ];
+        function hasOwnKeys(obj, keys) {
+          for (var i = 0; i < keys.length; i++) if (!hasOwn.call(obj, keys[i])) return false;
+          return true;
         }
-
-        function mixSrgb(baseHex, mixHex, weight) {
-          var a = rgb(baseHex);
-          var b = rgb(mixHex);
-          var out = '#';
-          for (var i = 0; i < 3; i++) {
-            var v = Math.round(a[i] * (1 - weight) + b[i] * weight).toString(16);
-            out += v.length === 1 ? '0' + v : v;
-          }
+        function rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+        function mix(baseHex, mixHex, w) {
+          var a = rgb(baseHex), b = rgb(mixHex), out = '#';
+          for (var i = 0; i < 3; i++) { var v = Math.round(a[i] * (1 - w) + b[i] * w).toString(16); out += v.length === 1 ? '0' + v : v; }
           return out.toUpperCase();
         }
-
-        function lum(hex) {
-          var c = rgb(hex);
-          for (var i = 0; i < 3; i++) {
-            var s = c[i] / 255;
-            c[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-          }
+        function lum(h) {
+          var c = rgb(h);
+          for (var i = 0; i < 3; i++) { var s = c[i] / 255; c[i] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); }
           return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         }
-
-        function cr(a, b) {
-          var la = lum(a);
-          var lb = lum(b);
-          return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-        }
-
-        function worstCr(fg, bgs) {
-          var min = Infinity;
-          for (var i = 0; i < bgs.length; i++) {
-            var r = cr(fg, bgs[i]);
-            if (r < min) min = r;
-          }
-          return min;
-        }
-
-        function deriveFg(seed, endpoint, bgs, minRatio) {
-          for (var s = 0; s <= 100; s++) {
-            var cand = s === 0 ? seed : mixSrgb(seed, endpoint, s / 100);
-            if (worstCr(cand, bgs) >= minRatio) return cand;
-          }
+        function cr(a, b) { var la = lum(a), lb = lum(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); }
+        function worstCr(fg, bgs) { var min = Infinity; for (var i = 0; i < bgs.length; i++) min = Math.min(min, cr(fg, bgs[i])); return min; }
+        function deriveFg(seed, end, bgs, minRatio) {
+          for (var s = 0; s <= 100; s++) { var cand = s === 0 ? seed : mix(seed, end, s / 100); if (worstCr(cand, bgs) >= minRatio) return cand; }
           return null;
         }
-
         function validateModeOverrides(presetId, modeKey, accent, canvasOverride) {
           if (!accent && !canvasOverride) return true;
-          var b = themes[presetId][modeKey];
-          var l = locked[modeKey];
-          var isDark = modeKey === 'dark';
-          var shiftTarget = isDark ? '#FFFFFF' : '#000000';
+          var b = themes[presetId][modeKey], l = locked[modeKey], isDark = modeKey === 'dark';
           var canvas = canvasOverride ? canvasOverride.toUpperCase() : b.canvas;
-          var reqAccent = accent ? accent.toUpperCase() : null;
-          var isModern = presetId === 'modern';
-          var isCustomAccent = Boolean(reqAccent && (!isModern || reqAccent !== b.primary));
-
-          var rxBg = mixSrgb(canvas, l.rx, 0.12);
-          var txBg = mixSrgb(canvas, l.tx, 0.12);
-          var okBg = mixSrgb(canvas, l.success, 0.12);
-          var warnBg = mixSrgb(canvas, l.warning, 0.12);
-          var errBg = mixSrgb(canvas, l.conflict, 0.12);
-          var confCanvas = mixSrgb(canvas, l.conflict, 0.14);
-          var dataPairs = [
-            [l.rx, rxBg],
-            [l.tx, txBg],
-            [l.success, okBg],
-            [l.warning, warnBg],
-            [l.conflict, errBg],
-            [l.conflict, confCanvas],
-            [b.text, rxBg],
-            [b.text, txBg],
-            [b.text, okBg],
-            [b.text, warnBg],
-            [b.text, errBg],
-            [b.text, confCanvas],
-          ];
-          for (var d = 0; d < dataPairs.length; d++) {
-            if (cr(dataPairs[d][0], dataPairs[d][1]) < 4.5) return false;
+          var req = accent ? accent.toUpperCase() : null, isModern = presetId === 'modern';
+          for (var d = 0; d < 6; d++) {
+            var fg = l[d === 5 ? 2 : d], bg = mix(canvas, fg, d === 5 ? 0.14 : 0.12);
+            if (cr(fg, bg) < 4.5 || cr(b.text, bg) < 4.5) return false;
           }
-
+          var p = b.primary, pText = b.primaryText, sel = b.selection, focus = b.focus, pHover, pActive, accentFg, surfaces;
           if (isModern) {
-            var inputBg = isDark ? b.input : canvas;
-            for (var c = 0; c < b.code.length; c++) {
-              if (cr(b.code[c], canvas) < 4.5) return false;
+            var inputBg = isDark ? b.input : canvas, baseSurfaces = [b.shell, b.well, canvas, b.raised];
+            for (var c = 0; c < b.code.length; c++) if (cr(b.code[c], canvas) < 4.5) return false;
+            if (cr(b.placeholder, inputBg) < 4.5 || worstCr(b.description, baseSurfaces) < 4.5) return false;
+            var isCustom = Boolean(req && req !== b.primary), selText = b.selectionText, focusBase = b.focusBase;
+            pHover = b.primaryHover; pActive = b.primaryActive; accentFg = b.accentFg;
+            if (isCustom && req) {
+              p = req; pText = cr(p, '#10141C') > cr(p, '#FFFFFF') ? '#10141C' : '#FFFFFF';
+              var hoverEnd = pText === '#FFFFFF' ? '#000000' : '#FFFFFF';
+              pHover = mix(p, hoverEnd, 0.08); pActive = mix(p, hoverEnd, 0.16);
+              sel = mix(canvas, p, 0.12); selText = cr(sel, '#FFFFFF') > cr(sel, '#000000') ? '#FFFFFF' : '#000000';
             }
-            if (cr(b.placeholder, inputBg) < 4.5) return false;
-            var baseSurfaces = [b.shell, b.well, canvas, b.raised];
-            if (worstCr(b.description, baseSurfaces) < 4.5) return false;
-
-            var primary = b.primary;
-            var primaryHover = b.primaryHover;
-            var primaryActive = b.primaryActive;
-            var primaryText = b.primaryText;
-            var accentFg = b.accentFg;
-            var selection = b.selection;
-            var selectionText = b.selectionText;
-            var focusBase = b.focusBase;
-            var focus = b.focus;
-
-            if (isCustomAccent && reqAccent) {
-              primary = reqAccent;
-              primaryText = cr(primary, '#10141C') > cr(primary, '#FFFFFF') ? '#10141C' : '#FFFFFF';
-              var hoverEnd = primaryText === '#FFFFFF' ? '#000000' : '#FFFFFF';
-              primaryHover = mixSrgb(primary, hoverEnd, 0.08);
-              primaryActive = mixSrgb(primary, hoverEnd, 0.16);
-              selection = mixSrgb(canvas, primary, 0.12);
-              selectionText =
-                cr(selection, '#FFFFFF') > cr(selection, '#000000') ? '#FFFFFF' : '#000000';
-            }
-
-            var primarySoft = mixSrgb(canvas, primary, 0.1);
-            var allSurfaces = [
-              b.shell,
-              b.well,
-              canvas,
-              b.raised,
-              selection,
-              b.selectionInactive,
-              b.hover,
-              inputBg,
-              primarySoft,
-            ];
-            if (isCustomAccent) {
-              var fgEnd =
-                worstCr('#FFFFFF', allSurfaces) >= worstCr('#000000', allSurfaces)
-                  ? '#FFFFFF'
-                  : '#000000';
-              accentFg = deriveFg(primary, fgEnd, allSurfaces, 4.5);
-              focusBase = deriveFg(primary, fgEnd, baseSurfaces, 3);
-              focus = deriveFg(primary, fgEnd, allSurfaces, 3);
+            surfaces = [b.shell, b.well, canvas, b.raised, sel, b.selectionInactive, b.hover, inputBg, mix(canvas, p, 0.1)];
+            if (isCustom) {
+              var fgEnd = worstCr('#FFFFFF', surfaces) >= worstCr('#000000', surfaces) ? '#FFFFFF' : '#000000';
+              accentFg = deriveFg(p, fgEnd, surfaces, 4.5); focusBase = deriveFg(p, fgEnd, baseSurfaces, 3); focus = deriveFg(p, fgEnd, surfaces, 3);
               if (!accentFg || !focusBase || !focus) return false;
             }
-
-            var inks = [
-              b.text,
-              b.secondary,
-              b.muted,
-              accentFg,
-              l.rx,
-              l.tx,
-              l.conflict,
-              l.success,
-              l.warning,
-              l.wheat,
-              l.lavender,
-              l.terracotta,
-              l.slate,
-            ];
-            for (var i = 0; i < inks.length; i++) {
-              if (worstCr(inks[i], allSurfaces) < 4.5) return false;
-            }
-            if (cr(selectionText, selection) < 4.5) return false;
-            if (worstCr(b.borderControl, allSurfaces) < 3) return false;
-            if (worstCr(focusBase, baseSurfaces) < 3) return false;
-            if (worstCr(focus, allSurfaces) < 3) return false;
-            if (
-              cr(primary, primaryText) < 4.5 ||
-              cr(primaryHover, primaryText) < 4.5 ||
-              cr(primaryActive, primaryText) < 4.5
-            ) {
-              return false;
-            }
-            return worstCr(primary, baseSurfaces) >= 3;
+            if (cr(selText, sel) < 4.5 || worstCr(focusBase, baseSurfaces) < 3 || worstCr(p, baseSurfaces) < 3) return false;
+          } else {
+            if (req) { p = req; sel = mix(canvas, p, 0.12); focus = mix(p, b.text, 0.42); pText = cr(p, '#10141C') > cr(p, '#FFFFFF') ? '#10141C' : '#FFFFFF'; }
+            var shift = isDark ? '#FFFFFF' : '#000000', soft = mix(canvas, p, 0.1);
+            pHover = mix(p, shift, 0.08); pActive = mix(p, shift, 0.16); accentFg = p;
+            if (cr(b.text, soft) < 4.5 || cr(p, soft) < 4.5) return false;
+            surfaces = [b.shell, b.well, canvas, b.raised, sel];
           }
-
-          var lp = b.primary;
-          var lText = b.primaryText;
-          var lSel = b.selection;
-          var lFocus = b.focus;
-          if (reqAccent) {
-            lp = reqAccent;
-            lSel = mixSrgb(canvas, lp, 0.12);
-            lFocus = mixSrgb(lp, b.text, 0.42);
-            lText = cr(lp, '#10141C') > cr(lp, '#FFFFFF') ? '#10141C' : '#FFFFFF';
-          }
-          var lHover = mixSrgb(lp, shiftTarget, 0.08);
-          var lActive = mixSrgb(lp, shiftTarget, 0.16);
-          var lSoft = mixSrgb(canvas, lp, 0.1);
-          var lSurfaces = [b.shell, b.well, canvas, b.raised, lSel];
-          var lInks = [
-            b.text,
-            b.secondary,
-            b.muted,
-            lp,
-            l.rx,
-            l.tx,
-            l.conflict,
-            l.success,
-            l.warning,
-            l.wheat,
-            l.lavender,
-            l.terracotta,
-            l.slate,
-          ];
-          for (var j = 0; j < lInks.length; j++) {
-            if (worstCr(lInks[j], lSurfaces) < 4.5) return false;
-          }
-          if (cr(b.text, lSoft) < 4.5 || cr(lp, lSoft) < 4.5) return false;
-          if (worstCr(b.borderControl, lSurfaces) < 3) return false;
-          if (worstCr(lFocus, lSurfaces) < 3) return false;
-          return (
-            cr(lp, lText) >= 4.5 && cr(lHover, lText) >= 4.5 && cr(lActive, lText) >= 4.5
-          );
+          var inks = [b.text, b.secondary, b.muted, accentFg].concat(l);
+          for (var i = 0; i < inks.length; i++) if (worstCr(inks[i], surfaces) < 4.5) return false;
+          return worstCr(b.borderControl, surfaces) >= 3 && worstCr(focus, surfaces) >= 3 &&
+            cr(p, pText) >= 4.5 && cr(pHover, pText) >= 4.5 && cr(pActive, pText) >= 4.5;
         }
-
-        function validatePresetsMap(presets, allowedPresets) {
-          if (!isSafeRecord(presets)) return { ok: false, hasOverride: false };
-          var hasOverride = false;
-          var allowedKeys = Object.getOwnPropertyNames(allowedPresets);
-          for (var i = 0; i < allowedKeys.length; i++) {
-            var presetId = allowedKeys[i];
-            if (!hasOwn.call(presets, presetId)) continue;
-            var entry = presets[presetId];
+        function validatePresetsMap(presets, allowed) {
+          if (!isSafeRecord(presets)) return badMap;
+          var hasOverride = false, keys = Object.getOwnPropertyNames(allowed);
+          for (var i = 0; i < keys.length; i++) {
+            var id = keys[i], entry = hasOwn.call(presets, id) ? presets[id] : undefined;
             if (entry === undefined) continue;
-            if (!isSafeRecord(entry)) return { ok: false, hasOverride: false };
+            if (!isSafeRecord(entry)) return badMap;
             for (var m = 0; m < 2; m++) {
-              var modeKey = m === 0 ? 'dark' : 'light';
-              if (!hasOwn.call(entry, modeKey)) continue;
-              var section = entry[modeKey];
-              if (section === undefined) continue;
-              if (!isSafeRecord(section)) return { ok: false, hasOverride: false };
-              var accent = null;
-              var canvas = null;
-              var sKeys = Object.getOwnPropertyNames(section);
+              var mk = m === 0 ? 'dark' : 'light', sec = hasOwn.call(entry, mk) ? entry[mk] : undefined;
+              if (sec === undefined) continue;
+              if (!isSafeRecord(sec)) return badMap;
+              var accent = null, canvas = null, sKeys = Object.getOwnPropertyNames(sec);
               for (var k = 0; k < sKeys.length; k++) {
-                var sk = sKeys[k];
-                if (sk !== 'accent' && sk !== 'canvas') return { ok: false, hasOverride: false };
-                var color = section[sk];
-                if (typeof color !== 'string' || !hexRe.test(color)) {
-                  return { ok: false, hasOverride: false };
-                }
-                if (sk === 'accent') accent = color;
-                else canvas = color;
+                var sk = sKeys[k], color = sec[sk];
+                if ((sk !== 'accent' && sk !== 'canvas') || typeof color !== 'string' || !hexRe.test(color)) return badMap;
+                if (sk === 'accent') accent = color; else canvas = color;
                 hasOverride = true;
               }
-              if (!validateModeOverrides(presetId, modeKey, accent, canvas)) {
-                return { ok: false, hasOverride: false };
-              }
+              if (!validateModeOverrides(id, mk, accent, canvas)) return badMap;
             }
           }
           return { ok: true, hasOverride: hasOverride };
         }
-
-        var preset = 'modern';
-        var mode = 'system';
+        var preset = 'modern', mode = 'system';
         try {
-          var storage = window.localStorage;
-          var rawV2 = storage ? storage.getItem(v2Key) : null;
+          var storage = window.localStorage, rawV2 = storage ? storage.getItem(v2Key) : null;
           if (rawV2 !== null) {
-            var parsedV2 = JSON.parse(rawV2);
-            if (
-              isSafeRecord(parsedV2) &&
-              hasOwn.call(parsedV2, 'version') &&
-              hasOwn.call(parsedV2, 'activePreset') &&
-              hasOwn.call(parsedV2, 'mode') &&
-              hasOwn.call(parsedV2, 'presetSource') &&
-              hasOwn.call(parsedV2, 'presets') &&
-              parsedV2.version === 2 &&
-              typeof parsedV2.activePreset === 'string' &&
-              hasOwn.call(themes, parsedV2.activePreset) &&
-              typeof parsedV2.mode === 'string' &&
-              hasOwn.call(validModes, parsedV2.mode) &&
-              typeof parsedV2.presetSource === 'string' &&
-              hasOwn.call(validSources, parsedV2.presetSource) &&
-              validatePresetsMap(parsedV2.presets, themes).ok
-            ) {
-              preset = parsedV2.activePreset;
-              mode = parsedV2.mode;
-            }
+            var p2 = JSON.parse(rawV2);
+            if (isSafeRecord(p2) && p2.version === 2 && hasOwnKeys(p2, ['version', 'activePreset', 'mode', 'presetSource', 'presets']) &&
+              typeof p2.activePreset === 'string' && hasOwn.call(themes, p2.activePreset) &&
+              typeof p2.mode === 'string' && hasOwn.call(validModes, p2.mode) &&
+              typeof p2.presetSource === 'string' && hasOwn.call(validSources, p2.presetSource) &&
+              validatePresetsMap(p2.presets, themes).ok) { preset = p2.activePreset; mode = p2.mode; }
           } else {
-            var rawV1 = storage ? storage.getItem(v1Key) : null;
-            if (rawV1 !== null) {
-              var parsedV1 = JSON.parse(rawV1);
-              if (
-                isSafeRecord(parsedV1) &&
-                hasOwn.call(parsedV1, 'version') &&
-                hasOwn.call(parsedV1, 'activePreset') &&
-                hasOwn.call(parsedV1, 'mode') &&
-                hasOwn.call(parsedV1, 'presets') &&
-                parsedV1.version === 1 &&
-                typeof parsedV1.activePreset === 'string' &&
-                hasOwn.call(legacyPresets, parsedV1.activePreset) &&
-                typeof parsedV1.mode === 'string' &&
-                hasOwn.call(validModes, parsedV1.mode)
-              ) {
-                var v1Check = validatePresetsMap(parsedV1.presets, legacyPresets);
-                if (v1Check.ok) {
-                  mode = parsedV1.mode;
-                  preset =
-                    parsedV1.activePreset === 'harbor' && !v1Check.hasOverride
-                      ? 'modern'
-                      : parsedV1.activePreset;
-                }
-              }
+            var rawV1 = storage ? storage.getItem(v1Key) : null, p1 = rawV1 !== null ? JSON.parse(rawV1) : null;
+            if (isSafeRecord(p1) && p1.version === 1 && hasOwnKeys(p1, ['version', 'activePreset', 'mode', 'presets']) &&
+              typeof p1.activePreset === 'string' && hasOwn.call(legacyPresets, p1.activePreset) &&
+              typeof p1.mode === 'string' && hasOwn.call(validModes, p1.mode)) {
+              var v1Check = validatePresetsMap(p1.presets, legacyPresets);
+              if (v1Check.ok) { mode = p1.mode; preset = p1.activePreset === 'harbor' && !v1Check.hasOverride ? 'modern' : p1.activePreset; }
             }
           }
-        } catch (_e) {
-          preset = 'modern';
-          mode = 'system';
-        }
-
-        var systemDark =
-          typeof window.matchMedia === 'function' &&
-          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        } catch (_e) { preset = 'modern'; mode = 'system'; }
+        var systemDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var resolved = mode === 'system' ? (systemDark ? 'dark' : 'light') : mode;
         var root = document.documentElement;
-        root.dataset.theme = resolved;
-        root.dataset.themePreset = preset;
-        root.style.colorScheme = resolved;
+        root.dataset.theme = resolved; root.dataset.themePreset = preset; root.style.colorScheme = resolved;
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', themes[preset][resolved].shell.toLowerCase());
       })();

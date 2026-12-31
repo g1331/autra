@@ -48,6 +48,11 @@ DOCUMENT_SIZE_EXEMPT = (
     "docs/adr/archive/",
     "third_party/",
 )
+# UI test & hotspot file-size ratchet limits (Issue #1339).
+UI_TEST_MAX_LINES = 1500
+UI_INDEX_HTML_MAX_LINES = 250
+UI_HOTSPOT_TARGET_LINES = 1500
+UI_SIZE_BASELINE_REL_PATH = Path("tools/python/src/autosar_tooling/ui_size_baseline.json")
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
 PAIRED_TOOLS = ("clang-format", "clang-tidy")
 UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model/overview.ts")
@@ -393,6 +398,114 @@ def document_size_errors(paths: list[Path] | None = None) -> list[str]:
                 f"{name}: {size} bytes exceeds the {limit}-byte document limit; "
                 "trim or split it into focused sub-documents"
             )
+    return errors
+
+
+def _count_lines(path: Path) -> int:
+    # Normalize CRLF so Windows and Linux checkouts count identical lines.
+    return len(path.read_bytes().replace(b"\r\n", b"\n").splitlines())
+
+
+def _load_ui_size_baseline(base: Path) -> dict[str, dict[str, int]]:
+    local = base / UI_SIZE_BASELINE_REL_PATH
+    source = local if local.is_file() else ROOT / UI_SIZE_BASELINE_REL_PATH
+    data = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise TypeError(f"{UI_SIZE_BASELINE_REL_PATH.as_posix()}: expected JSON object")
+    ui_tests = data.get("ui_tests")
+    hotspots = data.get("hotspots")
+    if not isinstance(ui_tests, dict) or not isinstance(hotspots, dict):
+        raise TypeError(
+            f"{UI_SIZE_BASELINE_REL_PATH.as_posix()}: expected 'ui_tests' and 'hotspots' objects"
+        )
+    return {"ui_tests": ui_tests, "hotspots": hotspots}
+
+
+def ui_file_size_errors(
+    root: Path | None = None,
+    *,
+    baseline: dict[str, dict[str, int]] | None = None,
+) -> list[str]:
+    """Enforce line-count caps and non-increasing ratchets for UI tests, index.html, and hotspots."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    baseline_name = UI_SIZE_BASELINE_REL_PATH.as_posix()
+
+    try:
+        loaded = _load_ui_size_baseline(base) if baseline is None else baseline
+    except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+        return [f"{baseline_name}: failed to load UI size ratchet baseline: {error}"]
+
+    ui_tests_baseline = loaded.get("ui_tests", {})
+    hotspots_baseline = loaded.get("hotspots", {})
+    if not isinstance(ui_tests_baseline, dict) or not isinstance(hotspots_baseline, dict):
+        return [f"{baseline_name}: 'ui_tests' and 'hotspots' must be JSON objects"]
+
+    # 1. Hard cap on ui/index.html to prevent inline pre-paint script bloat.
+    index_html = base / "ui" / "index.html"
+    if index_html.is_file():
+        index_lines = _count_lines(index_html)
+        if index_lines > UI_INDEX_HTML_MAX_LINES:
+            errors.append(
+                f"ui/index.html: {index_lines} lines exceeds the "
+                f"{UI_INDEX_HTML_MAX_LINES}-line limit; trim the pre-paint script"
+            )
+
+    # 2. Hard cap on all non-baselined UI test files under ui/tests/.
+    ui_tests_dir = base / "ui" / "tests"
+    if ui_tests_dir.is_dir():
+        test_files = sorted(
+            path
+            for path in ui_tests_dir.rglob("*.test.*")
+            if path.is_file() and path.name.endswith((".test.mjs", ".test.ts"))
+        )
+        for path in test_files:
+            rel = path.relative_to(base).as_posix()
+            if rel in ui_tests_baseline:
+                continue
+            lines = _count_lines(path)
+            if lines > UI_TEST_MAX_LINES:
+                errors.append(
+                    f"{rel}: {lines} lines exceeds the {UI_TEST_MAX_LINES}-line UI test limit; "
+                    "split tests or extract shared fixtures under ui/tests/support/"
+                )
+
+    # 3. Monotonic ratchet on baselined oversized UI test files and hotspots.
+    for rel in sorted(set(ui_tests_baseline) & set(hotspots_baseline)):
+        errors.append(
+            f"{rel}: listed in both 'ui_tests' and 'hotspots' in {baseline_name}; keep one entry"
+        )
+
+    for section, entries, target_limit, label in (
+        ("ui_tests", ui_tests_baseline, UI_TEST_MAX_LINES, "UI test"),
+        ("hotspots", hotspots_baseline, UI_HOTSPOT_TARGET_LINES, "hotspot"),
+    ):
+        for rel, cap in sorted(entries.items()):
+            if not isinstance(cap, int) or isinstance(cap, bool) or cap <= target_limit:
+                errors.append(
+                    f"{rel}: invalid ratchet cap {cap!r} in {baseline_name} ({section}); "
+                    f"expected an integer > {target_limit}"
+                )
+                continue
+            target = base / rel
+            if not target.is_file():
+                errors.append(
+                    f"{rel}: stale entry in {baseline_name} (file no longer exists); "
+                    "remove it from the ratchet baseline"
+                )
+                continue
+            lines = _count_lines(target)
+            if lines > cap:
+                errors.append(
+                    f"{rel}: {lines} lines exceeds {label} ratchet baseline of {cap} lines "
+                    f"(+{lines - cap}); reduce size or split instead of growing this file"
+                )
+            elif lines <= target_limit:
+                errors.append(
+                    f"{rel}: {lines} lines is now within the {target_limit}-line target; "
+                    f"remove it from {baseline_name} to tighten the ratchet"
+                )
+
     return errors
 
 
@@ -1547,6 +1660,8 @@ def check(
     errors.extend(badges)
     oversized = document_size_errors()
     errors.extend(oversized)
+    ui_sizes = ui_file_size_errors()
+    errors.extend(ui_sizes)
     from autosar_tooling import documentation
 
     documents = documentation.check(base, all_links=all_format)
@@ -1574,7 +1689,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; ui size ratchet={len(ui_sizes)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 

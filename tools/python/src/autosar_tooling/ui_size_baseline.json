@@ -1,0 +1,28 @@
+{
+  "ui_tests": {
+    "ui/tests/arch-canvas-m4.test.mjs": 2144,
+    "ui/tests/assembly-and-task-scheduling.test.mjs": 3576,
+    "ui/tests/cross-channel-gateway.test.mjs": 1918,
+    "ui/tests/dbc-delta.test.mjs": 1679,
+    "ui/tests/delivery-preview-and-host-verify.test.mjs": 1796,
+    "ui/tests/did-testbench-link.test.mjs": 1680,
+    "ui/tests/ide-shortcuts-and-quick-open.test.mjs": 1852,
+    "ui/tests/phase0-bswm-lsdur-routing-and-drawer-focus.test.mjs": 2532,
+    "ui/tests/qa-matrix-and-ui-polish.test.mjs": 2196,
+    "ui/tests/save-diff-preview-and-close-copy.test.mjs": 1673,
+    "ui/tests/signature-views.test.mjs": 1578,
+    "ui/tests/testbench-exit-dem-and-dtc-layout.test.mjs": 2221,
+    "ui/tests/testbench.test.mjs": 2217,
+    "ui/tests/theme-appearance.test.mjs": 2291,
+    "ui/tests/toast-error-summary-and-openuri.test.mjs": 1870,
+    "ui/tests/ui-audit-s4b2-regressions.test.mjs": 2330,
+    "ui/tests/ui-state-fixtures.test.mjs": 2123,
+    "ui/tests/vocabulary.test.mjs": 2308,
+    "ui/tests/wave2c-comm-golden.test.mjs": 1578,
+    "ui/tests/workspace-navigation-and-shell.test.mjs": 2360
+  },
+  "hotspots": {
+    "src-tauri/src/desktop.rs": 2191,
+    "ui/src/app/theme.ts": 1986
+  }
+}
