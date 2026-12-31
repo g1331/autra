@@ -364,12 +364,16 @@ describe('#1052 (1): Lightweight System & Peripheral I/O Overview', () => {
     expect(controller.selectObject).toHaveBeenCalledWith('mod-wdgm');
 
     // Unconfigured module: 1-click View in ECUC Tree opens Configuration with unconfigured hint
+    controller.setUnconfiguredModuleHint.mockClear();
     fireEvent.click(view.getByTestId('sysio-open-ecuc-Pwm'));
     expect(controller.clearActiveObject).toHaveBeenCalledTimes(1);
-    expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'Pwm',
-      reason: 'notConfigured',
+    expect(controller.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'Pwm',
+        reason: 'notConfigured',
+      },
     });
+    expect(controller.setUnconfiguredModuleHint).not.toHaveBeenCalled();
 
     // Clicking a pill switches focus cleanly
     fireEvent.click(view.getByTestId('sysio-pill-IoHwAb'));

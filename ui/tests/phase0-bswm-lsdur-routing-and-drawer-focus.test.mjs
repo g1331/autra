@@ -7,8 +7,10 @@ import { buildQuickOpenItems, filterQuickOpenItems } from '../src/app/quickOpen'
 import { ProblemsTable } from '../src/app/Problems';
 import { resolveSmartFixRoute } from '../src/app/problemGuidance';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
+import { SystemIoOverviewView } from '../src/features/views/SystemIoOverviewView';
 import { ConfigurationDocument } from '../src/features/editing/ContainerView';
 import { ObjectInspector } from '../src/features/editing/ObjectEditor';
+import { createProjectActions } from '../src/features/project/projectActions';
 import { initialDomains, reduceWorkbench, workbenchSnapshot } from '../src/app/state';
 import { reconcileProjectionSelection } from '../src/app/refreshQueue';
 import {
@@ -31,6 +33,7 @@ import {
 } from './support/projection-fixtures.mjs';
 import { chooseSelectOption } from './support/select.mjs';
 import {
+  initialState,
   mockCapabilities,
   mockController,
   mockProjection,
@@ -358,10 +361,13 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
 
     fireEvent.click(bswmCard);
     expect(cardCtrl.clearActiveObject).toHaveBeenCalledTimes(1);
-    expect(cardCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'BswM',
-      reason: 'notConfigured',
+    expect(cardCtrl.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'BswM',
+        reason: 'notConfigured',
+      },
     });
+    expect(cardCtrl.setUnconfiguredModuleHint).not.toHaveBeenCalled();
     expect(cardCtrl.selectObject).not.toHaveBeenCalled();
     expect(cardCtrl.openDocument).not.toHaveBeenCalledWith({ kind: 'scheduling' });
     expect(cardCtrl.focusScheduling).not.toHaveBeenCalled();
@@ -525,12 +531,15 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
 
     fireEvent.click(lsdurCard);
     expect(cardCtrl.clearActiveObject).toHaveBeenCalledTimes(1);
-    expect(cardCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'LSduR',
-      reason: 'inferred',
-      inferredFrom: ['PduR', 'CanIf'],
-      suggestedTargets: ['PduR', 'CanIf'],
+    expect(cardCtrl.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'LSduR',
+        reason: 'inferred',
+        inferredFrom: ['PduR', 'CanIf'],
+        suggestedTargets: ['PduR', 'CanIf'],
+      },
     });
+    expect(cardCtrl.setUnconfiguredModuleHint).not.toHaveBeenCalled();
     expect(cardCtrl.openDocument).not.toHaveBeenCalledWith({ kind: 'communication' });
     expect(stageChange).not.toHaveBeenCalled();
     cleanup();
@@ -886,10 +895,13 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
     expect(canTpLsduRCard?.getAttribute('data-config-state')).toBe('unconfigured');
     expect(canTpLsduRCard?.textContent).toContain(translate('editor.arch.notConfigured'));
     fireEvent.click(canTpLsduRCard);
-    expect(canTpCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'LSduR',
-      reason: 'notConfigured',
+    expect(canTpCtrl.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'LSduR',
+        reason: 'notConfigured',
+      },
     });
+    expect(canTpCtrl.setUnconfiguredModuleHint).not.toHaveBeenCalled();
     cleanup();
 
     // 2. Minimal Can + PduR (no CanIf): inferred from PduR / Can only — never lists nonexistent CanIf
@@ -917,12 +929,15 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
     expect(canPdurCard?.getAttribute('data-present')).toBe('true');
     expect(canPdurCard?.getAttribute('data-config-state')).toBe('inferred');
     fireEvent.click(canPdurCard);
-    expect(canPdurCtrl.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'LSduR',
-      reason: 'inferred',
-      inferredFrom: ['PduR', 'Can'],
-      suggestedTargets: ['PduR', 'Can'],
+    expect(canPdurCtrl.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'LSduR',
+        reason: 'inferred',
+        inferredFrom: ['PduR', 'Can'],
+        suggestedTargets: ['PduR', 'Can'],
+      },
     });
+    expect(canPdurCtrl.setUnconfiguredModuleHint).not.toHaveBeenCalled();
     cleanup();
 
     // Banner copy & clickable upstream targets match PduR / Can only (zero CanIf button or text)
@@ -1241,6 +1256,355 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
       expect(view.container.querySelector('[data-field-id="f-canif"]')?.value).toBe('10');
     });
     expect(view.queryByRole('alertdialog')).toBeNull();
+  });
+
+  test('R4 P1: ArchitectureCanvas right-click openInEcucTree & SystemIoOverviewView update unconfiguredModuleHint and configurationViewSeq atomically inside Draft Guard', async () => {
+    const canRoot = makeModule('Can');
+    const canIfRoot = makeModule('CanIf');
+    const pdurRoot = makeModule('PduR');
+    const projection = mockProjection({
+      objects: [canRoot, canIfRoot, pdurRoot],
+      sources: [
+        {
+          sourceId: 'src-ecuc',
+          path: '/workspace/Phase0Ecu/EcucValues.arxml',
+          readonly: false,
+          sha256: '1',
+        },
+      ],
+    });
+    const draftChange = {
+      op: 'create-instance',
+      changeId: 'draft-1',
+      parent: { kind: 'existing', objectId: 'mod-canif' },
+      sourceId: 'src-ecuc',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg',
+      shortName: 'DraftInit',
+    };
+    const makeSession = (overrides = {}) => {
+      const stateRef = {
+        current: {
+          ...initialState(),
+          workspace: mockWorkspace(),
+          projection,
+          activeObjectId: 'mod-canif',
+          objectSelection: ['mod-canif'],
+          changes: [draftChange],
+          configurationViewSeq: 5,
+          unconfiguredModuleHint: null,
+          plannedModuleHelp: { name: 'CDD', description: 'demo' },
+          ...overrides,
+        },
+      };
+      const sess = {
+        state: stateRef.current,
+        stateRef,
+        capabilitiesRef: { current: mockCapabilities({ hasWorkspace: true }) },
+        epoch: { current: 1 },
+        running: { current: false },
+        pendingGuard: { current: null },
+        pendingReplacement: { current: null },
+        changeConfirmation: { current: null },
+        call: vi.fn(),
+        patchState(patch) {
+          stateRef.current = { ...stateRef.current, ...patch };
+          sess.state = stateRef.current;
+        },
+        field(key) {
+          return (value) =>
+            sess.patchState({
+              [key]: typeof value === 'function' ? value(stateRef.current[key]) : value,
+            });
+        },
+      };
+      return sess;
+    };
+
+    const sess = makeSession();
+    const actions = createProjectActions(sess, {});
+    const setUnconfiguredModuleHint = vi.fn((next) => {
+      const cur = sess.stateRef.current;
+      const resolved = typeof next === 'function' ? next(cur.unconfiguredModuleHint) : next;
+      sess.patchState({
+        unconfiguredModuleHint: resolved,
+        ...(resolved !== null ? { configurationViewSeq: (cur.configurationViewSeq ?? 0) + 1 } : {}),
+      });
+    });
+    const ctrl = withCommands(
+      mockController({
+        ...sess.stateRef.current,
+        clearActiveObject: actions.clearActiveObject,
+        guardContext: actions.guardContext,
+        openDocument: actions.openDocument,
+        setUnconfiguredModuleHint,
+        setPlannedModuleHelp: sess.field('plannedModuleHelp'),
+      }),
+    );
+
+    const archView = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(ArchitectureCanvas, { controller: ctrl }),
+      ),
+    );
+
+    // 1. Right-click unconfigured BswM -> "Open in ECUC tree" -> Draft Guard -> Cancel
+    const bswmCard = archView.container.querySelector('.mod-card[data-mod="BswM"]');
+    fireEvent.contextMenu(bswmCard);
+    const bswmMenu = within(await archView.findByRole('menu'));
+    fireEvent.click(
+      bswmMenu.getByRole('menuitem', { name: translate('editor.arch.openInEcucTree') }),
+    );
+    expect(sess.stateRef.current.guard).not.toBeNull();
+    expect(sess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sess.stateRef.current.configurationViewSeq).toBe(5);
+    expect(sess.stateRef.current.activeObjectId).toBe('mod-canif');
+    expect(sess.stateRef.current.changes).toEqual([draftChange]);
+    expect(sess.stateRef.current.plannedModuleHelp).toEqual({ name: 'CDD', description: 'demo' });
+    expect(setUnconfiguredModuleHint).not.toHaveBeenCalled();
+
+    await actions.resolveGuard('cancel');
+    expect(sess.stateRef.current.guard).toBeNull();
+    expect(sess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sess.stateRef.current.configurationViewSeq).toBe(5);
+    expect(sess.stateRef.current.activeObjectId).toBe('mod-canif');
+    expect(sess.stateRef.current.changes).toEqual([draftChange]);
+    expect(sess.stateRef.current.plannedModuleHelp).toEqual({ name: 'CDD', description: 'demo' });
+
+    // 2. Right-click inferred LSduR -> "Open in ECUC tree" -> Draft Guard -> Cancel
+    const lsdurCard = archView.container.querySelector('.mod-card[data-mod="LSduR"]');
+    fireEvent.contextMenu(lsdurCard);
+    const lsdurMenu = within(await archView.findByRole('menu'));
+    fireEvent.click(
+      lsdurMenu.getByRole('menuitem', { name: translate('editor.arch.openInEcucTree') }),
+    );
+    expect(sess.stateRef.current.guard).not.toBeNull();
+    expect(sess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sess.stateRef.current.configurationViewSeq).toBe(5);
+
+    await actions.resolveGuard('cancel');
+    expect(sess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sess.stateRef.current.configurationViewSeq).toBe(5);
+    expect(sess.stateRef.current.activeObjectId).toBe('mod-canif');
+    expect(sess.stateRef.current.changes).toEqual([draftChange]);
+
+    // 3. Repeat inferred LSduR -> Draft Guard -> Discard & continue -> atomic hint & single seq bump
+    fireEvent.contextMenu(lsdurCard);
+    const lsdurMenu2 = within(await archView.findByRole('menu'));
+    fireEvent.click(
+      lsdurMenu2.getByRole('menuitem', { name: translate('editor.arch.openInEcucTree') }),
+    );
+    expect(sess.stateRef.current.guard).not.toBeNull();
+    await actions.resolveGuard('discard');
+    expect(sess.stateRef.current.activeObjectId).toBeNull();
+    expect(sess.stateRef.current.changes).toEqual([]);
+    expect(sess.stateRef.current.plannedModuleHelp).toBeNull();
+    expect(sess.stateRef.current.unconfiguredModuleHint).toEqual({
+      moduleId: 'LSduR',
+      reason: 'inferred',
+      inferredFrom: ['PduR', 'CanIf'],
+      suggestedTargets: ['PduR', 'CanIf'],
+    });
+    expect(sess.stateRef.current.configurationViewSeq).toBe(6);
+    expect(setUnconfiguredModuleHint).not.toHaveBeenCalled();
+
+    // 4. Plain BreadcrumbBar clearActiveObject() resets unconfiguredModuleHint back to null
+    await actions.clearActiveObject();
+    expect(sess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sess.stateRef.current.configurationViewSeq).toBe(7);
+    cleanup();
+
+    // 5. SystemIoOverviewView unconfigured button also routes atomically through Draft Guard
+    const sysSess = makeSession({ configurationViewSeq: 10 });
+    const sysActions = createProjectActions(sysSess, {});
+    const sysCtrl = withCommands(
+      mockController({
+        ...sysSess.stateRef.current,
+        clearActiveObject: sysActions.clearActiveObject,
+        guardContext: sysActions.guardContext,
+        openDocument: sysActions.openDocument,
+        setUnconfiguredModuleHint: vi.fn(),
+      }),
+    );
+    const sysView = render(
+      React.createElement(
+        TooltipProvider,
+        null,
+        React.createElement(SystemIoOverviewView, { controller: sysCtrl }),
+      ),
+    );
+    fireEvent.click(sysView.getByTestId('sysio-open-ecuc-Pwm'));
+    expect(sysSess.stateRef.current.guard).not.toBeNull();
+    expect(sysSess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sysSess.stateRef.current.configurationViewSeq).toBe(10);
+    await sysActions.resolveGuard('cancel');
+    expect(sysSess.stateRef.current.unconfiguredModuleHint).toBeNull();
+    expect(sysSess.stateRef.current.configurationViewSeq).toBe(10);
+    expect(sysSess.stateRef.current.activeObjectId).toBe('mod-canif');
+
+    fireEvent.click(sysView.getByTestId('sysio-open-ecuc-Pwm'));
+    await sysActions.resolveGuard('discard');
+    expect(sysSess.stateRef.current.activeObjectId).toBeNull();
+    expect(sysSess.stateRef.current.unconfiguredModuleHint).toEqual({
+      moduleId: 'Pwm',
+      reason: 'notConfigured',
+    });
+    expect(sysSess.stateRef.current.configurationViewSeq).toBe(11);
+    expect(sysCtrl.setUnconfiguredModuleHint).not.toHaveBeenCalled();
+    cleanup();
+
+    // 6. Compatibility fallback: mock controller without clearActiveObject still uses openDocument + setUnconfiguredModuleHint (guarded if guardContext exists)
+    const fallbackOpen = vi.fn();
+    const fallbackHint = vi.fn();
+    const fallbackHelp = vi.fn();
+    let capturedAction = null;
+    const fallbackGuard = vi.fn((_title, fn) => {
+      capturedAction = fn;
+    });
+    executeModuleNavigation(
+      {
+        setPlannedModuleHelp: fallbackHelp,
+        setUnconfiguredModuleHint: fallbackHint,
+        setInspectorTab: vi.fn(),
+        setInspectorVisible: vi.fn(),
+        guardContext: fallbackGuard,
+        selectObject: vi.fn(),
+        openDocument: fallbackOpen,
+        setCommFocus: vi.fn(),
+        setDiagFocus: vi.fn(),
+      },
+      { kind: 'unconfigured', hint: { moduleId: 'BswM', reason: 'notConfigured' } },
+      { translate },
+    );
+    expect(fallbackGuard).toHaveBeenCalledTimes(1);
+    expect(fallbackOpen).not.toHaveBeenCalled();
+    expect(fallbackHint).not.toHaveBeenCalled();
+    capturedAction();
+    expect(fallbackHelp).toHaveBeenCalledWith(null);
+    expect(fallbackOpen).toHaveBeenCalledWith({ kind: 'configuration' });
+    expect(fallbackHint).toHaveBeenCalledWith({ moduleId: 'BswM', reason: 'notConfigured' });
+  });
+
+  test('R4 P1 (App E2E): ArchitectureCanvas right-click openInEcucTree on unconfigured BswM & inferred LSduR with unsaved draft leaves zero stale banner on Cancel + BreadcrumbBar return, and shows banner on Discard', async () => {
+    const canRoot = makeModule('Can');
+    const canIfRoot = makeModule('CanIf');
+    const pdurRoot = makeModule('PduR');
+    const projection = mockProjection({
+      objects: [canRoot, canIfRoot, pdurRoot],
+      fields: [makeField('f-canif', 'mod-canif', '/AUTOSAR/EcucDefs/CanIf/ParamA', '10')],
+      sources: [
+        {
+          sourceId: 'src-ecuc',
+          path: '/workspace/Phase0Ecu/EcucValues.arxml',
+          readonly: false,
+          sha256: '1',
+        },
+      ],
+    });
+    const view = await openProjectInApp(projection);
+
+    // Stage an unapplied draft on mod-canif
+    await selectQuickOpenEntry(view, 'CanIf', 'object:mod-canif');
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy(),
+    );
+    fireEvent.change(view.container.querySelector('[data-field-id="f-canif"]'), {
+      target: { value: '42' },
+    });
+
+    const openArchitectureView = async () => {
+      fireEvent.click(view.getByRole('button', { name: translate('shell.document.architecture') }));
+      await waitFor(() => expect(view.getByTestId('architecture-canvas')).toBeTruthy());
+    };
+
+    const triggerContextOpenInTree = async (modId) => {
+      const card = view.container.querySelector(`.mod-card[data-mod="${modId}"]`);
+      expect(card).toBeTruthy();
+      fireEvent.contextMenu(card);
+      const menu = within(await view.findByRole('menu'));
+      fireEvent.click(
+        menu.getByRole('menuitem', { name: translate('editor.arch.openInEcucTree') }),
+      );
+    };
+
+    // 1. Return to ArchitectureCanvas, right-click unconfigured BswM & inferred LSduR -> Cancel on Draft Guard
+    await openArchitectureView();
+    await triggerContextOpenInTree('BswM');
+    const bswmCancelDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(bswmCancelDialog).getByRole('button', { name: translate('action.cancel') }),
+    );
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+
+    await triggerContextOpenInTree('LSduR');
+    const lsdurCancelDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(lsdurCancelDialog).getByRole('button', { name: translate('action.cancel') }),
+    );
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+
+    // Active object & staged draft are preserved when returning to Configuration view
+    fireEvent.click(view.getByRole('button', { name: translate('editor.views.ecucTree') }));
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy();
+      expect(view.container.querySelector('[data-field-id="f-canif"]')?.value).toBe('42');
+    });
+
+    // Clicking BreadcrumbBar project chip to return to Configuration overview must NOT resurrect any cancelled banner
+    const projectChip = view.container.querySelector('.project-chip');
+    expect(projectChip).toBeTruthy();
+    fireEvent.click(projectChip);
+    const breadcrumbGuard = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(breadcrumbGuard).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => {
+      expect(view.container.querySelector('.configuration-document')).toBeTruthy();
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeNull();
+    });
+    expect(view.queryByTestId('unconfigured-module-banner')).toBeNull();
+
+    // 2. Re-stage draft -> Architecture right-click BswM -> Discard & continue -> shows BswM banner
+    await selectQuickOpenEntry(view, 'CanIf', 'object:mod-canif');
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy(),
+    );
+    fireEvent.change(view.container.querySelector('[data-field-id="f-canif"]'), {
+      target: { value: '55' },
+    });
+    await openArchitectureView();
+    await triggerContextOpenInTree('BswM');
+    const bswmDiscardDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(bswmDiscardDialog).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => {
+      const banner = view.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('BswM');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('notConfigured');
+    });
+
+    // 3. Re-stage draft -> Architecture right-click LSduR -> Discard & continue -> shows inferred LSduR banner
+    await selectQuickOpenEntry(view, 'CanIf', 'object:mod-canif');
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy(),
+    );
+    fireEvent.change(view.container.querySelector('[data-field-id="f-canif"]'), {
+      target: { value: '66' },
+    });
+    await openArchitectureView();
+    await triggerContextOpenInTree('LSduR');
+    const lsdurDiscardDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(lsdurDiscardDialog).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => {
+      const banner = view.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('LSduR');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('inferred');
+      expect(banner.textContent).toContain('PduR / CanIf');
+    });
   });
 
   test('P1-2: project switch/leave clears unconfigured hints & focus requests; projection refresh reconciles roots, LSduR evidence, and deleted targets', () => {

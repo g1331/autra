@@ -890,11 +890,14 @@ describe('#995/#1009 (3): Shared target resolver for M4 ECUC/LIN modules (includ
 
     fireEvent.click(view.container.querySelector('.mod-card[data-mod="MemAcc"]'));
     expect(controller.clearActiveObject).toHaveBeenCalledTimes(1);
-    expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'MemAcc',
-      reason: 'notConfigured',
+    expect(controller.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'MemAcc',
+        reason: 'notConfigured',
+      },
     });
-    expect(controller.setPlannedModuleHelp).toHaveBeenCalledWith(null);
+    expect(controller.setUnconfiguredModuleHint).not.toHaveBeenCalled();
+    expect(controller.setPlannedModuleHelp).not.toHaveBeenCalled();
     cleanup();
 
     // Verify ConfigurationDocument renders the unconfigured banner when activeObjectId is null
@@ -1299,10 +1302,13 @@ describe('#1009 (4): MemAcc projection, bilingual metrics, honest notConfigured 
 
       fireEvent.click(memAccCard);
       expect(controller.clearActiveObject).toHaveBeenCalledTimes(1);
-      expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-        moduleId: 'MemAcc',
-        reason: 'notConfigured',
+      expect(controller.clearActiveObject).toHaveBeenCalledWith({
+        unconfiguredModuleHint: {
+          moduleId: 'MemAcc',
+          reason: 'notConfigured',
+        },
       });
+      expect(controller.setUnconfiguredModuleHint).not.toHaveBeenCalled();
       expect(controller.openDocument).not.toHaveBeenCalledWith({ kind: 'diagnostics' });
       cleanup();
     }

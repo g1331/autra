@@ -45,6 +45,7 @@ import type {
   DiagFocusRequest,
   SchedFocusRequest,
   SystemIoFocusRequest,
+  UnconfiguredModuleHint,
 } from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
@@ -2809,7 +2810,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     return selected;
   }
 
-  async function clearActiveObject(): Promise<boolean> {
+  async function clearActiveObject(options?: {
+    unconfiguredModuleHint?: UnconfiguredModuleHint | null;
+  }): Promise<boolean> {
     let cleared = false;
     await guardContext(message('activity.chooseConfiguration'), () => {
       const current = stateRef.current;
@@ -2818,6 +2821,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeFieldId: null,
         objectSelection: [],
         inspectorFocusRequest: null,
+        plannedModuleHelp: null,
+        unconfiguredModuleHint: options?.unconfiguredModuleHint ?? null,
         configurationViewSeq: (current.configurationViewSeq ?? 0) + 1,
       });
       openDocument({ kind: 'configuration' });

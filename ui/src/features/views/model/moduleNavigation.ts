@@ -1133,7 +1133,9 @@ export type ModuleNavigationController = {
   setInspectorVisible: (visible: boolean) => void;
   guardContext?: (title: Text, action: () => void | Promise<void>) => void | Promise<void>;
   selectObject: (objectId: string) => void | Promise<unknown>;
-  clearActiveObject?: () => void | Promise<unknown>;
+  clearActiveObject?: (options?: {
+    unconfiguredModuleHint?: UnconfiguredModuleHint | null;
+  }) => void | Promise<unknown>;
   openDocument: (tab: DocumentTab) => void;
   setCommFocus: (focus: CommFocusRequest | null) => void;
   focusCommunication?: (focus: CommFocusRequest) => void;
@@ -1194,13 +1196,13 @@ export function executeModuleNavigation(
   }
 
   if (target.kind === 'unconfigured') {
+    if (typeof controller.clearActiveObject === 'function') {
+      void controller.clearActiveObject({ unconfiguredModuleHint: target.hint });
+      return;
+    }
     const enterUnconfigured = () => {
       controller.setPlannedModuleHelp(null);
-      if (controller.clearActiveObject) {
-        void controller.clearActiveObject();
-      } else {
-        controller.openDocument({ kind: 'configuration' });
-      }
+      controller.openDocument({ kind: 'configuration' });
       controller.setUnconfiguredModuleHint?.(target.hint);
     };
     if (typeof controller.guardContext === 'function') {

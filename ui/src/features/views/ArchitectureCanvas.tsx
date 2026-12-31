@@ -251,14 +251,15 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
   }, [c.projection]);
 
   const openModuleInTree = (mod: ArchModuleNode | { objectId: string | null; id?: string }) => {
-    c.setPlannedModuleHelp(null);
     if ('id' in mod && mod.id) {
       const roots = findModuleRootObjects(c.projection, mod.id);
       if (roots.length > 1) {
+        c.setPlannedModuleHelp(null);
         setModuleObjectPicker({ moduleId: mod.id, candidates: roots });
         return;
       }
       if (roots.length === 1) {
+        c.setPlannedModuleHelp(null);
         c.setUnconfiguredModuleHint?.(null);
         if (c.treeFilter) c.setTreeFilter('');
         void c.selectObject(roots[0].objectId);
@@ -271,33 +272,39 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           comm.channels[0]?.id,
         );
         if (inferred.inferred) {
-          if (c.clearActiveObject) {
-            c.clearActiveObject();
-          } else {
-            c.openDocument({ kind: 'configuration' });
-          }
-          c.setUnconfiguredModuleHint?.({
-            moduleId: 'LSduR',
-            reason: 'inferred',
-            inferredFrom: inferred.evidence,
-            suggestedTargets: inferred.upstreams,
-          });
+          executeModuleNavigation(
+            c,
+            {
+              kind: 'unconfigured',
+              hint: {
+                moduleId: 'LSduR',
+                reason: 'inferred',
+                inferredFrom: inferred.evidence,
+                suggestedTargets: inferred.upstreams,
+              },
+            },
+            { translate: (key) => t(key) },
+          );
           return;
         }
       }
     }
     if (mod.objectId) {
+      c.setPlannedModuleHelp(null);
       c.setUnconfiguredModuleHint?.(null);
       if (c.treeFilter) c.setTreeFilter('');
       void c.selectObject(mod.objectId);
     } else if ('id' in mod && mod.id) {
-      if (c.clearActiveObject) {
-        c.clearActiveObject();
-      } else {
-        c.openDocument({ kind: 'configuration' });
-      }
-      c.setUnconfiguredModuleHint?.({ moduleId: mod.id, reason: 'notConfigured' });
+      executeModuleNavigation(
+        c,
+        {
+          kind: 'unconfigured',
+          hint: { moduleId: mod.id, reason: 'notConfigured' },
+        },
+        { translate: (key) => t(key) },
+      );
     } else {
+      c.setPlannedModuleHelp(null);
       c.openDocument({ kind: 'configuration' });
     }
   };
