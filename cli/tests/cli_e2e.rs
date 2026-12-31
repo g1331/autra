@@ -1400,6 +1400,11 @@ typedef struct { Can_IdType CanId; Can_HwHandleType Hoh; uint8 ControllerId; } C
 typedef struct { PduIdType swPduHandle; uint8 length; Can_IdType id; uint8 *sdu; } Can_PduType;
 typedef enum { CAN_CS_UNINIT = 0, CAN_CS_STARTED = 1, CAN_CS_STOPPED = 2, CAN_CS_SLEEP = 3 } Can_ControllerStateType;
 typedef enum { CAN_ERRORSTATE_ACTIVE = 0, CAN_ERRORSTATE_PASSIVE = 1, CAN_ERRORSTATE_BUSOFF = 2 } Can_ErrorStateType;
+typedef enum {
+    CANTRCV_TRCVMODE_NORMAL = 0x00,
+    CANTRCV_TRCVMODE_SLEEP = 0x01,
+    CANTRCV_TRCVMODE_STANDBY = 0x02
+} CanTrcv_TrcvModeType;
 #endif
 "#,
     )
