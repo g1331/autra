@@ -1755,6 +1755,9 @@ test.each(['zh-CN', 'en'])(
       translate('editor.comm.gw.createdToast', { name: 'Gw_CanIfRx_A_Free' }),
     );
     expect(pdurStatus.textContent).not.toContain('ARXML');
+    expect(pdurStatus.textContent).not.toMatch(
+      /暂不生成 C 代码|C code generation is not yet supported/i,
+    );
     fireEvent.click(within(pdurDialog).getByTestId('gw-create-cancel-btn'));
 
     // 2. COM create dialog renders ARXML-only footer hint and ARXML-only continue-adding toast
@@ -1779,6 +1782,12 @@ test.each(['zh-CN', 'en'])(
     });
     expect(comStatus.textContent).toContain(
       translate('editor.comm.gw.createdComToast', { name: 'GwSig_SpeedRaw' }),
+    );
+    expect(comStatus.textContent).not.toMatch(/Saved|已保存|已写入/i);
+    expect(comStatus.textContent).toContain(
+      language === 'zh-CN'
+        ? '已应用到 ARXML，暂不生成 C 代码'
+        : 'Applied gateway mapping GwSig_SpeedRaw to ARXML. C code generation is not yet supported.',
     );
     fireEvent.click(within(comDialog).getByTestId('gw-create-cancel-btn'));
 
@@ -1889,13 +1898,20 @@ test.each(['zh-CN', 'en'])(
         acceptIntegration: vi.fn(),
       });
       await actions.applyGatewayChange(item.request, { label: item.label });
+      expect(session.stateRef.current.workspace?.dirty).toBe(true);
       expect(session.stateRef.current.notice?.tone).toBe('success');
       const rendered = localize(session.stateRef.current.notice.text);
       expect(rendered).toBe(translate(item.expectedKey, { name: item.label }));
       if (item.expectArxml) {
         expect(rendered).toContain('ARXML');
+        expect(rendered).not.toMatch(/Saved|已保存|已写入/i);
+        expect(rendered).toContain(language === 'zh-CN' ? '已应用' : 'Applied');
+        expect(rendered).toContain(
+          language === 'zh-CN' ? '暂不生成 C 代码' : 'C code generation is not yet supported',
+        );
       } else {
         expect(rendered).not.toContain('ARXML');
+        expect(rendered).not.toMatch(/暂不生成 C 代码|C code generation is not yet supported/i);
       }
     }
   },
