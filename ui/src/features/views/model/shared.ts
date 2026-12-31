@@ -31,9 +31,22 @@ export type FieldLookup = {
   legacyInstanceDefsByParentId: Map<string, InstanceDefinitionOption[]>;
 };
 
+const shortDefNameCache = new Map<string, string>();
+const MAX_SHORT_DEF_CACHE = 4096;
+
 export function shortDefName(definitionId: string | null | undefined): string {
   if (!definitionId) return '';
-  return definitionId.split('#').pop()?.split('/').pop() ?? definitionId;
+  const cached = shortDefNameCache.get(definitionId);
+  if (cached !== undefined) return cached;
+  const hash = definitionId.lastIndexOf('#');
+  const slash = definitionId.lastIndexOf('/');
+  const cut = hash > slash ? hash : slash;
+  const short = cut >= 0 ? definitionId.slice(cut + 1) : definitionId;
+  if (shortDefNameCache.size >= MAX_SHORT_DEF_CACHE) {
+    shortDefNameCache.clear();
+  }
+  shortDefNameCache.set(definitionId, short);
+  return short;
 }
 
 export function sameArrayOrBothEmpty<T>(a: readonly T[], b: readonly T[]): boolean {
@@ -58,76 +71,163 @@ function emptyFieldLookup(): FieldLookup {
   };
 }
 
-/** Builds fast O(1) lookup maps over the current ProjectProjection (cached per projection ref). */
-export function indexProjection(projection: ProjectProjection | null): FieldLookup {
-  if (!projection) return emptyFieldLookup();
-  const cached = projectionIndexCache.get(projection);
-  if (cached) return cached;
+const ASYNC_INDEX_FIELD_THRESHOLD = 500;
+const ASYNC_INDEX_CHUNK_SIZE = 512;
+const DEFAULT_INDEX_BUDGET_MS = 8;
 
-  const byObject = new Map<string, Map<string, FieldDescriptor>>();
-  const byObjectIdList = new Map<string, FieldDescriptor[]>();
-  const byFieldId = new Map<string, FieldDescriptor>();
+export interface AsyncIndexOptions {
+  /** Max synchronous slice duration in ms before yielding a macrotask (default 12 ms). */
+  budgetMs?: number;
+  /** Optional cancellation check polled between slices. */
+  isCancelled?: () => boolean;
+}
+
+function indexNowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function indexYieldMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+type IndexAccumulator = {
+  byObject: Map<string, Map<string, FieldDescriptor>>;
+  byObjectIdList: Map<string, FieldDescriptor[]>;
+  byFieldId: Map<string, FieldDescriptor>;
+  objectById: Map<string, ObjectProjection>;
+  objectByPath: Map<string, ObjectProjection>;
+  childrenByParent: Map<string, ObjectProjection[]>;
+  referencesByObject: Map<string, Map<string, string[]>>;
+};
+
+function createIndexAccumulator(projection: ProjectProjection): IndexAccumulator {
   const objectById = new Map<string, ObjectProjection>();
   const objectByPath = new Map<string, ObjectProjection>();
   const childrenByParent = new Map<string, ObjectProjection[]>();
-  const referencesByObject = new Map<string, Map<string, string[]>>();
-  const referencesByNodeId = new Map<string, ReferenceEdge[]>();
-  const diagnosticsByFieldId = new Map<string, ConfigurationDiagnostic[]>();
-  const legacyCandidatesByFieldId = new Map<string, ReferenceCandidate[]>();
-  const legacyInstanceDefsByParentId = new Map<string, InstanceDefinitionOption[]>();
 
-  for (const obj of projection.objects ?? []) {
+  const objects = projection.objects ?? [];
+  for (let i = 0; i < objects.length; i += 1) {
+    const obj = objects[i];
     objectById.set(obj.objectId, obj);
     objectByPath.set(obj.path, obj);
     if (obj.parentId) {
       let list = childrenByParent.get(obj.parentId);
-      if (!list) childrenByParent.set(obj.parentId, (list = []));
+      if (!list) {
+        list = [];
+        childrenByParent.set(obj.parentId, list);
+      }
       list.push(obj);
     }
   }
 
-  for (const field of projection.fields ?? []) {
+  return {
+    byObject: new Map(),
+    byObjectIdList: new Map(),
+    byFieldId: new Map(),
+    objectById,
+    objectByPath,
+    childrenByParent,
+    referencesByObject: new Map(),
+  };
+}
+
+function indexFieldRange(
+  acc: IndexAccumulator,
+  fields: readonly FieldDescriptor[],
+  startIdx: number,
+  endIdx: number,
+): void {
+  const { byObject, byObjectIdList, byFieldId, objectByPath, referencesByObject } = acc;
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const field = fields[i];
     byFieldId.set(field.fieldId, field);
     let map = byObject.get(field.objectId);
-    if (!map) byObject.set(field.objectId, (map = new Map()));
+    if (!map) {
+      map = new Map();
+      byObject.set(field.objectId, map);
+    }
     const key = shortDefName(field.definitionId);
     if (!map.has(key)) map.set(key, field);
 
     let list = byObjectIdList.get(field.objectId);
-    if (!list) byObjectIdList.set(field.objectId, (list = []));
+    if (!list) {
+      list = [];
+      byObjectIdList.set(field.objectId, list);
+    }
     list.push(field);
 
-    if (field.reference?.state === 'explicit') {
-      let refMap = referencesByObject.get(field.objectId);
-      if (!refMap) referencesByObject.set(field.objectId, (refMap = new Map()));
-      let targets = refMap.get(key);
-      if (!targets) refMap.set(key, (targets = []));
-      if (field.reference.target?.kind === 'existing') {
-        targets.push(field.reference.target.objectId);
-      } else if (field.reference.rawPath) {
-        const resolved = objectByPath.get(field.reference.rawPath);
-        if (resolved) targets.push(resolved.objectId);
+    const ref = field.reference;
+    if (ref?.state === 'explicit') {
+      let targetId: string | undefined;
+      if (ref.target?.kind === 'existing') {
+        targetId = ref.target.objectId;
+      } else if (ref.rawPath) {
+        targetId = objectByPath.get(ref.rawPath)?.objectId;
       }
+      let refMap = referencesByObject.get(field.objectId);
+      if (!refMap) {
+        refMap = new Map();
+        referencesByObject.set(field.objectId, refMap);
+      }
+      let targets = refMap.get(key);
+      if (!targets) {
+        targets = [];
+        refMap.set(key, targets);
+      }
+      if (targetId) targets.push(targetId);
     }
   }
+}
 
-  for (const edge of projection.references ?? []) {
-    let outList = referencesByNodeId.get(edge.objectId);
-    if (!outList) referencesByNodeId.set(edge.objectId, (outList = []));
-    outList.push(edge);
-    if (edge.targetId && edge.targetId !== edge.objectId) {
-      let inList = referencesByNodeId.get(edge.targetId);
-      if (!inList) referencesByNodeId.set(edge.targetId, (inList = []));
-      inList.push(edge);
-    }
+function finalizeProjectionIndex(
+  projection: ProjectProjection,
+  acc: IndexAccumulator,
+): FieldLookup {
+  const {
+    byObject,
+    byObjectIdList,
+    byFieldId,
+    objectById,
+    objectByPath,
+    childrenByParent,
+    referencesByObject,
+  } = acc;
+  const diagnosticsByFieldId = new Map<string, ConfigurationDiagnostic[]>();
+  const legacyCandidatesByFieldId = new Map<string, ReferenceCandidate[]>();
+  const legacyInstanceDefsByParentId = new Map<string, InstanceDefinitionOption[]>();
+
+  // Only supplement `referencesByObject` from `projection.references` when an edge carries
+  // a `targetId` not already resolved by `field.reference` (avoids scanning thousands of
+  // 1-to-1 field-derived edges during initial load).
+  const edges = projection.references ?? [];
+  for (let i = 0; i < edges.length; i += 1) {
+    const edge = edges[i];
     if (!edge.targetId) continue;
     const field = byFieldId.get(edge.fieldId);
     if (!field) continue;
+    const ref = field.reference;
+    if (
+      ref?.state === 'explicit' &&
+      ref.target?.kind === 'existing' &&
+      ref.target.objectId === edge.targetId
+    ) {
+      continue;
+    }
     const key = shortDefName(field.definitionId);
     let refMap = referencesByObject.get(edge.objectId);
-    if (!refMap) referencesByObject.set(edge.objectId, (refMap = new Map()));
+    if (!refMap) {
+      refMap = new Map();
+      referencesByObject.set(edge.objectId, refMap);
+    }
     let targets = refMap.get(key);
-    if (!targets) refMap.set(key, (targets = []));
+    if (!targets) {
+      targets = [];
+      refMap.set(key, targets);
+    }
     if (!targets.includes(edge.targetId)) targets.push(edge.targetId);
   }
 
@@ -150,6 +250,9 @@ export function indexProjection(projection: ProjectProjection | null): FieldLook
     list.push(option);
   }
 
+  // Lazily materialize `referencesByNodeId` on first access (used by References inspector
+  // and fallback extract-channel resolution when integration plan is absent).
+  let cachedReferencesByNodeId: Map<string, ReferenceEdge[]> | null = null;
   const result: FieldLookup = {
     byObject,
     byObjectIdList,
@@ -158,12 +261,91 @@ export function indexProjection(projection: ProjectProjection | null): FieldLook
     objectByPath,
     childrenByParent,
     referencesByObject,
-    referencesByNodeId,
+    get referencesByNodeId() {
+      if (cachedReferencesByNodeId === null) {
+        const byNode = new Map<string, ReferenceEdge[]>();
+        for (let i = 0; i < edges.length; i += 1) {
+          const edge = edges[i];
+          let outList = byNode.get(edge.objectId);
+          if (!outList) {
+            outList = [];
+            byNode.set(edge.objectId, outList);
+          }
+          outList.push(edge);
+          if (edge.targetId && edge.targetId !== edge.objectId) {
+            let inList = byNode.get(edge.targetId);
+            if (!inList) {
+              inList = [];
+              byNode.set(edge.targetId, inList);
+            }
+            inList.push(edge);
+          }
+        }
+        cachedReferencesByNodeId = byNode;
+      }
+      return cachedReferencesByNodeId;
+    },
     diagnosticsByFieldId,
     legacyCandidatesByFieldId,
     legacyInstanceDefsByParentId,
   };
   projectionIndexCache.set(projection, result);
+  return result;
+}
+
+/** Builds fast O(1) lookup maps over the current ProjectProjection (cached per projection ref). */
+export function indexProjection(projection: ProjectProjection | null): FieldLookup {
+  if (!projection) return emptyFieldLookup();
+  const cached = projectionIndexCache.get(projection);
+  if (cached) return cached;
+
+  const acc = createIndexAccumulator(projection);
+  const fields = projection.fields ?? [];
+  indexFieldRange(acc, fields, 0, fields.length);
+  return finalizeProjectionIndex(projection, acc);
+}
+
+/**
+ * Time-sliced async pre-indexing for large projections (`>= 500` fields).
+ * Populates `projectionIndexCache` before React commits so `buildCommunicationModel`
+ * and `pruneSelectionForProjection` hit the cached `FieldLookup` in O(1).
+ */
+export async function indexProjectionAsync(
+  projection: ProjectProjection | null,
+  options?: AsyncIndexOptions,
+): Promise<FieldLookup> {
+  if (!projection) return emptyFieldLookup();
+  const cached = projectionIndexCache.get(projection);
+  if (cached) return cached;
+
+  const fields = projection.fields ?? [];
+  if (fields.length < ASYNC_INDEX_FIELD_THRESHOLD) {
+    return indexProjection(projection);
+  }
+
+  const budgetMs = Math.max(2, options?.budgetMs ?? DEFAULT_INDEX_BUDGET_MS);
+  const isCancelled = options?.isCancelled;
+
+  let sliceStart = indexNowMs();
+  const acc = createIndexAccumulator(projection);
+
+  for (let i = 0; i < fields.length; i += ASYNC_INDEX_CHUNK_SIZE) {
+    if (i > 0 && indexNowMs() - sliceStart >= budgetMs) {
+      await indexYieldMacrotask();
+      if (isCancelled?.()) return emptyFieldLookup();
+      sliceStart = indexNowMs();
+    }
+    const end = Math.min(i + ASYNC_INDEX_CHUNK_SIZE, fields.length);
+    indexFieldRange(acc, fields, i, end);
+  }
+
+  if (indexNowMs() - sliceStart >= budgetMs) {
+    await indexYieldMacrotask();
+    if (isCancelled?.()) return emptyFieldLookup();
+  }
+
+  const result = finalizeProjectionIndex(projection, acc);
+  await indexYieldMacrotask();
   return result;
 }
 

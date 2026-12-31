@@ -97,27 +97,60 @@ export function createOperationRunner(
     if (running.current) return;
     rememberDialogOpener();
     const generation = epoch.current;
+    const runInBatch = <R>(fn: () => R): R => (session.batchState ? session.batchState(fn) : fn());
     try {
       requireReady();
       running.current = true;
-      setBusy(label);
-      if (stage === 'save') {
-        patchState({ notice: null, savePreviewError: null });
-      } else {
-        setNotice(null);
+      runInBatch(() => {
+        setBusy(label);
+        if (stage === 'save') {
+          patchState({ notice: null, savePreviewError: null });
+        } else {
+          setNotice(null);
+        }
+        if (stage)
+          markStage(stage, 'running', composedMessage('controller.operation.running', { label }));
+      });
+      // Defer the mid-operation `applyCapabilities` notification inside `job()` so React
+      // commits capabilities, `onSuccess` projection/dialog close, and `busy: null` atomically
+      // in one render instead of flushing while preview dialogs are still mounted.
+      if (session.deferCapabilitiesFlush) {
+        session.deferCapabilitiesFlush.current = true;
       }
-      if (stage)
-        markStage(stage, 'running', composedMessage('controller.operation.running', { label }));
       const result = await job();
-      if (generation !== epoch.current) return;
-      onSuccess(result);
-      const currentFp = capabilitiesRef.current?.fingerprint ?? null;
-      const projectionFresh =
-        currentFp !== null && stateRef.current.projection?.inputFingerprint === currentFp;
-      if (generation === epoch.current && capabilitiesRef.current?.hasWorkspace && !projectionFresh)
+      if (session.deferCapabilitiesFlush) {
+        session.deferCapabilitiesFlush.current = false;
+      }
+      if (generation !== epoch.current) {
+        session.flushState?.();
+        return;
+      }
+      let needsProjectionRefresh = false;
+      runInBatch(() => {
+        onSuccess(result);
+        const currentFp = capabilitiesRef.current?.fingerprint ?? null;
+        const projectionFresh =
+          currentFp !== null && stateRef.current.projection?.inputFingerprint === currentFp;
+        needsProjectionRefresh = Boolean(
+          generation === epoch.current && capabilitiesRef.current?.hasWorkspace && !projectionFresh,
+        );
+        if (!needsProjectionRefresh && generation === epoch.current) {
+          running.current = false;
+          setBusy(null);
+          setIntegrationProcessing(false);
+        }
+      });
+      if (needsProjectionRefresh) {
         await refreshProjection();
+      }
     } catch (error) {
-      if (generation !== epoch.current) return;
+      if (session.deferCapabilitiesFlush) {
+        session.deferCapabilitiesFlush.current = false;
+      }
+      if (generation !== epoch.current) {
+        session.flushState?.();
+        return;
+      }
       const text = errorText(error);
       const externalSdkOp = operation.kind === 'externalSdk';
       const diagnostics = isPlanDiagnostics(error) ? error : null;
@@ -134,48 +167,56 @@ export function createOperationRunner(
         ...(shouldFocusExternalSdkInput ? { focusAction: 'external-sdk-input' as const } : {}),
         ...(stage === 'save' ? { persistent: true as const } : {}),
       };
-      if (stage === 'save') {
-        const inSavePreview = Boolean(
-          stateRef.current.savePreview || stateRef.current.integrationPreview,
-        );
-        patchState({
-          notice: null,
-          saveErrorNotice: errorNotice,
-          ...(inSavePreview ? { savePreviewError: errorNotice } : {}),
-        });
-      } else {
-        setNotice(errorNotice);
-      }
-      if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
-      if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });
-      if (
-        stateRef.current.workspace?.integrationCandidate &&
-        realConfigDiagnostics &&
-        realConfigDiagnostics.length > 0
-      ) {
-        setIntegrationIssues(realConfigDiagnostics);
-        setIntegrationNotice(
-          operation.kind === 'integrationEdit'
-            ? message('controller.integration.editRejected')
-            : composedMessage('controller.operation.failedLabel', { label }),
-        );
-      }
-      if (stage) markStage(stage, 'failed', text);
-      // A background integration inspection also updates validation, but must not open the drawer.
-      if (stage === 'validate') field('toolWindow')('problems');
-      if (
-        stateRef.current.savingForReplacement &&
-        (operation.kind === 'savePreview' || stage === 'save')
-      ) {
-        pendingReplacement.current = null;
-        patchState({ savingForReplacement: false, replacementReady: false });
-      }
+      runInBatch(() => {
+        if (stage === 'save') {
+          const inSavePreview = Boolean(
+            stateRef.current.savePreview || stateRef.current.integrationPreview,
+          );
+          patchState({
+            notice: null,
+            saveErrorNotice: errorNotice,
+            ...(inSavePreview ? { savePreviewError: errorNotice } : {}),
+          });
+        } else {
+          setNotice(errorNotice);
+        }
+        if (operation.kind === 'handoffImport') field('handoffImportOpen')(true);
+        if (stateRef.current.settingsOpen) setSettingsNotice({ tone: 'error', text });
+        if (
+          stateRef.current.workspace?.integrationCandidate &&
+          realConfigDiagnostics &&
+          realConfigDiagnostics.length > 0
+        ) {
+          setIntegrationIssues(realConfigDiagnostics);
+          setIntegrationNotice(
+            operation.kind === 'integrationEdit'
+              ? message('controller.integration.editRejected')
+              : composedMessage('controller.operation.failedLabel', { label }),
+          );
+        }
+        if (stage) markStage(stage, 'failed', text);
+        // A background integration inspection also updates validation, but must not open the drawer.
+        if (stage === 'validate') field('toolWindow')('problems');
+        if (
+          stateRef.current.savingForReplacement &&
+          (operation.kind === 'savePreview' || stage === 'save')
+        ) {
+          pendingReplacement.current = null;
+          patchState({ savingForReplacement: false, replacementReady: false });
+        }
+      });
     } finally {
-      if (generation === epoch.current) {
-        running.current = false;
-        setBusy(null);
-        setIntegrationProcessing(false);
+      if (session.deferCapabilitiesFlush) {
+        session.deferCapabilitiesFlush.current = false;
       }
+      if (generation === epoch.current) {
+        runInBatch(() => {
+          running.current = false;
+          setBusy(null);
+          setIntegrationProcessing(false);
+        });
+      }
+      session.flushState?.();
     }
   }
 

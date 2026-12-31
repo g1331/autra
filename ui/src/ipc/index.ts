@@ -5,7 +5,10 @@ export type Command = keyof CommandMap;
 export type WorkbenchCommand = {
   [C in Command]: CommandMap[C]['result'] extends { inputFingerprint: string } ? C : never;
 }[Command];
-export type Payload<C extends WorkbenchCommand> = Omit<CommandMap[C]['args'], 'fingerprint'>;
+export type Payload<C extends WorkbenchCommand> = Omit<
+  CommandMap[C]['args'],
+  'fingerprint' | 'knownDefinitionFingerprint'
+>;
 export type CallArgs<C extends WorkbenchCommand> =
   Payload<C> extends Record<string, never>
     ? [payload?: Record<string, never>]

@@ -226,14 +226,85 @@ export function projectNeedsSave({
   return integrationSavePending || Boolean(workspace?.dirty || projection?.dirty);
 }
 
+const projectionBaselineCache = new WeakMap<ProjectProjection, Record<string, string>>();
+const ASYNC_BASELINE_FIELD_THRESHOLD = 500;
+const ASYNC_BASELINE_CHUNK_SIZE = 512;
+const DEFAULT_BASELINE_BUDGET_MS = 8;
+
+function baselineNowMs(): number {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+function baselineYieldMacrotask(): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
+
+/** Returns the cached clean baseline map built directly from `projection.fields`, if present. */
+export function getCachedProjectionBaseline(
+  projection: ProjectProjection | null | undefined,
+): Record<string, string> | undefined {
+  return projection ? projectionBaselineCache.get(projection) : undefined;
+}
+
 /** A clean projection becomes the baseline for modified marks in the tree. */
 export function projectionBaseline(projection: ProjectProjection | null | undefined) {
   if (projection === null) return { savedValues: null };
-  if (projection && !projection.dirty)
-    return {
-      savedValues: Object.fromEntries(
-        projection.fields.map((field) => [field.fieldId, fieldState(field)]),
-      ),
-    };
+  if (projection && !projection.dirty) {
+    const cached = projectionBaselineCache.get(projection);
+    if (cached) return { savedValues: cached };
+    const savedValues: Record<string, string> = {};
+    const fields = projection.fields;
+    for (let i = 0; i < fields.length; i += 1) {
+      const field = fields[i];
+      savedValues[field.fieldId] = fieldState(field);
+    }
+    projectionBaselineCache.set(projection, savedValues);
+    return { savedValues };
+  }
   return {};
+}
+
+/**
+ * Time-sliced async pre-computation of `projectionBaseline` for large clean projections
+ * (`>= 500` fields) so `reduceWorkbench` hits `projectionBaselineCache` in O(1) without
+ * calling `fieldState()` across tens of thousands of fields inside the commit frame.
+ */
+export async function projectionBaselineAsync(
+  projection: ProjectProjection | null | undefined,
+  options?: { budgetMs?: number; isCancelled?: () => boolean },
+): Promise<Record<string, string> | null> {
+  if (!projection || projection.dirty) return null;
+  const cached = projectionBaselineCache.get(projection);
+  if (cached) return cached;
+
+  const fields = projection.fields;
+  if (fields.length < ASYNC_BASELINE_FIELD_THRESHOLD) {
+    return projectionBaseline(projection).savedValues ?? null;
+  }
+
+  const budgetMs = Math.max(2, options?.budgetMs ?? DEFAULT_BASELINE_BUDGET_MS);
+  const isCancelled = options?.isCancelled;
+  const savedValues: Record<string, string> = {};
+  let sliceStart = baselineNowMs();
+
+  for (let i = 0; i < fields.length; i += ASYNC_BASELINE_CHUNK_SIZE) {
+    if (i > 0 && baselineNowMs() - sliceStart >= budgetMs) {
+      await baselineYieldMacrotask();
+      if (isCancelled?.()) return null;
+      sliceStart = baselineNowMs();
+    }
+    const end = Math.min(i + ASYNC_BASELINE_CHUNK_SIZE, fields.length);
+    for (let j = i; j < end; j += 1) {
+      const field = fields[j];
+      savedValues[field.fieldId] = fieldState(field);
+    }
+  }
+
+  projectionBaselineCache.set(projection, savedValues);
+  await baselineYieldMacrotask();
+  return savedValues;
 }

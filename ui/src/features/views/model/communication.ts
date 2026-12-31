@@ -5,7 +5,9 @@ import type {
   ObjectProjection,
   ProjectProjection,
 } from '../../../ipc/types';
+import { fieldState } from '../../project/projectGroups';
 import type { ObjectMarks } from '../../project/projectGroups';
+import { getCachedProjectionBaseline } from '../../project/state';
 import { parseCanIfIdType } from '../../../shared/canIdType';
 import {
   analyzeFrameBitLayout,
@@ -152,6 +154,10 @@ type CommCacheEntry = {
   result: CommunicationModel;
 };
 
+function sameMapOrBothEmpty<K, V>(a: ReadonlyMap<K, V>, b: ReadonlyMap<K, V>): boolean {
+  return a === b || (a.size === 0 && b.size === 0);
+}
+
 const communicationModelCache = new WeakMap<ProjectProjection, CommCacheEntry[]>();
 
 export function buildCommunicationModel(
@@ -182,7 +188,7 @@ export function buildCommunicationModel(
     (entry) =>
       entry.inspection === inspection &&
       sameArrayOrBothEmpty(entry.changes, changes) &&
-      entry.marks === marks &&
+      sameMapOrBothEmpty(entry.marks, marks) &&
       entry.savedValues === savedValues &&
       entry.scalingBySignal === normalizedScaling &&
       entry.frameMetaByFrame === normalizedFrames,
@@ -277,13 +283,13 @@ function computeCommunicationModel(
   }
 
   // Helper to build a CommSignalView from a real ComSignal object (and optional Plan signal).
+  const isCleanSelfBaseline =
+    savedValues !== null &&
+    !projection.dirty &&
+    savedValues === getCachedProjectionBaseline(projection);
   const isFieldModified = (field: FieldDescriptor | null) => {
-    if (!field || !savedValues) return false;
-    const cur = JSON.stringify([
-      field.current,
-      field.reference?.state === 'explicit' ? field.reference.rawPath : null,
-    ]);
-    return savedValues[field.fieldId] !== cur;
+    if (!field || !savedValues || isCleanSelfBaseline) return false;
+    return savedValues[field.fieldId] !== fieldState(field);
   };
 
   const buildSignalFromEcuc = (

@@ -25,14 +25,14 @@ impl LanguageExt for Bindings {
             } else {
                 output.push('{');
                 for (index, (name, _)) in command.args().iter().enumerate() {
+                    let arg_name = name.to_lower_camel_case();
+                    let optional = matches!(
+                        arg_name.as_str(),
+                        "initAppScaffold" | "knownDefinitionFingerprint"
+                    );
                     output.push_str(&format!(
-                        " {}{}: Parameters<typeof commands.{function}>[{index}];",
-                        name.to_lower_camel_case(),
-                        if name.to_lower_camel_case() == "initAppScaffold" {
-                            "?"
-                        } else {
-                            ""
-                        }
+                        " {arg_name}{}: Parameters<typeof commands.{function}>[{index}];",
+                        if optional { "?" } else { "" }
                     ));
                 }
                 output.push('}');
@@ -68,6 +68,8 @@ fn ipc_bindings_export_succeeds() {
     assert!(generated.contains("export type CommandMap = {"));
     assert!(generated.contains("open_demo_ecu_project:"));
     assert_eq!(generated.matches("initAppScaffold?:").count(), 2);
+    assert!(generated.contains("knownDefinitionFingerprint?:"));
+    assert!(generated.contains("CompactProjectionPayload"));
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
     assert!(generated.contains("open_in_file_manager:"));

@@ -33,8 +33,8 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
   const setNotice = field('notice');
   const setIntegrationNotice = field('integrationNotice');
 
-  function syncIntegrationDraftFields(report: IntegrationInspection) {
-    patchState({
+  function integrationDraftPatch(report: IntegrationInspection) {
+    return {
       integrationPreview: null,
       integrationUnapplied: false,
       connectionDrafts: [],
@@ -50,7 +50,11 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
         : {},
       integrationPeriod: applicationPeriodDraft(report.description),
       integrationProcessing: false,
-    });
+    };
+  }
+
+  function syncIntegrationDraftFields(report: IntegrationInspection) {
+    patchState(integrationDraftPatch(report));
   }
 
   function acceptIntegration(report: IntegrationInspection) {
@@ -87,8 +91,8 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
       stages: nextStages,
       integrationInspection: report,
       integrationIssues: report.diagnostics,
+      ...integrationDraftPatch(report),
     });
-    syncIntegrationDraftFields(report);
   }
 
   function restoreIntegrationDraft() {

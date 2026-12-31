@@ -118,10 +118,12 @@ export function multiplicity(lower: number, upper: number | null) {
 
 /** Serialized current state of a field; equal strings mean an unchanged field. */
 export function fieldState(field: Pick<FieldDescriptor, 'current' | 'reference'>): string {
-  return JSON.stringify([
-    field.current,
-    field.reference?.state === 'explicit' ? field.reference.rawPath : null,
-  ]);
+  const val =
+    field.current.state === 'explicit'
+      ? `E:${field.current.value.kind}:${field.current.value.lexeme}`
+      : 'A';
+  const ref = field.reference?.state === 'explicit' ? field.reference.rawPath : '';
+  return `${val}\0${ref}`;
 }
 
 type BaseMarksCacheEntry = {
@@ -130,7 +132,7 @@ type BaseMarksCacheEntry = {
   diagnostics: readonly Pick<ConfigurationDiagnostic, 'objectId' | 'fieldId' | 'severity'>[];
   integrationIssues: readonly Pick<PlanDiagnostic, 'object'>[];
   saved: Readonly<Record<string, string>> | null;
-  fieldObject: Map<string, string>;
+  fieldObject: Map<string, string> | null;
   parents: Map<string, string>;
   baseMarks: Map<string, ObjectMarks>;
   lastChanges: readonly ConfigurationChange[];
@@ -156,10 +158,17 @@ function buildBaseMarks(
       own.set(objectId, (entry = { errors: 0, warnings: 0, modified: false, unapplied: false }));
     return entry;
   };
-  const fieldObject = new Map<string, string>();
-  for (const field of input.fields) fieldObject.set(field.fieldId, field.objectId);
+  let fieldObject: Map<string, string> | null = null;
+  const ensureFieldObject = () => {
+    if (fieldObject === null) {
+      fieldObject = new Map<string, string>();
+      for (const field of input.fields) fieldObject.set(field.fieldId, field.objectId);
+    }
+    return fieldObject;
+  };
   for (const issue of input.diagnostics) {
-    const objectId = issue.objectId ?? (issue.fieldId ? fieldObject.get(issue.fieldId) : undefined);
+    const objectId =
+      issue.objectId ?? (issue.fieldId ? ensureFieldObject().get(issue.fieldId) : undefined);
     if (!objectId) continue;
     if (issue.severity === 'error') mark(objectId).errors++;
     else if (issue.severity === 'warning') mark(objectId).warnings++;
@@ -173,8 +182,14 @@ function buildBaseMarks(
     }
   }
   if (input.saved) {
-    for (const field of input.fields) {
-      if (input.saved[field.fieldId] !== fieldState(field)) mark(field.objectId).modified = true;
+    const saved = input.saved;
+    for (let i = 0; i < input.fields.length; i += 1) {
+      const field = input.fields[i];
+      if (own.get(field.objectId)?.modified) continue;
+      const savedVal = saved[field.fieldId];
+      if (savedVal === undefined || savedVal !== fieldState(field)) {
+        mark(field.objectId).modified = true;
+      }
     }
   }
   const parents = new Map<string, string>();
@@ -244,6 +259,12 @@ export function objectMarks(
   }
   if (input.changes.length === 0) return cached.baseMarks;
   if (cached.lastChanges === input.changes) return cached.lastResult;
+
+  if (cached.fieldObject === null) {
+    const map = new Map<string, string>();
+    for (const field of input.fields) map.set(field.fieldId, field.objectId);
+    cached.fieldObject = map;
+  }
 
   // Overlay only the small set of staged changes onto a shallow copy of the cached base marks.
   const result = new Map(cached.baseMarks);

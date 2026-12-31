@@ -4,8 +4,11 @@ import { invoke as __TAURI_INVOKE } from '@tauri-apps/api/core';
 
 /** Commands */
 export const commands = {
-  projectProjection: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<ProjectProjection>>('project_projection', { fingerprint }),
+  projectProjection: (fingerprint: string, knownDefinitionFingerprint: string | null) =>
+    __TAURI_INVOKE<Reply<ProjectProjection_Serialize>>('project_projection', {
+      fingerprint,
+      knownDefinitionFingerprint,
+    }),
   readProjectSource: (fingerprint: string, sourceId: string) =>
     __TAURI_INVOKE<Reply<string>>('read_project_source', { fingerprint, sourceId }),
   prepareConfigurationChange: (fingerprint: string, changeSet: ChangeSet) =>
@@ -13,21 +16,37 @@ export const commands = {
       fingerprint,
       changeSet,
     }),
-  applyConfigurationChange: (fingerprint: string, changeSet: ChangeSet, changeRevision: string) =>
-    __TAURI_INVOKE<Reply<ChangeOutcome>>('apply_configuration_change', {
+  applyConfigurationChange: (
+    fingerprint: string,
+    changeSet: ChangeSet,
+    changeRevision: string,
+    knownDefinitionFingerprint: string | null,
+  ) =>
+    __TAURI_INVOKE<Reply<ChangeOutcome_Serialize>>('apply_configuration_change', {
       fingerprint,
       changeSet,
       changeRevision,
+      knownDefinitionFingerprint,
     }),
-  importDefinitionCatalog: (fingerprint: string, catalogPath: string) =>
-    __TAURI_INVOKE<Reply<ProjectProjection>>('import_definition_catalog', {
+  importDefinitionCatalog: (
+    fingerprint: string,
+    catalogPath: string,
+    knownDefinitionFingerprint: string | null,
+  ) =>
+    __TAURI_INVOKE<Reply<ProjectProjection_Serialize>>('import_definition_catalog', {
       fingerprint,
       catalogPath,
+      knownDefinitionFingerprint,
     }),
-  removeDefinitionCatalog: (fingerprint: string, catalogId: string) =>
-    __TAURI_INVOKE<Reply<ProjectProjection>>('remove_definition_catalog', {
+  removeDefinitionCatalog: (
+    fingerprint: string,
+    catalogId: string,
+    knownDefinitionFingerprint: string | null,
+  ) =>
+    __TAURI_INVOKE<Reply<ProjectProjection_Serialize>>('remove_definition_catalog', {
       fingerprint,
       catalogId,
+      knownDefinitionFingerprint,
     }),
   openMemberProject: (fingerprint: string, path: string) =>
     __TAURI_INVOKE<Reply<WorkspaceView_Serialize>>('open_member_project', { fingerprint, path }),
@@ -102,11 +121,13 @@ export const commands = {
     fingerprint: string,
     request: DbcDeltaRequest_Deserialize,
     revision: string,
+    knownDefinitionFingerprint: string | null,
   ) =>
     __TAURI_INVOKE<Reply<DbcDeltaApplyOutcome_Serialize>>('apply_dbc_delta_update', {
       fingerprint,
       request,
       revision,
+      knownDefinitionFingerprint,
     }),
   previewDbcChannelAddition: (
     fingerprint: string,
@@ -135,22 +156,30 @@ export const commands = {
     fingerprint: string,
     request: CanChannelRemovalRequest,
     revision: string,
+    knownDefinitionFingerprint: string | null,
   ) =>
     __TAURI_INVOKE<Reply<CanChannelRemovalApplyResult_Serialize>>('apply_can_channel_removal', {
       fingerprint,
       request,
       revision,
+      knownDefinitionFingerprint,
     }),
   previewLdfImport: (fingerprint: string, request: LdfWorkspaceImportRequest) =>
     __TAURI_INVOKE<Reply<LdfWorkspaceImportPreview>>('preview_ldf_import', {
       fingerprint,
       request,
     }),
-  applyLdfImport: (fingerprint: string, request: LdfWorkspaceImportRequest, revision: string) =>
+  applyLdfImport: (
+    fingerprint: string,
+    request: LdfWorkspaceImportRequest,
+    revision: string,
+    knownDefinitionFingerprint: string | null,
+  ) =>
     __TAURI_INVOKE<Reply<LdfImportApplyOutcome_Serialize>>('apply_ldf_import', {
       fingerprint,
       request,
       revision,
+      knownDefinitionFingerprint,
     }),
   linCommunicationProjection: (fingerprint: string, channelPath: string | null) =>
     __TAURI_INVOKE<Reply<LinCommunicationProjection>>('lin_communication_projection', {
@@ -162,11 +191,17 @@ export const commands = {
       fingerprint,
       request,
     }),
-  applyLinScheduleEdit: (fingerprint: string, request: LinScheduleEditRequest, revision: string) =>
+  applyLinScheduleEdit: (
+    fingerprint: string,
+    request: LinScheduleEditRequest,
+    revision: string,
+    knownDefinitionFingerprint: string | null,
+  ) =>
     __TAURI_INVOKE<Reply<LinScheduleEditApplyOutcome_Serialize>>('apply_lin_schedule_edit', {
       fingerprint,
       request,
       revision,
+      knownDefinitionFingerprint,
     }),
   diagnosticDefaults: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<DiagnosticDefaults>>('diagnostic_defaults', { fingerprint }),
@@ -223,11 +258,12 @@ export const commands = {
   initializeApplicationPreviewed: (
     fingerprint: string,
     preview: ApplicationInitializationPreview,
+    knownDefinitionFingerprint: string | null,
   ) =>
-    __TAURI_INVOKE<Reply<ApplicationInitializationOutcome>>('initialize_application_previewed', {
-      fingerprint,
-      preview,
-    }),
+    __TAURI_INVOKE<Reply<ApplicationInitializationOutcome_Serialize>>(
+      'initialize_application_previewed',
+      { fingerprint, preview, knownDefinitionFingerprint },
+    ),
   configureAppearance: (fingerprint: string, appearance: Appearance) =>
     __TAURI_INVOKE<Reply<null>>('configure_appearance', { fingerprint, appearance }),
   configureLanguage: (fingerprint: string, language: Language) =>
@@ -314,10 +350,16 @@ export const commands = {
     __TAURI_INVOKE<Reply<SavePreview>>('preview_integration_save', { fingerprint }),
   saveIntegration: (fingerprint: string, revision: string) =>
     __TAURI_INVOKE<Reply<SaveOutcome_Serialize>>('save_integration', { fingerprint, revision }),
-  undoWorkspace: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('undo_workspace', { fingerprint }),
-  redoWorkspace: (fingerprint: string) =>
-    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('redo_workspace', { fingerprint }),
+  undoWorkspace: (fingerprint: string, knownDefinitionFingerprint: string | null) =>
+    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('undo_workspace', {
+      fingerprint,
+      knownDefinitionFingerprint,
+    }),
+  redoWorkspace: (fingerprint: string, knownDefinitionFingerprint: string | null) =>
+    __TAURI_INVOKE<Reply<HistoryOutcome_Serialize>>('redo_workspace', {
+      fingerprint,
+      knownDefinitionFingerprint,
+    }),
   createProject: (
     fingerprint: string,
     directory: string,
@@ -402,10 +444,15 @@ export const commands = {
     __TAURI_INVOKE<Reply<TestbenchStatusSnapshot_Serialize>>('testbench_status', { fingerprint }),
   inspectExternalSourceChanges: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<ExternalSourceCheck>>('inspect_external_source_changes', { fingerprint }),
-  reloadExternalSources: (fingerprint: string, mode: ExternalReloadMode) =>
+  reloadExternalSources: (
+    fingerprint: string,
+    mode: ExternalReloadMode,
+    knownDefinitionFingerprint: string | null,
+  ) =>
     __TAURI_INVOKE<Reply<ExternalReloadOutcome_Serialize>>('reload_external_sources', {
       fingerprint,
       mode,
+      knownDefinitionFingerprint,
     }),
   buildTestbenchEcu: (
     fingerprint: string,
@@ -553,8 +600,17 @@ export type AppMode = {
 
 export type Appearance = 'light' | 'dark' | 'system';
 
-export type ApplicationInitializationOutcome = {
-  projection: ProjectProjection;
+export type ApplicationInitializationOutcome =
+  ApplicationInitializationOutcome_Serialize | ApplicationInitializationOutcome_Deserialize;
+
+export type ApplicationInitializationOutcome_Deserialize = {
+  projection: ProjectProjection_Deserialize;
+  warnings: LocalizedText[];
+  retainedRecoveryFiles: string[];
+};
+
+export type ApplicationInitializationOutcome_Serialize = {
+  projection: ProjectProjection_Serialize;
   warnings: LocalizedText[];
   retainedRecoveryFiles: string[];
 };
@@ -796,14 +852,14 @@ export type CanChannelRemovalApplyResult =
 
 export type CanChannelRemovalApplyResult_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   stats: CanChannelRemovalStats;
   historyDepth: number;
 };
 
 export type CanChannelRemovalApplyResult_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   stats: CanChannelRemovalStats;
   historyDepth: number;
 };
@@ -922,8 +978,17 @@ export type ChangeImpact = {
   incoming: boolean;
 };
 
-export type ChangeOutcome = {
-  projection: ProjectProjection;
+export type ChangeOutcome = ChangeOutcome_Serialize | ChangeOutcome_Deserialize;
+
+export type ChangeOutcome_Deserialize = {
+  projection: ProjectProjection_Deserialize;
+  selectionId: string | null;
+  createdIds: CreatedObject[];
+  createdFields: CreatedField[];
+};
+
+export type ChangeOutcome_Serialize = {
+  projection: ProjectProjection_Serialize;
   selectionId: string | null;
   createdIds: CreatedObject[];
   createdFields: CreatedField[];
@@ -1020,6 +1085,244 @@ export type CommunicationRuntimeContract = {
   channels: CanRuntimeContract[];
   hardware: CanHardwareContract[];
   partition: PartitionRuntimeContract;
+};
+
+export type CompactField = CompactField_Serialize | CompactField_Deserialize;
+
+export type CompactFieldDefinition =
+  CompactFieldDefinition_Serialize | CompactFieldDefinition_Deserialize;
+
+export type CompactFieldDefinition_Deserialize = {
+  /**  Index into `CompactProjectionPayload.definition_ids`. */
+  d: number;
+  desc?: LocalizedText | null;
+  /**  Index into `CompactProjectionPayload.kinds` (`element_kind`). */
+  ek: number;
+  k?: ValueKind | null;
+  lo?: number;
+  hi?: number | null;
+  u?: string | null;
+  min?: string | null;
+  max?: string | null;
+  e?: string[];
+  dv?: TypedValue | null;
+  dorg?: string | null;
+  /**  Indices into `CompactProjectionPayload.kinds` (`reference_destinations`). */
+  rd?: number[];
+  /**  True when `writable == false` (omitted when writable). */
+  ro?: boolean;
+  /**  Index into `CompactProjectionPayload.reasons`. */
+  r?: number | null;
+};
+
+export type CompactFieldDefinition_Serialize = {
+  /**  Index into `CompactProjectionPayload.definition_ids`. */
+  d: number;
+  desc?: LocalizedText | null;
+  /**  Index into `CompactProjectionPayload.kinds` (`element_kind`). */
+  ek: number;
+  k?: ValueKind | null;
+  lo?: number;
+  hi?: number | null;
+  u?: string | null;
+  min?: string | null;
+  max?: string | null;
+  e?: string[];
+  dv?: TypedValue | null;
+  dorg?: string | null;
+  /**  Indices into `CompactProjectionPayload.kinds` (`reference_destinations`). */
+  rd?: number[];
+  /**  True when `writable == false` (omitted when writable). */
+  ro?: boolean;
+  /**  Index into `CompactProjectionPayload.reasons`. */
+  r?: number | null;
+};
+
+export type CompactField_Deserialize = {
+  i: string;
+  /**  Index into `CompactProjectionPayload.objects`. */
+  o: number;
+  /**  Index into `CompactProjectionPayload.field_definitions`. */
+  d: number;
+  /**  Explicit value lexeme when `current` is `ValueState::Explicit`. */
+  v?: string | null;
+  /**  Explicit value kind ONLY when it differs from `field_definitions[d].k`. */
+  vk?: ValueKind | null;
+  /**  Reference state when `field.reference.is_some()`. */
+  r?: CompactRefState_Deserialize | null;
+  l?: LinkedEdit | null;
+};
+
+export type CompactField_Serialize = {
+  i: string;
+  /**  Index into `CompactProjectionPayload.objects`. */
+  o: number;
+  /**  Index into `CompactProjectionPayload.field_definitions`. */
+  d: number;
+  /**  Explicit value lexeme when `current` is `ValueState::Explicit`. */
+  v?: string | null;
+  /**  Explicit value kind ONLY when it differs from `field_definitions[d].k`. */
+  vk?: ValueKind | null;
+  /**  Reference state when `field.reference.is_some()`. */
+  r?: CompactRefState_Serialize | null;
+  l?: LinkedEdit | null;
+};
+
+export type CompactObject = CompactObject_Serialize | CompactObject_Deserialize;
+
+export type CompactObject_Deserialize = {
+  i: string;
+  /**  Parent index into `CompactProjectionPayload.objects`. */
+  p?: number | null;
+  /**  Source index into `ProjectProjection.sources` (only omitted if source missing). */
+  s?: number | null;
+  /**  Fallback `source_id` when not present in `ProjectProjection.sources`. */
+  sid?: string | null;
+  /**  `short_name`. */
+  n: string;
+  /**  Explicit `path` when it differs from `{parent.path}/{short_name}` (or `/{short_name}` for roots). */
+  pa?: string | null;
+  /**  Index into `CompactProjectionPayload.kinds`. */
+  k: number;
+  /**  Index into `CompactProjectionPayload.definition_ids`. */
+  d?: number | null;
+  /**  True when `writable == false` (omitted when writable). */
+  ro?: boolean;
+  /**  Index into `CompactProjectionPayload.reasons`. */
+  r?: number | null;
+};
+
+export type CompactObject_Serialize = {
+  i: string;
+  /**  Parent index into `CompactProjectionPayload.objects`. */
+  p?: number | null;
+  /**  Source index into `ProjectProjection.sources` (only omitted if source missing). */
+  s?: number | null;
+  /**  Fallback `source_id` when not present in `ProjectProjection.sources`. */
+  sid?: string | null;
+  /**  `short_name`. */
+  n: string;
+  /**  Explicit `path` when it differs from `{parent.path}/{short_name}` (or `/{short_name}` for roots). */
+  pa?: string | null;
+  /**  Index into `CompactProjectionPayload.kinds`. */
+  k: number;
+  /**  Index into `CompactProjectionPayload.definition_ids`. */
+  d?: number | null;
+  /**  True when `writable == false` (omitted when writable). */
+  ro?: boolean;
+  /**  Index into `CompactProjectionPayload.reasons`. */
+  r?: number | null;
+};
+
+export type CompactParentDefs = {
+  /**  Index into `CompactProjectionPayload.objects`. */
+  o: number;
+  /**  Indices into `CompactProjectionPayload.definition_ids`. */
+  d: number[];
+};
+
+/**
+ *  Lossless compact wire transport for `ProjectProjection`.
+ *
+ *  Deduplicates repeated `DefinitionDescriptor`s, interns object/kind/definition IDs into
+ *  dense integer tables, and reconstructs 1-to-1 `ReferenceEdge`s from field references.
+ */
+export type CompactProjectionPayload =
+  CompactProjectionPayload_Serialize | CompactProjectionPayload_Deserialize;
+
+/**
+ *  Lossless compact wire transport for `ProjectProjection`.
+ *
+ *  Deduplicates repeated `DefinitionDescriptor`s, interns object/kind/definition IDs into
+ *  dense integer tables, and reconstructs 1-to-1 `ReferenceEdge`s from field references.
+ */
+export type CompactProjectionPayload_Deserialize = {
+  kinds: string[];
+  definitionIds: string[];
+  reasons?: LocalizedText[];
+  fieldDefinitions: CompactFieldDefinition_Deserialize[];
+  objects: CompactObject_Deserialize[];
+  fields: CompactField_Deserialize[];
+  extraReferences?: ReferenceEdge[];
+  refTargets?: CompactRefTargetGroup[];
+  extraRefTargets?: { [key in string]: ReferenceTarget[] };
+  parentDefs?: CompactParentDefs[];
+  /**
+   *  True when `ProjectProjection.definition_templates` was omitted because the client
+   *  already cached the catalog templates for `definition_fingerprint`.
+   */
+  definitionTemplatesOmitted?: boolean;
+};
+
+/**
+ *  Lossless compact wire transport for `ProjectProjection`.
+ *
+ *  Deduplicates repeated `DefinitionDescriptor`s, interns object/kind/definition IDs into
+ *  dense integer tables, and reconstructs 1-to-1 `ReferenceEdge`s from field references.
+ */
+export type CompactProjectionPayload_Serialize = {
+  kinds: string[];
+  definitionIds: string[];
+  reasons?: LocalizedText[];
+  fieldDefinitions: CompactFieldDefinition_Serialize[];
+  objects: CompactObject_Serialize[];
+  fields: CompactField_Serialize[];
+  extraReferences?: ReferenceEdge[];
+  refTargets?: CompactRefTargetGroup[];
+  extraRefTargets?: { [key in string]: ReferenceTarget[] };
+  parentDefs?: CompactParentDefs[];
+  /**
+   *  True when `ProjectProjection.definition_templates` was omitted because the client
+   *  already cached the catalog templates for `definition_fingerprint`.
+   */
+  definitionTemplatesOmitted?: boolean;
+};
+
+export type CompactRefState = CompactRefState_Serialize | CompactRefState_Deserialize;
+
+export type CompactRefState_Deserialize = {
+  /**  True when `ReferenceState::Absent`. */
+  a?: boolean;
+  /**  Target object index into `objects` when `ObjectRef::Existing`. */
+  t?: number | null;
+  /**  Fallback `object_id` when `ObjectRef::Existing` does not appear in `objects`. */
+  tid?: string | null;
+  /**  Created `change_id` when `ObjectRef::Created`. */
+  c?: string | null;
+  /**  Explicit `raw_path` when unresolved or differing from `objects[t].path`. */
+  p?: string | null;
+  /**  Explicit `dest` index into `kinds` when unresolved or differing from `objects[t].kind`. */
+  k?: number | null;
+  /**  Matching `ReferenceEdge.reason` index into `reasons`. */
+  er?: number | null;
+  /**  True when this explicit reference has no 1-to-1 reconstructed `ReferenceEdge`. */
+  ne?: boolean;
+};
+
+export type CompactRefState_Serialize = {
+  /**  True when `ReferenceState::Absent`. */
+  a?: boolean;
+  /**  Target object index into `objects` when `ObjectRef::Existing`. */
+  t?: number | null;
+  /**  Fallback `object_id` when `ObjectRef::Existing` does not appear in `objects`. */
+  tid?: string | null;
+  /**  Created `change_id` when `ObjectRef::Created`. */
+  c?: string | null;
+  /**  Explicit `raw_path` when unresolved or differing from `objects[t].path`. */
+  p?: string | null;
+  /**  Explicit `dest` index into `kinds` when unresolved or differing from `objects[t].kind`. */
+  k?: number | null;
+  /**  Matching `ReferenceEdge.reason` index into `reasons`. */
+  er?: number | null;
+  /**  True when this explicit reference has no 1-to-1 reconstructed `ReferenceEdge`. */
+  ne?: boolean;
+};
+
+export type CompactRefTargetGroup = {
+  /**  Index into `CompactProjectionPayload.definition_ids`. */
+  d: number;
+  /**  Indices into `CompactProjectionPayload.objects`. */
+  t: number[];
 };
 
 export type CompatibleTaskOption = {
@@ -1374,7 +1677,7 @@ export type DbcDeltaApplyOutcome =
 /**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
 export type DbcDeltaApplyOutcome_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   stats: DbcDeltaStats;
   changedFiles: number;
 };
@@ -1382,7 +1685,7 @@ export type DbcDeltaApplyOutcome_Deserialize = {
 /**  Outcome returned after atomically applying a DBC delta merge to the open workspace. */
 export type DbcDeltaApplyOutcome_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   stats: DbcDeltaStats;
   changedFiles: number;
 };
@@ -2076,7 +2379,7 @@ export type ExternalReloadOutcome =
 
 export type ExternalReloadOutcome_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   snapshot: TestbenchSessionSnapshot_Deserialize;
   reloadedFiles: string[];
   keptUnsavedEdits: boolean;
@@ -2084,7 +2387,7 @@ export type ExternalReloadOutcome_Deserialize = {
 
 export type ExternalReloadOutcome_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   snapshot: TestbenchSessionSnapshot_Serialize;
   reloadedFiles: string[];
   keptUnsavedEdits: boolean;
@@ -2434,13 +2737,13 @@ export type HistoryOutcome = HistoryOutcome_Serialize | HistoryOutcome_Deseriali
 
 export type HistoryOutcome_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   label: LocalizedText;
 };
 
 export type HistoryOutcome_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   label: LocalizedText;
 };
 
@@ -2584,7 +2887,7 @@ export type LdfImportApplyOutcome =
 
 export type LdfImportApplyOutcome_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   linProjection: LinCommunicationProjection;
   stats: LdfWorkspaceImportApplyStats;
   historyDepth: number;
@@ -2592,7 +2895,7 @@ export type LdfImportApplyOutcome_Deserialize = {
 
 export type LdfImportApplyOutcome_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   linProjection: LinCommunicationProjection;
   stats: LdfWorkspaceImportApplyStats;
   historyDepth: number;
@@ -2792,7 +3095,7 @@ export type LinScheduleEditApplyOutcome =
 
 export type LinScheduleEditApplyOutcome_Deserialize = {
   workspace: WorkspaceView_Deserialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Deserialize;
   linProjection: LinCommunicationProjection;
   channelPath: string;
   scheduleTablePath: string;
@@ -2802,7 +3105,7 @@ export type LinScheduleEditApplyOutcome_Deserialize = {
 
 export type LinScheduleEditApplyOutcome_Serialize = {
   workspace: WorkspaceView_Serialize;
-  projection: ProjectProjection;
+  projection: ProjectProjection_Serialize;
   linProjection: LinCommunicationProjection;
   channelPath: string;
   scheduleTablePath: string;
@@ -3301,7 +3604,9 @@ export type ProjectPreferencePatch = {
   externalSdkDirectory?: string | null;
 };
 
-export type ProjectProjection = {
+export type ProjectProjection = ProjectProjection_Serialize | ProjectProjection_Deserialize;
+
+export type ProjectProjection_Deserialize = {
   workspaceEpoch: string;
   inputFingerprint: string;
   ruleSetIdentity: RuleSetIdentity;
@@ -3324,6 +3629,33 @@ export type ProjectProjection = {
   capabilities: ActionCapability[];
   acceptedExtensionDefinitions: ExtensionDefinitionIdentity[];
   dirty: boolean;
+  compact?: CompactProjectionPayload_Deserialize | null;
+};
+
+export type ProjectProjection_Serialize = {
+  workspaceEpoch: string;
+  inputFingerprint: string;
+  ruleSetIdentity: RuleSetIdentity;
+  definitionFingerprint: string;
+  release: string;
+  profile: string;
+  projectPath: string | null;
+  sources: SourceProjection[];
+  objects: ObjectProjection[];
+  fields: FieldDescriptor[];
+  references: ReferenceEdge[];
+  referenceCandidates: ReferenceCandidate[];
+  referenceTargetsByDefinition: { [key in string]: ReferenceTarget[] };
+  instanceDefinitions: InstanceDefinitionOption[];
+  definitionTemplates: { [key in string]: InstanceDefinitionTemplate };
+  parentInstanceDefinitions: { [key in string]: string[] };
+  extensionDefinitions: ExtensionDefinitionView[];
+  diagnostics: ConfigurationDiagnostic[];
+  validation: ScopeValidation[];
+  capabilities: ActionCapability[];
+  acceptedExtensionDefinitions: ExtensionDefinitionIdentity[];
+  dirty: boolean;
+  compact?: CompactProjectionPayload_Serialize | null;
 };
 
 /**  Wire representation of a recent project entry with live path-existence status. */
@@ -4836,7 +5168,10 @@ export type WrittenDbcFile = {
 
 export type CommandMap = {
   project_projection: {
-    args: { fingerprint: Parameters<typeof commands.projectProjection>[0] };
+    args: {
+      fingerprint: Parameters<typeof commands.projectProjection>[0];
+      knownDefinitionFingerprint?: Parameters<typeof commands.projectProjection>[1];
+    };
     result: Awaited<ReturnType<typeof commands.projectProjection>>;
   };
   read_project_source: {
@@ -4858,6 +5193,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.applyConfigurationChange>[0];
       changeSet: Parameters<typeof commands.applyConfigurationChange>[1];
       changeRevision: Parameters<typeof commands.applyConfigurationChange>[2];
+      knownDefinitionFingerprint?: Parameters<typeof commands.applyConfigurationChange>[3];
     };
     result: Awaited<ReturnType<typeof commands.applyConfigurationChange>>;
   };
@@ -4865,6 +5201,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.importDefinitionCatalog>[0];
       catalogPath: Parameters<typeof commands.importDefinitionCatalog>[1];
+      knownDefinitionFingerprint?: Parameters<typeof commands.importDefinitionCatalog>[2];
     };
     result: Awaited<ReturnType<typeof commands.importDefinitionCatalog>>;
   };
@@ -4872,6 +5209,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.removeDefinitionCatalog>[0];
       catalogId: Parameters<typeof commands.removeDefinitionCatalog>[1];
+      knownDefinitionFingerprint?: Parameters<typeof commands.removeDefinitionCatalog>[2];
     };
     result: Awaited<ReturnType<typeof commands.removeDefinitionCatalog>>;
   };
@@ -4949,6 +5287,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.applyDbcDeltaUpdate>[0];
       request: Parameters<typeof commands.applyDbcDeltaUpdate>[1];
       revision: Parameters<typeof commands.applyDbcDeltaUpdate>[2];
+      knownDefinitionFingerprint?: Parameters<typeof commands.applyDbcDeltaUpdate>[3];
     };
     result: Awaited<ReturnType<typeof commands.applyDbcDeltaUpdate>>;
   };
@@ -4979,6 +5318,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.applyCanChannelRemoval>[0];
       request: Parameters<typeof commands.applyCanChannelRemoval>[1];
       revision: Parameters<typeof commands.applyCanChannelRemoval>[2];
+      knownDefinitionFingerprint?: Parameters<typeof commands.applyCanChannelRemoval>[3];
     };
     result: Awaited<ReturnType<typeof commands.applyCanChannelRemoval>>;
   };
@@ -4994,6 +5334,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.applyLdfImport>[0];
       request: Parameters<typeof commands.applyLdfImport>[1];
       revision: Parameters<typeof commands.applyLdfImport>[2];
+      knownDefinitionFingerprint?: Parameters<typeof commands.applyLdfImport>[3];
     };
     result: Awaited<ReturnType<typeof commands.applyLdfImport>>;
   };
@@ -5016,6 +5357,7 @@ export type CommandMap = {
       fingerprint: Parameters<typeof commands.applyLinScheduleEdit>[0];
       request: Parameters<typeof commands.applyLinScheduleEdit>[1];
       revision: Parameters<typeof commands.applyLinScheduleEdit>[2];
+      knownDefinitionFingerprint?: Parameters<typeof commands.applyLinScheduleEdit>[3];
     };
     result: Awaited<ReturnType<typeof commands.applyLinScheduleEdit>>;
   };
@@ -5112,6 +5454,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.initializeApplicationPreviewed>[0];
       preview: Parameters<typeof commands.initializeApplicationPreviewed>[1];
+      knownDefinitionFingerprint?: Parameters<typeof commands.initializeApplicationPreviewed>[2];
     };
     result: Awaited<ReturnType<typeof commands.initializeApplicationPreviewed>>;
   };
@@ -5284,11 +5627,17 @@ export type CommandMap = {
     result: Awaited<ReturnType<typeof commands.saveIntegration>>;
   };
   undo_workspace: {
-    args: { fingerprint: Parameters<typeof commands.undoWorkspace>[0] };
+    args: {
+      fingerprint: Parameters<typeof commands.undoWorkspace>[0];
+      knownDefinitionFingerprint?: Parameters<typeof commands.undoWorkspace>[1];
+    };
     result: Awaited<ReturnType<typeof commands.undoWorkspace>>;
   };
   redo_workspace: {
-    args: { fingerprint: Parameters<typeof commands.redoWorkspace>[0] };
+    args: {
+      fingerprint: Parameters<typeof commands.redoWorkspace>[0];
+      knownDefinitionFingerprint?: Parameters<typeof commands.redoWorkspace>[1];
+    };
     result: Awaited<ReturnType<typeof commands.redoWorkspace>>;
   };
   create_project: {
@@ -5394,6 +5743,7 @@ export type CommandMap = {
     args: {
       fingerprint: Parameters<typeof commands.reloadExternalSources>[0];
       mode: Parameters<typeof commands.reloadExternalSources>[1];
+      knownDefinitionFingerprint?: Parameters<typeof commands.reloadExternalSources>[2];
     };
     result: Awaited<ReturnType<typeof commands.reloadExternalSources>>;
   };

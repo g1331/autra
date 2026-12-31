@@ -2,6 +2,7 @@ import { listen } from '@tauri-apps/api/event';
 import { composedMessage, isMessage, message, persistLanguagePreference } from '../../i18n';
 import type { Text } from '../../i18n';
 import { invoke } from '../../ipc';
+import { hydrateCapabilities } from '../../ipc/hydrateProjection';
 import { native } from '../../ipc/native';
 import type { Appearance, BuildTarget, ExecutionTools, ToolPathOverrides } from '../../ipc/types';
 import { errorText } from '../../shared/ui/forms';
@@ -89,7 +90,7 @@ export function createSettingsActions(session: WorkbenchSession, dependencies: D
       const capVersion = session.capabilitiesVersion?.current;
       const capEpoch = epoch.current;
       try {
-        const refreshed = await invoke('workbench_capabilities');
+        const refreshed = hydrateCapabilities(await invoke('workbench_capabilities'));
         if (seq !== doctorSeq.current || capEpoch !== epoch.current) return;
         if (session.applyCapabilities) {
           session.applyCapabilities(refreshed, { expectedVersion: capVersion });

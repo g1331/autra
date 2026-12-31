@@ -142,6 +142,7 @@ export {
 export {
   shortDefName,
   indexProjection,
+  indexProjectionAsync,
   fieldReferenceCandidates,
   parentInstanceDefinitionOptions,
   resolveCreationTemplate,
@@ -157,9 +158,12 @@ export {
 export {
   formatSignalScaling,
   lookupFrameDbcMeta,
+  parseDbcExtractMetadataFromArxml,
+  parseDbcExtractMetadataFromArxmlAsync,
   parseDbcFrameMetadataFromArxml,
   parseDbcSignalMetadataFromArxml,
   type FrameDbcMeta,
+  type ParsedDbcExtractMetadata,
   type SignalScalingMeta,
   type SignalValueDescription,
 } from './model/signalScaling';

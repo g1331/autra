@@ -1,7 +1,7 @@
 use crate::background;
 use crate::workbench::{
     AppState, Appearance, DialogDirectoryKind, OperationKind, RecentProjectKind, Reply,
-    StoredRecentProject, display_path_string,
+    StoredRecentProject, compact_projection_for_ipc, display_path_string,
 };
 use autosar_config_core::arxml::ProjectCreationPreview;
 use autosar_config_core::project_model::{
@@ -29,14 +29,17 @@ fn check_batch_token(
 pub(crate) async fn project_projection(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
+    known_definition_fingerprint: Option<String>,
     _evaluation: crate::verification::NativeEvaluation,
 ) -> Result<Reply<ProjectProjection>, autosar_config_core::LocalizedText> {
     #[cfg(feature = "native-webdriver")]
     let request = crate::verification::NativeRequest::begin("project_projection", _evaluation);
     let result = background(state, move |state| {
-        state.read_workspace(&fingerprint, |workspace| {
+        let mut reply = state.read_workspace(&fingerprint, |workspace| {
             workspace.project_projection(&fingerprint)
-        })
+        })?;
+        compact_projection_for_ipc(&mut reply.value, known_definition_fingerprint.as_deref());
+        Ok(reply)
     })
     .await;
     #[cfg(feature = "native-webdriver")]
@@ -87,6 +90,7 @@ pub(crate) async fn apply_configuration_change(
     fingerprint: String,
     change_set: ChangeSet,
     change_revision: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<ChangeOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         check_batch_token(&fingerprint, &change_set)?;
@@ -97,7 +101,12 @@ pub(crate) async fn apply_configuration_change(
         )?;
         let mut workspace = operation.snapshot.workspace()?.clone();
         let outcome = workspace.apply_change(&change_set, &change_revision)?;
-        operation.publish_configuration(workspace, outcome)
+        let mut reply = operation.publish_configuration(workspace, outcome)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }
@@ -108,6 +117,7 @@ pub(crate) async fn import_definition_catalog(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     catalog_path: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<ProjectProjection>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
@@ -119,7 +129,9 @@ pub(crate) async fn import_definition_catalog(
         workspace
             .accept_definition_catalog(Path::new(&catalog_path), &state.definition_cache_root()?)?;
         let projection = workspace.project_projection(&fingerprint)?;
-        operation.publish_projection(workspace, projection)
+        let mut reply = operation.publish_projection(workspace, projection)?;
+        compact_projection_for_ipc(&mut reply.value, known_definition_fingerprint.as_deref());
+        Ok(reply)
     })
     .await
 }
@@ -130,6 +142,7 @@ pub(crate) async fn remove_definition_catalog(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     catalog_id: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<ProjectProjection>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
         let operation = state.begin(
@@ -140,7 +153,9 @@ pub(crate) async fn remove_definition_catalog(
         let mut workspace = operation.snapshot.workspace()?.clone();
         workspace.remove_definition_catalog(&catalog_id)?;
         let projection = workspace.project_projection(&fingerprint)?;
-        operation.publish_projection(workspace, projection)
+        let mut reply = operation.publish_projection(workspace, projection)?;
+        compact_projection_for_ipc(&mut reply.value, known_definition_fingerprint.as_deref());
+        Ok(reply)
     })
     .await
 }
@@ -375,6 +390,7 @@ pub(crate) async fn initialize_application_previewed(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     preview: autosar_config_core::arxml::ApplicationInitializationPreview,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<
     Reply<autosar_config_core::arxml::ApplicationInitializationOutcome>,
     autosar_config_core::LocalizedText,
@@ -388,7 +404,12 @@ pub(crate) async fn initialize_application_previewed(
             OperationKind::Edit,
         )?;
         let workspace = operation.snapshot.workspace()?.clone();
-        operation.initialize_application(workspace, &preview)
+        let mut reply = operation.initialize_application(workspace, &preview)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }

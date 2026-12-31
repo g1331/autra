@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { AlertTriangle, ChevronLeft, ChevronRight, Grid3x3 } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import { Badge, Banner, Button, Section } from '../../shared/ui';
@@ -15,7 +15,7 @@ const COLS_PER_ROW = 8;
 const COL_OFFSETS = [0, 1, 2, 3, 4, 5, 6, 7] as const;
 const LEGEND_MAX_NAME_CHARS = 28;
 
-export function CommSignalBitGrid({
+export const CommSignalBitGrid = memo(function CommSignalBitGrid({
   frame,
   selectedSignal,
   hasExplicitSignalSelection = false,
@@ -686,4 +686,4 @@ export function CommSignalBitGrid({
       </div>
     </Section>
   );
-}
+});

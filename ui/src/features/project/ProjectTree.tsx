@@ -73,6 +73,37 @@ const groupLabelKeys: Record<ObjectGroup, string> = {
   other: 'editor.tree.group.other',
 };
 
+function collectSubtreeCollapsibleKeys(root: TreeNode | undefined): string[] {
+  if (!root || root.children.length === 0) return [];
+  const keys: string[] = [];
+  const stack: TreeNode[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.children.length > 0) {
+      keys.push(node.key);
+      for (let i = node.children.length - 1; i >= 0; i -= 1) {
+        stack.push(node.children[i]);
+      }
+    }
+  }
+  return keys;
+}
+
+function hasSubtreeMatch(root: TreeNode | undefined, predicate: (key: string) => boolean): boolean {
+  if (!root || root.children.length === 0) return false;
+  const stack: TreeNode[] = [root];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.children.length > 0) {
+      if (predicate(node.key)) return true;
+      for (let i = 0; i < node.children.length; i += 1) {
+        stack.push(node.children[i]);
+      }
+    }
+  }
+  return false;
+}
+
 export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) {
   const { t, language } = useLocale();
   const actions = useRef(c);
@@ -200,13 +231,57 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     },
     [],
   );
+  const treeCollapsed = treePhase !== 'open';
+  const treeHidden = treePhase === 'hidden';
+  const activeProjection = treeHidden ? null : c.projection;
   const index = useMemo(() => {
-    const projection = c.projection;
-    const objects = projection?.objects ?? [];
+    const objects = activeProjection?.objects ?? [];
+    if (objects.length === 0) {
+      return {
+        tree: [] as TreeNode[],
+        paths: new Map<string, string>(),
+        parents: new Map<string, string>(),
+        collapsibleKeys: [] as string[],
+        nodeByKey: new Map<string, TreeNode>(),
+        byId: new Map<string, (typeof objects)[number]>(),
+      };
+    }
     const tree = groupedObjectTree(objects);
+    const paths = new Map<string, string>();
+    const byId = new Map<string, (typeof objects)[number]>();
+    for (const object of objects) {
+      paths.set(object.objectId, object.path);
+      byId.set(object.objectId, object);
+    }
+    const parents = new Map<string, string>();
+    const collapsibleKeys: string[] = [];
+    const nodeByKey = new Map<string, TreeNode>();
+    const link = (node: TreeNode) => {
+      nodeByKey.set(node.key, node);
+      if (node.children.length > 0) {
+        collapsibleKeys.push(node.key);
+        for (let i = 0; i < node.children.length; i += 1) {
+          const child = node.children[i];
+          parents.set(child.key, node.key);
+          link(child);
+        }
+      }
+    };
+    for (let i = 0; i < tree.length; i += 1) link(tree[i]);
+    return { tree, paths, parents, collapsibleKeys, nodeByKey, byId };
+  }, [activeProjection]);
+  const hasTreeFilter = c.treeFilter.trim().length > 0;
+  // Build lower-case field search haystacks lazily only when the user actively filters the tree.
+  const searchText = useMemo(() => {
+    if (!hasTreeFilter || !activeProjection) return null;
+    const objects = activeProjection.objects ?? [];
     const fieldText = new Map<string, string[]>();
-    for (const field of projection?.fields ?? []) {
-      const values = fieldText.get(field.objectId) ?? [];
+    for (const field of activeProjection.fields ?? []) {
+      let values = fieldText.get(field.objectId);
+      if (!values) {
+        values = [];
+        fieldText.set(field.objectId, values);
+      }
       values.push(
         field.definitionId,
         field.current.state === 'explicit'
@@ -214,45 +289,32 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
           : (field.defaultValue?.lexeme ?? ''),
         field.reference?.state === 'explicit' ? field.reference.rawPath : '',
       );
-      fieldText.set(field.objectId, values);
     }
-    const searchText = new Map<string, string>();
-    const paths = new Map<string, string>();
+    const map = new Map<string, string>();
     for (const object of objects) {
-      paths.set(object.objectId, object.path);
-      searchText.set(
+      const fieldsForObj = fieldText.get(object.objectId);
+      map.set(
         object.objectId,
-        [
-          object.shortName,
-          object.path,
-          object.definitionId,
-          ...(fieldText.get(object.objectId) ?? []),
-        ]
+        [object.shortName, object.path, object.definitionId, ...(fieldsForObj ?? [])]
           .join(' ')
-          .toLocaleLowerCase(),
+          .toLowerCase(),
       );
     }
-    const parents = new Map<string, string>();
-    const collapsibleKeys: string[] = [];
-    const subtreeCollapsible = new Map<string, string[]>();
-    const link = (node: TreeNode): string[] => {
-      const keys: string[] = [];
-      if (node.children.length > 0) {
-        collapsibleKeys.push(node.key);
-        keys.push(node.key);
-      }
-      node.children.forEach((child) => {
-        parents.set(child.key, node.key);
-        keys.push(...link(child));
-      });
-      if (keys.length > 0) subtreeCollapsible.set(node.key, keys);
-      return keys;
-    };
-    tree.forEach(link);
-    const byId = new Map(objects.map((object) => [object.objectId, object]));
-    return { tree, searchText, paths, parents, collapsibleKeys, subtreeCollapsible, byId };
-  }, [c.projection]);
-  const marks = useObjectMarks(c, index.tree);
+    return map;
+  }, [hasTreeFilter, activeProjection]);
+  const markSource = useMemo(
+    () =>
+      treeHidden
+        ? {
+            projection: null,
+            integrationIssues: c.integrationIssues,
+            savedValues: null,
+            changes: c.changes,
+          }
+        : c,
+    [treeHidden, c],
+  );
+  const marks = useObjectMarks(markSource, index.tree);
   const objectRevealRequest = c.treeRevealRequest?.kind === 'object' ? c.treeRevealRequest : null;
   const sourceRevealRequest = c.treeRevealRequest?.kind === 'source' ? c.treeRevealRequest : null;
   const effectiveObjectRevealId = objectRevealRequest ? objectRevealRequest.id : c.treeRevealId;
@@ -279,7 +341,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     incomingRevealedSourceId ??
     (highlightedSource?.docKey === currentDocKey ? highlightedSource.sourceId : null);
   const model = useMemo(() => {
-    const query = c.treeFilter.trim().toLocaleLowerCase();
+    const query = c.treeFilter.trim().toLowerCase();
     const revealed = new Set<string>();
     let ancestor = effectiveObjectRevealId ? index.parents.get(effectiveObjectRevealId) : undefined;
     while (ancestor && !revealed.has(ancestor)) {
@@ -324,8 +386,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       // Single O(N) bottom-up pass: a node matches when it or any descendant matches the query.
       const matched = new Set<string>();
       const markMatches = (node: TreeNode): boolean => {
-        let hit =
-          node.type === 'object' && Boolean(index.searchText.get(node.key)?.includes(query));
+        let hit = node.type === 'object' && Boolean(searchText?.get(node.key)?.includes(query));
         for (const child of node.children) {
           if (markMatches(child)) hit = true;
         }
@@ -354,15 +415,15 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       visitFiltered(index.tree, 1, null);
     }
     return { rows, rowIndexByKey, lastDescendantByKey, hasExpandedCollapsible };
-  }, [index, c.treeFilter, effectiveObjectRevealId, collapsed]);
+  }, [index, searchText, c.treeFilter, effectiveObjectRevealId, collapsed]);
   const isFiltered = c.treeFilter.trim().length > 0;
   const activeInRows = c.activeObjectId ? model.rowIndexByKey.has(c.activeObjectId) : false;
   const canCollapseAll = c.treeMode === 'objects' && !isFiltered && model.hasExpandedCollapsible;
   const selectionSet = useMemo(() => new Set(c.objectSelection), [c.objectSelection]);
   const expandSubtree = useCallback(
     (key: string) => {
-      const keys = index.subtreeCollapsible.get(key);
-      if (!keys?.length) return;
+      const keys = collectSubtreeCollapsibleKeys(index.nodeByKey.get(key));
+      if (!keys.length) return;
       actions.current.setTreeRevealId(null);
       markExpandedParent(key);
       setCollapsed((previous) => {
@@ -371,12 +432,12 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         return next;
       });
     },
-    [index.subtreeCollapsible, markExpandedParent],
+    [index.nodeByKey, markExpandedParent],
   );
   const collapseSubtree = useCallback(
     (key: string) => {
-      const keys = index.subtreeCollapsible.get(key);
-      if (!keys?.length) return;
+      const keys = collectSubtreeCollapsibleKeys(index.nodeByKey.get(key));
+      if (!keys.length) return;
       actions.current.setTreeRevealId(null);
       clearJustExpanded();
       setCollapsed((previous) => {
@@ -385,7 +446,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         return next;
       });
     },
-    [index.subtreeCollapsible, clearJustExpanded],
+    [index.nodeByKey, clearJustExpanded],
   );
   const toggleSingle = useCallback(
     (key: string, expanded: boolean) => {
@@ -406,18 +467,14 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       c.treeMode !== 'objects' || isFiltered
         ? null
         : {
-            canExpand: (treeKey: string) => {
-              const keys = index.subtreeCollapsible.get(treeKey);
-              return Boolean(keys?.some((entry) => collapsed.has(entry)));
-            },
-            canCollapse: (treeKey: string) => {
-              const keys = index.subtreeCollapsible.get(treeKey);
-              return Boolean(keys?.some((entry) => !collapsed.has(entry)));
-            },
+            canExpand: (treeKey: string) =>
+              hasSubtreeMatch(index.nodeByKey.get(treeKey), (entry) => collapsed.has(entry)),
+            canCollapse: (treeKey: string) =>
+              hasSubtreeMatch(index.nodeByKey.get(treeKey), (entry) => !collapsed.has(entry)),
             expandSubtree,
             collapseSubtree,
           },
-    [c.treeMode, isFiltered, index.subtreeCollapsible, collapsed, expandSubtree, collapseSubtree],
+    [c.treeMode, isFiltered, index.nodeByKey, collapsed, expandSubtree, collapseSubtree],
   );
   function collapseAll() {
     if (!canCollapseAll) return;
@@ -582,7 +639,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     objectRevealRequest,
   ]);
   const objectRows = useMemo(() => {
-    if (c.treeMode !== 'objects') return null;
+    if (treeHidden || c.treeMode !== 'objects') return null;
     return mounted.map((position) => {
       const {
         node,
@@ -611,9 +668,10 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
         object
           ? void actions.current.selectObject(object.objectId, multiple)
           : toggleSingle(node.key, expanded);
-      const subtreeKeys = node.children.length ? index.subtreeCollapsible.get(node.key) : undefined;
       const canExpandSubtree = Boolean(
-        !isFiltered && subtreeKeys?.some((entry) => collapsed.has(entry)),
+        !isFiltered &&
+        node.children.length > 0 &&
+        hasSubtreeMatch(node, (entry) => collapsed.has(entry)),
       );
       const canCollapseSubtree = Boolean(!isFiltered && node.children.length > 0 && expanded);
       const row = (
@@ -739,6 +797,7 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       return row;
     });
   }, [
+    treeHidden,
     model,
     marks,
     index,
@@ -860,8 +919,49 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
       onClick={collapseAll}
     />
   );
-  const treeCollapsed = treePhase !== 'open';
-  const treeHidden = treePhase === 'hidden';
+  if (treeHidden) {
+    const hasLoadedObjects = (c.projection?.objects?.length ?? 0) > 0;
+    const sources = c.projection?.sources ?? [];
+    return (
+      <aside
+        ref={asideRef}
+        className="project-tree is-collapsed"
+        data-tree-overlay={c.treeNarrowViewport ? 'true' : undefined}
+        aria-label={t('editor.tree.heading')}
+        hidden
+        aria-hidden="true"
+        inert
+      >
+        <div className="panel-tabs">
+          <Tabs
+            id="tree"
+            label={t('editor.tree.views')}
+            selected={c.treeMode}
+            onSelect={c.setTreeMode}
+            items={[
+              { key: 'objects', label: t('editor.tree.objects') },
+              { key: 'files', label: t('editor.tree.files') },
+            ]}
+          />
+        </div>
+        {c.treeMode === 'files' ? (
+          sources.map((source) => (
+            <Button
+              key={source.sourceId}
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => void c.readSource(source.sourceId)}
+            >
+              {labelFromPath(source.path)}
+            </Button>
+          ))
+        ) : hasLoadedObjects ? (
+          <div role="treeitem" aria-hidden="true" />
+        ) : null}
+      </aside>
+    );
+  }
   return (
     <aside
       ref={asideRef}

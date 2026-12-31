@@ -1,6 +1,7 @@
 use crate::background;
 use crate::workbench::{
     AppState, DialogDirectoryKind, OperationKind, ProjectPreferencePatch, Reply,
+    compact_projection_for_ipc,
 };
 use autosar_config_core::dbc::{
     CanChannelRemovalPreview, CanChannelRemovalRequest, CanChannelRemovalStats,
@@ -230,9 +231,15 @@ pub(crate) async fn apply_dbc_delta_update(
     fingerprint: String,
     request: DbcDeltaRequest,
     revision: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<DbcDeltaApplyOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        run_apply_dbc_delta_update(&state, &fingerprint, &request, &revision)
+        let mut reply = run_apply_dbc_delta_update(&state, &fingerprint, &request, &revision)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }
@@ -371,9 +378,15 @@ pub(crate) async fn apply_can_channel_removal(
     fingerprint: String,
     request: CanChannelRemovalRequest,
     revision: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<CanChannelRemovalApplyResult>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        run_apply_can_channel_removal(&state, &fingerprint, &request, &revision)
+        let mut reply = run_apply_can_channel_removal(&state, &fingerprint, &request, &revision)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }

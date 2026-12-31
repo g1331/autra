@@ -1,5 +1,7 @@
 use crate::background;
-use crate::workbench::{AppState, DialogDirectoryKind, OperationKind, Reply};
+use crate::workbench::{
+    AppState, DialogDirectoryKind, OperationKind, Reply, compact_projection_for_ipc,
+};
 use autosar_config_core::WorkspaceView;
 use autosar_config_core::ldf::{
     LdfWorkspaceImportApplyStats, LdfWorkspaceImportPreview, LdfWorkspaceImportRequest,
@@ -162,9 +164,15 @@ pub(crate) async fn apply_ldf_import(
     fingerprint: String,
     request: LdfWorkspaceImportRequest,
     revision: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<LdfImportApplyOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        run_apply_ldf_import(&state, &fingerprint, &request, &revision)
+        let mut reply = run_apply_ldf_import(&state, &fingerprint, &request, &revision)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }
@@ -202,9 +210,15 @@ pub(crate) async fn apply_lin_schedule_edit(
     fingerprint: String,
     request: LinScheduleEditRequest,
     revision: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<LinScheduleEditApplyOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        run_apply_lin_schedule_edit(&state, &fingerprint, &request, &revision)
+        let mut reply = run_apply_lin_schedule_edit(&state, &fingerprint, &request, &revision)?;
+        compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }

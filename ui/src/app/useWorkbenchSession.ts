@@ -3,6 +3,15 @@ import type { Dispatch, SetStateAction } from 'react';
 import { composedMessage, message, ProductError } from '../i18n';
 import type { Text } from '../i18n';
 import { invoke } from '../ipc';
+import {
+  COMPACT_PROJECTION_COMMANDS,
+  extractReplyProjection,
+  getCachedDefinitionFingerprint,
+  hydrateCapabilities,
+  hydrateIpcResultAsync,
+} from '../ipc/hydrateProjection';
+import { indexProjectionAsync } from '../features/views/model/shared';
+import { projectionBaselineAsync } from '../features/project/state';
 import { native } from '../ipc/native';
 import type { CallArgs, Value, WorkbenchCommand } from '../ipc';
 import type { CommandMap } from '../ipc/bindings';
@@ -30,6 +39,71 @@ import {
 import type { WorkbenchState } from './state';
 import type { CapturedUdsEntryMeta, PreferencePersistQueue, WorkbenchSession } from './session';
 
+function shallowJsonEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a == null || b == null || typeof a !== 'object' || typeof b !== 'object') return false;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
+ * Checks whether two `WorkbenchCapabilities` snapshots carry identical UI-visible state.
+ * Read-only IPC commands (`inspect_integration`, `gateway_projection`, `read_project_source`)
+ * return a fresh JSON object whose fields match the previous snapshot; skipping redundant
+ * `patchState({ capabilities })` avoids full-app synchronous React re-renders.
+ */
+function areCapabilitiesEqual(
+  previous: WorkbenchCapabilities | null,
+  next: WorkbenchCapabilities,
+): boolean {
+  if (!previous) return false;
+  if (previous === next) return true;
+  if (
+    previous.fingerprint !== next.fingerprint ||
+    previous.definitionFingerprint !== next.definitionFingerprint ||
+    previous.target !== next.target ||
+    previous.deliveryMode !== next.deliveryMode ||
+    previous.withAppTests !== next.withAppTests ||
+    previous.nativeExecution !== next.nativeExecution ||
+    previous.hasWorkspace !== next.hasWorkspace ||
+    previous.canUndo !== next.canUndo ||
+    previous.canRedo !== next.canRedo ||
+    previous.appearance !== next.appearance ||
+    previous.language !== next.language ||
+    previous.appVersion !== next.appVersion ||
+    previous.updateChannel !== next.updateChannel ||
+    previous.updaterConfigured !== next.updaterConfigured ||
+    previous.verificationMode !== next.verificationMode ||
+    previous.autoReopenLastProject !== next.autoReopenLastProject ||
+    previous.hasPendingExternalOpen !== next.hasPendingExternalOpen
+  ) {
+    return false;
+  }
+  const prevSha = previous.ruleSetIdentity?.sha256 ?? null;
+  const nextSha = next.ruleSetIdentity?.sha256 ?? null;
+  if (prevSha !== nextSha) return false;
+  if (
+    (previous.ruleCoverage?.length ?? 0) !== (next.ruleCoverage?.length ?? 0) ||
+    previous.ruleCoverage !== next.ruleCoverage
+  ) {
+    return false;
+  }
+  return (
+    shallowJsonEqual(previous.operation, next.operation) &&
+    shallowJsonEqual(previous.undoLabel, next.undoLabel) &&
+    shallowJsonEqual(previous.redoLabel, next.redoLabel) &&
+    shallowJsonEqual(previous.actions, next.actions) &&
+    shallowJsonEqual(previous.toolError, next.toolError) &&
+    shallowJsonEqual(previous.ruleError, next.ruleError) &&
+    shallowJsonEqual(previous.settingsError, next.settingsError) &&
+    shallowJsonEqual(previous.dialogDirectories, next.dialogDirectories) &&
+    shallowJsonEqual(previous.projectPaths, next.projectPaths) &&
+    shallowJsonEqual(previous.recentProjects, next.recentProjects) &&
+    shallowJsonEqual(previous.executionTools, next.executionTools) &&
+    shallowJsonEqual(previous.configuredExecutionTools, next.configuredExecutionTools) &&
+    shallowJsonEqual(previous.environmentOverrides, next.environmentOverrides)
+  );
+}
+
 export function useWorkbenchSession(): WorkbenchSession & {
   store: WorkbenchStore;
   invalidateOperation(): void;
@@ -49,6 +123,15 @@ export function useWorkbenchSession(): WorkbenchSession & {
     },
     [store],
   );
+  const patchStateQuiet = useCallback(
+    (patch: Partial<WorkbenchState>) => {
+      stateRef.current = store.patchQuiet(patch);
+    },
+    [store],
+  );
+  const batchState = useCallback(<T>(fn: () => T) => store.batch(fn), [store]);
+  const flushState = useCallback(() => store.flush(), [store]);
+  const deferCapabilitiesFlush = useRef(false);
 
   useLanguagePreview(state.languageDraft);
   useWindowTitle(patchState);
@@ -116,7 +199,19 @@ export function useWorkbenchSession(): WorkbenchSession & {
         return false;
       }
       const previous = capabilitiesRef.current;
-      if (previous && isStrictlyOlderFingerprint(capabilities.fingerprint, previous.fingerprint)) {
+      // Preserve cached ruleCoverage across compact Reply<T> payloads for the same rule set.
+      const normalizedCapabilities =
+        previous &&
+        previous.ruleCoverage?.length > 0 &&
+        (!capabilities.ruleCoverage || capabilities.ruleCoverage.length === 0) &&
+        previous.ruleSetIdentity?.sha256 &&
+        previous.ruleSetIdentity.sha256 === capabilities.ruleSetIdentity?.sha256
+          ? { ...capabilities, ruleCoverage: previous.ruleCoverage }
+          : capabilities;
+      if (
+        previous &&
+        isStrictlyOlderFingerprint(normalizedCapabilities.fingerprint, previous.fingerprint)
+      ) {
         return false;
       }
       // A transient capabilities snapshot captured while a concurrent backend
@@ -126,28 +221,35 @@ export function useWorkbenchSession(): WorkbenchSession & {
       // (such as `project_projection`) arrives after that operation finishes.
       if (
         previous &&
-        previous.fingerprint === capabilities.fingerprint &&
-        previous.definitionFingerprint === capabilities.definitionFingerprint &&
+        previous.fingerprint === normalizedCapabilities.fingerprint &&
+        previous.definitionFingerprint === normalizedCapabilities.definitionFingerprint &&
         previous.operation === null &&
-        capabilities.operation !== null
+        normalizedCapabilities.operation !== null
       ) {
         if (options?.patch && Object.keys(options.patch).length > 0) {
           patchState(options.patch);
         }
         return false;
       }
+      const emitPatch = deferCapabilitiesFlush.current ? patchStateQuiet : patchState;
+      if (areCapabilitiesEqual(previous, normalizedCapabilities)) {
+        if (options?.patch && Object.keys(options.patch).length > 0) {
+          emitPatch(options.patch);
+        }
+        return true;
+      }
       capabilitiesVersion.current++;
-      capabilitiesRef.current = capabilities;
-      patchState({
-        capabilities,
-        buildTarget: capabilities.target,
-        deliveryMode: capabilities.deliveryMode ?? 'standalone-virtual-ecu',
-        withAppTests: Boolean(capabilities.withAppTests),
+      capabilitiesRef.current = normalizedCapabilities;
+      emitPatch({
+        capabilities: normalizedCapabilities,
+        buildTarget: normalizedCapabilities.target,
+        deliveryMode: normalizedCapabilities.deliveryMode ?? 'standalone-virtual-ecu',
+        withAppTests: Boolean(normalizedCapabilities.withAppTests),
         ...(options?.patch ?? {}),
       });
       return true;
     },
-    [patchState],
+    [patchState, patchStateQuiet],
   );
 
   const pendingGuard = useRef<(() => void | Promise<void>) | null>(null);
@@ -166,8 +268,9 @@ export function useWorkbenchSession(): WorkbenchSession & {
     const externalSdkSequence = externalSdkSeq;
     const expectedVersion = capabilitiesVersion.current;
     void invoke('workbench_capabilities')
-      .then((capabilities) => {
+      .then((rawCapabilities) => {
         if (!live) return;
+        const capabilities = hydrateCapabilities(rawCapabilities);
         applyCapabilities(capabilities, {
           expectedVersion,
           patch: {
@@ -211,10 +314,50 @@ export function useWorkbenchSession(): WorkbenchSession & {
     const fingerprint = capabilities.fingerprint;
     const silentRead = isSilentOperationCommand(command);
     try {
-      const reply = await invoke(command, {
-        ...payload,
-        fingerprint,
-      } as CommandMap[WorkbenchCommand]['args']);
+      const cachedDefFp =
+        COMPACT_PROJECTION_COMMANDS.has(command) && !('knownDefinitionFingerprint' in payload)
+          ? getCachedDefinitionFingerprint()
+          : null;
+      const requestPayload = cachedDefFp
+        ? { ...payload, fingerprint, knownDefinitionFingerprint: cachedDefFp }
+        : { ...payload, fingerprint };
+      const rawReply = await invoke(
+        command,
+        requestPayload as CommandMap[WorkbenchCommand]['args'],
+      );
+      const rawVal: unknown = rawReply?.value;
+      const rawProj = (
+        rawVal && typeof rawVal === 'object' && 'projection' in rawVal
+          ? (rawVal as { projection?: Record<string, unknown> }).projection
+          : rawVal && typeof rawVal === 'object'
+            ? rawVal
+            : null
+      ) as Record<string, unknown> | null;
+      const hadCompactPayload = Boolean(rawProj?.compact);
+      const isCancelled = () => generation !== epoch.current;
+      const reply = await hydrateIpcResultAsync(command, rawReply, {
+        budgetMs: 8,
+        isCancelled,
+      });
+      if (isCancelled()) {
+        if (silentRead) throw new StaleDeliverySupersededError();
+        throw new ProductError(message('controller.error.staleDelivery'));
+      }
+      if (hadCompactPayload) {
+        const hydratedProjection = extractReplyProjection(reply);
+        if (hydratedProjection && hydratedProjection.fields.length >= 500) {
+          await indexProjectionAsync(hydratedProjection, {
+            budgetMs: 8,
+            isCancelled,
+          });
+          if (!isCancelled() && !hydratedProjection.dirty) {
+            await projectionBaselineAsync(hydratedProjection, {
+              budgetMs: 8,
+              isCancelled,
+            });
+          }
+        }
+      }
       const currentFp = capabilitiesRef.current?.fingerprint ?? null;
       if (generation !== epoch.current) {
         if (silentRead) throw new StaleDeliverySupersededError();
@@ -275,9 +418,17 @@ export function useWorkbenchSession(): WorkbenchSession & {
           ('passed' in value && value.passed === false) ||
           ('exitCode' in value && typeof value.exitCode === 'number' && value.exitCode !== 0)),
       );
-      const outcome = isNotApplicable ? 'not_applicable' : failed ? 'failed' : 'done';
+      const outcome: 'not_applicable' | 'failed' | 'done' = isNotApplicable
+        ? 'not_applicable'
+        : failed
+          ? 'failed'
+          : 'done';
       if (shouldRecordOperationLog(command, outcome)) {
-        field('operationLog')((logs) => [...logs, { command, outcome, detail }]);
+        const logUpdate = {
+          operationLog: [...stateRef.current.operationLog, { command, outcome, detail }],
+        };
+        if (deferCapabilitiesFlush.current) patchStateQuiet(logUpdate);
+        else patchState(logUpdate);
       }
       return reply.value;
     } catch (error) {
@@ -299,7 +450,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
         const expectedVersion = capabilitiesVersion.current;
         const previous = capabilitiesRef.current;
         try {
-          const current = await invoke('workbench_capabilities');
+          const current = hydrateCapabilities(await invoke('workbench_capabilities'));
           refreshedCaps = current;
           if (generation === epoch.current) {
             const presentationOnly =
@@ -593,8 +744,11 @@ export function useWorkbenchSession(): WorkbenchSession & {
     pendingReplacement,
     changeConfirmation,
     catalogDecision,
+    deferCapabilitiesFlush,
     field,
     patchState,
+    batchState,
+    flushState,
     call,
     invalidateOperation,
     cancelOperation,

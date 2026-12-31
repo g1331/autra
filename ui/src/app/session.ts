@@ -48,7 +48,10 @@ export interface WorkbenchSession {
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;
   catalogDecision: RefObject<((accepted: boolean) => void) | null>;
+  deferCapabilitiesFlush?: RefObject<boolean>;
   field<K extends keyof WorkbenchState>(key: K): Dispatch<SetStateAction<WorkbenchState[K]>>;
   patchState(patch: Partial<WorkbenchState>): void;
+  batchState?: <T>(fn: () => T) => T;
+  flushState?: () => void;
   call: WorkbenchCall;
 }

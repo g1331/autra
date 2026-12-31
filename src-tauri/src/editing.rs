@@ -178,8 +178,17 @@ pub(super) async fn save_integration(
 pub(super) async fn undo_workspace(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
-    background(state, move |state| state.undo_workspace(&fingerprint)).await
+    background(state, move |state| {
+        let mut reply = state.undo_workspace(&fingerprint)?;
+        crate::workbench::compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -187,8 +196,17 @@ pub(super) async fn undo_workspace(
 pub(super) async fn redo_workspace(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<HistoryOutcome>, autosar_config_core::LocalizedText> {
-    background(state, move |state| state.redo_workspace(&fingerprint)).await
+    background(state, move |state| {
+        let mut reply = state.redo_workspace(&fingerprint)?;
+        crate::workbench::compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
+    })
+    .await
 }
 
 #[cfg(test)]

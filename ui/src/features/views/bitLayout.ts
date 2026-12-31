@@ -116,28 +116,16 @@ export function computeSignalBitIndices(signal: {
   return bits;
 }
 
-/**
- * Analyzes all signals in a CAN / CAN FD frame against its byte length (DLC),
- * producing exact per-bit ownership, overlapping pairs, out-of-bounds signals,
- * and unoccupied bytes for 64-byte CAN FD empty-tail folding.
- */
-export function analyzeFrameBitLayout(
-  dlcBytes: number,
-  signals: readonly BitSignalInput[],
-): FrameBitAnalysis {
-  const safeDlc = Math.max(1, Math.min(64, Math.trunc(dlcBytes) || 8));
-  const maxBits = safeDlc * 8;
-  const bitMap = new Map<number, BitOwner[]>();
-  const overlaps: BitOverlap[] = [];
-  const overflows: BitOverflow[] = [];
+const bitOwnerScratch = new Int16Array(512);
 
-  signals.forEach((signal, signalIndex) => {
+function buildBitMap(maxBits: number, signals: readonly BitSignalInput[]): Map<number, BitOwner[]> {
+  const bitMap = new Map<number, BitOwner[]>();
+  for (let signalIndex = 0; signalIndex < signals.length; signalIndex += 1) {
+    const signal = signals[signalIndex];
     const cells = computeSignalBitIndices(signal);
-    let outCount = 0;
-    for (const meta of cells) {
-      if (meta.absBit < 0 || meta.absBit >= maxBits) {
-        outCount += 1;
-      } else {
+    for (let j = 0; j < cells.length; j += 1) {
+      const meta = cells[j];
+      if (meta.absBit >= 0 && meta.absBit < maxBits) {
         let list = bitMap.get(meta.absBit);
         if (!list) {
           list = [];
@@ -146,35 +134,15 @@ export function analyzeFrameBitLayout(
         list.push({ signal, signalIndex, meta });
       }
     }
-    if (outCount > 0) {
-      overflows.push({ signal, outCount, maxBits });
-    }
-  });
-
-  const pairMap = new Map<string, BitOverlap>();
-  for (const [absBit, owners] of bitMap.entries()) {
-    if (owners.length > 1) {
-      const key = owners
-        .map((owner) => owner.signal.id)
-        .sort()
-        .join('|');
-      let entry = pairMap.get(key);
-      if (!entry) {
-        entry = { signals: owners.map((owner) => owner.signal), bits: [] };
-        pairMap.set(key, entry);
-      }
-      entry.bits.push(absBit);
-    }
   }
-  for (const overlap of pairMap.values()) {
-    overlap.bits.sort((a, b) => a - b);
-    overlaps.push(overlap);
-  }
+  return bitMap;
+}
 
+function buildEmptyBytes(safeDlc: number, bitMap: Map<number, BitOwner[]>): Set<number> {
   const emptyBytes = new Set<number>();
-  for (let byteIndex = 0; byteIndex < safeDlc; byteIndex++) {
+  for (let byteIndex = 0; byteIndex < safeDlc; byteIndex += 1) {
     let empty = true;
-    for (let bit = 0; bit < 8; bit++) {
+    for (let bit = 0; bit < 8; bit += 1) {
       if ((bitMap.get(byteIndex * 8 + bit)?.length ?? 0) > 0) {
         empty = false;
         break;
@@ -182,8 +150,120 @@ export function analyzeFrameBitLayout(
     }
     if (empty) emptyBytes.add(byteIndex);
   }
+  return emptyBytes;
+}
 
-  return { bitMap, overlaps, overflows, maxBits, emptyBytes };
+/**
+ * Analyzes all signals in a CAN / CAN FD frame against its byte length (DLC),
+ * producing exact per-bit ownership, overlapping pairs, out-of-bounds signals,
+ * and unoccupied bytes for 64-byte CAN FD empty-tail folding.
+ *
+ * Uses a flat scratch array to detect overflows and overlaps with zero heap
+ * allocations on clean frames, materializing `bitMap` and `emptyBytes` lazily
+ * when a frame is rendered in the bit grid.
+ */
+export function analyzeFrameBitLayout(
+  dlcBytes: number,
+  signals: readonly BitSignalInput[],
+): FrameBitAnalysis {
+  const safeDlc = Math.max(1, Math.min(64, Math.trunc(dlcBytes) || 8));
+  const maxBits = safeDlc * 8;
+  const overlaps: BitOverlap[] = [];
+  const overflows: BitOverflow[] = [];
+
+  bitOwnerScratch.fill(-1, 0, maxBits);
+  let hasOverlap = false;
+
+  for (let signalIndex = 0; signalIndex < signals.length; signalIndex += 1) {
+    const signal = signals[signalIndex];
+    const length = Math.max(1, Math.min(512, Math.trunc(signal.bitLength) || 1));
+    const startBit =
+      Number.isFinite(signal.startBit) && signal.startBit >= 0 ? Math.trunc(signal.startBit) : 0;
+    let outCount = 0;
+
+    if (signal.endian === 'Motorola') {
+      let curByte = Math.floor(startBit / 8);
+      let curBit = startBit % 8;
+      for (let i = 0; i < length; i += 1) {
+        const absBit = curByte * 8 + curBit;
+        if (absBit < 0 || absBit >= maxBits) {
+          outCount += 1;
+        } else if (bitOwnerScratch[absBit] !== -1) {
+          hasOverlap = true;
+        } else {
+          bitOwnerScratch[absBit] = signalIndex;
+        }
+        if (curBit === 0) {
+          curByte += 1;
+          curBit = 7;
+        } else {
+          curBit -= 1;
+        }
+      }
+    } else {
+      for (let i = 0; i < length; i += 1) {
+        const absBit = startBit + i;
+        if (absBit < 0 || absBit >= maxBits) {
+          outCount += 1;
+        } else if (bitOwnerScratch[absBit] !== -1) {
+          hasOverlap = true;
+        } else {
+          bitOwnerScratch[absBit] = signalIndex;
+        }
+      }
+    }
+
+    if (outCount > 0) {
+      overflows.push({ signal, outCount, maxBits });
+    }
+  }
+
+  let cachedBitMap: Map<number, BitOwner[]> | null = null;
+  let cachedEmptyBytes: Set<number> | null = null;
+  const ensureBitMap = () => {
+    if (cachedBitMap === null) {
+      cachedBitMap = buildBitMap(maxBits, signals);
+    }
+    return cachedBitMap;
+  };
+
+  if (hasOverlap) {
+    const bitMap = ensureBitMap();
+    const pairMap = new Map<string, BitOverlap>();
+    for (const [absBit, owners] of bitMap.entries()) {
+      if (owners.length > 1) {
+        const key = owners
+          .map((owner) => owner.signal.id)
+          .sort()
+          .join('|');
+        let entry = pairMap.get(key);
+        if (!entry) {
+          entry = { signals: owners.map((owner) => owner.signal), bits: [] };
+          pairMap.set(key, entry);
+        }
+        entry.bits.push(absBit);
+      }
+    }
+    for (const overlap of pairMap.values()) {
+      overlap.bits.sort((a, b) => a - b);
+      overlaps.push(overlap);
+    }
+  }
+
+  return {
+    get bitMap() {
+      return ensureBitMap();
+    },
+    overlaps,
+    overflows,
+    maxBits,
+    get emptyBytes() {
+      if (cachedEmptyBytes === null) {
+        cachedEmptyBytes = buildEmptyBytes(safeDlc, ensureBitMap());
+      }
+      return cachedEmptyBytes;
+    },
+  };
 }
 
 /**

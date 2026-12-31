@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { startTransition, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import {
   ArrowDownLeft,
@@ -17,9 +17,9 @@ import type { IdentifierRadix } from './bitLayout';
 import type { CommFrameView } from './model';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 
-const FRAME_ROW_HEIGHT = 35;
-const FRAME_OVERSCAN = 8;
-const FRAME_VIRTUALIZE_THRESHOLD = 40;
+const FRAME_ROW_HEIGHT = 48;
+const FRAME_OVERSCAN = 3;
+const FRAME_VIRTUALIZE_THRESHOLD = 20;
 const MAX_SCROLL_CALIBRATION_ATTEMPTS = 8;
 
 function computeVirtualWindow(
@@ -100,6 +100,14 @@ export function CommFrameListPane({
   equivDrafts: ReturnType<typeof useEquivalentFieldDrafts>;
 }) {
   const { t } = useLocale();
+  const controllerRef = useRef(c);
+  const onChooseFrameRef = useRef(onChooseFrame);
+  const handleFieldKeyDownRef = useRef(handleFieldKeyDown);
+  useLayoutEffect(() => {
+    controllerRef.current = c;
+    onChooseFrameRef.current = onChooseFrame;
+    handleFieldKeyDownRef.current = handleFieldKeyDown;
+  }, [c, onChooseFrame, handleFieldKeyDown]);
   const frameScrollerRef = useRef<HTMLDivElement>(null);
   const [frameViewport, setFrameViewport] = useState(() => ({
     top: initialScrollTop > 0 ? initialScrollTop : 0,
@@ -142,10 +150,20 @@ export function CommFrameListPane({
         }
       }
     }
-    const sync = () => setFrameViewport({ top: el.scrollTop, height: el.clientHeight || 480 });
+    const sync = () => {
+      const nextTop = el.scrollTop;
+      const nextHeight = el.clientHeight || 480;
+      setFrameViewport((prev) =>
+        prev.top === nextTop && prev.height === nextHeight
+          ? prev
+          : { top: nextTop, height: nextHeight },
+      );
+    };
     sync();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(sync);
+    const observer = new ResizeObserver(() => {
+      startTransition(sync);
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, [activeChannelTab, framesCollapsed, scrollTargetRequest, layoutReady]);
@@ -157,13 +175,145 @@ export function CommFrameListPane({
     frameViewport.top,
     frameViewport.height,
   );
-  const visibleFrames = framesVirtualized
-    ? filteredFrames.slice(frameStart, frameEnd)
-    : filteredFrames;
+  const visibleFrames = useMemo(
+    () => (framesVirtualized ? filteredFrames.slice(frameStart, frameEnd) : filteredFrames),
+    [framesVirtualized, filteredFrames, frameStart, frameEnd],
+  );
   const frameTopSpacer = framesVirtualized ? frameStart * FRAME_ROW_HEIGHT : 0;
   const frameBottomSpacer = framesVirtualized
     ? (filteredFrames.length - frameEnd) * FRAME_ROW_HEIGHT
     : 0;
+  const isBusy = Boolean(c.busy);
+  const activeFrameId = activeFrame?.id ?? null;
+  const renderedRows = useMemo(() => {
+    if (!visibleFrames.length) {
+      return (
+        <tr>
+          <td className="empty-table-cell">{t('editor.comm.noFrames')}</td>
+        </tr>
+      );
+    }
+    return visibleFrames.map((frame) => {
+      const hasOverlap = frame.analysis.overlaps.length > 0;
+      const hasOverflow = frame.analysis.overflows.length > 0;
+      const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
+      const isSel = activeFrameId === frame.id;
+      const canEditId = Boolean(frame.canIdField?.writable && !editBlocked);
+      const minHexDigits = frame.idType === '29-bit' ? 8 : 3;
+      const altRadix: IdentifierRadix = idRadix === 'hex' ? 'dec' : 'hex';
+      const altDisplay = formatIdentifier(frame.canIdRaw, altRadix, minHexDigits);
+      const radixTitle =
+        altDisplay && altDisplay !== '—' ? `${altRadix.toUpperCase()}: ${altDisplay}` : undefined;
+      const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
+      const dirIcon =
+        frame.direction === 'RX' ? <ArrowDownLeft size={11} /> : <ArrowUpRight size={11} />;
+
+      return (
+        <tr
+          key={frame.id}
+          data-frame-row={frame.id}
+          className={[
+            'comm-master-row',
+            isSel ? 'selected' : '',
+            hasErr ? 'row-error' : frame.staged || frame.modified ? 'row-modified' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onClick={() => onChooseFrameRef.current(frame)}
+        >
+          <td className="comm-master-cell">
+            <div className="comm-master-row-top">
+              <span
+                className="mono cell-strong cell-ellipsis"
+                title={frame.comment ? `${frame.name} — ${frame.comment}` : frame.name}
+              >
+                {frame.name}
+              </span>
+              <div className="comm-master-row-right" onClick={(event) => event.stopPropagation()}>
+                {canEditId && frame.canIdField ? (
+                  <input
+                    type="text"
+                    className={`cell-input comm-master-id-input${frame.idType === '29-bit' ? ' is-ext' : ''}`}
+                    aria-label={`${frame.name} CAN ID`}
+                    data-field-id={frame.canIdField.fieldId}
+                    title={radixTitle}
+                    value={equivDrafts.displayIdentifierValue(
+                      frame.canIdField,
+                      c.changes,
+                      idRadix,
+                      minHexDigits,
+                    )}
+                    readOnly={isBusy}
+                    onFocus={() => {
+                      onChooseFrameRef.current(frame);
+                      controllerRef.current.setActiveFieldId(frame.canIdField!.fieldId);
+                    }}
+                    onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
+                    onKeyDown={(event) =>
+                      handleFieldKeyDownRef.current(frame.canIdField!.fieldId)(event)
+                    }
+                    onChange={(event) =>
+                      equivDrafts.stageIdentifier(
+                        controllerRef.current,
+                        frame.canIdField!,
+                        event.target.value,
+                        minHexDigits,
+                      )
+                    }
+                  />
+                ) : (
+                  <span className="mono comm-master-id-static" title={radixTitle}>
+                    {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
+                  </span>
+                )}
+                <Badge
+                  tone={dirTone}
+                  icon={dirIcon}
+                  className={`dir-badge ${dirTone}`}
+                  data-direction={dirTone}
+                >
+                  {frame.direction}
+                </Badge>
+              </div>
+            </div>
+            <div className="comm-master-row-meta mono">
+              <span className="comm-master-meta-main cell-ellipsis">
+                <span>
+                  {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
+                </span>
+                <span> · {frame.dlc} B</span>
+                {frame.periodText && frame.periodText !== '—' ? (
+                  <span> · {frame.periodText}</span>
+                ) : null}
+                <span> · {t('editor.comm.signalsCountTag', { count: frame.signals.length })}</span>
+              </span>
+              <span className="comm-master-meta-status">
+                {hasOverlap ? (
+                  <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
+                ) : hasOverflow ? (
+                  <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
+                ) : frame.ecucErrors > 0 ? (
+                  <Badge tone="error">
+                    {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+                  </Badge>
+                ) : frame.staged || frame.modified ? (
+                  <span className="comm-edit-state">
+                    {t(frame.staged ? 'editor.container.unapplied' : 'editor.container.modified')}
+                  </span>
+                ) : (
+                  <CircleCheck
+                    size={12}
+                    className="comm-master-ok-icon"
+                    aria-label={t('editor.comm.statusNormal')}
+                  />
+                )}
+              </span>
+            </div>
+          </td>
+        </tr>
+      );
+    });
+  }, [visibleFrames, activeFrameId, idRadix, editBlocked, isBusy, c.changes, equivDrafts, t]);
 
   useLayoutEffect(() => {
     const el = frameScrollerRef.current;
@@ -445,146 +595,7 @@ export function CommFrameListPane({
                 <td style={{ '--comm-spacer-height': `${frameTopSpacer}px` } as CSSProperties} />
               </tr>
             ) : null}
-            {visibleFrames.length ? (
-              visibleFrames.map((frame) => {
-                const hasOverlap = frame.analysis.overlaps.length > 0;
-                const hasOverflow = frame.analysis.overflows.length > 0;
-                const hasErr = hasOverlap || hasOverflow || frame.ecucErrors > 0;
-                const isSel = activeFrame?.id === frame.id;
-                const canEditId = Boolean(frame.canIdField?.writable && !editBlocked);
-                const minHexDigits = frame.idType === '29-bit' ? 8 : 3;
-                const altRadix: IdentifierRadix = idRadix === 'hex' ? 'dec' : 'hex';
-                const altDisplay = formatIdentifier(frame.canIdRaw, altRadix, minHexDigits);
-                const radixTitle =
-                  altDisplay && altDisplay !== '—'
-                    ? `${altRadix.toUpperCase()}: ${altDisplay}`
-                    : undefined;
-                const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
-                const dirIcon =
-                  frame.direction === 'RX' ? (
-                    <ArrowDownLeft size={11} />
-                  ) : (
-                    <ArrowUpRight size={11} />
-                  );
-
-                return (
-                  <tr
-                    key={frame.id}
-                    data-frame-row={frame.id}
-                    className={[
-                      'comm-master-row',
-                      isSel ? 'selected' : '',
-                      hasErr ? 'row-error' : frame.staged || frame.modified ? 'row-modified' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={() => onChooseFrame(frame)}
-                  >
-                    <td className="comm-master-cell">
-                      <div className="comm-master-row-top">
-                        <span
-                          className="mono cell-strong cell-ellipsis"
-                          title={frame.comment ? `${frame.name} — ${frame.comment}` : frame.name}
-                        >
-                          {frame.name}
-                        </span>
-                        <div
-                          className="comm-master-row-right"
-                          onClick={(event) => event.stopPropagation()}
-                        >
-                          {canEditId && frame.canIdField ? (
-                            <input
-                              type="text"
-                              className={`cell-input comm-master-id-input${frame.idType === '29-bit' ? ' is-ext' : ''}`}
-                              aria-label={`${frame.name} CAN ID`}
-                              data-field-id={frame.canIdField.fieldId}
-                              title={radixTitle}
-                              value={equivDrafts.displayIdentifierValue(
-                                frame.canIdField,
-                                c.changes,
-                                idRadix,
-                                minHexDigits,
-                              )}
-                              readOnly={Boolean(c.busy)}
-                              onFocus={() => {
-                                onChooseFrame(frame);
-                                c.setActiveFieldId(frame.canIdField!.fieldId);
-                              }}
-                              onBlur={() => equivDrafts.clear(frame.canIdField!.fieldId)}
-                              onKeyDown={handleFieldKeyDown(frame.canIdField.fieldId)}
-                              onChange={(event) =>
-                                equivDrafts.stageIdentifier(
-                                  c,
-                                  frame.canIdField!,
-                                  event.target.value,
-                                  minHexDigits,
-                                )
-                              }
-                            />
-                          ) : (
-                            <span className="mono comm-master-id-static" title={radixTitle}>
-                              {formatIdentifier(frame.canIdRaw, idRadix, minHexDigits)}
-                            </span>
-                          )}
-                          <Badge
-                            tone={dirTone}
-                            icon={dirIcon}
-                            className={`dir-badge ${dirTone}`}
-                            data-direction={dirTone}
-                          >
-                            {frame.direction}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="comm-master-row-meta mono">
-                        <span className="comm-master-meta-main cell-ellipsis">
-                          <span>
-                            {frame.isFd ? 'FD' : 'Classic'} · {frame.idType}
-                          </span>
-                          <span> · {frame.dlc} B</span>
-                          {frame.periodText && frame.periodText !== '—' ? (
-                            <span> · {frame.periodText}</span>
-                          ) : null}
-                          <span>
-                            {' '}
-                            · {t('editor.comm.signalsCountTag', { count: frame.signals.length })}
-                          </span>
-                        </span>
-                        <span className="comm-master-meta-status">
-                          {hasOverlap ? (
-                            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
-                          ) : hasOverflow ? (
-                            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
-                          ) : frame.ecucErrors > 0 ? (
-                            <Badge tone="error">
-                              {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
-                            </Badge>
-                          ) : frame.staged || frame.modified ? (
-                            <span className="comm-edit-state">
-                              {t(
-                                frame.staged
-                                  ? 'editor.container.unapplied'
-                                  : 'editor.container.modified',
-                              )}
-                            </span>
-                          ) : (
-                            <CircleCheck
-                              size={12}
-                              className="comm-master-ok-icon"
-                              aria-label={t('editor.comm.statusNormal')}
-                            />
-                          )}
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            ) : (
-              <tr>
-                <td className="empty-table-cell">{t('editor.comm.noFrames')}</td>
-              </tr>
-            )}
+            {renderedRows}
             {frameBottomSpacer > 0 ? (
               <tr aria-hidden="true" className="virtual-spacer-row">
                 <td style={{ '--comm-spacer-height': `${frameBottomSpacer}px` } as CSSProperties} />

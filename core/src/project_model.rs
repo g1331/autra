@@ -1,5 +1,11 @@
+pub mod compact;
+
 use crate::message::LocalizedText;
 use crate::model::Severity;
+pub use compact::{
+    CompactField, CompactFieldDefinition, CompactObject, CompactParentDefs,
+    CompactProjectionPayload, CompactRefState, CompactRefTargetGroup,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -106,7 +112,7 @@ pub struct ScopeValidation {
     pub diagnostics: Vec<ConfigurationDiagnostic>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum ValueKind {
@@ -460,6 +466,8 @@ pub struct ProjectProjection {
     pub capabilities: Vec<ActionCapability>,
     pub accepted_extension_definitions: Vec<ExtensionDefinitionIdentity>,
     pub dirty: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compact: Option<CompactProjectionPayload>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
