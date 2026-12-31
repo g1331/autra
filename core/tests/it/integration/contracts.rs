@@ -2349,9 +2349,6 @@ fn canif_header_declares_only_standard_services() {
             "#include \"ComStack_Types.h\"",
             "#include \"Can_GeneralTypes.h\"",
             "#include \"MemMap_Version.h\"",
-            "#include \"Bsw_ProfileConfig.h\"",
-            "#include \"CanIf_MemMap.h\"",
-            "#include \"CanIf_MemMap.h\"",
             "#include \"CanIf_MemMap.h\"",
             "#include \"CanIf_MemMap.h\""
         ]

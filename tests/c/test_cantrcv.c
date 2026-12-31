@@ -13,6 +13,7 @@ static struct
 {
     unsigned ecum_wakeup_hits;
     uint32   last_wakeup_mask;
+    unsigned probes;
     unsigned det_dev;
     uint8    last_api;
     uint8    last_error;
@@ -285,6 +286,7 @@ probe(uint8 channel)
 {
     TEST_ASSERT_FALSE(obs.held);
     TEST_ASSERT_TRUE(channel < 2u);
+    ++obs.probes;
     return connected || (channel != 0u);
 }
 
@@ -310,8 +312,11 @@ control_loss_preserves_mode_and_output(void)
     driver.mode_indication      = confirm_mode;
     driver.dev_error_detect     = FALSE;
     confirmed                   = 0u;
+    failures                    = 0u;
     connected                   = FALSE;
     CanTrcv_Init(&driver);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_GetOpMode(1u, &mode));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_UNINIT, obs.last_error);
     connected = TRUE;
     CanTrcv_Init(&driver);
     connected = FALSE;
@@ -327,6 +332,34 @@ control_loss_preserves_mode_and_output(void)
     TEST_ASSERT_EQUAL_UINT(1u, confirmed);
 }
 
+/* Verifies: SWS_CanTrcv_00120, 00121 */
+static void
+invalid_transitions_precede_link_probe(void)
+{
+    CanTrcv_ConfigType driver = test_config;
+    driver.control_available  = probe;
+    failures                  = 0u;
+    connected                 = TRUE;
+    CanTrcv_Init(&driver);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+    connected  = FALSE;
+    obs.probes = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_TRCV_NOT_NORMAL, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.probes);
+    connected = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    connected  = FALSE;
+    obs.probes = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_TRCV_NOT_STANDBY, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(2u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.probes);
+    TEST_ASSERT_EQUAL_UINT(0u, failures);
+}
+
 int
 main(void)
 {
@@ -337,6 +370,7 @@ main(void)
     RUN_TEST(test_invalid_requests_with_and_without_det);
     RUN_TEST(test_repeat_current_mode);
     RUN_TEST(control_loss_preserves_mode_and_output);
+    RUN_TEST(invalid_transitions_precede_link_probe);
     RUN_TEST(test_poll_only_low_power_channels);
     return UNITY_END();
 }

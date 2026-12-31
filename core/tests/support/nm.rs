@@ -628,6 +628,12 @@ pub(crate) fn sources(
 /// Abstract ID 0 maps to driver channel 7, including the reverse indication path.
 pub(crate) fn transceiver() -> Vec<InputSource> {
     let mut inputs = sources(1, 0, false, false);
+    add_transceiver(&mut inputs);
+    bind_transceiver(&mut inputs, "Network0", "Phy");
+    inputs
+}
+
+pub(crate) fn add_transceiver(inputs: &mut [InputSource]) {
     let driver = super::ecum_wdg_cantrcv::cantrcv_module_xml(false, false, None)
         .replace(
             "CanTrcvChannelId</DEFINITION-REF><VALUE>0",
@@ -638,7 +644,7 @@ pub(crate) fn transceiver() -> Vec<InputSource> {
             "CanTrcvWakeupByBusUsed</DEFINITION-REF><VALUE>true",
             "CanTrcvWakeupByBusUsed</DEFINITION-REF><VALUE>false",
         );
-    super::os_variants::insert_ecuc_module(&mut inputs, &driver);
+    super::os_variants::insert_ecuc_module(inputs, &driver);
     let cfg = "CanIf/CanIfTrcvDrvCfg/CanIfTrcvCfg";
     let params = param(cfg, "CanIfTrcvId", "INTEGER", "0")
         + &param(cfg, "CanIfTrcvWakeupSupport", "BOOLEAN", "false");
@@ -655,16 +661,23 @@ pub(crate) fn transceiver() -> Vec<InputSource> {
     );
     let binding = container("CanIf/CanIfTrcvDrvCfg", "Driver", "", "", &channel);
     super::mainline::xml_edit(
-        &mut inputs,
+        inputs,
         "ecuc.arxml",
         |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "CanIf"),
         |text| text.replace("</CONTAINERS>", &format!("{binding}</CONTAINERS>")),
     );
-    let trcv = reference(SM, "CanSMTransceiverId", "/Configuration/CanIf/Driver/Phy");
+}
+
+pub(crate) fn bind_transceiver(inputs: &mut [InputSource], network: &str, phy: &str) {
+    let trcv = reference(
+        SM,
+        "CanSMTransceiverId",
+        &format!("/Configuration/CanIf/Driver/{phy}"),
+    );
     super::mainline::xml_edit(
-        &mut inputs,
+        inputs,
         "ecuc.arxml",
-        |node| named(node, "ECUC-CONTAINER-VALUE", "Network0") && definition(node).ends_with(SM),
+        |node| named(node, "ECUC-CONTAINER-VALUE", network) && definition(node).ends_with(SM),
         |text| {
             text.replacen(
                 "</REFERENCE-VALUES>",
@@ -673,7 +686,6 @@ pub(crate) fn transceiver() -> Vec<InputSource> {
             )
         },
     );
-    inputs
 }
 
 /// Enable the two optional CanSM services in a real single-channel project.

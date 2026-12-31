@@ -983,9 +983,12 @@ int check_transceiver(void)
     for (unsigned i = 0; i < 10U && requests < 4U; ++i) { CanSM_MainFunction(); }
     if (requests != 4U || target != CANTRCV_TRCVMODE_STANDBY) { return 4; }
     CanIf_TrcvModeIndication(0U, CANTRCV_TRCVMODE_NORMAL);
+    CanSM_MainFunction();
+    if (CanSM_RequestComMode(0U, COMM_FULL_COMMUNICATION) != E_NOT_OK) { return 5; }
     reached = target;
     CanIf_TrcvModeIndication(0U, reached);
     CanSM_MainFunction();
+    if (CanSM_RequestComMode(0U, COMM_FULL_COMMUNICATION) != E_OK) { return 6; }
     return CanIf_GetTrcvMode(0U, &actual) != E_OK || actual != CANTRCV_TRCVMODE_STANDBY;
 }
 "#).unwrap();
@@ -1407,7 +1410,8 @@ add_library(autra_can_bsw STATIC
 )
 target_link_libraries(autra_can_bsw PUBLIC autra_gendata_headers)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-  target_compile_options(autra_can_bsw PRIVATE -std=c99 -Wall -Wextra -Werror)
+  target_compile_options(autra_gendata PRIVATE -Wundef)
+  target_compile_options(autra_can_bsw PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
 endif()
 
 add_library(autra_can_extras OBJECT
@@ -1425,7 +1429,7 @@ add_executable(r44_can_e2e
 )
 target_link_libraries(r44_can_e2e PRIVATE autra_gendata autra_can_bsw)
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang|AppleClang")
-  target_compile_options(r44_can_e2e PRIVATE -std=c99 -Wall -Wextra -Werror)
+  target_compile_options(r44_can_e2e PRIVATE -std=c99 -Wall -Wextra -Werror -Wundef)
 endif()
 "#,
             sdk_dir = cmake_escape(&sdk_dir),
@@ -1578,6 +1582,45 @@ endif()
         "#include \"CanTrcv.h\"\ntypedef int cantrcv_r44_ok;\n",
     )
     .unwrap();
+
+    // Compile the same generated unit against an external driver with only the release changed.
+    for (label, version, diagnostic) in [
+        (
+            "r44-trcv-exact",
+            "#define CANTRCV_AR_RELEASE_MINOR_VERSION 4U",
+            "",
+        ),
+        (
+            "r44-trcv-wrong",
+            "#define CANTRCV_AR_RELEASE_MINOR_VERSION 7U",
+            "CanIf_PBcfg.c -> CanTrcv.h: incompatible AUTOSAR release",
+        ),
+        (
+            "r44-trcv-missing",
+            "",
+            "CanIf_PBcfg.c -> CanTrcv.h: missing AUTOSAR release",
+        ),
+    ] {
+        let sdk = work.join(format!("neg-sdk-{label}"));
+        fs::create_dir_all(&sdk).unwrap();
+        fs::copy(sdk_inc.join("Compiler_Cfg.h"), sdk.join("Compiler_Cfg.h")).unwrap();
+        let header = fs::read_to_string(sdk_inc.join("CanTrcv.h")).unwrap();
+        fs::write(
+            sdk.join("CanTrcv.h"),
+            header.replace("#define CANTRCV_AR_RELEASE_MINOR_VERSION 4U", version),
+        )
+        .unwrap();
+        check_compile_with(
+            label,
+            MockR44HeaderSpec::default(),
+            Some("4U"),
+            true,
+            &[],
+            &canif_pbcfg_c,
+            diagnostic.is_empty(),
+            diagnostic,
+        );
+    }
 
     // 5a. Positive control: exact 4.4 with R4.4 opt-in AND -Wundef succeeds across CAN stack & Rte.c.
     check_compile_with(

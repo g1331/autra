@@ -797,6 +797,7 @@ pub(in crate::integration) fn bsw_profile_header(
                 "CANIF_CONTROLLER_CAPACITY",
                 format!("{}u", can_if_counts[0]),
             ),
+            ("CANIF_DEV_ERROR_DETECT", "STD_OFF".into()),
             (
                 "CANIF_TRCV_COUNT",
                 format!(

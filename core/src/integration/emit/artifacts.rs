@@ -1671,7 +1671,6 @@ fn render_module_dependencies(
             "CanIf" => imported_entries.extend([
                 ("CanTrcv", "CanTrcv_SetOpMode"),
                 ("CanTrcv", "CanTrcv_GetOpMode"),
-                ("Det", "Det_ReportError"),
             ]),
             "CanTrcv" => imported_entries.push(("CanIf", "CanIf_TrcvModeIndication")),
             _ => {}

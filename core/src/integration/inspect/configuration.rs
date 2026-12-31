@@ -363,6 +363,11 @@ fn physical(graph: &Graph, context: usize) -> Result<(), Vec<PlanDiagnostic>> {
     );
     if (trcv_ul.is_some() || trcv_name.is_some())
         && (graph.containers("CanIfTrcvCfg").is_empty()
+            || dispatch_mode != "CAN_SM"
+            || !graph
+                .containers("CanSMManagerNetwork")
+                .iter()
+                .any(|&network| value(graph, network, "CanSMTransceiverId", true).is_some())
             || trcv_ul != Some("CAN_SM")
             || trcv_name.is_some_and(|n| n != "CanSM_TransceiverModeIndication"))
     {

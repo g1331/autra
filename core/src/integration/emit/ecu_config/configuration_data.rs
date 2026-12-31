@@ -109,6 +109,8 @@ fn config_data_with_reason(
             "buffer_route_count",
             "filters",
             "filter_count",
+            "transceivers",
+            "transceiver_count",
         ],
         Some("CanNm_ConfigType") => &[
             "channels",

@@ -608,7 +608,26 @@ fn non_pn_bindings_are_optional_and_use_distinct_ids() {
         let canif = file(&files, "generated/src/CanIf_PBcfg.c");
         let cansm = file(&files, "generated/src/CanSM_PBcfg.c");
         assert_eq!(canif.contains("CanTrcv"), bound);
-        assert_eq!(canif.contains("CanIf_Transceivers"), bound);
+        assert_eq!(
+            canif.contains("static const CanIf_TransceiverType canif_transceivers[]"),
+            bound
+        );
+        let compact = canif.split_whitespace().collect::<String>();
+        let expected = if bound {
+            ".transceivers=canif_transceivers,.transceiver_count=1u,"
+        } else {
+            ".transceivers=NULL_PTR,.transceiver_count=0u,"
+        };
+        assert!(compact.contains(expected), "{canif}");
+        assert!(
+            file(&files, "generated/include/Bsw_ProfileConfig.h")
+                .lines()
+                .any(|line| line.split_whitespace().take(3).eq([
+                    "#define",
+                    "CANIF_DEV_ERROR_DETECT",
+                    "STD_OFF"
+                ]))
+        );
         assert_eq!(canif.contains("&CanSM_TransceiverModeIndication"), bound);
         assert_eq!(cansm.contains("&CanIf_SetTrcvMode"), bound);
         if bound {
@@ -654,4 +673,119 @@ fn non_pn_bindings_are_optional_and_use_distinct_ids() {
         parameter(&mut broken, owner, field, invalid);
         assert!(build(&broken).is_err(), "{field}");
     }
+}
+
+#[test]
+fn explicit_can_sm_dispatch_requires_a_bound_network() {
+    use crate::support::{mainline, nm};
+    for mut inputs in [mainline::inputs(), nm::sources(1, 0, false, false)] {
+        nm::add_transceiver(&mut inputs);
+        build(&inputs).unwrap();
+        super::single_component::add_to_container(
+            &mut inputs,
+            "Dispatch",
+            "/AUTOSAR/EcucDefs/CanIf/CanIfDispatchCfg",
+            "CanIfDispatchUserTrcvModeIndicationUL",
+            "ENUMERATION:CAN_SM",
+            "",
+        );
+        assert!(build(&inputs).is_err());
+    }
+}
+
+#[test]
+fn non_pn_bindings_map_both_directions_and_require_unique_owners() {
+    use crate::support::mainline::{named, parameter, subtree, xml_edit};
+    use crate::support::nm;
+    let mut inputs = nm::sources(2, 0, false, false);
+    nm::add_transceiver(&mut inputs);
+    nm::bind_transceiver(&mut inputs, "Network0", "Phy");
+    nm::bind_transceiver(&mut inputs, "Network1", "PhyB");
+    let ecuc = "ecuc.arxml";
+    let container = "ECUC-CONTAINER-VALUE";
+    for (original, second) in [("Channel0", "Channel1"), ("Phy", "PhyB")] {
+        xml_edit(
+            &mut inputs,
+            ecuc,
+            |n| named(n, container, original),
+            |text| {
+                format!(
+                    "{text}{}",
+                    text.replace(original, second)
+                        .replace("/Channel0", "/Channel1")
+                )
+            },
+        );
+    }
+    parameter(&mut inputs, "Channel1", "CanTrcvChannelId", "3");
+    parameter(&mut inputs, "PhyB", "CanIfTrcvId", "1");
+    let plan = build(&inputs).unwrap();
+    let files = prepare_ecu_project_for_mode(
+        &plan,
+        BuildTarget::LinuxX64ControlledV1,
+        DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .into_files();
+    let fields = |path: &str, field: &str| {
+        file(&files, path)
+            .lines()
+            .filter_map(|line| {
+                let (name, value) = line.split_once('=')?;
+                (name.trim() == field).then(|| value.trim().trim_end_matches(',').to_owned())
+            })
+            .collect::<Vec<_>>()
+    };
+    let driver = "generated/src/CanTrcv_PBcfg.c";
+    assert_eq!(
+        fields("generated/src/CanIf_PBcfg.c", ".channel"),
+        ["7u", "3u"]
+    );
+    assert_eq!(
+        fields(driver, ".channel_id"),
+        [
+            "CanTrcvConf_CanTrcvChannel_Channel1",
+            "CanTrcvConf_CanTrcvChannel_Channel0"
+        ]
+    );
+    assert_eq!(fields(driver, ".can_if_id"), ["1u", "0u"]);
+    for (before, after) in [
+        (
+            "/Configuration/CanIf/Driver/PhyB",
+            "/Configuration/CanIf/Driver/Phy",
+        ),
+        (
+            "/Configuration/CanTrcv/ConfigSet/Channel1",
+            "/Configuration/CanTrcv/ConfigSet/Channel0",
+        ),
+    ] {
+        let mut duplicate = inputs.clone();
+        change(&mut duplicate, ecuc, before, after);
+        assert!(build(&duplicate).is_err(), "{before}");
+    }
+    let mut split = inputs.clone();
+    let phy = subtree(&split, ecuc, container, "PhyB");
+    change(&mut split, ecuc, &phy, "");
+    xml_edit(
+        &mut split,
+        ecuc,
+        |n| named(n, container, "Driver"),
+        |text| {
+            let first = subtree(&inputs, ecuc, container, "Phy");
+            format!(
+                "{text}{}",
+                text.replace(&first, &phy).replace(">Driver<", ">DriverB<")
+            )
+        },
+    );
+    change(&mut split, ecuc, "/Driver/PhyB", "/DriverB/PhyB");
+    assert!(build(&split).is_err());
+    xml_edit(
+        &mut inputs,
+        ecuc,
+        |n| named(n, "ECUC-MODULE-CONFIGURATION-VALUES", "CanTrcv"),
+        |_| String::new(),
+    );
+    assert!(build(&inputs).is_err());
 }

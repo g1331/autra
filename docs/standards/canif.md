@@ -12,7 +12,9 @@ COM 路由的 Frame 映射由生成配置给出。CanIf 以 Frame 长度检查�
 
 ## 非 PN 收发器
 
-支持单个 CanIfTrcvDrvCfg，CanIfTrcvId 从零连续分配，逐一引用启用的 CanTrcvChannel。Set/Get 经预编译表转换为驱动通道，指示按抽象 ID 转发给绑定网络的 CanSM。请求成功后仍需独立确认。无配置时省略表、三个入口及驱动依赖。CanIf_CanTrcv.h 与 CanIf_Cbk.h 发布所选外部边界版本，内部 CanIf 保持 4.10。收发器唤醒和 CDD 模式通知未开放。
+支持单个 CanIfTrcvDrvCfg，CanIfTrcvId 从零连续分配，逐一引用启用的 CanTrcvChannel。Set/Get 通过 CanIf_ConfigType 指向的私有配置表转换为驱动通道，指示按抽象 ID 转发给绑定网络的 CanSM。请求成功后仍需独立确认。显式指定 CAN_SM 分派时，必须使用 CAN_SM 控制器分派且至少一个网络引用收发器。无配置时指针为空、计数为零，省略表、三个函数定义及驱动依赖。公共头始终在同一个代码段内声明这三个服务。CanIf_CanTrcv.h 与 CanIf_Cbk.h 发布所选外部边界版本，内部 CanIf 保持 4.10。收发器唤醒和 CDD 模式通知未开放。
+
+生成配置固定 `CANIF_DEV_ERROR_DETECT = STD_OFF`。无效收发器请求仍会被拒绝，但不调用 `Det_ReportError`。独立 C 测试以 STD_ON 验证开发错误码和锁外报告。运行时错误报告不受此开关影响。
 
 ## 主动诊断目标选择
 

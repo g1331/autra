@@ -210,7 +210,22 @@ static const CanIf_TxBufferRouteType buffers[] = {
 static const CanIf_ControllerConfigType controllers[] = {
     {0u, 0u}
 };
-static const CanIf_ConfigType config = {rx, 3u, tx, 4u, mode, busoff, controllers, 1u, buffers, 3u, filters, 2u};
+static const CanIf_ConfigType config = {
+    .receive            = rx,
+    .receive_count      = 3u,
+    .transmit           = tx,
+    .transmit_count     = 4u,
+    .controller_mode    = mode,
+    .bus_off            = busoff,
+    .controllers        = controllers,
+    .controller_count   = 1u,
+    .buffer_routes      = buffers,
+    .buffer_route_count = 3u,
+    .filters            = filters,
+    .filter_count       = 2u,
+    .transceivers       = NULL_PTR,
+    .transceiver_count  = 0u,
+};
 
 static void
 start(const CanIf_ConfigType *selected)
@@ -290,8 +305,22 @@ shared_driver_slot_drains_both_hths_in_can_priority_order(void)
         {1u, 0u, 1u},
         {2u, 1u, 1u}
     };
-    static const CanIf_ConfigType selected =
-        {rx, 3u, routes, 3u, mode, busoff, controllers, 1u, slices, 2u, filters, 2u};
+    static const CanIf_ConfigType selected = {
+        .receive            = rx,
+        .receive_count      = 3u,
+        .transmit           = routes,
+        .transmit_count     = 3u,
+        .controller_mode    = mode,
+        .bus_off            = busoff,
+        .controllers        = controllers,
+        .controller_count   = 1u,
+        .buffer_routes      = slices,
+        .buffer_route_count = 2u,
+        .filters            = filters,
+        .filter_count       = 2u,
+        .transceivers       = NULL_PTR,
+        .transceiver_count  = 0u,
+    };
     start(&selected);
     TEST_ASSERT_EQUAL_UINT(E_OK, send(0u, 0xA0u));
     TEST_ASSERT_EQUAL_UINT(E_OK, send(1u, 0xB0u));
@@ -487,16 +516,48 @@ indicate(uint8 id, CanTrcv_TrcvModeType actual)
     ++trcv_confirmations;
 }
 
-const CanIf_TransceiverType CanIf_Transceivers[CANIF_TRCV_COUNT] = {
-    {.channel = 7u, .set_mode = set_mode, .get_mode = get_mode, .indicate = indicate}
-};
+static const CanIf_TransceiverType binding =
+    {.channel = 7u, .set_mode = set_mode, .get_mode = get_mode, .indicate = indicate};
+
+static void
+trcv_configuration_is_validated(void)
+{
+    CanIf_ConfigType      selected = config;
+    CanIf_TransceiverType bad      = binding;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(CANIF_E_PARAM_TRCV, trcv_error);
+    selected.transceiver_count = 1u;
+    CanIf_Init(&selected);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(CANIF_E_UNINIT, trcv_error);
+    selected.transceivers      = &bad;
+    selected.transceiver_count = 2u;
+    CanIf_Init(&selected);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(CANIF_E_UNINIT, trcv_error);
+    selected.transceiver_count = 1u;
+    bad.set_mode               = NULL_PTR;
+    CanIf_Init(&selected);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(CANIF_E_UNINIT, trcv_error);
+    bad          = binding;
+    bad.get_mode = NULL_PTR;
+    CanIf_Init(&selected);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(CANIF_E_UNINIT, trcv_error);
+    CanIf_DeInit();
+}
 
 /* Verifies: SWS_CANIF_00287, 00288, 00358, 00363, 00364, 00538, 00648, 00650, 00706, 00708, 00764 */
 static void
 trcv_acceptance_is_not_confirmation(void)
 {
-    CanTrcv_TrcvModeType actual = CANTRCV_TRCVMODE_SLEEP;
-    trcv_result                 = E_NOT_OK;
+    CanTrcv_TrcvModeType actual   = CANTRCV_TRCVMODE_SLEEP;
+    CanIf_ConfigType     selected = config;
+    selected.transceivers         = &binding;
+    selected.transceiver_count    = 1u;
+    CanIf_Init(&selected);
+    trcv_result = E_NOT_OK;
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_SetTrcvMode(0u, CANTRCV_TRCVMODE_NORMAL));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanIf_GetTrcvMode(0u, &actual));
     TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_SLEEP, actual);
@@ -526,6 +587,7 @@ int
 main(void)
 {
     (void)UNITY_BEGIN();
+    RUN_TEST(trcv_configuration_is_validated);
     RUN_TEST(trcv_acceptance_is_not_confirmation);
     RUN_TEST(trigger_requires_an_online_route);
     RUN_TEST(buffers_busy_pdus_and_drains_in_can_priority_order);

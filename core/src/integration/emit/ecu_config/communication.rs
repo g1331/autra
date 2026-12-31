@@ -1185,7 +1185,9 @@ static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)
         .filter_map(|ch| ch.can_if.as_ref().map(|(path, id)| (*id, path, ch.id)))
         .collect::<Vec<_>>();
     transceivers.sort_by_key(|entry| entry.0);
-    if !transceivers.is_empty() {
+    let trcv_table = if transceivers.is_empty() {
+        "NULL_PTR"
+    } else {
         let rows = transceivers
             .iter()
             .map(|(_, path, channel)| {
@@ -1207,21 +1209,23 @@ static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)
         config_data(
             &mut routing.can_if_configuration,
             "CanIf",
-            "const CanIf_TransceiverType CanIf_Transceivers[CANIF_TRCV_COUNT]",
+            "static const CanIf_TransceiverType canif_transceivers[]",
             &rows,
         );
-    }
+        "canif_transceivers"
+    };
     config_data(
         &mut routing.can_if_configuration,
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "{can_rx}, {}u, {can_tx}, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
+            "{can_rx}, {}u, {can_tx}, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u, {trcv_table}, {}u",
             routing.receive.len(),
             routing.transmit.len(),
             controllers.len(),
             buffer_routes.len(),
-            filters.len()
+            filters.len(),
+            transceivers.len()
         )),
     );
     routing
