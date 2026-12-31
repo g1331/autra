@@ -1,11 +1,12 @@
 import { ContextMenu } from 'radix-ui';
 import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ReactNode, SyntheticEvent } from 'react';
 import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { commandById } from '../../app/commands';
 import type { InstanceDefinitionOption, ObjectProjection } from '../../ipc/types';
+import { rememberDialogOpener, yieldDialogFocusReturn } from '../../shared/ui/Dialog';
 import { iconSize } from '../../shared/ui/icons';
 import { indexProjection, parentInstanceDefinitionOptions } from '../views/model';
 
@@ -21,7 +22,8 @@ type MenuController = Pick<
   | 'selectObject'
   | 'setInspectorTab'
   | 'commands'
->;
+> &
+  Partial<Pick<Workbench, 'setInspectorVisible' | 'requestInspectorFocus' | 'updateInstalling'>>;
 
 /** Atomic software components, whose user application code the workbench initializes. */
 const isAtomicComponent = (object: ObjectProjection) =>
@@ -70,26 +72,49 @@ export function addableDefinitions(
   );
 }
 
-function focusLater(selector: string) {
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus());
+function openInspectorForTarget(
+  c: MenuController,
+  target:
+    { kind: 'creation'; changeId: string; objectId: string } | { kind: 'rename'; objectId: string },
+) {
+  yieldDialogFocusReturn();
+  if (typeof c.requestInspectorFocus === 'function') {
+    c.requestInspectorFocus(target);
+    return;
+  }
+  c.setInspectorTab('properties');
+  c.setInspectorVisible?.(true);
 }
 
 /** Runs an action with the object current, through the draft guard when it is not. */
 function onObject(c: MenuController, object: ObjectProjection, action: () => void) {
-  c.setInspectorTab('properties');
-  if (c.activeObjectId === object.objectId && c.objectSelection.length <= 1) action();
-  else
-    void c.guardContext(message('activity.chooseConfiguration'), async () => {
-      await c.selectObject(object.objectId);
-      action();
-    });
+  if (c.activeObjectId === object.objectId && c.objectSelection.length <= 1) {
+    action();
+    return;
+  }
+  void c.guardContext(message('activity.chooseConfiguration'), async () => {
+    const selected = await c.selectObject(object.objectId);
+    if (selected === false) return;
+    action();
+  });
 }
 
 /** Stages a new child instance; its name is entered in the inspector's structure editor. */
-export function addChild(c: MenuController, object: ObjectProjection, definitionId: string) {
+export function addChild(
+  c: MenuController,
+  object: ObjectProjection,
+  definitionId: string,
+  options?: { onTransferFocus?: () => void },
+) {
+  if (c.actionReason('prepare-change') || c.updateInstalling) return;
   const changeId = crypto.randomUUID();
+  const isCurrentSingle = c.activeObjectId === object.objectId && c.objectSelection.length <= 1;
+  if (!isCurrentSingle) {
+    options?.onTransferFocus?.();
+  }
   onObject(c, object, () => {
-    c.stageChange({
+    if (c.actionReason('prepare-change') || c.updateInstalling) return;
+    const staged = c.stageChange({
       op: 'create-instance',
       changeId,
       parent: { kind: 'existing', objectId: object.objectId },
@@ -97,7 +122,11 @@ export function addChild(c: MenuController, object: ObjectProjection, definition
       definitionId,
       shortName: '',
     });
-    focusLater(`[data-creation-id="${changeId}"]`);
+    if (staged === false) return;
+    if (isCurrentSingle) {
+      options?.onTransferFocus?.();
+    }
+    openInspectorForTarget(c, { kind: 'creation', changeId, objectId: object.objectId });
   });
 }
 
@@ -130,11 +159,20 @@ export function ObjectTreeContextMenu({
   children: ReactNode;
 }) {
   const { t } = useLocale();
+  const suppressCloseFocusRef = useRef(false);
+  const menuOpenRef = useRef(false);
   const [target, setTarget] = useState<{ objectId: string | null; treeKey: string | null }>({
     objectId: null,
     treeKey: null,
   });
   const [open, setOpen] = useState(false);
+  function handleOpenChange(nextOpen: boolean) {
+    menuOpenRef.current = nextOpen;
+    if (nextOpen) {
+      suppressCloseFocusRef.current = false;
+    }
+    setOpen(nextOpen);
+  }
   const current = target.objectId ? (objects?.get(target.objectId) ?? null) : null;
   const hasObjectActions = Boolean(current && (current.writable || isAtomicComponent(current)));
   const canExpandBranch = Boolean(
@@ -166,17 +204,21 @@ export function ObjectTreeContextMenu({
     );
     if (!nextObjectOk && !nextBranchOk) {
       event.preventDefault();
+      menuOpenRef.current = false;
+      suppressCloseFocusRef.current = false;
       setTarget({ objectId: null, treeKey: null });
       setOpen(false);
       return;
     }
+    suppressCloseFocusRef.current = false;
+    if (row) rememberDialogOpener(row);
     setTarget({
       objectId: nextObjectOk && candidate ? candidate.objectId : null,
       treeKey: nextBranchOk ? treeKey : null,
     });
   }
   return (
-    <ContextMenu.Root open={open && available} onOpenChange={setOpen}>
+    <ContextMenu.Root open={open && available} onOpenChange={handleOpenChange}>
       <ContextMenu.Trigger
         asChild
         onContextMenuCapture={selectTarget}
@@ -187,9 +229,26 @@ export function ObjectTreeContextMenu({
         {children}
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="menu-popup" loop>
+        <ContextMenu.Content
+          className="menu-popup"
+          loop
+          onCloseAutoFocus={(event) => {
+            if (suppressCloseFocusRef.current) {
+              suppressCloseFocusRef.current = false;
+              event.preventDefault();
+            }
+          }}
+        >
           {hasObjectActions && current ? (
-            <ObjectMenuItems controller={controller} object={current} />
+            <ObjectMenuItems
+              controller={controller}
+              object={current}
+              onTransferFocus={() => {
+                if (menuOpenRef.current) {
+                  suppressCloseFocusRef.current = true;
+                }
+              }}
+            />
           ) : null}
           {hasObjectActions && hasBranchActions ? <ContextMenu.Separator /> : null}
           {hasBranchActions && target.treeKey && subtreeActions ? (
@@ -230,9 +289,11 @@ export function ObjectTreeContextMenu({
 function ObjectMenuItems({
   controller,
   object,
+  onTransferFocus,
 }: {
   controller: MenuController | (() => MenuController);
   object: ObjectProjection;
+  onTransferFocus?: () => void;
 }) {
   // Mounted only while open, so a getter is read at opening time.
   const c = typeof controller === 'function' ? controller() : controller;
@@ -284,13 +345,18 @@ function ObjectMenuItems({
         item(
           option.definition.definitionId,
           t('editor.container.add', { name: definitionName(option.definition.definitionId) }),
-          () => addChild(c, object, option.definition.definitionId),
+          () => {
+            addChild(c, object, option.definition.definitionId, { onTransferFocus });
+          },
         ),
       )}
       {options.length ? <ContextMenu.Separator /> : null}
-      {item('rename', t('editor.container.rename'), () =>
-        onObject(c, object, () => focusLater('[data-rename-input]')),
-      )}
+      {item('rename', t('editor.container.rename'), () => {
+        onTransferFocus?.();
+        onObject(c, object, () =>
+          openInspectorForTarget(c, { kind: 'rename', objectId: object.objectId }),
+        );
+      })}
       {item('remove', t('editor.objects.removeInstance'), () => removeObject(c, object))}
       {reason ? <small id={reasonId}>{reason}</small> : null}
     </>

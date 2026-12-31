@@ -6,8 +6,10 @@ import { initialProjectState, projectionBaseline } from '../features/project/sta
 import type { ProjectState } from '../features/project/state';
 import { initialSettingsState } from '../features/settings/state';
 import type { SettingsState } from '../features/settings/state';
+import { reconcileUnconfiguredModuleHint } from '../features/views/model/moduleNavigation';
 import { initialShellState } from './shellState';
 import type { ShellState } from './shellState';
+import { reconcileInspectorFocusRequest } from './refreshQueue';
 import {
   defaultTreeModeForGroup,
   resolveEffectiveTreeVisible,
@@ -196,6 +198,84 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
     hasNotificationPatch = true;
   }
 
+  const transientPatch: Partial<ShellState> = {};
+  let hasTransientPatch = false;
+  if (leaveProjectBoundary || patch.projection === null) {
+    if (
+      !Object.hasOwn(patch, 'unconfiguredModuleHint') &&
+      state.shell.unconfiguredModuleHint !== null
+    ) {
+      transientPatch.unconfiguredModuleHint = null;
+      hasTransientPatch = true;
+    }
+    if (
+      !Object.hasOwn(patch, 'inspectorFocusRequest') &&
+      state.shell.inspectorFocusRequest !== null
+    ) {
+      transientPatch.inspectorFocusRequest = null;
+      hasTransientPatch = true;
+    }
+  } else {
+    const nextInspection = Object.hasOwn(patch, 'integrationInspection')
+      ? (patch.integrationInspection ?? null)
+      : state.editing.integrationInspection;
+    const nextLinProjection = Object.hasOwn(patch, 'linProjection')
+      ? (patch.linProjection ?? null)
+      : state.project.linProjection;
+    const nextLinStatus = Object.hasOwn(patch, 'linProjectionStatus')
+      ? (patch.linProjectionStatus ?? state.project.linProjectionStatus)
+      : state.project.linProjectionStatus;
+    const hintInputsChanged =
+      Object.hasOwn(patch, 'projection') ||
+      Object.hasOwn(patch, 'integrationInspection') ||
+      Object.hasOwn(patch, 'linProjection') ||
+      Object.hasOwn(patch, 'linProjectionStatus');
+    if (
+      hintInputsChanged &&
+      !Object.hasOwn(patch, 'unconfiguredModuleHint') &&
+      state.shell.unconfiguredModuleHint !== null
+    ) {
+      const reconciledHint = reconcileUnconfiguredModuleHint(
+        state.shell.unconfiguredModuleHint,
+        nextProjection,
+        nextInspection,
+        nextLinProjection,
+        nextLinStatus,
+      );
+      if (!Object.is(reconciledHint, state.shell.unconfiguredModuleHint)) {
+        transientPatch.unconfiguredModuleHint = reconciledHint;
+        hasTransientPatch = true;
+      }
+    }
+
+    const focusInputsChanged =
+      Object.hasOwn(patch, 'projection') ||
+      Object.hasOwn(patch, 'activeObjectId') ||
+      Object.hasOwn(patch, 'changes');
+    if (
+      focusInputsChanged &&
+      !Object.hasOwn(patch, 'inspectorFocusRequest') &&
+      state.shell.inspectorFocusRequest !== null
+    ) {
+      const nextActiveObjectId = Object.hasOwn(patch, 'activeObjectId')
+        ? (patch.activeObjectId ?? null)
+        : state.project.activeObjectId;
+      const nextChanges = Object.hasOwn(patch, 'changes')
+        ? (patch.changes ?? state.editing.changes)
+        : state.editing.changes;
+      const reconciledFocus = reconcileInspectorFocusRequest(
+        state.shell.inspectorFocusRequest,
+        nextProjection,
+        nextActiveObjectId,
+        nextChanges,
+      );
+      if (!Object.is(reconciledFocus, state.shell.inspectorFocusRequest)) {
+        transientPatch.inspectorFocusRequest = reconciledFocus;
+        hasTransientPatch = true;
+      }
+    }
+  }
+
   const prevNarrowViewport = state.shell.treeNarrowViewport;
   const nextNarrowViewport = Object.hasOwn(patch, 'treeNarrowViewport')
     ? Boolean(patch.treeNarrowViewport)
@@ -303,6 +383,7 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
   return {
     ...patch,
     ...(hasNotificationPatch ? notificationPatch : {}),
+    ...(hasTransientPatch ? transientPatch : {}),
     ...(hasTreePatch ? treePatch : {}),
     ...(clearSavePreviewError ? { savePreviewError: null } : {}),
     ...projectionBaseline(patch.projection),

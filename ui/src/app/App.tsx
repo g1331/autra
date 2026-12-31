@@ -19,7 +19,7 @@ import {
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '../ipc';
-import type { ExecutionToolKind, ToolchainDoctorReport } from '../ipc/types';
+import type { ExecutionToolKind, ObjectProjection, ToolchainDoctorReport } from '../ipc/types';
 import { classifyDroppedPaths, isExternalOpenRequest } from '../features/project/externalOpen';
 import {
   Activity,
@@ -104,6 +104,7 @@ import {
 } from '../shared/ui/Tooltip';
 import type { DocumentTab } from '../features/project/projectTypes';
 import { LinChannelPickerDialog } from '../features/views/LinChannelPickerDialog';
+import { ModuleObjectPickerDialog } from '../features/views/ModuleObjectPickerDialog';
 import {
   executeModuleNavigation,
   resolveLinChannelTarget,
@@ -336,6 +337,10 @@ export default function App() {
     targetSubTab: 'frames' | 'schedules';
     channels: LinChannelChoice[];
   } | null>(null);
+  const [quickOpenModulePicker, setQuickOpenModulePicker] = useState<{
+    moduleId: string;
+    candidates: ObjectProjection[];
+  } | null>(null);
   const [help, setHelp] = useState(false);
   const [dragHovering, setDragHovering] = useState(false);
   const effectiveTheme = useResolvedThemeMode();
@@ -369,8 +374,12 @@ export default function App() {
   const [inspectorPhase, setInspectorPhase] = useState<
     'unmounted' | 'entering' | 'open' | 'closing'
   >(() => (c.inspectorVisible ? 'open' : 'unmounted'));
+  const prefersReducedMotion =
+    typeof document !== 'undefined' &&
+    (document.documentElement.dataset.reducedMotion === 'true' ||
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   if (c.inspectorVisible && inspectorPhase === 'unmounted') {
-    setInspectorPhase('entering');
+    setInspectorPhase(prefersReducedMotion ? 'open' : 'entering');
   } else if (c.inspectorVisible && inspectorPhase === 'closing') {
     setInspectorPhase('open');
   } else if (!c.inspectorVisible && (inspectorPhase === 'open' || inspectorPhase === 'entering')) {
@@ -381,7 +390,7 @@ export default function App() {
     const node = inspectorRef.current;
     const reduced =
       document.documentElement.dataset.reducedMotion === 'true' ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
     const hasTransition =
       !reduced &&
       Boolean(
@@ -391,12 +400,8 @@ export default function App() {
           .transitionDuration.split(',')
           .some((value) => Number.parseFloat(value) > 0),
       );
-    if (!hasTransition) {
-      const timer = window.setTimeout(() => setInspectorPhase('open'), 0);
-      return () => window.clearTimeout(timer);
-    }
     const raf = requestAnimationFrame(() => {
-      void node?.offsetWidth;
+      if (hasTransition) void node?.offsetWidth;
       setInspectorPhase('open');
     });
     return () => cancelAnimationFrame(raf);
@@ -670,7 +675,15 @@ export default function App() {
   if (quickOpenFingerprint !== appliedFingerprint) {
     setAppliedFingerprint(quickOpenFingerprint);
     if (quickOpenLinPicker) setQuickOpenLinPicker(null);
+    if (quickOpenModulePicker) setQuickOpenModulePicker(null);
   }
+  const quickOpenSourceNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const src of c.projection?.sources ?? []) {
+      map.set(src.sourceId, labelFromPath(src.path));
+    }
+    return map;
+  }, [c.projection]);
 
   const loadLinForQuickOpen = useEffectEvent(() => {
     void c.loadLinProjection?.();
@@ -709,6 +722,23 @@ export default function App() {
     linRevision,
     c.linProjectionStatus,
   ]);
+  const selectQuickOpenObject = (target: { objectId: string; clearTreeFilter?: boolean }) => {
+    void c.selectObject(target.objectId, false, {
+      onSelected: () => {
+        c.setPlannedModuleHelp(null);
+        if (target.clearTreeFilter && c.treeFilter) {
+          c.setTreeFilter('');
+        }
+        const snapshot = c.store.getSnapshot();
+        if (
+          snapshot.activeDocument.kind === 'configuration' &&
+          snapshot.activeObjectId === target.objectId
+        ) {
+          c.revealInProjectTree('object', target.objectId, { openNarrowOverlay: false });
+        }
+      },
+    });
+  };
   const handleQuickOpenSelect = (item: QuickOpenItem) => {
     setPaletteMode(null);
     const navContext = {
@@ -716,24 +746,6 @@ export default function App() {
       inspection: c.integrationInspection,
       linProjection: c.linProjection,
       linProjectionStatus: c.linProjectionStatus,
-    };
-    const selectQuickOpenObject = (target: { objectId: string; clearTreeFilter?: boolean }) => {
-      c.setPlannedModuleHelp(null);
-      c.setUnconfiguredModuleHint(null);
-      if (target.clearTreeFilter && c.treeFilter) {
-        c.setTreeFilter('');
-      }
-      void c.selectObject(target.objectId, false, {
-        onSelected: () => {
-          const snapshot = c.store.getSnapshot();
-          if (
-            snapshot.activeDocument.kind === 'configuration' &&
-            snapshot.activeObjectId === target.objectId
-          ) {
-            c.revealInProjectTree('object', target.objectId, { openNarrowOverlay: false });
-          }
-        },
-      });
     };
     if (item.kind === 'module') {
       const target = resolveModuleNavigation({ moduleId: item.moduleId }, navContext);
@@ -747,6 +759,12 @@ export default function App() {
               moduleId: picker.moduleId,
               targetSubTab: picker.targetSubTab,
               channels: picker.channels,
+            });
+          },
+          onPickModuleObject: (picker) => {
+            setQuickOpenModulePicker({
+              moduleId: picker.moduleId,
+              candidates: picker.candidates,
             });
           },
         });
@@ -858,7 +876,13 @@ export default function App() {
     }
     const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
     const modal =
-      c.settingsOpen || previewOpen || palette || help || Boolean(quickOpenLinPicker) || dialogOpen;
+      c.settingsOpen ||
+      previewOpen ||
+      palette ||
+      help ||
+      Boolean(quickOpenLinPicker) ||
+      Boolean(quickOpenModulePicker) ||
+      dialogOpen;
     const isEditableTarget = (target: EventTarget | null) =>
       target instanceof Element &&
       (Boolean(target.closest(editableFields)) ||
@@ -1072,7 +1096,13 @@ export default function App() {
     if (event.type !== 'mouseup') return;
     const dialogOpen = Boolean(document.querySelector('[role="dialog"], [role="alertdialog"]'));
     const modal =
-      c.settingsOpen || previewOpen || palette || help || Boolean(quickOpenLinPicker) || dialogOpen;
+      c.settingsOpen ||
+      previewOpen ||
+      palette ||
+      help ||
+      Boolean(quickOpenLinPicker) ||
+      Boolean(quickOpenModulePicker) ||
+      dialogOpen;
     if (modal || !c.workspace) return;
     if (event.button === 3) void c.navigateBack();
     else void c.navigateForward();
@@ -2377,7 +2407,10 @@ export default function App() {
                     className="inspector-scroll"
                     {...tabPanelProps('inspector', activeDrawerTab)}
                   >
-                    <ObjectInspector controller={c} />
+                    <ObjectInspector
+                      controller={c}
+                      inspectorReady={c.inspectorVisible && inspectorPhase === 'open'}
+                    />
                   </div>
                 </div>
               </aside>
@@ -2616,6 +2649,32 @@ export default function App() {
                   modId,
                 );
                 executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
+              }}
+            />
+          ) : null}
+          {quickOpenModulePicker ? (
+            <ModuleObjectPickerDialog
+              moduleId={quickOpenModulePicker.moduleId}
+              candidates={quickOpenModulePicker.candidates}
+              sourceNameById={quickOpenSourceNames}
+              onClose={() => setQuickOpenModulePicker(null)}
+              onSelect={(candidate) => {
+                const modId = quickOpenModulePicker.moduleId;
+                setQuickOpenModulePicker(null);
+                const resolved = resolveModuleNavigation(
+                  { moduleId: modId, objectId: candidate.objectId },
+                  {
+                    projection: c.projection,
+                    inspection: c.integrationInspection,
+                    linProjection: c.linProjection,
+                    linProjectionStatus: c.linProjectionStatus,
+                  },
+                );
+                if (resolved.kind === 'select-object') {
+                  selectQuickOpenObject(resolved);
+                } else {
+                  executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
+                }
               }}
             />
           ) : null}

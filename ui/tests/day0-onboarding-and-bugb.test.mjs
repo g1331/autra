@@ -332,15 +332,20 @@ describe('Issue #1045: ArchitectureCanvas 4-step dynamic guide, configured focus
     // Clicking unconfigured Xcp & LinIf under arch-scope-all navigates with friendly notConfigured hint
     fireEvent.click(allToggle);
     fireEvent.click(view.container.querySelector('.mod-card[data-mod="Xcp"]'));
-    expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'Xcp',
-      reason: 'notConfigured',
+    expect(controller.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'Xcp',
+        reason: 'notConfigured',
+      },
     });
     fireEvent.click(view.container.querySelector('.mod-card[data-mod="LinIf"]'));
-    expect(controller.setUnconfiguredModuleHint).toHaveBeenCalledWith({
-      moduleId: 'LinIf',
-      reason: 'notConfigured',
+    expect(controller.clearActiveObject).toHaveBeenCalledWith({
+      unconfiguredModuleHint: {
+        moduleId: 'LinIf',
+        reason: 'notConfigured',
+      },
     });
+    expect(controller.setUnconfiguredModuleHint).not.toHaveBeenCalled();
   });
 
   test('Pure CAN unconfigured LIN banner shows friendly LDF import CTA instead of missing root error, and useSyncLinProjection skips blind LIN IPC', async () => {

@@ -261,6 +261,19 @@
   overflow-wrap: anywhere;
   line-height: 1.35;
 }
+.arch-picker-source-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 55%;
+  overflow: hidden;
+}
+.arch-picker-source-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .arch-instance-picker-path {
   font-size: 11px;
   color: var(--secondary);

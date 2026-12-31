@@ -14,6 +14,7 @@ import type { ArchPathSpec } from './architecturePaths';
 import type { CommunicationModel } from './communication';
 import type { DiagnosticsModel } from './diagnostics';
 import {
+  detectInferredLsduR,
   matchingLinChannelsForModule,
   moduleConfigurationState,
   type LinProjectionStatus,
@@ -523,10 +524,8 @@ function computeArchitectureModel(
   const canPresent = Boolean(
     info('Can') || info('CanIf') || info('CanTp') || comm.channels.length > 0,
   );
-  const lsdurPresent = Boolean(
-    info('LSduR') ||
-    (canPresent && (info('PduR') || comm.totalFrames > 0 || diag.enabledServiceCount > 0)),
-  );
+  const lsdurInference = detectInferredLsduR(projection, inspection, comm.channels[0]?.id);
+  const lsdurPresent = Boolean(info('LSduR') || lsdurInference.inferred);
   const commPresent = Boolean(info('ComM') || nm.hasComM);
   const canSmFull = Boolean(info('CanSM') || nm.hasCanSm);
   const canSmPresent = Boolean(canSmFull || (canPresent && plan?.modeRuntime));
@@ -762,9 +761,9 @@ function computeArchitectureModel(
     ),
     BswM: makeModule(
       'BswM',
-      'teal',
+      info('BswM') ? 'teal' : 'neutral',
       modeRulesCount > 0 ? `${modeRulesCount} Mode` : `${info('BswM')?.count ?? 0}`,
-      'scheduling',
+      'configuration',
     ),
     Det: makeModule(
       'Det',
@@ -974,10 +973,15 @@ function computeArchitectureModel(
       'LSduR',
       lsdurPresent ? 'blue' : 'neutral',
       lsdurPresent ? 'PduR / CanTp ↔ CanIf' : '',
-      'communication',
+      'configuration',
       {
         planned: false,
         presentOverride: lsdurPresent,
+        configStateOverride: info('LSduR')
+          ? 'configured'
+          : lsdurInference.inferred
+            ? 'inferred'
+            : 'unconfigured',
       },
     ),
     CanIf: makeModule(

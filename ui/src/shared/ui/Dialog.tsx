@@ -97,19 +97,27 @@ export function NoticeBanner({
 
 function stableOpener(active: HTMLElement) {
   // A portalled menu item disappears when its command opens a dialog.
-  const trigger = active.closest('[role="menu"]')?.getAttribute('aria-labelledby');
-  return (trigger && document.getElementById(trigger)) || active;
+  const menu = active.closest('[role="menu"]');
+  if (menu) {
+    const trigger = menu.getAttribute('aria-labelledby');
+    return (
+      (trigger && document.getElementById(trigger)) ||
+      document.querySelector<HTMLElement>('[data-dialog-opener]') ||
+      active
+    );
+  }
+  return active;
 }
 
-export function rememberDialogOpener() {
-  const active = document.activeElement;
+export function rememberDialogOpener(explicitOpener?: HTMLElement | null) {
+  const active = explicitOpener ?? document.activeElement;
   if (
     !(active instanceof HTMLElement) ||
     active === document.body ||
     active.closest('[role="dialog"], [role="alertdialog"]')
   )
     return;
-  const opener = stableOpener(active);
+  const opener = explicitOpener ? active : stableOpener(active);
   document
     .querySelectorAll('[data-dialog-opener]')
     .forEach((element) => element.removeAttribute('data-dialog-opener'));
@@ -127,11 +135,26 @@ function dialogOpener() {
         document.querySelector<HTMLElement>('.menubar button'));
 }
 
-/** Radix `onCloseAutoFocus`: back to the opener, unless a following dialog is open and takes focus. */
+let focusTransferSeq = 0;
+
+/**
+ * Signals that an accepted overlay action intentionally transferred focus to another
+ * workbench target (such as a newly staged SHORT-NAME or rename input), so closing
+ * dialogs mounted before this transfer yield their unmount auto-focus restoration.
+ */
+export function yieldDialogFocusReturn() {
+  focusTransferSeq += 1;
+}
+
+/** Radix `onCloseAutoFocus`: back to the opener, unless focus was transferred or another dialog is open. */
 export function useFocusReturn() {
-  const [opener] = useState(dialogOpener);
+  const [{ opener, transferSeq }] = useState(() => ({
+    opener: dialogOpener(),
+    transferSeq: focusTransferSeq,
+  }));
   return (event: Event) => {
     event.preventDefault();
+    if (focusTransferSeq !== transferSeq) return;
     if (
       document.querySelector(
         '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])',

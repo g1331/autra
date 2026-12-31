@@ -45,7 +45,6 @@ const COMM_MODULES = new Set([
   'CanIf',
   'Can',
   'PduR',
-  'LSduR',
   'CanSM',
   'ComM',
   'CanNm',
@@ -57,7 +56,7 @@ const NM_MODULES = new Set(['CanSM', 'ComM', 'CanNm', 'Nm']);
 const DIAG_DCM_MODULES = new Set(['Dcm', 'CanTp']);
 const DIAG_DEM_MODULES = new Set(['Dem']);
 const DIAG_NVM_MODULES = new Set(['NvM', 'Fee', 'MemIf', 'Fls', 'Crc']);
-const SCHED_MODULES = new Set(['Os', 'Rte', 'BswM']);
+const SCHED_MODULES = new Set(['Os', 'Rte']);
 // Mirrors SYSTEM_IO_OVERVIEW_MODULES in features/views/model/moduleNavigation.ts
 // without adding a runtime view-layer import into the shell bundle.
 const SYSTEM_IO_MODULES = new Set([
@@ -71,7 +70,7 @@ const SYSTEM_IO_MODULES = new Set([
   'Adc',
   'Pwm',
 ]);
-// Modules without dedicated domain-view projections (MemAcc, FiM, CanTrcv, Xcp)
+// Modules without dedicated domain-view projections (BswM, LSduR, MemAcc, FiM, CanTrcv, Xcp)
 // intentionally resolve to `null` here so Problems offers direct 1-click Locate
 // to the exact ECUC container/parameter instead of jumping to an unrelated tab.
 const ASSEMBLY_KINDS = new Set([

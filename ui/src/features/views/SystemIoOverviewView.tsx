@@ -16,6 +16,7 @@ import { useObjectMarks } from '../editing/ObjectMarks';
 import { iconSize } from '../../shared/ui/icons';
 import { workspaceTitle } from '../../shared/ui/labels';
 import { BatchBar } from '../editing/ObjectEditor';
+import { executeModuleNavigation } from './model';
 import {
   SYSTEM_IO_MODULE_SET,
   buildSystemIoModel,
@@ -85,20 +86,19 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
   }, [selectedMod, focusRequestId]);
 
   const openModuleInEcucTree = (mod: SystemIoModuleOverview, targetObjectId?: string) => {
-    c.setPlannedModuleHelp(null);
     const resolvedId = targetObjectId ?? mod.objectId;
     if (resolvedId) {
+      c.setPlannedModuleHelp(null);
       c.setUnconfiguredModuleHint?.(null);
       if (c.treeFilter) c.setTreeFilter('');
       void c.selectObject(resolvedId);
       return;
     }
-    if (c.clearActiveObject) {
-      c.clearActiveObject();
-    } else {
-      c.openDocument({ kind: 'configuration' });
-    }
-    c.setUnconfiguredModuleHint?.({ moduleId: mod.id, reason: 'notConfigured' });
+    executeModuleNavigation(
+      c,
+      { kind: 'unconfigured', hint: { moduleId: mod.id, reason: 'notConfigured' } },
+      { translate: (key) => t(key) },
+    );
   };
 
   if (!c.projection) {

@@ -276,6 +276,7 @@ export const STANDING_COPY_KEYS = [
   'editor.arch.legend',
   'editor.arch.unconfiguredLinBody',
   'editor.arch.pickLinChannelHint',
+  'editor.arch.pickModuleObjectHint',
   'editor.arch.pickInstanceHint',
   'editor.arch.unconfiguredBannerBody',
   'editor.arch.planned.CDD',
@@ -500,6 +501,8 @@ export const NON_STANDING_SLOT_CLASSIFICATION = {
 
   // Dynamic diagnostics & error-recovery prompts (shown only on failure/missing state)
   'editor.arch.unconfiguredBannerLinError': 'diagnostic',
+  'editor.arch.unconfiguredBswMBody': 'diagnostic',
+  'editor.arch.inferredLsduRBody': 'diagnostic',
   'editor.dbc.noEcuNodesDiagnostic': 'diagnostic',
   'editor.comm.linMissingHint': 'diagnostic',
   'editor.testbench.buildFailureHint': 'diagnostic',

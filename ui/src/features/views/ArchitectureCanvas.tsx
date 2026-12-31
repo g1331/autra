@@ -19,9 +19,12 @@ import { Dialog } from '../../shared/ui/Dialog';
 import { CollapsiblePanel, HelpHint } from '../../shared/ui/Primitives';
 import { usePersistedCollapse } from '../../shared/ui/usePersistedCollapse';
 import { workspaceTitle, targetLabel } from '../../shared/ui/labels';
+import { labelFromPath } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { LinChannelPickerDialog } from './LinChannelPickerDialog';
+import { ModuleObjectPickerDialog } from './ModuleObjectPickerDialog';
+import type { ObjectProjection } from '../../ipc/types';
 import {
   DELIVERED_ARCH_MODULES,
   LIN_ARCH_MODULES,
@@ -30,7 +33,9 @@ import {
   buildDiagnosticsModel,
   buildNetworkManagementModel,
   buildSchedulingModel,
+  detectInferredLsduR,
   executeModuleNavigation,
+  findModuleRootObjects,
   resolveLinChannelTarget,
   resolveModuleNavigation,
   shortPathName,
@@ -84,6 +89,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     targetSubTab: 'frames' | 'schedules';
     channels: LinChannelChoice[];
   } | null>(null);
+  const [moduleObjectPicker, setModuleObjectPicker] = useState<{
+    moduleId: string;
+    candidates: ObjectProjection[];
+  } | null>(null);
   const [connectors, setConnectors] = useState<SvgConnector[]>([]);
   const [svgSize, setSvgSize] = useState<{ width: number; height: number }>({
     width: 0,
@@ -100,6 +109,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     setSelectedSwcId(null);
     setInstancePicker(null);
     setLinChannelPicker(null);
+    setModuleObjectPicker(null);
     setConnectors([]);
   }
 
@@ -232,20 +242,69 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     guide.expanded,
   ]);
 
+  const sourceNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const src of c.projection?.sources ?? []) {
+      map.set(src.sourceId, labelFromPath(src.path));
+    }
+    return map;
+  }, [c.projection]);
+
   const openModuleInTree = (mod: ArchModuleNode | { objectId: string | null; id?: string }) => {
-    c.setPlannedModuleHelp(null);
+    if ('id' in mod && mod.id) {
+      const roots = findModuleRootObjects(c.projection, mod.id);
+      if (roots.length > 1) {
+        c.setPlannedModuleHelp(null);
+        setModuleObjectPicker({ moduleId: mod.id, candidates: roots });
+        return;
+      }
+      if (roots.length === 1) {
+        c.setPlannedModuleHelp(null);
+        c.setUnconfiguredModuleHint?.(null);
+        if (c.treeFilter) c.setTreeFilter('');
+        void c.selectObject(roots[0].objectId);
+        return;
+      }
+      if (mod.id === 'LSduR') {
+        const inferred = detectInferredLsduR(
+          c.projection,
+          c.integrationInspection,
+          comm.channels[0]?.id,
+        );
+        if (inferred.inferred) {
+          executeModuleNavigation(
+            c,
+            {
+              kind: 'unconfigured',
+              hint: {
+                moduleId: 'LSduR',
+                reason: 'inferred',
+                inferredFrom: inferred.evidence,
+                suggestedTargets: inferred.upstreams,
+              },
+            },
+            { translate: (key) => t(key) },
+          );
+          return;
+        }
+      }
+    }
     if (mod.objectId) {
+      c.setPlannedModuleHelp(null);
       c.setUnconfiguredModuleHint?.(null);
       if (c.treeFilter) c.setTreeFilter('');
       void c.selectObject(mod.objectId);
     } else if ('id' in mod && mod.id) {
-      if (c.clearActiveObject) {
-        c.clearActiveObject();
-      } else {
-        c.openDocument({ kind: 'configuration' });
-      }
-      c.setUnconfiguredModuleHint?.({ moduleId: mod.id, reason: 'notConfigured' });
+      executeModuleNavigation(
+        c,
+        {
+          kind: 'unconfigured',
+          hint: { moduleId: mod.id, reason: 'notConfigured' },
+        },
+        { translate: (key) => t(key) },
+      );
     } else {
+      c.setPlannedModuleHelp(null);
       c.openDocument({ kind: 'configuration' });
     }
   };
@@ -364,6 +423,12 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           channels: picker.channels,
         });
       },
+      onPickModuleObject: (picker) => {
+        setModuleObjectPicker({
+          moduleId: picker.moduleId,
+          candidates: picker.candidates,
+        });
+      },
     });
   };
 
@@ -408,6 +473,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
       const label = t('editor.arch.loadErrorState');
       return <span className="status-dot warning" title={label} aria-label={label} />;
     }
+    if (mod.configState === 'inferred') {
+      const label = t('editor.arch.inferredState');
+      return <span className="status-dot muted" title={label} aria-label={label} />;
+    }
     if (!mod.present && mod.id !== 'CDD') {
       const label = t('editor.arch.notConfigured');
       return <span className="status-dot muted" title={label} aria-label={label} />;
@@ -433,7 +502,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     const mod = arch.modules[modId];
     if (!mod) return false;
     if (moduleScope === 'all') return true;
-    return mod.present || mod.id === 'CDD';
+    return (mod.present && mod.configState !== 'inferred') || mod.id === 'CDD';
   };
   const hasVisibleMod = (ids: readonly string[]) => ids.some((id) => isModVisible(id));
 
@@ -603,9 +672,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     : t('editor.arch.notConfigured');
 
   const totalDeliveredCount = DELIVERED_ARCH_MODULES.length;
-  const configuredDeliveredCount = DELIVERED_ARCH_MODULES.filter((id) =>
-    Boolean(arch.modules[id]?.present),
-  ).length;
+  const configuredDeliveredCount = DELIVERED_ARCH_MODULES.filter((id) => {
+    const mod = arch.modules[id];
+    return Boolean(mod?.present && mod.configState !== 'inferred');
+  }).length;
 
   const guideSteps = [
     {
@@ -1154,9 +1224,11 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     : t('editor.arch.notConfigured'),
                 })}
                 {renderModuleCard('BswM', {
-                  metricOverride: t('editor.arch.bswmMetric', {
-                    count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
-                  }),
+                  metricOverride: arch.modules.BswM.present
+                    ? t('editor.arch.bswmMetric', {
+                        count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
+                      })
+                    : t('editor.arch.notConfigured'),
                 })}
                 {renderModuleCard('Det', {
                   metricOverride: t('editor.arch.detMetric'),
@@ -1585,6 +1657,29 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 linProjectionStatus: c.linProjectionStatus,
               },
               modId,
+            );
+            executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
+          }}
+        />
+      ) : null}
+
+      {moduleObjectPicker ? (
+        <ModuleObjectPickerDialog
+          moduleId={moduleObjectPicker.moduleId}
+          candidates={moduleObjectPicker.candidates}
+          sourceNameById={sourceNameById}
+          onClose={() => setModuleObjectPicker(null)}
+          onSelect={(candidate) => {
+            const modId = moduleObjectPicker.moduleId;
+            setModuleObjectPicker(null);
+            const resolved = resolveModuleNavigation(
+              { moduleId: modId, objectId: candidate.objectId },
+              {
+                projection: c.projection,
+                inspection: c.integrationInspection,
+                linProjection: c.linProjection,
+                linProjectionStatus: c.linProjectionStatus,
+              },
             );
             executeModuleNavigation(c, resolved, { translate: (key) => t(key) });
           }}

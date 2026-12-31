@@ -45,6 +45,7 @@ import type {
   DiagFocusRequest,
   SchedFocusRequest,
   SystemIoFocusRequest,
+  UnconfiguredModuleHint,
 } from '../../app/shellState';
 import type { WorkbenchState } from '../../app/state';
 import { importedSaveStage, stageDefaults } from '../delivery/stages';
@@ -1797,6 +1798,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       changePreview: null,
       preparedChangeSet: null,
       plannedModuleHelp: null,
+      unconfiguredModuleHint: null,
+      inspectorFocusRequest: null,
       commFocus: null,
       diagFocus: null,
       schedFocus: null,
@@ -1962,6 +1965,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           sourceText: null,
           activeSourceId: null,
           memberProjectPath: null,
+          plannedModuleHelp: null,
+          unconfiguredModuleHint: null,
+          inspectorFocusRequest: null,
           commFocus: null,
           diagFocus: null,
           schedFocus: null,
@@ -2766,7 +2772,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function selectObject(
     objectId: string,
     multiple = false,
-    options?: { onSelected?: () => void },
+    options?: { onSelected?: () => void; preserveConfigurationView?: boolean },
   ): Promise<boolean> {
     const object = stateRef.current.projection?.objects.find((item) => item.objectId === objectId);
     if (!object) return false;
@@ -2780,6 +2786,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeFieldId: current.activeObjectId === objectId ? current.activeFieldId : null,
         activeSourceId: currentObject.sourceId,
         unconfiguredModuleHint: null,
+        ...(current.activeObjectId !== objectId ? { inspectorFocusRequest: null } : {}),
+        ...(!multiple && !options?.preserveConfigurationView
+          ? { configurationViewSeq: (current.configurationViewSeq ?? 0) + 1 }
+          : {}),
         treeMode: 'objects',
         treeRevealId: objectId,
         ...(!multiple && current.treeNarrowViewport
@@ -2800,13 +2810,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     return selected;
   }
 
-  function clearActiveObject() {
-    patchState({
-      activeObjectId: null,
-      activeFieldId: null,
-      objectSelection: [],
+  async function clearActiveObject(options?: {
+    unconfiguredModuleHint?: UnconfiguredModuleHint | null;
+  }): Promise<boolean> {
+    let cleared = false;
+    await guardContext(message('activity.chooseConfiguration'), () => {
+      const current = stateRef.current;
+      patchState({
+        activeObjectId: null,
+        activeFieldId: null,
+        objectSelection: [],
+        inspectorFocusRequest: null,
+        plannedModuleHelp: null,
+        unconfiguredModuleHint: options?.unconfiguredModuleHint ?? null,
+        configurationViewSeq: (current.configurationViewSeq ?? 0) + 1,
+      });
+      openDocument({ kind: 'configuration' });
+      cleared = true;
     });
-    openDocument({ kind: 'configuration' });
+    return cleared;
   }
 
   async function readSource(

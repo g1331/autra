@@ -31,6 +31,7 @@ export type SelectFieldProps = {
   dataFieldId?: string;
   onFocus?: FocusEventHandler<HTMLButtonElement>;
   onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 const encodeValue = (value: string) => (value === '' ? EMPTY_SENTINEL : value);
@@ -57,6 +58,7 @@ export function SelectField({
   dataFieldId,
   onFocus,
   onKeyDown,
+  onCloseAutoFocus,
 }: SelectFieldProps) {
   const [open, setOpen] = useState(false);
   const currentOption = options.find((option) => option.value === value);
@@ -111,6 +113,7 @@ export function SelectField({
             position="popper"
             sideOffset={4}
             collisionPadding={8}
+            onCloseAutoFocus={onCloseAutoFocus}
           >
             <Select.Viewport className="select-viewport">
               {options.map((option) => (

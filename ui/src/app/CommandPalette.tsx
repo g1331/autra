@@ -184,11 +184,13 @@ export function CommandPalette({
                           const stateLabel =
                             item.configState === 'configured'
                               ? t('shell.palette.moduleConfigured')
-                              : item.configState === 'loading'
-                                ? t('shell.palette.moduleLoading')
-                                : item.configState === 'error'
-                                  ? t('shell.palette.moduleError')
-                                  : t('shell.palette.moduleUnconfigured');
+                              : item.configState === 'inferred'
+                                ? t('shell.palette.moduleInferred')
+                                : item.configState === 'loading'
+                                  ? t('shell.palette.moduleLoading')
+                                  : item.configState === 'error'
+                                    ? t('shell.palette.moduleError')
+                                    : t('shell.palette.moduleUnconfigured');
                           return (
                             <Palette.Item
                               key={item.id}
