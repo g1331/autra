@@ -8,6 +8,7 @@ import { ProblemsTable } from '../src/app/Problems';
 import { resolveSmartFixRoute } from '../src/app/problemGuidance';
 import { ArchitectureCanvas } from '../src/features/views/ArchitectureCanvas';
 import { ConfigurationDocument } from '../src/features/editing/ContainerView';
+import { ObjectInspector } from '../src/features/editing/ObjectEditor';
 import { initialDomains, reduceWorkbench, workbenchSnapshot } from '../src/app/state';
 import { reconcileProjectionSelection } from '../src/app/refreshQueue';
 import {
@@ -35,6 +36,7 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
+import { withCommands } from './support/commands.mjs';
 
 const native = vi.hoisted(() => ({ invoke: vi.fn(), open: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: native.invoke }));
@@ -1124,6 +1126,123 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
     });
   });
 
+  test('R3 P1-1: unconfigured BswM and inferred LSduR via Ctrl+P honor Draft Guard from All Objects (Cancel preserves state; Discard continues)', async () => {
+    const canRoot = makeModule('Can');
+    const canIfRoot = makeModule('CanIf');
+    const pdurRoot = makeModule('PduR');
+    const projection = mockProjection({
+      objects: [canRoot, canIfRoot, pdurRoot],
+      fields: [makeField('f-canif', 'mod-canif', '/AUTOSAR/EcucDefs/CanIf/ParamA', '10')],
+      sources: [
+        {
+          sourceId: 'src-ecuc',
+          path: '/workspace/Phase0Ecu/EcucValues.arxml',
+          readonly: false,
+          sha256: '1',
+        },
+      ],
+    });
+    const view = await openProjectInApp(projection);
+
+    // Select mod-canif, stage a draft, and switch to All Objects sub-tab
+    await selectQuickOpenEntry(view, 'CanIf', 'object:mod-canif');
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy(),
+    );
+    fireEvent.change(view.container.querySelector('[data-field-id="f-canif"]'), {
+      target: { value: '42' },
+    });
+    const allObjectsTab = await view.findByRole('tab', {
+      name: translate('editor.container.allObjects'),
+    });
+    const containerTab = view.getByRole('tab', { name: translate('editor.container.view') });
+    fireEvent.click(allObjectsTab);
+    expect(allObjectsTab.getAttribute('aria-selected')).toBe('true');
+
+    // 1a. Unconfigured BswM -> Draft Guard -> Cancel preserves sub-tab, active object, draft, and absence of banner
+    await selectQuickOpenEntry(view, 'BswM', 'module:BswM');
+    const bswmCancelDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(bswmCancelDialog).getByRole('button', { name: translate('action.cancel') }),
+    );
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    expect(allObjectsTab.getAttribute('aria-selected')).toBe('true');
+    expect(
+      view.container
+        .querySelector('.object-table [data-object-row="mod-canif"]')
+        ?.getAttribute('aria-current'),
+    ).toBe('true');
+    expect(view.queryByTestId('unconfigured-module-banner')).toBeNull();
+
+    // 2a. Inferred LSduR -> Draft Guard -> Cancel preserves sub-tab, active object, draft, and absence of banner
+    await selectQuickOpenEntry(view, 'LSduR', 'module:LSduR');
+    const lsdurCancelDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(lsdurCancelDialog).getByRole('button', { name: translate('action.cancel') }),
+    );
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    expect(allObjectsTab.getAttribute('aria-selected')).toBe('true');
+    expect(
+      view.container
+        .querySelector('.object-table [data-object-row="mod-canif"]')
+        ?.getAttribute('aria-current'),
+    ).toBe('true');
+    expect(view.queryByTestId('unconfigured-module-banner')).toBeNull();
+
+    // Confirm the staged draft value is still intact on mod-canif, then return to All Objects
+    fireEvent.click(containerTab);
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy();
+      expect(view.container.querySelector('[data-field-id="f-canif"]')?.value).toBe('42');
+    });
+    fireEvent.click(allObjectsTab);
+    expect(allObjectsTab.getAttribute('aria-selected')).toBe('true');
+
+    // 1b. Unconfigured BswM -> Discard & continue switches to Container view with BswM banner
+    await selectQuickOpenEntry(view, 'BswM', 'module:BswM');
+    const bswmDiscardDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(bswmDiscardDialog).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => {
+      expect(containerTab.getAttribute('aria-selected')).toBe('true');
+      const banner = view.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('BswM');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('notConfigured');
+    });
+
+    // 2b. Re-stage draft on mod-canif, return to All Objects -> Inferred LSduR -> Discard & continue
+    await selectQuickOpenEntry(view, 'CanIf', 'object:mod-canif');
+    await waitFor(() =>
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy(),
+    );
+    fireEvent.change(view.container.querySelector('[data-field-id="f-canif"]'), {
+      target: { value: '55' },
+    });
+    fireEvent.click(allObjectsTab);
+    expect(allObjectsTab.getAttribute('aria-selected')).toBe('true');
+
+    await selectQuickOpenEntry(view, 'LSduR', 'module:LSduR');
+    const lsdurDiscardDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(lsdurDiscardDialog).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => {
+      expect(containerTab.getAttribute('aria-selected')).toBe('true');
+      const banner = view.getByTestId('unconfigured-module-banner');
+      expect(banner.getAttribute('data-unconfigured-module')).toBe('LSduR');
+      expect(banner.getAttribute('data-unconfigured-reason')).toBe('inferred');
+      expect(banner.textContent).toContain('PduR / CanIf');
+    });
+    // Draft was cleared on continue: returning to CanIf via upstream CTA needs no guard and shows original value
+    fireEvent.click(view.getByTestId('unconfigured-upstream-CanIf'));
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-object-title="mod-canif"]')).toBeTruthy();
+      expect(view.container.querySelector('[data-field-id="f-canif"]')?.value).toBe('10');
+    });
+    expect(view.queryByRole('alertdialog')).toBeNull();
+  });
+
   test('P1-2: project switch/leave clears unconfigured hints & focus requests; projection refresh reconciles roots, LSduR evidence, and deleted targets', () => {
     const canRoot = makeModule('Can');
     const canIfRoot = makeModule('CanIf');
@@ -1242,6 +1361,94 @@ describe('Issue #1321 (1): BswM & LSduR accurate routing across ArchitectureCanv
       }),
     });
     expect(renameReadonly.shell.inspectorFocusRequest).toBeNull();
+  });
+
+  test('R3 P2-1: creation inspectorFocusRequest clears when same-project refresh flips parent writable to false while changeId remains staged, and ObjectInspector consumes without stealing focus', async () => {
+    const canRoot = makeModule('Can');
+    const canIfWritable = makeModule('CanIf', { writable: true });
+    const canIfReadonly = makeModule('CanIf', { writable: false });
+    const pdurRoot = makeModule('PduR');
+    const stagedCreation = {
+      op: 'create-instance',
+      changeId: 'chg-readonly-parent',
+      parent: { kind: 'existing', objectId: 'mod-canif' },
+      sourceId: 'src-ecuc',
+      definitionId: '/AUTOSAR/EcucDefs/CanIf/CanIfInitCfg',
+      shortName: '',
+    };
+    const writableProj = mockProjection({
+      projectPath: '/workspace/ProjectA',
+      objects: [canRoot, canIfWritable, pdurRoot],
+    });
+    const readonlyProj = mockProjection({
+      projectPath: '/workspace/ProjectA',
+      objects: [canRoot, canIfReadonly, pdurRoot],
+    });
+
+    const domains = reduceWorkbench(initialDomains(), {
+      workspace: mockWorkspace({ name: 'ProjectA', files: ['/workspace/ProjectA/a.arxml'] }),
+      projection: writableProj,
+      activeObjectId: 'mod-canif',
+      changes: [stagedCreation],
+      inspectorFocusRequest: {
+        kind: 'creation',
+        changeId: 'chg-readonly-parent',
+        objectId: 'mod-canif',
+        seq: 7,
+      },
+    });
+    expect(domains.shell.inspectorFocusRequest).not.toBeNull();
+
+    // Same-project projection refresh flips parent writable -> false while changeId stays in changes
+    const reconciled = reconcileProjectionSelection(workbenchSnapshot(domains), readonlyProj);
+    expect(reconciled.inspectorFocusRequest).toBeNull();
+
+    const reduced = reduceWorkbench(domains, { projection: readonlyProj });
+    expect(reduced.editing.changes).toEqual([stagedCreation]);
+    expect(reduced.shell.inspectorFocusRequest).toBeNull();
+
+    // Consumer guard in ObjectInspector also consumes stale creation focus request on read-only parent without stealing focus
+    const consumeInspectorFocus = vi.fn();
+    const inspectorCtrl = withCommands(
+      mockController({
+        workspace: mockWorkspace({ name: 'ProjectA' }),
+        projection: readonlyProj,
+        activeObjectId: 'mod-canif',
+        objectSelection: ['mod-canif'],
+        inspectorTab: 'help',
+        changes: [stagedCreation],
+        inspectorFocusRequest: {
+          kind: 'creation',
+          changeId: 'chg-readonly-parent',
+          objectId: 'mod-canif',
+          seq: 7,
+        },
+        consumeInspectorFocus,
+      }),
+    );
+    const externalAnchor = document.createElement('button');
+    externalAnchor.textContent = 'External Focus Anchor';
+    document.body.appendChild(externalAnchor);
+    externalAnchor.focus();
+    expect(document.activeElement).toBe(externalAnchor);
+
+    try {
+      const view = render(
+        React.createElement(
+          TooltipProvider,
+          null,
+          React.createElement(ObjectInspector, {
+            controller: inspectorCtrl,
+            inspectorReady: true,
+          }),
+        ),
+      );
+      await waitFor(() => expect(consumeInspectorFocus).toHaveBeenCalledWith(7));
+      expect(view.queryByTestId('inspector-actions-disclosure')).toBeNull();
+      expect(document.activeElement).toBe(externalAnchor);
+    } finally {
+      externalAnchor.remove();
+    }
   });
 
   test('P1-2 (App E2E): switching from Project A (unconfigured BswM banner) to Project B (configured BswM) leaks zero stale hint', async () => {
@@ -1876,6 +2083,54 @@ describe('Issue #1321 (2): Adding child container auto-expands right drawer & Ac
     expect(document.activeElement).toBe(renameInput);
     typeIntoActiveInput('CanIfInitCfgRenamed');
     expect(renameInput.value).toBe('CanIfInitCfgRenamed');
+  });
+
+  test('R3 P2-2: cross-object add with unsaved draft does not poison Escape focus return on subsequent context menu open', async () => {
+    const view = await openProjectInApp(buildEditableContainerProjection());
+    await openCanIfInitInConfig(view);
+
+    // Stage an unsaved draft on canif-init
+    fireEvent.change(view.container.querySelector('[data-field-id="f-period-a"]'), {
+      target: { value: '24' },
+    });
+
+    const otherRow = await waitFor(() => {
+      const el = view.container.querySelector('.project-tree [data-object-id="canif-init-b"]');
+      expect(el).toBeTruthy();
+      return el;
+    });
+
+    // Cross-object add via context menu -> Draft Guard -> Discard & continue
+    fireEvent.contextMenu(otherRow);
+    const menu = within(await view.findByRole('menu'));
+    fireEvent.click(
+      menu.getByRole('menuitem', {
+        name: translate('editor.container.add', { name: 'CanIfInitHohCfg' }),
+      }),
+    );
+    const alertDialog = await view.findByRole('alertdialog');
+    fireEvent.click(
+      within(alertDialog).getByRole('button', { name: translate('action.discardContinue') }),
+    );
+    await waitFor(() => expect(view.queryByRole('alertdialog')).toBeNull());
+    await flushOverlaySettlement();
+
+    const createdInput = view
+      .getByTestId('auxiliary-drawer')
+      .querySelector('input[data-creation-id]');
+    expect(createdInput).toBeTruthy();
+    expect(document.activeElement).toBe(createdInput);
+
+    // Focus the tree row again, reopen the same context menu, and press Escape without acting ->
+    // focus MUST return cleanly to otherRow (not be swallowed by a stale close-focus suppression flag)
+    otherRow.focus();
+    expect(document.activeElement).toBe(otherRow);
+    fireEvent.contextMenu(otherRow);
+    const reopenedMenu = await view.findByRole('menu');
+    fireEvent.keyDown(reopenedMenu, { key: 'Escape' });
+    await waitFor(() => expect(view.queryByRole('menu')).toBeNull());
+    await flushOverlaySettlement();
+    expect(document.activeElement).toBe(otherRow);
   });
 
   test('addChild does not open drawer or stage empty draft when blocked or stageChange returns false', async () => {

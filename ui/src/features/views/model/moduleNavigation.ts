@@ -1,4 +1,4 @@
-import { composedMessage, type Text } from '../../../i18n';
+import { composedMessage, message, type Text } from '../../../i18n';
 import type {
   CommFocusRequest,
   DiagFocusRequest,
@@ -1131,8 +1131,9 @@ export type ModuleNavigationController = {
   setUnconfiguredModuleHint?: (hint: UnconfiguredModuleHint | null) => void;
   setInspectorTab: (tab: 'properties' | 'references' | 'changes' | 'help') => void;
   setInspectorVisible: (visible: boolean) => void;
+  guardContext?: (title: Text, action: () => void | Promise<void>) => void | Promise<void>;
   selectObject: (objectId: string) => void | Promise<unknown>;
-  clearActiveObject?: () => void;
+  clearActiveObject?: () => void | Promise<unknown>;
   openDocument: (tab: DocumentTab) => void;
   setCommFocus: (focus: CommFocusRequest | null) => void;
   focusCommunication?: (focus: CommFocusRequest) => void;
@@ -1192,6 +1193,24 @@ export function executeModuleNavigation(
     return;
   }
 
+  if (target.kind === 'unconfigured') {
+    const enterUnconfigured = () => {
+      controller.setPlannedModuleHelp(null);
+      if (controller.clearActiveObject) {
+        void controller.clearActiveObject();
+      } else {
+        controller.openDocument({ kind: 'configuration' });
+      }
+      controller.setUnconfiguredModuleHint?.(target.hint);
+    };
+    if (typeof controller.guardContext === 'function') {
+      void controller.guardContext(message('activity.chooseConfiguration'), enterUnconfigured);
+    } else {
+      enterUnconfigured();
+    }
+    return;
+  }
+
   controller.setPlannedModuleHelp(null);
 
   if (target.kind === 'select-object') {
@@ -1200,16 +1219,6 @@ export function executeModuleNavigation(
       controller.setTreeFilter('');
     }
     void controller.selectObject(target.objectId);
-    return;
-  }
-
-  if (target.kind === 'unconfigured') {
-    if (controller.clearActiveObject) {
-      controller.clearActiveObject();
-    } else {
-      controller.openDocument({ kind: 'configuration' });
-    }
-    controller.setUnconfiguredModuleHint?.(target.hint);
     return;
   }
 

@@ -123,7 +123,9 @@ export function addChild(
       shortName: '',
     });
     if (staged === false) return;
-    options?.onTransferFocus?.();
+    if (isCurrentSingle) {
+      options?.onTransferFocus?.();
+    }
     openInspectorForTarget(c, { kind: 'creation', changeId, objectId: object.objectId });
   });
 }
@@ -158,11 +160,19 @@ export function ObjectTreeContextMenu({
 }) {
   const { t } = useLocale();
   const suppressCloseFocusRef = useRef(false);
+  const menuOpenRef = useRef(false);
   const [target, setTarget] = useState<{ objectId: string | null; treeKey: string | null }>({
     objectId: null,
     treeKey: null,
   });
   const [open, setOpen] = useState(false);
+  function handleOpenChange(nextOpen: boolean) {
+    menuOpenRef.current = nextOpen;
+    if (nextOpen) {
+      suppressCloseFocusRef.current = false;
+    }
+    setOpen(nextOpen);
+  }
   const current = target.objectId ? (objects?.get(target.objectId) ?? null) : null;
   const hasObjectActions = Boolean(current && (current.writable || isAtomicComponent(current)));
   const canExpandBranch = Boolean(
@@ -194,10 +204,13 @@ export function ObjectTreeContextMenu({
     );
     if (!nextObjectOk && !nextBranchOk) {
       event.preventDefault();
+      menuOpenRef.current = false;
+      suppressCloseFocusRef.current = false;
       setTarget({ objectId: null, treeKey: null });
       setOpen(false);
       return;
     }
+    suppressCloseFocusRef.current = false;
     if (row) rememberDialogOpener(row);
     setTarget({
       objectId: nextObjectOk && candidate ? candidate.objectId : null,
@@ -205,7 +218,7 @@ export function ObjectTreeContextMenu({
     });
   }
   return (
-    <ContextMenu.Root open={open && available} onOpenChange={setOpen}>
+    <ContextMenu.Root open={open && available} onOpenChange={handleOpenChange}>
       <ContextMenu.Trigger
         asChild
         onContextMenuCapture={selectTarget}
@@ -231,7 +244,9 @@ export function ObjectTreeContextMenu({
               controller={controller}
               object={current}
               onTransferFocus={() => {
-                suppressCloseFocusRef.current = true;
+                if (menuOpenRef.current) {
+                  suppressCloseFocusRef.current = true;
+                }
               }}
             />
           ) : null}

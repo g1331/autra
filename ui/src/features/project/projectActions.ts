@@ -2809,16 +2809,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     return selected;
   }
 
-  function clearActiveObject() {
-    const current = stateRef.current;
-    patchState({
-      activeObjectId: null,
-      activeFieldId: null,
-      objectSelection: [],
-      inspectorFocusRequest: null,
-      configurationViewSeq: (current.configurationViewSeq ?? 0) + 1,
+  async function clearActiveObject(): Promise<boolean> {
+    let cleared = false;
+    await guardContext(message('activity.chooseConfiguration'), () => {
+      const current = stateRef.current;
+      patchState({
+        activeObjectId: null,
+        activeFieldId: null,
+        objectSelection: [],
+        inspectorFocusRequest: null,
+        configurationViewSeq: (current.configurationViewSeq ?? 0) + 1,
+      });
+      openDocument({ kind: 'configuration' });
+      cleared = true;
     });
-    openDocument({ kind: 'configuration' });
+    return cleared;
   }
 
   async function readSource(

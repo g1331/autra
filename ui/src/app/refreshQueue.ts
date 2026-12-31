@@ -217,14 +217,14 @@ export function reconcileInspectorFocusRequest(
 ): InspectorFocusRequest | null {
   if (!request || !projection || !Array.isArray(projection.objects)) return null;
   const target = projection.objects.find((object) => object.objectId === request.objectId);
-  if (!target || activeObjectId !== request.objectId) return null;
+  if (!target || !target.writable || activeObjectId !== request.objectId) return null;
   if (request.kind === 'creation') {
     const exists = changes.some(
       (change) => change.op === 'create-instance' && change.changeId === request.changeId,
     );
     return exists ? request : null;
   }
-  return target.writable ? request : null;
+  return request;
 }
 
 export function reconcileProjectionSelection(

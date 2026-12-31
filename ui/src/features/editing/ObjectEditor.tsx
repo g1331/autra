@@ -333,8 +333,9 @@ export function ObjectInspector({
   const [actionsOpen, setActionsOpen] = useState(() => hasPendingCreations || Boolean(rename));
   const [handledFocusSeq, setHandledFocusSeq] = useState(0);
   const focusReq = c.inspectorFocusRequest ?? null;
+  const objectWritable = Boolean(object?.writable);
   const focusMatchesObject = Boolean(focusReq && object && focusReq.objectId === object.objectId);
-  if (focusReq && focusMatchesObject && focusReq.seq !== handledFocusSeq) {
+  if (focusReq && focusMatchesObject && objectWritable && focusReq.seq !== handledFocusSeq) {
     setHandledFocusSeq(focusReq.seq);
     if (!actionsOpen) {
       setActionsOpen(true);
@@ -347,20 +348,19 @@ export function ObjectInspector({
         )
       : false;
   const prepareBlocked = Boolean(c.actionReason('prepare-change'));
-  const objectWritable = Boolean(object?.writable);
   const hasActionsDisclosure = Boolean(objectWritable && !prepareBlocked);
 
   useEffect(() => {
     if (!focusReq) return;
+    if (!focusMatchesObject || !objectWritable) {
+      c.consumeInspectorFocus?.(focusReq.seq);
+      return;
+    }
     if (focusReq.kind === 'creation' && !hasRequestedCreation) {
       c.consumeInspectorFocus?.(focusReq.seq);
       return;
     }
-    if (focusReq.kind === 'rename' && (!focusMatchesObject || !objectWritable)) {
-      c.consumeInspectorFocus?.(focusReq.seq);
-      return;
-    }
-    if (!inspectorReady || activeTab !== 'help' || !focusMatchesObject) return;
+    if (!inspectorReady || activeTab !== 'help') return;
     if (hasActionsDisclosure && !actionsOpen) return;
 
     const root = inspectorRootRef.current;
