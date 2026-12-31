@@ -8,7 +8,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: vi.fn() }));
 
 import { TESTBENCH_DUAL_MIN_WIDTH_PX, TestbenchView } from '../src/features/views/TestbenchView';
+import { TESTBENCH_CAN_PANEL_EXPANDED_KEY } from '../src/features/views/testbenchPanelPersistence';
 import { previewLanguage, translate } from '../src/i18n';
+import { expandFixtureMatrix } from './fixtures/ui-states/registry.mjs';
 import { auditDomHardAssertions } from './ui-review/assertions.mjs';
 import {
   mockCapabilities,
@@ -309,9 +311,9 @@ describe('Issue #1321 P2: Testbench container-driven responsive CSS invariants',
     expect(TESTBENCH_CSS).toMatch(
       /\.tb-col-monitor\s*\{[^}]*container:\s*monitor\s*\/\s*inline-size;/s,
     );
-    // Single-column fallback matches TESTBENCH_DUAL_MIN_WIDTH_PX (720px).
+    // Single-column fallback matches TESTBENCH_DUAL_MIN_WIDTH_PX (720px) with exact range syntax.
     expect(TESTBENCH_CSS).toMatch(
-      /@container\s+testbench\s*\(\s*max-width:\s*719\.99px\s*\)\s*\{[\s\S]*?\.tb-split\s*\{[^}]*grid-template-columns:\s*1fr;/,
+      /@container\s+testbench\s*\(\s*width\s*<\s*720px\s*\)\s*\{[\s\S]*?\.tb-split\s*\{[^}]*grid-template-columns:\s*1fr;/,
     );
     // #1319 DTC scope hint anti-truncation rule stays intact.
     expect(TESTBENCH_CSS).toMatch(
@@ -320,6 +322,9 @@ describe('Issue #1321 P2: Testbench container-driven responsive CSS invariants',
     // Signal watch table adapts inside narrow monitor columns and DTC snapshot table resets bare table min-width.
     expect(TESTBENCH_CSS).toMatch(/@container\s+monitor\s*\(\s*max-width:\s*560px\s*\)/);
     expect(TESTBENCH_CSS).toMatch(/\.tb-dtc-snap-table\s*\{[^}]*min-width:\s*0;/s);
+    // P1-2: compact dock sticks to top of scrollport; P2-2: scrollable table wrapper exposes focus-visible ring.
+    expect(TESTBENCH_CSS).toMatch(/\.tb-compact-dock\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s);
+    expect(TESTBENCH_CSS).toMatch(/\.tb-table-wrap:focus-visible\s*\{[^}]*outline:/s);
     // Redline: zero 3px left border or 3px left inset accent stripes.
     expect(TESTBENCH_CSS).not.toMatch(/border-left\s*:\s*[2-9]px/i);
     expect(TESTBENCH_CSS).not.toMatch(/inset\s+[2-9]px\s+0/i);
@@ -382,15 +387,34 @@ describe('Issue #1321 P2: Testbench dual-column and compact master-detail transi
       // Zero native <select> inside compact dock or stage.
       expect(stage.querySelectorAll('select').length).toBe(0);
 
-      // 3. Switch to Live Monitor via summary jump button -> Monitor becomes visible, Stimulus hides.
-      fireEvent.click(within(summaryBar).getByTestId('tb-live-summary-jump'));
+      // 3. Switch to Live Monitor via keyboard-focused summary jump -> Monitor visible, summary unmounted, focus handed off.
+      const jumpBtn = within(summaryBar).getByTestId('tb-live-summary-jump');
+      jumpBtn.focus();
+      fireEvent.click(jumpBtn);
       expect(stage.getAttribute('data-compact-pane')).toBe('monitor');
       expect(stimulusCol.hidden).toBe(true);
       expect(monitorCol.hidden).toBe(false);
       expect(view.queryByTestId('tb-live-summary-bar')).toBeNull();
+      expect(document.activeElement).toBe(within(monitorCol).getByTestId('tb-tab-traces'));
       expect(within(dock).getByTestId('tb-compact-tab-monitor').getAttribute('aria-selected')).toBe(
         'true',
       );
+
+      // P2-2: Trace & Signal scrollable wrappers are keyboard-focusable regions with localized accessible names.
+      const traceWrap = within(monitorCol).getByTestId('tb-trace-list');
+      expect(traceWrap.tabIndex).toBe(0);
+      expect(traceWrap.getAttribute('role')).toBe('region');
+      expect(traceWrap.getAttribute('aria-label')).toBe(
+        translate('editor.testbench.traceTableRegionAria'),
+      );
+      fireEvent.click(within(monitorCol).getByTestId('tb-tab-signals'));
+      const signalWrap = within(monitorCol).getByTestId('tb-signal-table');
+      expect(signalWrap.tabIndex).toBe(0);
+      expect(signalWrap.getAttribute('role')).toBe('region');
+      expect(signalWrap.getAttribute('aria-label')).toBe(
+        translate('editor.testbench.signalTableRegionAria'),
+      );
+      fireEvent.click(within(monitorCol).getByTestId('tb-tab-traces'));
 
       // Apply a restrictive filter (GW) while on Monitor, then switch back to Stimulus and jump again:
       // jump must reset filter to ALL so the latest trace is immediately visible.
@@ -559,5 +583,381 @@ describe('Issue #1321 P2: Testbench dual-column and compact master-detail transi
       skipStaticCssomG2: true,
     });
     expect(dualFail.violations.some((v) => v.category === 'testbench-monitor-fold')).toBe(true);
+
+    // P1-3: Scrolled off above viewport (top = -600) MUST fail instead of passing top < vh * 0.72.
+    doc
+      .querySelector('[data-testid="virtual-ecu-testbench"]')
+      .setAttribute('data-layout-mode', 'compact');
+    summaryEl.getBoundingClientRect = () => ({
+      left: 20,
+      top: -600,
+      right: 620,
+      bottom: -564,
+      width: 600,
+      height: 36,
+    });
+    const scrolledOffTopFail = auditDomHardAssertions({
+      doc,
+      win: mockWin,
+      checkMonitor: true,
+      skipStaticCssomG2: true,
+    });
+    expect(scrolledOffTopFail.violations.some((v) => v.category === 'testbench-monitor-fold')).toBe(
+      true,
+    );
+
+    // P1-3: Below scrollport bottom (e.g. bottom drawer shrunk .document-content to 75..400) MUST fail even when top < 72% vh.
+    const clippedDoc = document.implementation.createHTMLDocument('tb-scrollport-clip');
+    clippedDoc.body.innerHTML = `
+      <div class="document-content" style="overflow-y: auto">
+        <div data-testid="virtual-ecu-testbench" data-layout-mode="dual">
+          <div class="tb-pane"><div class="tb-monitor-head">Monitor</div><div data-testid="tb-trace-list"></div></div>
+        </div>
+      </div>
+    `;
+    const scrollEl = clippedDoc.querySelector('.document-content');
+    const paneEl = clippedDoc.querySelector('.tb-pane');
+    scrollEl.getBoundingClientRect = () => ({
+      left: 0,
+      top: 75,
+      right: 1080,
+      bottom: 400,
+      width: 1080,
+      height: 325,
+    });
+    paneEl.getBoundingClientRect = () => ({
+      left: 420,
+      top: 450,
+      right: 1040,
+      bottom: 700,
+      width: 620,
+      height: 250,
+    });
+    const clippedWin = {
+      innerWidth: 1080,
+      innerHeight: 720,
+      getComputedStyle: (el) => ({
+        display: 'block',
+        visibility: 'visible',
+        opacity: '1',
+        overflowX: 'visible',
+        overflowY: el === scrollEl ? 'auto' : 'visible',
+        getPropertyValue: () => '',
+      }),
+    };
+    const clippedBelowFail = auditDomHardAssertions({
+      doc: clippedDoc,
+      win: clippedWin,
+      checkMonitor: true,
+      skipStaticCssomG2: true,
+    });
+    expect(clippedBelowFail.violations.some((v) => v.category === 'testbench-monitor-fold')).toBe(
+      true,
+    );
+  });
+
+  test('P1-1: compact NRC 0x33 Go-to-Unlock switches to visible Stimulus 0x27 panel, scrolls, and focuses control', () => {
+    previewLanguage('zh-CN');
+    globalThis.ResizeObserver = ControlledResizeObserver;
+
+    const isActuallyVisible = (el) =>
+      Boolean(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]');
+
+    const scrollSpy = vi.fn();
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      const baseSnap = makeRunningSnapshot();
+      baseSnap.catalog.diagnostic.securityLevels = [
+        {
+          level: 1,
+          seedSubfunction: 1,
+          keySubfunction: 2,
+          name: 'Level1_Cal',
+          seedSize: 4,
+          keySize: 4,
+          maxAttempts: 3,
+          delayMs: 10000,
+          bootDelayMs: 0,
+          sessions: [3],
+        },
+      ];
+      baseSnap.catalog.diagnostic.supportedServices.push(0x27, 0x2e);
+      const nrc33Reply = {
+        epochMs: 1320,
+        requestHex: '2E F1 90 01 02',
+        responseHex: '7F 2E 33',
+        status: 'negative',
+        serviceId: 0x2e,
+        responseSid: 0x7f,
+        nrcCode: 0x33,
+        nrcName: 'securityAccessDenied',
+        nrcDescriptionZh: '安全访问被拒绝',
+        nrcDescriptionEn: 'Security access denied',
+        frameCount: 1,
+        rcrrpCount: 0,
+      };
+      const controller = makeTestbenchController({
+        testbenchSnapshot: { ...baseSnap, lastUds: nrc33Reply },
+        testbenchUdsHistory: [nrc33Reply],
+        testbenchFocus: { monitorTab: 'uds' },
+      });
+
+      const view = render(React.createElement(TestbenchView, { controller }));
+      const stage = view.getByTestId('virtual-ecu-testbench');
+      const stimulusCol = stage.querySelector('.tb-col-stimulus');
+      const monitorCol = stage.querySelector('.tb-col-monitor');
+
+      // Start on compact monitor pane with UDS console initially on DID tab so switching to Session is proved.
+      emitStageWidth(650);
+      fireEvent.click(view.getByTestId('tb-compact-tab-stimulus'));
+      fireEvent.click(view.getByTestId('tb-uds-tab-did'));
+      fireEvent.click(view.getByTestId('tb-compact-tab-monitor'));
+      expect(stage.getAttribute('data-compact-pane')).toBe('monitor');
+      expect(stimulusCol.hidden).toBe(true);
+      expect(monitorCol.hidden).toBe(false);
+
+      const unlockBtn = view.getByTestId('tb-nrc-action-go-unlock');
+      expect(isActuallyVisible(unlockBtn)).toBe(true);
+      fireEvent.click(unlockBtn);
+
+      expect(stage.getAttribute('data-compact-pane')).toBe('stimulus');
+      expect(stimulusCol.hidden).toBe(false);
+      expect(monitorCol.hidden).toBe(true);
+      const secCard = view.getByTestId('tb-uds-security-card');
+      const seedBtn = view.getByTestId('tb-uds-27-seed');
+      expect(isActuallyVisible(view.getByTestId('tb-uds-panel-session'))).toBe(true);
+      expect(isActuallyVisible(secCard)).toBe(true);
+      expect(isActuallyVisible(seedBtn)).toBe(true);
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(document.activeElement).toBe(seedBtn);
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
+
+  test('P1-1: compact LIN Prefill switches to Stimulus, expands collapsed panel, focuses payload input, and never auto-sends', () => {
+    previewLanguage('zh-CN');
+    globalThis.ResizeObserver = ControlledResizeObserver;
+    // Start with the CAN/LIN Stimulus pane collapsed to verify auto-expansion on LIN prefill.
+    localStorage.setItem(TESTBENCH_CAN_PANEL_EXPANDED_KEY, 'false');
+
+    const isActuallyVisible = (el) =>
+      Boolean(el) && !el.closest('[hidden], [inert], [aria-hidden="true"]');
+
+    const scrollSpy = vi.fn();
+    const origScrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrollSpy;
+
+    try {
+      const linChannelKey = 'lin:0:/LinBody/BodyBus';
+      const baseSnap = makeRunningSnapshot();
+      baseSnap.catalog.linChannels = [
+        {
+          channelKey: linChannelKey,
+          linChannelId: 0,
+          commChannelId: 1,
+          name: 'BodyBus',
+          baudrate: 19200,
+          wakeupSupport: true,
+          scheduleRequestSupported: true,
+          schedules: [{ handle: 1, name: 'NormalTable' }],
+          frames: [
+            {
+              frameId: 0x11,
+              name: 'DoorSensorRx',
+              direction: 'rx',
+              length: 2,
+              checksumModel: 'ENHANCED',
+              slaveResponseSupported: true,
+            },
+          ],
+        },
+      ];
+      baseSnap.linChannels = [
+        {
+          channelKey: linChannelKey,
+          linChannelId: 0,
+          observed: true,
+          linStatus: 'LIN_OPERATIONAL',
+          linsmMode: 'LINSM_FULL_COM',
+          activeScheduleHandle: 1,
+          activeScheduleName: 'NormalTable',
+          requestedScheduleHandle: null,
+          schedulePending: false,
+          hasLastSlot: true,
+          lastEntryIndex: 0,
+          nextEntryIndex: 1,
+          remainingTicks: 10,
+          wakeupPending: false,
+          stagedResponses: [],
+        },
+      ];
+      baseSnap.traces = [
+        {
+          id: 3,
+          epochMs: 1200,
+          channelId: 0,
+          channelName: 'BodyBus',
+          direction: 'Rx',
+          canId: null,
+          extended: false,
+          fd: false,
+          dlc: 2,
+          payloadHex: '00 00',
+          frameId: null,
+          frameName: 'DoorSensorRx',
+          kind: 'lin',
+          isNm: false,
+          summary: 'DoorSensorRx',
+          signals: [],
+          lin: {
+            channelKey: linChannelKey,
+            linChannelId: 0,
+            frameId: 0x11,
+            pid: 0x11,
+            receptionStatus: 'RX_OK',
+            payloadValid: true,
+            hasWireBytes: true,
+            checksumModel: 'ENHANCED',
+            wireChecksum: 0xee,
+            scheduleHandle: 1,
+            scheduleName: 'NormalTable',
+            entryIndex: 0,
+            sequence: 1,
+          },
+        },
+      ];
+
+      const setLinResp = vi.fn();
+      const controller = makeTestbenchController({
+        testbenchSnapshot: baseSnap,
+        testbenchFocus: { monitorTab: 'traces' },
+        setVirtualEcuLinSlaveResponse: setLinResp,
+      });
+
+      const view = render(React.createElement(TestbenchView, { controller }));
+      const stage = view.getByTestId('virtual-ecu-testbench');
+      const stimulusCol = stage.querySelector('.tb-col-stimulus');
+      const monitorCol = stage.querySelector('.tb-col-monitor');
+
+      emitStageWidth(650);
+      expect(stage.getAttribute('data-compact-pane')).toBe('monitor');
+      expect(stimulusCol.hidden).toBe(true);
+      expect(view.getByTestId('tb-can-toggle').getAttribute('aria-expanded')).toBe('false');
+
+      const prefillBtn = view.getByTestId('tb-lin-prefill-3');
+      expect(isActuallyVisible(prefillBtn)).toBe(true);
+      fireEvent.click(prefillBtn);
+
+      expect(stage.getAttribute('data-compact-pane')).toBe('stimulus');
+      expect(stimulusCol.hidden).toBe(false);
+      expect(monitorCol.hidden).toBe(true);
+      expect(view.getByTestId('tb-can-toggle').getAttribute('aria-expanded')).toBe('true');
+
+      const linPanel = view.getByTestId('tb-lin-stimulus-panel');
+      const payloadInput = view.getByTestId('tb-lin-payload-input');
+      expect(isActuallyVisible(linPanel)).toBe(true);
+      expect(isActuallyVisible(payloadInput)).toBe(true);
+      expect(payloadInput.value).toBe('00 00');
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(document.activeElement).toBe(payloadInput);
+      // Must preserve existing contract: prefill never auto-sends.
+      expect(setLinResp).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
+
+  test.each(['zh-CN', 'en'])(
+    'P2-3: structured UDS summary branch triggers when lastUds is newer than latest trace and jumps to UDS tab with focus (%s)',
+    (lang) => {
+      previewLanguage(lang);
+      globalThis.ResizeObserver = ControlledResizeObserver;
+
+      const newerNegUds = {
+        epochMs: 1350,
+        requestHex: '2E F1 90 01',
+        responseHex: '7F 2E 33',
+        status: 'negative',
+        serviceId: 0x2e,
+        responseSid: 0x7f,
+        nrcCode: 0x33,
+        nrcName: 'securityAccessDenied',
+        frameCount: 1,
+        rcrrpCount: 0,
+      };
+      const controller = makeTestbenchController({
+        testbenchSnapshot: makeRunningSnapshot({ lastUds: newerNegUds }),
+        testbenchUdsHistory: [newerNegUds],
+      });
+      const view = render(React.createElement(TestbenchView, { controller }));
+      emitStageWidth(650);
+
+      const summaryBar = view.getByTestId('tb-live-summary-bar');
+      expect(summaryBar.classList.contains('is-negative')).toBe(true);
+      expect(summaryBar.textContent).toContain('UDS');
+      expect(summaryBar.textContent).toContain('2E F1 90 01');
+      expect(summaryBar.textContent).toContain('1350 ms');
+      expect(summaryBar.textContent).toContain('7F 2E 33');
+      expect(summaryBar.textContent).toContain('NRC 0x33');
+      expect(summaryBar.textContent).toContain('securityAccessDenied');
+
+      const jumpBtn = within(summaryBar).getByTestId('tb-live-summary-jump');
+      expect(jumpBtn.textContent).toBe(translate('editor.testbench.liveSummaryOpenUds'));
+
+      // Also verify fallback when responseHex is null (NRC-only negative summary).
+      const nrcOnlyUds = { ...newerNegUds, epochMs: 1380, responseHex: null };
+      view.rerender(
+        React.createElement(TestbenchView, {
+          controller: makeTestbenchController({
+            testbenchSnapshot: makeRunningSnapshot({ lastUds: nrcOnlyUds }),
+            testbenchUdsHistory: [nrcOnlyUds],
+          }),
+        }),
+      );
+      const fallbackBar = view.getByTestId('tb-live-summary-bar');
+      expect(fallbackBar.textContent).toContain('1380 ms');
+      expect(fallbackBar.textContent).toContain('NRC 0x33 securityAccessDenied');
+
+      // Keyboard-focus & activate View UDS jump -> switches to monitor + UDS tab + transfers focus.
+      const fallbackJump = within(fallbackBar).getByTestId('tb-live-summary-jump');
+      fallbackJump.focus();
+      fireEvent.click(fallbackJump);
+      expect(view.getByTestId('virtual-ecu-testbench').getAttribute('data-compact-pane')).toBe(
+        'monitor',
+      );
+      const udsTabBtn = view.getByTestId('tb-tab-uds');
+      expect(udsTabBtn.getAttribute('aria-selected')).toBe('true');
+      expect(document.activeElement).toBe(udsTabBtn);
+    },
+  );
+
+  test('P1-3: responsive Testbench review fixtures expand cleanly to full dark/light × zh-CN/en × 1080/1440 matrix with zero duplicates', () => {
+    const scenarios = expandFixtureMatrix({
+      filter: 'testbench/narrow-dual-tree,testbench/narrow-compact-summary',
+    });
+    expect(scenarios).toHaveLength(16);
+    const ids = scenarios.map((s) => s.scenarioId);
+    expect(new Set(ids).size).toBe(16);
+    for (const fixtureId of ['testbench/narrow-dual-tree', 'testbench/narrow-compact-summary']) {
+      const subset = scenarios.filter((s) => s.fixture.id === fixtureId);
+      expect(subset).toHaveLength(8);
+      for (const theme of ['dark', 'light']) {
+        for (const language of ['zh-CN', 'en']) {
+          for (const width of [1080, 1440]) {
+            expect(
+              subset.some(
+                (s) =>
+                  s.baseline.theme === theme &&
+                  s.baseline.language === language &&
+                  s.baseline.viewport.width === width,
+              ),
+            ).toBe(true);
+          }
+        }
+      }
+    }
   });
 });

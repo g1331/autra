@@ -1236,7 +1236,7 @@ export function TestbenchUdsConsole({
                   ) : null}
                 </div>
 
-                <div className="tb-uds-subbox">
+                <div className="tb-uds-subbox" data-testid="tb-uds-security-card">
                   <div className="tb-uds-row-between">
                     <span className="tb-pane-title">{t('editor.testbench.secTitle')}</span>
                     {activeSec ? (

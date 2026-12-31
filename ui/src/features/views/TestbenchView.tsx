@@ -80,14 +80,16 @@ type CompactPane = 'stimulus' | 'monitor';
 /**
  * Safe minimum `.testbench-stage` content-box width (px) for side-by-side dual-column layout:
  * 336 px (Stimulus + UDS min) + 12 px (column gap) + 372 px (Monitor + Trace min) = 720 px.
- * Strictly mirrors `@container testbench (max-width: 719.99px)` in `TestbenchView.css`.
+ * Strictly mirrors `@container testbench (width < 720px)` in `TestbenchView.css`.
  */
 export const TESTBENCH_DUAL_MIN_WIDTH_PX = 720;
 
 function readStageContentWidth(el: HTMLElement): number {
   const cs = window.getComputedStyle(el);
   const padX = (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0);
-  const width = el.clientWidth - padX;
+  const rectWidth = el.getBoundingClientRect().width;
+  const boxWidth = rectWidth > 0 ? rectWidth : el.clientWidth;
+  const width = boxWidth - padX;
   return Number.isFinite(width) && width > 0 ? width : 0;
 }
 
@@ -570,10 +572,20 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const [compactPane, setCompactPane] = useState<CompactPane>(() =>
     !c.testbenchFocus?.udsTab && c.testbenchFocus?.monitorTab ? 'monitor' : 'stimulus',
   );
-  const { collapsed: canCollapsed, toggle: toggleCanCollapsed } = usePersistedCollapse(
-    TESTBENCH_CAN_PANEL_EXPANDED_KEY,
-    true,
-  );
+  const {
+    collapsed: canCollapsed,
+    setExpanded: setCanExpanded,
+    toggle: toggleCanCollapsed,
+  } = usePersistedCollapse(TESTBENCH_CAN_PANEL_EXPANDED_KEY, true);
+  const linPrefillSeqRef = useRef(0);
+  const focusRequestSeqRef = useRef(0);
+  const handledFocusSeqRef = useRef(0);
+  const [pendingFocusRequest, setPendingFocusRequest] = useState<{
+    kind: 'uds-unlock' | 'lin-prefill' | 'monitor-summary';
+    udsTab?: UdsConsoleTab;
+    monitorTab?: MonitorTab;
+    seq: number;
+  } | null>(null);
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
   const [selectedFrameId, setSelectedFrameId] = useState<string>('');
   const [signalDrafts, setSignalDrafts] = useState<Record<string, SignalDraftValue>>({});
@@ -661,6 +673,57 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   const isCompactLayout =
     stageContentWidth !== null && stageContentWidth < TESTBENCH_DUAL_MIN_WIDTH_PX;
+
+  useEffect(() => {
+    if (!pendingFocusRequest || pendingFocusRequest.seq === handledFocusSeqRef.current) return;
+    const stage = stageRef.current;
+    if (!stage) return;
+    handledFocusSeqRef.current = pendingFocusRequest.seq;
+
+    const focusAndReveal = (
+      focusTarget: HTMLElement | null,
+      scrollTarget: HTMLElement | null = focusTarget,
+    ) => {
+      if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
+        scrollTarget.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+      }
+      if (focusTarget && typeof focusTarget.focus === 'function') {
+        focusTarget.focus();
+      }
+    };
+
+    if (pendingFocusRequest.kind === 'uds-unlock') {
+      const targetTab = pendingFocusRequest.udsTab ?? 'session';
+      const secCard = stage.querySelector<HTMLElement>('[data-testid="tb-uds-security-card"]');
+      const sessionPanel = stage.querySelector<HTMLElement>('[data-testid="tb-uds-panel-session"]');
+      const seedBtn = stage.querySelector<HTMLButtonElement>('[data-testid="tb-uds-27-seed"]');
+      const keyInput = stage.querySelector<HTMLElement>('[data-testid="tb-uds-27-key-input"]');
+      const tabBtn = stage.querySelector<HTMLElement>(`[data-testid="tb-uds-tab-${targetTab}"]`);
+      const focusTarget = (seedBtn && !seedBtn.disabled ? seedBtn : null) ?? keyInput ?? tabBtn;
+      focusAndReveal(focusTarget, secCard ?? sessionPanel ?? focusTarget);
+    } else if (pendingFocusRequest.kind === 'lin-prefill') {
+      const responseEditor = stage.querySelector<HTMLElement>(
+        '[data-testid="tb-lin-response-editor"]',
+      );
+      const payloadInput = stage.querySelector<HTMLElement>('[data-testid="tb-lin-payload-input"]');
+      const stimulusPanel = stage.querySelector<HTMLElement>(
+        '[data-testid="tb-lin-stimulus-panel"]',
+      );
+      const fallbackToggle = stage.querySelector<HTMLElement>('[data-testid="tb-can-toggle"]');
+      focusAndReveal(
+        payloadInput ?? fallbackToggle,
+        responseEditor ?? stimulusPanel ?? payloadInput,
+      );
+    } else if (pendingFocusRequest.kind === 'monitor-summary') {
+      const targetMonitorTab = pendingFocusRequest.monitorTab ?? 'traces';
+      const tabBtn = stage.querySelector<HTMLElement>(`[data-testid="tb-tab-${targetMonitorTab}"]`);
+      const compactMonitorTab = stage.querySelector<HTMLElement>(
+        '[data-testid="tb-compact-tab-monitor"]',
+      );
+      const focusTarget = tabBtn ?? compactMonitorTab;
+      focusAndReveal(focusTarget, focusTarget);
+    }
+  }, [pendingFocusRequest]);
 
   const incomingTestbenchFocus = c.testbenchFocus ?? null;
   const clearTestbenchFocus = c.setTestbenchFocus;
@@ -1272,6 +1335,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         : '';
 
   const openMonitorFromSummary = () => {
+    const nextMonitorTab: MonitorTab = latestSummaryUsesUds ? 'uds' : 'traces';
     if (latestSummaryUsesUds) {
       setMonitorTab('uds');
     } else {
@@ -1281,6 +1345,23 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       }
     }
     setCompactPane('monitor');
+    setPendingFocusRequest({
+      kind: 'monitor-summary',
+      monitorTab: nextMonitorTab,
+      seq: ++focusRequestSeqRef.current,
+    });
+  };
+
+  const handleSelectUdsTabFromMonitor = (tab: UdsConsoleTab) => {
+    setUdsConsoleTab(tab);
+    if (isCompactLayout) {
+      setCompactPane('stimulus');
+    }
+    setPendingFocusRequest({
+      kind: 'uds-unlock',
+      udsTab: tab,
+      seq: ++focusRequestSeqRef.current,
+    });
   };
 
   if (!c.workspace) {
@@ -1880,31 +1961,42 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   {t('editor.testbench.liveSummaryLabel')}
                 </span>
                 {latestSummaryUsesUds && latestUdsReply ? (
-                  <>
-                    <Badge
-                      tone={
-                        latestUdsReply.status === 'positive'
-                          ? 'success'
-                          : latestUdsReply.status === 'negative'
-                            ? 'error'
-                            : 'neutral'
-                      }
-                      className="mono"
-                    >
-                      UDS
-                    </Badge>
-                    <span className="tb-live-summary-id mono">{latestUdsReply.requestHex}</span>
-                    <span className="tb-live-summary-epoch mono">{latestUdsReply.epochMs} ms</span>
-                    <span
-                      className="tb-live-summary-detail mono"
-                      title={latestUdsReply.responseHex ?? latestUdsReply.requestHex}
-                    >
-                      {latestUdsReply.responseHex ??
-                        (latestUdsReply.nrcCode != null
-                          ? `NRC 0x${latestUdsReply.nrcCode.toString(16).toUpperCase().padStart(2, '0')}`
-                          : '—')}
-                    </span>
-                  </>
+                  (() => {
+                    const nrcSummary =
+                      latestUdsReply.nrcCode != null
+                        ? `NRC 0x${latestUdsReply.nrcCode.toString(16).toUpperCase().padStart(2, '0')}${
+                            latestUdsReply.nrcName ? ` ${latestUdsReply.nrcName}` : ''
+                          }`
+                        : null;
+                    const udsDetailText =
+                      [latestUdsReply.responseHex, nrcSummary].filter(Boolean).join(' · ') || '—';
+                    return (
+                      <>
+                        <Badge
+                          tone={
+                            latestUdsReply.status === 'positive'
+                              ? 'success'
+                              : latestUdsReply.status === 'negative'
+                                ? 'error'
+                                : 'neutral'
+                          }
+                          className="mono"
+                        >
+                          UDS
+                        </Badge>
+                        <span className="tb-live-summary-id mono">{latestUdsReply.requestHex}</span>
+                        <span className="tb-live-summary-epoch mono">
+                          {latestUdsReply.epochMs} ms
+                        </span>
+                        <span
+                          className="tb-live-summary-detail mono"
+                          title={udsDetailText !== '—' ? udsDetailText : latestUdsReply.requestHex}
+                        >
+                          {udsDetailText}
+                        </span>
+                      </>
+                    );
+                  })()
                 ) : latestBusTrace ? (
                   (() => {
                     const dir = traceDirection(latestBusTrace);
@@ -2907,7 +2999,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       reference={reference}
                     />
                   )}
-                  <div className="tb-table-wrap" data-testid="tb-trace-list">
+                  <div
+                    className="tb-table-wrap"
+                    data-testid="tb-trace-list"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={t('editor.testbench.traceTableRegionAria')}
+                  >
                     {visibleTraces.length > 0 ? (
                       <table className="tb-trace-table">
                         <thead>
@@ -3141,12 +3239,20 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                       data-testid={`tb-lin-prefill-${tr.id}`}
                                       onClick={(e) => {
                                         e.stopPropagation();
+                                        setCanExpanded(true);
                                         setSelectedStimulusBus(`lin:${linDetails.channelKey}`);
                                         setLinPrefill({
                                           channelKey: linDetails.channelKey,
                                           frameId: linDetails.frameId,
                                           payloadHex: linDetails.payloadValid ? tr.payloadHex : '',
-                                          seq: Date.now(),
+                                          seq: ++linPrefillSeqRef.current,
+                                        });
+                                        if (isCompactLayout) {
+                                          setCompactPane('stimulus');
+                                        }
+                                        setPendingFocusRequest({
+                                          kind: 'lin-prefill',
+                                          seq: ++focusRequestSeqRef.current,
                                         });
                                       }}
                                     >
@@ -3194,7 +3300,13 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ) : null}
 
               {monitorTab === 'signals' ? (
-                <div className="tb-table-wrap" data-testid="tb-signal-table">
+                <div
+                  className="tb-table-wrap"
+                  data-testid="tb-signal-table"
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t('editor.testbench.signalTableRegionAria')}
+                >
                   {signalRows.length > 0 ? (
                     <table className="tb-trace-table tb-signal-watch-table">
                       <thead>
@@ -3361,7 +3473,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                   canInteract={canInteract}
                   onSendUds={handleSendUds}
                   onStepMs={(ms) => c.stepVirtualEcu(ms)}
-                  onSelectUdsTab={setUdsConsoleTab}
+                  onSelectUdsTab={handleSelectUdsTabFromMonitor}
                 />
               ) : null}
 

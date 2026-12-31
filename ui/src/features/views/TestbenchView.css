@@ -318,11 +318,29 @@
 
 /* Ultra-narrow compact master-detail switcher & live response summary strip */
 .tb-compact-dock {
+  position: sticky;
+  top: 0;
+  z-index: 6;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin-bottom: 10px;
+  padding: 4px 0 6px;
+  background: var(--canvas);
   min-width: 0;
+}
+.testbench-stage[data-layout-mode='compact']
+  :is(
+    .tb-pane,
+    .tb-pane-head,
+    .tb-uds-subbox,
+    .tb-lin-response-card,
+    .tb-action-bar,
+    .tb-uds-custom,
+    button,
+    input
+  ) {
+  scroll-margin-top: 108px;
 }
 .tb-compact-switcher {
   display: flex;
@@ -1445,6 +1463,10 @@
   max-height: 490px;
   overflow: auto;
   scrollbar-gutter: stable;
+}
+.tb-table-wrap:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: -2px;
 }
 .tb-trace-table {
   min-width: 0;
@@ -2579,7 +2601,7 @@
   }
 }
 
-@container testbench (max-width: 719.99px) {
+@container testbench (width < 720px) {
   .tb-status-banner {
     flex-wrap: wrap;
   }

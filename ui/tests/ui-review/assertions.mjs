@@ -476,7 +476,7 @@ export function auditDomHardAssertions(options = {}) {
     }
 
     // ------------------------------------------------------------------
-    // 4. Testbench main monitor above-the-fold (rect.top < vh * 0.72)
+    // 4. Testbench main monitor above-the-fold (true scrollport intersection + rect.top < vh * 0.72)
     // ------------------------------------------------------------------
     if (checkMonitor) {
       const compactStage = doc.querySelector(
@@ -503,13 +503,40 @@ export function auditDomHardAssertions(options = {}) {
       } else {
         const rect = targetEl.getBoundingClientRect();
         testbenchMonitorTop = Math.round(rect.top);
+        let vpTop = 0;
+        let vpBottom = vh;
+        let cur = targetEl.parentElement;
+        while (cur && cur !== doc.documentElement && cur !== doc.body) {
+          const st = win.getComputedStyle(cur);
+          const ovY = st.overflowY || st.overflow || '';
+          if (ovY === 'auto' || ovY === 'scroll' || ovY === 'hidden' || ovY === 'clip') {
+            const cr = cur.getBoundingClientRect();
+            if (cr.height > 0) {
+              vpTop = Math.max(vpTop, cr.top);
+              vpBottom = Math.min(vpBottom, cr.bottom);
+            }
+          }
+          cur = cur.parentElement;
+        }
+        const visibleTop = Math.max(rect.top, vpTop);
+        const visibleBottom = Math.min(rect.bottom, vpBottom);
+        const visibleHeight = visibleBottom - visibleTop;
+        const minVisibleHeight = Math.min(rect.height, 32);
         const maxTop = vh * 0.72;
-        if (rect.top >= maxTop) {
+        if (visibleHeight < minVisibleHeight - 1 || visibleTop >= maxTop) {
           violations.push({
             category: 'testbench-monitor-fold',
             selector: describeEl(targetEl),
-            message: `Testbench main monitor top (${Math.round(rect.top)}px) exceeds above-the-fold limit (${Math.round(maxTop)}px = 72% of ${vh}px)`,
-            detail: { top: Math.round(rect.top), maxTop: Math.round(maxTop), vh },
+            message: `Testbench main monitor not visible above fold (rect=[${Math.round(rect.top)}..${Math.round(rect.bottom)}], scrollport=[${Math.round(vpTop)}..${Math.round(vpBottom)}], visibleH=${Math.round(visibleHeight)}px, foldLimit=${Math.round(maxTop)}px)`,
+            detail: {
+              top: Math.round(rect.top),
+              bottom: Math.round(rect.bottom),
+              vpTop: Math.round(vpTop),
+              vpBottom: Math.round(vpBottom),
+              visibleHeight: Math.round(visibleHeight),
+              maxTop: Math.round(maxTop),
+              vh,
+            },
           });
         }
       }
