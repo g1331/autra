@@ -252,6 +252,21 @@ fn reference_handoff_negotiates_v2_after_the_v3_banner() {
 }
 
 #[test]
+fn generated_non_pn_transceiver_reaches_full_communication() {
+    let scratch = Scratch::new();
+    let project = generate_from(&scratch, &crate::support::nm::transceiver(), false);
+    let binary = super::sealed_builds::host_batch(&project, &scratch.0.join("host-batch"));
+    let (trace, _) = run(
+        &binary,
+        &scratch.0.join("transceiver"),
+        "HostBatchV3",
+        &[(0, ""), (20, "COMM 0 FULL\n"), (60, "")],
+        None,
+    );
+    assert_eq!(state(&trace, 60, 0, "comm_mode"), 2, "{trace}");
+}
+
+#[test]
 fn nonzero_driver_id_uses_the_only_controller_slot() {
     let scratch = Scratch::new();
     let project = generate_project(&scratch, 1, false, false);

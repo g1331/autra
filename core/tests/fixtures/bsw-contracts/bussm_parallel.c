@@ -82,19 +82,23 @@ static const CanIf_RxPduConfigType receives[] = {
     {0x320u, 21u, 1u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType transmits[] = {{0x321u, 51u, 1u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
+
 static const CanIf_ConfigType canif = {
-    receives,
-    1u,
-    transmits,
-    1u,
-    Ecu_HostBusSM_ControllerModeIndication,
-    Ecu_HostBusSM_ControllerBusOff,
-    canif_controllers,
-    1u,
-    NULL_PTR,
-    0u,
-    NULL_PTR,
-    0u};
+    .receive            = receives,
+    .receive_count      = 1u,
+    .transmit           = transmits,
+    .transmit_count     = 1u,
+    .controller_mode    = Ecu_HostBusSM_ControllerModeIndication,
+    .bus_off            = Ecu_HostBusSM_ControllerBusOff,
+    .controllers        = canif_controllers,
+    .controller_count   = 1u,
+    .buffer_routes      = NULL_PTR,
+    .buffer_route_count = 0u,
+    .filters            = NULL_PTR,
+    .filter_count       = 0u,
+    .transceivers       = NULL_PTR,
+    .transceiver_count  = 0u,
+};
 static const Can_ConfigType can = {.sink = sink};
 static const Ecu_HostBusSM_ChannelConfigType bus_channels[] = {{0u, 0u}};
 static const Ecu_HostBusSM_ConfigType bussm = {bus_channels, 1u};

@@ -155,8 +155,23 @@ static const CanIf_TxPduConfigType tx[] = {
     {0x456u, 51u, 4u, 0u, 0u, 0u, 0u},
     {0x457u, 61u, 4u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif =
-    {NULL_PTR, 0u, tx, 2u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u};
+
+static const CanIf_ConfigType canif = {
+    .receive            = NULL_PTR,
+    .receive_count      = 0u,
+    .transmit           = tx,
+    .transmit_count     = 2u,
+    .controller_mode    = mode,
+    .bus_off            = bus_off,
+    .controllers        = canif_controllers,
+    .controller_count   = 1u,
+    .buffer_routes      = NULL_PTR,
+    .buffer_route_count = 0u,
+    .filters            = NULL_PTR,
+    .filter_count       = 0u,
+    .transceivers       = NULL_PTR,
+    .transceiver_count  = 0u,
+};
 static const Can_ConfigType can = {.sink = sink};
 static void produce(Worker *worker)
 {

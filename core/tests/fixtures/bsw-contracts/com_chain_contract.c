@@ -125,8 +125,23 @@ static const CanIf_RxPduConfigType canif_rx[] = {
     {0x123u, 21u, 4u, FALSE, 0u, 0u, 0u, 0u, CANIF_UL_LSDUR}};
 static const CanIf_TxPduConfigType canif_tx[] = {{0x456u, 51u, 4u, 0u, 0u, 0u, 0u}};
 static const CanIf_ControllerConfigType canif_controllers[] = {{0u, 0u}};
-static const CanIf_ConfigType canif_config =
-    {canif_rx, 1u, canif_tx, 1u, mode, bus_off, canif_controllers, 1u, NULL_PTR, 0u, NULL_PTR, 0u};
+
+static const CanIf_ConfigType canif_config = {
+    .receive            = canif_rx,
+    .receive_count      = 1u,
+    .transmit           = canif_tx,
+    .transmit_count     = 1u,
+    .controller_mode    = mode,
+    .bus_off            = bus_off,
+    .controllers        = canif_controllers,
+    .controller_count   = 1u,
+    .buffer_routes      = NULL_PTR,
+    .buffer_route_count = 0u,
+    .filters            = NULL_PTR,
+    .filter_count       = 0u,
+    .transceivers       = NULL_PTR,
+    .transceiver_count  = 0u,
+};
 static const Can_ConfigType can_config = {.sink = sink};
 int main(void)
 {

@@ -388,6 +388,14 @@ pub(super) fn build_signal_and_gateway_routes(
 "#,
         includes = c_layout::banner("Includes"),
     );
+    let has_trcv = description
+        .cantrcv
+        .iter()
+        .flat_map(|cfg| &cfg.channels)
+        .any(|ch| ch.can_if.is_some());
+    if has_trcv {
+        can_if_configuration.push_str("#include \"CanTrcv.h\"\n");
+    }
     if !delivery_mode.is_config_only() && has_cdd {
         can_if_configuration.push_str("#include \"Ecu_HostBusSM.h\"\n");
     }
@@ -398,6 +406,13 @@ pub(super) fn build_signal_and_gateway_routes(
         can_if_configuration.push_str("#include \"OsekNm.h\"\n#include \"ComM_Cfg.h\"\n");
     }
     can_if_configuration.push_str(&c_layout::banner("Version Checks"));
+    if has_trcv {
+        can_if_configuration.push_str(&c_layout::external_mcal_release_check(
+            "CanIf_PBcfg.c",
+            "CanTrcv.h",
+            "CANTRCV",
+        ));
+    }
     can_if_configuration.push_str(&c_layout::external_mcal_release_check(
         "CanIf_PBcfg.c",
         "Can_Cfg.h",
@@ -1163,17 +1178,54 @@ static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)
     routing
         .can_if_configuration
         .push_str(&c_layout::banner("Public Data"));
+    let mut transceivers = description
+        .cantrcv
+        .iter()
+        .flat_map(|cfg| &cfg.channels)
+        .filter_map(|ch| ch.can_if.as_ref().map(|(path, id)| (*id, path, ch.id)))
+        .collect::<Vec<_>>();
+    transceivers.sort_by_key(|entry| entry.0);
+    let trcv_table = if transceivers.is_empty() {
+        "NULL_PTR"
+    } else {
+        let rows = transceivers
+            .iter()
+            .map(|(_, path, channel)| {
+                let callback = if mode
+                    .network
+                    .can_sm
+                    .iter()
+                    .any(|net| net.transceiver.as_ref() == Some(*path))
+                {
+                    "&CanSM_TransceiverModeIndication"
+                } else {
+                    "NULL_PTR"
+                };
+                row(&format!(
+                    "{channel}u, &CanTrcv_SetOpMode, &CanTrcv_GetOpMode, {callback}"
+                ))
+            })
+            .collect::<Vec<_>>();
+        config_data(
+            &mut routing.can_if_configuration,
+            "CanIf",
+            "static const CanIf_TransceiverType canif_transceivers[]",
+            &rows,
+        );
+        "canif_transceivers"
+    };
     config_data(
         &mut routing.can_if_configuration,
         "CanIf",
         "const CanIf_ConfigType CanIf_Config",
         &values(&format!(
-            "{can_rx}, {}u, {can_tx}, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u",
+            "{can_rx}, {}u, {can_tx}, {}u, {mode_callback}, {bus_off_callback}, canif_bindings, {}u, {buffers}, {}u, {rx_filters}, {}u, {trcv_table}, {}u",
             routing.receive.len(),
             routing.transmit.len(),
             controllers.len(),
             buffer_routes.len(),
-            filters.len()
+            filters.len(),
+            transceivers.len()
         )),
     );
     routing

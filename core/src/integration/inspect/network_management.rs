@@ -36,6 +36,8 @@ impl NmVariant {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::integration) struct CanSmNetwork {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transceiver: Option<String>,
     pub network: String,
     pub controller: String,
     pub controllers: Vec<String>,
@@ -277,6 +279,7 @@ pub(super) fn inspect_can_sm(
     };
     let baud = flag(graph, general, "CanSMSetBaudrateApi") == Some(true);
     let mut result = Vec::new();
+    let mut transceivers = BTreeSet::new();
     let mut controllers = BTreeSet::new();
     let mut event_ids = BTreeSet::new();
     for network in containers(graph, "CanSMManagerNetwork") {
@@ -285,9 +288,15 @@ pub(super) fn inspect_can_sm(
             .get_mut(&comm)
             .filter(|channel| channel.can_bus && channel.can_if_controller.is_empty())
             .ok_or_else(|| invalid(graph, network))?;
-        if value(graph, network, "CanSMTransceiverId", true).is_some() {
-            return Err(invalid(graph, network));
-        }
+        let transceiver = if value(graph, network, "CanSMTransceiverId", true).is_some() {
+            let target = reference(graph, network, "CanSMTransceiverId", "CanIfTrcvCfg")?;
+            if !transceivers.insert(target) {
+                return Err(invalid(graph, network));
+            }
+            Some(graph.elements[target].object.clone())
+        } else {
+            None
+        };
         let mut members = Vec::new();
         let mut rates = Vec::new();
         for binding in containers(graph, "CanSMController")
@@ -363,6 +372,7 @@ pub(super) fn inspect_can_sm(
         }
         channel.can_if_controller.clone_from(controller);
         result.push(CanSmNetwork {
+            transceiver,
             network: channel.channel.clone(),
             controller: controller.clone(),
             controllers: members,

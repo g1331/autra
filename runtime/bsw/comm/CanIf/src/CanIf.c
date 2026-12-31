@@ -152,6 +152,70 @@ static CanIf_BufferSlotType canif_pool[CANIF_TX_BUFFER_CAPACITY] CANIF_SEC_VAR_C
  *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
 
+#if (CANIF_TRCV_COUNT > 0u)
+#if (CANIF_DEV_ERROR_DETECT == STD_ON)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+static CANIF_SEC_CODE void
+CanIf_Prv_ReportTrcvError(uint8 service, uint8 error)
+{
+    if (error != 0u)
+    {
+        (void)Det_ReportError(CANIF_MODULE_ID, 0u, service, error);
+    }
+}
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#else
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+static CANIF_SEC_CODE void
+CanIf_Prv_ReportTrcvError(uint8 service, uint8 error)
+{
+    (void)service;
+    (void)error;
+}
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif
+
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+
+static CANIF_SEC_CODE boolean
+CanIf_Prv_CheckTrcv(uint8 id, uint8 service, uint8 parameter_error, CanIf_TransceiverType *binding)
+{
+    uint8 error = parameter_error;
+    SchM_Enter_CanIf_CANIF_STATE();
+    if (canif_configuration == NULL_PTR)
+    {
+        error = CANIF_E_UNINIT;
+    }
+    else if (id >= canif_configuration->transceiver_count)
+    {
+        error = CANIF_E_PARAM_TRCV;
+    }
+    else
+    {
+        *binding = canif_configuration->transceivers[id];
+    }
+    SchM_Exit_CanIf_CANIF_STATE();
+    CanIf_Prv_ReportTrcvError(service, error);
+    return error == 0u;
+}
+
+static CANIF_SEC_CODE uint8
+CanIf_Prv_ModeError(CanTrcv_TrcvModeType mode)
+{
+    return ((mode == CANTRCV_TRCVMODE_NORMAL) || (mode == CANTRCV_TRCVMODE_STANDBY) || (mode == CANTRCV_TRCVMODE_SLEEP))
+        ? 0u
+        : CANIF_E_PARAM_TRCVMODE;
+}
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif
+
 #define CANIF_START_SEC_CODE
 #include "CanIf_MemMap.h"
 static CANIF_SEC_CODE boolean
@@ -331,7 +395,13 @@ CanIf_Valid(const CanIf_ConfigType *config)
         (config->filter_count <= config->receive_count) &&
         ((config->filter_count == 0u) || (config->filters != NULL_PTR)) && (config->controller_mode != NULL_PTR) &&
         (config->bus_off != NULL_PTR) && (config->controllers != NULL_PTR) && (config->controller_count != 0u) &&
-        (config->controller_count <= CANIF_CONTROLLER_CAPACITY);
+        (config->controller_count <= CANIF_CONTROLLER_CAPACITY) &&
+        ((config->transceiver_count == 0u) || (config->transceivers != NULL_PTR));
+    /* The generated capacity may be zero. Reject excess entries before reading the table. */
+    if (valid && (config->transceiver_count > CANIF_TRCV_COUNT))
+    {
+        valid = FALSE;
+    }
     if (valid)
     {
         for (uint16 i = 0u; (i < config->controller_count) && valid; ++i)
@@ -342,6 +412,11 @@ CanIf_Valid(const CanIf_ConfigType *config)
                 valid = (controller->controller != config->controllers[j].controller) &&
                     (controller->driver_controller != config->controllers[j].driver_controller);
             }
+        }
+        for (uint8 i = 0u; (i < config->transceiver_count) && valid; ++i)
+        {
+            const CanIf_TransceiverType *binding = &config->transceivers[i];
+            valid                                = (binding->set_mode != NULL_PTR) && (binding->get_mode != NULL_PTR);
         }
         valid = valid && CanIf_ValidRx(config) && CanIf_ValidTx(config) && CanIf_ValidBuffers(config);
     }
@@ -1338,3 +1413,54 @@ CanIf_RxIndication(const Can_HwType *Mailbox, const PduInfoType *PduInfoPtr)
 }
 #define CANIF_STOP_SEC_CODE
 #include "CanIf_MemMap.h"
+
+#if (CANIF_TRCV_COUNT > 0u)
+#define CANIF_START_SEC_CODE
+#include "CanIf_MemMap.h"
+
+CANIF_SEC_CODE Std_ReturnType
+CanIf_SetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
+{
+    CanIf_TransceiverType binding;
+    Std_ReturnType        status = E_NOT_OK;
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_SET_TRCV_MODE, CanIf_Prv_ModeError(TransceiverMode), &binding))
+    {
+        status = binding.set_mode(binding.channel, TransceiverMode);
+    }
+    return status;
+}
+
+CANIF_SEC_CODE Std_ReturnType
+CanIf_GetTrcvMode(uint8 TransceiverId, CanTrcv_TrcvModeType *TransceiverModePtr)
+{
+    CanIf_TransceiverType binding;
+    const uint8           error  = (TransceiverModePtr == NULL_PTR) ? CANIF_E_PARAM_POINTER : 0u;
+    Std_ReturnType        status = E_NOT_OK;
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_GET_TRCV_MODE, error, &binding))
+    {
+        CanTrcv_TrcvModeType mode = CANTRCV_TRCVMODE_STANDBY;
+        status                    = binding.get_mode(binding.channel, &mode);
+        if (status == E_OK)
+        {
+            *TransceiverModePtr = mode;
+        }
+    }
+    return status;
+}
+
+CANIF_SEC_CODE void
+CanIf_TrcvModeIndication(uint8 TransceiverId, CanTrcv_TrcvModeType TransceiverMode)
+{
+    CanIf_TransceiverType binding;
+    if (CanIf_Prv_CheckTrcv(TransceiverId, CANIF_SID_TRCV_INDICATION, CanIf_Prv_ModeError(TransceiverMode), &binding))
+    {
+        if (binding.indicate != NULL_PTR)
+        {
+            binding.indicate(TransceiverId, TransceiverMode);
+        }
+    }
+}
+
+#define CANIF_STOP_SEC_CODE
+#include "CanIf_MemMap.h"
+#endif

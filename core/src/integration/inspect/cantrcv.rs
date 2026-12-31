@@ -28,6 +28,8 @@ pub struct CanTrcvContract {
 pub struct CanTrcvChannel {
     pub path: String,
     pub id: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_if: Option<(String, u8)>,
     pub used: bool,
     pub init_sleep: bool,
     pub max_baudrate_kbps: u16,
@@ -41,6 +43,9 @@ pub(in crate::integration) fn inspect(
     ecum: Option<&EcuMContract>,
 ) -> Result<Option<CanTrcvContract>, Vec<PlanDiagnostic>> {
     let Some(module) = single_module(graph, "CanTrcv", "CANTRCV_INSTANCE_CAPACITY")? else {
+        if let Some(node) = graph.containers("CanIfTrcvDrvCfg").first() {
+            return Err(reject(graph, *node, CONFIG));
+        }
         return Ok(None);
     };
 
@@ -121,6 +126,7 @@ pub(in crate::integration) fn inspect(
         channels.push(CanTrcvChannel {
             path: graph.elements[node].object.clone(),
             id,
+            can_if: None,
             used,
             init_sleep,
             max_baudrate_kbps,
@@ -128,6 +134,7 @@ pub(in crate::integration) fn inspect(
             wakeup_source_id,
         });
     }
+    bind_can_if(graph, &mut channels)?;
     channels.sort_by_key(|ch| ch.id);
 
     Ok(Some(CanTrcvContract {
@@ -137,4 +144,29 @@ pub(in crate::integration) fn inspect(
         wakeup_by_polling,
         channels,
     }))
+}
+
+fn bind_can_if(graph: &Graph, channels: &mut [CanTrcvChannel]) -> Result<(), Vec<PlanDiagnostic>> {
+    if let Some(extra) = graph.containers("CanIfTrcvDrvCfg").get(1) {
+        return Err(reject(graph, *extra, CONFIG));
+    }
+    let bindings = graph.containers("CanIfTrcvCfg");
+    let mut ids = BTreeSet::new();
+    for &node in bindings {
+        let id = value(graph, node, "CanIfTrcvId", false)
+            .and_then(crate::definitions::unsigned_integer)
+            .and_then(|n| u8::try_from(n).ok())
+            .filter(|id| usize::from(*id) < bindings.len() && ids.insert(*id))
+            .ok_or_else(|| reject(graph, node, CONFIG))?;
+        if optional_bool_default(graph, node, "CanIfTrcvWakeupSupport", false, CONFIG)? {
+            return Err(reject(graph, node, "TARGET_PARAMETER_UNSUPPORTED"));
+        }
+        let target = value(graph, node, "CanIfTrcvCanTrcvRef", true);
+        let channel = channels
+            .iter_mut()
+            .find(|ch| ch.used && ch.can_if.is_none() && Some(ch.path.as_str()) == target)
+            .ok_or_else(|| reject(graph, node, CONFIG))?;
+        channel.can_if = Some((graph.elements[node].object.clone(), id));
+    }
+    Ok(())
 }

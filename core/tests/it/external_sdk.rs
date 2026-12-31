@@ -859,6 +859,7 @@ fn conflict_header_and_cross_version_external_sdks_probe_emit_snippet_and_compil
     ] {
         let sdk_root = scratch.0.join(format!("conflict-sdk-{label}"));
         populate_conflict_header_external_sdk(&sdk_root, 4, minor, lowercase_os_cfg);
+        fs::write(sdk_root.join("include/CanTrcv.h"),format!("#define CANTRCV_AR_RELEASE_MAJOR_VERSION 4U\n#define CANTRCV_AR_RELEASE_MINOR_VERSION {minor}U\n")).unwrap();
 
         let probe = probe_external_sdk(&plan, &sdk_root, settings_opt.as_ref()).unwrap();
         assert!(
@@ -877,6 +878,7 @@ fn conflict_header_and_cross_version_external_sdks_probe_emit_snippet_and_compil
             "ComStack_Cfg.h",
             "ComStack_Types.h",
             "Can_Cfg.h",
+            "CanTrcv.h",
             "Os.h",
             "Os_Cfg.h",
         ] {
@@ -894,6 +896,7 @@ fn conflict_header_and_cross_version_external_sdks_probe_emit_snippet_and_compil
             .find(r#"include("${CMAKE_CURRENT_LIST_DIR}/gendata/autra_gendata.cmake")"#)
             .expect("snippet must include autra_gendata.cmake");
         for switch in [
+            r#"set(AUTRA_EXTERNAL_CANTRCV ON CACHE BOOL "" FORCE)"#,
             r#"set(AUTRA_EXTERNAL_CAN_MCAL ON CACHE BOOL "" FORCE)"#,
             r#"set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL "" FORCE)"#,
             r#"set(AUTRA_EXTERNAL_OS ON CACHE BOOL "" FORCE)"#,

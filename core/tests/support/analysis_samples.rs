@@ -209,6 +209,13 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
     super::rte_tasks::generate_multi(&output.join("rte-instances-direct"), target, false, false);
     super::rte_tasks::generate_multi(&output.join("rte-delegation"), target, true, true);
     super::rte_tasks::generate_multi(&output.join("rte-delegation-direct"), target, false, true);
+    let plan = super::mainline::build(&super::nm::transceiver()).unwrap();
+    super::mainline::single_component_project_into(
+        &scratch.0,
+        &output.join("host-can-transceiver"),
+        target,
+        &plan,
+    );
     let plan = super::mainline::build(&super::ecum_wdg_cantrcv::full_stack_variant()).unwrap();
     super::mainline::single_component_project_into(
         &scratch.0,
@@ -250,7 +257,7 @@ pub(crate) fn generate(output: &Path, scratch: &super::workspace::Scratch) {
         target,
         &plan,
     );
-    assert_eq!(fs::read_dir(output).unwrap().count(), 27);
+    assert_eq!(fs::read_dir(output).unwrap().count(), 28);
 }
 
 /// The fixture application sources for each component slot of `plan`.

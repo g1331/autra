@@ -668,8 +668,16 @@ endif()
 /// Reusable CMake integration seam module for config-only (GenData) delivery.
 fn config_only_gendata_cmake(sources: &[&String]) -> String {
     let mut non_os_units = String::new();
+    let mut cantrcv_append = "";
     let mut has_os_service = false;
     for path in sources {
+        if path.as_str() == "generated/src/CanTrcv_PBcfg.c" {
+            cantrcv_append = r#"
+if(NOT AUTRA_EXTERNAL_CANTRCV)
+  list(APPEND AUTRA_GENDATA_SOURCES "${AUTRA_GENDATA_ROOT}/generated/src/CanTrcv_PBcfg.c")
+endif()"#;
+            continue;
+        }
         if path.as_str() == "generated/src/Rte_OsService.c" {
             has_os_service = true;
             continue;
@@ -702,6 +710,7 @@ set(AUTRA_BSW_INCLUDE_DIRS "${{AUTRA_BSW_INCLUDE_DIRS}}" CACHE STRING "Semicolon
 option(AUTRA_GENDATA_WERROR "Treat GenData warnings as errors on GCC and Clang" ON)
 option(AUTRA_EXTERNAL_CAN_MCAL "Use external vendor Can MCAL headers instead of Autra generated CAN MCAL fallback headers" OFF)
 option(AUTRA_EXTERNAL_COMSTACK_CFG "Use external vendor ComStack_Cfg.h instead of Autra generated platform fallback header" OFF)
+option(AUTRA_EXTERNAL_CANTRCV "Use external CanTrcv driver and configuration" OFF)
 option(AUTRA_EXTERNAL_OS "Use external target OS headers and services instead of Autra generated OS headers and Rte_OsService.c" OFF)
 set(AUTRA_EXTERNAL_MCAL_AR_MINOR "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" CACHE STRING "Optional exact external MCAL AUTOSAR minor release (empty for strict default 4.10; set to 4 for AUTOSAR R4.4 or 7 for AUTOSAR R21-11 4.7 external MCAL)")
 
@@ -721,6 +730,10 @@ set(AUTRA_GENDATA_OS_FALLBACK_INCLUDE_DIRS "")
 if(NOT AUTRA_EXTERNAL_OS AND IS_DIRECTORY "${{AUTRA_GENDATA_ROOT}}/generated/os/include")
   list(APPEND AUTRA_GENDATA_OS_FALLBACK_INCLUDE_DIRS "${{AUTRA_GENDATA_ROOT}}/generated/os/include")
 endif()
+set(AUTRA_GENDATA_CANTRCV_FALLBACK_INCLUDE_DIRS "")
+if(NOT AUTRA_EXTERNAL_CANTRCV AND IS_DIRECTORY "${{AUTRA_GENDATA_ROOT}}/generated/cantrcv/include")
+  list(APPEND AUTRA_GENDATA_CANTRCV_FALLBACK_INCLUDE_DIRS "${{AUTRA_GENDATA_ROOT}}/generated/cantrcv/include")
+endif()
 set(_autra_external_mcal_defs "")
 if(NOT "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "")
   if(NOT ("${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "4" OR "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "7"))
@@ -729,7 +742,7 @@ if(NOT "${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}" STREQUAL "")
   list(APPEND _autra_external_mcal_defs "AUTRA_EXTERNAL_MCAL_AR_RELEASE_MINOR_VERSION=${{AUTRA_EXTERNAL_MCAL_AR_MINOR}}U")
 endif()
 set(AUTRA_GENDATA_SOURCES{non_os_units}
-){os_service_append}
+){os_service_append}{cantrcv_append}
 
 set(_autra_resolved_sdk_includes "")
 if(AUTRA_EXTERNAL_SDK_INCLUDE_DIRS)
@@ -766,6 +779,7 @@ if(NOT TARGET autra_gendata_headers)
     ${{AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS}}
     ${{AUTRA_GENDATA_PLATFORM_FALLBACK_INCLUDE_DIRS}}
     ${{AUTRA_GENDATA_OS_FALLBACK_INCLUDE_DIRS}}
+    ${{AUTRA_GENDATA_CANTRCV_FALLBACK_INCLUDE_DIRS}}
   )
   target_include_directories(autra_gendata_headers ${{_autra_external_system}} INTERFACE
     ${{_autra_resolved_sdk_includes}}
@@ -783,6 +797,7 @@ if(NOT TARGET autra_gendata)
     ${{AUTRA_GENDATA_MCAL_FALLBACK_INCLUDE_DIRS}}
     ${{AUTRA_GENDATA_PLATFORM_FALLBACK_INCLUDE_DIRS}}
     ${{AUTRA_GENDATA_OS_FALLBACK_INCLUDE_DIRS}}
+    ${{AUTRA_GENDATA_CANTRCV_FALLBACK_INCLUDE_DIRS}}
   )
   target_include_directories(autra_gendata ${{_autra_external_system}} PUBLIC
     ${{_autra_resolved_sdk_includes}}
@@ -854,12 +869,24 @@ fn finish_config_only<'a>(
     mut files: BTreeMap<String, PreparedFile<'a>>,
     native: NativePreparation,
 ) -> Result<PreparedProject<'a>, crate::LocalizedText> {
+    for header in [
+        "CanTrcv_Cfg.h",
+        "SchM_CanTrcv.h",
+        "SchM_CanTrcv_Type.h",
+        "CanTrcv_MemMap.h",
+    ] {
+        if let Some(mut file) = files.remove(&format!("generated/include/{header}")) {
+            file.path = format!("generated/cantrcv/include/{header}");
+            files.insert(file.path.clone(), file);
+        }
+    }
     let include_paths = ["generated/include"];
     let all_include_paths = [
         "generated/include",
         "generated/mcal/include",
         "generated/platform/include",
         "generated/os/include",
+        "generated/cantrcv/include",
     ];
     unique_include_names(files.keys(), &all_include_paths)?;
     let sources: Vec<_> = files
@@ -910,6 +937,16 @@ fn finish_config_only<'a>(
     } else {
         vec!["generated/os/include"]
     };
+    let cantrcv_fallback_headers: Vec<_> = files
+        .keys()
+        .filter(|name| name.starts_with("generated/cantrcv/include/") && name.ends_with(".h"))
+        .cloned()
+        .collect();
+    let cantrcv_fallback_include_dirs: Vec<&str> = if cantrcv_fallback_headers.is_empty() {
+        Vec::new()
+    } else {
+        vec!["generated/cantrcv/include"]
+    };
     let descriptions: Vec<_> = files
         .keys()
         .filter(|name| {
@@ -932,12 +969,14 @@ fn finish_config_only<'a>(
         "mcalFallbackIncludeDirs": mcal_fallback_include_dirs,
         "platformFallbackIncludeDirs": platform_fallback_include_dirs,
         "osFallbackIncludeDirs": os_fallback_include_dirs,
+        "canTrcvFallbackIncludeDirs": cantrcv_fallback_include_dirs,
         "sources": sources,
         "headers": headers,
         "memmapHeaders": memmap_headers,
         "mcalFallbackHeaders": mcal_fallback_headers,
         "platformFallbackHeaders": platform_fallback_headers,
         "osFallbackHeaders": os_fallback_headers,
+        "canTrcvFallbackHeaders": cantrcv_fallback_headers,
         "descriptions": descriptions,
         "templates": templates,
         "inputSha256": native.preparation_identity,

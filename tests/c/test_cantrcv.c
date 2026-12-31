@@ -13,6 +13,7 @@ static struct
 {
     unsigned ecum_wakeup_hits;
     uint32   last_wakeup_mask;
+    unsigned probes;
     unsigned det_dev;
     uint8    last_api;
     uint8    last_error;
@@ -28,8 +29,8 @@ on_ecum_wakeup(uint32 mask)
 }
 
 static const CanTrcv_ChannelConfigType test_channels[] = {
-    {0u, TRUE, CANTRCV_TRCVMODE_STANDBY, 5000u, TRUE,  TEST_CANTRCV_WK_MASK, on_ecum_wakeup},
-    {1u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1000u, FALSE, 0u,                   NULL_PTR      },
+    {0u, TRUE, CANTRCV_TRCVMODE_STANDBY, 5000u, TRUE,  TEST_CANTRCV_WK_MASK, on_ecum_wakeup, TRUE, 1u},
+    {1u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1000u, FALSE, 0u,                   NULL_PTR,       TRUE, 0u},
 };
 
 static const CanTrcv_ConfigType test_config = {
@@ -229,7 +230,7 @@ confirm_mode(uint8 id, CanTrcv_TrcvModeType mode)
 {
     CanTrcv_TrcvModeType actual;
     TEST_ASSERT_FALSE(obs.held);
-    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_GetOpMode(id, &actual));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_GetOpMode((uint8)(1u - id), &actual));
     TEST_ASSERT_EQUAL_UINT(mode, actual);
     ++confirmed;
 }
@@ -258,10 +259,10 @@ static void
 test_poll_only_low_power_channels(void)
 {
     static const CanTrcv_ChannelConfigType channels[] = {
-        {5u, TRUE, CANTRCV_TRCVMODE_STANDBY, 1u, TRUE, 1u, on_ecum_wakeup},
-        {3u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1u, TRUE, 2u, on_ecum_wakeup}
+        {5u, TRUE, CANTRCV_TRCVMODE_STANDBY, 1u, TRUE, 1u, on_ecum_wakeup, FALSE, 0u},
+        {3u, TRUE, CANTRCV_TRCVMODE_SLEEP,   1u, TRUE, 2u, on_ecum_wakeup, FALSE, 0u}
     };
-    static const CanTrcv_ConfigType config = {channels, 2u, TRUE, TRUE, NULL_PTR};
+    static const CanTrcv_ConfigType config = {channels, 2u, TRUE, TRUE, NULL_PTR, NULL_PTR};
     CanTrcv_Init(&config);
     TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_HostTriggerWakeup(5u, CANTRCV_WU_BY_BUS));
     TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_HostTriggerWakeup(3u, CANTRCV_WU_BY_BUS));
@@ -277,6 +278,88 @@ test_poll_only_low_power_channels(void)
     TEST_ASSERT_EQUAL_UINT(3u, obs.ecum_wakeup_hits);
 }
 
+static boolean  connected;
+static unsigned failures;
+
+static boolean
+probe(uint8 channel)
+{
+    TEST_ASSERT_FALSE(obs.held);
+    TEST_ASSERT_TRUE(channel < 2u);
+    ++obs.probes;
+    return connected || (channel != 0u);
+}
+
+Std_ReturnType
+Det_ReportRuntimeError(uint16 module, uint8 instance, uint8 api, uint8 error)
+{
+    TEST_ASSERT_FALSE(obs.held);
+    TEST_ASSERT_EQUAL_UINT(70u, module);
+    TEST_ASSERT_EQUAL_UINT(0u, instance);
+    TEST_ASSERT_EQUAL_UINT(failures, api);
+    TEST_ASSERT_EQUAL_UINT(0x26u, error);
+    ++failures;
+    return E_OK;
+}
+
+/* Verifies: SWS_CanTrcv_00113, 00114, 00115 */
+static void
+control_loss_preserves_mode_and_output(void)
+{
+    CanTrcv_ConfigType   driver = test_config;
+    CanTrcv_TrcvModeType mode   = CANTRCV_TRCVMODE_SLEEP;
+    driver.control_available    = probe;
+    driver.mode_indication      = confirm_mode;
+    driver.dev_error_detect     = FALSE;
+    confirmed                   = 0u;
+    failures                    = 0u;
+    connected                   = FALSE;
+    CanTrcv_Init(&driver);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_GetOpMode(1u, &mode));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_UNINIT, obs.last_error);
+    connected = TRUE;
+    CanTrcv_Init(&driver);
+    connected = FALSE;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_GetOpMode(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_SLEEP, mode);
+    TEST_ASSERT_EQUAL_UINT(3u, failures);
+    TEST_ASSERT_EQUAL_UINT(0u, confirmed);
+    connected = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_GetOpMode(0u, &mode));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_TRCVMODE_STANDBY, mode);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(1u, confirmed);
+}
+
+/* Verifies: SWS_CanTrcv_00120, 00121 */
+static void
+invalid_transitions_precede_link_probe(void)
+{
+    CanTrcv_ConfigType driver = test_config;
+    driver.control_available  = probe;
+    failures                  = 0u;
+    connected                 = TRUE;
+    CanTrcv_Init(&driver);
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+    connected  = FALSE;
+    obs.probes = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_STANDBY));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_TRCV_NOT_NORMAL, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.probes);
+    connected = TRUE;
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_NORMAL));
+    connected  = FALSE;
+    obs.probes = 0u;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTrcv_SetOpMode(0u, CANTRCV_TRCVMODE_SLEEP));
+    TEST_ASSERT_EQUAL_UINT(CANTRCV_E_TRCV_NOT_STANDBY, obs.last_error);
+    TEST_ASSERT_EQUAL_UINT(2u, obs.det_dev);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.probes);
+    TEST_ASSERT_EQUAL_UINT(0u, failures);
+}
+
 int
 main(void)
 {
@@ -286,6 +369,8 @@ main(void)
     RUN_TEST(test_wakeup_latch_disable_enable_clear_and_polling);
     RUN_TEST(test_invalid_requests_with_and_without_det);
     RUN_TEST(test_repeat_current_mode);
+    RUN_TEST(control_loss_preserves_mode_and_output);
+    RUN_TEST(invalid_transitions_precede_link_probe);
     RUN_TEST(test_poll_only_low_power_channels);
     return UNITY_END();
 }

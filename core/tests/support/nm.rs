@@ -625,6 +625,69 @@ pub(crate) fn sources(
     attach(sources, channels, nm_count, passive, dem)
 }
 
+/// Abstract ID 0 maps to driver channel 7, including the reverse indication path.
+pub(crate) fn transceiver() -> Vec<InputSource> {
+    let mut inputs = sources(1, 0, false, false);
+    add_transceiver(&mut inputs);
+    bind_transceiver(&mut inputs, "Network0", "Phy");
+    inputs
+}
+
+pub(crate) fn add_transceiver(inputs: &mut [InputSource]) {
+    let driver = super::ecum_wdg_cantrcv::cantrcv_module_xml(false, false, None)
+        .replace(
+            "CanTrcvChannelId</DEFINITION-REF><VALUE>0",
+            "CanTrcvChannelId</DEFINITION-REF><VALUE>7",
+        )
+        .replace("CANTRCV_WAKEUP_BY_POLLING", "CANTRCV_WAKEUP_NOT_SUPPORTED")
+        .replace(
+            "CanTrcvWakeupByBusUsed</DEFINITION-REF><VALUE>true",
+            "CanTrcvWakeupByBusUsed</DEFINITION-REF><VALUE>false",
+        );
+    super::os_variants::insert_ecuc_module(inputs, &driver);
+    let cfg = "CanIf/CanIfTrcvDrvCfg/CanIfTrcvCfg";
+    let params = param(cfg, "CanIfTrcvId", "INTEGER", "0")
+        + &param(cfg, "CanIfTrcvWakeupSupport", "BOOLEAN", "false");
+    let channel = container(
+        cfg,
+        "Phy",
+        &params,
+        &reference(
+            cfg,
+            "CanIfTrcvCanTrcvRef",
+            "/Configuration/CanTrcv/ConfigSet/Channel0",
+        ),
+        "",
+    );
+    let binding = container("CanIf/CanIfTrcvDrvCfg", "Driver", "", "", &channel);
+    super::mainline::xml_edit(
+        inputs,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-MODULE-CONFIGURATION-VALUES", "CanIf"),
+        |text| text.replace("</CONTAINERS>", &format!("{binding}</CONTAINERS>")),
+    );
+}
+
+pub(crate) fn bind_transceiver(inputs: &mut [InputSource], network: &str, phy: &str) {
+    let trcv = reference(
+        SM,
+        "CanSMTransceiverId",
+        &format!("/Configuration/CanIf/Driver/{phy}"),
+    );
+    super::mainline::xml_edit(
+        inputs,
+        "ecuc.arxml",
+        |node| named(node, "ECUC-CONTAINER-VALUE", network) && definition(node).ends_with(SM),
+        |text| {
+            text.replacen(
+                "</REFERENCE-VALUES>",
+                &format!("{trcv}</REFERENCE-VALUES>"),
+                1,
+            )
+        },
+    );
+}
+
 /// Enable the two optional CanSM services in a real single-channel project.
 pub(crate) fn cansm_services(dem: bool) -> Vec<InputSource> {
     let mut inputs = sources(1, 1, false, dem);

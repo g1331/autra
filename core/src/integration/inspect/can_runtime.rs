@@ -797,6 +797,18 @@ pub(in crate::integration) fn bsw_profile_header(
                 "CANIF_CONTROLLER_CAPACITY",
                 format!("{}u", can_if_counts[0]),
             ),
+            ("CANIF_DEV_ERROR_DETECT", "STD_OFF".into()),
+            (
+                "CANIF_TRCV_COUNT",
+                format!(
+                    "{}u",
+                    plan.cantrcv
+                        .iter()
+                        .flat_map(|cfg| &cfg.channels)
+                        .filter(|ch| ch.can_if.is_some())
+                        .count()
+                ),
+            ),
             ("CANIF_RX_CAPACITY", format!("{}u", can_if_counts[1])),
             ("CANIF_TX_CAPACITY", format!("{}u", can_if_counts[2].max(1))),
             ("CANIF_TX_BUFFER_CAPACITY", format!("{tx_buffer_slots}u")),

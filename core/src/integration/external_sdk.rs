@@ -36,7 +36,7 @@ const MAX_ITEMS_PER_CATEGORY: usize = 256;
 const MAX_MATCHES_PER_HEADER: usize = 16;
 const MAX_HEADER_INSPECT_BYTES: u64 = 256 * 1024;
 
-const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 20] = [
+const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 21] = [
     ("Platform_Types.h", "Platform"),
     ("Compiler.h", "Platform"),
     ("Std_Types.h", "Platform"),
@@ -47,6 +47,7 @@ const STANDARD_MCAL_AND_PLATFORM_HEADERS: [(&str, &str); 20] = [
     ("Can_GeneralTypes.h", "Can"),
     ("Can_Cfg.h", "Can"),
     ("Can.h", "Can"),
+    ("CanTrcv.h", "CanTrcv"),
     ("Fls.h", "Fls"),
     ("Gpt.h", "Gpt"),
     ("Wdg.h", "Wdg"),
@@ -206,6 +207,7 @@ pub struct ExternalSdkSeamOptions {
 struct SeamIsolationConfig {
     external_can_mcal: bool,
     external_comstack_cfg: bool,
+    external_cantrcv: bool,
     external_os: bool,
     external_mcal_ar_minor: Option<ExternalMcalArMinor>,
 }
@@ -504,6 +506,7 @@ fn release_macro_prefixes_for_header(canonical_header: &str) -> &'static [&'stat
         "Os.h" => &["OS"],
         "Os_Cfg.h" => &["OS", "OS_CFG"],
         "Can_GeneralTypes.h" => &["CAN", "CAN_GENERALTYPES"],
+        "CanTrcv.h" => &["CANTRCV"],
         "Can_Cfg.h" => &["CAN", "CAN_CFG"],
         "Can.h" => &["CAN"],
         _ => &[],
@@ -785,6 +788,9 @@ fn render_cmake_integration_snippet(
     if isolation.external_comstack_cfg {
         snippet.push_str("set(AUTRA_EXTERNAL_COMSTACK_CFG ON CACHE BOOL \"\" FORCE)\n");
     }
+    if isolation.external_cantrcv {
+        snippet.push_str("set(AUTRA_EXTERNAL_CANTRCV ON CACHE BOOL \"\" FORCE)\n");
+    }
     if isolation.external_os {
         snippet.push_str("set(AUTRA_EXTERNAL_OS ON CACHE BOOL \"\" FORCE)\n");
     }
@@ -995,6 +1001,7 @@ pub fn probe_external_sdk_with_options(
     let isolation = SeamIsolationConfig {
         external_can_mcal: found_header("Can_Cfg.h"),
         external_comstack_cfg: found_header("ComStack_Cfg.h"),
+        external_cantrcv: found_header("CanTrcv.h"),
         external_os: found_header("Os.h") || found_header("Os_Cfg.h"),
         external_mcal_ar_minor: effective_ar_minor,
     };
@@ -1042,6 +1049,7 @@ impl Drop for TempDirCleanup {
 struct FallbackHeaderOptions {
     sdk_provides_std_types_h: bool,
     sdk_provides_comstack_types_h: bool,
+    sdk_provides_cantrcv: bool,
     sdk_provides_os_h: bool,
     sdk_provides_can_general_types_h: bool,
     sdk_provides_lin_general_types_h: bool,
@@ -1071,6 +1079,7 @@ fn isolation_config_for_probe(
     SeamIsolationConfig {
         external_can_mcal: probe_found_header(probe, "Can_Cfg.h"),
         external_comstack_cfg: probe_found_header(probe, "ComStack_Cfg.h"),
+        external_cantrcv: probe_found_header(probe, "CanTrcv.h"),
         external_os: probe_found_header(probe, "Os.h") || probe_found_header(probe, "Os_Cfg.h"),
         external_mcal_ar_minor: options.external_mcal_ar_minor.or(detected),
     }
@@ -1107,6 +1116,9 @@ fn stage_apache_bsw_fallback_headers(
             || (rel.starts_with("runtime/bsw/") && rel.contains("/include/"))
             || rel == "runtime/bsw/comm/Com/src/Com_Internal.h"
             || allowed_mcal_bridge;
+        if options.sdk_provides_cantrcv && rel.starts_with("runtime/bsw/comm/CanTrcv/") {
+            continue;
+        }
         if !eligible || !rel.ends_with(".h") {
             continue;
         }
@@ -1286,6 +1298,7 @@ fn stage_external_sdk_verify_workspace(
             .filter(|(path, _)| {
                 path.starts_with("generated/src/")
                     && path.ends_with(".c")
+                    && !(isolation.external_cantrcv && path == "generated/src/CanTrcv_PBcfg.c")
                     && !(isolation.external_os && path == "generated/src/Rte_OsService.c")
             })
             .count(),
@@ -1303,6 +1316,7 @@ fn stage_external_sdk_verify_workspace(
     let fallback_options = FallbackHeaderOptions {
         sdk_provides_std_types_h: probe_found_header(probe, "Std_Types.h"),
         sdk_provides_comstack_types_h: probe_found_header(probe, "ComStack_Types.h"),
+        sdk_provides_cantrcv: isolation.external_cantrcv,
         sdk_provides_os_h: probe_found_header(probe, "Os.h"),
         sdk_provides_can_general_types_h: probe_found_header(probe, "Can_GeneralTypes.h"),
         sdk_provides_lin_general_types_h: probe_found_header(probe, "Lin_GeneralTypes.h"),
@@ -1429,6 +1443,9 @@ fn verify_external_sdk_config_only_build_internal(
     }
     if isolation.external_comstack_cfg {
         extra_args.push(OsString::from("-DAUTRA_EXTERNAL_COMSTACK_CFG=ON"));
+    }
+    if isolation.external_cantrcv {
+        extra_args.push(OsString::from("-DAUTRA_EXTERNAL_CANTRCV=ON"));
     }
     if isolation.external_os {
         extra_args.push(OsString::from("-DAUTRA_EXTERNAL_OS=ON"));
@@ -1574,6 +1591,7 @@ mod tests {
             FallbackHeaderOptions {
                 sdk_provides_std_types_h: true,
                 sdk_provides_comstack_types_h: true,
+                sdk_provides_cantrcv: false,
                 sdk_provides_os_h: true,
                 sdk_provides_can_general_types_h: true,
                 sdk_provides_lin_general_types_h: true,

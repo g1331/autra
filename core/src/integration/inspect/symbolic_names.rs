@@ -32,6 +32,7 @@ const PARAMETERS: &[(&str, &str)] = &[
     ("LinIfScheduleTable", "LinIfScheduleTableIndex"),
     ("LinIfTxPdu", "LinIfTxPduId"),
     ("LinSMSchedule", "LinSMScheduleIndex"),
+    ("CanIfTrcvCfg", "CanIfTrcvId"),
     ("CanIfCtrlCfg", "CanIfCtrlId"),
     ("CanIfRxPduCfg", "CanIfRxPduId"),
     ("CanIfTxPduCfg", "CanIfTxPduId"),

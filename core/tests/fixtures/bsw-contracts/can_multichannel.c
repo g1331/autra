@@ -154,8 +154,23 @@ configure(void)
         .hardware         = hoh,
         .hardware_count   = 2u * CHANNELS,
     };
-    static const CanIf_ConfigType canif =
-        {rx, 2u * CHANNELS, tx, 2u * CHANNELS, mode, bus_off, canif_controllers, CHANNELS, NULL_PTR, 0u, NULL_PTR, 0u};
+
+    static const CanIf_ConfigType canif = {
+        .receive            = rx,
+        .receive_count      = 2u * CHANNELS,
+        .transmit           = tx,
+        .transmit_count     = 2u * CHANNELS,
+        .controller_mode    = mode,
+        .bus_off            = bus_off,
+        .controllers        = canif_controllers,
+        .controller_count   = CHANNELS,
+        .buffer_routes      = NULL_PTR,
+        .buffer_route_count = 0u,
+        .filters            = NULL_PTR,
+        .filter_count       = 0u,
+        .transceivers       = NULL_PTR,
+        .transceiver_count  = 0u,
+    };
     static const Can_BaudrateType rates[] = {{17u, 250000u}, {42u, 500000u}};
     for (uint8 channel = 0u; channel < CHANNELS; ++channel)
     {

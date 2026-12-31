@@ -135,9 +135,21 @@ fn emit_can_sm(
         }
     };
     let mut controllers = Vec::new();
+    let mut transceivers = Vec::new();
     let rows = networks
         .iter()
         .map(|network| {
+            let trcv = network.transceiver.as_ref().map_or_else(
+                || "NULL_PTR".to_owned(),
+                |path| {
+                    let index = transceivers.len();
+                    transceivers.push(row(&format!(
+                        "{}, &CanIf_SetTrcvMode",
+                        name("CanIf", "CanIfTrcvCfg", path)
+                    )));
+                    format!("&cansm_transceivers[{index}u]")
+                },
+            );
             let first = controllers.len();
             controllers.extend(
                 network
@@ -146,7 +158,7 @@ fn emit_can_sm(
                     .map(|path| c_layout::Item::Value(name("CanIf", "CanIfCtrlCfg", path))),
             );
             row(&format!(
-                "{}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {}, {}u, {}, {}, NULL_PTR",
+                "{}, {}u, {}u, {}u, {}u, {}u, {}u, {}u, {}, {}u, {}, {}, {trcv}",
                 channel(&network.network),
                 first,
                 network.controllers.len(),
@@ -257,6 +269,14 @@ RTE_CanSM_SEC_CALLOUT_CODE void {function}(NetworkHandleType network, uint8 *del
         source.push_str(&c_layout::release_check("CanSM_PBcfg.c", header, prefix));
     }
     source.push_str(&c_layout::banner("Private Data"));
+    if !transceivers.is_empty() {
+        config_data(
+            &mut source,
+            "CanSM",
+            "static const CanSM_TransceiverType cansm_transceivers[]",
+            &transceivers,
+        );
+    }
     config_data(
         &mut source,
         "CanSM",

@@ -1,6 +1,8 @@
 /** @file Independent BSW contract tests select the runtime's standalone defaults. */
 #ifndef BSW_PROFILE_CONFIG_H
 #define BSW_PROFILE_CONFIG_H
+#define CANIF_DEV_ERROR_DETECT          STD_OFF
+#define CANIF_TRCV_COUNT                0u
 #define CANIF_TX_OFFLINE_ACTIVE_SUPPORT STD_OFF
 #define ECU_CANSM_ENABLED               STD_OFF
 #ifndef ECU_CANNM_ENABLED
