@@ -8,6 +8,7 @@
 
 #define TEST_WK_CAN_INSTANT (UINT32_C(1) << 5u)
 #define TEST_WK_CAN_TIMED   (UINT32_C(1) << 6u)
+#define TEST_WK_SHORT       (UINT32_C(1) << 7u)
 
 static struct
 {
@@ -68,8 +69,21 @@ static const EcuM_UserConfigType test_users[] = {
 static const EcuM_ShutdownModeType       test_sleep_modes[] = {0u, 1u};
 static const EcuM_ShutdownModeType       test_reset_modes[] = {256u};
 static const EcuM_WakeupSourceConfigType test_wakeups[]     = {
-    {TEST_WK_CAN_INSTANT, 0u, FALSE, TRUE, 2u},
-    {TEST_WK_CAN_TIMED,   3u, TRUE,  TRUE, 4u},
+    {.mask                      = TEST_WK_CAN_INSTANT,
+     .validation_timeout_cycles = 0u,
+     .polling                   = FALSE,
+     .has_comm_channel          = TRUE,
+     .comm_channel              = 2u},
+    {.mask                      = TEST_WK_CAN_TIMED,
+     .validation_timeout_cycles = 3u,
+     .polling                   = TRUE,
+     .has_comm_channel          = TRUE,
+     .comm_channel              = 4u},
+    {.mask                      = TEST_WK_SHORT,
+     .validation_timeout_cycles = 1u,
+     .polling                   = FALSE,
+     .has_comm_channel          = FALSE,
+     .comm_channel              = 0u},
 };
 
 static const EcuM_ConfigType test_config = {
@@ -82,7 +96,7 @@ static const EcuM_ConfigType test_config = {
     .reset_modes                  = test_reset_modes,
     .reset_mode_count             = 1u,
     .wakeup_sources               = test_wakeups,
-    .wakeup_source_count          = 2u,
+    .wakeup_source_count          = 3u,
     .dev_error_detect             = TRUE,
     .ignore_wakeup_val_off_pre_os = FALSE,
     .startup_two_callout          = on_startup_two,
@@ -338,6 +352,75 @@ test_wakeup_validation_timeout_and_clear(void)
 }
 
 static void
+assert_state(EcuM_StateType expected)
+{
+    EcuM_StateType state = 0u;
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GetState(&state));
+    TEST_ASSERT_EQUAL_UINT8(expected, state);
+}
+
+/* Verifies: SWS_EcuM_02565, 04081, 04004 */
+static void
+test_sleep_resumes_only_after_last_unvalidated_timeout(void)
+{
+    EcuM_Init();
+    EcuM_StartupTwo();
+    EcuM_ClearWakeupEvent(ECUM_WKSOURCE_RESET);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GoDownHaltPoll(0u));
+    EcuM_SetWakeupEvent(TEST_WK_CAN_TIMED);
+    assert_state(ECUM_STATE_WAKEUP);
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    assert_state(ECUM_STATE_WAKEUP);
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(0u, EcuM_GetPendingWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetExpiredWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT(1u, obs.det_runtime);
+    TEST_ASSERT_EQUAL_UINT8(ECUM_E_WAKEUP_TIMEOUT, obs.error);
+    assert_state(ECUM_STATE_SLEEP);
+
+    TEST_ASSERT_EQUAL_UINT(2u, obs.go_sleep_hits);
+    EcuM_SetWakeupEvent(TEST_WK_SHORT | TEST_WK_CAN_TIMED);
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_SHORT, EcuM_GetExpiredWakeupEvents());
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetPendingWakeupEvents());
+    assert_state(ECUM_STATE_WAKEUP);
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    assert_state(ECUM_STATE_SLEEP);
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_SHORT | TEST_WK_CAN_TIMED, EcuM_GetExpiredWakeupEvents());
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(3u, obs.det_runtime);
+    TEST_ASSERT_EQUAL_UINT(3u, obs.go_sleep_hits);
+    TEST_ASSERT_EQUAL_UINT(0u, obs.comm_wake_hits);
+}
+
+static void
+test_timeout_preserves_validated_wakeup_and_up_states(void)
+{
+    EcuM_Init();
+    EcuM_StartupTwo();
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_GoDownHaltPoll(0u));
+    EcuM_SetWakeupEvent(TEST_WK_SHORT);
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(ECUM_WKSOURCE_RESET, EcuM_GetValidatedWakeupEvents());
+    assert_state(ECUM_STATE_RUN);
+
+    EcuM_ClearWakeupEvent(ECUM_WKSOURCE_RESET);
+    EcuM_SetWakeupEvent(TEST_WK_SHORT);
+    EcuM_MainFunction();
+    assert_state(ECUM_STATE_RUN);
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_RequestRUN(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_RequestPOST_RUN(0u));
+    TEST_ASSERT_EQUAL_UINT8(E_OK, EcuM_ReleaseRUN(0u));
+    EcuM_SetWakeupEvent(TEST_WK_SHORT);
+    EcuM_MainFunction();
+    assert_state(ECUM_STATE_POST_RUN);
+    TEST_ASSERT_EQUAL_UINT(3u, obs.det_runtime);
+    TEST_ASSERT_EQUAL_UINT(1u, obs.go_sleep_hits);
+}
+
+static void
 test_standard_source_validation(void)
 {
     static const EcuM_WakeupSourceConfigType timed[] = {
@@ -372,6 +455,12 @@ test_immediate_during_validation(void)
     TEST_ASSERT_EQUAL_UINT8(ECUM_STATE_RUN, state);
     TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetPendingWakeupEvents());
     TEST_ASSERT_EQUAL_UINT(1u, obs.comm_wake_hits);
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    EcuM_MainFunction();
+    TEST_ASSERT_EQUAL_UINT32(TEST_WK_CAN_TIMED, EcuM_GetExpiredWakeupEvents());
+    TEST_ASSERT_TRUE((EcuM_GetValidatedWakeupEvents() & TEST_WK_CAN_INSTANT) != 0u);
+    assert_state(ECUM_STATE_RUN);
 }
 
 int
@@ -383,6 +472,8 @@ main(void)
     RUN_TEST(test_version_info_and_init_validation);
     RUN_TEST(test_full_lifecycle_startup_run_postrun_sleep_shutdown);
     RUN_TEST(test_wakeup_validation_timeout_and_clear);
+    RUN_TEST(test_sleep_resumes_only_after_last_unvalidated_timeout);
+    RUN_TEST(test_timeout_preserves_validated_wakeup_and_up_states);
     RUN_TEST(test_standard_source_validation);
     RUN_TEST(test_immediate_during_validation);
     return UNITY_END();

@@ -37,6 +37,7 @@
 
 ### 服务与错误
 
+- R24-11 §8.3.2.8 的锁请求受理后，GetJobInfo 返回本次锁定范围、对应子区的硬件与实例标识，物理地址按子区起点换算。释放后保留最近作业信息（§8.3.1.8）。锁不向下层提交数据作业，GetProcessedLength 从受理起保持 0（§8.3.1.7）。挂起期间 GetJobResult 仍返回上次完成结果，授锁后为 MEMACC_OK，排队时取消为 MEMACC_CANCELED（§7.3.4.2）。见 `tests/c/test_memacc.c`。
 - 已核对（MemAcc.c 的 memacc_prepare_cancel 空闲分支及各查询入口检查初始化、区域、输出指针）：SWS_MemAcc_00029–00031、00033–00042、00117、00124。
 - 已核对（memacc_enqueue 共用范围、空指针、状态和区域检查，错误在退出 MEMACC_STATE 后报告）：SWS_MemAcc_00046、00048–00050、00052–00054、00056–00065。
 - 已核对（HwSpecificService、RequestLock、ReleaseLock 及激活与停用入口的 DET 分支，MemAcc.h 错误码表）：SWS_MemAcc_00066–00068、00070–00073、00076、00077、00088、00090、00093、00099、10038。
