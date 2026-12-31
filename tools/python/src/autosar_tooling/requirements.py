@@ -101,10 +101,28 @@ CATEGORIES = {
     "owner": "not applicable (owner)",
     "gap": "gap",
 }
+# Mutually exclusive disposition buckets. Verified and inspected both represent
+# in-scope compliance evidence (with verified superseding inspected); every other
+# disposition must not overlap with that bucket or with any other disposition.
+DISPOSITION_BUCKETS = {
+    "verified": "implemented",
+    "inspected": "implemented",
+    "configuration": "configuration",
+    "owner": "owner",
+    "gap": "gap",
+}
 
 
 class RequirementError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Overlap:
+    """An official item disposed of across mutually exclusive buckets."""
+
+    identifier: str
+    categories: tuple[tuple[str, tuple[str, ...]], ...]
 
 
 @dataclass(frozen=True)
@@ -444,6 +462,38 @@ def account(
     return counts, undisposed, stale, unproven
 
 
+def overlaps(specification: Specification, found: Scan, module: str | None = None) -> list[Overlap]:
+    """Return official items disposed of across mutually exclusive buckets.
+
+    A requirement may be both `verified` and `inspected` (deduplicated into
+    `verified` during accounting), or cited multiple times in the same bucket,
+    but cannot belong to two distinct buckets in `DISPOSITION_BUCKETS`.
+    """
+    by_item: dict[str, dict[str, set[str]]] = {}
+    for citation in found.citations:
+        if (
+            not citation.category
+            or citation.identifier not in specification.items
+            or (module is not None and citation.module not in (module, EVERY_MODULE))
+        ):
+            continue
+        by_item.setdefault(citation.identifier, {}).setdefault(citation.category, set()).add(
+            f"{citation.path}:{citation.line}"
+        )
+    conflicts: list[Overlap] = []
+    for key in sorted(by_item):
+        per_category = by_item[key]
+        if len({DISPOSITION_BUCKETS[category] for category in per_category}) <= 1:
+            continue
+        ordered = tuple(
+            (category, tuple(sorted(per_category[category])))
+            for category in CATEGORIES
+            if category in per_category
+        )
+        conflicts.append(Overlap(specification.items[key][0], ordered))
+    return conflicts
+
+
 def serialize(specification: Specification, digest: str, modules: Iterable[str] = ()) -> str:
     """The committed catalog: IDs and life-cycle states only, never specification text, and
     for a general document the modules whose accounting is complete."""
@@ -483,6 +533,7 @@ def report(
     totals: Counter | None = None,
 ) -> int:
     counts, undisposed, stale, unproven = account(specification, found, module)
+    conflicts = overlaps(specification, found, module)
     if totals is not None:
         totals.update(counts)
         totals["items"] += len(specification.items)
@@ -515,7 +566,15 @@ def report(
         print("\nConfiguration conditions without a Rejects: test:")
         for condition, parameter in unproven:
             print(f"  {condition.path}:{condition.line}: {parameter}")
-    return 1 if stale or ((undisposed or unproven) and not stale_only) else 0
+    if conflicts and not stale_only:
+        print("\nOverlapping mutually exclusive dispositions:")
+        for conflict in conflicts:
+            details = ", ".join(
+                f"{CATEGORIES[category]} ({', '.join(locations)})"
+                for category, locations in conflict.categories
+            )
+            print(f"  {conflict.identifier}: {details}")
+    return 1 if stale or ((undisposed or unproven or conflicts) and not stale_only) else 0
 
 
 def check(

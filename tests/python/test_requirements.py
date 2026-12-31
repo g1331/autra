@@ -1,8 +1,11 @@
 """Regression tests for inline requirement dispositions."""
 
+import io
+import json
 import tempfile
 import time
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -327,3 +330,144 @@ class InlineRequirementsTests(unittest.TestCase):
                 self.assertIn("gap #7 is closed", next(requirements.github_gap_errors(root)))
                 run.side_effect = OSError("offline")
                 self.assertIn("cannot check #7", next(requirements.github_gap_errors(root)))
+
+    def test_mutually_exclusive_disposition_overlaps_fail_reporting(self):
+        item = "SWS_DEMO_00001"
+        spec = requirements.Specification({item: (item, "valid")}, frozenset({"ECUC_DEMO_00010"}))
+        sources_by_category = {
+            "verified": ("tests/c/demo.c", "// Verifies: SWS_Demo_00001\n"),
+            "inspected": ("docs/standards/demo.md", "已核对（demo.c）：SWS_Demo_00001\n"),
+            "configuration": (
+                "core/tests/demo.rs",
+                "// Rejects: ECUC_Demo_00010 => SWS_Demo_00001\n",
+            ),
+            "owner": ("docs/standards/demo.md", "不适用（归属：集成方）：SWS_Demo_00001\n"),
+            "gap": ("docs/standards/demo.md", "差距 #1102：SWS_Demo_00001\n"),
+        }
+        forbidden_pairs = [
+            ("verified", "configuration"),
+            ("verified", "owner"),
+            ("verified", "gap"),
+            ("inspected", "configuration"),
+            ("inspected", "owner"),
+            ("inspected", "gap"),
+            ("configuration", "owner"),
+            ("configuration", "gap"),
+            ("owner", "gap"),
+        ]
+        for first, second in forbidden_pairs:
+            with self.subTest(first=first, second=second):
+                path_a, src_a = sources_by_category[first]
+                path_b, src_b = sources_by_category[second]
+                scan_a = self.scan(src_a, path_a)
+                scan_b = self.scan(src_b, path_b)
+                combined = requirements.Scan(
+                    scan_a.citations + scan_b.citations,
+                    scan_a.conditions + scan_b.conditions,
+                    scan_a.rejected | scan_b.rejected,
+                )
+                conflicts = requirements.overlaps(spec, combined)
+                self.assertEqual(len(conflicts), 1)
+                self.assertEqual(conflicts[0].identifier, item)
+                self.assertEqual(
+                    [category for category, _ in conflicts[0].categories], [first, second]
+                )
+                output = io.StringIO()
+                with redirect_stdout(output):
+                    status = requirements.report("SWS_Demo", spec, combined, stale_only=False)
+                self.assertEqual(status, 1)
+                self.assertIn("0 stale citations", output.getvalue())
+                self.assertIn("Overlapping mutually exclusive dispositions:", output.getvalue())
+                self.assertIn(requirements.CATEGORIES[first], output.getvalue())
+                self.assertIn(requirements.CATEGORIES[second], output.getvalue())
+
+    def test_verified_and_inspected_deduplication_and_same_bucket_citations_pass(self):
+        item = "SWS_DEMO_00001"
+        spec = requirements.Specification({item: (item, "valid")}, frozenset({"ECUC_DEMO_00010"}))
+        verified_scan = self.scan("// Verifies: SWS_Demo_00001\n", "tests/c/demo.c")
+        inspected_scan = self.scan("已核对（demo.c）：SWS_Demo_00001\n", "docs/standards/demo.md")
+        combined = requirements.Scan(verified_scan.citations + inspected_scan.citations, [], set())
+        self.assertEqual(requirements.overlaps(spec, combined), [])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            status = requirements.report("SWS_Demo", spec, combined, stale_only=False)
+        self.assertEqual(status, 0, output.getvalue())
+        self.assertIn("verified 1, inspected 0", output.getvalue())
+
+        # Same-bucket citations (both configuration: docs + Rejects:) must also pass.
+        doc_cfg = self.scan(
+            "不适用（配置：ECUC_Demo_00010）：SWS_Demo_00001\n", "docs/standards/demo.md"
+        )
+        test_cfg = self.scan(
+            "// Rejects: ECUC_Demo_00010 => SWS_Demo_00001\n", "core/tests/demo.rs"
+        )
+        cfg_combined = requirements.Scan(
+            doc_cfg.citations + test_cfg.citations,
+            doc_cfg.conditions + test_cfg.conditions,
+            doc_cfg.rejected | test_cfg.rejected,
+        )
+        self.assertEqual(requirements.overlaps(spec, cfg_combined), [])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            status = requirements.report("SWS_Demo", spec, cfg_combined, stale_only=False)
+        self.assertEqual(status, 0, output.getvalue())
+
+    def test_overlap_gate_respects_general_module_scope_and_blocks_check_catalogs(self):
+        item = "SWS_DEMO_00001"
+        spec = requirements.Specification({item: (item, "valid")}, frozenset())
+        # Distinct modules on a general document do not conflict; wildcard + module conflict does.
+        separate = requirements.Scan(
+            self.scan("// Verifies[CanIf]: SWS_Demo_00001\n", "tests/c/a.c").citations
+            + self.scan("差距 #1102[Fls]：SWS_Demo_00001\n", "docs/standards/a.md").citations,
+            [],
+            set(),
+        )
+        self.assertEqual(requirements.overlaps(spec, separate, "CanIf"), [])
+        self.assertEqual(requirements.overlaps(spec, separate, "Fls"), [])
+
+        wildcard_conflict = requirements.Scan(
+            self.scan("// Verifies[*]: SWS_Demo_00001\n", "tests/c/a.c").citations
+            + self.scan("差距 #1102[Fls]：SWS_Demo_00001\n", "docs/standards/a.md").citations,
+            [],
+            set(),
+        )
+        self.assertEqual(len(requirements.overlaps(spec, wildcard_conflict, "Fls")), 1)
+        self.assertEqual(requirements.overlaps(spec, wildcard_conflict, "CanIf"), [])
+
+        # End-to-end check_catalogs() returns non-zero when an overlap is injected.
+        catalog_spec = requirements.Specification(
+            {item: (item, "valid")}, frozenset({"ECUC_DEMO_00010"})
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "core/resources/requirements").mkdir(parents=True)
+            (root / "docs/standards").mkdir(parents=True)
+            (root / "core/tests").mkdir(parents=True)
+            (root / "tests").mkdir(parents=True)
+            digest = "0" * 64
+            (root / "core/resources/official.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "environment": requirements.ARCHIVE_VARIABLE,
+                            "path": "a.zip",
+                            "sha256": digest,
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            (root / "core/resources/requirements/SWS_Demo.json").write_text(
+                requirements.serialize(catalog_spec, digest), encoding="utf-8"
+            )
+            (root / "core/tests/demo.rs").write_text(
+                "// Verifies: SWS_Demo_00001\n// Rejects: ECUC_Demo_00010 => SWS_Demo_00001\n",
+                encoding="utf-8",
+            )
+            output = io.StringIO()
+            with redirect_stdout(output):
+                status = requirements.check_catalogs(root)
+            self.assertEqual(status, 1)
+            self.assertIn("0 stale citations", output.getvalue())
+            self.assertIn("Overlapping mutually exclusive dispositions:", output.getvalue())
+            self.assertIn("SWS_DEMO_00001", output.getvalue())
