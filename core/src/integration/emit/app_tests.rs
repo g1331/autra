@@ -561,7 +561,7 @@ fn render_mock_rte_source(
             source.push_str(&c_layout::initializer(
                 &format!("const Rte_CDS_{scope} Rte_Instance_{scope}"),
                 &format!("RTE_{scope}_SEC_CONST_UNSPECIFIED"),
-                &[c_layout::Item::Value("0u".into())],
+                &[c_layout::Item::Value(".Rte_Dummy = 0u".into())],
             ));
             source.push('\n');
             source.push_str(&c_layout::section(

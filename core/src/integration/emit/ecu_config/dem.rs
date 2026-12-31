@@ -265,20 +265,37 @@ fn source(config: &DemContract, tables: &str, readers: &str, callbacks: &mut Str
     if cond_rows.is_empty() {
         cond_rows.push(c_layout::Item::Row(vec!["0u".into(), "FALSE".into()]));
     }
-    let events_def = c_layout::initializer(
+    let events_def = c_layout::labeled_initializer(
         "DEM_SEC_CONFIG_DATA const Dem_EventConfigType Dem_Events[DEM_EVENT_COUNT]",
         "",
         &event_rows,
+        &[
+            "dtc",
+            "condition_offset",
+            "id",
+            "cycle",
+            "condition_count",
+            "passed_threshold",
+            "failed_threshold",
+            "increment",
+            "decrement",
+            "confirmation",
+            "init_monitor",
+            "uds_changed",
+            "monitor_changed",
+            "policy",
+        ],
     );
     let cycles_def = c_layout::initializer(
         "DEM_SEC_CONFIG_DATA const uint8 Dem_Cycles[DEM_CYCLE_COUNT]",
         "",
         &cycle_items,
     );
-    let conditions_def = c_layout::initializer(
+    let conditions_def = c_layout::labeled_initializer(
         "DEM_SEC_CONFIG_DATA const Dem_ConditionConfigType Dem_Conditions[DEM_CONDITION_CAPACITY]",
         "",
         &cond_rows,
+        &["id", "initial"],
     );
     let refs_def = c_layout::initializer(
         "DEM_SEC_CONFIG_DATA const uint16 Dem_EventConditionRefs[DEM_CONDITION_REF_CAPACITY]",
@@ -370,10 +387,11 @@ fn history(config: &DemContract) -> String {
                     ])
                 })
                 .collect();
-            tables.push_str(&c_layout::initializer(
+            tables.push_str(&c_layout::labeled_initializer(
                 &format!("static DEM_SEC_CONFIG_DATA const Dem_DidType Dem_Dids{id}[]"),
                 "",
                 &did_rows,
+                &["id", "length", "read"],
             ));
             tables.push('\n');
             (format!("Dem_Numbers{id}"), format!("Dem_Dids{id}"))
@@ -391,10 +409,21 @@ fn history(config: &DemContract) -> String {
         ]));
         offset += event.layout.history_bytes;
     }
-    let history_def = c_layout::initializer(
+    let history_def = c_layout::labeled_initializer(
         "DEM_SEC_CONFIG_DATA const Dem_HistoryConfigType Dem_History[DEM_EVENT_COUNT]",
         "",
         &rows,
+        &[
+            "offset",
+            "size",
+            "threshold",
+            "count",
+            "did_count",
+            "numbers",
+            "dids",
+            "tested",
+            "clean",
+        ],
     );
     format!("{tables}{history_def}\n")
 }

@@ -259,8 +259,15 @@ fn cansm_options_drive_generated_switches_and_timing() {
     assert!(!bsw.contains("CanSM_GetVersionInfo"));
     assert!(!bsw.contains("CanSM_ConfirmCtrlPnAvailability"));
     let source = file("CanSM_PBcfg.c");
-    assert!(source.contains("5u, 3u"), "{source}");
-    assert!(source.contains("2u, 4u, 12u, 30u,"), "{source}");
+    assert!(
+        source.contains(".retry_ticks = 5u, .retry_max = 3u"),
+        "{source}"
+    );
+    assert!(
+        source
+            .contains(".l2_threshold = 2u, .l1_time = 4u, .l2_time = 12u, .tx_ensured_time = 30u,"),
+        "{source}"
+    );
     assert!(source.contains("TRUE"));
     assert!(source.contains("ComMConf_ComMChannel_Host"));
     assert!(source.contains("const CanSM_ConfigType CanSM_Config"));
@@ -663,10 +670,13 @@ fn cansm_dem_references_select_independent_reports() {
     // Verifies: ECUC_CanSM_00070, 00127, 00352
     // Verifies[CanSM]: SWS_BSW_00008, 00143
     for (event, fields) in [
-        ("CANSM_E_BUS_OFF", "1u, &Dem_SetEventStatus, 0u"),
+        (
+            "CANSM_E_BUS_OFF",
+            ".bus_off_event = 1u, .report = &Dem_SetEventStatus, .timeout_event = 0u",
+        ),
         (
             "CANSM_E_MODE_REQUEST_TIMEOUT",
-            "0u, &Dem_SetEventStatus, 1u",
+            ".bus_off_event = 0u, .report = &Dem_SetEventStatus, .timeout_event = 1u",
         ),
     ] {
         let mut sources = crate::support::nm::sources(1, 1, false, true);
@@ -757,10 +767,26 @@ fn cannm_static_pn_binds_mask_timebase_and_routes() {
     // Verifies: ECUC_Nm_00250–00259, ECUC_CanNm_00030, 00056, 00057, 00066, 00068, 00073, 00086
     let sources = crate::support::nm::partial_network();
     let nm = nm_output(&sources, "/Nm_PBcfg.c");
-    assert!(nm.contains("FALSE, 5u, 12u"), "{nm}");
+    let wake = nm_output(&sources, "/Ecu_HostNetworkPolicy.h");
+    assert!(
+        wake.contains(".limit = 0x0u, .filter = ECU_HOST_NM_WAKE_EXACT"),
+        "{wake}"
+    );
+    assert!(
+        nm.contains(".passive = FALSE, .filter = 5u, .reset = 12u"),
+        "{nm}"
+    );
     let channel = nm_output(&sources, "/CanNm_PBcfg.c");
-    assert!(channel.contains("1u, FALSE, TRUE, 3u"), "{channel}");
-    assert!(channel.contains("2u, 2u, 0u"), "{channel}");
+    assert!(
+        channel.contains(
+            ".pn_length = 1u, .keep_awake = FALSE, .multiple = TRUE, .message_timeout = 3u"
+        ),
+        "{channel}"
+    );
+    assert!(
+        channel.contains(".immediate = 2u, .fast_cycle = 2u, .reduced = 0u"),
+        "{channel}"
+    );
     let ls = nm_output(&sources, "/LSduR_PBcfg.c");
     for token in [
         "LSDUR_UP_CANNM",
@@ -829,13 +855,16 @@ fn cannm_user_pdu_has_a_distinct_upper_consumer() {
     let pdur = nm_output(&sources, "/PduR_PBcfg.c");
     assert!(
         pdur.contains(
-            "/* lower_module */ PDUR_LO_CANNM, /* lower */ 37u, /* transmit */ &CanNm_Transmit, \
-             /* confirmation */ &Com_TxConfirmation, /* trigger */ &Com_TriggerTransmit"
+            ".lower_module = PDUR_LO_CANNM, .lower = 37u, .transmit = &CanNm_Transmit, \
+             .confirmation = &Com_TxConfirmation, .trigger = &Com_TriggerTransmit"
         ),
         "{pdur}"
     );
     let channel = nm_output(&sources, "/CanNm_PBcfg.c");
-    assert!(channel.contains("TRUE, 37u"), "{channel}");
+    assert!(
+        channel.contains(".com_user = TRUE, .user_pdu = 37u"),
+        "{channel}"
+    );
 }
 
 #[test]
@@ -878,7 +907,7 @@ fn cannm_selected_modes_drive_public_contracts() {
     );
     let channel = nm_output(&sources, "/CanNm_PBcfg.c");
     assert!(
-        channel.contains("3u, TRUE, TRUE, TRUE, 9u, TRUE, TRUE, 2u, 8u, TRUE, 11u"),
+        channel.contains(".reduced = 3u, .restart = TRUE, .active_bit = TRUE, .immediate_confirmation = TRUE, .remote = 9u, .coordinator = TRUE, .synchronize = TRUE, .wake_byte = 2u, .wake_mask = 8u, .filter_wake = TRUE, .wake_node = 11u"),
         "{channel}"
     );
     let active = nm_output(&sources, "Host_Implementation.arxml");
@@ -1168,6 +1197,22 @@ fn oseknm_only_range_mask_and_extended_generate_complete_stack() {
             "CANIF_RX_RANGE"
         };
         assert!(canif_pbcfg.contains(expected_filter), "{canif_pbcfg}");
+        let (base, mask, limit) = match (spec.use_mask, spec.extended) {
+            (false, false) => ("0x400u", "0x0u", "0x4FFu"),
+            (true, false) => ("0x400u", "0x7C0u", "0x7C0u"),
+            (false, true) => ("0x18FF1000u", "0x0u", "0x18FF10FFu"),
+            _ => unreachable!(),
+        };
+        let osek = super::collapse_c_ws(&text("OsekNm_PBcfg.c"));
+        assert!(
+            osek.contains(&format!(".base_id = {base}, .id_mask = {mask},")),
+            "{osek}"
+        );
+        assert!(
+            super::collapse_c_ws(&canif_pbcfg)
+                .contains(&format!(".kind = {expected_filter}, .limit = {limit}")),
+            "{canif_pbcfg}"
+        );
         assert!(canif_pbcfg.contains("OsekNm_BusOff("), "{canif_pbcfg}");
         assert!(
             canif_pbcfg.contains("CanSM_ControllerBusOff("),

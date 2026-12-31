@@ -109,15 +109,15 @@ fn io_mcal_and_iohwab_dual_mode_generation_and_rte_contracts() {
     let adc_table = super::collapse_c_ws(file(&standalone_files, "generated/src/Adc_PBcfg.c"));
     assert!(adc_table.contains("adc_group_0_channels[2u] = {0u, 1u}"));
     assert!(adc_table.contains(concat!(
-        "ADC_CONV_MODE_ONESHOT, ADC_ACCESS_MODE_SINGLE, ",
-        "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_LINEAR, 1u, NULL_PTR"
+        ".conv_mode = ADC_CONV_MODE_ONESHOT, .access_mode = ADC_ACCESS_MODE_SINGLE, ",
+        ".trigg_src = ADC_TRIGG_SRC_SW, .stream_buffer_mode = ADC_STREAM_BUFFER_LINEAR, .stream_num_samples = 1u, .notification = NULL_PTR"
     )));
     let pwm_cfg = super::collapse_c_ws(file(&standalone_files, "generated/include/Pwm_Cfg.h"));
     assert!(pwm_cfg.contains("PwmConf_PwmChannel_PwmCh0 0u"));
     assert!(pwm_cfg.contains("PwmConf_PwmChannel_PwmCh1 1u"));
     let pwm_table = super::collapse_c_ws(file(&standalone_files, "generated/src/Pwm_PBcfg.c"));
-    assert!(pwm_table.contains("PWM_VARIABLE_PERIOD, 80000u, 0x4000u, PWM_HIGH, PWM_LOW"));
-    assert!(pwm_table.contains("PWM_FIXED_PERIOD, 160000u, 0x2000u, PWM_LOW, PWM_HIGH"));
+    assert!(pwm_table.contains(".channel_class = PWM_VARIABLE_PERIOD, .default_period = 80000u, .default_duty_cycle = 0x4000u, .polarity = PWM_HIGH, .idle_state = PWM_LOW"));
+    assert!(pwm_table.contains(".channel_class = PWM_FIXED_PERIOD, .default_period = 160000u, .default_duty_cycle = 0x2000u, .polarity = PWM_LOW, .idle_state = PWM_HIGH"));
 
     let iohwab_pbcfg =
         super::collapse_c_ws(file(&standalone_files, "generated/src/IoHwAb_PBcfg.c"));
@@ -458,8 +458,8 @@ fn adc_streaming_settings_and_notification_reach_the_group_table() {
     let table = file(&files, "generated/src/Adc_PBcfg.c");
     assert!(table.contains("extern ADC_SEC_CODE void SampleReady(void);"));
     assert!(super::collapse_c_ws(table).contains(concat!(
-        "ADC_CONV_MODE_CONTINUOUS, ADC_ACCESS_MODE_STREAMING, ",
-        "ADC_TRIGG_SRC_SW, ADC_STREAM_BUFFER_CIRCULAR, 3u, &SampleReady"
+        ".conv_mode = ADC_CONV_MODE_CONTINUOUS, .access_mode = ADC_ACCESS_MODE_STREAMING, ",
+        ".trigg_src = ADC_TRIGG_SRC_SW, .stream_buffer_mode = ADC_STREAM_BUFFER_CIRCULAR, .stream_num_samples = 3u, .notification = &SampleReady"
     )));
 }
 
@@ -544,5 +544,5 @@ fn dio_disabling_det_reaches_the_driver_configuration() {
             .contains("#define DIO_DEV_ERROR_DETECT STD_OFF")
     );
     let table = file(&files, "generated/src/Dio_PBcfg.c");
-    assert!(table.contains("DIO_CHANNEL_COUNT,\n    FALSE,\n    TRUE,\n    TRUE"));
+    assert!(super::collapse_c_ws(table).contains(".channel_count = DIO_CHANNEL_COUNT, .dev_error_detect = FALSE, .flip_channel_api = TRUE, .version_info_api = TRUE"));
 }

@@ -127,10 +127,17 @@ extern const LIN_SEC_CONFIG_DATA Lin_ConfigType Lin_Config;
             wu_cb.into(),
         ]));
     }
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const LIN_SEC_CONFIG_DATA Lin_ChannelConfigType lin_pbcfg_channels[LIN_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "channel_id",
+            "baudrate",
+            "wakeup_support",
+            "wakeup_source_mask",
+            "wakeup_notification",
+        ],
     );
 
     let source = format!(
@@ -138,9 +145,9 @@ extern const LIN_SEC_CONFIG_DATA Lin_ConfigType Lin_Config;
 {includes}#include "Lin_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LIN_SEC_CONFIG_DATA Lin_ConfigType Lin_Config = {{
-    lin_pbcfg_channels,
-    LIN_CHANNEL_COUNT,
-    {det},
+    .channels = lin_pbcfg_channels,
+    .channel_count = LIN_CHANNEL_COUNT,
+    .dev_error_detect = {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -263,10 +270,17 @@ extern const LINTRCV_SEC_CONFIG_DATA LinTrcv_ConfigType LinTrcv_Config;
             wu_cb.into(),
         ]));
     }
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const LINTRCV_SEC_CONFIG_DATA LinTrcv_ChannelConfigType lintrcv_pbcfg_channels[LINTRCV_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "channel_id",
+            "channel_used",
+            "wakeup_by_bus_used",
+            "wakeup_source_mask",
+            "wakeup_notification",
+        ],
     );
 
     let source = format!(
@@ -274,10 +288,10 @@ extern const LINTRCV_SEC_CONFIG_DATA LinTrcv_ConfigType LinTrcv_Config;
 {includes}#include "LinTrcv_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LINTRCV_SEC_CONFIG_DATA LinTrcv_ConfigType LinTrcv_Config = {{
-    lintrcv_pbcfg_channels,
-    LINTRCV_CHANNEL_COUNT,
-    {det},
-    {wu},
+    .channels = lintrcv_pbcfg_channels,
+    .channel_count = LINTRCV_CHANNEL_COUNT,
+    .dev_error_detect = {det},
+    .wakeup_support = {wu},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -482,46 +496,46 @@ extern const LINIF_SEC_CONFIG_DATA LinIf_ConfigType LinIf_Config;
     }
 
     let mut tables = String::new();
-    tables.push_str(&c_layout::initializer(
+    tables.push_str(&c_layout::labeled_initializer(
         "static const LINIF_SEC_CONFIG_DATA LinIf_ChannelConfigType linif_pbcfg_channels[LINIF_CHANNEL_COUNT]",
         "",
         &ch_rows,
-    ));
+    &["comm_channel", "lin_channel", "has_trcv", "trcv_channel", "frame_offset", "frame_count", "schedule_offset", "schedule_count"]));
     tables.push_str("\n\n");
     let frames_ptr = if frame_offset > 0 {
-        tables.push_str(&c_layout::initializer(
+        tables.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const LINIF_SEC_CONFIG_DATA LinIf_FrameConfigType linif_pbcfg_frames[{frame_offset}u]"
             ),
             "",
             &frame_rows,
-        ));
+        &["pid", "cs_model", "data_length", "kind", "direction", "tx_pdu_id", "upper_pdu_id", "use_trigger_transmit", "tx_buffer_slot"]));
         tables.push('\n');
         "linif_pbcfg_frames"
     } else {
         "NULL_PTR"
     };
     let scheds_ptr = if sched_offset > 0 {
-        tables.push_str(&c_layout::initializer(
+        tables.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const LINIF_SEC_CONFIG_DATA LinIf_ScheduleTableType linif_pbcfg_schedules[{sched_offset}u]"
             ),
             "",
             &sched_rows,
-        ));
+        &["handle", "run_mode", "resume_pos", "entry_offset", "entry_count"]));
         tables.push('\n');
         "linif_pbcfg_schedules"
     } else {
         "NULL_PTR"
     };
     let entries_ptr = if entry_offset > 0 {
-        tables.push_str(&c_layout::initializer(
+        tables.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const LINIF_SEC_CONFIG_DATA LinIf_ScheduleEntryType linif_pbcfg_entries[{entry_offset}u]"
             ),
             "",
             &entry_rows,
-        ));
+        &["frame_index", "delay_ticks"]));
         tables.push('\n');
         "linif_pbcfg_entries"
     } else {
@@ -541,23 +555,23 @@ extern const LINIF_SEC_CONFIG_DATA LinIf_ConfigType LinIf_Config;
         r#"/** @file Selected LinIf master schedule table and frame configuration. */
 {includes}#include "LinIf_Cfg.h"
 {extra_includes}{versions}{checks}{private_data}{config_start}{tables}{config_stop}{public_data}{config_start}const LINIF_SEC_CONFIG_DATA LinIf_ConfigType LinIf_Config = {{
-    linif_pbcfg_channels,
-    LINIF_CHANNEL_COUNT,
-    {frames_ptr},
-    {frame_offset}u,
-    {scheds_ptr},
-    {sched_offset}u,
-    {entries_ptr},
-    {entry_offset}u,
-    &PduR_LinIfRxIndication,
-    &PduR_LinIfTxConfirmation,
-    &PduR_LinIfTriggerTransmit,
-    NULL_PTR,
-    NULL_PTR,
-    {wu_cb},
-    {sleep_cb},
-    {sched_cb},
-    {det},
+    .channels = linif_pbcfg_channels,
+    .channel_count = LINIF_CHANNEL_COUNT,
+    .frames = {frames_ptr},
+    .frame_count = {frame_offset}u,
+    .schedules = {scheds_ptr},
+    .schedule_count = {sched_offset}u,
+    .entries = {entries_ptr},
+    .entry_count = {entry_offset}u,
+    .rx_indication = &PduR_LinIfRxIndication,
+    .tx_confirmation = &PduR_LinIfTxConfirmation,
+    .trigger_transmit = &PduR_LinIfTriggerTransmit,
+    .diag_rx_indication = NULL_PTR,
+    .diag_tx_confirmation = NULL_PTR,
+    .wakeup_confirmation = {wu_cb},
+    .sleep_confirmation = {sleep_cb},
+    .sched_confirmation = {sched_cb},
+    .dev_error_detect = {det},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -655,10 +669,16 @@ extern const LINSM_SEC_CONFIG_DATA LinSM_ConfigType LinSM_Config;
             ])
         })
         .collect();
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const LINSM_SEC_CONFIG_DATA LinSM_ChannelConfigType linsm_pbcfg_channels[LINSM_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "network",
+            "confirmation_timeout",
+            "trcv_passive_mode",
+            "max_schedule_index",
+        ],
     );
 
     let source = format!(
@@ -668,14 +688,14 @@ extern const LINSM_SEC_CONFIG_DATA LinSM_ConfigType LinSM_Config;
 #include "ComM.h"
 {versions}{checks}{private_data}{config_start}{channels_table}
 {config_stop}{public_data}{config_start}const LINSM_SEC_CONFIG_DATA LinSM_ConfigType LinSM_Config = {{
-    linsm_pbcfg_channels,
-    LINSM_CHANNEL_COUNT,
-    {rep}u,
-    {overwrite},
-    {det},
-    &ComM_BusSM_ModeIndication,
-    &BswM_LinSM_CurrentState,
-    &BswM_LinSM_CurrentSchedule,
+    .channels = linsm_pbcfg_channels,
+    .channel_count = LINSM_CHANNEL_COUNT,
+    .repetition_max = {rep}u,
+    .overwrite_pending_schedule = {overwrite},
+    .dev_error_detect = {det},
+    .comm_mode_indication = &ComM_BusSM_ModeIndication,
+    .bswm_state_ind = &BswM_LinSM_CurrentState,
+    .bswm_sched_ind = &BswM_LinSM_CurrentSchedule,
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

@@ -6,7 +6,8 @@ use super::super::{
     signals, symbolic_names,
 };
 use super::configuration_data::{
-    RuntimeConfigSource, config_callbacks, config_data, init_data, periods, row, values,
+    COM_CONFIG_MEMBERS, COM_PDU_MEMBERS, RuntimeConfigSource, config_callbacks, config_data,
+    labeled_config_data, periods, row, values,
 };
 use super::headers::header;
 use crate::integration::inspect::cdd::Filter;
@@ -69,7 +70,7 @@ pub(super) struct RoutingTables {
     ls_configuration: String,
     pub(super) pd_configuration: String,
     com_private_data: String,
-    com_config_values: String,
+    com_public_data: String,
     pub(super) receive: Vec<Item>,
     pub(super) transmit: Vec<Item>,
     pub(super) ls_rx: Vec<Item>,
@@ -641,7 +642,7 @@ pub(super) fn build_signal_and_gateway_routes(
         };
         if signal.receive {
             receive.push(row(&format!(
-                "{}u, {can_if}, {length}u, {}, {controller}, {hoh}, {offset}u, {frame_length}u, CANIF_UL_LSDUR",
+                "0x{:X}u, {can_if}, {length}u, {}, {controller}, {hoh}, {offset}u, {frame_length}u, CANIF_UL_LSDUR",
                 signal.encoded_id(),
                 if signal.accepts_fd { "TRUE" } else { "FALSE" }
             )));
@@ -653,7 +654,7 @@ pub(super) fn build_signal_and_gateway_routes(
             )));
         } else {
             transmit.push(row(&format!(
-                "{}u, {can_if}, {length}u, {controller}, {hoh}, {offset}u, {frame_length}u",
+                "0x{:X}u, {can_if}, {length}u, {controller}, {hoh}, {offset}u, {frame_length}u",
                 signal.encoded_id()
             )));
             if let Some((_, id)) = mode
@@ -687,13 +688,13 @@ pub(super) fn build_signal_and_gateway_routes(
         let ls_source = name("LSduR", "LSduRPathSourcePdu", &route.source);
         let ls_destination = name("LSduR", "LSduRPathDestPdu", &route.destination);
         receive.push(row(&format!(
-            "{}u, {rx_pdu}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
+            "0x{:X}u, {rx_pdu}, {}u, {}, {rx_controller}, {hrh}, 0u, 0u, CANIF_UL_LSDUR",
             rx.can_id,
             rx.length,
             if rx.accepts_fd { "TRUE" } else { "FALSE" }
         )));
         transmit.push(row(&format!(
-            "{}u, {tx_pdu}, {}u, {tx_controller}, {hth}, 0u, 0u",
+            "0x{:X}u, {tx_pdu}, {}u, {tx_controller}, {hth}, 0u, 0u",
             tx.can_id, tx.length
         )));
         ls_rx.push(row(&format!(
@@ -719,11 +720,19 @@ pub(super) fn build_signal_and_gateway_routes(
             &bytes,
         );
     }
-    config_data(
+    // Com.h omits first_ticks when COM_FIRST_TIMEOUT is off.
+    let pdu_members = if com.first_ticks.is_empty() {
+        &COM_PDU_MEMBERS[..COM_PDU_MEMBERS.len() - 1]
+    } else {
+        COM_PDU_MEMBERS
+    };
+    labeled_config_data(
         &mut com_private_data,
         "Com",
         "static const Com_PduConfigType com_pdus[]",
         &pdus,
+        pdu_members,
+        false,
     );
     config_data(
         &mut com_private_data,
@@ -771,27 +780,44 @@ pub(super) fn build_signal_and_gateway_routes(
     };
     config.private_data.push_str(&com_private_data);
     let receive_group = name("Com", "ComIPduGroup", &com.receive_group.path);
-    init_data(
+    // COM_EXTENDED adds policies and transfers to both delivery modes.
+    let config_members = if policies.is_empty() {
+        &COM_CONFIG_MEMBERS[..COM_CONFIG_MEMBERS.len() - 2]
+    } else {
+        COM_CONFIG_MEMBERS
+    };
+    let config_values = |reject: &str| {
+        values(&format!(
+            "com_pdus, {}u, com_signals, {}u, {receive_group}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &{reject}, {group_table}, {group_count}u{extra}",
+            pdus.len(),
+            signal_rows.len(),
+        ))
+    };
+    labeled_config_data(
         &mut config.private_data,
         "Com",
         "static const Com_ConfigType com_config",
-        &values(&format!(
-            "com_pdus, {}u, com_signals, {}u, {receive_group}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Ecu_ComRecordRejection, {group_table}, {group_count}u{extra}",
-            pdus.len(),
-            signal_rows.len(),
-        )),
+        &config_values("Ecu_ComRecordRejection"),
+        config_members,
+        true,
     );
-    let com_config_values = format!(
-        "com_pdus, {}u, com_signals, {}u, {receive_group}, &Rte_COMCbk, &Rte_COMCbkRxTOut, &PduR_ComTransmit, &Com_ConfigNoopTxRejection, {group_table}, {group_count}u{extra}",
-        pdus.len(),
-        signal_rows.len(),
-    );
+    let mut com_public_data = String::new();
+    if delivery_mode.is_config_only() {
+        labeled_config_data(
+            &mut com_public_data,
+            "Com",
+            "const Com_ConfigType Com_Config",
+            &config_values("Com_ConfigNoopTxRejection"),
+            config_members,
+            false,
+        );
+    }
     Ok(RoutingTables {
         can_if_configuration,
         ls_configuration,
         pd_configuration,
         com_private_data,
-        com_config_values,
+        com_public_data,
         receive,
         transmit,
         ls_rx,
@@ -830,9 +856,9 @@ pub(super) fn emit_post_build_modules(
                 Filter::Range(limit) => ("CANIF_RX_RANGE", limit),
                 Filter::Mask(limit) => ("CANIF_RX_MASK", limit),
             };
-            filters.push(row(&format!("{id}, {kind}, {limit}u")));
+            filters.push(row(&format!("{id}, {kind}, 0x{limit:X}u")));
             routing.receive.push(row(&format!(
-                "{}u, {id}, {}u, {}, {controller}, {hoh}, 0u, 0u, CANIF_UL_LSDUR",
+                "0x{:X}u, {id}, {}u, {}, {controller}, {hoh}, 0u, 0u, CANIF_UL_LSDUR",
                 cdd.can_id,
                 cdd.length,
                 if cdd.accepts_fd { "TRUE" } else { "FALSE" }
@@ -852,7 +878,7 @@ pub(super) fn emit_post_build_modules(
         } else {
             let id = name("CanIf", "CanIfTxPduCfg", &cdd.can_if_pdu);
             routing.transmit.push(row(&format!(
-                "{}u, {id}, {}u, {controller}, {hoh}, 0u, 0u",
+                "0x{:X}u, {id}, {}u, {controller}, {hoh}, 0u, 0u",
                 cdd.can_id, cdd.length
             )));
             routing.ls_tx.push(row(&format!(
@@ -1309,12 +1335,7 @@ static RTE_Ecu_SEC_CODE void Ecu_ControllerBusOff(uint8 controller)
         );
         com_pbcfg.push_str(&routing.com_private_data);
         com_pbcfg.push_str(&c_layout::banner("Public Data"));
-        config_data(
-            &mut com_pbcfg,
-            "Com",
-            "const Com_ConfigType Com_Config",
-            &values(&routing.com_config_values),
-        );
+        com_pbcfg.push_str(&routing.com_public_data);
         let noop_fn = format!(
             "{}static RTE_Com_SEC_CODE void Com_ConfigNoopTxRejection(PduIdType id, Std_ReturnType result)\n{{\n    (void)id;\n    (void)result;\n}}\n{}",
             c_layout::section("RTE_Com", "Rte", "CODE", true),
@@ -1354,7 +1375,7 @@ pub(super) fn emit_host_frame_policy(
             .ok_or_else(|| PlanDiagnostic::plan_premise(&signal.can_if_pdu))?;
         let channel = channel_name(&endpoint.channel)?;
         frame_policies.push(row(&format!(
-            "{}u, {channel}, {}u, {}, {}, FALSE",
+            "0x{:X}u, {channel}, {}u, {}, {}, FALSE",
             signal.encoded_id(),
             signal.dlc,
             if signal.receive { "TRUE" } else { "FALSE" },
@@ -1365,7 +1386,7 @@ pub(super) fn emit_host_frame_policy(
     for tp in description.transports() {
         let channel = channel_name(&tp.physical_channel)?;
         frame_policies.push(row(&format!(
-            "{}u, {channel}, {}u, TRUE, {}, {}",
+            "0x{:X}u, {channel}, {}u, TRUE, {}, {}",
             tp.encoded_request_id(),
             if tp.request_fd {
                 tp.rx_max_dl
@@ -1381,7 +1402,7 @@ pub(super) fn emit_host_frame_policy(
         )));
         if frame_tx.insert(&tp.can_if_tx_pdu) {
             frame_policies.push(row(&format!(
-                "{}u, {channel}, {}u, FALSE, FALSE, FALSE",
+                "0x{:X}u, {channel}, {}u, FALSE, FALSE, FALSE",
                 tp.encoded_response_id(),
                 tp.tx_dl
             )));
@@ -1391,7 +1412,7 @@ pub(super) fn emit_host_frame_policy(
         for (route, receive) in [(&xcp.rx, "TRUE"), (&xcp.tx, "FALSE")] {
             let channel = channel_name(&route.channel)?;
             frame_policies.push(row(&format!(
-                "{}u, {channel}, {}u, {receive}, FALSE, FALSE",
+                "0x{:X}u, {channel}, {}u, {receive}, FALSE, FALSE",
                 route.can_id, route.length
             )));
         }
@@ -1405,7 +1426,7 @@ pub(super) fn emit_host_frame_policy(
         {
             let channel = channel_name(&route.channel)?;
             frame_policies.push(row(&format!(
-                "{}u, {channel}, {}u, {receive}, FALSE, FALSE",
+                "0x{:X}u, {channel}, {}u, {receive}, FALSE, FALSE",
                 route.can_id, route.length,
             )));
         }
@@ -1447,7 +1468,7 @@ pub(super) fn emit_host_frame_policy(
             {
                 for route in &nm.receive {
                     nm_receive.push(row(&format!(
-                        "{}u, 0u, ECU_HOST_NM_WAKE_EXACT, {}, {handle}",
+                        "0x{:X}u, 0x0u, ECU_HOST_NM_WAKE_EXACT, {}, {handle}",
                         route.can_id,
                         name("Can", "CanController", &driver.controller)
                     )));
@@ -1465,7 +1486,7 @@ pub(super) fn emit_host_frame_policy(
                     Filter::Mask(mask) => ("ECU_HOST_NM_WAKE_MASK", mask),
                 };
                 nm_receive.push(row(&format!(
-                    "{}u, {limit}u, {filter}, {}, {handle}",
+                    "0x{:X}u, 0x{limit:X}u, {filter}, {}, {handle}",
                     nm.receive.can_id,
                     name("Can", "CanController", &driver.controller)
                 )));
@@ -1506,10 +1527,11 @@ pub(super) fn emit_host_frame_policy(
         ));
         selected.push('\n');
         if !nm_receive.is_empty() {
-            selected.push_str(&c_layout::initializer(
+            selected.push_str(&c_layout::labeled_initializer(
                 "static const Ecu_HostNmWakeType host_nm_wake[]",
                 "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
                 &nm_receive,
+                &["id", "limit", "filter", "driver", "network"],
             ));
             selected.push_str(" /**< Only these admitted NM frames may wake a receiver. */\n");
         }
@@ -1531,10 +1553,11 @@ pub(super) fn emit_host_frame_policy(
 {stop}#endif
 "#,
         start = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true),
-        policy = c_layout::initializer(
+        policy = c_layout::labeled_initializer(
             "static const Ecu_HostFramePolicyType frame_policies[]",
             "RTE_Ecu_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED",
             &frame_policies,
+            &["id", "channel", "length", "receive", "dual", "variable"],
         ),
         stop = c_layout::section("RTE_Ecu", "Rte", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false),
     );

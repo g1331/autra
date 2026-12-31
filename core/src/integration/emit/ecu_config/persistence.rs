@@ -109,7 +109,7 @@ fn emit_memif(
 
     let cfg_start = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
     let cfg_stop = c_layout::section("MEMIF", "MemIf", "CONFIG_DATA_PREBUILD_UNSPECIFIED", false);
-    let devices_table = c_layout::initializer(
+    let devices_table = c_layout::labeled_initializer(
         "static const MEMIF_SEC_CONFIG_DATA MemIf_DeviceConfigType memif_devices[MEMIF_NUMBER_OF_DEVICES]",
         "",
         &[c_layout::Item::Row(vec![
@@ -122,6 +122,16 @@ fn emit_memif(
             "Fee_InvalidateBlock".into(),
             "Fee_EraseImmediateBlock".into(),
         ])],
+        &[
+            "device_index",
+            "read",
+            "write",
+            "cancel",
+            "get_status",
+            "get_job_result",
+            "invalidate_block",
+            "erase_immediate_block",
+        ],
     );
     let source = format!(
         r#"/** @file Selected MemIf static device routing table. */
@@ -130,9 +140,9 @@ fn emit_memif(
 #include "Fee.h"
 {versions}{checks}{private_data}{cfg_start}{devices_table}
 {cfg_stop}{public_data}{cfg_start}const MEMIF_SEC_CONFIG_DATA MemIf_ConfigType MemIf_Config = {{
-    memif_devices,
-    MEMIF_NUMBER_OF_DEVICES,
-    {det_bool},
+    .devices = memif_devices,
+    .device_count = MEMIF_NUMBER_OF_DEVICES,
+    .dev_error_detect = {det_bool},
 }};
 {cfg_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -202,14 +212,14 @@ fn emit_memacc(
                 ])
             })
             .collect();
-        sub_tables.push_str(&c_layout::initializer(
+        sub_tables.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const MEMACC_SEC_CONFIG_DATA MemAcc_SubAddressAreaConfigType memacc_cfg_sub_areas_{idx}[{}u]",
                 area.sub_areas.len()
             ),
             "",
             &subs,
-        ));
+        &["logical_start", "physical_start", "length", "sector_size", "write_page_size", "read_page_size", "hw_id", "mem_instance_id", "erase_retries", "write_retries", "use_fls_backend", "driver"]));
         sub_tables.push('\n');
         let callback = if area.notify_fee {
             "Fee_MemAccJobEndNotification"
@@ -225,10 +235,18 @@ fn emit_memacc(
             format!("{}u", area.sub_areas.len()),
         ]));
     }
-    let areas_table = c_layout::initializer(
+    let areas_table = c_layout::labeled_initializer(
         "static const MEMACC_SEC_CONFIG_DATA MemAcc_AddressAreaConfigType memacc_cfg_areas[MEMACC_AREA_COUNT]",
         "",
         &area_entries,
+        &[
+            "area_id",
+            "priority",
+            "buffer_alignment",
+            "job_end_notification",
+            "sub_areas",
+            "sub_area_count",
+        ],
     );
     let cfg_start = c_layout::section("MEMACC", "MemAcc", "CONFIG_DATA_PREBUILD_UNSPECIFIED", true);
     let cfg_stop = c_layout::section(
@@ -253,8 +271,8 @@ fn emit_memacc(
 #include "MemAcc.h"
 {fee_include}{versions}{checks}{private_data}{cfg_start}{sub_tables}{areas_table}
 {cfg_stop}{public_data}{cfg_start}const MEMACC_SEC_CONFIG_DATA MemAcc_ConfigType MemAcc_Config = {{
-    memacc_cfg_areas,
-    MEMACC_AREA_COUNT,
+    .areas = memacc_cfg_areas,
+    .area_count = MEMACC_AREA_COUNT,
 }};
 {cfg_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -323,10 +341,11 @@ fn emit_fee(
             ])
         })
         .collect();
-    let blocks_table = c_layout::initializer(
+    let blocks_table = c_layout::labeled_initializer(
         "static const FEE_SEC_CONFIG_DATA Fee_BlockType fee_blocks[FEE_BLOCK_COUNT]",
         "",
         &block_rows,
+        &["number", "length", "immediate", "write_cycles"],
     );
     let var_start = c_layout::section("FEE", "Fee", "VAR_CLEARED_UNSPECIFIED", true);
     let var_stop = c_layout::section("FEE", "Fee", "VAR_CLEARED_UNSPECIFIED", false);
@@ -340,19 +359,19 @@ fn emit_fee(
 static FEE_SEC_VAR_CLEARED uint8 fee_buffer[FEE_WORKSPACE_SIZE];
 {var_stop}{cfg_start}{blocks_table}
 {cfg_stop}{public_data}{cfg_start}const FEE_SEC_CONFIG_DATA Fee_ConfigType Fee_Config = {{
-    fee_blocks,
-    FEE_BLOCK_COUNT,
-    0u,
-    FEE_BANK_SIZE,
-    {sector}u,
-    FEE_VIRTUAL_PAGE_SIZE,
-    0u,
-    fee_index,
-    fee_buffer,
-    FEE_WORKSPACE_SIZE,
-    FEE_ADDRESS_AREA_ID,
-    NULL_PTR,
-    NULL_PTR,
+    .blocks = fee_blocks,
+    .count = FEE_BLOCK_COUNT,
+    .base = 0u,
+    .bank_size = FEE_BANK_SIZE,
+    .sector_size = {sector}u,
+    .page_size = FEE_VIRTUAL_PAGE_SIZE,
+    .layout_id = 0u,
+    .index = fee_index,
+    .buffer = fee_buffer,
+    .buffer_size = FEE_WORKSPACE_SIZE,
+    .address_area_id = FEE_ADDRESS_AREA_ID,
+    .nvm_job_end = NULL_PTR,
+    .nvm_job_error = NULL_PTR,
 }};
 {cfg_stop}"#,
         includes = c_layout::banner("Includes"),
@@ -604,14 +623,14 @@ extern NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer;
         && ev.any()
     {
         format!(
-            "{{&Dem_SetEventStatus, {}u, {}u, {}u, {}u}}",
+            "{{\n        .report = &Dem_SetEventStatus,\n        .loss_of_redundancy = {}u,\n        .integrity_failed = {}u,\n        .req_failed = {}u,\n        .write_protected = {}u,\n    }}",
             ev.loss_of_redundancy.unwrap_or(0),
             ev.integrity_failed.unwrap_or(0),
             ev.req_failed.unwrap_or(0),
             ev.write_protected.unwrap_or(0),
         )
     } else {
-        "{NULL_PTR, 0u, 0u, 0u, 0u}".to_owned()
+        "{\n        .report = NULL_PTR,\n        .loss_of_redundancy = 0u,\n        .integrity_failed = 0u,\n        .req_failed = 0u,\n        .write_protected = 0u,\n    }".to_owned()
     };
     let dem_event_include = if dem_reporting {
         "#include \"Dem.h\"\n"
@@ -623,14 +642,77 @@ extern NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer;
         .map(|h| format!("#include \"{h}\"\n"))
         .collect();
     let nvm_config_def = format!(
-        "const NVM_SEC_CONFIG_DATA NvM_ConfigType NvM_Config = {{\n    NvM_Blocks,\n    NVM_BLOCK_COUNT,\n    transfer_buffer,\n    NVM_DATASET_SELECTION_BITS,\n    {},\n    {},\n    {multi_cb},\n    {dem_report_init},\n}};\n",
+        r#"const NVM_SEC_CONFIG_DATA NvM_ConfigType NvM_Config = {{
+    .blocks = NvM_Blocks,
+    .block_count = NVM_BLOCK_COUNT,
+    .transfer_buffer = transfer_buffer,
+    .dataset_selection_bits = NVM_DATASET_SELECTION_BITS,
+    .polling_mode = {},
+    .job_prioritization = {},
+    .multi_callback = {multi_cb},
+    .dem = {dem_report_init},
+}};
+"#,
         c_bool(polling_mode),
         c_bool(job_prioritization),
     );
-    let nvm_blocks_def = c_layout::initializer(
+    if descriptors.is_empty() {
+        // Capacity is at least one even when NVM_BLOCK_COUNT is zero.
+        descriptors.push(c_layout::Item::Row(vec![
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "NVM_BLOCK_NATIVE".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "0u".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "FALSE".into(),
+            "NULL_PTR".into(),
+            "NULL_PTR".into(),
+            "NULL_PTR".into(),
+            "NULL_PTR".into(),
+        ]));
+    }
+    let nvm_blocks_def = c_layout::labeled_initializer(
         "NVM_SEC_CONFIG_DATA const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY]",
         "",
         &descriptors,
+        &[
+            "id",
+            "slot_a",
+            "slot_b",
+            "length",
+            "crc_bytes",
+            "device_index",
+            "management",
+            "nv_block_num",
+            "rom_block_num",
+            "priority",
+            "max_read_retries",
+            "max_write_retries",
+            "write_prot",
+            "write_once",
+            "select_read_all",
+            "select_write_all",
+            "select_first_init_all",
+            "use_set_ram_block_status",
+            "auto_validation",
+            "ram",
+            "rom",
+            "single_callback",
+            "init_callback",
+        ],
     );
 
     let mut source = format!(
@@ -743,17 +825,17 @@ static NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];
 #define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "NvM_MemMap.h"
 
-{config_start}{rom_data}static const NVM_SEC_CONFIG_DATA Fls_StorageType fls_storage = {{image, NULL_PTR}};
+{config_start}{rom_data}static const NVM_SEC_CONFIG_DATA Fls_StorageType fls_storage = {{.image = image, .backing_file = NULL_PTR}};
 static const NVM_SEC_CONFIG_DATA Fls_ConfigType fls_config = {{
-    {image_size}u,
-    {sector}u,
-    {page}u,
-    {{{max_read_normal}u, {max_write_normal}u}},
-    {{{max_read_fast}u, {max_write_fast}u}},
-    {default_mode},
-    MemAcc_MainFunction,
-    MemAcc_MainFunction,
-    &fls_storage,
+    .total_size = {image_size}u,
+    .sector_size = {sector}u,
+    .page_size = {page}u,
+    .slow = {{.read = {max_read_normal}u, .write = {max_write_normal}u}},
+    .fast = {{.read = {max_read_fast}u, .write = {max_write_fast}u}},
+    .default_mode = {default_mode},
+    .job_end = MemAcc_MainFunction,
+    .job_error = MemAcc_MainFunction,
+    .storage = &fls_storage,
 }};
 {layout_fields_def}
 {config_stop}{public_data}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;
@@ -849,7 +931,7 @@ RTE_ECUM_SEC_CODE Std_ReturnType Ecu_HostGoDown(StatusType reason)
             public_functions = c_layout::banner("Public Functions & Callbacks"),
         ));
     } else {
-        source.push_str(&format!("{}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\nstatic NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];\n#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\n{}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;\nNVM_SEC_CONFIG_DATA const NvM_BlockType NvM_Blocks[NVM_RESULT_CAPACITY] = {{{{0}}}};\n{nvm_config_def}{config_stop}", c_layout::banner("Private Data"), c_layout::banner("Public Data")));
+        source.push_str(&format!("{}#define NVM_START_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\nstatic NVM_SEC_VAR_CLEARED uint8 transfer_buffer[{max_slot}u];\n#define NVM_STOP_SEC_VAR_CLEARED_UNSPECIFIED\n#include \"NvM_MemMap.h\"\n{}{config_start}NVM_SEC_CONFIG_DATA uint8 *const NvM_TransferBuffer = transfer_buffer;\n{nvm_blocks_def}\n{nvm_config_def}{config_stop}", c_layout::banner("Private Data"), c_layout::banner("Public Data")));
     }
     outputs.emit(ECU, "src/NvM_PBcfg.c", source)
 }

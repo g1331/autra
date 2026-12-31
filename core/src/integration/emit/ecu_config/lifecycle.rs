@@ -599,7 +599,7 @@ static uint8 schm_lifecycle RTE_Rte_SEC_VAR_CLEARED_UNSPECIFIED;
 #endif
 {mode_data}{public_data}#define RTE_Rte_START_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
-const SchM_ConfigType Ecu_SchMConfig RTE_Rte_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{{partition_id}u}};
+const SchM_ConfigType Ecu_SchMConfig RTE_Rte_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED = {{.partition = {partition_id}u}};
 #define RTE_Rte_STOP_SEC_CONFIG_DATA_PREBUILD_UNSPECIFIED
 #include "Rte_MemMap.h"
 {public_api}#define RTE_Rte_START_SEC_CODE

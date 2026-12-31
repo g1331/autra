@@ -358,7 +358,7 @@ pub(crate) fn contract_comment<'a>(
 }
 
 /// Soft line width for readable wrapping of generated C.
-const COLUMNS: usize = 120;
+pub(super) const COLUMNS: usize = 120;
 
 fn fits(text: &str) -> bool {
     text.lines().all(|line| line.len() <= COLUMNS)
@@ -546,19 +546,74 @@ pub(crate) enum Item {
     Row(Vec<String>),
 }
 
-impl Item {
-    fn inline(&self) -> String {
-        match self {
-            Item::Value(value) => value.clone(),
-            Item::Row(fields) => format!("{{{}}}", fields.join(", ")),
+fn validate_labels(labels: &[&str]) {
+    assert!(!labels.is_empty(), "missing structure members");
+    for (index, label) in labels.iter().enumerate() {
+        assert!(
+            crate::integration::inspect::catalog::c_identifier(label),
+            "invalid member {label:?}"
+        );
+        assert!(!labels[..index].contains(label), "duplicate member {label}");
+    }
+}
+
+/// Render rows with the member names in C declaration order. The width includes
+/// indentation, both braces and the trailing comma, even for a one-row table.
+pub(crate) fn table_rows(items: &[Item], labels: &[&str], indent: &str) -> String {
+    validate_labels(labels);
+    // Each member contributes ".name = " and ", ". The final "}," replaces
+    // the last separator, so only the opening brace needs an extra column.
+    let fixed = indent.len() + 1 + labels.iter().map(|name| name.len() + 6).sum::<usize>();
+    let compact = |fields: &[String]| {
+        fixed + fields.iter().map(String::len).sum::<usize>() <= COLUMNS
+            && !fields.iter().any(|value| value.contains('\n'))
+    };
+    let rows = items.iter().map(|item| {
+        let Item::Row(fields) = item else {
+            unreachable!("scalar in structure table")
+        };
+        assert_eq!(labels.len(), fields.len(), "members: {labels:?}");
+        fields
+    });
+    let mut widths = vec![0; labels.len()];
+    for fields in rows.clone().filter(|fields| compact(fields)) {
+        for (width, value) in widths.iter_mut().zip(fields) {
+            *width = (*width).max(value.len());
         }
     }
+    // Independent maxima may exceed the limit even if each row fits.
+    let align = fixed + widths.iter().sum::<usize>() <= COLUMNS;
+    let name_width = labels.iter().map(|s| s.len()).max().unwrap_or(0);
+    let mut body = String::new();
+    for fields in rows {
+        body.push_str(indent);
+        body.push('{');
+        if compact(fields) {
+            for (i, (name, value)) in labels.iter().zip(fields).enumerate() {
+                body.push_str(&format!(".{name} = {value}"));
+                if i + 1 < fields.len() {
+                    body.push_str(", ");
+                }
+                if align {
+                    body.push_str(&" ".repeat(widths[i] - value.len()));
+                }
+            }
+        } else {
+            body.push('\n');
+            for (name, value) in labels.iter().zip(fields) {
+                body.push_str(&format!("{indent}    .{name:name_width$} = {value},\n"));
+            }
+            body.push_str(indent);
+        }
+        body.push_str("},\n");
+    }
+    body
 }
 
 /// A braced initializer `{declaration} {attribute} = {...};`.
 /// Short scalar lists stay on one line; tables and long lists place one item per line.
 pub(crate) fn initializer(declaration: &str, attribute: &str, items: &[Item]) -> String {
-    labeled_initializer(declaration, attribute, items, &[])
+    render_initializer(declaration, attribute, items, None)
 }
 
 pub(crate) fn labeled_initializer(
@@ -567,21 +622,17 @@ pub(crate) fn labeled_initializer(
     items: &[Item],
     labels: &[&str],
 ) -> String {
+    render_initializer(declaration, attribute, items, Some(labels))
+}
+
+pub(super) fn initializer_open(declaration: &str, attribute: &str) -> (String, &'static str) {
     let head = if attribute.is_empty() {
         declaration.to_owned()
     } else {
         format!("{declaration} {attribute}")
     };
-    let table = items.iter().any(|item| matches!(item, Item::Row(_)));
-    let inline = items.iter().map(Item::inline).collect::<Vec<_>>();
-    if !table {
-        let one = format!("{head} = {{{}}};", inline.join(", "));
-        if fits(&one) {
-            return one;
-        }
-    }
     let open_one = format!("{head} = {{");
-    let (open, row_indent) = if fits(&open_one) {
+    if fits(&open_one) {
         (open_one, "    ")
     } else if !attribute.is_empty() && !declaration.ends_with(']') && fits(declaration) {
         (format!("{declaration}\n    {attribute} = {{"), "        ")
@@ -594,60 +645,58 @@ pub(crate) fn labeled_initializer(
         (wrapped, "        ")
     } else {
         (open_one, "    ")
-    };
-    let lines = inline
-        .iter()
-        .map(|row| format!("{row_indent}{row},"))
-        .collect::<Vec<_>>();
-    let single_line = |line: &str| !line.contains('\n') && fits(line);
-    // A wrapped row disables column alignment for the whole table.
-    let mut widths = Vec::new();
-    if let Some(Item::Row(first)) = items.first()
-        && items
-            .iter()
-            .all(|item| matches!(item, Item::Row(fields) if fields.len() == first.len()))
-        && lines.iter().all(|line| single_line(line))
-    {
-        widths.resize(first.len(), 0);
-        for item in items {
-            if let Item::Row(fields) = item {
-                for (width, field) in widths.iter_mut().zip(fields) {
-                    *width = (*width).max(field.len());
-                }
-            }
-        }
     }
+}
+
+fn render_initializer(
+    declaration: &str,
+    attribute: &str,
+    items: &[Item],
+    labels: Option<&[&str]>,
+) -> String {
+    let (open, row_indent) = initializer_open(declaration, attribute);
+    if items.iter().any(|item| matches!(item, Item::Row(_))) {
+        let body = table_rows(items, labels.unwrap_or_default(), row_indent);
+        return format!("{open}\n{body}}};");
+    }
+    if let Some(names) = labels {
+        validate_labels(names);
+        assert_eq!(names.len(), items.len(), "{declaration}");
+    }
+    let fields = |name_width: usize| {
+        items.iter().enumerate().map(move |(index, item)| {
+            let Item::Value(value) = item else {
+                unreachable!()
+            };
+            match labels {
+                Some(names) => format!(".{:name_width$} = {value}", names[index]),
+                None => value.clone(),
+            }
+        })
+    };
+    let one = format!("{open}{}}};", fields(0).collect::<Vec<_>>().join(", "));
+    if !one.contains('\n') && fits(&one) {
+        return one;
+    }
+    let width = labels
+        .unwrap_or_default()
+        .iter()
+        .map(|s| s.len())
+        .max()
+        .unwrap_or(0);
     let mut body = String::new();
-    for (item, line) in items.iter().zip(lines) {
-        match item {
-            Item::Row(fields) if !single_line(&line) => {
-                body.push_str(&format!("{row_indent}{{\n"));
-                if !labels.is_empty() && fields.len() == labels.len() {
-                    // Anchor each field under the opening brace in a wrapped route.
-                    for (label, field) in labels.iter().zip(fields) {
-                        body.push_str(&format!("{row_indent} /* {label} */ {field},\n"));
-                    }
-                    body.push_str(&format!("{row_indent} }},\n"));
-                } else {
-                    for field in fields {
-                        body.push_str(&format!("{row_indent}    {field},\n"));
-                    }
-                    body.push_str(&format!("{row_indent}}},\n"));
-                }
+    for field in fields(width) {
+        // Continuation lines carry only their indentation relative to this member.
+        for (i, line) in field.lines().enumerate() {
+            if i > 0 {
+                body.push('\n');
             }
-            Item::Row(fields) if !widths.is_empty() => {
-                body.push_str(&format!("{row_indent}{{"));
-                for (i, (field, width)) in fields.iter().zip(&widths).enumerate() {
-                    body.push_str(field);
-                    if i + 1 < fields.len() {
-                        body.push_str(", ");
-                    }
-                    body.push_str(&" ".repeat(width - field.len()));
-                }
-                body.push_str("},\n");
+            if !line.is_empty() {
+                body.push_str(row_indent);
+                body.push_str(line);
             }
-            _ => body.push_str(&format!("{line}\n")),
         }
+        body.push_str(",\n");
     }
     format!("{open}\n{body}}};")
 }
@@ -1726,63 +1775,115 @@ mod tests {
             Item::Row(strings(&["22u", "FALSE"])),
         ];
         assert_eq!(
-            initializer("const T x[]", "", &rows),
-            "const T x[] = {\n    {1u,  TRUE },\n    {22u, FALSE},\n};"
+            labeled_initializer("const T x[]", "", &rows, &["id", "ok"]),
+            "const T x[] = {\n    {.id = 1u,  .ok = TRUE },\n    {.id = 22u, .ok = FALSE},\n};"
         );
     }
 
     #[test]
-    fn mixed_route_table_keeps_short_rows_unpadded() {
+    fn table_width_includes_padding_indent_and_punctuation() {
         let rows = [
-            Item::Row(strings(&[
-                "PDUR_UP_COM",
-                "1u",
-                "PDUR_LO_CANNM",
-                "37u",
-                "&CanNm_Transmit",
-                "NULL_PTR",
-                "NULL_PTR",
-            ])),
-            Item::Row(strings(&[
-                "PDUR_UP_DCM",
-                "PduRConf_PduRSrcPdu_DiagResponseSource",
-                "PDUR_LO_CANTP",
-                "CanTpConf_CanTpTxNSdu_DiagResponse",
-                "&CanTp_Transmit",
-                "NULL_PTR",
-                "NULL_PTR",
-            ])),
+            Item::Row(vec!["a".repeat(99), "b".into()]),
+            Item::Row(vec!["a".into(), "b".repeat(99)]),
+            Item::Row(vec!["a".repeat(100), "b".into()]),
         ];
-        let table = labeled_initializer(
-            "static const PduR_TxRouteType pd_tx[]",
+        let body = table_rows(&rows, &["x", "yz"], "    ");
+        assert!(fits(&body));
+        assert_eq!(body.lines().next().unwrap().len(), 120);
+        assert!(body.contains(&format!(
+            "    {{\n        .x  = {},\n        .yz = b,\n    }},",
+            "a".repeat(100)
+        )));
+    }
+
+    #[test]
+    #[should_panic(expected = "members:")]
+    fn a_short_row_must_have_all_members() {
+        labeled_initializer("T x[]", "", &[Item::Row(strings(&["1u"]))], &["id", "ok"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "duplicate member")]
+    fn a_member_may_only_be_designated_once() {
+        labeled_initializer(
+            "T x[]",
             "",
-            &rows,
-            &[
-                "module",
-                "upper",
-                "lower_module",
-                "lower",
-                "transmit",
-                "confirmation",
-                "trigger",
-            ],
+            &[Item::Row(strings(&["1u", "2u"]))],
+            &["id", "id"],
         );
-        assert!(fits(&table));
+    }
+
+    #[test]
+    #[should_panic(expected = "scalar in structure table")]
+    fn table_rejects_scalar_items() {
+        labeled_initializer(
+            "T x[]",
+            "",
+            &[Item::Value("1u".into()), Item::Row(strings(&["2u"]))],
+            &["id"],
+        );
+    }
+
+    #[test]
+    fn single_object_compacts_or_aligns_without_postprocessing() {
+        let fields = [Item::Value("1u".into()), Item::Value("TRUE".into())];
+        let render = |attr| labeled_initializer("T x", attr, &fields, &["id", "enabled"]);
+        assert_eq!(render(""), "T x = {.id = 1u, .enabled = TRUE};");
+        let attr = "A".repeat(100);
         assert_eq!(
-            table,
-            r#"static const PduR_TxRouteType pd_tx[] = {
-    {PDUR_UP_COM, 1u, PDUR_LO_CANNM, 37u, &CanNm_Transmit, NULL_PTR, NULL_PTR},
-    {
-     /* module */ PDUR_UP_DCM,
-     /* upper */ PduRConf_PduRSrcPdu_DiagResponseSource,
-     /* lower_module */ PDUR_LO_CANTP,
-     /* lower */ CanTpConf_CanTpTxNSdu_DiagResponse,
-     /* transmit */ &CanTp_Transmit,
-     /* confirmation */ NULL_PTR,
-     /* trigger */ NULL_PTR,
-     },
-};"#
+            render(&attr),
+            format!("T x {attr} = {{\n    .id      = 1u,\n    .enabled = TRUE,\n}};")
         );
+    }
+
+    #[test]
+    fn multiline_values_follow_the_outer_declaration_indent() {
+        let port = Item::Value("{\n    .read = Read,\n}".into());
+        let render =
+            |attr| labeled_initializer("T object", attr, std::slice::from_ref(&port), &["port"]);
+        assert_eq!(
+            render(""),
+            "T object = {\n    .port = {\n        .read = Read,\n    },\n};"
+        );
+        let attr = "A".repeat(109);
+        assert_eq!(
+            render(&attr),
+            format!(
+                "T object\n    {attr} = {{\n        .port = {{\n            .read = Read,\n        }},\n}};"
+            )
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "T x")]
+    fn single_object_requires_all_members() {
+        labeled_initializer("T x", "", &[Item::Value("1u".into())], &["id", "ok"]);
+    }
+
+    #[test]
+    #[should_panic(expected = "duplicate member")]
+    fn single_object_rejects_duplicate_labels() {
+        labeled_initializer(
+            "T x",
+            "",
+            &[Item::Value("1u".into()), Item::Value("2u".into())],
+            &["id", "id"],
+        );
+    }
+
+    #[test]
+    fn objects_and_tables_reject_missing_or_invalid_member_names() {
+        for label in ["", "1st", "x-y", "a b", "ø"] {
+            for item in [Item::Value("0u".into()), Item::Row(strings(&["0u"]))] {
+                assert!(
+                    std::panic::catch_unwind(|| {
+                        labeled_initializer("T x", "", &[item], &[label])
+                    })
+                    .is_err(),
+                    "{label:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -1794,8 +1895,8 @@ mod tests {
         );
         let row = Item::Row(vec!["7u".into(), "9u".into()]);
         assert_eq!(
-            initializer("const T x[]", "ATTR", &[row]),
-            "const T x[] ATTR = {\n    {7u, 9u},\n};"
+            labeled_initializer("const T x[]", "ATTR", &[row], &["a", "b"]),
+            "const T x[] ATTR = {\n    {.a = 7u, .b = 9u},\n};"
         );
         assert_eq!(
             defines(&[("RTE_E_OK", "0U"), ("RTE_E_LIMIT", "130U")]),

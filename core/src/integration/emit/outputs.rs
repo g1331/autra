@@ -640,7 +640,7 @@ mod tests {
             ],
         )
         .unwrap();
-        assert!(text.contains("= {65535u};"));
+        assert!(text.contains("= {.partition = 65535u};"));
         assert!(text.contains("ConfigPtr->partition != 65535u"));
         assert_eq!(text.matches("/* mode state */\n").count(), 1);
         assert_eq!(text.matches("/* mode services */\n").count(), 1);

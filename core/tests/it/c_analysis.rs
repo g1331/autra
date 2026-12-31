@@ -157,6 +157,32 @@ fn generated_c_analysis_samples() {
         output.display()
     );
     analysis_samples::generate(&output, &scratch);
+    let standard = output.join("standard-ecu/generated/src");
+    let nvm = std::fs::read_to_string(standard.join("NvM_PBcfg.c")).unwrap();
+    assert!(
+        nvm.split_whitespace()
+            .collect::<Vec<_>>()
+            .windows(3)
+            .any(|w| w == [".management", "=", "NVM_BLOCK_NATIVE,"])
+    );
+    let schm = std::fs::read_to_string(standard.join("SchM_Main.c")).unwrap();
+    assert!(schm.contains("= {.partition = 0u};"));
+    for (sample, id) in [("standard-ecu", "0x700u"), ("no-diagnostic", "0xFFFFFFFFu")] {
+        let target = std::fs::read_to_string(
+            output
+                .join(sample)
+                .join("generated/include/Ecu_TargetConfig.h"),
+        )
+        .unwrap();
+        assert!(
+            target
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .windows(3)
+                .any(|w| w == ["#define", "ECU_TARGET_DIAGNOSTIC_RX_CAN_ID", id]),
+            "{sample}"
+        );
+    }
     for (sample, id, length, mapping_count) in [
         ("standard-ecu", "UINT16", "UINT16", 23),
         ("user-application", "UINT16", "UINT16", 23),

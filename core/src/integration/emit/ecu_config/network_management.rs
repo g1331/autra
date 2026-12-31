@@ -309,11 +309,11 @@ pub(super) fn append_route(
     let (controller, hoh) = can_if_route(description, pdu, receive)?;
     if receive {
         routing.receive.push(row(&format!(
-            "{id}u, {handle}, {length}u, FALSE, {controller}, {hoh}, 0u, 0u, CANIF_UL_LSDUR"
+            "0x{id:X}u, {handle}, {length}u, FALSE, {controller}, {hoh}, 0u, 0u, CANIF_UL_LSDUR"
         )));
     } else {
         routing.transmit.push(row(&format!(
-            "{id}u, {handle}, {length}u, {controller}, {hoh}, 0u, 0u"
+            "0x{id:X}u, {handle}, {length}u, {controller}, {hoh}, 0u, 0u"
         )));
     }
     Ok(handle)
@@ -555,7 +555,7 @@ fn emit_nm(
             };
             routing
                 .rx_filters
-                .push(row(&format!("{rx_handle}, {kind}, {limit}u")));
+                .push(row(&format!("{rx_handle}, {kind}, 0x{limit:X}u")));
             routing.ls_rx.push(row(&format!(
                 "{rx_handle}, {}u, &OsekNm_RxIndication",
                 nm.rx_id
@@ -581,7 +581,7 @@ fn emit_nm(
             };
             let extended = if nm.extended { "TRUE" } else { "FALSE" };
             channels.push(row(&format!(
-                "{network}, {transmit}, {}u, {}u, {}u, {}u, {}u, {extended}, {}u, {}u, {}u, {}u, {}u, {}u, {}u",
+                "{network}, {transmit}, {}u, {}u, 0x{:X}u, 0x{:X}u, {}u, {extended}, {}u, {}u, {}u, {}u, {}u, {}u, {}u",
                 nm.confirmation,
                 nm.node_id,
                 nm.base_id,

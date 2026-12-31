@@ -119,10 +119,11 @@ pub(super) fn emit(
         .iter()
         .map(|p| c_layout::Item::Row(vec![symbolic_names::name("Dio", "DioPort", &p.path)]))
         .collect();
-    let ports_table = c_layout::initializer(
+    let ports_table = c_layout::labeled_initializer(
         "static const DIO_SEC_CONFIG_DATA Dio_PortConfigType dio_ports[DIO_PORT_COUNT]",
         "",
         &port_rows,
+        &["port_id"],
     );
 
     let mut ch_array = String::new();
@@ -142,10 +143,11 @@ pub(super) fn emit(
             .collect();
         ch_array = format!(
             "{}\n",
-            c_layout::initializer(
+            c_layout::labeled_initializer(
                 "static const DIO_SEC_CONFIG_DATA Dio_ChannelConfigType dio_channels[DIO_CHANNEL_COUNT]",
                 "",
                 &rows,
+                &["channel_id", "port_id", "bit_position"],
             )
         );
         "dio_channels"
@@ -153,7 +155,7 @@ pub(super) fn emit(
 
     let mut group_defs = String::new();
     for grp in &config.channel_groups {
-        group_defs.push_str(&c_layout::initializer(
+        group_defs.push_str(&c_layout::labeled_initializer(
             &format!(
                 "const DIO_SEC_CONFIG_DATA Dio_ChannelGroupType Dio_ChannelGroup_{}",
                 grp.identification
@@ -164,6 +166,7 @@ pub(super) fn emit(
                 c_layout::Item::Value(format!("{}u", grp.offset)),
                 c_layout::Item::Value(format!("{}u", grp.port_id)),
             ],
+            &["mask", "offset", "port"],
         ));
         group_defs.push('\n');
     }
@@ -173,13 +176,13 @@ pub(super) fn emit(
 {includes}#include "Dio_Cfg.h"
 {versions}{checks}{private_data}{config_start}{ports_table}
 {ch_array}{config_stop}{public_data}{config_start}{group_defs}const DIO_SEC_CONFIG_DATA Dio_ConfigType Dio_Config = {{
-    dio_ports,
-    DIO_PORT_COUNT,
-    {ch_ptr},
-    DIO_CHANNEL_COUNT,
-    {det},
-    {flip},
-    {ver},
+    .ports = dio_ports,
+    .port_count = DIO_PORT_COUNT,
+    .channels = {ch_ptr},
+    .channel_count = DIO_CHANNEL_COUNT,
+    .dev_error_detect = {det},
+    .flip_channel_api = {flip},
+    .version_info_api = {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

@@ -134,13 +134,14 @@ extern const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config;
                 ])
             })
             .collect();
-        private_data.push_str(&c_layout::initializer(
+        private_data.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const ECUM_SEC_CONFIG_DATA EcuM_UserConfigType ecum_users[{}u]",
                 config.users.len()
             ),
             "",
             &rows,
+            &["user_id", "godown_allowed"],
         ));
         private_data.push('\n');
         ("ecum_users".to_owned(), config.users.len())
@@ -203,14 +204,14 @@ extern const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config;
                 ])
             })
             .collect();
-        private_data.push_str(&c_layout::initializer(
+        private_data.push_str(&c_layout::labeled_initializer(
             &format!(
                 "static const ECUM_SEC_CONFIG_DATA EcuM_WakeupSourceConfigType ecum_wakeup_sources[{}u]",
                 config.wakeup_sources.len()
             ),
             "",
             &rows,
-        ));
+        &["mask", "validation_timeout_cycles", "polling", "has_comm_channel", "comm_channel"]));
         private_data.push('\n');
         (
             "ecum_wakeup_sources".to_owned(),
@@ -239,23 +240,23 @@ extern const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config;
         r#"/** @file Selected EcuM post-build configuration and configuration provider. */
 {includes}#include "EcuM_Cfg.h"
 {extra_includes}{versions}{checks}{private_banner}{config_start}{private_data}{config_stop}{public_banner}{config_start}const ECUM_SEC_CONFIG_DATA EcuM_ConfigType EcuM_Config = {{
-    {target_lit},
-    {default_mode}u,
-    {users_expr},
-    {users_count}u,
-    {sleep_expr},
-    {sleep_count}u,
-    {reset_expr},
-    {reset_count}u,
-    {wk_expr},
-    {wk_count}u,
-    {det},
-    {ignore_pre_os},
-    {startup_cb},
-    NULL_PTR,
-    NULL_PTR,
-    NULL_PTR,
-    {comm_cb},
+    .default_shutdown_target = {target_lit},
+    .default_shutdown_mode = {default_mode}u,
+    .users = {users_expr},
+    .user_count = {users_count}u,
+    .sleep_modes = {sleep_expr},
+    .sleep_mode_count = {sleep_count}u,
+    .reset_modes = {reset_expr},
+    .reset_mode_count = {reset_count}u,
+    .wakeup_sources = {wk_expr},
+    .wakeup_source_count = {wk_count}u,
+    .dev_error_detect = {det},
+    .ignore_wakeup_val_off_pre_os = {ignore_pre_os},
+    .startup_two_callout = {startup_cb},
+    .go_sleep_callout = NULL_PTR,
+    .go_down_callout = NULL_PTR,
+    .shutdown_callout = NULL_PTR,
+    .comm_wakeup_indication = {comm_cb},
 }};
 {config_stop}{func_banner}{code_start}ECUM_SEC_CODE const EcuM_ConfigType *EcuM_DeterminePbConfiguration(void)
 {{

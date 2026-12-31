@@ -110,10 +110,11 @@ extern FIM_SEC_CONFIG_DATA const FiM_LinkType FiM_Links[FIM_LINK_COUNT];
         "",
         &func_items,
     );
-    let links_def = c_layout::initializer(
+    let links_def = c_layout::labeled_initializer(
         "FIM_SEC_CONFIG_DATA const FiM_LinkType FiM_Links[FIM_LINK_COUNT]",
         "",
         &link_rows,
+        &["event", "function", "mask"],
     );
     let source = format!(
         r#"{includes}#include "FiM_Cfg.h"

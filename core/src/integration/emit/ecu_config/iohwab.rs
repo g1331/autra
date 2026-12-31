@@ -151,11 +151,11 @@ extern const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config;
                 ])
             })
             .collect();
-        private_arrays.push_str(&c_layout::initializer(
+        private_arrays.push_str(&c_layout::labeled_initializer(
             "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_DigitalSignalConfigType iohwab_digital_signals[IOHWAB_DIGITAL_SIGNAL_COUNT]",
             "",
             &rows,
-        ));
+        &["signal_id", "dio_channel_id", "direction", "active_low"]));
         private_arrays.push('\n');
         "iohwab_digital_signals"
     };
@@ -175,11 +175,11 @@ extern const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config;
                 ])
             })
             .collect();
-        private_arrays.push_str(&c_layout::initializer(
+        private_arrays.push_str(&c_layout::labeled_initializer(
             "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_AnalogSignalConfigType iohwab_analog_signals[IOHWAB_ANALOG_SIGNAL_COUNT]",
             "",
             &rows,
-        ));
+        &["signal_id", "adc_group_id", "channel_index", "group_channel_count"]));
         private_arrays.push('\n');
         "iohwab_analog_signals"
     };
@@ -197,11 +197,11 @@ extern const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config;
                 ])
             })
             .collect();
-        private_arrays.push_str(&c_layout::initializer(
+        private_arrays.push_str(&c_layout::labeled_initializer(
             "static const IOHWAB_SEC_CONFIG_DATA IoHwAb_PwmSignalConfigType iohwab_pwm_signals[IOHWAB_PWM_SIGNAL_COUNT]",
             "",
             &rows,
-        ));
+        &["signal_id", "pwm_channel_id"]));
         private_arrays.push('\n');
         "iohwab_pwm_signals"
     };
@@ -274,20 +274,20 @@ extern const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config;
         r#"/** @file Selected IoHwAb logical-to-MCAL signal mapping table and S/R bridge. */
 {rte_core_define}{includes}#include "IoHwAb_Cfg.h"
 {extra_includes}{versions}{checks}{private_section}{public_data}{config_start}const IOHWAB_SEC_CONFIG_DATA IoHwAb_ConfigType IoHwAb_Config = {{
-    {dig_ptr},
-    IOHWAB_DIGITAL_SIGNAL_COUNT,
-    {ana_ptr},
-    IOHWAB_ANALOG_SIGNAL_COUNT,
-    {pwm_ptr},
-    IOHWAB_PWM_SIGNAL_COUNT,
-    {dio_read},
-    {dio_write},
-    {adc_read},
-    {pwm_duty},
-    {pwm_period},
-    {pwm_idle},
-    {det},
-    {ver},
+    .digital_signals = {dig_ptr},
+    .digital_count = IOHWAB_DIGITAL_SIGNAL_COUNT,
+    .analog_signals = {ana_ptr},
+    .analog_count = IOHWAB_ANALOG_SIGNAL_COUNT,
+    .pwm_signals = {pwm_ptr},
+    .pwm_count = IOHWAB_PWM_SIGNAL_COUNT,
+    .dio_read_channel = {dio_read},
+    .dio_write_channel = {dio_write},
+    .adc_read_group = {adc_read},
+    .pwm_set_duty_cycle = {pwm_duty},
+    .pwm_set_period_and_duty = {pwm_period},
+    .pwm_set_output_to_idle = {pwm_idle},
+    .dev_error_detect = {det},
+    .version_info_api = {ver},
 }};
 {config_stop}{main_fn_section}"#,
         includes = c_layout::banner("Includes"),

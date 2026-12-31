@@ -154,10 +154,21 @@ extern const ADC_SEC_CONFIG_DATA Adc_ConfigType Adc_Config;
             notif,
         ]));
     }
-    let groups_table = c_layout::initializer(
+    let groups_table = c_layout::labeled_initializer(
         "static const ADC_SEC_CONFIG_DATA Adc_GroupConfigType adc_cfg_groups[ADC_GROUP_COUNT]",
         "",
         &group_rows,
+        &[
+            "group_id",
+            "channels",
+            "channel_count",
+            "conv_mode",
+            "access_mode",
+            "trigg_src",
+            "stream_buffer_mode",
+            "stream_num_samples",
+            "notification",
+        ],
     );
 
     let bool_lit = |v: bool| if v { "TRUE" } else { "FALSE" };
@@ -166,14 +177,14 @@ extern const ADC_SEC_CONFIG_DATA Adc_ConfigType Adc_Config;
 {includes}#include "Adc_Cfg.h"
 {versions}{checks}{private_data}{notif_decls}{config_start}{channel_arrays}{groups_table}
 {config_stop}{public_data}{config_start}const ADC_SEC_CONFIG_DATA Adc_ConfigType Adc_Config = {{
-    adc_cfg_groups,
-    ADC_GROUP_COUNT,
-    {det},
-    {deinit},
-    {start_stop},
-    {read_grp},
-    {notif_cap},
-    {ver},
+    .groups = adc_cfg_groups,
+    .group_count = ADC_GROUP_COUNT,
+    .dev_error_detect = {det},
+    .deinit_api = {deinit},
+    .enable_start_stop_group_api = {start_stop},
+    .read_group_api = {read_grp},
+    .grp_notif_capability = {notif_cap},
+    .version_info_api = {ver},
 }};
 {config_stop}"#,
         includes = c_layout::banner("Includes"),

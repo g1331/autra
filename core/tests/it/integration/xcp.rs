@@ -66,7 +66,10 @@ fn xcp_generated_contract() {
     assert!(a2l.contains("CAN_ID_MASTER 0x510") && a2l.contains("CAN_ID_SLAVE 0x511"));
     assert!(a2l.contains("MEASUREMENT Xcp_Ram_Speed") && a2l.contains("ECU_ADDRESS 0x00001000"));
     assert!(a2l.contains("CHARACTERISTIC Xcp_Ram_Gain \"\" VAL_BLK 0x00002000"));
-    assert!(file("Xcp_PBcfg.c").contains("4096u, 4u, Xcp_Ram_Speed, NULL_PTR"));
+    assert!(
+        super::collapse_c_ws(file("Xcp_PBcfg.c"))
+            .contains(".address = 4096u, .size = 4u, .read = Xcp_Ram_Speed, .write = NULL_PTR")
+    );
     assert!(file("PduR_PBcfg.c").contains("Xcp_CanIfRxIndication"));
     assert!(file("Host_Implementation.arxml").contains("Xcp_TxConfirmation"));
     for (name, key, value, code) in [

@@ -104,18 +104,26 @@ pub(super) fn emit(
             callback_expr,
         ]));
     }
-    let channels_table = c_layout::initializer(
+    let channels_table = c_layout::labeled_initializer(
         "static const GPT_SEC_CONFIG_DATA Gpt_ChannelConfigType gpt_channels[GPT_CHANNEL_COUNT]",
         "",
         &rows,
+        &[
+            "channel_id",
+            "mode",
+            "tick_frequency_hz",
+            "tick_value_max",
+            "notification",
+        ],
     );
-    let gpt_config = c_layout::initializer(
+    let gpt_config = c_layout::labeled_initializer(
         "const GPT_SEC_CONFIG_DATA Gpt_ConfigType Gpt_Config",
         "",
         &[
             c_layout::Item::Value("gpt_channels".into()),
             c_layout::Item::Value("GPT_CHANNEL_COUNT".into()),
         ],
+        &["channels", "channel_count"],
     );
 
     let mut functions = String::new();
