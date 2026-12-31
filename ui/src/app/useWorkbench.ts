@@ -53,6 +53,7 @@ import {
 import { createOperationRunner } from './operationRunner';
 import type { WorkbenchPatch, WorkbenchState } from './state';
 import { useWorkbenchSession } from './useWorkbenchSession';
+import { yieldDialogFocusReturn } from '../shared/ui/Dialog';
 
 const DBC_DELTA_PREVIEW_RESET: WorkbenchPatch = {
   dbcDeltaPreview: null,
@@ -385,6 +386,7 @@ function useWorkbenchController() {
       const nextSeq =
         Math.max(inspectorFocusSeqRef.current, current.inspectorFocusRequest?.seq ?? 0) + 1;
       inspectorFocusSeqRef.current = nextSeq;
+      yieldDialogFocusReturn();
       session.patchState({
         inspectorVisible: true,
         inspectorTab: 'properties',
@@ -398,7 +400,16 @@ function useWorkbenchController() {
       }
     },
     setPlannedModuleHelp: field('plannedModuleHelp'),
-    setUnconfiguredModuleHint: field('unconfiguredModuleHint'),
+    setUnconfiguredModuleHint: (next: SetStateAction<WorkbenchState['unconfiguredModuleHint']>) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.unconfiguredModuleHint) : next;
+      session.patchState({
+        unconfiguredModuleHint: resolved,
+        ...(resolved !== null
+          ? { configurationViewSeq: (current.configurationViewSeq ?? 0) + 1 }
+          : {}),
+      });
+    },
     setCommFocus: field('commFocus'),
     setDiagFocus: field('diagFocus'),
     setTestbenchFocus: field('testbenchFocus'),

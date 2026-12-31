@@ -723,13 +723,12 @@ export default function App() {
     c.linProjectionStatus,
   ]);
   const selectQuickOpenObject = (target: { objectId: string; clearTreeFilter?: boolean }) => {
-    c.setPlannedModuleHelp(null);
-    c.setUnconfiguredModuleHint(null);
-    if (target.clearTreeFilter && c.treeFilter) {
-      c.setTreeFilter('');
-    }
     void c.selectObject(target.objectId, false, {
       onSelected: () => {
+        c.setPlannedModuleHelp(null);
+        if (target.clearTreeFilter && c.treeFilter) {
+          c.setTreeFilter('');
+        }
         const snapshot = c.store.getSnapshot();
         if (
           snapshot.activeDocument.kind === 'configuration' &&

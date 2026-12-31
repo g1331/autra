@@ -135,11 +135,26 @@ function dialogOpener() {
         document.querySelector<HTMLElement>('.menubar button'));
 }
 
-/** Radix `onCloseAutoFocus`: back to the opener, unless a following dialog is open and takes focus. */
+let focusTransferSeq = 0;
+
+/**
+ * Signals that an accepted overlay action intentionally transferred focus to another
+ * workbench target (such as a newly staged SHORT-NAME or rename input), so closing
+ * dialogs mounted before this transfer yield their unmount auto-focus restoration.
+ */
+export function yieldDialogFocusReturn() {
+  focusTransferSeq += 1;
+}
+
+/** Radix `onCloseAutoFocus`: back to the opener, unless focus was transferred or another dialog is open. */
 export function useFocusReturn() {
-  const [opener] = useState(dialogOpener);
+  const [{ opener, transferSeq }] = useState(() => ({
+    opener: dialogOpener(),
+    transferSeq: focusTransferSeq,
+  }));
   return (event: Event) => {
     event.preventDefault();
+    if (focusTransferSeq !== transferSeq) return;
     if (
       document.querySelector(
         '[role="dialog"]:not([data-state="closed"]), [role="alertdialog"]:not([data-state="closed"])',

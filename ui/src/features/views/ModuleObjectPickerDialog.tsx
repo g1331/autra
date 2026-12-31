@@ -77,8 +77,12 @@ export function ModuleObjectPickerDialog({
                     {candidate.shortName}
                   </span>
                   {sourceLabel ? (
-                    <Badge tone="neutral" className="mono">
-                      {sourceLabel}
+                    <Badge
+                      tone="neutral"
+                      className="mono arch-picker-source-badge"
+                      title={sourceLabel}
+                    >
+                      <span className="arch-picker-source-text">{sourceLabel}</span>
                     </Badge>
                   ) : null}
                 </span>

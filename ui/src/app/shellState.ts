@@ -32,7 +32,10 @@ export type PlannedModuleHelp = {
 export type UnconfiguredModuleHint = {
   moduleId: string;
   reason: 'notConfigured' | 'linError' | 'noLinChannels' | 'inferred';
+  /** Real upstream modules/evidence present in the current project that triggered inference. */
   inferredFrom?: readonly string[];
+  /** Actionable upstream module entries suggested for inspection. */
+  suggestedTargets?: readonly string[];
 };
 
 export type InspectorFocusRequest =
@@ -143,6 +146,7 @@ export type ShellState = {
   inspectorVisible: boolean;
   inspectorTab: InspectorTab;
   inspectorFocusRequest: InspectorFocusRequest | null;
+  configurationViewSeq: number;
   plannedModuleHelp: PlannedModuleHelp | null;
   unconfiguredModuleHint: UnconfiguredModuleHint | null;
   commFocus: CommFocusRequest | null;
@@ -206,6 +210,7 @@ export function initialShellState(): ShellState {
     inspectorVisible: false,
     inspectorTab: 'help',
     inspectorFocusRequest: null,
+    configurationViewSeq: 0,
     plannedModuleHelp: null,
     unconfiguredModuleHint: null,
     commFocus: null,

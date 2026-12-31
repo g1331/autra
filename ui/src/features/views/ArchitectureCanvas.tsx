@@ -279,7 +279,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           c.setUnconfiguredModuleHint?.({
             moduleId: 'LSduR',
             reason: 'inferred',
-            inferredFrom: inferred.upstreams,
+            inferredFrom: inferred.evidence,
+            suggestedTargets: inferred.upstreams,
           });
           return;
         }
@@ -494,7 +495,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     const mod = arch.modules[modId];
     if (!mod) return false;
     if (moduleScope === 'all') return true;
-    return mod.present || mod.id === 'CDD';
+    return (mod.present && mod.configState !== 'inferred') || mod.id === 'CDD';
   };
   const hasVisibleMod = (ids: readonly string[]) => ids.some((id) => isModVisible(id));
 
@@ -664,9 +665,10 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     : t('editor.arch.notConfigured');
 
   const totalDeliveredCount = DELIVERED_ARCH_MODULES.length;
-  const configuredDeliveredCount = DELIVERED_ARCH_MODULES.filter((id) =>
-    Boolean(arch.modules[id]?.present),
-  ).length;
+  const configuredDeliveredCount = DELIVERED_ARCH_MODULES.filter((id) => {
+    const mod = arch.modules[id];
+    return Boolean(mod?.present && mod.configState !== 'inferred');
+  }).length;
 
   const guideSteps = [
     {

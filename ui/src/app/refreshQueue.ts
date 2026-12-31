@@ -1,8 +1,10 @@
 import { composedMessage, isMessage, message } from '../i18n';
 import type { Text } from '../i18n';
-import type { IntegrationInspection, ProjectProjection } from '../ipc/types';
+import type { ConfigurationChange, IntegrationInspection, ProjectProjection } from '../ipc/types';
+import { reconcileUnconfiguredModuleHint } from '../features/views/model/moduleNavigation';
 import { errorText } from '../shared/ui/forms';
 import type { WorkbenchSession } from './session';
+import type { InspectorFocusRequest } from './shellState';
 import type { WorkbenchState } from './state';
 
 export type RefreshLane = 'projection' | 'integration' | 'assembly' | 'gateway' | 'lin';
@@ -207,6 +209,24 @@ export function isMainProjectionMismatched(session: WorkbenchSession): boolean {
   return Boolean(capFp && projFp !== capFp);
 }
 
+export function reconcileInspectorFocusRequest(
+  request: InspectorFocusRequest | null,
+  projection: ProjectProjection | null,
+  activeObjectId: string | null,
+  changes: readonly ConfigurationChange[],
+): InspectorFocusRequest | null {
+  if (!request || !projection || !Array.isArray(projection.objects)) return null;
+  const target = projection.objects.find((object) => object.objectId === request.objectId);
+  if (!target || activeObjectId !== request.objectId) return null;
+  if (request.kind === 'creation') {
+    const exists = changes.some(
+      (change) => change.op === 'create-instance' && change.changeId === request.changeId,
+    );
+    return exists ? request : null;
+  }
+  return target.writable ? request : null;
+}
+
 export function reconcileProjectionSelection(
   current: WorkbenchState,
   projection: ProjectProjection,
@@ -217,6 +237,8 @@ export function reconcileProjectionSelection(
       memberProjectPath: projection.projectPath ?? current.memberProjectPath,
       projectionStatus: 'ready',
       projectionError: null,
+      unconfiguredModuleHint: null,
+      inspectorFocusRequest: null,
     };
   }
   const objectIds = new Set(projection.objects.map((object) => object.objectId));
@@ -241,6 +263,19 @@ export function reconcileProjectionSelection(
     activeDoc &&
     nextTabs.some((tab) => tab.kind === activeDoc.kind && tab.sourceId === activeDoc.sourceId);
   const nextActiveDocument = activeStillOpen ? activeDoc : nextTabs[0];
+  const nextUnconfiguredModuleHint = reconcileUnconfiguredModuleHint(
+    current.unconfiguredModuleHint ?? null,
+    projection,
+    current.integrationInspection ?? null,
+    current.linProjection ?? null,
+    current.linProjectionStatus ?? 'idle',
+  );
+  const nextInspectorFocusRequest = reconcileInspectorFocusRequest(
+    current.inspectorFocusRequest ?? null,
+    projection,
+    activeObjectId,
+    current.changes ?? [],
+  );
   return {
     projection,
     memberProjectPath: projection.projectPath,
@@ -250,6 +285,8 @@ export function reconcileProjectionSelection(
     activeFieldId,
     activeSourceId,
     objectSelection,
+    unconfiguredModuleHint: nextUnconfiguredModuleHint,
+    inspectorFocusRequest: nextInspectorFocusRequest,
     ...(current.tabs ? { tabs: nextTabs, activeDocument: nextActiveDocument } : {}),
   };
 }

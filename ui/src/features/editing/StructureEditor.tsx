@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { editorValueKindKeys } from '../../i18n/editors';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
@@ -31,6 +32,7 @@ export function StructureEditor({
   object: ObjectProjection;
 }) {
   const { t, text } = useLocale();
+  const suppressCloseFocusKeyRef = useRef<string | null>(null);
   const lookup = indexProjection(c.projection);
   const options = parentInstanceDefinitionOptions(c.projection, object.objectId);
   const creations = c.changes.filter(
@@ -61,7 +63,7 @@ export function StructureEditor({
     const parent = proposedPath(creation.parent, seen);
     return parent ? `${parent}/${creation.shortName}` : null;
   }
-  function addCreation(definitionId: string, parent: ObjectRef, sourceId: string) {
+  function addCreation(definitionId: string, parent: ObjectRef, sourceId: string): boolean {
     const changeId = crypto.randomUUID();
     const staged = c.stageChange({
       op: 'create-instance',
@@ -73,7 +75,9 @@ export function StructureEditor({
     });
     if (staged !== false) {
       c.requestInspectorFocus?.({ kind: 'creation', changeId, objectId: object.objectId });
+      return true;
     }
+    return false;
   }
   function stageField(
     creation: Creation,
@@ -128,8 +132,18 @@ export function StructureEditor({
             value=""
             disabled={blocked || !object.writable}
             onValueChange={(next) => {
-              if (next)
-                addCreation(next, { kind: 'existing', objectId: object.objectId }, object.sourceId);
+              if (
+                next &&
+                addCreation(next, { kind: 'existing', objectId: object.objectId }, object.sourceId)
+              ) {
+                suppressCloseFocusKeyRef.current = 'root';
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              if (suppressCloseFocusKeyRef.current === 'root') {
+                suppressCloseFocusKeyRef.current = null;
+                event.preventDefault();
+              }
             }}
             options={[
               { value: '', label: t('editor.structure.chooseDefinition') },
@@ -397,12 +411,22 @@ export function StructureEditor({
                   value=""
                   disabled={blocked}
                   onValueChange={(next) => {
-                    if (next)
+                    if (
+                      next &&
                       addCreation(
                         next,
                         { kind: 'created', changeId: creation.changeId },
                         creation.sourceId,
-                      );
+                      )
+                    ) {
+                      suppressCloseFocusKeyRef.current = creation.changeId;
+                    }
+                  }}
+                  onCloseAutoFocus={(event) => {
+                    if (suppressCloseFocusKeyRef.current === creation.changeId) {
+                      suppressCloseFocusKeyRef.current = null;
+                      event.preventDefault();
+                    }
                   }}
                   options={[
                     { value: '', label: t('editor.structure.chooseChild') },

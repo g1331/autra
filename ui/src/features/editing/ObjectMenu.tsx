@@ -6,7 +6,7 @@ import { message, useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { commandById } from '../../app/commands';
 import type { InstanceDefinitionOption, ObjectProjection } from '../../ipc/types';
-import { rememberDialogOpener } from '../../shared/ui/Dialog';
+import { rememberDialogOpener, yieldDialogFocusReturn } from '../../shared/ui/Dialog';
 import { iconSize } from '../../shared/ui/icons';
 import { indexProjection, parentInstanceDefinitionOptions } from '../views/model';
 
@@ -77,6 +77,7 @@ function openInspectorForTarget(
   target:
     { kind: 'creation'; changeId: string; objectId: string } | { kind: 'rename'; objectId: string },
 ) {
+  yieldDialogFocusReturn();
   if (typeof c.requestInspectorFocus === 'function') {
     c.requestInspectorFocus(target);
     return;
@@ -99,9 +100,18 @@ function onObject(c: MenuController, object: ObjectProjection, action: () => voi
 }
 
 /** Stages a new child instance; its name is entered in the inspector's structure editor. */
-export function addChild(c: MenuController, object: ObjectProjection, definitionId: string) {
+export function addChild(
+  c: MenuController,
+  object: ObjectProjection,
+  definitionId: string,
+  options?: { onTransferFocus?: () => void },
+) {
   if (c.actionReason('prepare-change') || c.updateInstalling) return;
   const changeId = crypto.randomUUID();
+  const isCurrentSingle = c.activeObjectId === object.objectId && c.objectSelection.length <= 1;
+  if (!isCurrentSingle) {
+    options?.onTransferFocus?.();
+  }
   onObject(c, object, () => {
     if (c.actionReason('prepare-change') || c.updateInstalling) return;
     const staged = c.stageChange({
@@ -113,6 +123,7 @@ export function addChild(c: MenuController, object: ObjectProjection, definition
       shortName: '',
     });
     if (staged === false) return;
+    options?.onTransferFocus?.();
     openInspectorForTarget(c, { kind: 'creation', changeId, objectId: object.objectId });
   });
 }
@@ -320,8 +331,7 @@ function ObjectMenuItems({
           option.definition.definitionId,
           t('editor.container.add', { name: definitionName(option.definition.definitionId) }),
           () => {
-            onTransferFocus?.();
-            addChild(c, object, option.definition.definitionId);
+            addChild(c, object, option.definition.definitionId, { onTransferFocus });
           },
         ),
       )}

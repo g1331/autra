@@ -1797,6 +1797,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       changePreview: null,
       preparedChangeSet: null,
       plannedModuleHelp: null,
+      unconfiguredModuleHint: null,
+      inspectorFocusRequest: null,
       commFocus: null,
       diagFocus: null,
       schedFocus: null,
@@ -1962,6 +1964,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           sourceText: null,
           activeSourceId: null,
           memberProjectPath: null,
+          plannedModuleHelp: null,
+          unconfiguredModuleHint: null,
+          inspectorFocusRequest: null,
           commFocus: null,
           diagFocus: null,
           schedFocus: null,
@@ -2766,7 +2771,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   async function selectObject(
     objectId: string,
     multiple = false,
-    options?: { onSelected?: () => void },
+    options?: { onSelected?: () => void; preserveConfigurationView?: boolean },
   ): Promise<boolean> {
     const object = stateRef.current.projection?.objects.find((item) => item.objectId === objectId);
     if (!object) return false;
@@ -2781,6 +2786,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         activeSourceId: currentObject.sourceId,
         unconfiguredModuleHint: null,
         ...(current.activeObjectId !== objectId ? { inspectorFocusRequest: null } : {}),
+        ...(!multiple && !options?.preserveConfigurationView
+          ? { configurationViewSeq: (current.configurationViewSeq ?? 0) + 1 }
+          : {}),
         treeMode: 'objects',
         treeRevealId: objectId,
         ...(!multiple && current.treeNarrowViewport
@@ -2802,11 +2810,13 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   function clearActiveObject() {
+    const current = stateRef.current;
     patchState({
       activeObjectId: null,
       activeFieldId: null,
       objectSelection: [],
       inspectorFocusRequest: null,
+      configurationViewSeq: (current.configurationViewSeq ?? 0) + 1,
     });
     openDocument({ kind: 'configuration' });
   }

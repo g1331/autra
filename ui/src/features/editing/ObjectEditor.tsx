@@ -193,7 +193,11 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
                       variant="ghost"
                       size="sm"
                       className="table-link"
-                      onClick={() => void c.selectObject(object.objectId)}
+                      onClick={() =>
+                        void c.selectObject(object.objectId, false, {
+                          preserveConfigurationView: true,
+                        })
+                      }
                     >
                       {object.shortName}
                     </Button>
@@ -343,11 +347,16 @@ export function ObjectInspector({
         )
       : false;
   const prepareBlocked = Boolean(c.actionReason('prepare-change'));
-  const hasActionsDisclosure = Boolean(object?.writable && !prepareBlocked);
+  const objectWritable = Boolean(object?.writable);
+  const hasActionsDisclosure = Boolean(objectWritable && !prepareBlocked);
 
   useEffect(() => {
     if (!focusReq) return;
     if (focusReq.kind === 'creation' && !hasRequestedCreation) {
+      c.consumeInspectorFocus?.(focusReq.seq);
+      return;
+    }
+    if (focusReq.kind === 'rename' && (!focusMatchesObject || !objectWritable)) {
       c.consumeInspectorFocus?.(focusReq.seq);
       return;
     }
@@ -392,6 +401,7 @@ export function ObjectInspector({
     inspectorReady,
     activeTab,
     focusMatchesObject,
+    objectWritable,
     hasActionsDisclosure,
     actionsOpen,
     c,

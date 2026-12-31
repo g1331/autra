@@ -18,6 +18,7 @@ export {
   findModuleRootObjects,
   matchingLinChannelsForModule,
   moduleConfigurationState,
+  reconcileUnconfiguredModuleHint,
   resolveLinChannelTarget,
   resolveModuleNavigation,
   type CompanionArchModuleId,

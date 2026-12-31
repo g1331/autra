@@ -511,18 +511,25 @@ export function findModuleRootObject(
   return findModuleRootObjects(projection, moduleId)[0] ?? null;
 }
 
-export type InferredLsduRUpstream = 'PduR' | 'CanIf' | 'CanTp';
+export type InferredLsduRUpstream = 'PduR' | 'CanIf' | 'CanTp' | 'Can' | 'Dcm' | 'Com';
 
 export type LsduRInferenceInfo = {
   inferred: boolean;
+  /** Real modules/evidence present in the projection/plan that triggered inference. */
+  evidence: InferredLsduRUpstream[];
+  /** Actionable upstream entries to inspect (prefers real existing roots). */
   upstreams: InferredLsduRUpstream[];
 };
 
-const CAN_TRAFFIC_CONTAINER_RE = /\/(CanIfTxPduCfg|CanIfRxPduCfg|ComIPdu|DcmDspDid|DcmDsdService)$/;
+const CAN_IF_PDU_CONTAINER_RE = /\/(CanIfTxPduCfg|CanIfRxPduCfg)$/;
+const COM_IPDU_CONTAINER_RE = /\/ComIPdu$/;
+const DCM_TRAFFIC_CONTAINER_RE = /\/(DcmDspDid|DcmDsdService)$/;
 
 /**
- * Detects whether LSduR lower-layer routing behavior is only inferred from CAN + PduR / CanIf / CanTp
- * without an explicit LSduR ECUC module root object in the current projection.
+ * Single shared predicate for whether LSduR lower-layer routing behavior is only inferred
+ * from real CAN + upper routing/traffic configuration without an explicit LSduR ECUC root.
+ * Strictly distinguishes real existing evidence from suggested navigation entries so
+ * bare CanTp roots never infer LSduR and Can+PduR never fabricates nonexistent CanIf.
  */
 export function detectInferredLsduR(
   projection: ProjectProjection | null,
@@ -530,48 +537,178 @@ export function detectInferredLsduR(
   firstCanChannelId?: string,
 ): LsduRInferenceInfo {
   if (findModuleRootObjects(projection, 'LSduR').length > 0) {
-    return { inferred: false, upstreams: [] };
+    return { inferred: false, evidence: [], upstreams: [] };
   }
   const hasCan = Boolean(findModuleRootObject(projection, 'Can'));
   const hasCanIf = Boolean(findModuleRootObject(projection, 'CanIf'));
   const hasCanTp = Boolean(findModuleRootObject(projection, 'CanTp'));
   const hasPduR = Boolean(findModuleRootObject(projection, 'PduR'));
   const hasDcm = Boolean(findModuleRootObject(projection, 'Dcm'));
-  const hasCanController = Boolean(
-    projection?.objects.some((obj) => obj.definitionId?.endsWith('/CanController')),
-  );
-  const hasTrafficContainer = Boolean(
-    projection?.objects.some(
-      (obj) =>
-        Boolean(obj.definitionId && CAN_TRAFFIC_CONTAINER_RE.test(obj.definitionId)) ||
-        obj.kind === 'CAN-FRAME-TRIGGERING',
-    ),
-  );
+  const hasCom = Boolean(findModuleRootObject(projection, 'Com'));
+
+  let hasCanController = false;
+  let hasCanClusterOrChannel = false;
+  let hasCanIfPdu = false;
+  let hasComIPdu = false;
+  let hasDcmTraffic = false;
+  let hasCanFrameTriggering = false;
+  for (const obj of projection?.objects ?? []) {
+    if (obj.kind === 'CAN-FRAME-TRIGGERING') hasCanFrameTriggering = true;
+    else if (obj.kind === 'CAN-CLUSTER' || obj.kind === 'CAN-PHYSICAL-CHANNEL') {
+      hasCanClusterOrChannel = true;
+    }
+    const defId = obj.definitionId;
+    if (!defId) continue;
+    if (defId.endsWith('/CanController')) hasCanController = true;
+    else if (CAN_IF_PDU_CONTAINER_RE.test(defId)) hasCanIfPdu = true;
+    else if (COM_IPDU_CONTAINER_RE.test(defId)) hasComIPdu = true;
+    else if (DCM_TRAFFIC_CONTAINER_RE.test(defId)) hasDcmTraffic = true;
+  }
+
   const hasPlanSignals = (inspection?.description?.signals?.length ?? 0) > 0;
   const hasPlanRoutes = (inspection?.description?.routes?.length ?? 0) > 0;
   const hasPlanDiag = Boolean(inspection?.description?.diagnostic);
   const hasPlanDiagTransport = Boolean(inspection?.description?.diagnosticTransport);
+  const hasPlanCanChannel = Boolean(
+    inspection?.description?.communicationRuntime?.channels?.length ||
+    inspection?.description?.communicationRuntime?.can,
+  );
+
   const canPresent = Boolean(
     hasCan ||
     hasCanIf ||
     hasCanTp ||
     firstCanChannelId ||
     hasCanController ||
+    hasCanClusterOrChannel ||
+    hasCanIfPdu ||
+    hasCanFrameTriggering ||
     hasPlanSignals ||
-    hasPlanDiagTransport,
+    hasPlanDiagTransport ||
+    hasPlanCanChannel,
   );
   const hasUpperRouting = Boolean(
-    hasPduR || hasTrafficContainer || hasDcm || hasPlanSignals || hasPlanRoutes || hasPlanDiag,
+    hasPduR ||
+    hasCanIfPdu ||
+    hasComIPdu ||
+    hasDcmTraffic ||
+    hasCanFrameTriggering ||
+    hasDcm ||
+    hasPlanSignals ||
+    hasPlanRoutes ||
+    hasPlanDiag,
   );
   if (!canPresent || !hasUpperRouting) {
-    return { inferred: false, upstreams: [] };
+    return { inferred: false, evidence: [], upstreams: [] };
   }
-  const upstreams: InferredLsduRUpstream[] = [];
-  if (hasPduR || hasPlanRoutes) upstreams.push('PduR');
-  if (hasCanIf || firstCanChannelId || hasCan || hasPlanSignals) upstreams.push('CanIf');
-  if ((hasCanTp || hasPlanDiagTransport) && !upstreams.includes('CanTp')) upstreams.push('CanTp');
-  if (upstreams.length === 0) upstreams.push('PduR', 'CanIf');
-  return { inferred: true, upstreams };
+
+  // Real existing evidence ONLY — never list modules absent from the current projection/plan.
+  const evidence: InferredLsduRUpstream[] = [];
+  if (hasPduR || hasPlanRoutes) evidence.push('PduR');
+  if (hasCanIf || hasCanIfPdu) evidence.push('CanIf');
+  if (hasCanTp || hasPlanDiagTransport) evidence.push('CanTp');
+  if (
+    !hasCanIf &&
+    !hasCanIfPdu &&
+    (hasCan ||
+      hasCanController ||
+      hasCanClusterOrChannel ||
+      hasCanFrameTriggering ||
+      hasPlanCanChannel ||
+      Boolean(firstCanChannelId))
+  ) {
+    evidence.push('Can');
+  }
+  if (!hasPduR && !hasPlanRoutes && (hasDcm || hasDcmTraffic || hasPlanDiag)) {
+    evidence.push('Dcm');
+  }
+  if (!hasPduR && !hasPlanRoutes && (hasCom || hasComIPdu || hasPlanSignals)) {
+    evidence.push('Com');
+  }
+  if (
+    evidence.length > 0 &&
+    !evidence.some((m) => m === 'CanIf' || m === 'CanTp' || m === 'Can') &&
+    hasPlanSignals
+  ) {
+    evidence.push('Can');
+  }
+
+  // Actionable navigation targets: prefer real ECUC roots present in evidence;
+  // when evidence is purely non-root (containers/plan), keep view-navigable entries.
+  const rootBacked = evidence.filter((mod) => Boolean(findModuleRootObject(projection, mod)));
+  const upstreams: InferredLsduRUpstream[] =
+    rootBacked.length > 0 ? rootBacked : evidence.length > 0 ? [...evidence] : ['PduR', 'CanIf'];
+
+  return { inferred: true, evidence, upstreams };
+}
+
+function sameStringList(a?: readonly string[], b?: readonly string[]): boolean {
+  const listA = a ?? [];
+  const listB = b ?? [];
+  if (listA.length !== listB.length) return false;
+  for (let i = 0; i < listA.length; i += 1) {
+    if (listA[i] !== listB[i]) return false;
+  }
+  return true;
+}
+
+/**
+ * Revalidates an active unconfigured/inferred module hint against the latest projection
+ * and derived projections. Clears hints once an explicit root/channel appears and updates
+ * LSduR inference evidence/targets whenever upstream modules change.
+ */
+export function reconcileUnconfiguredModuleHint(
+  hint: UnconfiguredModuleHint | null,
+  projection: ProjectProjection | null,
+  inspection: IntegrationInspection | null = null,
+  linProjection: LinCommunicationProjection | null = null,
+  linProjectionStatus: LinProjectionStatus = 'idle',
+): UnconfiguredModuleHint | null {
+  if (!hint || !projection) return null;
+  if (LIN_ARCH_MODULES.has(hint.moduleId)) {
+    if (
+      findModuleRootObjects(projection, hint.moduleId).length > 0 ||
+      matchingLinChannelsForModule(linProjection, hint.moduleId).length > 0
+    ) {
+      return null;
+    }
+    const nextReason: UnconfiguredModuleHint['reason'] =
+      hasAnyLinModuleInProjection(projection) && linProjectionStatus === 'error'
+        ? 'linError'
+        : 'notConfigured';
+    return hint.reason === nextReason ? hint : { moduleId: hint.moduleId, reason: nextReason };
+  }
+  if (hint.moduleId === 'LSduR') {
+    if (findModuleRootObjects(projection, 'LSduR').length > 0) {
+      return null;
+    }
+    const inferred = detectInferredLsduR(projection, inspection);
+    if (inferred.inferred) {
+      if (
+        hint.reason === 'inferred' &&
+        sameStringList(hint.inferredFrom, inferred.evidence) &&
+        sameStringList(hint.suggestedTargets, inferred.upstreams)
+      ) {
+        return hint;
+      }
+      return {
+        moduleId: 'LSduR',
+        reason: 'inferred',
+        inferredFrom: inferred.evidence,
+        suggestedTargets: inferred.upstreams,
+      };
+    }
+    return hint.reason === 'notConfigured' && !hint.inferredFrom && !hint.suggestedTargets
+      ? hint
+      : { moduleId: 'LSduR', reason: 'notConfigured' };
+  }
+  if (hint.moduleId === 'OsekNm') {
+    return hasConfiguredOsekNm(projection) ? null : hint;
+  }
+  if (findModuleRootObjects(projection, hint.moduleId).length > 0) {
+    return null;
+  }
+  return hint;
 }
 
 export function matchingLinChannelsForModule(
@@ -622,7 +759,7 @@ export function moduleConfigurationState(
   }
   if (moduleId === 'LSduR') {
     if (findModuleRootObject(projection, 'LSduR')) return 'configured';
-    if (presentFlag === true || detectInferredLsduR(projection, inspection).inferred) {
+    if (detectInferredLsduR(projection, inspection).inferred) {
       return 'inferred';
     }
     return 'unconfigured';
@@ -847,7 +984,8 @@ export function resolveModuleNavigation(
         hint: {
           moduleId: 'LSduR',
           reason: 'inferred',
-          inferredFrom: inferred.upstreams,
+          inferredFrom: inferred.evidence,
+          suggestedTargets: inferred.upstreams,
         },
       };
     }

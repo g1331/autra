@@ -111,6 +111,14 @@ type View = 'container' | 'objects';
 export function ConfigurationDocument({ controller: c }: { controller: ConfigurationView }) {
   const { t } = useLocale();
   const [view, setView] = useState<View>('container');
+  const viewRequestSeq = c.configurationViewSeq ?? 0;
+  const [handledViewSeq, setHandledViewSeq] = useState(viewRequestSeq);
+  if (viewRequestSeq !== handledViewSeq) {
+    setHandledViewSeq(viewRequestSeq);
+    if (view !== 'container') {
+      setView('container');
+    }
+  }
   return (
     <div className="document-page stage-full configuration-document">
       <div className="document-heading">
@@ -211,12 +219,16 @@ function ModuleOverview({
     unconfiguredHint.moduleId === 'BswM' &&
     unconfiguredHint.reason === 'notConfigured',
   );
-  const inferredUpstreams =
+  const inferredEvidence =
     isInferredHint && unconfiguredHint?.inferredFrom?.length
       ? unconfiguredHint.inferredFrom
       : isInferredHint
         ? (['PduR', 'CanIf'] as const)
         : [];
+  const inferredTargets =
+    isInferredHint && unconfiguredHint?.suggestedTargets?.length
+      ? unconfiguredHint.suggestedTargets
+      : inferredEvidence;
   const openUpstreamModule = (upstreamId: string) => {
     c.setUnconfiguredModuleHint?.(null);
     const roots = findModuleRootObjects(c.projection, upstreamId);
@@ -229,11 +241,17 @@ function ModuleOverview({
       c.focusCommunication({ channel: 'GW', subTab: 'matrix' });
       return;
     }
-    if (upstreamId === 'CanIf' && typeof c.focusCommunication === 'function') {
+    if (
+      (upstreamId === 'CanIf' || upstreamId === 'Can' || upstreamId === 'Com') &&
+      typeof c.focusCommunication === 'function'
+    ) {
       c.focusCommunication({ subTab: 'matrix' });
       return;
     }
-    if (upstreamId === 'CanTp' && typeof c.focusDiagnostics === 'function') {
+    if (
+      (upstreamId === 'CanTp' || upstreamId === 'Dcm') &&
+      typeof c.focusDiagnostics === 'function'
+    ) {
       c.focusDiagnostics({ tab: 'did' });
     }
   };
@@ -260,7 +278,7 @@ function ModuleOverview({
             key: 'editor.arch.inferredLsduRBody',
             text: t('editor.arch.inferredLsduRBody', {
               name: unconfiguredHint.moduleId,
-              sources: inferredUpstreams.join(' / '),
+              sources: inferredEvidence.join(' / '),
             }),
           }
         : isUnconfiguredBswM
@@ -324,7 +342,7 @@ function ModuleOverview({
             </Button>
           ) : null}
           {isInferredHint
-            ? inferredUpstreams.map((upstreamId) => (
+            ? inferredTargets.map((upstreamId) => (
                 <Button
                   key={upstreamId}
                   variant="secondary"
