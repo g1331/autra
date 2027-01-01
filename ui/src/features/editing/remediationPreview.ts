@@ -1,3 +1,4 @@
+import { composedMessage, isMessage, message } from '../../i18n';
 import type { Text } from '../../i18n';
 import type {
   ChangeImpact,
@@ -11,6 +12,7 @@ import type {
   ProjectProjection,
   SkipReason,
   SkippedFix,
+  WorkbenchCapabilities,
 } from '../../ipc/types';
 import type { SaveDiffFile } from '../delivery/GitDiffViewer';
 import { displayPath } from '../../pathDisplay';
@@ -23,12 +25,294 @@ import {
 
 export type RemediationPreviewMode = 'single' | 'batch';
 
+export type RemediationPreviewIdentity = {
+  workspaceEpoch: string;
+  inputFingerprint: string;
+  definitionFingerprint: string;
+};
+
+export type RemediationStaleKind = 'stale' | 'permission';
+
 export type RemediationPreviewSession = {
   preview: FixBatchPreview;
   selections: DiagnosticFixSelection[];
   diagnostics: ConfigurationDiagnostic[];
   mode: RemediationPreviewMode;
+  plannedIdentity?: RemediationPreviewIdentity;
+  staleReason?: Text | null;
+  staleKind?: RemediationStaleKind | null;
 };
+
+export type RemediationApplyBlockKind = 'busy' | 'permission' | 'drafts' | 'empty' | 'stale';
+
+export type RemediationApplyBlock = {
+  kind: RemediationApplyBlockKind;
+  reason: Text;
+};
+
+export type RemediationApplyGuardInput = {
+  session: Pick<
+    RemediationPreviewSession,
+    'preview' | 'plannedIdentity' | 'staleReason' | 'staleKind'
+  > | null;
+  busy?: Text | null;
+  updateInstalling?: boolean;
+  editActionReason?: Text | null;
+  capabilities?: Pick<
+    WorkbenchCapabilities,
+    'fingerprint' | 'definitionFingerprint' | 'actions'
+  > | null;
+  projection?: Pick<
+    ProjectProjection,
+    'workspaceEpoch' | 'inputFingerprint' | 'definitionFingerprint' | 'capabilities'
+  > | null;
+  unappliedCount?: number;
+  integrationUnapplied?: boolean;
+};
+
+const PERMISSION_LOST_KEYS = new Set([
+  'backend.workbench.edit_unavailable',
+  'backend.workbench.workspace_required',
+  'backend.arxml.projection.readonly_source',
+  'backend.arxml.changes.parent_read_only_or_source_mismatch',
+  'backend.arxml.changes.new_field_owner_read_only',
+  'backend.arxml.changes.mixed_reference_content_read_only',
+]);
+
+const STALE_PREVIEW_KEYS = new Set([
+  'backend.workbench.stale_delivery',
+  'backend.configuration.change_identity_mismatch',
+  'backend.arxml.changes.stale_change_set_identity',
+  'backend.arxml.changes.stale_change_preview',
+  'backend.arxml.changes.stale_field_id',
+  'backend.arxml.changes.expected_original_value_changed',
+  'backend.arxml.changes.expected_original_reference_changed',
+  'backend.arxml.changes.object_not_in_workspace',
+  'backend.arxml.changes.removed_object_missing',
+  'backend.arxml.changes.rename_invalid_read_only_or_stale',
+  'backend.arxml.changes.remove_read_only_or_stale',
+  'backend.delivery.saved_source_mismatch',
+  'backend.arxml.persistence.external_modification_overwrite_refused',
+  'backend.arxml.persistence.project_manifest_externally_modified',
+  'backend.arxml.persistence.application_source_externally_modified',
+  'backend.arxml.persistence.stale_source_reimport_required',
+  'backend.arxml.persistence.save_preview_stale',
+  'backend.arxml.fixes.stale',
+  'backend.arxml.fixes.unavailable',
+  'backend.arxml.fixes.conflict',
+]);
+
+const PERMISSION_LOST_TEXT_RE =
+  /\b(read[- ]?only|permission\s+denied|not\s+writable|edit(?:ing)?\s+unavailable|cannot\s+edit)\b|只读|禁止修改|无编辑权限/i;
+
+const STALE_PREVIEW_TEXT_RE =
+  /\b(stale|outdated|superseded|mismatch|fingerprint|workspace\s*epoch|change\s*revision|external(?:ly)?\s+(?:file|source|modified|changed|edited)|changed\s+since\s+preview|expected_original_value_changed|expected_original_reference_changed)\b|已过期|快照不匹配|指纹不匹配|外部修改/i;
+
+function hasText(value: Text | null | undefined): value is Text {
+  if (value == null) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+function collectErrorSignals(value: unknown, keys: Set<string>, texts: string[]): void {
+  if (value == null) return;
+  if (typeof value === 'string') {
+    if (value.trim()) texts.push(value);
+    return;
+  }
+  if (value instanceof Error) {
+    if (value.message.trim()) texts.push(value.message);
+    if ('product' in value) {
+      collectErrorSignals((value as { product?: unknown }).product, keys, texts);
+    }
+    return;
+  }
+  if (isMessage(value)) {
+    keys.add(value.key);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectErrorSignals(item, keys, texts);
+    return;
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if ('message' in record && record.message !== value) {
+      collectErrorSignals(record.message, keys, texts);
+    }
+    if ('text' in record && record.text !== value) {
+      collectErrorSignals(record.text, keys, texts);
+    }
+    if ('values' in record && record.values && typeof record.values === 'object') {
+      for (const nested of Object.values(record.values as Record<string, unknown>)) {
+        collectErrorSignals(nested, keys, texts);
+      }
+    }
+  }
+}
+
+export function resolvePlannedIdentity(
+  session: Pick<RemediationPreviewSession, 'preview' | 'plannedIdentity'>,
+): RemediationPreviewIdentity {
+  return (
+    session.plannedIdentity ?? {
+      workspaceEpoch: session.preview.changeSet.workspaceEpoch,
+      inputFingerprint: session.preview.changeSet.inputFingerprint,
+      definitionFingerprint: session.preview.changeSet.definitionFingerprint,
+    }
+  );
+}
+
+/**
+ * Checks authoritative `edit` capability on the current projection or capabilities snapshot.
+ * Returns a localized reason when editing is unavailable, or `null` when allowed / unspecified.
+ */
+export function getEditCapabilityBlockReason(
+  projection?: Pick<ProjectProjection, 'capabilities'> | null,
+  capabilities?: Pick<WorkbenchCapabilities, 'actions'> | null,
+): Text | null {
+  const capability =
+    projection?.capabilities?.find((item) => item.action === 'edit') ??
+    capabilities?.actions?.find((item) => item.action === 'edit');
+  if (capability && !capability.available) {
+    return capability.reason ?? message('controller.capability.unavailable');
+  }
+  return null;
+}
+
+/**
+ * Classifies a backend apply rejection to distinguish stale/snapshot-mismatch/external-change
+ * and lost-permission failures (which must fail-closed and forbid blind retries) from transient
+ * retryable transport errors.
+ */
+export function classifyRemediationApplyError(error: unknown): {
+  stale: boolean;
+  kind: RemediationStaleKind | null;
+  reason: Text | null;
+} {
+  const keys = new Set<string>();
+  const texts: string[] = [];
+  collectErrorSignals(error, keys, texts);
+
+  for (const key of keys) {
+    if (PERMISSION_LOST_KEYS.has(key)) {
+      return {
+        stale: true,
+        kind: 'permission',
+        reason: message('workflow.remediation.permissionLostReason'),
+      };
+    }
+  }
+  for (const key of keys) {
+    if (STALE_PREVIEW_KEYS.has(key)) {
+      return {
+        stale: true,
+        kind: 'stale',
+        reason: message('workflow.remediation.stalePreviewReason'),
+      };
+    }
+  }
+  const combined = texts.join('\n');
+  if (combined && PERMISSION_LOST_TEXT_RE.test(combined)) {
+    return {
+      stale: true,
+      kind: 'permission',
+      reason: message('workflow.remediation.permissionLostReason'),
+    };
+  }
+  if (combined && STALE_PREVIEW_TEXT_RE.test(combined)) {
+    return {
+      stale: true,
+      kind: 'stale',
+      reason: message('workflow.remediation.stalePreviewReason'),
+    };
+  }
+  return { stale: false, kind: null, reason: null };
+}
+
+/**
+ * Single authoritative fail-closed guard shared by `RemediationPreviewDialog` and
+ * `batchEditing.applyRemediationPreview`. Returns the blocking reason when applying
+ * the preview must be refused, or `null` when safe to apply.
+ */
+export function getRemediationApplyBlockReason(
+  input: RemediationApplyGuardInput,
+): RemediationApplyBlock | null {
+  if (!input.session) {
+    return { kind: 'empty', reason: message('workflow.remediation.allSkippedReason') };
+  }
+  if (hasText(input.busy)) {
+    return { kind: 'busy', reason: composedMessage('shell.busy', { operation: input.busy }) };
+  }
+  if (input.updateInstalling) {
+    return { kind: 'busy', reason: message('shell.app.updateInstallingShort') };
+  }
+  const editReason = hasText(input.editActionReason)
+    ? input.editActionReason
+    : getEditCapabilityBlockReason(input.projection, input.capabilities);
+  if (hasText(editReason)) {
+    return { kind: 'permission', reason: editReason };
+  }
+  if ((input.unappliedCount ?? 0) > 0 || Boolean(input.integrationUnapplied)) {
+    return { kind: 'drafts', reason: message('shell.reason.draft') };
+  }
+  if (input.session.preview.changeSet.changes.length === 0) {
+    return { kind: 'empty', reason: message('workflow.remediation.allSkippedReason') };
+  }
+  if (hasText(input.session.staleReason)) {
+    return {
+      kind: input.session.staleKind === 'permission' ? 'permission' : 'stale',
+      reason: input.session.staleReason,
+    };
+  }
+  const planned = resolvePlannedIdentity(input.session);
+  const epochMismatch = Boolean(
+    planned.workspaceEpoch &&
+    input.projection?.workspaceEpoch &&
+    input.projection.workspaceEpoch !== planned.workspaceEpoch,
+  );
+  const capFpMismatch = Boolean(
+    planned.inputFingerprint &&
+    input.capabilities?.fingerprint &&
+    input.capabilities.fingerprint !== planned.inputFingerprint,
+  );
+  const projFpMismatch = Boolean(
+    planned.inputFingerprint &&
+    input.projection?.inputFingerprint &&
+    input.projection.inputFingerprint !== planned.inputFingerprint,
+  );
+  const capDefMismatch = Boolean(
+    planned.definitionFingerprint &&
+    input.capabilities?.definitionFingerprint &&
+    input.capabilities.definitionFingerprint !== planned.definitionFingerprint,
+  );
+  const projDefMismatch = Boolean(
+    planned.definitionFingerprint &&
+    input.projection?.definitionFingerprint &&
+    input.projection.definitionFingerprint !== planned.definitionFingerprint,
+  );
+  if (epochMismatch || capFpMismatch || projFpMismatch || capDefMismatch || projDefMismatch) {
+    return { kind: 'stale', reason: message('workflow.remediation.stalePreviewReason') };
+  }
+  return null;
+}
+
+/**
+ * Returns true when an invalidated preview can safely offer a one-click Re-plan action:
+ * the preview is stale (not permission-lost, not blocked by unapplied drafts, and not busy)
+ * and the controller supports planning with non-empty selections.
+ */
+export function canReplanRemediationPreview(
+  input: RemediationApplyGuardInput & {
+    canPlan?: boolean;
+    selectionsCount?: number;
+  },
+): boolean {
+  if (!input.canPlan || (input.selectionsCount ?? 0) === 0) return false;
+  const block = getRemediationApplyBlockReason(input);
+  return block?.kind === 'stale';
+}
 
 export type DiagnosticRemediationSummary = {
   diagnosticId: string | null;

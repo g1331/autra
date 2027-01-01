@@ -380,6 +380,7 @@ function ProblemRemediationAction({
                   data-preferred={option.preferred ? 'true' : undefined}
                   onClick={(event) => {
                     event.stopPropagation();
+                    if (disabled) return;
                     setOpen(false);
                     rememberDialogOpener();
                     onPlan(diagnosticId, option.actionId);
@@ -480,11 +481,14 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
   const moduleOf = (objectId: string | null) =>
     (objectId ? moduleName(targets.objects.get(objectId) ?? { definitionId: null }) : null) ?? '';
   const editActionReason = c.actionReason ? text(c.actionReason('edit')) : '';
+  const hasUnappliedDrafts = Boolean(
+    c.unapplied || (c.changes?.length ?? 0) > 0 || c.integrationUnapplied,
+  );
   const fixDisabledReason = c.busy
     ? t('shell.busy', { operation: text(c.busy) })
     : c.updateInstalling
       ? t('shell.app.updateInstallingShort')
-      : editActionReason;
+      : editActionReason || (hasUnappliedDrafts ? t('shell.reason.draft') : '');
   const batchSafeSelections = useMemo(
     () => collectBatchAutoSafeSelections(c.diagnostics),
     [c.diagnostics],

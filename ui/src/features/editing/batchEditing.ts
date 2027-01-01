@@ -2,7 +2,12 @@ import { composedMessage, isMessage, message, ProductError } from '../../i18n';
 import type { Text } from '../../i18n';
 import { planDiagnosticFixes as requestDiagnosticFixPlan } from '../../ipc';
 import type { DiagnosticFixSelection, IntegrationInspection, WorkspaceView } from '../../ipc/types';
-import type { RemediationPreviewMode } from './remediationPreview';
+import {
+  classifyRemediationApplyError,
+  getEditCapabilityBlockReason,
+  getRemediationApplyBlockReason,
+  type RemediationPreviewMode,
+} from './remediationPreview';
 import { errorText, headline } from '../../shared/ui/forms';
 import type { Notice } from '../../shared/ui/forms';
 import { summarizeBitOverlapFromAst } from '../../app/errorSummary';
@@ -280,6 +285,18 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
   ): Promise<boolean> {
     const current = stateRef.current;
     if (!current.projection || !selections.length || running.current) return false;
+    const editBlock = getEditCapabilityBlockReason(
+      current.projection,
+      capabilitiesRef.current ?? current.capabilities,
+    );
+    if (editBlock) {
+      setNotice({ tone: 'info', text: editBlock });
+      return false;
+    }
+    if (current.changes.length > 0 || current.integrationUnapplied) {
+      setNotice({ tone: 'info', text: message('shell.reason.draft') });
+      return false;
+    }
     running.current = true;
     patchState({
       busy: message('activity.planDiagnosticFixes'),
@@ -287,15 +304,39 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
       remediationPreviewError: null,
     });
     const generation = epoch.current;
+    const plannedWorkspaceEpoch = current.projection.workspaceEpoch;
     try {
       const preview = await requestDiagnosticFixPlan(call, selections);
       if (generation !== epoch.current) return false;
+      const latest = stateRef.current;
+      const latestProjection = latest.projection;
+      if (!latestProjection || latestProjection.workspaceEpoch !== plannedWorkspaceEpoch) {
+        return false;
+      }
+      if (latest.changes.length > 0 || latest.integrationUnapplied) {
+        setNotice({ tone: 'info', text: message('shell.reason.draft') });
+        return false;
+      }
+      const latestCapabilities = capabilitiesRef.current ?? latest.capabilities;
       patchState({
         remediationPreview: {
           preview,
           selections,
-          diagnostics: current.projection.diagnostics,
+          diagnostics: latestProjection.diagnostics,
           mode: mode ?? (selections.length > 1 ? 'batch' : 'single'),
+          plannedIdentity: {
+            workspaceEpoch: preview.changeSet.workspaceEpoch || latestProjection.workspaceEpoch,
+            inputFingerprint:
+              preview.changeSet.inputFingerprint ||
+              latestCapabilities?.fingerprint ||
+              latestProjection.inputFingerprint,
+            definitionFingerprint:
+              preview.changeSet.definitionFingerprint ||
+              latestCapabilities?.definitionFingerprint ||
+              latestProjection.definitionFingerprint,
+          },
+          staleReason: null,
+          staleKind: null,
         },
         remediationPreviewError: null,
       });
@@ -319,17 +360,28 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
   }
 
   async function applyRemediationPreview(): Promise<boolean> {
-    const { remediationPreview } = stateRef.current;
-    if (
-      !remediationPreview ||
-      remediationPreview.preview.changeSet.changes.length === 0 ||
-      running.current
-    ) {
+    const current = stateRef.current;
+    if (!current.remediationPreview || running.current) {
+      return false;
+    }
+    const block = getRemediationApplyBlockReason({
+      session: current.remediationPreview,
+      busy: current.busy,
+      updateInstalling: current.updateInstalling,
+      capabilities: capabilitiesRef.current ?? current.capabilities,
+      projection: current.projection,
+      unappliedCount: current.changes.length,
+      integrationUnapplied: current.integrationUnapplied,
+    });
+    if (block) {
+      if (block.kind === 'drafts') {
+        setNotice({ tone: 'info', text: block.reason });
+      }
       return false;
     }
     return commit(
-      remediationPreview.preview.changeSet,
-      remediationPreview.preview.changePreview.changeRevision,
+      current.remediationPreview.preview.changeSet,
+      current.remediationPreview.preview.changePreview.changeRevision,
       undefined,
       { remediation: true },
     );
@@ -604,8 +656,21 @@ export function createBatchEditing(session: WorkbenchSession, dependencies: Depe
         };
       }
       if (isRemediation) {
-        // Fail-closed: keep RemediationPreviewDialog open with the backend rejection visible inside.
+        const staleStatus = classifyRemediationApplyError(error);
+        const activePreview = stateRef.current.remediationPreview;
+        // Fail-closed: keep RemediationPreviewDialog open with the backend rejection visible inside,
+        // and mark staleReason whenever the rejection invalidates this preview or edit permission.
         patchState({
+          ...(activePreview && staleStatus.stale
+            ? {
+                remediationPreview: {
+                  ...activePreview,
+                  staleReason:
+                    staleStatus.reason ?? message('workflow.remediation.stalePreviewReason'),
+                  staleKind: staleStatus.kind ?? 'stale',
+                },
+              }
+            : {}),
           remediationPreviewError: rejected.notice,
           rejection: rejected.rejection,
         });

@@ -1,6 +1,6 @@
 import { Fragment, useId, useMemo, useState } from 'react';
-import { FileCode2, FileDiff, ListChecks, TriangleAlert } from 'lucide-react';
-import type { useLocale } from '../../i18n';
+import { FileCode2, FileDiff, ListChecks, RefreshCw, TriangleAlert } from 'lucide-react';
+import { message, type useLocale } from '../../i18n';
 import { editorScopeKeys } from '../../i18n/editors';
 import type { Workbench } from '../../app/useWorkbench';
 import { Dialog, NoticeBanner } from '../../shared/ui/Dialog';
@@ -17,7 +17,9 @@ import { GitDiffViewer } from '../delivery/GitDiffViewer';
 import {
   buildRemediationImpactRows,
   buildSkippedFixRows,
+  canReplanRemediationPreview,
   extractPreviewDiffFiles,
+  getRemediationApplyBlockReason,
   groupRemediationFileDiffs,
   REMEDIATION_OP_LABEL_KEYS,
   type RemediationPreviewSession,
@@ -48,7 +50,19 @@ type RemediationDialogController = Pick<
   | 'remediationPreview'
   | 'remediationPreviewError'
 > &
-  Partial<Pick<Workbench, 'projection'>>;
+  Partial<
+    Pick<
+      Workbench,
+      | 'actionReason'
+      | 'capabilities'
+      | 'changes'
+      | 'integrationUnapplied'
+      | 'planDiagnosticFixes'
+      | 'projection'
+      | 'unapplied'
+      | 'updateInstalling'
+    >
+  >;
 
 type PreviewTab = 'impacts' | 'files';
 
@@ -84,24 +98,48 @@ function RemediationPreviewDialogInner({
     [preview.changePreview],
   );
 
-  const fileCount = rawDiffFiles ? rawDiffFiles.length : fileGroups.length;
+  const hasRawDiffFiles = Boolean(rawDiffFiles && rawDiffFiles.length > 0);
+  const fileCount = hasRawDiffFiles ? rawDiffFiles!.length : fileGroups.length;
+  const filesTabLabel = hasRawDiffFiles
+    ? t('workflow.remediation.tabFiles', { count: fileCount })
+    : t('workflow.remediation.tabChangesByFile', { count: fileCount });
   const applicableCount = preview.changeSet.changes.length;
   const canApply = applicableCount > 0;
-  const applyDisabled = Boolean(c.busy) || !canApply;
-  const applyDisabledReason = c.busy
-    ? text(c.busy)
-    : !canApply
-      ? t('workflow.remediation.allSkippedReason')
-      : undefined;
+  const unappliedCount = c.changes?.length ?? (c.unapplied ? 1 : 0);
+  const guardInput = {
+    session,
+    busy: c.busy,
+    updateInstalling: c.updateInstalling,
+    editActionReason: c.actionReason ? c.actionReason('edit') : undefined,
+    capabilities: c.capabilities,
+    projection: c.projection,
+    unappliedCount,
+    integrationUnapplied: c.integrationUnapplied,
+  };
+  const applyBlock = getRemediationApplyBlockReason(guardInput);
+  const applyDisabled = applyBlock !== null;
+  const applyDisabledReason = applyBlock ? text(applyBlock.reason) : undefined;
+  const showReplan = canReplanRemediationPreview({
+    ...guardInput,
+    canPlan: typeof c.planDiagnosticFixes === 'function',
+    selectionsCount: session.selections.length,
+  });
 
-  const footerSummary = !canApply
-    ? t('workflow.remediation.footerAllSkipped', { skipped: skippedRows.length })
-    : skippedRows.length > 0
-      ? t('workflow.remediation.footerSummaryWithSkipped', {
-          applied: applicableCount,
-          skipped: skippedRows.length,
-        })
-      : t('workflow.remediation.footerSummary', { applied: applicableCount });
+  const footerSummary =
+    applyBlock?.kind === 'stale'
+      ? t('workflow.remediation.footerStale')
+      : applyBlock?.kind === 'permission'
+        ? t('workflow.remediation.footerPermissionLost')
+        : applyBlock?.kind === 'drafts'
+          ? t('shell.reason.draft')
+          : !canApply
+            ? t('workflow.remediation.footerAllSkipped', { skipped: skippedRows.length })
+            : skippedRows.length > 0
+              ? t('workflow.remediation.footerSummaryWithSkipped', {
+                  applied: applicableCount,
+                  skipped: skippedRows.length,
+                })
+              : t('workflow.remediation.footerSummary', { applied: applicableCount });
 
   const resolvedDiffPath =
     rawDiffFiles?.find((file) => file.path === selectedDiffPath)?.path ??
@@ -116,6 +154,21 @@ function RemediationPreviewDialogInner({
   // If an explicit fail-closed apply error occurred, render it prominently at the top of the
   // dialog body and suppress duplicate Dialog.notice rendering of the same error.
   const dialogNotice = c.remediationPreviewError ? null : c.notice;
+  const passiveBlockNotice =
+    !c.remediationPreviewError &&
+    (applyBlock?.kind === 'stale' ||
+      applyBlock?.kind === 'permission' ||
+      applyBlock?.kind === 'drafts')
+      ? {
+          tone: applyBlock.kind === 'permission' ? ('error' as const) : ('warning' as const),
+          text:
+            applyBlock.kind === 'stale'
+              ? message('workflow.remediation.staleBannerText')
+              : applyBlock.kind === 'permission'
+                ? message('workflow.remediation.permissionLostBannerText')
+                : message('shell.reason.draft'),
+        }
+      : null;
 
   return (
     <Dialog
@@ -142,6 +195,16 @@ function RemediationPreviewDialogInner({
           >
             {t('action.cancel')}
           </Button>
+          {showReplan ? (
+            <Button
+              variant="secondary"
+              data-testid="remediation-replan-btn"
+              icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
+              onClick={() => void c.planDiagnosticFixes?.(session.selections, session.mode)}
+            >
+              {t('action.replanFixes')}
+            </Button>
+          ) : null}
           <Button
             variant="primary"
             className="primary-button"
@@ -158,6 +221,14 @@ function RemediationPreviewDialogInner({
       {c.remediationPreviewError ? (
         <div className="remediation-apply-error" data-testid="remediation-preview-error">
           <NoticeBanner notice={c.remediationPreviewError} />
+        </div>
+      ) : passiveBlockNotice ? (
+        <div
+          className="remediation-apply-error"
+          data-testid="remediation-stale-banner"
+          data-copy-role="diagnostic"
+        >
+          <NoticeBanner notice={passiveBlockNotice} />
         </div>
       ) : null}
 
@@ -207,7 +278,7 @@ function RemediationPreviewDialogInner({
             icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
             onClick={() => setActiveTab('files')}
           >
-            {t('workflow.remediation.tabFiles', { count: fileCount })}
+            {filesTabLabel}
           </Button>
         </div>
       </div>
@@ -406,7 +477,7 @@ function RemediationPreviewDialogInner({
                 className="remediation-file-diff-list"
                 data-testid="remediation-file-diff-list"
                 role="region"
-                aria-label={t('workflow.remediation.tabFiles', { count: fileGroups.length })}
+                aria-label={filesTabLabel}
                 tabIndex={0}
               >
                 {fileGroups.map((group) => (

@@ -254,7 +254,7 @@ const CommandPalette = lazy(() =>
 
 // Fields whose keys belong to text entry; global shortcuts leave them alone.
 const editableFields =
-  'textarea, select, [role="combobox"], [role="listbox"], [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
+  'textarea, select, [role="combobox"], [role="listbox"], [role="textbox"], .monaco-editor, [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';
 
 const textEntryContextSelector =
   'textarea, [contenteditable="true"], [contenteditable=""], input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):not([type="range"]):not([type="color"]):not([type="file"])';

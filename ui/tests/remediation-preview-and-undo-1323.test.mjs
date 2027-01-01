@@ -228,6 +228,7 @@ function makeDiagnosticFixtures() {
 function makeFixtureProjection() {
   const { autoSafeDiag, guidedChoiceDiag, brokenRefDiag, autoSafeDiag2 } = makeDiagnosticFixtures();
   return mockProjection({
+    inputFingerprint: 'inst:1',
     sources: [
       {
         sourceId: 'src-can',
@@ -561,8 +562,12 @@ describe('Issue #1323 Slice 4: RemediationPreviewDialog separated views & 4 Skip
         impactsPanel.querySelector('.remediation-impacts-wrap')?.getAttribute('tabindex'),
       ).toBe('0');
 
-      // Switch to separated File diff tab.
-      fireEvent.click(dialog.getByTestId('remediation-tab-files'));
+      // Switch to separated Changes-by-File tab (honest copy when raw ARXML text diff is absent).
+      const filesTab = dialog.getByTestId('remediation-tab-files');
+      expect(filesTab.textContent).toContain(
+        translate('workflow.remediation.tabChangesByFile', { count: 1 }),
+      );
+      fireEvent.click(filesTab);
       expect(dialog.queryByTestId('remediation-panel-impacts')).toBeNull();
       const filesPanel = dialog.getByTestId('remediation-panel-files');
       const fileCards = within(filesPanel).getAllByTestId('remediation-file-diff-card');
@@ -648,8 +653,13 @@ describe('Issue #1323 Slice 4: RemediationPreviewDialog separated views & 4 Skip
       translate('workflow.remediation.allSkippedReason'),
     );
 
-    // Switching to File diff tab mounts the shared GitDiffViewer when backend supplies files.
-    fireEvent.click(dialog.getByTestId('remediation-tab-files'));
+    // Switching to File diff tab mounts the shared GitDiffViewer when backend supplies files
+    // and honestly uses the File diff tab label.
+    const filesTab = dialog.getByTestId('remediation-tab-files');
+    expect(filesTab.textContent).toContain(
+      translate('workflow.remediation.tabFiles', { count: 1 }),
+    );
+    fireEvent.click(filesTab);
     expect(dialog.getByTestId('git-diff-viewer')).toBeTruthy();
   });
 });
@@ -705,19 +715,19 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
     return { session, batch, call, stateRef, capabilitiesRef, projection, workspace };
   }
 
-  test('fail-closed apply rejection keeps RemediationPreviewDialog open with visible error; subsequent apply succeeds, preserves #1282 saveErrorNotice, and supports single-step undo', async () => {
+  test('fail-closed apply rejection disables stale preview until re-plan; fresh apply preserves #1282 saveErrorNotice and supports single-step undo', async () => {
     const { batch, call, stateRef, capabilitiesRef, projection, workspace } = createHarness();
 
-    const fixPreview = {
+    const makeFixPreview = (inputFingerprint, changeRevision) => ({
       changeSet: {
         workspaceEpoch: 'epoch-1',
-        inputFingerprint: 'inst:1',
+        inputFingerprint,
         definitionFingerprint: 'defs-sha',
         changes: [projection.diagnostics[0].remediations[0].changes[0]],
       },
       changePreview: {
-        changeRevision: 'rev-fix-1',
-        inputFingerprint: 'inst:1',
+        changeRevision,
+        inputFingerprint,
         definitionFingerprint: 'defs-sha',
         impacts: [
           {
@@ -734,10 +744,10 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
         diagnostics: [],
       },
       skipped: [],
-    };
+    });
 
     // Step 1: Plan diagnostic fix
-    call.mockResolvedValueOnce(fixPreview);
+    call.mockResolvedValueOnce(makeFixPreview('inst:1', 'rev-fix-1'));
     const planned = await batch.planDiagnosticFixes(
       [{ diagnosticId: 'diag-auto-1', actionId: 'act-clamp-timeout' }],
       'single',
@@ -748,14 +758,24 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
     });
     expect(stateRef.current.remediationPreview).not.toBeNull();
 
-    // Step 2: Backend fail-closed rejects apply (e.g., external source file changed / stale fingerprint)
+    // Step 2: Backend fail-closed rejects apply (external source file changed since preview)
     call.mockRejectedValueOnce(new Error('External file Can.arxml changed since preview'));
     const failedApply = await batch.applyRemediationPreview();
     expect(failedApply).toBe(false);
-    // Dialog stays open and error is visible inside the dialog!
+    // Dialog stays open, error is visible, and staleReason is stamped fail-closed!
     expect(stateRef.current.remediationPreview).not.toBeNull();
+    expect(stateRef.current.remediationPreview.staleReason).not.toBeNull();
     expect(stateRef.current.remediationPreviewError).not.toBeNull();
 
+    // Re-attempting apply on the same stale preview MUST fail-closed with ZERO backend RPCs.
+    const callsBeforeBlockedRetry = call.mock.calls.length;
+    const blockedRetry = await batch.applyRemediationPreview();
+    expect(blockedRetry).toBe(false);
+    expect(call.mock.calls.length).toBe(callsBeforeBlockedRetry);
+
+    const replanSpy = vi
+      .fn()
+      .mockImplementation((sels, mode) => batch.planDiagnosticFixes(sels, mode));
     const errorDialog = render(
       createElement(
         TooltipProvider,
@@ -763,6 +783,7 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
         renderRemediationPreview(
           {
             projection,
+            capabilities: capabilitiesRef.current,
             remediationPreview: stateRef.current.remediationPreview,
             remediationPreviewError: stateRef.current.remediationPreviewError,
             notice: stateRef.current.notice,
@@ -770,6 +791,7 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
             cancelOperation: vi.fn(),
             applyRemediationPreview: batch.applyRemediationPreview,
             cancelRemediationPreview: batch.cancelRemediationPreview,
+            planDiagnosticFixes: replanSpy,
           },
           makeLocaleHelper(),
         ),
@@ -778,14 +800,29 @@ describe('Issue #1323 Slice 4: Fail-closed apply, single-step undo, and #1282 sa
     expect(errorDialog.getByTestId('remediation-preview-error').textContent).toContain(
       'External file Can.arxml changed since preview',
     );
+    expect(errorDialog.getByTestId('remediation-apply-btn').disabled).toBe(true);
+    const replanBtn = errorDialog.getByTestId('remediation-replan-btn');
+    expect(replanBtn.disabled).toBe(false);
+
+    // Step 3: Re-plan produces a fresh preview; applying the fresh preview succeeds,
+    // closes dialog, preserves #1282 saveErrorNotice, and supports single-step undo!
+    call.mockResolvedValueOnce(makeFixPreview('inst:1', 'rev-fix-2'));
+    await act(async () => {
+      fireEvent.click(replanBtn);
+    });
+    await waitFor(() => {
+      expect(stateRef.current.remediationPreview?.preview.changePreview.changeRevision).toBe(
+        'rev-fix-2',
+      );
+    });
+    expect(stateRef.current.remediationPreview?.staleReason).toBeNull();
     cleanup();
 
-    // Step 3: Apply succeeds -> dialog closes, projection updates, #1282 saveErrorNotice survives!
     const updatedProjection = { ...projection, inputFingerprint: 'inst:2', dirty: true };
     const updatedWorkspace = { ...workspace, dirty: true };
     call.mockImplementationOnce(async (cmd, args) => {
       expect(cmd).toBe('apply_configuration_change');
-      expect(args.changeRevision).toBe('rev-fix-1');
+      expect(args.changeRevision).toBe('rev-fix-2');
       capabilitiesRef.current = {
         ...capabilitiesRef.current,
         fingerprint: 'inst:2',
