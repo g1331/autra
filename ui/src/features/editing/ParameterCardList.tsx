@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, MutableRefObject, ReactNode } from 'react';
+import type { FocusEvent, KeyboardEvent, MutableRefObject, ReactNode } from 'react';
 import { ChevronRight, CircleQuestionMark, CircleX, Lock, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale, type I18nKey } from '../../i18n';
@@ -83,9 +83,22 @@ export function ParameterCardList({
 }) {
   const { t } = useLocale();
   const [filter, setFilter] = useState<ParameterFilter>('all');
+  const [pinnedIssueFieldId, setPinnedIssueFieldId] = useState<string | null>(null);
   const [openHelpIds, setOpenHelpIds] = useState<ReadonlySet<string>>(() => new Set());
   const [equivalentDrafts, setEquivalentDrafts] = useState<Record<string, EquivalentDraft>>({});
   const focusedFieldRef = useRef<FocusedFieldSnapshot | null>(null);
+
+  const selectFilter = (next: ParameterFilter) => {
+    setPinnedIssueFieldId(null);
+    setFilter(next);
+  };
+  const pinIssueField = (fieldId: string) => {
+    if (filter !== 'issues') return;
+    setPinnedIssueFieldId((prev) => (prev === fieldId ? prev : fieldId));
+  };
+  const releaseIssuePin = (fieldId: string) => {
+    setPinnedIssueFieldId((prev) => (prev === fieldId ? null : prev));
+  };
 
   const toggleHelp = (fieldId: string) => {
     setOpenHelpIds((prev) => {
@@ -165,6 +178,14 @@ export function ParameterCardList({
   const allEntries = analyzedSections.flatMap((section) => section.analyzed);
   const changedCount = allEntries.filter((entry) => entry.changed).length;
   const issueCount = allEntries.filter((entry) => entry.hasIssue).length;
+  const hasPinnedEntry =
+    pinnedIssueFieldId !== null &&
+    allEntries.some((entry) => entry.field.fieldId === pinnedIssueFieldId);
+  if (pinnedIssueFieldId !== null && (filter !== 'issues' || !hasPinnedEntry)) {
+    setPinnedIssueFieldId(null);
+  }
+  const activePinnedIssueFieldId =
+    filter === 'issues' && hasPinnedEntry ? pinnedIssueFieldId : null;
 
   const activeDefaultSection = c.activeFieldId
     ? analyzedSections.find((section) =>
@@ -208,7 +229,9 @@ export function ParameterCardList({
       filter === 'changed'
         ? analyzed.filter((entry) => entry.changed)
         : filter === 'issues'
-          ? analyzed.filter((entry) => entry.hasIssue)
+          ? analyzed.filter(
+              (entry) => entry.hasIssue || entry.field.fieldId === activePinnedIssueFieldId,
+            )
           : analyzed;
     const grouped: GroupedParameters<AnalyzedField> = {
       attention: [],
@@ -243,7 +266,7 @@ export function ParameterCardList({
               size="sm"
               className={filter === 'all' ? 'inline-filter active' : 'inline-filter'}
               aria-pressed={filter === 'all'}
-              onClick={() => setFilter('all')}
+              onClick={() => selectFilter('all')}
             >
               {t('editor.container.filterAll')} ({allEntries.length})
             </Button>
@@ -253,7 +276,7 @@ export function ParameterCardList({
                 size="sm"
                 className={filter === 'changed' ? 'inline-filter active' : 'inline-filter'}
                 aria-pressed={filter === 'changed'}
-                onClick={() => setFilter('changed')}
+                onClick={() => selectFilter('changed')}
               >
                 {t('editor.container.filterChanged')} ({changedCount})
               </Button>
@@ -264,7 +287,7 @@ export function ParameterCardList({
                 size="sm"
                 className={filter === 'issues' ? 'inline-filter active' : 'inline-filter'}
                 aria-pressed={filter === 'issues'}
-                onClick={() => setFilter('issues')}
+                onClick={() => selectFilter('issues')}
               >
                 {t('editor.container.filterIssues')} ({issueCount})
               </Button>
@@ -302,6 +325,8 @@ export function ParameterCardList({
                         onEquivalentDraftChange={(draft) =>
                           setFieldEquivalentDraft(entry.field.fieldId, draft)
                         }
+                        onPinIssueField={() => pinIssueField(entry.field.fieldId)}
+                        onReleaseIssuePin={() => releaseIssuePin(entry.field.fieldId)}
                         focusedFieldRef={focusedFieldRef}
                       />
                     ))}
@@ -333,6 +358,8 @@ export function ParameterCardList({
                           onEquivalentDraftChange={(draft) =>
                             setFieldEquivalentDraft(entry.field.fieldId, draft)
                           }
+                          onPinIssueField={() => pinIssueField(entry.field.fieldId)}
+                          onReleaseIssuePin={() => releaseIssuePin(entry.field.fieldId)}
                           focusedFieldRef={focusedFieldRef}
                         />
                       ))}
@@ -360,6 +387,8 @@ export function ParameterCardList({
                         onEquivalentDraftChange={(draft) =>
                           setFieldEquivalentDraft(entry.field.fieldId, draft)
                         }
+                        onPinIssueField={() => pinIssueField(entry.field.fieldId)}
+                        onReleaseIssuePin={() => releaseIssuePin(entry.field.fieldId)}
                         focusedFieldRef={focusedFieldRef}
                       />
                     ))}
@@ -380,7 +409,7 @@ export function ParameterCardList({
               ? {
                   label: t('editor.problems.resetFilters'),
                   variant: 'ghost',
-                  onClick: () => setFilter('all'),
+                  onClick: () => selectFilter('all'),
                 }
               : {
                   label: t('shell.document.architecture'),
@@ -523,6 +552,8 @@ function ParameterCard({
   onToggleHelp,
   equivalentDraft,
   onEquivalentDraftChange,
+  onPinIssueField,
+  onReleaseIssuePin,
   focusedFieldRef,
 }: {
   controller: ConfigurationView;
@@ -532,11 +563,15 @@ function ParameterCard({
   onToggleHelp: () => void;
   equivalentDraft: EquivalentDraft | null;
   onEquivalentDraftChange: (draft: EquivalentDraft | null) => void;
+  onPinIssueField: () => void;
+  onReleaseIssuePin: () => void;
   focusedFieldRef: MutableRefObject<FocusedFieldSnapshot | null>;
 }) {
   const { field, object, source, staged, outOfRange, requiredMissing } = entry;
   const { t, text } = useLocale();
   const helpId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Preserve keyboard focus & caret when editing transitions a card across groups.
@@ -620,7 +655,30 @@ function ParameterCard({
       expected: field.reference ?? { state: 'absent' },
       value: next,
     });
-  const apply = () => void c.applyField(field.fieldId);
+  const apply = () => {
+    onReleaseIssuePin();
+    void c.applyField(field.fieldId);
+  };
+  const revert = () => {
+    onEquivalentDraftChange(null);
+    onReleaseIssuePin();
+    if (staged) c.discardChanges(field.fieldId);
+  };
+  const pinIfIssueEditing = () => {
+    if (editable && entry.hasIssue) {
+      onPinIssueField();
+    }
+  };
+  const handleCardBlur = (event: FocusEvent<HTMLElement>) => {
+    const nextTarget = event.relatedTarget as Node | null;
+    const stillInsideCard = Boolean(
+      nextTarget &&
+      (cardRef.current?.contains(nextTarget) || contextMenuRef.current?.contains(nextTarget)),
+    );
+    if (!stillInsideCard) {
+      onReleaseIssuePin();
+    }
+  };
   const hasEquivalentDraft =
     !staged &&
     equivalentDraft !== null &&
@@ -630,12 +688,14 @@ function ParameterCard({
   const keyDown = (event: KeyboardEvent<HTMLElement>) => {
     // Enter during IME composition commits the candidate, not the value.
     if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape' && (staged || hasEquivalentDraft)) {
-      // Escape reverts this cell only; it must not also close a tool window.
-      event.preventDefault();
-      event.stopPropagation();
-      onEquivalentDraftChange(null);
-      if (staged) c.discardChanges(field.fieldId);
+    if (event.key === 'Escape') {
+      onReleaseIssuePin();
+      if (staged || hasEquivalentDraft) {
+        // Escape reverts this cell only; it must not also close a tool window.
+        event.preventDefault();
+        event.stopPropagation();
+        revert();
+      }
       return;
     }
     if (!staged) return;
@@ -662,6 +722,7 @@ function ParameterCard({
     onKeyDown: keyDown,
     onFocus: () => {
       rememberFocus(null, null);
+      pinIfIssueEditing();
       c.setActiveFieldId(field.fieldId);
     },
   };
@@ -769,6 +830,7 @@ function ParameterCard({
         readOnly={Boolean(c.busy)}
         onFocus={(event) => {
           rememberFocus(event.currentTarget.selectionStart, event.currentTarget.selectionEnd);
+          pinIfIssueEditing();
           c.setActiveFieldId(field.fieldId);
         }}
         onSelect={(event) => {
@@ -796,6 +858,7 @@ function ParameterCard({
         }}
         onChange={(event) => {
           rememberFocus(event.currentTarget.selectionStart, event.currentTarget.selectionEnd);
+          pinIfIssueEditing();
           stageValue(
             {
               state: 'explicit',
@@ -827,8 +890,10 @@ function ParameterCard({
 
   const card = (
     <article
+      ref={cardRef}
       data-parameter-row={field.fieldId}
       data-parameter-group={group}
+      onBlur={handleCardBlur}
       className={[
         'parameter-card',
         invalid ? 'row-err' : '',
@@ -1092,16 +1157,18 @@ function ParameterCard({
     <ContextMenu.Root>
       <ContextMenu.Trigger asChild>{card}</ContextMenu.Trigger>
       <ContextMenu.Portal>
-        <ContextMenu.Content className="menu-popup" loop>
+        <ContextMenu.Content
+          ref={contextMenuRef}
+          className="menu-popup"
+          loop
+          onInteractOutside={onReleaseIssuePin}
+        >
           {staged ? (
             <>
               <ContextMenu.Item className="menu-item" onSelect={apply}>
                 <span>{t('action.applyParameter')}</span>
               </ContextMenu.Item>
-              <ContextMenu.Item
-                className="menu-item"
-                onSelect={() => c.discardChanges(field.fieldId)}
-              >
+              <ContextMenu.Item className="menu-item" onSelect={revert}>
                 <span>{t('editor.container.revert')}</span>
               </ContextMenu.Item>
               <ContextMenu.Separator />
@@ -1110,7 +1177,10 @@ function ParameterCard({
           {field.kind === 'reference' ? (
             <ContextMenu.Item
               className="menu-item"
-              onSelect={() => stageReference({ state: 'absent' })}
+              onSelect={() => {
+                onReleaseIssuePin();
+                stageReference({ state: 'absent' });
+              }}
             >
               <span>{t('editor.objects.removeReference')}</span>
             </ContextMenu.Item>
@@ -1119,14 +1189,20 @@ function ParameterCard({
               {field.defaultValue ? (
                 <ContextMenu.Item
                   className="menu-item"
-                  onSelect={() => stageValue({ state: 'explicit', value: field.defaultValue! })}
+                  onSelect={() => {
+                    onReleaseIssuePin();
+                    stageValue({ state: 'explicit', value: field.defaultValue! });
+                  }}
                 >
                   <span>{t('editor.objects.useDefault')}</span>
                 </ContextMenu.Item>
               ) : null}
               <ContextMenu.Item
                 className="menu-item"
-                onSelect={() => stageValue({ state: 'absent' })}
+                onSelect={() => {
+                  onReleaseIssuePin();
+                  stageValue({ state: 'absent' });
+                }}
               >
                 <span>{t('editor.objects.removeValue')}</span>
               </ContextMenu.Item>
