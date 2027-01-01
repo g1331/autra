@@ -388,7 +388,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
         actions={
           <>
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               icon={<Download size={iconSize.inline} aria-hidden="true" />}
               disabled={!canExportOdx}
@@ -399,7 +399,7 @@ export function DiagnosticsView({ controller: c }: { controller: Workbench }) {
               {t('action.exportOdx')}
             </Button>
             <Button
-              variant="secondary"
+              variant="ghost"
               size="sm"
               icon={<Cpu size={iconSize.inline} aria-hidden="true" />}
               onClick={() => c.openDocument({ kind: 'testbench' })}

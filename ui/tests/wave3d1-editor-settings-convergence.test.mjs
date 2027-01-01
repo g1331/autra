@@ -435,15 +435,15 @@ function verifyFullStylesCascade(overrides = {}) {
       pseudo: 'hover',
     });
 
-    // TestbenchDoctorChip (md!) warning & blocked states beat Button.css secondary hover/active
+    // TestbenchDoctorChip (ghost sm) warning & blocked states beat Button.css ghost hover/active
     for (const pseudo of ['', 'hover', 'active']) {
       verifyButton(ruleSet, {
-        variant: 'secondary',
-        size: 'md',
+        variant: 'ghost',
+        size: 'sm',
         ancestors: ['testbench-stage'],
         classes: ['tb-doctor-chip', 'is-warning'],
         expected: {
-          height: 'var(--control-height-md)',
+          height: 'var(--control-height-sm)',
           color: 'var(--warning)',
           background: 'var(--warning-bg)',
           'border-color': 'var(--warning)',
@@ -451,12 +451,12 @@ function verifyFullStylesCascade(overrides = {}) {
         pseudo,
       });
       verifyButton(ruleSet, {
-        variant: 'secondary',
-        size: 'md',
+        variant: 'ghost',
+        size: 'sm',
         ancestors: ['testbench-stage'],
         classes: ['tb-doctor-chip', 'is-blocked'],
         expected: {
-          height: 'var(--control-height-md)',
+          height: 'var(--control-height-sm)',
           color: 'var(--error)',
           background: 'var(--error-bg)',
           'border-color': 'var(--error)',
@@ -587,11 +587,11 @@ describe('Wave 3D-1 full styles.css single-pass merged cascade & mutation proofs
       /appearance-swatch-btn\s+hover\s+background/,
     ],
     [
-      'tb-doctor-chip (md) blocked loses error background on hover',
+      'tb-doctor-chip (ghost sm) blocked loses error background on hover',
       {
         'features/views/TestbenchView.css':
           BASE_STYLESHEETS.get('features/views/TestbenchView.css') +
-          '\n.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--hover)}',
+          '\n.testbench-stage button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-blocked:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--hover)}',
       },
       /tb-doctor-chip\.is-blocked\s+hover\s+background/,
     ],

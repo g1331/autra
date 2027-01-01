@@ -1395,7 +1395,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         actions={
           <>
             <Button
-              size="md"
+              variant="secondary"
+              size="sm"
               icon={<FileUp size={iconSize.inline} />}
               data-testid="comm-dbc-delta-btn"
               disabled={Boolean(activeChannelDbcReasonText)}
@@ -1406,7 +1407,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               {t('action.dbcDeltaUpdate')}
             </Button>
             <Button
-              size="md"
+              variant="ghost"
+              size="sm"
               icon={<FileUp size={iconSize.inline} />}
               data-testid="comm-import-ldf-btn"
               disabled={Boolean(ldfActionReason)}
@@ -1417,7 +1419,8 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
               {t('action.importLdf')}
             </Button>
             <Button
-              size="md"
+              variant="ghost"
+              size="sm"
               icon={<Download size={iconSize.inline} />}
               disabled={!canExportDbc}
               disabledReason={exportDbcReasonText}
@@ -1426,7 +1429,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             >
               {t('editor.comm.exportChannelDbc')}
             </Button>
-            <Button size="md" icon={<FolderTree size={iconSize.inline} />} onClick={jumpToEcucTree}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<FolderTree size={iconSize.inline} />}
+              onClick={jumpToEcucTree}
+            >
               {t('editor.views.openInEcuc')}
             </Button>
           </>
@@ -1497,7 +1505,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                       {ch.frameCount}
                     </span>
                     {ch.hasConflict ? (
-                      <Badge tone="error">{t('editor.comm.conflictBadge')}</Badge>
+                      <Badge tone="error" emphasis="inline">
+                        {t('editor.comm.conflictBadge')}
+                      </Badge>
                     ) : null}
                   </Button>
                 </ContextMenu.Trigger>

@@ -192,11 +192,11 @@ export function SystemIoOverviewView({ controller: c }: { controller: Workbench 
                         : t('editor.sysio.statusNotConfigured')}
                     </Badge>
                     {mod.errors > 0 ? (
-                      <Badge tone="error">
+                      <Badge tone="error" emphasis="inline">
                         {t('editor.arch.errorsShort', { count: mod.errors })}
                       </Badge>
                     ) : mod.warnings > 0 ? (
-                      <Badge tone="warning">
+                      <Badge tone="warning" emphasis="inline">
                         {t('editor.arch.warningsShort', { count: mod.warnings })}
                       </Badge>
                     ) : null}

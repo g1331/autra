@@ -1,5 +1,6 @@
 import { Tooltip, Badge, Button, Banner, PageHeader, FilterBar, Section } from '../../shared/ui';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -23,6 +24,8 @@ import { labelFromPath } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { LinChannelPickerDialog } from './LinChannelPickerDialog';
+import { MiddleEllipsisText } from './MiddleEllipsisText';
+import { lastNonEmptyPathSegment } from './middleEllipsis';
 import { ModuleObjectPickerDialog } from './ModuleObjectPickerDialog';
 import type { ObjectProjection } from '../../ipc/types';
 import {
@@ -66,6 +69,239 @@ function writePersistedModuleScope(scope: ArchModuleScope): void {
 }
 
 type SvgConnector = { id: string; d: string };
+
+function ArchModuleCard({
+  mod,
+  metric,
+  wide,
+  companionTag,
+  canHover,
+  isUnconfigured,
+  cardClass,
+  accessibleTitle,
+  tooltipLabel,
+  statusNode,
+  remeasureKey,
+  onHoverEnter,
+  onHoverMove,
+  onHoverLeave,
+  onFocus,
+  onBlur,
+  onActivate,
+  menuItems,
+}: {
+  mod: ArchModuleNode;
+  metric: string;
+  wide?: boolean;
+  companionTag?: string;
+  canHover: boolean;
+  isUnconfigured: boolean;
+  cardClass: string;
+  accessibleTitle: string;
+  tooltipLabel: string;
+  statusNode: ReactNode;
+  remeasureKey: string;
+  onHoverEnter?: () => void;
+  onHoverMove?: () => void;
+  onHoverLeave?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onActivate: () => void;
+  menuItems: ReactNode | null;
+}) {
+  const [nameTruncated, setNameTruncated] = useState(false);
+
+  const button = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={cardClass}
+      data-mod={mod.id}
+      data-present={mod.present ? 'true' : 'false'}
+      data-config-state={mod.configState}
+      data-companion={companionTag ? 'true' : undefined}
+      data-role={mod.planned || isUnconfigured ? undefined : mod.role}
+      aria-label={accessibleTitle}
+      title={nameTruncated ? undefined : accessibleTitle}
+      // A stationary pointer can enter a card as the workspace replaces the welcome screen.
+      onMouseEnter={canHover && !isUnconfigured ? onHoverEnter : undefined}
+      onMouseMove={canHover && isUnconfigured ? onHoverMove : undefined}
+      onMouseLeave={canHover ? onHoverLeave : undefined}
+      onFocus={canHover ? onFocus : undefined}
+      onBlur={canHover ? onBlur : undefined}
+      onClick={onActivate}
+    >
+      {wide ? (
+        <>
+          <span className="mod-wide-group">
+            <MiddleEllipsisText
+              text={mod.label}
+              className="mod-name"
+              remeasureKey={remeasureKey}
+              onTruncatedChange={setNameTruncated}
+            />
+            {metric ? (
+              <span className="mod-metric mono" title={metric}>
+                {metric}
+              </span>
+            ) : null}
+          </span>
+          {statusNode}
+        </>
+      ) : (
+        <>
+          <span className="mod-head">
+            <MiddleEllipsisText
+              text={mod.label}
+              className="mod-name"
+              remeasureKey={remeasureKey}
+              onTruncatedChange={setNameTruncated}
+            />
+            <span className="mod-head-right">{statusNode}</span>
+          </span>
+          {companionTag ? (
+            <span className="mod-companion-row">
+              <span className="companion-tag mono" title={companionTag}>
+                {companionTag}
+              </span>
+            </span>
+          ) : null}
+          <span className="mod-metric mono" title={metric}>
+            {metric}
+          </span>
+        </>
+      )}
+    </Button>
+  );
+
+  if (mod.planned || !menuItems) {
+    return (
+      <Tooltip label={tooltipLabel} disabled={!nameTruncated}>
+        {button}
+      </Tooltip>
+    );
+  }
+
+  return (
+    <ContextMenu.Root>
+      <Tooltip label={tooltipLabel} disabled={!nameTruncated}>
+        <ContextMenu.Trigger asChild>{button}</ContextMenu.Trigger>
+      </Tooltip>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className="menu-popup">{menuItems}</ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
+
+function ArchSwcCardButton({
+  swc,
+  isSelected,
+  hoverClass,
+  metricText,
+  errorText,
+  statusOkText,
+  remeasureKey,
+  onHoverEnter,
+  onHoverLeave,
+  onFocus,
+  onBlur,
+  onClick,
+  menuItems,
+}: {
+  swc: ArchSwcCard;
+  isSelected: boolean;
+  hoverClass: string;
+  metricText: string;
+  errorText: string | null;
+  statusOkText: string;
+  remeasureKey: string;
+  onHoverEnter: () => void;
+  onHoverLeave: () => void;
+  onFocus: () => void;
+  onBlur: () => void;
+  onClick: () => void;
+  menuItems: ReactNode;
+}) {
+  const [nameTruncated, setNameTruncated] = useState(false);
+  const [typeTruncated, setTypeTruncated] = useState(false);
+  const primaryName = lastNonEmptyPathSegment(swc.instancePath) ?? swc.name;
+  const rawTypePath = swc.typePath?.trim() || null;
+  const secondaryPath = rawTypePath && rawTypePath !== primaryName ? rawTypePath : null;
+  const isTruncated = nameTruncated || typeTruncated;
+
+  const accessibleLabel = [primaryName, secondaryPath, errorText, metricText]
+    .filter(Boolean)
+    .join(' · ');
+  const tooltipLabel = [swc.instancePath ?? primaryName, secondaryPath, errorText, metricText]
+    .filter(Boolean)
+    .join('\n');
+
+  const cardBtn = (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-pressed={isSelected}
+      aria-label={accessibleLabel}
+      title={isTruncated ? undefined : accessibleLabel}
+      className={`mod-card${secondaryPath ? ' has-type-line' : ''}${hoverClass}${isSelected ? ' is-selected' : ''}`}
+      data-mod={swc.id}
+      data-swc-instance={swc.instancePath ?? undefined}
+      data-role="purple"
+      onMouseEnter={onHoverEnter}
+      onMouseLeave={onHoverLeave}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onClick={onClick}
+    >
+      <span className="mod-head">
+        <MiddleEllipsisText
+          text={primaryName}
+          className="mod-name"
+          remeasureKey={remeasureKey}
+          onTruncatedChange={setNameTruncated}
+        />
+        <span className="mod-head-right">
+          {errorText ? (
+            <Badge tone="error" emphasis="inline" title={errorText} aria-label={errorText}>
+              {errorText}
+            </Badge>
+          ) : (
+            <Badge
+              tone="success"
+              className="status-icon-ok"
+              title={statusOkText}
+              aria-label={statusOkText}
+              icon={<CircleCheck size={13} />}
+            />
+          )}
+        </span>
+      </span>
+      {secondaryPath ? (
+        <MiddleEllipsisText
+          text={secondaryPath}
+          className="mod-type-path mono"
+          remeasureKey={remeasureKey}
+          onTruncatedChange={setTypeTruncated}
+        />
+      ) : null}
+      <span className="mod-metric mono" title={metricText}>
+        {metricText}
+      </span>
+    </Button>
+  );
+
+  return (
+    <ContextMenu.Root>
+      <Tooltip label={tooltipLabel} disabled={!isTruncated}>
+        <ContextMenu.Trigger asChild>{cardBtn}</ContextMenu.Trigger>
+      </Tooltip>
+      <ContextMenu.Portal>
+        <ContextMenu.Content className="menu-popup">{menuItems}</ContextMenu.Content>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  );
+}
 
 export function ArchitectureCanvas({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
@@ -218,6 +454,8 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
 
   const hasProjection = Boolean(c.projection);
 
+  const localeKey = t('editor.arch.title');
+
   useLayoutEffect(() => {
     recomputeConnectors();
     const wrap = canvasRef.current;
@@ -229,9 +467,18 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     ro?.observe(wrap);
     if (wrap.parentElement) ro?.observe(wrap.parentElement);
     window.addEventListener('resize', recomputeConnectors);
+    let cancelled = false;
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    const handleFonts = () => {
+      if (!cancelled) recomputeConnectors();
+    };
+    fonts?.ready?.then(handleFonts).catch(() => {});
+    fonts?.addEventListener?.('loadingdone', handleFonts);
     return () => {
+      cancelled = true;
       ro?.disconnect();
       window.removeEventListener('resize', recomputeConnectors);
+      fonts?.removeEventListener?.('loadingdone', handleFonts);
     };
   }, [
     recomputeConnectors,
@@ -240,6 +487,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     c.inspectorVisible,
     moduleScope,
     guide.expanded,
+    localeKey,
   ]);
 
   const sourceNameById = useMemo(() => {
@@ -452,7 +700,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           ? `${t('editor.arch.errorsShort', { count: mod.errors })} · ${t('editor.arch.warningsShort', { count: mod.warnings })}`
           : t('editor.arch.errorsShort', { count: mod.errors });
       return (
-        <Badge tone="error" title={fullTooltip} aria-label={fullTooltip}>
+        <Badge tone="error" emphasis="inline" title={fullTooltip} aria-label={fullTooltip}>
           {t('editor.arch.errorsShort', { count: mod.errors })}
         </Badge>
       );
@@ -460,7 +708,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
     if (mod.warnings > 0) {
       const warnText = t('editor.arch.warningsShort', { count: mod.warnings });
       return (
-        <Badge tone="warning" title={warnText} aria-label={warnText}>
+        <Badge tone="warning" emphasis="inline" title={warnText} aria-label={warnText}>
           {warnText}
         </Badge>
       );
@@ -532,95 +780,69 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
         ? `${mod.label}${options?.companionTag ? ` (${options.companionTag})` : ''} · ${metric}`
         : mod.label;
 
-    const button = (
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cardClass}
-        data-mod={modId}
-        data-present={mod.present ? 'true' : 'false'}
-        data-config-state={mod.configState}
-        data-companion={options?.companionTag ? 'true' : undefined}
-        data-role={mod.planned || isUnconfigured ? undefined : mod.role}
-        title={accessibleTitle}
-        // A stationary pointer can enter a card as the workspace replaces the welcome screen.
-        onMouseEnter={canHover && !isUnconfigured ? () => setHoveredMod(modId) : undefined}
-        onMouseMove={canHover && isUnconfigured ? () => setHoveredMod(modId) : undefined}
-        onMouseLeave={
-          canHover ? () => setHoveredMod((prev) => (prev === modId ? null : prev)) : undefined
-        }
-        onFocus={canHover ? () => setFocusedMod(modId) : undefined}
-        onBlur={
-          canHover ? () => setFocusedMod((prev) => (prev === modId ? null : prev)) : undefined
-        }
-        onClick={() => activateModule(mod)}
-      >
-        {options?.wide ? (
-          <>
-            <span className="mod-wide-group">
-              <span className="mod-name" title={mod.label}>
-                {mod.label}
-              </span>
-              {metric ? (
-                <span className="mod-metric mono" title={metric}>
-                  {metric}
-                </span>
-              ) : null}
-            </span>
-            {renderStatus(mod)}
-          </>
-        ) : (
-          <>
-            <span className="mod-head">
-              <span className="mod-name" title={mod.label}>
-                {mod.label}
-              </span>
-              <span className="mod-head-right">
-                {options?.companionTag ? (
-                  <span className="companion-tag mono" title={options.companionTag}>
-                    {options.companionTag}
-                  </span>
-                ) : null}
-                {renderStatus(mod)}
-              </span>
-            </span>
-            <span className="mod-metric mono" title={metric}>
-              {metric}
-            </span>
-          </>
-        )}
-      </Button>
+    const issueSummary =
+      mod.errors > 0
+        ? mod.warnings > 0
+          ? `${t('editor.arch.errorsShort', { count: mod.errors })} · ${t('editor.arch.warningsShort', { count: mod.warnings })}`
+          : t('editor.arch.errorsShort', { count: mod.errors })
+        : mod.warnings > 0
+          ? t('editor.arch.warningsShort', { count: mod.warnings })
+          : null;
+
+    const tooltipLabel = [
+      options?.companionTag ? `${mod.label} (${options.companionTag})` : mod.label,
+      issueSummary,
+      isUnconfigured ? statusFallbackMetric(mod) : metric,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const menuItems = mod.planned ? null : (
+      <>
+        <ContextMenu.Item className="menu-item" onSelect={() => activateModule(mod)}>
+          <span>{t('editor.arch.openBusinessView')}</span>
+        </ContextMenu.Item>
+        {isUnconfiguredLin && c.openLdfImport ? (
+          <ContextMenu.Item className="menu-item" onSelect={() => c.openLdfImport?.()}>
+            <span>{t('action.importLdf')}</span>
+          </ContextMenu.Item>
+        ) : null}
+        <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod)}>
+          <span>{t('editor.arch.openInEcucTree')}</span>
+        </ContextMenu.Item>
+        {mod.objectId ? (
+          <ContextMenu.Item
+            className="menu-item"
+            onSelect={() => openModuleReferences(mod.objectId)}
+          >
+            <span>{t('editor.arch.inspectReferences')}</span>
+          </ContextMenu.Item>
+        ) : null}
+      </>
     );
 
-    if (mod.planned) return button;
-
     return (
-      <ContextMenu.Root key={modId}>
-        <ContextMenu.Trigger asChild>{button}</ContextMenu.Trigger>
-        <ContextMenu.Portal>
-          <ContextMenu.Content className="menu-popup">
-            <ContextMenu.Item className="menu-item" onSelect={() => activateModule(mod)}>
-              <span>{t('editor.arch.openBusinessView')}</span>
-            </ContextMenu.Item>
-            {isUnconfiguredLin && c.openLdfImport ? (
-              <ContextMenu.Item className="menu-item" onSelect={() => c.openLdfImport?.()}>
-                <span>{t('action.importLdf')}</span>
-              </ContextMenu.Item>
-            ) : null}
-            <ContextMenu.Item className="menu-item" onSelect={() => openModuleInTree(mod)}>
-              <span>{t('editor.arch.openInEcucTree')}</span>
-            </ContextMenu.Item>
-            {mod.objectId ? (
-              <ContextMenu.Item
-                className="menu-item"
-                onSelect={() => openModuleReferences(mod.objectId)}
-              >
-                <span>{t('editor.arch.inspectReferences')}</span>
-              </ContextMenu.Item>
-            ) : null}
-          </ContextMenu.Content>
-        </ContextMenu.Portal>
-      </ContextMenu.Root>
+      <ArchModuleCard
+        key={modId}
+        mod={mod}
+        metric={metric}
+        wide={options?.wide}
+        companionTag={options?.companionTag}
+        canHover={canHover}
+        isUnconfigured={isUnconfigured}
+        cardClass={cardClass}
+        accessibleTitle={accessibleTitle}
+        tooltipLabel={tooltipLabel}
+        statusNode={renderStatus(mod)}
+        remeasureKey={localeKey}
+        onHoverEnter={() => setHoveredMod(modId)}
+        onHoverMove={() => setHoveredMod(modId)}
+        onHoverLeave={() => setHoveredMod((prev) => (prev === modId ? null : prev))}
+        onFocus={() => setFocusedMod(modId)}
+        onBlur={() => setFocusedMod((prev) => (prev === modId ? null : prev))}
+        onActivate={() => activateModule(mod)}
+        menuItems={menuItems}
+      />
     );
   };
 
@@ -796,7 +1018,7 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
             </Button>
             <Button
               icon={<FolderTree size={iconSize.inline} aria-hidden="true" />}
-              variant="secondary"
+              variant="ghost"
               size="sm"
               onClick={() => c.openDocument({ kind: 'configuration' })}
             >
@@ -1053,67 +1275,34 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
               {arch.swcs.length ? (
                 arch.swcs.map((swc) => {
                   const isSelected = selectedSwcId === swc.id;
-                  const cardBtn = (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      aria-pressed={isSelected}
-                      className={`mod-card${hoverClass(swc.id)}${isSelected ? ' is-selected' : ''}`}
-                      data-mod={swc.id}
-                      data-swc-instance={swc.instancePath ?? undefined}
-                      data-role="purple"
-                      onMouseEnter={() => setHoveredMod(swc.id)}
-                      onMouseLeave={() => setHoveredMod((prev) => (prev === swc.id ? null : prev))}
+                  const metricText = swc.periodMs
+                    ? t('editor.arch.swcMetricPeriodic', {
+                        count: swc.portCount,
+                        periodMs: swc.periodMs,
+                      })
+                    : t('editor.arch.swcMetricPorts', { count: swc.portCount });
+                  const swcErrorText =
+                    swc.errors > 0 ? t('editor.arch.errorsShort', { count: swc.errors }) : null;
+                  return (
+                    <ArchSwcCardButton
+                      key={swc.id}
+                      swc={swc}
+                      isSelected={isSelected}
+                      hoverClass={hoverClass(swc.id)}
+                      metricText={metricText}
+                      errorText={swcErrorText}
+                      statusOkText={t('editor.arch.statusOk')}
+                      remeasureKey={localeKey}
+                      onHoverEnter={() => setHoveredMod(swc.id)}
+                      onHoverLeave={() => setHoveredMod((prev) => (prev === swc.id ? null : prev))}
                       onFocus={() => {
                         setFocusedMod(swc.id);
                         setSelectedSwcId(swc.id);
                       }}
                       onBlur={() => setFocusedMod((prev) => (prev === swc.id ? null : prev))}
                       onClick={() => openSwcTarget(swc, 'tasks')}
-                    >
-                      <span className="mod-head">
-                        <span className="mod-name" title={swc.instancePath ?? swc.name}>
-                          {swc.name}
-                        </span>
-                        {swc.errors > 0 ? (
-                          <Badge tone="error">
-                            {t('editor.arch.errorsShort', { count: swc.errors })}
-                          </Badge>
-                        ) : (
-                          <Badge
-                            tone="success"
-                            className="status-icon-ok"
-                            title={t('editor.arch.statusOk')}
-                            aria-label={t('editor.arch.statusOk')}
-                            icon={<CircleCheck size={13} />}
-                          />
-                        )}
-                      </span>
-                      <span
-                        className="mod-metric mono"
-                        title={
-                          swc.periodMs
-                            ? t('editor.arch.swcMetricPeriodic', {
-                                count: swc.portCount,
-                                periodMs: swc.periodMs,
-                              })
-                            : t('editor.arch.swcMetricPorts', { count: swc.portCount })
-                        }
-                      >
-                        {swc.periodMs
-                          ? t('editor.arch.swcMetricPeriodic', {
-                              count: swc.portCount,
-                              periodMs: swc.periodMs,
-                            })
-                          : t('editor.arch.swcMetricPorts', { count: swc.portCount })}
-                      </span>
-                    </Button>
-                  );
-                  return (
-                    <ContextMenu.Root key={swc.id}>
-                      <ContextMenu.Trigger asChild>{cardBtn}</ContextMenu.Trigger>
-                      <ContextMenu.Portal>
-                        <ContextMenu.Content className="menu-popup">
+                      menuItems={
+                        <>
                           <ContextMenu.Item
                             className="menu-item"
                             onSelect={() => openSwcTarget(swc, 'tasks')}
@@ -1134,9 +1323,9 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                               <span>{t('editor.arch.openInEcucTree')}</span>
                             </ContextMenu.Item>
                           ) : null}
-                        </ContextMenu.Content>
-                      </ContextMenu.Portal>
-                    </ContextMenu.Root>
+                        </>
+                      }
+                    />
                   );
                 })
               ) : (
@@ -1210,62 +1399,65 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                   <span className="bsw-col-title">System</span>
                   <Badge tone="teal">{t('editor.arch.col.system')}</Badge>
                 </div>
-                {renderModuleCard('Os', {
-                  metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
-                })}
-                {renderModuleCard('EcuM', {
-                  metricOverride: arch.modules.EcuM.present
-                    ? arch.modules.Dem.present ||
-                      arch.modules.NvM.present ||
-                      arch.modules.CanNm.present ||
-                      arch.modules.OsekNm.present
-                      ? t('editor.arch.ecumMetricGoDown')
-                      : t('editor.arch.ecumMetric')
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('BswM', {
-                  metricOverride: arch.modules.BswM.present
-                    ? t('editor.arch.bswmMetric', {
-                        count: c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
-                      })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('Det', {
-                  metricOverride: t('editor.arch.detMetric'),
-                })}
-                {renderModuleCard('Dem', {
-                  metricOverride: arch.modules.Dem.present
-                    ? t('editor.arch.demMetric', {
-                        events: diag.dem.events.length,
-                        dtcs: diag.dem.dtcCount,
-                      })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('FiM', {
-                  metricOverride: arch.modules.FiM.present
-                    ? arch.modules.FiM.metric
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('Xcp', {
-                  metricOverride: arch.modules.Xcp.present
-                    ? arch.counts.xcpRegions > 0
-                      ? t('editor.arch.xcpMetricFull', {
-                          pdus: arch.counts.xcpPdus,
-                          count: arch.counts.xcpRegions,
+                <div className="bsw-col-body bsw-system-cards">
+                  {renderModuleCard('Os', {
+                    metricOverride: t('editor.arch.osMetric', { count: arch.summary.tasks }),
+                  })}
+                  {renderModuleCard('EcuM', {
+                    metricOverride: arch.modules.EcuM.present
+                      ? arch.modules.Dem.present ||
+                        arch.modules.NvM.present ||
+                        arch.modules.CanNm.present ||
+                        arch.modules.OsekNm.present
+                        ? t('editor.arch.ecumMetricGoDown')
+                        : t('editor.arch.ecumMetric')
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('BswM', {
+                    metricOverride: arch.modules.BswM.present
+                      ? t('editor.arch.bswmMetric', {
+                          count:
+                            c.integrationInspection?.description?.modeRuntime?.rules.length ?? 0,
                         })
-                      : t('editor.arch.xcpMetric', { count: arch.counts.xcpPdus })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('WdgM', {
-                  metricOverride: arch.modules.WdgM.present
-                    ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('WdgIf', {
-                  metricOverride: arch.modules.WdgIf.present
-                    ? t('editor.arch.wdgifMetric', { count: arch.counts.wdgDevices })
-                    : t('editor.arch.notConfigured'),
-                })}
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('Det', {
+                    metricOverride: t('editor.arch.detMetric'),
+                  })}
+                  {renderModuleCard('Dem', {
+                    metricOverride: arch.modules.Dem.present
+                      ? t('editor.arch.demMetric', {
+                          events: diag.dem.events.length,
+                          dtcs: diag.dem.dtcCount,
+                        })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('FiM', {
+                    metricOverride: arch.modules.FiM.present
+                      ? arch.modules.FiM.metric
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('Xcp', {
+                    metricOverride: arch.modules.Xcp.present
+                      ? arch.counts.xcpRegions > 0
+                        ? t('editor.arch.xcpMetricFull', {
+                            pdus: arch.counts.xcpPdus,
+                            count: arch.counts.xcpRegions,
+                          })
+                        : t('editor.arch.xcpMetric', { count: arch.counts.xcpPdus })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('WdgM', {
+                    metricOverride: arch.modules.WdgM.present
+                      ? t('editor.arch.wdgmMetric', { count: arch.counts.wdgEntities })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('WdgIf', {
+                    metricOverride: arch.modules.WdgIf.present
+                      ? t('editor.arch.wdgifMetric', { count: arch.counts.wdgDevices })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                </div>
               </div>
             ) : null}
 
@@ -1287,36 +1479,38 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                     {t('editor.arch.col.memory')}
                   </Badge>
                 </div>
-                {renderModuleCard('NvM', {
-                  metricOverride: arch.modules.NvM.present
-                    ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('MemIf', {
-                  metricOverride: arch.modules.MemIf.present
-                    ? arch.modules.MemIf.metric
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('Fee', {
-                  metricOverride: arch.modules.Fee.present
-                    ? arch.modules.Fee.metric
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('MemAcc', {
-                  metricOverride: arch.modules.MemAcc.present
-                    ? arch.counts.memAccSubAreas > 0
-                      ? t('editor.arch.memaccMetricFull', {
-                          areas: arch.counts.memAccAreas,
-                          subAreas: arch.counts.memAccSubAreas,
-                        })
-                      : t('editor.arch.memaccMetric', { count: arch.counts.memAccAreas })
-                    : t('editor.arch.notConfigured'),
-                })}
-                {renderModuleCard('Crc', {
-                  metricOverride: arch.modules.Crc.present
-                    ? t('editor.arch.crcMetric')
-                    : t('editor.arch.notConfigured'),
-                })}
+                <div className="bsw-col-body bsw-memory-cards">
+                  {renderModuleCard('NvM', {
+                    metricOverride: arch.modules.NvM.present
+                      ? t('editor.arch.nvmMetric', { count: diag.nvm.blocks.length })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('MemIf', {
+                    metricOverride: arch.modules.MemIf.present
+                      ? arch.modules.MemIf.metric
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('Fee', {
+                    metricOverride: arch.modules.Fee.present
+                      ? arch.modules.Fee.metric
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('MemAcc', {
+                    metricOverride: arch.modules.MemAcc.present
+                      ? arch.counts.memAccSubAreas > 0
+                        ? t('editor.arch.memaccMetricFull', {
+                            areas: arch.counts.memAccAreas,
+                            subAreas: arch.counts.memAccSubAreas,
+                          })
+                        : t('editor.arch.memaccMetric', { count: arch.counts.memAccAreas })
+                      : t('editor.arch.notConfigured'),
+                  })}
+                  {renderModuleCard('Crc', {
+                    metricOverride: arch.modules.Crc.present
+                      ? t('editor.arch.crcMetric')
+                      : t('editor.arch.notConfigured'),
+                  })}
+                </div>
               </div>
             ) : null}
 
@@ -1326,144 +1520,145 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
                 <span className="bsw-col-title">Communication &amp; Diagnostics</span>
                 <Badge tone="info">{t('editor.arch.col.comm')}</Badge>
               </div>
-
-              {showCommCommon ? (
-                <>
-                  <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
-                  <div className="comm-subrow">
-                    {renderModuleCard('Com', {
-                      metricOverride: t('editor.arch.comMetric', {
-                        frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
-                        signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
-                      }),
-                    })}
-                    {renderModuleCard('E2E', {
-                      metricOverride: arch.modules.E2E.present
-                        ? arch.modules.E2E.metric
-                        : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('Dcm', {
-                      metricOverride: t('editor.arch.dcmMetric', {
-                        services: diag.enabledServiceCount,
-                        count: arch.summary.dids,
-                      }),
-                    })}
-                    {renderModuleCard('PduR', {
-                      metricOverride: t('editor.arch.pdurMetric', {
-                        count: comm.routes.length,
-                        gateways: comm.gatewayCount,
-                      }),
-                    })}
-                    {renderModuleCard('LSduR', {
-                      metricOverride: arch.modules.LSduR.present
-                        ? arch.modules.LSduR.metric
-                        : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('ComM', {
-                      metricOverride: arch.modules.ComM.present
-                        ? t('editor.arch.commMetric', {
-                            count: nm.comMCount || arch.counts.linSmChannels || 1,
-                            bus: commBusText,
-                          })
-                        : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('Nm', {
-                      metricOverride: arch.modules.Nm.present
-                        ? t('editor.arch.nmMetric')
-                        : t('editor.arch.notConfigured'),
-                    })}
-                  </div>
-                </>
-              ) : null}
-
-              {showCommCan ? (
-                <>
-                  <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
-                  <div className="comm-subrow">
-                    {renderModuleCard('CanSM', {
-                      metricOverride: nm.hasCanSm
-                        ? t('editor.arch.cansmMetricFull', {
-                            count: nm.canSmCount || comm.channels.length || 1,
-                          })
-                        : arch.modules.CanSM.present
-                          ? t('editor.arch.cansmMetricCdd')
+              <div className="bsw-col-body bsw-comm-body">
+                {showCommCommon ? (
+                  <>
+                    <div className="bsw-sublayer-label">{t('editor.arch.sub.common')}</div>
+                    <div className="comm-subrow">
+                      {renderModuleCard('Com', {
+                        metricOverride: t('editor.arch.comMetric', {
+                          frames: t('editor.arch.unitFrame', { count: arch.summary.frames }),
+                          signals: t('editor.arch.unitSignal', { count: arch.summary.signals }),
+                        }),
+                      })}
+                      {renderModuleCard('E2E', {
+                        metricOverride: arch.modules.E2E.present
+                          ? arch.modules.E2E.metric
                           : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('CanNm', {
-                      metricOverride: arch.modules.CanNm.present
-                        ? t('editor.arch.cannmMetric', {
-                            count: nm.canNmCount || 1,
-                            variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
-                          })
-                        : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('OsekNm', {
-                      companionTag: t('editor.arch.oseknmTag'),
-                      metricOverride: arch.modules.OsekNm.present
-                        ? t('editor.arch.oseknmMetric', {
-                            count: nm.osekNmCount,
-                            variant: nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL',
-                          })
-                        : t('editor.arch.notConfigured'),
-                    })}
-                    {renderModuleCard('CanTp')}
-                    {renderModuleCard('CanIf', {
-                      metricOverride: t('editor.arch.canifMetric', {
-                        channels: Math.max(1, arch.summary.channels),
-                        count: arch.summary.frames,
-                      }),
-                    })}
-                    {renderModuleCard('CanTrcv', {
-                      metricOverride: arch.modules.CanTrcv.present
-                        ? t('editor.arch.cantrcvMetric')
-                        : t('editor.arch.notConfigured'),
-                    })}
-                  </div>
-                </>
-              ) : null}
+                      })}
+                      {renderModuleCard('Dcm', {
+                        metricOverride: t('editor.arch.dcmMetric', {
+                          services: diag.enabledServiceCount,
+                          count: arch.summary.dids,
+                        }),
+                      })}
+                      {renderModuleCard('PduR', {
+                        metricOverride: t('editor.arch.pdurMetric', {
+                          count: comm.routes.length,
+                          gateways: comm.gatewayCount,
+                        }),
+                      })}
+                      {renderModuleCard('LSduR', {
+                        metricOverride: arch.modules.LSduR.present
+                          ? arch.modules.LSduR.metric
+                          : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('ComM', {
+                        metricOverride: arch.modules.ComM.present
+                          ? t('editor.arch.commMetric', {
+                              count: nm.comMCount || arch.counts.linSmChannels || 1,
+                              bus: commBusText,
+                            })
+                          : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('Nm', {
+                        metricOverride: arch.modules.Nm.present
+                          ? t('editor.arch.nmMetric')
+                          : t('editor.arch.notConfigured'),
+                      })}
+                    </div>
+                  </>
+                ) : null}
 
-              {showCommLin ? (
-                <>
-                  <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
-                  <div className="comm-subrow">
-                    {renderModuleCard('LinSM', {
-                      metricOverride: arch.modules.LinSM.present
-                        ? t('editor.arch.linsmMetric', {
-                            channels: arch.counts.linSmChannels,
-                            schedules: arch.counts.linSchedules,
-                            count: arch.counts.linSchedules,
-                          })
-                        : statusFallbackMetric(arch.modules.LinSM),
-                    })}
-                    {renderModuleCard('LinIf', {
-                      metricOverride: arch.modules.LinIf.present
-                        ? t('editor.arch.linifMetric', {
-                            channels: Math.max(
-                              arch.counts.linChannels,
-                              c.linProjection?.channels.length ?? 0,
-                            ),
-                            frames: arch.counts.linFrames,
-                            count: arch.counts.linFrames,
-                          })
-                        : statusFallbackMetric(arch.modules.LinIf),
-                    })}
-                    {renderModuleCard('LinTrcv', {
-                      metricOverride: arch.modules.LinTrcv.present
-                        ? t('editor.arch.lintrcvMetric', { count: arch.counts.linTrcvChannels })
-                        : statusFallbackMetric(arch.modules.LinTrcv),
-                    })}
-                  </div>
-                </>
-              ) : null}
+                {showCommCan ? (
+                  <>
+                    <div className="bsw-sublayer-label">{t('editor.arch.sub.can')}</div>
+                    <div className="comm-subrow">
+                      {renderModuleCard('CanSM', {
+                        metricOverride: nm.hasCanSm
+                          ? t('editor.arch.cansmMetricFull', {
+                              count: nm.canSmCount || comm.channels.length || 1,
+                            })
+                          : arch.modules.CanSM.present
+                            ? t('editor.arch.cansmMetricCdd')
+                            : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('CanNm', {
+                        metricOverride: arch.modules.CanNm.present
+                          ? t('editor.arch.cannmMetric', {
+                              count: nm.canNmCount || 1,
+                              variant: nm.globalPassiveMode ? 'PASSIVE' : 'FULL',
+                            })
+                          : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('OsekNm', {
+                        companionTag: t('editor.arch.oseknmTag'),
+                        metricOverride: arch.modules.OsekNm.present
+                          ? t('editor.arch.oseknmMetric', {
+                              count: nm.osekNmCount,
+                              variant: nm.osekGlobalPassiveMode ? 'PASSIVE' : 'FULL',
+                            })
+                          : t('editor.arch.notConfigured'),
+                      })}
+                      {renderModuleCard('CanTp')}
+                      {renderModuleCard('CanIf', {
+                        metricOverride: t('editor.arch.canifMetric', {
+                          channels: Math.max(1, arch.summary.channels),
+                          count: arch.summary.frames,
+                        }),
+                      })}
+                      {renderModuleCard('CanTrcv', {
+                        metricOverride: arch.modules.CanTrcv.present
+                          ? t('editor.arch.cantrcvMetric')
+                          : t('editor.arch.notConfigured'),
+                      })}
+                    </div>
+                  </>
+                ) : null}
+
+                {showCommLin ? (
+                  <>
+                    <div className="bsw-sublayer-label">{t('editor.arch.sub.lin')}</div>
+                    <div className="comm-subrow">
+                      {renderModuleCard('LinSM', {
+                        metricOverride: arch.modules.LinSM.present
+                          ? t('editor.arch.linsmMetric', {
+                              channels: arch.counts.linSmChannels,
+                              schedules: arch.counts.linSchedules,
+                              count: arch.counts.linSchedules,
+                            })
+                          : statusFallbackMetric(arch.modules.LinSM),
+                      })}
+                      {renderModuleCard('LinIf', {
+                        metricOverride: arch.modules.LinIf.present
+                          ? t('editor.arch.linifMetric', {
+                              channels: Math.max(
+                                arch.counts.linChannels,
+                                c.linProjection?.channels.length ?? 0,
+                              ),
+                              frames: arch.counts.linFrames,
+                              count: arch.counts.linFrames,
+                            })
+                          : statusFallbackMetric(arch.modules.LinIf),
+                      })}
+                      {renderModuleCard('LinTrcv', {
+                        metricOverride: arch.modules.LinTrcv.present
+                          ? t('editor.arch.lintrcvMetric', { count: arch.counts.linTrcvChannels })
+                          : statusFallbackMetric(arch.modules.LinTrcv),
+                      })}
+                    </div>
+                  </>
+                ) : null}
+              </div>
             </div>
 
-            {/* Group 4: I/O Abstraction & Complex Drivers (1 + CDD; no flexFill stretch) */}
+            {/* Group 4: I/O Abstraction & Complex Drivers */}
             <div className="bsw-column bsw-col-io">
               <div className="bsw-col-head">
                 <span className="bsw-col-title">I/O</span>
                 <Badge tone="teal">{t('editor.arch.col.io')}</Badge>
               </div>
-              <div className="bsw-io-cards">
+              <div className="bsw-col-body bsw-io-cards">
                 {renderModuleCard('IoHwAb', {
                   metricOverride: ioHwAbMetricText,
                 })}

@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
+import { CircleAlert, TriangleAlert } from 'lucide-react';
 
 export type PageHeaderProps = {
   as?: 'h1' | 'h2';
@@ -53,16 +54,31 @@ export function FilterBar({ className = '', ...props }: SurfaceProps<'div'>) {
 }
 
 export type Tone = 'neutral' | 'info' | 'success' | 'warning' | 'error' | 'teal' | 'rx' | 'tx';
+export type BadgeEmphasis = 'solid' | 'inline';
 export function Badge({
   tone = 'neutral',
+  emphasis = 'solid',
   icon,
   className = '',
   children,
   ...props
-}: SurfaceProps<'span'> & { tone?: Tone; icon?: ReactNode }) {
+}: SurfaceProps<'span'> & { tone?: Tone; emphasis?: BadgeEmphasis; icon?: ReactNode }) {
+  const resolvedIcon =
+    icon !== undefined ? (
+      icon
+    ) : emphasis === 'inline' && tone === 'error' ? (
+      <CircleAlert size={12} />
+    ) : emphasis === 'inline' && tone === 'warning' ? (
+      <TriangleAlert size={12} />
+    ) : null;
   return (
-    <span className={`autra-badge ${className}`.trim()} data-tone={tone} {...props}>
-      {icon && <span aria-hidden="true">{icon}</span>}
+    <span
+      className={`autra-badge ${className}`.trim()}
+      data-tone={tone}
+      data-emphasis={emphasis === 'inline' ? 'inline' : undefined}
+      {...props}
+    >
+      {resolvedIcon && <span aria-hidden="true">{resolvedIcon}</span>}
       {children}
     </span>
   );

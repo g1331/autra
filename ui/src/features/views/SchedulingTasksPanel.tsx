@@ -1462,7 +1462,7 @@ export function SchedulingTasksPanel({
                       <Badge tone="teal">{t('editor.sched.events.directlyInvokedBadge')}</Badge>
                     ) : null}
                     {isUnknownView ? (
-                      <Badge tone="warning">
+                      <Badge tone="warning" emphasis="inline">
                         {t('editor.sched.events.unknownBadge', { count: filteredUnknown.length })}
                       </Badge>
                     ) : null}
@@ -1777,7 +1777,9 @@ export function SchedulingTasksPanel({
                         <Badge tone="teal">{t('editor.sched.events.directlyInvokedBadge')}</Badge>
                       ) : null}
                       {isUnknownView ? (
-                        <Badge tone="warning">{t('editor.sched.events.mappingUnknown')}</Badge>
+                        <Badge tone="warning" emphasis="inline">
+                          {t('editor.sched.events.mappingUnknown')}
+                        </Badge>
                       ) : null}
                     </div>
                     <div className="sched-event-detail-sub">

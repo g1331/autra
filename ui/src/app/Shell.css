@@ -541,6 +541,8 @@ button.autra-btn.autra-btn-primary.is-command-unavailable[aria-disabled='true'] 
   border: 1px solid var(--border-control);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-overlay);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 .tooltip[data-side='top'] {

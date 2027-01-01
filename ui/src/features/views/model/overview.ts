@@ -28,6 +28,7 @@ import {
 import type { NetworkManagementModel } from './networkManagement';
 import type { SchedulingModel } from './scheduling';
 import { indexProjection, sameArrayOrBothEmpty, shortDefName } from './shared';
+import { lastNonEmptyPathSegment } from '../middleEllipsis';
 
 export type ArchRole = 'blue' | 'gold' | 'purple' | 'teal' | 'neutral';
 
@@ -267,15 +268,9 @@ function computeArchitectureModel(
   }
 
   if (assembly && assembly.instances.length > 0) {
-    const typeCounts = new Map<string, number>();
-    for (const inst of assembly.instances) {
-      typeCounts.set(inst.typePath, (typeCounts.get(inst.typePath) ?? 0) + 1);
-    }
     const seenRunnables = new Set<string>();
     for (const inst of assembly.instances) {
-      const instShort = inst.path.split('/').at(-1) ?? inst.path;
-      const typeShort = inst.typePath.split('/').at(-1) ?? inst.typePath;
-      const shared = (typeCounts.get(inst.typePath) ?? 0) > 1;
+      const instShort = lastNonEmptyPathSegment(inst.path) ?? inst.path;
       const instObj = lookup.objectByPath.get(inst.path) ?? lookup.objectByPath.get(inst.typePath);
       const ports = assembly.ports.filter((p) => p.endpoint.context === inst.path);
       const instEvents = assembly.events.filter((e) => e.instance === inst.path);
@@ -290,7 +285,7 @@ function computeArchitectureModel(
         Number.isFinite(periodSec) && periodSec > 0 ? Math.round(periodSec * 1000) : null;
       swcs.push({
         id: swcId(instShort, inst.path),
-        name: shared ? `${instShort} (${typeShort})` : instShort,
+        name: instShort,
         objectId: instObj?.objectId ?? null,
         portCount: ports.length,
         periodMs,
@@ -305,8 +300,8 @@ function computeArchitectureModel(
   } else if (plan?.composition?.components?.length) {
     for (const comp of plan.composition.components) {
       const name =
-        comp.instance?.split('/').at(-1) ??
-        comp.component?.split('/').at(-1) ??
+        lastNonEmptyPathSegment(comp.instance) ??
+        lastNonEmptyPathSegment(comp.component) ??
         comp.component ??
         'SWC';
       const obj = lookup.objectByPath.get(comp.instance) ?? lookup.objectByPath.get(comp.component);

@@ -473,11 +473,17 @@ export function CommFrameDetailPane({
 
         <div className="comm-detail-head-right">
           {hasOverlap ? (
-            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
+            <Badge tone="error" emphasis="inline">
+              {t('editor.comm.statusOverlap')}
+            </Badge>
           ) : hasOverflow ? (
-            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
+            <Badge tone="error" emphasis="inline">
+              {t('editor.comm.statusOverflow')}
+            </Badge>
           ) : frame.ecucErrors > 0 ? (
-            <Badge tone="error">{t('editor.arch.errorsShort', { count: frame.ecucErrors })}</Badge>
+            <Badge tone="error" emphasis="inline">
+              {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
+            </Badge>
           ) : (
             <span className="status-ok-inline">
               <CircleCheck size={iconSize.inline - 1} aria-hidden="true" />
@@ -1135,13 +1141,19 @@ export function CommFrameDetailPane({
                             </span>
                           ) : null}
                           {isOverlap ? (
-                            <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
+                            <Badge tone="error" emphasis="inline">
+                              {t('editor.comm.statusOverlap')}
+                            </Badge>
                           ) : isOverflow ? (
-                            <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
+                            <Badge tone="error" emphasis="inline">
+                              {t('editor.comm.statusOverflow')}
+                            </Badge>
                           ) : isUnaligned ? (
-                            <Badge tone="error">{t('editor.comm.statusUnaligned')}</Badge>
+                            <Badge tone="error" emphasis="inline">
+                              {t('editor.comm.statusUnaligned')}
+                            </Badge>
                           ) : isEndianMismatch ? (
-                            <Badge tone="error">
+                            <Badge tone="error" emphasis="inline">
                               {sig.isByteArray
                                 ? t('editor.comm.statusOpaqueRequired')
                                 : t('editor.comm.statusEndianConflict')}

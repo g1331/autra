@@ -11,7 +11,87 @@ async function geometry(page) {
   });
 }
 
+async function verifyArchitectureCardGeometry(page) {
+  const report = await page.evaluate(() => {
+    const errors = [];
+    // 1. Single-line non-wrapping identifiers, no horizontal clipping, and short names intact
+    for (const el of document.querySelectorAll(
+      '.arch-canvas-wrap .mod-name, .arch-canvas-wrap .mod-type-path',
+    )) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      const cs = getComputedStyle(el);
+      const lineHeight = Number.parseFloat(cs.lineHeight) || 16;
+      if (rect.height > lineHeight + 2) {
+        errors.push(
+          `Wrapped identifier ${el.textContent}: height=${rect.height}, lh=${lineHeight}`,
+        );
+      }
+      if (el.scrollWidth > el.clientWidth + 1) {
+        errors.push(
+          `Overflowed identifier ${el.textContent}: scroll=${el.scrollWidth} > client=${el.clientWidth}`,
+        );
+      }
+    }
+    const osek = document.querySelector('.arch-canvas-wrap [data-mod="OsekNm"] .mod-name');
+    if (osek && osek.getBoundingClientRect().width > 0 && osek.textContent !== 'OsekNm') {
+      errors.push(`Short module name OsekNm unexpectedly truncated to "${osek.textContent}"`);
+    }
+    // 2. Unconfigured cards keep opacity: 1
+    for (const card of document.querySelectorAll('.arch-canvas-wrap .mod-card.is-unconfigured')) {
+      const op = getComputedStyle(card).opacity;
+      if (op !== '1') {
+        errors.push(`Unconfigured card ${card.dataset.mod} has opacity=${op}, expected 1`);
+      }
+    }
+    // 3. BSW bottom-edge alignment (<= 1 CSS px across columns sharing a layout row)
+    const cols = [...document.querySelectorAll('.bsw-grid > .bsw-column')]
+      .map((col) => {
+        const colRect = col.getBoundingClientRect();
+        const cards = [...col.querySelectorAll('.mod-card')].filter(
+          (c) => c.getBoundingClientRect().height > 0,
+        );
+        const lastBottom = cards.reduce(
+          (max, c) => Math.max(max, c.getBoundingClientRect().bottom),
+          0,
+        );
+        return {
+          cls: col.className,
+          top: colRect.top,
+          bottom: colRect.bottom,
+          lastBottom,
+          cardCount: cards.length,
+        };
+      })
+      .filter((c) => c.cardCount > 0);
+    // Group columns sharing the same bottom edge of their grid track (within 2px)
+    const bottomGroups = [];
+    for (const col of cols) {
+      let group = bottomGroups.find((g) => Math.abs(g[0].bottom - col.bottom) <= 2);
+      if (!group) {
+        group = [];
+        bottomGroups.push(group);
+      }
+      group.push(col);
+    }
+    for (const group of bottomGroups) {
+      if (group.length < 2) continue;
+      const minLast = Math.min(...group.map((g) => g.lastBottom));
+      const maxLast = Math.max(...group.map((g) => g.lastBottom));
+      if (maxLast - minLast > 1) {
+        errors.push(
+          `BSW row bottom drift ${(maxLast - minLast).toFixed(2)}px > 1px: ` +
+            group.map((g) => `${g.cls}=${g.lastBottom.toFixed(1)}`).join(', '),
+        );
+      }
+    }
+    return errors;
+  });
+  assert.deepEqual(report, []);
+}
+
 export async function verifyArchitecturePaths(page) {
+  await verifyArchitectureCardGeometry(page);
   const cards = page.locator('.arch-canvas-wrap [data-mod]');
   const label = page.locator('.arch-flow-text');
   const idle = await label.innerText();

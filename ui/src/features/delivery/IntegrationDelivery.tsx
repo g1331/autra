@@ -360,6 +360,9 @@ export function IntegrationDelivery({
         actions={
           projectPaths ? (
             <Button
+              variant="secondary"
+              size="sm"
+              icon={<RotateCcw size={iconSize.inline} aria-hidden="true" />}
               disabled={busy || !native || !canRestoreDefaults}
               title={
                 busy
@@ -373,7 +376,6 @@ export function IntegrationDelivery({
               data-testid="delivery-restore-defaults"
               onClick={() => controller.restoreDeliveryDefaults?.()}
             >
-              <RotateCcw size={iconSize.control} aria-hidden="true" />
               {t('action.restoreDefaults')}
             </Button>
           ) : null

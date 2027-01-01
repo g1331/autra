@@ -1404,6 +1404,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             <TestbenchDoctorChip controller={c} />
             {c.busy ? (
               <Button
+                variant="secondary"
+                size="sm"
                 icon={<XCircle size={iconSize.inline} aria-hidden="true" />}
                 onClick={() => void c.cancelOperation()}
               >
@@ -1411,6 +1413,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               </Button>
             ) : null}
             <Button
+              variant="secondary"
+              size="sm"
               disabledReason={buildDisabledReason}
               icon={<RefreshCw size={iconSize.inline} aria-hidden="true" />}
               disabled={!canBuild}
@@ -1431,6 +1435,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
             {isRunning && isFresh ? (
               <Button
+                variant="secondary"
+                size="sm"
                 icon={<RotateCcw size={iconSize.inline} aria-hidden="true" />}
                 disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
@@ -1444,6 +1450,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             ) : null}
             {persistenceEnabled && (isRunning || isFresh || nvStoreActive) ? (
               <Button
+                variant="secondary"
+                size="sm"
                 icon={<Trash2 size={iconSize.inline} aria-hidden="true" />}
                 disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
@@ -1455,6 +1463,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
             ) : null}
             {isRunning ? (
               <Button
+                variant="secondary"
+                size="sm"
                 icon={<Square size={iconSize.inline} aria-hidden="true" />}
                 disabledReason={busyReason}
                 disabled={Boolean(c.busy)}
@@ -1467,6 +1477,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               <Button
                 disabledReason={startDisabledReason}
                 variant="primary"
+                size="sm"
                 icon={<Play size={iconSize.inline} aria-hidden="true" />}
                 disabled={!canStart}
                 title={startDisabledReason}

@@ -507,12 +507,6 @@
   color: var(--secondary);
 }
 
-.comm-master-row.row-error,
-.comm-signals-table tr.row-error {
-  outline: 1px solid var(--error);
-  outline-offset: -1px;
-}
-
 .comm-master-row.row-modified,
 .comm-signals-table tr.row-modified {
   outline: 1px solid var(--warning);
@@ -2130,7 +2124,7 @@
   word-break: break-word;
 }
 
-.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn {
+.comm-stage button.autra-btn.autra-btn-secondary.bitgrid-quick-move-btn {
   max-width: 100%;
   height: auto;
   min-height: var(--control-height-sm);
@@ -2140,7 +2134,7 @@
   flex-shrink: 1;
 }
 
-.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn .autra-btn-label {
+.comm-stage button.autra-btn.autra-btn-secondary.bitgrid-quick-move-btn .autra-btn-label {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -2613,7 +2607,7 @@
   overflow-wrap: anywhere;
   word-break: break-word;
   line-height: var(--line-height-sm);
-  padding-block: 2px;
+  padding: 0;
 }
 
 .bit-ruler-grid {

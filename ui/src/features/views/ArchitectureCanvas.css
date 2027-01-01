@@ -315,34 +315,53 @@
   grid-area: io;
 }
 .bsw-column {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  row-gap: 4px;
   padding: 0;
   min-width: 0;
+  min-height: 0;
 }
-.bsw-column > .mod-card {
-  flex: 0 0 auto;
+@supports (grid-template-rows: subgrid) {
+  @container arch-stage (min-width: 1041px) {
+    .bsw-grid {
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas:
+        'system memory comm io'
+        'system memory comm io';
+    }
+    .bsw-column {
+      grid-template-rows: subgrid;
+    }
+  }
 }
-.bsw-io-cards {
+.bsw-col-body {
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: 4px;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+}
+.bsw-comm-body {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  min-height: 0;
 }
 .bsw-col-head {
   flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  align-self: stretch;
   gap: 4px;
   font-size: 11px;
   font-weight: 600;
   color: var(--secondary);
   padding-bottom: 4px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 2px;
   min-width: 0;
 }
 .bsw-col-title {
@@ -359,9 +378,12 @@
   overflow-wrap: anywhere;
 }
 .comm-subrow {
+  flex: 1 1 auto;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   display: grid;
   gap: 4px;
+  align-items: stretch;
   min-width: 0;
 }
 
@@ -370,7 +392,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
-
+  align-items: stretch;
   padding: 0;
   min-width: 0;
 }
@@ -379,13 +401,24 @@
   width: 100%;
   min-width: 0;
   height: auto;
-  padding: 2px 6px;
+  min-height: 40px;
+  padding: 4px 6px;
+  align-items: flex-start;
   white-space: normal;
   text-align: left;
   background: var(--card);
   border-color: var(--line);
   font-weight: 400;
   line-height: 1.2;
+}
+.arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost[data-size].has-type-line {
+  min-height: 54px;
+}
+.arch-stage
+  .arch-canvas-wrap
+  .mod-card.autra-btn.autra-btn-ghost[data-size]:is(.wide-bar, .host-bar) {
+  min-height: 30px;
+  align-items: center;
 }
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost:hover {
   background: var(--hover);
@@ -418,30 +451,58 @@
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.planned {
   background: transparent;
   border: 1px dashed var(--border-control);
-  opacity: 0.68;
+  opacity: 1;
 }
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.planned:not(:disabled):hover {
   background: var(--hover);
   border-color: var(--border-strong);
-  opacity: 0.94;
+  opacity: 1;
 }
-.mod-card.is-unconfigured {
-  opacity: 0.72;
+.arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost[data-size].is-unconfigured {
+  opacity: 1;
+  background: var(--arch-unconfigured-bg);
+  border-color: var(--line);
 }
 .mod-card.is-unconfigured .mod-name {
   color: var(--secondary);
+  font-weight: var(--font-weight-regular);
+}
+.mod-card.is-unconfigured .mod-metric {
+  color: var(--secondary);
+  font-weight: var(--font-weight-regular);
 }
 .arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.is-unconfigured:hover {
-  background: var(--card);
+  opacity: 1;
+  background: var(--arch-unconfigured-bg);
   border-color: var(--line);
 }
-
-/* Hover / Focus Path Highlight States */
-.arch-canvas-wrap.has-hover .mod-card {
-  opacity: 0.78;
+.arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.is-unconfigured:hover .mod-name {
+  color: var(--text);
+  font-weight: var(--font-weight-semibold);
 }
-.arch-canvas-wrap.has-hover .mod-card.planned {
-  opacity: 0.22;
+.arch-stage .arch-canvas-wrap .mod-card.autra-btn.autra-btn-ghost.is-unconfigured:focus-visible {
+  background: var(--card);
+  border-color: var(--accent-fg);
+}
+.arch-stage
+  .arch-canvas-wrap
+  .mod-card.autra-btn.autra-btn-ghost.is-unconfigured:focus-visible
+  .mod-name,
+.arch-stage
+  .arch-canvas-wrap.has-hover
+  .mod-card.autra-btn.autra-btn-ghost.is-unconfigured.path-origin
+  .mod-name,
+.arch-stage
+  .arch-canvas-wrap.has-hover
+  .mod-card.autra-btn.autra-btn-ghost.is-unconfigured.path-active
+  .mod-name {
+  color: var(--text);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Hover / Focus Path Highlight States (never degrade readable text via whole-card opacity) */
+.arch-canvas-wrap.has-hover .mod-card {
+  opacity: 1;
 }
 .arch-stage .arch-canvas-wrap.has-hover .mod-card.autra-btn.autra-btn-ghost.path-active {
   opacity: 1;
@@ -466,47 +527,63 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
-}
-.mod-head:has(.companion-tag) {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px;
 }
 .mod-head-right {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-shrink: 0;
 }
+.mod-companion-row {
+  display: flex;
+  align-items: center;
+  margin-block: 1px;
+  min-width: 0;
+}
 .companion-tag {
-  font-size: 11px;
-  line-height: 15px;
-  padding: 0 4px;
-  border-radius: 4px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-control);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--secondary);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 .mod-name {
+  display: block;
   font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-semibold);
   color: var(--text);
   min-width: 0;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mod-type-path {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-regular);
+  color: var(--secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 .mod-card.planned .mod-name {
   color: var(--secondary);
-  font-weight: 400;
+  font-weight: var(--font-weight-regular);
 }
 .mod-metric {
-  font-size: 11px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-regular);
   color: var(--secondary);
-  line-height: 1.25;
   min-width: 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -608,17 +685,12 @@
     }
   }
 }
-@container arch-stage (min-width:1100px) {
+@container arch-stage (min-width: 1100px) {
   .bsw-grid {
     grid-template-columns: 2fr 1fr 4fr 1fr;
   }
-  .bsw-col-system {
-    display: grid;
+  .bsw-system-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-  }
-  .bsw-col-system .bsw-col-head {
-    grid-column: 1/-1;
   }
   .comm-subrow {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -644,16 +716,14 @@
 @container arch-stage (max-width: 840px) {
   .bsw-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto;
+    grid-template-rows: auto auto auto;
     grid-template-areas:
       'system memory'
       'comm comm'
       'io io';
   }
   .bsw-io-cards {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
   }
 }
 
@@ -688,6 +758,7 @@
 @container arch-stage (max-width: 440px) {
   .bsw-grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
     grid-template-areas:
       'system'
       'memory'

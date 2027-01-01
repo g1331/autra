@@ -89,6 +89,17 @@
   --input-focus-border: #005fb8;
   --button-secondary: #e5e5e5;
   --button-secondary-hover: #cccccc;
+  --button-secondary-border-hover: color-mix(
+    in srgb,
+    var(--widget-line) 75%,
+    var(--border-control)
+  );
+  --button-secondary-border-active: color-mix(
+    in srgb,
+    var(--widget-line) 50%,
+    var(--border-control)
+  );
+  --arch-unconfigured-bg: color-mix(in srgb, var(--card) 40%, var(--canvas));
   --selection: #e8e8e8;
   --selection-text: #000000;
   --selection-inactive: #e4e6f1;
@@ -1601,7 +1612,7 @@ button {
   min-height: 26px;
   padding: 4px 10px;
   background: var(--button-secondary);
-  border: var(--border-width) solid var(--border-control);
+  border: var(--border-width) solid var(--widget-line);
   border-radius: var(--radius-control);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
@@ -1614,14 +1625,23 @@ button {
 }
 button:not(:disabled):not([aria-disabled='true']):hover {
   background: var(--button-secondary-hover);
+  border-color: var(--button-secondary-border-hover);
 }
 button:not(:disabled):not([aria-disabled='true']):active {
   background: var(--active);
+  border-color: var(--button-secondary-border-active);
+}
+.ghost-button,
+.icon-button,
+.ghost-button:not(:disabled):not([aria-disabled='true']):hover,
+.ghost-button:not(:disabled):not([aria-disabled='true']):active,
+.icon-button:not(:disabled):not([aria-disabled='true']):hover,
+.icon-button:not(:disabled):not([aria-disabled='true']):active {
+  border-color: transparent;
 }
 .ghost-button,
 .icon-button {
   background: transparent;
-  border-color: transparent;
 }
 .icon-button {
   width: var(--control-height-md);
@@ -1634,8 +1654,10 @@ button:not(:disabled):not([aria-disabled='true']):active {
   color: var(--error);
   border-color: var(--error);
 }
-.danger-button:not(:disabled):not([aria-disabled='true']):hover {
+.danger-button:not(:disabled):not([aria-disabled='true']):hover,
+.danger-button:not(:disabled):not([aria-disabled='true']):active {
   background: var(--error-bg);
+  border-color: var(--error);
 }
 /* Pressed toggles keep their state colours under hover and press. */
 button[aria-pressed='true'],
@@ -1820,9 +1842,11 @@ svg {
 }
 .primary-button:not(:disabled):not([aria-disabled='true']):hover {
   background: var(--primary-hover);
+  border-color: transparent;
 }
 .primary-button:not(:disabled):not([aria-disabled='true']):active {
   background: var(--primary-active);
+  border-color: transparent;
 }
 .primary-button:disabled,
 .primary-button[aria-disabled='true'] {
@@ -1830,9 +1854,13 @@ svg {
   border-color: var(--line);
   color: var(--muted);
 }
-.table-link {
+.table-link,
+.table-link:not(:disabled):not([aria-disabled='true']):hover,
+.table-link:not(:disabled):not([aria-disabled='true']):active {
   background: transparent;
   border-color: transparent;
+}
+.table-link {
   padding: 0;
   text-align: left;
   min-height: 20px;

@@ -2030,41 +2030,39 @@
 }
 
 /* Testbench Topbar Toolchain Doctor Chip & Popover */
-.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip {
-  height: var(--control-height-md);
-  min-height: var(--control-height-md);
-  padding: 0 9px;
+.testbench-stage button.autra-btn.autra-btn-ghost.tb-doctor-chip {
+  height: var(--control-height-sm);
+  min-height: var(--control-height-sm);
+  padding: 0 var(--space-2);
   color: var(--secondary);
   white-space: nowrap;
   flex-shrink: 0;
 }
 .testbench-stage
-  button.autra-btn.autra-btn-secondary.tb-doctor-chip:not(:disabled):not(
-    [aria-disabled='true']
-  ):hover {
+  button.autra-btn.autra-btn-ghost.tb-doctor-chip:not(:disabled):not([aria-disabled='true']):hover {
   background-color: var(--hover);
   color: var(--text);
 }
-.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning,
+.testbench-stage button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-warning,
 .testbench-stage
-  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning:not(:disabled):not(
+  button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-warning:not(:disabled):not(
     [aria-disabled='true']
   ):hover,
 .testbench-stage
-  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-warning:not(:disabled):not(
+  button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-warning:not(:disabled):not(
     [aria-disabled='true']
   ):active {
   border-color: var(--warning);
   background-color: var(--warning-bg);
   color: var(--warning);
 }
-.testbench-stage button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked,
+.testbench-stage button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-blocked,
 .testbench-stage
-  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked:not(:disabled):not(
+  button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-blocked:not(:disabled):not(
     [aria-disabled='true']
   ):hover,
 .testbench-stage
-  button.autra-btn.autra-btn-secondary.tb-doctor-chip.is-blocked:not(:disabled):not(
+  button.autra-btn.autra-btn-ghost.tb-doctor-chip.is-blocked:not(:disabled):not(
     [aria-disabled='true']
   ):active {
   border-color: var(--error);
