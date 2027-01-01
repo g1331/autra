@@ -155,7 +155,7 @@ function readExportedCssAllowlistEntries(sourceText) {
 }
 
 describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell Cascade', () => {
-  test('BOTH legacy anti-drift allowlists are permanently empty (0 / 0) and full 41-stylesheet manifest includes all Wave 3D-3 CSS', () => {
+  test('BOTH legacy anti-drift allowlists are permanently empty (0 / 0) and full 42-stylesheet manifest includes all Wave 3D-3 CSS', () => {
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toEqual([]);
     expect(LEGACY_UI_PRIMITIVE_ALLOWLIST).toHaveLength(0);
 
@@ -175,7 +175,7 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     );
     expect(mutatedCssAllowlist).toHaveLength(1);
 
-    expect(STYLES_IMPORT_ORDER).toHaveLength(41);
+    expect(STYLES_IMPORT_ORDER).toHaveLength(42);
     for (const sheet of WAVE3D3_OWNED_SHEETS) {
       expect(STYLES_IMPORT_ORDER, sheet).toContain(sheet);
     }

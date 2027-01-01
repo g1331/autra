@@ -18,6 +18,12 @@ import { CollapsiblePanel, EmptyState } from '../../shared/ui/Primitives';
 import { SelectField } from '../../shared/ui/SelectField';
 import { iconSize } from '../../shared/ui/icons';
 import { fieldName } from './batchEditing';
+import {
+  annotateReferenceCandidates,
+  classifyReferenceState,
+  sameReferenceState,
+} from './referenceLookup';
+import { ReferenceTargetPeek, SmartReferenceCombobox } from './SmartReferenceCombobox';
 import { areValueStatesEquivalent } from './valueEquivalence';
 import { fieldState, multiplicity } from '../project/projectGroups';
 import { fieldReferenceCandidates, indexProjection } from '../views/model';
@@ -73,6 +79,13 @@ type EquivalentDraft = {
   committed: string;
   typed: string;
 };
+
+function isInsideFieldReferencePortal(target: EventTarget | null, fieldId: string): boolean {
+  const element =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  const portal = element?.closest('[data-reference-popover]');
+  return portal?.getAttribute('data-reference-popover') === fieldId;
+}
 
 export function ParameterCardList({
   controller: c,
@@ -574,6 +587,13 @@ function ParameterCard({
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const applyButtonRef = useRef<HTMLButtonElement>(null);
+  const openReferenceOverlayCountRef = useRef(0);
+  const handleReferenceOverlayOpenChange = useCallback((open: boolean) => {
+    openReferenceOverlayCountRef.current = Math.max(
+      0,
+      openReferenceOverlayCountRef.current + (open ? 1 : -1),
+    );
+  }, []);
   const onReleaseIssuePinRef = useRef(onReleaseIssuePin);
   useLayoutEffect(() => {
     onReleaseIssuePinRef.current = onReleaseIssuePin;
@@ -653,6 +673,12 @@ function ParameterCard({
   const name = fieldName(field);
   const errorId = `field-error-${field.fieldId}`;
   const candidates = fieldReferenceCandidates(c.projection, field);
+  const annotatedCandidates =
+    field.kind === 'reference' && editable ? annotateReferenceCandidates(candidates) : [];
+  const referenceStatus =
+    field.kind === 'reference'
+      ? classifyReferenceState(reference, c.projection, annotatedCandidates)
+      : null;
 
   const stage = (change: ConfigurationChange) => {
     if (!c.busy) c.stageChange(change);
@@ -677,7 +703,12 @@ function ParameterCard({
       value: next,
     });
   };
-  const stageReference = (next: ReferenceState) =>
+  const stageReference = (next: ReferenceState) => {
+    if (c.busy) return;
+    if (sameReferenceState(field.reference, next)) {
+      c.discardChanges(field.fieldId);
+      return;
+    }
     stage({
       op: 'set-reference',
       changeId: field.fieldId,
@@ -685,6 +716,7 @@ function ParameterCard({
       expected: field.reference ?? { state: 'absent' },
       value: next,
     });
+  };
   const beginApplyPressGuard = (button: number | undefined) => {
     if (c.busy) return;
     if (typeof button === 'number' && button !== 0) return;
@@ -766,13 +798,22 @@ function ParameterCard({
   const handleCardBlur = (event: FocusEvent<HTMLElement>) => {
     const nextTarget = event.relatedTarget;
     const stillInsideCard = Boolean(
-      nextTarget instanceof Node &&
-      (cardRef.current?.contains(nextTarget) || contextMenuRef.current?.contains(nextTarget)),
+      (nextTarget instanceof Node &&
+        (cardRef.current?.contains(nextTarget) || contextMenuRef.current?.contains(nextTarget))) ||
+      isInsideFieldReferencePortal(nextTarget, field.fieldId),
     );
     if (stillInsideCard) return;
-    if (nextTarget === null && applyPressRef.current.active) {
-      applyPressRef.current.deferredBlur = true;
+    if (
+      nextTarget === null &&
+      (applyPressRef.current.active || openReferenceOverlayCountRef.current > 0)
+    ) {
+      if (applyPressRef.current.active) {
+        applyPressRef.current.deferredBlur = true;
+      }
       return;
+    }
+    if (focusedFieldRef.current?.fieldId === field.fieldId) {
+      focusedFieldRef.current = null;
     }
     clearApplyPressGuard();
     onReleaseIssuePin();
@@ -831,61 +872,101 @@ function ParameterCard({
 
   let cell: ReactNode;
   if (!editable) {
-    cell = (
-      <span
-        id={control.id}
-        className="readonly-cell mono"
-        tabIndex={-1}
-        data-field-id={field.fieldId}
-        aria-label={name}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
-        onFocus={control.onFocus}
-      >
-        {shownReference ?? (explicit ? lexeme : t('editor.common.unset'))}
-      </span>
-    );
+    cell =
+      field.kind === 'reference' ? (
+        <span className="readonly-ref-cell">
+          <span
+            id={control.id}
+            className="readonly-cell mono"
+            tabIndex={-1}
+            data-field-id={field.fieldId}
+            aria-label={name}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? errorId : undefined}
+            onFocus={control.onFocus}
+          >
+            {shownReference ?? t('editor.common.unset')}
+          </span>
+          {referenceStatus?.status === 'unresolved' ? (
+            <Badge tone="warning" emphasis="inline" icon={null} data-reference-unresolved="true">
+              {t('editor.reference.unresolvedBadge')}
+            </Badge>
+          ) : null}
+          {referenceStatus?.status === 'resolved' ? (
+            <ReferenceTargetPeek
+              projection={c.projection}
+              changes={c.changes}
+              targetId={referenceStatus.targetId}
+              fieldId={field.fieldId}
+              onSelectObject={(targetId) => c.selectObject(targetId)}
+              onOverlayOpenChange={handleReferenceOverlayOpenChange}
+              onPinIssueField={pinIfIssueEditing}
+            />
+          ) : null}
+        </span>
+      ) : (
+        <span
+          id={control.id}
+          className="readonly-cell mono"
+          tabIndex={-1}
+          data-field-id={field.fieldId}
+          aria-label={name}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? errorId : undefined}
+          onFocus={control.onFocus}
+        >
+          {shownReference ?? (explicit ? lexeme : t('editor.common.unset'))}
+        </span>
+      );
   } else if (field.kind === 'reference') {
     cell = (
-      <SelectField
-        id={control.id}
-        dataFieldId={field.fieldId}
-        ariaLabel={name}
-        ariaInvalid={invalid}
-        ariaDescribedBy={invalid ? errorId : undefined}
-        onKeyDown={keyDown}
-        onFocus={control.onFocus}
-        value={
-          reference?.state === 'explicit' && reference.target?.kind === 'existing'
-            ? `${reference.target.objectId}:${reference.dest}`
-            : ''
-        }
-        title={shownReference ?? undefined}
-        onValueChange={(next) => {
-          const candidate = candidates.find((item) => `${item.targetId}:${item.dest}` === next);
-          if (candidate) {
+      <>
+        <SmartReferenceCombobox
+          projection={c.projection}
+          changes={c.changes}
+          field={field}
+          reference={reference}
+          candidates={candidates}
+          name={name}
+          id={control.id}
+          invalid={invalid}
+          errorId={errorId}
+          busy={Boolean(c.busy)}
+          onFocus={control.onFocus}
+          onKeyDown={keyDown}
+          onOverlayOpenChange={handleReferenceOverlayOpenChange}
+          onPinIssueField={pinIfIssueEditing}
+          onRememberFocus={() => rememberFocus(null, null)}
+          onInteractOutsideCard={() => {
+            clearApplyPressGuard();
+            onReleaseIssuePin();
+          }}
+          onSelectObject={(targetId) => c.selectObject(targetId)}
+          onSelectCandidate={(candidate) => {
+            pinIfIssueEditing();
             stageReference({
               state: 'explicit',
               rawPath: candidate.path,
               dest: candidate.dest,
               target: { kind: 'existing', objectId: candidate.targetId },
             });
-          }
-        }}
-        options={[
-          {
-            value: '',
-            label:
-              reference?.state === 'explicit' && reference.target?.kind !== 'existing'
-                ? reference.rawPath
-                : t('editor.objects.chooseTarget'),
-          },
-          ...candidates.map((candidate) => ({
-            value: `${candidate.targetId}:${candidate.dest}`,
-            label: `${candidate.shortName} · ${candidate.path} · ${candidate.dest}`,
-          })),
-        ]}
-      />
+          }}
+          onRemoveReference={() => {
+            stageReference({ state: 'absent' });
+          }}
+        />
+        {referenceStatus?.status === 'resolved' ? (
+          <ReferenceTargetPeek
+            projection={c.projection}
+            changes={c.changes}
+            targetId={referenceStatus.targetId}
+            fieldId={field.fieldId}
+            onSelectObject={(targetId) => c.selectObject(targetId)}
+            onOverlayOpenChange={handleReferenceOverlayOpenChange}
+            onPinIssueField={pinIfIssueEditing}
+          />
+        ) : null}
+      </>
     );
   } else if (field.kind === 'boolean' || field.enumeration.length) {
     cell = (
