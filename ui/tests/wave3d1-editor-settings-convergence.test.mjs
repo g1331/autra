@@ -222,7 +222,7 @@ function verifyFullStylesCascade(overrides = {}) {
     'flex-direction': 'column',
   });
 
-  // P1-2: Long status badges inside ParameterGrid wrap cleanly at word boundaries without clipping.
+  // P1-2: Long status badges inside ParameterCardList wrap cleanly at word boundaries without clipping.
   verifyNode(
     desktopRules,
     'parameter-status-badges.autra-badge',
@@ -230,8 +230,8 @@ function verifyFullStylesCascade(overrides = {}) {
       tag: 'span',
       classes: ['autra-badge'],
       ancestors: [
-        { classes: ['parameter-grid'] },
-        { tag: 'td', classes: ['parameter-status'] },
+        { classes: ['parameter-card-list'] },
+        { classes: ['parameter-status'] },
         { classes: ['parameter-status-stack'] },
         { classes: ['parameter-status-badges'] },
       ],
@@ -350,7 +350,7 @@ function verifyFullStylesCascade(overrides = {}) {
     verifyButton(ruleSet, {
       variant: 'ghost',
       size: 'sm',
-      ancestors: ['configuration-document', 'parameter-grid', { tag: 'th' }],
+      ancestors: ['configuration-document', 'parameter-card-list', 'param-name-head'],
       classes: ['help-toggle'],
       expected: { 'min-height': 'var(--control-height-sm)', color: 'var(--text)' },
       pseudo: 'hover',

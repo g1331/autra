@@ -169,12 +169,14 @@ test('integers accept decimal and 0x input for the range hint and the alternate 
   ).toBe(true);
 });
 
-test('the parameter grid shows definition facts, read-only values as text and the change marks', () => {
+test('the parameter cards show definition facts, read-only values as text and the change marks', () => {
   const c = controller({ changes: [valueChange('Period', '0x20')] });
   const view = render(createElement(ContainerView, { controller: c }));
   const row = view.container.querySelector('[data-parameter-row="Period"]');
-  const cells = [...row.children].map((cell) => cell.textContent);
-  expect(cells.slice(2, 6)).toEqual(['ms', '5', '1..65535', '1..1']);
+  expect(row.querySelector('[data-spec="unit"] .param-spec-val').textContent).toBe('ms');
+  expect(row.querySelector('[data-spec="default"] .param-spec-val').textContent).toBe('5');
+  expect(row.querySelector('[data-spec="range"] .param-spec-val').textContent).toBe('1..65535');
+  expect(row.querySelector('[data-spec="multiplicity"] .param-spec-val').textContent).toBe('1..1');
   expect(row.querySelector('input').value).toBe('0x20');
   expect(row.querySelector('.value-cell small').textContent).toBe('32');
   expect(row.className).toContain('unapplied');
@@ -228,14 +230,14 @@ test('the cell shows its rejection, links it for assistive technology and flags 
   });
   const c = controller({ fieldErrors: { Period: rejection } });
   const view = render(createElement(ContainerView, { controller: c }));
-  const input = view.container.querySelector('[data-field-id="Period"]');
-  expect(input.getAttribute('aria-invalid')).toBe('true');
+  const input = () => view.container.querySelector('[data-field-id="Period"]');
+  expect(input().getAttribute('aria-invalid')).toBe('true');
   const error = view.container.querySelector('#field-error-Period');
-  expect(input.getAttribute('aria-describedby')).toBe(error.id);
+  expect(input().getAttribute('aria-describedby')).toBe(error.id);
   expect(error.textContent).toContain('1–65535');
 
   view.rerender(createElement(ContainerView, { controller: controller() }));
-  expect(input.getAttribute('aria-invalid')).toBe('false');
+  expect(input().getAttribute('aria-invalid')).toBe('false');
   expect(view.container.querySelector('#field-error-Period')).toBeNull();
 
   view.rerender(
@@ -243,7 +245,7 @@ test('the cell shows its rejection, links it for assistive technology and flags 
       controller: controller({ changes: [valueChange('Period', '0x10000')] }),
     }),
   );
-  expect(input.getAttribute('aria-invalid')).toBe('true');
+  expect(input().getAttribute('aria-invalid')).toBe('true');
   expect(view.container.querySelector('#field-error-Period').textContent).toContain(
     translate('editor.objects.outOfRange', { minimum: '1', maximum: '65535' }),
   );
@@ -354,7 +356,7 @@ test('the grid row offers the parameter description as inline help that keeps ed
       name: translate('editor.container.help', { name: 'Period' }),
     }),
   ).toBe(toggle);
-  expect(row.querySelector('th span').textContent).toBe('Period');
+  expect(row.querySelector('.param-name').textContent).toBe('Period');
   // A parameter without description has neither a help button nor an empty help block.
   const mode = view.container.querySelector('[data-parameter-row="Mode"]');
   expect(mode.querySelector('.help-toggle, .field-help')).toBeNull();

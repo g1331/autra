@@ -59,6 +59,23 @@
   color: var(--secondary);
   font-size: var(--font-size-sm);
 }
+.container-lock-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-sm);
+  color: var(--secondary);
+  min-width: 0;
+}
+.container-source-role {
+  flex: none;
+}
 .container-section {
   margin-top: var(--space-4);
 }
@@ -165,33 +182,149 @@
   padding: 0;
   border: 0;
 }
-/* Content-adaptive parameter grid: short metadata columns shrink-to-fit without breaking words
-   or clipping 64-bit ranges / status labels, while name and value absorb remaining width. */
-.parameter-grid {
-  table-layout: auto;
-  width: 100%;
+/* Smart grouped parameter card stream (Issue #1323 Slice 2). */
+.parameter-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
   min-width: 0;
 }
-.parameter-grid .col-name {
-  width: 28%;
+.parameter-object-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
 }
-.parameter-grid .col-unit,
-.parameter-grid .col-default,
-.parameter-grid .col-range,
-.parameter-grid .col-multiplicity,
-.parameter-grid .col-status {
-  width: 1%;
-}
-.parameter-grid thead th {
+.parameter-object-heading {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  color: var(--secondary);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
-.parameter-grid tbody th,
-.parameter-grid td {
-  padding: 6px var(--space-2);
-  overflow-wrap: anywhere;
+.parameter-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
 }
-.parameter-grid tbody th {
-  min-width: 176px;
+.parameter-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+.parameter-group-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.parameter-group-title {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+}
+.parameter-group-attention .parameter-group-title {
+  color: var(--title-fg);
+}
+.parameter-group-count {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.parameter-group-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.configuration-document
+  .parameter-card-list
+  .parameter-group-head
+  button.autra-btn.autra-btn-ghost.parameter-group-toggle {
+  min-height: var(--control-height-sm);
+  height: auto;
+  padding: 2px var(--space-2) 2px var(--space-1);
+  color: var(--secondary);
+  justify-content: flex-start;
+  max-width: 100%;
+}
+.configuration-document
+  .parameter-card-list
+  .parameter-group-head
+  button.autra-btn.autra-btn-ghost.parameter-group-toggle:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+.parameter-group-toggle .autra-btn-content,
+.parameter-group-toggle .autra-btn-label {
+  gap: var(--space-2);
+  min-width: 0;
+}
+.parameter-card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.parameter-group-default-body {
+  padding: 2px 2px 4px;
+}
+.parameter-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 10px var(--space-3);
+  background: var(--canvas);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  min-width: 0;
+  transition:
+    background-color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
+}
+.parameter-card.is-readonly {
+  background: var(--surface);
+}
+.parameter-card.current {
+  background: var(--hover);
+  border-color: var(--border-control);
+}
+.parameter-card.is-locate-highlight {
+  background: var(--selection);
+  color: var(--selection-text);
+}
+.parameter-card.is-locate-highlight .param-name {
+  font-weight: var(--font-weight-semibold);
+  color: var(--selection-text);
+}
+.parameter-card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+  align-items: start;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+.parameter-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 .param-name-head {
   display: flex;
@@ -199,50 +332,138 @@
   gap: var(--space-1);
   min-width: 0;
 }
-.param-name-head > span {
+.param-name {
+  font-size: var(--font-size-md);
+  line-height: var(--line-height-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--text);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.parameter-grid .param-value-cell {
-  min-width: 132px;
-  max-width: 240px;
+.param-sub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
 }
-.parameter-grid .param-cell-nowrap {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-.parameter-grid .param-default-cell {
-  white-space: nowrap;
-  overflow-wrap: normal;
-  max-width: 132px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.parameter-grid .parameter-status {
-  white-space: nowrap;
-  overflow-wrap: normal;
-}
-.parameter-grid tbody th > small {
-  display: block;
+.param-kind {
   color: var(--secondary);
   font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  white-space: nowrap;
 }
-.parameter-grid tr.unapplied > th:first-child {
-  box-shadow: inset 2px 0 var(--warning);
+.param-provenance-badge {
+  flex: none;
 }
-.parameter-grid tr.row-err > th:first-child {
-  box-shadow: inset 2px 0 var(--error);
+.param-provenance-detail {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
 }
-.parameter-grid tr.current {
-  background: var(--hover);
+.parameter-card-specs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--secondary);
 }
-.parameter-grid tr.is-locate-highlight {
-  background: var(--selection);
-  color: var(--selection-text);
+.param-spec-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
 }
-.parameter-grid tr.is-locate-highlight > th:first-child {
+.param-spec-label {
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.param-spec-val {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  max-width: 100%;
+}
+.param-spec-val.param-spec-val-wrap {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.parameter-card-control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.param-lock-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-width) solid var(--line);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  min-width: 0;
+}
+.param-lock-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   font-weight: var(--font-weight-semibold);
-  color: var(--selection-text);
+  color: var(--text);
+  white-space: nowrap;
+  flex: none;
+}
+.param-lock-reason {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.param-lock-hint {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+}
+.param-lock-hint-label {
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.param-lock-hint-path {
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.param-warning-list {
+  color: var(--warning);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.param-warning-list > p,
+.parameter-card .field-error > p {
+  margin: 0;
+}
+.parameter-card .field-error {
+  margin-top: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Precision signal path schematic and flat CAN matrix overview (zero card nesting). */
 .overview-stack {
@@ -435,24 +656,28 @@
   min-width: 0;
   max-width: 100%;
 }
-/* A column of values reads as text; the border appears on hover, focus or error. */
 .value-cell input {
   flex: 1 1 10ch;
   min-width: 72px;
-  padding: var(--space-1) var(--space-2);
-  border-color: transparent;
-  background-color: transparent;
+  height: var(--control-height-md);
+  min-height: var(--control-height-md);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-control);
+  background-color: var(--input);
+  color: var(--text);
 }
-.value-cell input:hover,
-.value-cell input:focus {
+.value-cell input:hover {
   border-color: var(--border-strong);
-  background-color: var(--canvas);
+}
+.value-cell input:focus {
+  border-color: var(--input-focus-border);
 }
 .value-cell > .select-trigger {
   flex: 1 1 0;
   width: 100%;
   min-width: 112px;
-  max-width: clamp(132px, 24cqi, 210px);
+  max-width: 100%;
 }
 .value-cell [aria-invalid='true'] {
   border-color: var(--error);
@@ -468,12 +693,21 @@
   font-variant-numeric: tabular-nums;
 }
 .readonly-cell {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  padding: var(--space-1) 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
   user-select: text;
 }
 .readonly-cell small {
   display: block;
   color: var(--secondary);
   font-family: inherit;
+}
+.parameter-status {
+  min-width: 0;
 }
 .parameter-status-stack {
   display: flex;
@@ -487,7 +721,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 .parameter-status-primary .autra-badge,
@@ -502,75 +736,21 @@
   line-height: 1.3;
   padding-block: 2px;
 }
-.parameter-grid .parameter-status button.autra-btn.autra-btn-secondary.param-apply-btn {
+.parameter-card-list .parameter-status button.autra-btn.autra-btn-secondary.param-apply-btn {
   min-height: var(--control-height-sm);
   height: var(--control-height-sm);
   padding: 0 var(--space-2);
 }
-@container configuration-document (max-width: 860px) {
-  .parameter-grid .col-name {
-    width: 20%;
-  }
-  .parameter-grid thead th,
-  .parameter-grid tbody th,
-  .parameter-grid td {
-    padding: 6px var(--space-1);
-  }
-  .parameter-grid thead th {
-    font-size: var(--font-size-xs);
-  }
-  .parameter-grid tbody th {
-    min-width: 132px;
-  }
-  .parameter-grid .param-value-cell {
-    min-width: 96px;
-    max-width: 140px;
-  }
-  .parameter-grid .value-cell {
-    gap: var(--space-1);
-  }
-  .parameter-grid .value-cell input {
-    flex: 1 1 6ch;
-    min-width: 56px;
-    padding: var(--space-1);
-  }
-  .parameter-grid .value-cell > .select-trigger {
-    min-width: 88px;
-    max-width: 128px;
-  }
-  .parameter-grid .param-cell-nowrap,
-  .parameter-grid .param-default-cell {
-    font-size: var(--font-size-xs);
-  }
-  .parameter-grid .param-default-cell {
-    max-width: 72px;
-  }
-}
 @container configuration-document (max-width: 680px) {
-  .parameter-grid .col-name {
-    width: 16%;
+  .parameter-card-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
-  .parameter-grid tbody th {
-    min-width: 88px;
+  .parameter-card {
+    padding: var(--space-2) 10px;
   }
-  .parameter-grid .param-value-cell {
-    min-width: 72px;
-    max-width: 112px;
-  }
-  .parameter-grid .value-cell {
-    flex-wrap: wrap;
-    row-gap: 2px;
-  }
-  .parameter-grid .value-cell input {
-    flex: 1 1 5ch;
-    min-width: 48px;
-  }
-  .parameter-grid .value-cell > .select-trigger {
-    min-width: 72px;
-    max-width: 104px;
-  }
-  .parameter-grid .param-default-cell {
-    max-width: 56px;
+  .parameter-card .value-cell {
+    gap: var(--space-1);
   }
 }
 .status-unapplied,
@@ -595,11 +775,14 @@
   font-size: var(--font-size-sm);
   overflow-wrap: anywhere;
 }
-.parameter-grid .field-help {
+.parameter-card-list .field-help {
   margin: var(--space-1) 0 0;
   font-weight: var(--font-weight-regular);
 }
-.parameter-grid th button.autra-btn.autra-btn-ghost.help-toggle:not(:disabled) {
+.configuration-document
+  .parameter-card-list
+  .param-name-head
+  button.autra-btn.autra-btn-ghost.help-toggle:not(:disabled) {
   width: var(--control-height-sm);
   height: var(--control-height-sm);
   min-width: var(--control-height-sm);
@@ -607,8 +790,9 @@
   margin-left: 0;
   color: var(--secondary);
 }
-.parameter-grid
-  th
+.configuration-document
+  .parameter-card-list
+  .param-name-head
   button.autra-btn.autra-btn-ghost.help-toggle:not(:disabled):not([aria-disabled='true']):hover {
   color: var(--text);
 }
@@ -616,4 +800,12 @@
   margin: 6px 0;
   padding-left: var(--space-4);
   font-size: var(--font-size-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .parameter-card {
+    transition: none;
+  }
+}
+:root[data-reduced-motion='true'] .parameter-card {
+  transition: none;
 }

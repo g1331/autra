@@ -241,6 +241,120 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.inspector-lock-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) 10px;
+  background: var(--canvas);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  min-width: 0;
+}
+.inspector-lock-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text);
+  min-width: 0;
+}
+.inspector-lock-scope {
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+.inspector-lock-reason-label {
+  font-weight: var(--font-weight-medium);
+  overflow-wrap: anywhere;
+}
+.inspector-lock-detail,
+.inspector-lock-hint {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inspector-lock-hint-label {
+  color: var(--muted);
+}
+.inspector-lock-hint-path {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.inspector-source-row {
+  align-items: flex-start;
+}
+.inspector-source-row > .kv-val {
+  min-width: 0;
+  max-width: 68%;
+  flex-shrink: 1;
+}
+.inspector-source-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.inspector-source-meta > .inspector-meta-val {
+  max-width: 100%;
+}
+.inspector-source-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+.inspector-source-role {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.field-details .kv-row {
+  align-items: flex-start;
+}
+.field-details .kv-val {
+  min-width: 0;
+  max-width: 68%;
+  flex-shrink: 1;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.field-details-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+.field-details-lock-head {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--text);
+  font-size: var(--font-size-xs);
+}
+.field-details-sub {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--muted);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.field-details-editable-hint .mono {
+  color: var(--text);
+}
 .descriptor-field {
   margin: 8px 0 12px;
 }
