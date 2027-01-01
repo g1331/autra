@@ -61,7 +61,9 @@ static struct
     Std_ReturnType rx_result;
     boolean        allow_rx;
     boolean        hold_rx_buffer;
-    boolean        area_held;
+    uint32         copy_ticks;
+    void (*during_copy)(void);
+    boolean area_held;
 } observed; /**< Single-threaded test double state, reset by setUp. */
 
 void
@@ -140,6 +142,17 @@ PduR_CanTpCopyRxData(PduIdType id, const PduInfoType *info, PduLengthType *avail
     if (info->SduLength != 0u)
     {
         TEST_ASSERT_NOT_NULL(info->SduDataPtr);
+        while (observed.copy_ticks > 0u)
+        {
+            --observed.copy_ticks;
+            CanTp_MainFunction();
+        }
+        if (observed.during_copy != NULL_PTR)
+        {
+            void (*callback)(void) = observed.during_copy;
+            observed.during_copy   = NULL_PTR;
+            callback();
+        }
     }
     observed.rx_count += info->SduLength;
     TEST_ASSERT_TRUE(observed.rx_count <= observed.rx_total);
@@ -174,6 +187,8 @@ setUp(void)
 {
     /* The previous test can abort at any assertion, including inside the area double. */
     observed.area_held          = FALSE;
+    observed.copy_ticks         = 0u;
+    observed.during_copy        = NULL_PTR;
     observed.target             = 0u;
     observed.payload_offset     = 0u;
     observed.frame_count        = 0u;
@@ -333,6 +348,168 @@ receive_block_sizes_apply_at_each_flow_control(void)
     TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
     TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
     TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+}
+
+static void
+wait_until_last_cr_tick(void)
+{
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    for (uint32 i = 1u; i < connection.n_cr; ++i)
+    {
+        CanTp_MainFunction();
+    }
+}
+
+static void
+reject_final_cancel(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, CanTp_CancelReceive(RX_NSDU));
+}
+
+/* Verifies: SWS_CanTp_00166, 00312, 00262 */
+static void
+block_and_final_copy_stop_the_old_cr(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size              = 1u;
+    const CanTp_ConfigType routes        = {&segmented, 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    wait_until_last_cr_tick();
+    observed.copy_ticks = 1u;
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x30u, observed.last_frame[0]);
+    wait_until_last_cr_tick();
+    observed.copy_ticks  = connection.n_cr;
+    observed.during_copy = reject_final_cancel;
+    receive_frame(0x22u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
+    CanTp_Shutdown();
+}
+
+/* Verifies: SWS_CanTp_00312, 00313 */
+static void
+in_block_cr_counts_copy_time(void)
+{
+    CanTp_Init(&config);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    wait_until_last_cr_tick();
+    observed.during_copy = reject_final_cancel;
+    observed.copy_ticks  = connection.n_cr - 1u;
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.rx_indications);
+    CanTp_MainFunction();
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error_count);
+    TEST_ASSERT_EQUAL_HEX8(0xc0u, observed.error_id);
+}
+
+/* Verifies: SWS_CanTp_00341, 00223 */
+static void
+block_copy_expiry_obeys_wait_limit(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size              = 1u;
+    const CanTp_ConfigType routes        = {&segmented, 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.hold_rx_buffer = TRUE;
+    observed.copy_ticks     = connection.n_br;
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x31u, observed.last_frame[0]);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    for (uint32 i = 0u; i < connection.n_br; ++i)
+    {
+        CanTp_MainFunction();
+    }
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.error_count);
+    TEST_ASSERT_EQUAL_HEX8(0xc0u, observed.error_id);
+    CanTp_Shutdown();
+}
+
+static void
+queue_ff(void)
+{
+    receive_frame(0x10u, 9u);
+}
+
+static void
+queued_ff_preempts_block_before_flow_control(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size              = 1u;
+    const CanTp_ConfigType routes        = {&segmented, 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.during_copy = queue_ff;
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(9u, observed.rx_total);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.frame_count);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
+    CanTp_Shutdown();
+}
+
+static void
+first_frame_copy_counts_towards_br(void)
+{
+    CanTp_Init(&config);
+    observed.allow_rx       = TRUE;
+    observed.copy_ticks     = connection.n_br;
+    observed.hold_rx_buffer = TRUE;
+    receive_frame(0x10u, 20u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
+    TEST_ASSERT_EQUAL_HEX8(0x31u, observed.last_frame[0]);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    CanTp_Shutdown();
+}
+
+static void
+cancel_and_queue_sf(void)
+{
+    TEST_ASSERT_EQUAL_UINT(E_OK, CanTp_CancelReceive(RX_NSDU));
+    receive_frame(0x02u, 0x51u);
+}
+
+static void
+block_copy_cancellation_discards_stale_result(void)
+{
+    CanTp_ConnectionConfigType segmented = connection;
+    segmented.rx_block_size              = 1u;
+    const CanTp_ConfigType routes        = {&segmented, 1u};
+    CanTp_Init(&routes);
+    observed.allow_rx = TRUE;
+    receive_frame(0x10u, 20u);
+    CanTp_TxConfirmation(TX_NPDU, E_OK);
+    observed.during_copy = cancel_and_queue_sf;
+    receive_frame(0x21u, 0u);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.frame_count);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.rx_indications);
+    TEST_ASSERT_EQUAL_UINT(2u, observed.rx_count);
+    TEST_ASSERT_EQUAL_UINT(E_OK, observed.rx_result);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.error_count);
+    CanTp_Shutdown();
 }
 
 /* Verifies: SWS_CanTp_00325 */
@@ -519,6 +696,12 @@ main(void)
     RUN_TEST(cantp_times_out_without_flow_control);
     RUN_TEST(functional_reception_accepts_only_single_frames);
     RUN_TEST(receive_block_sizes_apply_at_each_flow_control);
+    RUN_TEST(block_and_final_copy_stop_the_old_cr);
+    RUN_TEST(in_block_cr_counts_copy_time);
+    RUN_TEST(block_copy_expiry_obeys_wait_limit);
+    RUN_TEST(first_frame_copy_counts_towards_br);
+    RUN_TEST(queued_ff_preempts_block_before_flow_control);
+    RUN_TEST(block_copy_cancellation_discards_stale_result);
     RUN_TEST(temporarily_unavailable_block_uses_n_br_before_wait);
     RUN_TEST(wait_reloads_n_bs_between_transmit_blocks);
     RUN_TEST(changed_stmin_uses_elapsed_time_at_block_boundary);
