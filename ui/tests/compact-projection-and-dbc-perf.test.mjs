@@ -8,6 +8,8 @@ import {
   hydrateIpcResultAsync,
   hydrateProjectProjection,
   hydrateProjectProjectionAsync,
+  MissingDefinitionTemplatesError,
+  pinCachedDefinitionTemplates,
   resetIpcHydrationCaches,
 } from '../src/ipc/hydrateProjection';
 import {
@@ -23,6 +25,7 @@ import {
   projectionBaseline,
   projectionBaselineAsync,
 } from '../src/features/project/state';
+import { fieldState, groupedObjectTree, objectMarks } from '../src/features/project/projectGroups';
 import { analyzeFrameBitLayout } from '../src/features/views/bitLayout';
 import { useEquivalentFieldDrafts } from '../src/features/views/useEquivalentFieldDrafts';
 
@@ -39,7 +42,7 @@ function makeCompactProjection(fieldCount = 620, options = {}) {
   const objects = [
     { i: 'pkg-0', s: 0, n: 'Extract', k: 0 },
     { i: 'mod-com', p: 0, s: 0, n: 'Com', k: 1, d: 0 },
-    { i: 'pdu-0', p: 1, s: 0, n: 'Pdu0', pa: '/Custom/Pdu0', k: 2, d: 1, ro: true, r: 0 },
+    { i: 'pdu-0', p: 1, s: 0, n: 'Pdu0', pa: '/Custom/Pdu0', k: 2, d: 1, ro: true, r: 0, lk: 0 },
   ];
   const fields = [];
   for (let i = 0; i < fieldCount; i += 1) {
@@ -50,6 +53,8 @@ function makeCompactProjection(fieldCount = 620, options = {}) {
         d: 0,
         v: '256',
         vk: 'string',
+        pv: { kind: 'unconfirmed' },
+        lk: 1,
       });
     } else if (i === 1) {
       fields.push({
@@ -57,6 +62,7 @@ function makeCompactProjection(fieldCount = 620, options = {}) {
         o: 2,
         d: 1,
         r: { t: 1 },
+        pv: { kind: 'definitionDefault' },
       });
     } else if (i === 2) {
       fields.push({
@@ -119,6 +125,10 @@ function makeCompactProjection(fieldCount = 620, options = {}) {
         '/AUTOSAR/EcucDefs/Com/ComIPdu/ComPduRef',
       ],
       reasons: [{ key: 'backend.locked', params: {} }],
+      locks: [
+        { reason: 'readOnlySourceFile', editableHint: 'Make file writable' },
+        { reason: 'unsafeXmlContext', editableHint: null },
+      ],
       fieldDefinitions: [
         {
           d: 2,
@@ -182,22 +192,35 @@ describe('Issue #1327: compact projection hydration, async indexing, and DBC per
     expect(asyncProj.references).toEqual(syncProj.references);
     expect(asyncProj.parentInstanceDefinitions).toEqual(syncProj.parentInstanceDefinitions);
 
-    // Derived vs explicit path override
+    // Derived vs explicit path override + object lock restoration
     expect(asyncProj.objects[0].path).toBe('/Extract');
+    expect(asyncProj.objects[0].lock).toBeNull();
     expect(asyncProj.objects[1].path).toBe('/Extract/Com');
     expect(asyncProj.objects[2].path).toBe('/Custom/Pdu0');
     expect(asyncProj.objects[2].writable).toBe(false);
     expect(asyncProj.objects[2].reason).toEqual({ key: 'backend.locked', params: {} });
+    expect(asyncProj.objects[2].lock).toEqual({
+      reason: 'readOnlySourceFile',
+      editableHint: 'Make file writable',
+    });
 
-    // Monomorphic plain own-property objects sharing immutable enumeration arrays
+    // Monomorphic plain own-property objects sharing immutable enumeration arrays + lock/provenance
     const f0 = asyncProj.fields[0];
     const f4 = asyncProj.fields[4];
     expect(Object.getPrototypeOf(f0)).toBe(Object.prototype);
     expect(Object.hasOwn(f0, 'current')).toBe(true);
     expect(Object.hasOwn(f0, 'definitionId')).toBe(true);
+    expect(Object.hasOwn(f0, 'provenance')).toBe(true);
+    expect(Object.hasOwn(f0, 'lock')).toBe(true);
     expect(f0.enumeration).toBe(f4.enumeration);
     expect(f0.current).toEqual({ state: 'explicit', value: { kind: 'string', lexeme: '256' } });
+    expect(f0.provenance).toEqual({ kind: 'unconfirmed' });
+    expect(f0.lock).toEqual({ reason: 'unsafeXmlContext', editableHint: null });
+    expect(asyncProj.fields[1].provenance).toEqual({ kind: 'definitionDefault' });
+    expect(asyncProj.fields[1].lock).toBeNull();
+    expect(asyncProj.fields[2].provenance).toEqual({ kind: 'userExplicit' });
     expect(asyncProj.fields[5].current).toEqual({ state: 'absent' });
+    expect(asyncProj.fields[5].provenance).toEqual({ kind: 'userExplicit' });
 
     // Reference states + reconstructed edges + extraReferences
     expect(asyncProj.fields[1].reference).toEqual({
@@ -230,8 +253,10 @@ describe('Issue #1327: compact projection hydration, async indexing, and DBC per
     expect(list1.map((t) => t.targetId)).toEqual(['mod-com', 'pdu-0']);
     expect(targetsMap['/Extra/Def'][0].targetId).toBe('ext-1');
 
-    // Definition template cache hit on omittedTemplates + LRU eviction beyond 8 entries
+    // Definition template cache hit on omittedTemplates + request-pinned survival across LRU eviction
     expect(getCachedDefinitionFingerprint()).toBe('def-fp-1');
+    const pinnedDef1 = pinCachedDefinitionTemplates('def-fp-1');
+    expect(pinnedDef1?.fingerprint).toBe('def-fp-1');
     const cachedHit = hydrateProjectProjection(
       makeCompactProjection(10, { definitionFingerprint: 'def-fp-1', omittedTemplates: true }),
     );
@@ -242,10 +267,31 @@ describe('Issue #1327: compact projection hydration, async indexing, and DBC per
         makeCompactProjection(5, { definitionFingerprint: `def-fp-${k}`, omittedTemplates: false }),
       );
     }
-    const evicted = hydrateProjectProjection(
-      makeCompactProjection(5, { definitionFingerprint: 'def-fp-1', omittedTemplates: true }),
+    // Without a request pin, evicted omitted templates MUST throw MissingDefinitionTemplatesError
+    // instead of silently degrading to `{}` and MUST leave the compact payload un-mutated.
+    const evictedSync = makeCompactProjection(5, {
+      definitionFingerprint: 'def-fp-1',
+      omittedTemplates: true,
+    });
+    expect(() => hydrateProjectProjection(evictedSync)).toThrow(MissingDefinitionTemplatesError);
+    expect(evictedSync.compact).toBeDefined();
+    expect(evictedSync.fields).toEqual([]);
+
+    const evictedAsync = makeCompactProjection(620, {
+      definitionFingerprint: 'def-fp-1',
+      omittedTemplates: true,
+    });
+    await expect(hydrateProjectProjectionAsync(evictedAsync, { budgetMs: 2 })).rejects.toThrow(
+      MissingDefinitionTemplatesError,
     );
-    expect(Object.keys(evicted.definitionTemplates)).toEqual([]);
+    expect(evictedAsync.compact).toBeDefined();
+
+    // With the request-level pin held before eviction, hydration succeeds losslessly and re-warms LRU.
+    const pinnedHydrated = hydrateProjectProjection(
+      makeCompactProjection(5, { definitionFingerprint: 'def-fp-1', omittedTemplates: true }),
+      { pinnedTemplates: pinnedDef1 },
+    );
+    expect(Object.keys(pinnedHydrated.definitionTemplates)).toEqual(['/AUTOSAR/EcucDefs/Com']);
 
     // Cancelled async hydration leaves projection un-mutated
     const cancelTarget = makeCompactProjection(620);
@@ -314,6 +360,89 @@ describe('Issue #1327: compact projection hydration, async indexing, and DBC per
     const dirtyProj = { ...projB, dirty: true };
     expect(await projectionBaselineAsync(dirtyProj)).toBeNull();
     expect(projectionBaseline(dirtyProj)).toEqual({});
+  });
+
+  test('fieldState distinguishes absent vs explicit empty references/values and prevents delimiter collisions across sync and async baselines', async () => {
+    const refNull = { current: { state: 'absent' }, reference: null };
+    const refAbsent = { current: { state: 'absent' }, reference: { state: 'absent' } };
+    const refExplicitEmpty = {
+      current: { state: 'absent' },
+      reference: { state: 'explicit', rawPath: '', dest: 'ECUC-CONTAINER-VALUE', target: null },
+    };
+    const refExplicitTagLike = {
+      current: { state: 'absent' },
+      reference: { state: 'explicit', rawPath: 'R', dest: 'ECUC-CONTAINER-VALUE', target: null },
+    };
+    const valExplicitEmpty = {
+      current: { state: 'explicit', value: { kind: 'string', lexeme: '' } },
+      reference: null,
+    };
+    const valDelimiterA = {
+      current: { state: 'explicit', value: { kind: 'string', lexeme: 'a|X:0:' } },
+      reference: null,
+    };
+    const valDelimiterB = {
+      current: { state: 'explicit', value: { kind: 'string', lexeme: 'a' } },
+      reference: { state: 'explicit', rawPath: '', dest: 'ECUC-CONTAINER-VALUE', target: null },
+    };
+
+    const states = [
+      fieldState(refNull),
+      fieldState(refAbsent),
+      fieldState(refExplicitEmpty),
+      fieldState(refExplicitTagLike),
+      fieldState(valExplicitEmpty),
+      fieldState(valDelimiterA),
+      fieldState(valDelimiterB),
+    ];
+    expect(new Set(states).size).toBe(states.length);
+
+    // Sync vs async baseline parity over 520+ fields containing all collision edge cases.
+    const makeBaselineProj = () => {
+      const fields = [
+        { fieldId: 'f-ref-null', objectId: 'obj-1', ...refNull },
+        { fieldId: 'f-ref-absent', objectId: 'obj-1', ...refAbsent },
+        { fieldId: 'f-ref-empty', objectId: 'obj-1', ...refExplicitEmpty },
+        { fieldId: 'f-val-empty', objectId: 'obj-1', ...valExplicitEmpty },
+        { fieldId: 'f-delim-a', objectId: 'obj-1', ...valDelimiterA },
+        { fieldId: 'f-delim-b', objectId: 'obj-1', ...valDelimiterB },
+      ];
+      for (let i = 0; i < 520; i += 1) {
+        fields.push({
+          fieldId: `f-pad-${i}`,
+          objectId: 'obj-1',
+          current: { state: 'explicit', value: { kind: 'integer', lexeme: String(i) } },
+          reference: null,
+        });
+      }
+      return { dirty: false, objects: [], fields };
+    };
+    const syncSaved = projectionBaseline(makeBaselineProj()).savedValues;
+    const asyncSaved = await projectionBaselineAsync(makeBaselineProj(), { budgetMs: 2 });
+    expect(asyncSaved).toEqual(syncSaved);
+
+    // Transitioning a field from absent reference to explicit empty reference MUST mark object modified.
+    const objects = [
+      {
+        objectId: 'obj-1',
+        parentId: null,
+        path: '/Com',
+        shortName: 'Com',
+        kind: 'ECUC-MODULE-CONFIGURATION-VALUES',
+        definitionId: '/AUTOSAR/EcucDefs/Com',
+      },
+    ];
+    const tree = groupedObjectTree(objects);
+    const saved = { 'f-ref': fieldState(refAbsent) };
+    const marks = objectMarks(tree, {
+      objects,
+      fields: [{ fieldId: 'f-ref', objectId: 'obj-1', ...refExplicitEmpty }],
+      diagnostics: [],
+      integrationIssues: [],
+      saved,
+      changes: [],
+    });
+    expect(marks.get('obj-1')?.modified).toBe(true);
   });
 
   test('parseDbcExtractMetadataFromArxmlAsync matches sync single-pass scanner and honors cancellation', async () => {

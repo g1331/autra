@@ -9,6 +9,7 @@ import type {
   ReferenceState,
   ReferenceTarget,
   RuleCoverage,
+  ValueProvenance,
   ValueState,
   WorkbenchCapabilities,
 } from './types';
@@ -16,12 +17,48 @@ import type {
 const EMPTY_STRING_ARRAY: string[] = Object.freeze([]) as unknown as string[];
 const ABSENT_VALUE: ValueState = Object.freeze({ state: 'absent' });
 const ABSENT_REF: ReferenceState = Object.freeze({ state: 'absent' });
+const DEFAULT_PROVENANCE: ValueProvenance = Object.freeze({ kind: 'userExplicit' });
 const ASYNC_HYDRATE_FIELD_THRESHOLD = 500;
 const ASYNC_HYDRATE_CHUNK_SIZE = 512;
 const DEFAULT_HYDRATE_BUDGET_MS = 8;
 
-export interface AsyncHydrationOptions {
-  /** Max synchronous slice duration in ms before yielding a macrotask (default 12 ms). */
+export class MissingDefinitionTemplatesError extends Error {
+  readonly code = 'MISSING_DEFINITION_TEMPLATES';
+  readonly definitionFingerprint: string;
+
+  constructor(definitionFingerprint: string) {
+    super(
+      `Compact projection omitted definition templates for uncached fingerprint: ${definitionFingerprint}`,
+    );
+    this.name = 'MissingDefinitionTemplatesError';
+    this.definitionFingerprint = definitionFingerprint;
+  }
+}
+
+export function isMissingDefinitionTemplatesError(
+  error: unknown,
+): error is MissingDefinitionTemplatesError {
+  return (
+    error instanceof MissingDefinitionTemplatesError ||
+    (typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: unknown }).code === 'MISSING_DEFINITION_TEMPLATES')
+  );
+}
+
+export interface PinnedDefinitionTemplates {
+  readonly fingerprint: string;
+  readonly templates: Record<string, InstanceDefinitionTemplate>;
+}
+
+export interface HydrationOptions {
+  /** Request-scoped definition templates pinned before issuing the IPC call. */
+  pinnedTemplates?: PinnedDefinitionTemplates | null;
+}
+
+export interface AsyncHydrationOptions extends HydrationOptions {
+  /** Max synchronous slice duration in ms before yielding a macrotask (default 8 ms). */
   budgetMs?: number;
   /** Optional cancellation check polled between slices. */
   isCancelled?: () => boolean;
@@ -35,7 +72,7 @@ function nowMs(): number {
 
 function yieldMacrotask(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 0);
+    setTimeout(resolve, 4);
   });
 }
 
@@ -73,6 +110,30 @@ export function getCachedDefinitionFingerprint(): string | null {
     return lastCompactDefinitionFingerprint;
   }
   return null;
+}
+
+/**
+ * Pins a strong in-memory reference to cached definition templates before an IPC
+ * request is dispatched so concurrent LRU evictions while the request is in flight
+ * can never cause a missing-template failure during hydration.
+ */
+export function pinCachedDefinitionTemplates(
+  preferredFingerprint?: string | null,
+): PinnedDefinitionTemplates | null {
+  const candidate =
+    preferredFingerprint && definitionTemplatesCache.has(preferredFingerprint)
+      ? preferredFingerprint
+      : lastCompactDefinitionFingerprint &&
+          definitionTemplatesCache.has(lastCompactDefinitionFingerprint)
+        ? lastCompactDefinitionFingerprint
+        : null;
+  if (!candidate) return null;
+  const templates = definitionTemplatesCache.get(candidate);
+  if (!templates) return null;
+  definitionTemplatesCache.delete(candidate);
+  definitionTemplatesCache.set(candidate, templates);
+  lastCompactDefinitionFingerprint = candidate;
+  return { fingerprint: candidate, templates };
 }
 
 export function resetIpcHydrationCaches(): void {
@@ -116,13 +177,35 @@ type PreparedCompactState = {
   defTemplates: DefinitionDescriptor[];
   fields: FieldDescriptor[];
   references: ReferenceEdge[];
+  resolvedOmittedTemplates: Record<string, InstanceDefinitionTemplate> | null;
 };
 
-function prepareCompactHydration(projection: ProjectProjection): PreparedCompactState | null {
+function resolveOmittedDefinitionTemplates(
+  projection: ProjectProjection,
+  options?: HydrationOptions,
+): Record<string, InstanceDefinitionTemplate> | null {
+  if (!projection.compact?.definitionTemplatesOmitted) return null;
+  const pinned = options?.pinnedTemplates;
+  const cached =
+    definitionTemplatesCache.get(projection.definitionFingerprint) ??
+    (pinned && pinned.fingerprint === projection.definitionFingerprint
+      ? pinned.templates
+      : undefined);
+  if (!cached) {
+    throw new MissingDefinitionTemplatesError(projection.definitionFingerprint);
+  }
+  return cached;
+}
+
+function prepareCompactHydration(
+  projection: ProjectProjection,
+  options?: HydrationOptions,
+): PreparedCompactState | null {
   const compact = projection.compact;
   if (!compact) return null;
 
-  const { kinds, definitionIds, reasons = [] } = compact;
+  const resolvedOmittedTemplates = resolveOmittedDefinitionTemplates(projection, options);
+  const { kinds, definitionIds, reasons = [], locks = [] } = compact;
   const sources = projection.sources ?? [];
 
   const compactObjects = compact.objects;
@@ -150,6 +233,7 @@ function prepareCompactHydration(projection: ProjectProjection): PreparedCompact
       definitionId: obj.d !== undefined && obj.d !== null ? definitionIds[obj.d] : null,
       writable: !obj.ro,
       reason: obj.r !== undefined && obj.r !== null ? (reasons[obj.r] ?? null) : null,
+      lock: obj.lk !== undefined && obj.lk !== null ? (locks[obj.lk] ?? null) : null,
     };
   }
 
@@ -183,6 +267,7 @@ function prepareCompactHydration(projection: ProjectProjection): PreparedCompact
     defTemplates,
     fields: new Array<FieldDescriptor>(compact.fields.length),
     references: [],
+    resolvedOmittedTemplates,
   };
 }
 
@@ -192,7 +277,7 @@ function hydrateCompactFieldRange(
   endIdx: number,
 ): void {
   const { compact, objects, defTemplates, fields, references } = state;
-  const { kinds, reasons = [] } = compact;
+  const { kinds, reasons = [], locks = [] } = compact;
   const compactFields = compact.fields;
   for (let idx = startIdx; idx < endIdx; idx += 1) {
     const cf = compactFields[idx];
@@ -279,6 +364,8 @@ function hydrateCompactFieldRange(
       current,
       reference,
       linkedEdit: cf.l ?? null,
+      provenance: cf.pv ?? DEFAULT_PROVENANCE,
+      lock: cf.lk !== undefined && cf.lk !== null ? (locks[cf.lk] ?? null) : null,
     };
   }
 }
@@ -366,7 +453,13 @@ function finalizeCompactHydration(
 
   let definitionTemplates = projection.definitionTemplates ?? {};
   if (compact.definitionTemplatesOmitted) {
-    definitionTemplates = definitionTemplatesCache.get(projection.definitionFingerprint) ?? {};
+    if (!state.resolvedOmittedTemplates) {
+      throw new MissingDefinitionTemplatesError(projection.definitionFingerprint);
+    }
+    definitionTemplates = state.resolvedOmittedTemplates;
+    if (Object.keys(definitionTemplates).length > 0) {
+      cacheDefinitionTemplates(projection.definitionFingerprint, definitionTemplates);
+    }
   } else if (Object.keys(definitionTemplates).length > 0) {
     cacheDefinitionTemplates(projection.definitionFingerprint, definitionTemplates);
   }
@@ -381,8 +474,11 @@ function finalizeCompactHydration(
   return projection;
 }
 
-export function hydrateProjectProjection(projection: ProjectProjection): ProjectProjection {
-  const state = prepareCompactHydration(projection);
+export function hydrateProjectProjection(
+  projection: ProjectProjection,
+  options?: HydrationOptions,
+): ProjectProjection {
+  const state = prepareCompactHydration(projection, options);
   if (!state) return projection;
   hydrateCompactFieldRange(state, 0, state.compact.fields.length);
   return finalizeCompactHydration(projection, state);
@@ -401,7 +497,7 @@ export async function hydrateProjectProjectionAsync(
   const compact = projection.compact;
   if (!compact) return projection;
   if (compact.fields.length < ASYNC_HYDRATE_FIELD_THRESHOLD) {
-    return hydrateProjectProjection(projection);
+    return hydrateProjectProjection(projection, options);
   }
   const budgetMs = Math.max(2, options?.budgetMs ?? DEFAULT_HYDRATE_BUDGET_MS);
   const isCancelled = options?.isCancelled;
@@ -410,7 +506,7 @@ export async function hydrateProjectProjectionAsync(
   if (isCancelled?.()) return projection;
 
   let sliceStart = nowMs();
-  const state = prepareCompactHydration(projection);
+  const state = prepareCompactHydration(projection, options);
   if (!state) return projection;
 
   const totalFields = state.compact.fields.length;
@@ -446,7 +542,7 @@ function isProjectProjectionLike(value: unknown): value is ProjectProjection {
  * inside a Tauri IPC result (`Capabilities`, `Reply<ProjectProjection>`, or
  * `Reply<{ projection: ProjectProjection, ... }>`).
  */
-export function hydrateIpcResult<T>(command: string, result: T): T {
+export function hydrateIpcResult<T>(command: string, result: T, options?: HydrationOptions): T {
   if (!result || typeof result !== 'object') return result;
   if (command === 'workbench_capabilities') {
     hydrateCapabilities(result as unknown as WorkbenchCapabilities);
@@ -459,12 +555,12 @@ export function hydrateIpcResult<T>(command: string, result: T): T {
   const value = reply.value;
   if (!value || typeof value !== 'object') return result;
   if (isProjectProjectionLike(value)) {
-    hydrateProjectProjection(value);
+    hydrateProjectProjection(value, options);
   } else if (
     'projection' in value &&
     isProjectProjectionLike((value as { projection?: unknown }).projection)
   ) {
-    hydrateProjectProjection((value as { projection: ProjectProjection }).projection);
+    hydrateProjectProjection((value as { projection: ProjectProjection }).projection, options);
   }
   return result;
 }

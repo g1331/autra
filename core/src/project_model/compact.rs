@@ -87,7 +87,6 @@ pub struct CompactObject {
     pub r: Option<u32>,
     /// Index into `CompactProjectionPayload.locks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub lk: Option<u32>,
 }
 
@@ -143,11 +142,9 @@ pub struct CompactField {
     pub l: Option<LinkedEdit>,
     /// Non-default provenance (omitted when `ValueProvenance::UserExplicit`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub pv: Option<ValueProvenance>,
     /// Index into `CompactProjectionPayload.locks`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub lk: Option<u32>,
 }
 
@@ -184,7 +181,6 @@ pub struct CompactProjectionPayload {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reasons: Vec<LocalizedText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub locks: Vec<EditLock>,
     pub field_definitions: Vec<CompactFieldDefinition>,
     pub objects: Vec<CompactObject>,

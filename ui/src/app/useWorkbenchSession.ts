@@ -6,9 +6,11 @@ import { invoke } from '../ipc';
 import {
   COMPACT_PROJECTION_COMMANDS,
   extractReplyProjection,
-  getCachedDefinitionFingerprint,
   hydrateCapabilities,
   hydrateIpcResultAsync,
+  isMissingDefinitionTemplatesError,
+  pinCachedDefinitionTemplates,
+  type PinnedDefinitionTemplates,
 } from '../ipc/hydrateProjection';
 import { indexProjectionAsync } from '../features/views/model/shared';
 import { projectionBaselineAsync } from '../features/project/state';
@@ -185,6 +187,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const testbenchProjectKey = useRef('');
   const ldfPreviewSeq = useRef(0);
   const ldfPickerSeq = useRef(0);
+  const sourceReadSeq = useRef(0);
   const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
 
   const applyCapabilities = useCallback(
@@ -314,12 +317,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
     const fingerprint = capabilities.fingerprint;
     const silentRead = isSilentOperationCommand(command);
     try {
-      const cachedDefFp =
+      const pinnedTemplates =
         COMPACT_PROJECTION_COMMANDS.has(command) && !('knownDefinitionFingerprint' in payload)
-          ? getCachedDefinitionFingerprint()
+          ? pinCachedDefinitionTemplates(capabilities.definitionFingerprint)
           : null;
-      const requestPayload = cachedDefFp
-        ? { ...payload, fingerprint, knownDefinitionFingerprint: cachedDefFp }
+      const requestPayload = pinnedTemplates
+        ? { ...payload, fingerprint, knownDefinitionFingerprint: pinnedTemplates.fingerprint }
         : { ...payload, fingerprint };
       const rawReply = await invoke(
         command,
@@ -335,10 +338,64 @@ export function useWorkbenchSession(): WorkbenchSession & {
       ) as Record<string, unknown> | null;
       const hadCompactPayload = Boolean(rawProj?.compact);
       const isCancelled = () => generation !== epoch.current;
-      const reply = await hydrateIpcResultAsync(command, rawReply, {
-        budgetMs: 8,
-        isCancelled,
-      });
+      let reply: typeof rawReply;
+      try {
+        reply = await hydrateIpcResultAsync(command, rawReply, {
+          budgetMs: 6,
+          isCancelled,
+          pinnedTemplates,
+        });
+      } catch (hydrationError) {
+        if (!isMissingDefinitionTemplatesError(hydrationError)) {
+          throw hydrationError;
+        }
+        if (isCancelled()) {
+          if (silentRead) throw new StaleDeliverySupersededError();
+          throw new ProductError(message('controller.error.staleDelivery'));
+        }
+        if (rawReply.inputFingerprint !== fingerprint) {
+          throw new ProductError(message('controller.error.staleDelivery'));
+        }
+        const recoveryFingerprint = rawReply.capabilities?.fingerprint || fingerprint;
+        const currentFpBeforeRecovery = capabilitiesRef.current?.fingerprint ?? null;
+        if (isStrictlyOlderFingerprint(recoveryFingerprint, currentFpBeforeRecovery)) {
+          throw new StaleDeliverySupersededError();
+        }
+        // Safe read-only recovery: fetch full definition templates via read-only
+        // `project_projection` WITHOUT `knownDefinitionFingerprint`. Never replay
+        // the original command (which may be a mutating write such as DBC import).
+        const recoveryRaw = await invoke('project_projection', {
+          fingerprint: recoveryFingerprint,
+        });
+        const hydratedRecovery = await hydrateIpcResultAsync('project_projection', recoveryRaw, {
+          budgetMs: 6,
+          isCancelled,
+        });
+        if (isCancelled()) {
+          if (silentRead) throw new StaleDeliverySupersededError();
+          throw new ProductError(message('controller.error.staleDelivery'));
+        }
+        const recoveryProjection = extractReplyProjection(hydratedRecovery);
+        if (
+          !recoveryProjection ||
+          recoveryProjection.definitionFingerprint !== hydrationError.definitionFingerprint
+        ) {
+          throw hydrationError;
+        }
+        const recoveredPin: PinnedDefinitionTemplates = {
+          fingerprint: recoveryProjection.definitionFingerprint,
+          templates: recoveryProjection.definitionTemplates ?? {},
+        };
+        if (command === 'project_projection' && hydratedRecovery.inputFingerprint === fingerprint) {
+          reply = hydratedRecovery as unknown as typeof rawReply;
+        } else {
+          reply = await hydrateIpcResultAsync(command, rawReply, {
+            budgetMs: 6,
+            isCancelled,
+            pinnedTemplates: recoveredPin,
+          });
+        }
+      }
       if (isCancelled()) {
         if (silentRead) throw new StaleDeliverySupersededError();
         throw new ProductError(message('controller.error.staleDelivery'));
@@ -347,12 +404,12 @@ export function useWorkbenchSession(): WorkbenchSession & {
         const hydratedProjection = extractReplyProjection(reply);
         if (hydratedProjection && hydratedProjection.fields.length >= 500) {
           await indexProjectionAsync(hydratedProjection, {
-            budgetMs: 8,
+            budgetMs: 6,
             isCancelled,
           });
           if (!isCancelled() && !hydratedProjection.dirty) {
             await projectionBaselineAsync(hydratedProjection, {
-              budgetMs: 8,
+              budgetMs: 6,
               isCancelled,
             });
           }
@@ -506,6 +563,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     epoch.current++;
     capabilitiesVersion.current++;
     cancelSyncSeq.current++;
+    sourceReadSeq.current++;
     resetRefreshCoordinator(refreshCoordinator.current);
     running.current = false;
     changeConfirmation.current?.(false);
@@ -739,6 +797,7 @@ export function useWorkbenchSession(): WorkbenchSession & {
     testbenchProjectKey,
     ldfPreviewSeq,
     ldfPickerSeq,
+    sourceReadSeq,
     liveUdsMeta,
     pendingGuard,
     pendingReplacement,

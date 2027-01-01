@@ -90,7 +90,7 @@ function indexNowMs(): number {
 
 function indexYieldMacrotask(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 0);
+    setTimeout(resolve, 4);
   });
 }
 

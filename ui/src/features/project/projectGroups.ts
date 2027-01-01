@@ -120,10 +120,15 @@ export function multiplicity(lower: number, upper: number | null) {
 export function fieldState(field: Pick<FieldDescriptor, 'current' | 'reference'>): string {
   const val =
     field.current.state === 'explicit'
-      ? `E:${field.current.value.kind}:${field.current.value.lexeme}`
+      ? `E:${field.current.value.kind.length}:${field.current.value.kind}:${field.current.value.lexeme.length}:${field.current.value.lexeme}`
       : 'A';
-  const ref = field.reference?.state === 'explicit' ? field.reference.rawPath : '';
-  return `${val}\0${ref}`;
+  const ref =
+    field.reference == null
+      ? 'N'
+      : field.reference.state === 'absent'
+        ? 'R'
+        : `X:${field.reference.rawPath.length}:${field.reference.rawPath}`;
+  return `${val}|${ref}`;
 }
 
 type BaseMarksCacheEntry = {

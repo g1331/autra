@@ -43,6 +43,7 @@ export interface WorkbenchSession {
   testbenchProjectKey?: RefObject<string>;
   ldfPreviewSeq?: RefObject<number>;
   ldfPickerSeq?: RefObject<number>;
+  sourceReadSeq?: RefObject<number>;
   liveUdsMeta?: RefObject<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;

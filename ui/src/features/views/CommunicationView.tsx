@@ -442,10 +442,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
     let cancelled = false;
     void (async () => {
-      // Yield one frame so the freshly committed frame list paints cleanly before
-      // fetching and time-sliced parsing of large Extract ARXML files begins.
+      // Yield past the freshly committed frame list and post-commit toast/gateway/inspection
+      // paints before fetching and time-sliced parsing of large Extract ARXML files begins.
       await new Promise<void>((resolve) => {
-        setTimeout(resolve, 16);
+        setTimeout(resolve, 260);
       });
       if (cancelled) return;
       const updates: Record<string, ExtractSourceLoadEntry> = {};
@@ -457,9 +457,15 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             sourceId: src.sourceId,
           });
           if (cancelled) return;
+          // Yield a macrotask after IPC JSON deserialization of large Extract ARXML text
+          // so WebKitGTK can deliver pending rAF/timer ticks before starting XML slicing.
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 8);
+          });
+          if (cancelled) return;
           const xml = reply?.value ?? '';
           const parsed: ParsedDbcExtractMeta = await parseDbcExtractMetadataFromArxmlAsync(xml, {
-            budgetMs: 8,
+            budgetMs: 5,
             isCancelled: () => cancelled,
           });
           if (cancelled) return;
@@ -475,6 +481,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         }
       }
       if (!cancelled && Object.keys(updates).length) {
+        // Yield before committing React transition so the final XML slice never shares a
+        // main-thread turn with CommunicationView re-render and model rebuild.
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 8);
+        });
+        if (cancelled) return;
         startTransition(() => {
           setExtractSourceState((prev) => {
             const next = { ...prev, ...updates };

@@ -239,7 +239,7 @@ function baselineNowMs(): number {
 
 function baselineYieldMacrotask(): Promise<void> {
   return new Promise((resolve) => {
-    setTimeout(resolve, 0);
+    setTimeout(resolve, 4);
   });
 }
 
@@ -304,7 +304,9 @@ export async function projectionBaselineAsync(
     }
   }
 
+  if (isCancelled?.()) return null;
   projectionBaselineCache.set(projection, savedValues);
   await baselineYieldMacrotask();
+  if (isCancelled?.()) return null;
   return savedValues;
 }

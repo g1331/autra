@@ -13,6 +13,7 @@ import {
 } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import { hydrateIpcResult } from '../../../ui/src/ipc/hydrateProjection.ts';
 import { launch } from './driver.mjs';
 import { createBuiltinInputs } from './inputs.mjs';
 import {
@@ -242,6 +243,18 @@ export function displayPaths(value) {
   return value;
 }
 
+/**
+ * Hydrates compact IPC projection payloads (both direct `ProjectProjection` replies
+ * and nested `{ projection: ProjectProjection }` outcomes) using the production
+ * `hydrateIpcResult` decoder, then normalizes verbatim Windows paths for comparison.
+ * Preview replies are returned verbatim because they are echoed back to the backend.
+ */
+export function normalizeInvokeReplyValue(command, reply) {
+  if (command.startsWith('preview_')) return reply.value;
+  hydrateIpcResult(command, reply);
+  return displayPaths(reply.value);
+}
+
 export async function openWorkbench(name, options) {
   const session = await launch(name, options);
   const { evaluate, screenshot, resize, key, pointer, media, scratch, platform } = session;
@@ -383,8 +396,8 @@ export async function openWorkbench(name, options) {
       current,
       `${command}: request echo must stay distinct from current capabilities`,
     );
-    // Previews go back to the backend as issued; everything else is compared.
-    return command.startsWith('preview_') ? result.reply.value : displayPaths(result.reply.value);
+    // Previews go back to the backend as issued; everything else is hydrated and compared.
+    return normalizeInvokeReplyValue(command, result.reply);
   }
   async function metrics() {
     const value = await invoke('verification_metrics');

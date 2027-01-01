@@ -1151,6 +1151,10 @@ export type CompactField_Deserialize = {
   /**  Reference state when `field.reference.is_some()`. */
   r?: CompactRefState_Deserialize | null;
   l?: LinkedEdit | null;
+  /**  Non-default provenance (omitted when `ValueProvenance::UserExplicit`). */
+  pv?: ValueProvenance | null;
+  /**  Index into `CompactProjectionPayload.locks`. */
+  lk?: number | null;
 };
 
 export type CompactField_Serialize = {
@@ -1166,6 +1170,10 @@ export type CompactField_Serialize = {
   /**  Reference state when `field.reference.is_some()`. */
   r?: CompactRefState_Serialize | null;
   l?: LinkedEdit | null;
+  /**  Non-default provenance (omitted when `ValueProvenance::UserExplicit`). */
+  pv?: ValueProvenance | null;
+  /**  Index into `CompactProjectionPayload.locks`. */
+  lk?: number | null;
 };
 
 export type CompactObject = CompactObject_Serialize | CompactObject_Deserialize;
@@ -1190,6 +1198,8 @@ export type CompactObject_Deserialize = {
   ro?: boolean;
   /**  Index into `CompactProjectionPayload.reasons`. */
   r?: number | null;
+  /**  Index into `CompactProjectionPayload.locks`. */
+  lk?: number | null;
 };
 
 export type CompactObject_Serialize = {
@@ -1212,6 +1222,8 @@ export type CompactObject_Serialize = {
   ro?: boolean;
   /**  Index into `CompactProjectionPayload.reasons`. */
   r?: number | null;
+  /**  Index into `CompactProjectionPayload.locks`. */
+  lk?: number | null;
 };
 
 export type CompactParentDefs = {
@@ -1240,6 +1252,7 @@ export type CompactProjectionPayload_Deserialize = {
   kinds: string[];
   definitionIds: string[];
   reasons?: LocalizedText[];
+  locks?: EditLock[];
   fieldDefinitions: CompactFieldDefinition_Deserialize[];
   objects: CompactObject_Deserialize[];
   fields: CompactField_Deserialize[];
@@ -1264,6 +1277,7 @@ export type CompactProjectionPayload_Serialize = {
   kinds: string[];
   definitionIds: string[];
   reasons?: LocalizedText[];
+  locks?: EditLock[];
   fieldDefinitions: CompactFieldDefinition_Serialize[];
   objects: CompactObject_Serialize[];
   fields: CompactField_Serialize[];
@@ -2127,6 +2141,8 @@ export type DemEventRequest = {
   nvmBlock: string | null;
 };
 
+export type DerivedSourceKind = 'dbc' | 'ldf' | 'ecuExtract' | 'linkedGroup';
+
 export type DiagnosticApplyResult =
   DiagnosticApplyResult_Serialize | DiagnosticApplyResult_Deserialize;
 
@@ -2297,6 +2313,11 @@ export type DidRequest = {
   nvmBlock: string | null;
 };
 
+export type EditLock = {
+  reason: LockReason;
+  editableHint: string | null;
+};
+
 export type Endpoint = {
   instance: string;
   port: string;
@@ -2452,6 +2473,8 @@ export type FieldDescriptor = {
   current: ValueState;
   reference: ReferenceState | null;
   linkedEdit: LinkedEdit | null;
+  provenance?: ValueProvenance;
+  lock?: EditLock | null;
 } & DefinitionDescriptor;
 
 export type FieldRef =
@@ -3170,6 +3193,20 @@ export type LinkedEdit = {
 
 export type LocalizedText = ProductMessage | string | LocalizedText[];
 
+export type LockReason =
+  | 'readOnlySourceFile'
+  | 'baseLayerImmutable'
+  | 'publishedInformation'
+  | 'configPhaseRestricted'
+  | 'unsafeXmlContext'
+  | 'unsupportedDefinitionSemantics'
+  | 'layerOperationRequired'
+  | 'unsupportedVariationPoint'
+  | 'unsupportedDefinitionEdition'
+  | 'unknownDefinition'
+  | 'duplicateObjectPath'
+  | 'ruleInventoryFault';
+
 export type Metrics = {
   sourceReads: string;
   snapshotBuilds: string;
@@ -3300,6 +3337,7 @@ export type ObjectProjection = {
   definitionId: string | null;
   writable: boolean;
   reason: LocalizedText | null;
+  lock?: EditLock | null;
 };
 
 export type ObjectRef =
@@ -5008,6 +5046,15 @@ export type ValidationWitness = {
 
 export type ValueKind =
   'integer' | 'float' | 'boolean' | 'enumeration' | 'string' | 'function-name' | 'reference';
+
+export type ValueProvenance =
+  | { kind: 'definitionDefault' }
+  | { kind: 'baseInherited'; layer: string; file: string }
+  | { kind: 'projectOverride'; baseValue: TypedValue | null }
+  | { kind: 'variantOverride'; group: string; option: string; baseValue: TypedValue | null }
+  | { kind: 'derived'; sourceKind: DerivedSourceKind; sourceRef: string }
+  | { kind: 'userExplicit' }
+  | { kind: 'unconfirmed' };
 
 export type ValueState = { state: 'absent' } | { state: 'explicit'; value: TypedValue };
 

@@ -225,6 +225,7 @@ pub struct LinkedEdit {
     rename_all = "camelCase",
     rename_all_fields = "camelCase"
 )]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum ValueProvenance {
     DefinitionDefault,
     BaseInherited {
@@ -250,6 +251,7 @@ pub enum ValueProvenance {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum DerivedSourceKind {
     Dbc,
     Ldf,
@@ -259,6 +261,7 @@ pub enum DerivedSourceKind {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum LockReason {
     ReadOnlySourceFile,
     BaseLayerImmutable,
@@ -276,6 +279,7 @@ pub enum LockReason {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct EditLock {
     pub reason: LockReason,
     pub editable_hint: Option<String>,
@@ -293,10 +297,8 @@ pub struct FieldDescriptor {
     pub reference: Option<ReferenceState>,
     pub linked_edit: Option<LinkedEdit>,
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub provenance: ValueProvenance,
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub lock: Option<EditLock>,
 }
 
@@ -327,7 +329,6 @@ pub struct ObjectProjection {
     pub writable: bool,
     pub reason: Option<LocalizedText>,
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub lock: Option<EditLock>,
 }
 

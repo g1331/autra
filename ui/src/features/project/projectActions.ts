@@ -92,11 +92,23 @@ export function buildProjectDirectoryFromParent(parentDir: string, name: string)
 }
 
 const EMPTY_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
+const fallbackSourceReadSeqs = new WeakMap<WorkbenchSession, { current: number }>();
 
-function waitNextPaintFrame(): Promise<void> {
+function getSourceReadSeq(session: WorkbenchSession): { current: number } {
+  if (session.sourceReadSeq) return session.sourceReadSeq;
+  let seq = fallbackSourceReadSeqs.get(session);
+  if (!seq) {
+    seq = { current: 0 };
+    fallbackSourceReadSeqs.set(session, seq);
+  }
+  return seq;
+}
+
+export function waitNextPaintFrame(): Promise<void> {
   return new Promise((resolve) => {
     let settled = false;
     let rafId: number | null = null;
+    let afterRafTimer: ReturnType<typeof setTimeout> | null = null;
     const finish = () => {
       if (settled) return;
       settled = true;
@@ -106,6 +118,11 @@ function waitNextPaintFrame(): Promise<void> {
         typeof window.cancelAnimationFrame === 'function'
       ) {
         window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (afterRafTimer !== null) {
+        clearTimeout(afterRafTimer);
+        afterRafTimer = null;
       }
       clearTimeout(fallbackTimer);
       resolve();
@@ -116,7 +133,10 @@ function waitNextPaintFrame(): Promise<void> {
     if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
       rafId = window.requestAnimationFrame(() => {
         rafId = null;
-        setTimeout(finish, 0);
+        clearTimeout(fallbackTimer);
+        // Yield 4 ms after the paint frame so pending 16 ms timers and input events are
+        // never starved ahead of the next heavy stage on WebKitGTK's software pipeline.
+        afterRafTimer = setTimeout(finish, 4);
       });
     }
   });
@@ -942,6 +962,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             dbcDeltaPreviewInputs: null,
             dbcDeltaDiffPath: '',
           });
+          // Two frames ensure WebKitGTK's software repaint of dialog unmount finishes and
+          // yields at least one clean idle rAF/timer tick before pre-warming the matrix.
+          await waitNextPaintFrame();
+          if (generation !== epoch.current) return outcome;
           await waitNextPaintFrame();
         }
         if (generation !== epoch.current) return outcome;
@@ -1027,9 +1051,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     );
     if (generation !== epoch.current || !appliedWorkspace || !appliedProjection) return;
 
-    // Mount the in-flow success toast on the next paint frame after the updated matrix
-    // commits so `.notice-toast-stack` layout shift does not trigger a synchronous double
-    // layout/paint in the same frame as the freshly mounted frame rows.
+    // Mount the in-flow success toast after the updated matrix paint completes and yields
+    // a clean idle frame so `.notice-toast-stack` layout shift never merges into the mount frame.
+    await waitNextPaintFrame();
+    if (generation !== epoch.current) return;
     await waitNextPaintFrame();
     if (generation !== epoch.current) return;
     if (appliedStats) {
@@ -1057,12 +1082,23 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       const targetSourceId = activeDoc.sourceId;
       const projectionSources = (appliedProjection as ProjectProjection).sources;
       if (projectionSources.some((src) => src.sourceId === targetSourceId)) {
+        const sourceReadSeq = getSourceReadSeq(session);
+        const readSeq = ++sourceReadSeq.current;
+        const isSourceReadCurrent = () => {
+          const live = stateRef.current;
+          return (
+            generation === epoch.current &&
+            sourceReadSeq.current === readSeq &&
+            live.activeDocument.kind === 'source' &&
+            live.activeDocument.sourceId === targetSourceId
+          );
+        };
         try {
           const sourceText = await call('read_project_source', { sourceId: targetSourceId });
-          if (generation !== epoch.current) return;
+          if (!isSourceReadCurrent()) return;
           patchState({ sourceText, activeSourceId: targetSourceId });
         } catch (error) {
-          if (generation !== epoch.current) return;
+          if (!isSourceReadCurrent() || isStaleSupersededError(error)) return;
           patchState({ sourceText: null });
           setNotice({
             tone: 'error',
@@ -1709,14 +1745,26 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         nextActiveDocument.sourceId &&
         nextProjection.sources.some((src) => src.sourceId === nextActiveDocument.sourceId)
       ) {
+        const targetSourceId = nextActiveDocument.sourceId;
+        const sourceReadSeq = getSourceReadSeq(session);
+        const readSeq = ++sourceReadSeq.current;
+        const isSourceReadCurrent = () => {
+          const live = stateRef.current;
+          return (
+            generation === epoch.current &&
+            sourceReadSeq.current === readSeq &&
+            live.activeDocument.kind === 'source' &&
+            live.activeDocument.sourceId === targetSourceId
+          );
+        };
         try {
           const sourceText = await call('read_project_source', {
-            sourceId: nextActiveDocument.sourceId,
+            sourceId: targetSourceId,
           });
-          if (generation !== epoch.current) return;
-          patchState({ sourceText, activeSourceId: nextActiveDocument.sourceId });
+          if (!isSourceReadCurrent()) return;
+          patchState({ sourceText, activeSourceId: targetSourceId });
         } catch (error) {
-          if (generation !== epoch.current) return;
+          if (!isSourceReadCurrent() || isStaleSupersededError(error)) return;
           patchState({ sourceText: null });
           setNotice({
             tone: 'error',
@@ -2316,6 +2364,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   function openDocument(tab: DocumentTab, options?: { recordHistory?: boolean }) {
     const current = stateRef.current;
+    if (!sameTab(current.activeDocument, tab)) {
+      getSourceReadSeq(session).current += 1;
+    }
     const recordHistory = options?.recordHistory !== false && Boolean(current.workspace);
     patchState({
       ...derivedProjectionLoadingPatch(current, tab.kind),
@@ -2790,9 +2841,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         const report = await call('edit_integration', { changes: integrationPayload(current) });
         if (generation !== epoch.current) return false;
         applied = true;
-        patchState({ integrationSavePending: true });
+        patchState({
+          integrationSavePending: true,
+          integrationPreview: null,
+          integrationUnapplied: false,
+          connectionDrafts: [],
+          variantSelection: null,
+          signalDrafts: {},
+        });
         acceptIntegration(report);
-        patchState({ integrationUnapplied: false });
         view = await call('workspace_view');
         if (generation !== epoch.current) return false;
         patchState({ workspace: view, integrationSavePending: false });
@@ -2986,20 +3043,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         : {}),
     });
     openDocument({ kind: 'source', sourceId }, options);
+    const sourceReadSeq = getSourceReadSeq(session);
+    const readSeq = ++sourceReadSeq.current;
+    const isSourceReadCurrent = () => {
+      const current = stateRef.current;
+      return (
+        generation === epoch.current &&
+        sourceReadSeq.current === readSeq &&
+        current.activeDocument.kind === 'source' &&
+        current.activeDocument.sourceId === sourceId &&
+        current.activeSourceId === sourceId
+      );
+    };
     try {
       const contents = await call('read_project_source', { sourceId });
-      const current = stateRef.current;
-      if (
-        generation !== epoch.current ||
-        current.activeDocument.kind !== 'source' ||
-        current.activeDocument.sourceId !== sourceId ||
-        current.activeSourceId !== sourceId
-      )
-        return false;
+      if (!isSourceReadCurrent()) return false;
       patchState({ sourceText: contents });
       return true;
     } catch (error) {
-      if (generation === epoch.current)
+      if (isSourceReadCurrent() && !isStaleSupersededError(error))
         setNotice({
           tone: 'error',
           text: composedMessage('workflow.error.readSource', { error: errorText(error) }),

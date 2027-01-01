@@ -189,20 +189,38 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     height: window.innerHeight,
     scrollbarWidth: 0,
   });
+  const treeCollapsed = treePhase !== 'open';
+  const treeHidden = treePhase === 'hidden';
   useLayoutEffect(() => {
+    if (treeHidden) return;
     const tree = scroller.current;
     if (!tree) return;
-    const syncViewport = () =>
-      setViewport({
-        top: tree.scrollTop,
-        height: tree.clientHeight || window.innerHeight,
-        scrollbarWidth: Math.max(0, tree.offsetWidth - tree.clientWidth),
-      });
+    const syncViewport = () => {
+      const nextTop = tree.scrollTop;
+      const nextHeight = tree.clientHeight || window.innerHeight;
+      const nextScrollbarWidth = Math.max(0, tree.offsetWidth - tree.clientWidth);
+      setViewport((previous) =>
+        previous.top === nextTop &&
+        previous.height === nextHeight &&
+        previous.scrollbarWidth === nextScrollbarWidth
+          ? previous
+          : {
+              top: nextTop,
+              height: nextHeight,
+              scrollbarWidth: nextScrollbarWidth,
+            },
+      );
+    };
     syncViewport();
-    const observer = new ResizeObserver(syncViewport);
-    observer.observe(tree);
-    return () => observer.disconnect();
-  }, []);
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncViewport) : null;
+    observer?.observe(tree);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, [treeHidden]);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(['group:bsw']));
   const [justExpandedParentKey, setJustExpandedParentKey] = useState<string | null>(null);
   const justExpandedTimer = useRef<number | null>(null);
@@ -231,8 +249,6 @@ export function ProjectTree({ controller: c }: { controller: ProjectTreeView }) 
     },
     [],
   );
-  const treeCollapsed = treePhase !== 'open';
-  const treeHidden = treePhase === 'hidden';
   const activeProjection = treeHidden ? null : c.projection;
   const index = useMemo(() => {
     const objects = activeProjection?.objects ?? [];

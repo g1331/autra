@@ -59,66 +59,440 @@ function parseValueTableJson(raw: string | undefined): SignalValueDescription[] 
   }
 }
 
-function decodeXmlEntities(raw: string): string {
-  if (!raw.includes('&')) return raw;
-  return raw.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);/g, (full, entity: string) => {
-    if (entity === 'amp') return '&';
-    if (entity === 'lt') return '<';
-    if (entity === 'gt') return '>';
-    if (entity === 'quot') return '"';
-    if (entity === 'apos') return "'";
-    if (entity.startsWith('#x') || entity.startsWith('#X')) {
-      const code = Number.parseInt(entity.slice(2), 16);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
-    }
-    if (entity.startsWith('#')) {
-      const code = Number.parseInt(entity.slice(1), 10);
-      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
-    }
-    return full;
-  });
+const XML_NS_URI = 'http://www.w3.org/XML/1998/namespace';
+const XMLNS_NS_URI = 'http://www.w3.org/2000/xmlns/';
+const XML_DECL_BODY_RE =
+  /^[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(?:"1\.[0-9]+"|'1\.[0-9]+')(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(?:"[A-Za-z][A-Za-z0-9._-]*"|'[A-Za-z][A-Za-z0-9._-]*'))?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(?:"(?:yes|no)"|'(?:yes|no)'))?[ \t\r\n]*$/;
+
+// Bit 1 = ASCII NCNameStartChar, Bit 2 = ASCII NCNameChar, Bit 4 = XML whitespace.
+const ASCII_CHAR_FLAGS = new Uint8Array(128);
+for (let c = 0x41; c <= 0x5a; c += 1) ASCII_CHAR_FLAGS[c] = 3; // A-Z
+for (let c = 0x61; c <= 0x7a; c += 1) ASCII_CHAR_FLAGS[c] = 3; // a-z
+for (let c = 0x30; c <= 0x39; c += 1) ASCII_CHAR_FLAGS[c] = 2; // 0-9
+ASCII_CHAR_FLAGS[0x5f] = 3; // _
+ASCII_CHAR_FLAGS[0x2d] = 2; // -
+ASCII_CHAR_FLAGS[0x2e] = 2; // .
+ASCII_CHAR_FLAGS[0x20] = 4; // ' '
+ASCII_CHAR_FLAGS[0x09] = 4; // '\t'
+ASCII_CHAR_FLAGS[0x0a] = 4; // '\n'
+ASCII_CHAR_FLAGS[0x0d] = 4; // '\r'
+
+function isXmlWhitespace(code: number): boolean {
+  return code < 128 && (ASCII_CHAR_FLAGS[code] & 4) !== 0;
 }
 
-function localTagName(rawName: string): string {
-  const colon = rawName.indexOf(':');
-  return colon >= 0 ? rawName.slice(colon + 1) : rawName;
+/** XML 1.0 Fifth Edition §2.2 `Char` production (rejects surrogates, C0 controls, FFFE/FFFF). */
+function isXmlChar(cp: number): boolean {
+  return (
+    cp === 0x09 ||
+    cp === 0x0a ||
+    cp === 0x0d ||
+    (cp >= 0x20 && cp <= 0xd7ff) ||
+    (cp >= 0xe000 && cp <= 0xfffd) ||
+    (cp >= 0x10000 && cp <= 0x10ffff)
+  );
 }
 
-function extractGidAttribute(tagContent: string): string | null {
-  const len = tagContent.length;
-  let i = 0;
-  // Skip tag name.
-  while (i < len && tagContent.charCodeAt(i) > 32) i += 1;
-  while (i < len) {
-    while (i < len && tagContent.charCodeAt(i) <= 32) i += 1;
-    if (i >= len || tagContent[i] === '/') break;
-    const nameStart = i;
-    while (
-      i < len &&
-      tagContent.charCodeAt(i) > 32 &&
-      tagContent[i] !== '=' &&
-      tagContent[i] !== '/'
-    ) {
+/** XML Namespaces 1.0 `NCNameStartChar` (`NameStartChar - ':'`) for non-ASCII code points. */
+function isNonAsciiNcNameStartChar(cp: number): boolean {
+  return (
+    (cp >= 0xc0 && cp <= 0xd6) ||
+    (cp >= 0xd8 && cp <= 0xf6) ||
+    (cp >= 0xf8 && cp <= 0x2ff) ||
+    (cp >= 0x370 && cp <= 0x37d) ||
+    (cp >= 0x37f && cp <= 0x1fff) ||
+    cp === 0x200c ||
+    cp === 0x200d ||
+    (cp >= 0x2070 && cp <= 0x218f) ||
+    (cp >= 0x2c00 && cp <= 0x2fef) ||
+    (cp >= 0x3001 && cp <= 0xd7ff) ||
+    (cp >= 0xf900 && cp <= 0xfdcf) ||
+    (cp >= 0xfdf0 && cp <= 0xfffd) ||
+    (cp >= 0x10000 && cp <= 0xeffff)
+  );
+}
+
+/** XML Namespaces 1.0 `NCNameChar` (`NameChar - ':'`) for non-ASCII code points. */
+function isNonAsciiNcNameChar(cp: number): boolean {
+  return (
+    cp === 0xb7 ||
+    (cp >= 0x0300 && cp <= 0x036f) ||
+    cp === 0x203f ||
+    cp === 0x2040 ||
+    isNonAsciiNcNameStartChar(cp)
+  );
+}
+
+function scanNcName(xml: string, start: number, len: number): number {
+  if (start >= len) return -1;
+  const c0 = xml.charCodeAt(start);
+  let pos: number;
+  if (c0 < 128) {
+    if ((ASCII_CHAR_FLAGS[c0] & 1) === 0) return -1;
+    pos = start + 1;
+  } else {
+    const first = xml.codePointAt(start)!;
+    if (!isNonAsciiNcNameStartChar(first)) return -1;
+    pos = start + (first > 0xffff ? 2 : 1);
+  }
+  while (pos < len) {
+    const c = xml.charCodeAt(pos);
+    if (c < 128) {
+      if ((ASCII_CHAR_FLAGS[c] & 2) === 0) break;
+      pos += 1;
+    } else {
+      const cp = xml.codePointAt(pos)!;
+      if (!isNonAsciiNcNameChar(cp)) break;
+      pos += cp > 0xffff ? 2 : 1;
+    }
+  }
+  return pos;
+}
+
+/** Written synchronously by `scanQName` to avoid per-tag/per-attribute object allocation. */
+let lastQNameColon = -1;
+
+/** Scans an XML Namespaces 1.0 `QName` (`NCName (':' NCName)?`), returning end index or `-1`. */
+function scanQName(xml: string, start: number, len: number): number {
+  const firstEnd = scanNcName(xml, start, len);
+  if (firstEnd < 0) {
+    lastQNameColon = -1;
+    return -1;
+  }
+  if (firstEnd < len && xml.charCodeAt(firstEnd) === 58 /* ':' */) {
+    const secondEnd = scanNcName(xml, firstEnd + 1, len);
+    if (secondEnd < 0 || (secondEnd < len && xml.charCodeAt(secondEnd) === 58) /* ':' */) {
+      lastQNameColon = -1;
+      return -1;
+    }
+    lastQNameColon = firstEnd;
+    return secondEnd;
+  }
+  lastQNameColon = -1;
+  return firstEnd;
+}
+
+function validateXmlChars(xml: string, start: number, end: number): boolean {
+  let i = start;
+  while (i < end) {
+    const code = xml.charCodeAt(i);
+    if (code >= 0x20 && code <= 0xd7ff) {
+      i += 1;
+      continue;
+    }
+    if (code === 0x09 || code === 0x0a || code === 0x0d) {
+      i += 1;
+      continue;
+    }
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= end) return false;
+      const low = xml.charCodeAt(i + 1);
+      if (low < 0xdc00 || low > 0xdfff) return false;
+      i += 2;
+      continue;
+    }
+    if (code >= 0xe000 && code <= 0xfffd) {
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function parseNumericCharRef(xml: string, start: number, end: number): number {
+  if (start >= end) return -1;
+  if (xml.charCodeAt(start) === 120 /* 'x' */) {
+    let i = start + 1;
+    if (i >= end) return -1;
+    let cp = 0;
+    while (i < end) {
+      const c = xml.charCodeAt(i);
+      let digit: number;
+      if (c >= 48 && c <= 57) digit = c - 48;
+      else if (c >= 65 && c <= 70) digit = c - 55;
+      else if (c >= 97 && c <= 102) digit = c - 87;
+      else return -1;
+      cp = cp * 16 + digit;
+      if (cp > 0x10ffff) return -1;
       i += 1;
     }
-    const attrName = tagContent.slice(nameStart, i);
-    while (i < len && tagContent.charCodeAt(i) <= 32) i += 1;
-    if (i >= len || tagContent[i] !== '=') continue;
-    i += 1;
-    while (i < len && tagContent.charCodeAt(i) <= 32) i += 1;
-    if (i >= len) break;
-    const quote = tagContent[i];
-    if (quote !== '"' && quote !== "'") break;
-    i += 1;
-    const valStart = i;
-    const valEnd = tagContent.indexOf(quote, valStart);
-    if (valEnd < 0) return null;
-    if (attrName === 'GID') {
-      return decodeXmlEntities(tagContent.slice(valStart, valEnd));
-    }
-    i = valEnd + 1;
+    return isXmlChar(cp) ? cp : -1;
   }
+  let i = start;
+  let cp = 0;
+  while (i < end) {
+    const c = xml.charCodeAt(i);
+    if (c < 48 || c > 57) return -1;
+    cp = cp * 10 + (c - 48);
+    if (cp > 0x10ffff) return -1;
+    i += 1;
+  }
+  return isXmlChar(cp) ? cp : -1;
+}
+
+function decodeXmlEntityAt(
+  xml: string,
+  ampPos: number,
+  limit: number,
+): { value: string; next: number } | null {
+  const semi = xml.indexOf(';', ampPos + 1);
+  if (semi < 0 || semi >= limit) return null;
+  const start = ampPos + 1;
+  const len = semi - start;
+  if (len === 0) return null;
+  if (xml.charCodeAt(start) === 35 /* '#' */) {
+    const cp = parseNumericCharRef(xml, start + 1, semi);
+    if (cp < 0) return null;
+    return { value: String.fromCodePoint(cp), next: semi + 1 };
+  }
+  const name = xml.slice(start, semi);
+  if (name === 'amp') return { value: '&', next: semi + 1 };
+  if (name === 'lt') return { value: '<', next: semi + 1 };
+  if (name === 'gt') return { value: '>', next: semi + 1 };
+  if (name === 'quot') return { value: '"', next: semi + 1 };
+  if (name === 'apos') return { value: "'", next: semi + 1 };
   return null;
+}
+
+/** Fast zero-allocation validator for non-captured XML text / attribute values. */
+function validateXmlTextFast(xml: string, start: number, end: number, isAttr: boolean): boolean {
+  let i = start;
+  while (i < end) {
+    const code = xml.charCodeAt(i);
+    if (code >= 0x20 && code <= 0x7e) {
+      if (code === 38 /* '&' */) {
+        const decoded = decodeXmlEntityAt(xml, i, end);
+        if (!decoded) return false;
+        i = decoded.next;
+        continue;
+      }
+      if (!isAttr && code === 93 /* ']' */) {
+        if (
+          i + 2 < end &&
+          xml.charCodeAt(i + 1) === 93 /* ']' */ &&
+          xml.charCodeAt(i + 2) === 62 /* '>' */
+        ) {
+          return false;
+        }
+      }
+      i += 1;
+      continue;
+    }
+    if (code === 0x0a || code === 0x09 || code === 0x0d) {
+      i += 1;
+      continue;
+    }
+    if (code >= 0x7f && code <= 0xd7ff) {
+      i += 1;
+      continue;
+    }
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= end) return false;
+      const low = xml.charCodeAt(i + 1);
+      if (low < 0xdc00 || low > 0xdfff) return false;
+      i += 2;
+      continue;
+    }
+    if (code >= 0xe000 && code <= 0xfffd) {
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Strictly validates XML 1.0 character data or attribute value text, checking:
+ * - all characters match XML 1.0 `Char` (no lone surrogates or illegal control chars),
+ * - no `]]>` in character data (XML 1.0 §2.4),
+ * - every `&...;` is a valid predefined entity or valid XML 1.0 numeric char ref,
+ * - line endings normalize (`\r\n` / `\r` -> `\n`), and literal whitespace in attributes
+ *   normalizes to `' '` per XML 1.0 §3.3.3.
+ *
+ * Returns `null` when malformed, `''` when valid and `needOutput === false`, or the
+ * decoded string when `needOutput === true`.
+ */
+function processXmlText(
+  xml: string,
+  start: number,
+  end: number,
+  isAttr: boolean,
+  needOutput: boolean,
+): string | null {
+  if (!needOutput) {
+    return validateXmlTextFast(xml, start, end, isAttr) ? '' : null;
+  }
+  let out = '';
+  let segStart = start;
+  let i = start;
+  while (i < end) {
+    const code = xml.charCodeAt(i);
+    if (code === 38 /* '&' */) {
+      const decoded = decodeXmlEntityAt(xml, i, end);
+      if (!decoded) return null;
+      if (needOutput) {
+        if (i > segStart) out += xml.slice(segStart, i);
+        out += decoded.value;
+      }
+      i = decoded.next;
+      segStart = i;
+      continue;
+    }
+    if (code === 13 /* '\r' */) {
+      if (needOutput) {
+        if (i > segStart) out += xml.slice(segStart, i);
+        out += isAttr ? ' ' : '\n';
+      }
+      i += i + 1 < end && xml.charCodeAt(i + 1) === 10 ? 2 : 1;
+      segStart = i;
+      continue;
+    }
+    if (isAttr && (code === 10 /* '\n' */ || code === 9) /* '\t' */) {
+      if (needOutput) {
+        if (i > segStart) out += xml.slice(segStart, i);
+        out += ' ';
+      }
+      i += 1;
+      segStart = i;
+      continue;
+    }
+    if (!isAttr && code === 93 /* ']' */) {
+      if (
+        i + 2 < end &&
+        xml.charCodeAt(i + 1) === 93 /* ']' */ &&
+        xml.charCodeAt(i + 2) === 62 /* '>' */
+      ) {
+        return null;
+      }
+      i += 1;
+      continue;
+    }
+    if (code >= 0x20 && code <= 0xd7ff) {
+      i += 1;
+      continue;
+    }
+    if (code === 0x09 || code === 0x0a) {
+      i += 1;
+      continue;
+    }
+    if (code >= 0xd800 && code <= 0xdbff) {
+      if (i + 1 >= end) return null;
+      const low = xml.charCodeAt(i + 1);
+      if (low < 0xdc00 || low > 0xdfff) return null;
+      i += 2;
+      continue;
+    }
+    if (code >= 0xe000 && code <= 0xfffd) {
+      i += 1;
+      continue;
+    }
+    return null;
+  }
+  if (!needOutput) return '';
+  if (segStart === start) return xml.slice(start, end);
+  if (end > segStart) out += xml.slice(segStart, end);
+  return out;
+}
+
+function normalizeCdataText(
+  xml: string,
+  start: number,
+  end: number,
+  needOutput: boolean,
+): string | null {
+  if (!validateXmlChars(xml, start, end)) return null;
+  if (!needOutput) return '';
+  const slice = xml.slice(start, end);
+  return slice.includes('\r') ? slice.replace(/\r\n?/g, '\n') : slice;
+}
+
+function isOnlyXmlWhitespace(xml: string, start: number, end: number): boolean {
+  for (let i = start; i < end; i += 1) {
+    if (!isXmlWhitespace(xml.charCodeAt(i))) return false;
+  }
+  return true;
+}
+
+/** Scans `<!DOCTYPE ...>` starting at `start` (the index of `<`), handling quotes, comments, PIs, and `[...]`. */
+function scanDoctypeEnd(xml: string, start: number, len: number): number {
+  let pos = start + 9; // after '<!DOCTYPE'
+  if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+  while (pos < len && isXmlWhitespace(xml.charCodeAt(pos))) pos += 1;
+  const nameEnd = scanQName(xml, pos, len);
+  if (nameEnd < 0) return -1;
+  pos = nameEnd;
+
+  let inSubset = false;
+  while (pos < len) {
+    const ch = xml.charCodeAt(pos);
+    if (ch === 34 /* '"' */ || ch === 39 /* "'" */) {
+      const close = xml.indexOf(ch === 34 ? '"' : "'", pos + 1);
+      if (close < 0) return -1;
+      if (!validateXmlChars(xml, pos + 1, close)) return -1;
+      pos = close + 1;
+      continue;
+    }
+    if (!inSubset && ch === 91 /* '[' */) {
+      inSubset = true;
+      pos += 1;
+      continue;
+    }
+    if (inSubset) {
+      if (ch === 93 /* ']' */) {
+        inSubset = false;
+        pos += 1;
+        continue;
+      }
+      if (ch === 60 /* '<' */) {
+        if (xml.startsWith('<!--', pos)) {
+          const dashDash = xml.indexOf('--', pos + 4);
+          if (dashDash < 0 || xml.charCodeAt(dashDash + 2) !== 62) return -1;
+          if (!validateXmlChars(xml, pos + 4, dashDash)) return -1;
+          pos = dashDash + 3;
+          continue;
+        }
+        if (xml.startsWith('<?', pos)) {
+          const end = xml.indexOf('?>', pos + 2);
+          if (end < 0) return -1;
+          if (!validateXmlChars(xml, pos + 2, end)) return -1;
+          pos = end + 2;
+          continue;
+        }
+        // Internal subset markup declaration (e.g. <!ELEMENT ...>, <!ENTITY ...>).
+        pos += 1;
+        while (pos < len) {
+          const inner = xml.charCodeAt(pos);
+          if (inner === 34 || inner === 39) {
+            const close = xml.indexOf(inner === 34 ? '"' : "'", pos + 1);
+            if (close < 0) return -1;
+            if (!validateXmlChars(xml, pos + 1, close)) return -1;
+            pos = close + 1;
+            continue;
+          }
+          if (inner === 62 /* '>' */) {
+            pos += 1;
+            break;
+          }
+          pos += 1;
+        }
+        continue;
+      }
+    } else if (ch === 62 /* '>' */) {
+      return pos;
+    }
+    if (ch >= 0xd800 && ch <= 0xdbff) {
+      if (pos + 1 >= len) return -1;
+      const low = xml.charCodeAt(pos + 1);
+      if (low < 0xdc00 || low > 0xdfff) return -1;
+      pos += 2;
+      continue;
+    }
+    if (!isXmlChar(ch)) return -1;
+    pos += 1;
+  }
+  return -1;
 }
 
 export type ParsedDbcExtractMetadata = {
@@ -126,13 +500,21 @@ export type ParsedDbcExtractMetadata = {
   frames: Map<string, FrameDbcMeta>;
 };
 
+type NsScope = {
+  depth: number;
+  bindings: Map<string, string>;
+};
+
 type ScannerState = {
   xml: string;
   len: number;
+  docStart: number;
   pos: number;
-  sawRootElement: boolean;
+  rootState: 'before' | 'inside' | 'after';
+  sawDoctype: boolean;
   failed: boolean;
   tagStack: string[];
+  nsStack: NsScope[];
   pkgStack: { depth: number; name: string }[];
   activeItem: {
     kind: 'I-SIGNAL' | 'CAN-FRAME';
@@ -151,13 +533,17 @@ type ScannerState = {
 };
 
 function createScannerState(xml: string): ScannerState {
+  const docStart = xml.charCodeAt(0) === 0xfeff ? 1 : 0;
   return {
     xml,
     len: xml.length,
-    pos: 0,
-    sawRootElement: false,
+    docStart,
+    pos: docStart,
+    rootState: 'before',
+    sawDoctype: false,
     failed: false,
     tagStack: [],
+    nsStack: [],
     pkgStack: [],
     activeItem: null,
     captureMode: null,
@@ -169,19 +555,48 @@ function createScannerState(xml: string): ScannerState {
   };
 }
 
+function resolvePrefixUri(state: ScannerState, prefix: string): string | null {
+  if (prefix === 'xml') return XML_NS_URI;
+  for (let i = state.nsStack.length - 1; i >= 0; i -= 1) {
+    const uri = state.nsStack[i].bindings.get(prefix);
+    if (uri !== undefined) return uri;
+  }
+  return null;
+}
+
+function localTagName(rawName: string): string {
+  const colon = rawName.indexOf(':');
+  return colon >= 0 ? rawName.slice(colon + 1) : rawName;
+}
+
 function stepScanner(state: ScannerState, maxTags: number): boolean {
-  const { xml, len, tagStack, pkgStack, signals, frames } = state;
+  const { xml, len, tagStack, nsStack, pkgStack, signals, frames } = state;
   let tagsProcessed = 0;
 
   while (state.pos < len && tagsProcessed < maxTags) {
     const lt = xml.indexOf('<', state.pos);
+    const textEnd = lt < 0 ? len : lt;
+
+    if (textEnd > state.pos) {
+      if (state.rootState !== 'inside') {
+        if (!isOnlyXmlWhitespace(xml, state.pos, textEnd)) {
+          state.failed = true;
+          return true;
+        }
+      } else {
+        const capturing = state.captureMode !== null;
+        const processed = processXmlText(xml, state.pos, textEnd, false, capturing);
+        if (processed === null) {
+          state.failed = true;
+          return true;
+        }
+        if (capturing) state.captureText += processed;
+      }
+    }
+
     if (lt < 0) {
-      if (state.captureMode !== null) state.captureText += xml.slice(state.pos);
       state.pos = len;
       break;
-    }
-    if (lt > state.pos && state.captureMode !== null) {
-      state.captureText += xml.slice(state.pos, lt);
     }
     if (lt + 1 >= len) {
       state.failed = true;
@@ -192,64 +607,137 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
     const nextChar = xml.charCodeAt(lt + 1);
     if (nextChar === 33 /* '!' */) {
       if (xml.startsWith('<!--', lt)) {
-        const end = xml.indexOf('-->', lt + 4);
-        if (end < 0) {
+        // XML 1.0 §2.5 forbids `--` inside comment body and `--->` termination.
+        const dashDash = xml.indexOf('--', lt + 4);
+        if (
+          dashDash < 0 ||
+          dashDash + 2 >= len ||
+          xml.charCodeAt(dashDash + 2) !== 62 /* '>' */ ||
+          !validateXmlChars(xml, lt + 4, dashDash)
+        ) {
           state.failed = true;
           return true;
         }
-        state.pos = end + 3;
+        state.pos = dashDash + 3;
         continue;
       }
       if (xml.startsWith('<![CDATA[', lt)) {
+        if (state.rootState !== 'inside') {
+          state.failed = true;
+          return true;
+        }
         const end = xml.indexOf(']]>', lt + 9);
         if (end < 0) {
           state.failed = true;
           return true;
         }
-        if (state.captureMode !== null) state.captureText += xml.slice(lt + 9, end);
+        const capturing = state.captureMode !== null;
+        // CDATA content is literal character data and MUST NOT decode XML entities.
+        const rawCdata = normalizeCdataText(xml, lt + 9, end, capturing);
+        if (rawCdata === null) {
+          state.failed = true;
+          return true;
+        }
+        if (capturing) state.captureText += rawCdata;
         state.pos = end + 3;
         continue;
       }
-      const end = xml.indexOf('>', lt + 2);
-      if (end < 0) {
-        state.failed = true;
-        return true;
+      if (xml.startsWith('<!DOCTYPE', lt)) {
+        if (state.rootState !== 'before' || state.sawDoctype) {
+          state.failed = true;
+          return true;
+        }
+        state.sawDoctype = true;
+        const end = scanDoctypeEnd(xml, lt, len);
+        if (end < 0) {
+          state.failed = true;
+          return true;
+        }
+        state.pos = end + 1;
+        continue;
       }
-      state.pos = end + 1;
-      continue;
+      state.failed = true;
+      return true;
     }
+
     if (nextChar === 63 /* '?' */) {
       const end = xml.indexOf('?>', lt + 2);
       if (end < 0) {
         state.failed = true;
         return true;
       }
+      const targetEnd = scanNcName(xml, lt + 2, end);
+      if (targetEnd < 0) {
+        state.failed = true;
+        return true;
+      }
+      if (targetEnd < end && !isXmlWhitespace(xml.charCodeAt(targetEnd))) {
+        state.failed = true;
+        return true;
+      }
+      if (!validateXmlChars(xml, targetEnd, end)) {
+        state.failed = true;
+        return true;
+      }
+      const target = xml.slice(lt + 2, targetEnd);
+      if (target.toLowerCase() === 'xml') {
+        if (
+          target !== 'xml' ||
+          lt !== state.docStart ||
+          !XML_DECL_BODY_RE.test(xml.slice(targetEnd, end))
+        ) {
+          state.failed = true;
+          return true;
+        }
+      }
       state.pos = end + 2;
       continue;
     }
 
-    const gt = xml.indexOf('>', lt + 1);
-    if (gt < 0) {
-      state.failed = true;
-      return true;
-    }
-
     if (nextChar === 47 /* '/' */) {
-      let cStart = lt + 2;
-      let cEnd = gt;
-      while (cStart < cEnd && xml.charCodeAt(cStart) <= 32) cStart += 1;
-      while (cEnd > cStart && xml.charCodeAt(cEnd - 1) <= 32) cEnd -= 1;
-      const rawClose = xml.slice(cStart, cEnd);
-      const closeName = localTagName(rawClose);
-      const popped = tagStack.pop();
-      if (popped !== closeName) {
+      if (state.rootState !== 'inside') {
         state.failed = true;
         return true;
       }
+      const expectedClose = tagStack[tagStack.length - 1];
+      const expLen = expectedClose.length;
+      let gt: number;
+      let rawClose: string;
+      if (
+        lt + 2 + expLen < len &&
+        xml.charCodeAt(lt + 2 + expLen) === 62 /* '>' */ &&
+        xml.startsWith(expectedClose, lt + 2)
+      ) {
+        tagStack.pop();
+        gt = lt + 2 + expLen;
+        rawClose = expectedClose;
+      } else {
+        const closeQNameEnd = scanQName(xml, lt + 2, len);
+        if (closeQNameEnd < 0) {
+          state.failed = true;
+          return true;
+        }
+        gt = closeQNameEnd;
+        while (gt < len && isXmlWhitespace(xml.charCodeAt(gt))) gt += 1;
+        if (gt >= len || xml.charCodeAt(gt) !== 62 /* '>' */) {
+          state.failed = true;
+          return true;
+        }
+        rawClose = xml.slice(lt + 2, closeQNameEnd);
+        const popped = tagStack.pop();
+        if (popped !== rawClose) {
+          state.failed = true;
+          return true;
+        }
+      }
       const closedDepth = tagStack.length + 1;
+      if (nsStack.length > 0 && nsStack[nsStack.length - 1].depth === closedDepth) {
+        nsStack.pop();
+      }
+      const closeName = localTagName(rawClose);
 
       if (state.captureMode !== null && closedDepth === state.captureDepth) {
-        const text = decodeXmlEntities(state.captureText).trim();
+        const text = state.captureText.trim();
         if (state.captureMode === 'pkg-name') {
           const topPkg = pkgStack.at(-1);
           if (topPkg && !topPkg.name && text) topPkg.name = text;
@@ -330,24 +818,202 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
       if (closeName === 'AR-PACKAGE' && pkgStack.at(-1)?.depth === closedDepth) {
         pkgStack.pop();
       }
+      if (tagStack.length === 0) {
+        state.rootState = 'after';
+      }
       state.pos = gt + 1;
       continue;
     }
 
-    const selfClosing = xml.charCodeAt(gt - 1) === 47; /* '/' */
-    const innerEnd = selfClosing ? gt - 1 : gt;
-    let nameEnd = lt + 1;
-    while (nameEnd < innerEnd && xml.charCodeAt(nameEnd) > 32) nameEnd += 1;
-    const rawOpen = xml.slice(lt + 1, nameEnd);
-    if (!rawOpen) {
+    // Start tag (or self-closing tag) — reject second root element after root closed.
+    if (state.rootState === 'after') {
       state.failed = true;
       return true;
     }
-    const openName = localTagName(rawOpen);
-    state.sawRootElement = true;
+    const openQNameEnd = scanQName(xml, lt + 1, len);
+    if (openQNameEnd < 0) {
+      state.failed = true;
+      return true;
+    }
+    const openColonIndex = lastQNameColon;
+    const rawOpen = xml.slice(lt + 1, openQNameEnd);
+    const elemPrefix = openColonIndex >= 0 ? xml.slice(lt + 1, openColonIndex) : null;
+    if (elemPrefix === 'xmlns') {
+      state.failed = true;
+      return true;
+    }
+    const openName = openColonIndex >= 0 ? xml.slice(openColonIndex + 1, openQNameEnd) : rawOpen;
+
+    // Quote-aware attribute scan (allows `>` inside quoted attribute values, rejects `<`,
+    // enforces mandatory whitespace between attributes, rejects duplicate attributes, and
+    // validates all XML entities and namespace declarations).
+    let cursor = openQNameEnd;
+    let selfClosing = false;
+    let gidAttr: string | null = null;
+    let firstAttrName: string | null = null;
+    let seenAttrNames: Set<string> | null = null;
+    let localNs: Map<string, string> | null = null;
+    let prefixedAttrs: { prefix: string; local: string }[] | null = null;
+
+    while (cursor < len) {
+      const wsStart = cursor;
+      while (cursor < len && isXmlWhitespace(xml.charCodeAt(cursor))) cursor += 1;
+      const sawSpace = cursor > wsStart;
+      if (cursor >= len) {
+        state.failed = true;
+        return true;
+      }
+      const ch = xml.charCodeAt(cursor);
+      if (ch === 62 /* '>' */) {
+        break;
+      }
+      if (ch === 47 /* '/' */) {
+        if (cursor + 1 >= len || xml.charCodeAt(cursor + 1) !== 62 /* '>' */) {
+          state.failed = true;
+          return true;
+        }
+        selfClosing = true;
+        cursor += 1;
+        break;
+      }
+      if (!sawSpace) {
+        state.failed = true;
+        return true;
+      }
+      const attrQNameStart = cursor;
+      const attrQNameEnd = scanQName(xml, cursor, len);
+      if (attrQNameEnd < 0) {
+        state.failed = true;
+        return true;
+      }
+      const attrColonIndex = lastQNameColon;
+      const attrName = xml.slice(attrQNameStart, attrQNameEnd);
+      if (firstAttrName === null) {
+        firstAttrName = attrName;
+      } else {
+        if (seenAttrNames === null) {
+          if (attrName === firstAttrName) {
+            state.failed = true;
+            return true;
+          }
+          seenAttrNames = new Set([firstAttrName, attrName]);
+        } else if (seenAttrNames.has(attrName)) {
+          state.failed = true;
+          return true;
+        } else {
+          seenAttrNames.add(attrName);
+        }
+      }
+
+      cursor = attrQNameEnd;
+      while (cursor < len && isXmlWhitespace(xml.charCodeAt(cursor))) cursor += 1;
+      if (cursor >= len || xml.charCodeAt(cursor) !== 61 /* '=' */) {
+        state.failed = true;
+        return true;
+      }
+      cursor += 1;
+      while (cursor < len && isXmlWhitespace(xml.charCodeAt(cursor))) cursor += 1;
+      if (cursor >= len) {
+        state.failed = true;
+        return true;
+      }
+      const quote = xml.charCodeAt(cursor);
+      if (quote !== 34 /* '"' */ && quote !== 39 /* "'" */) {
+        state.failed = true;
+        return true;
+      }
+      const valStart = cursor + 1;
+      let valEnd = valStart;
+      while (valEnd < len) {
+        const vc = xml.charCodeAt(valEnd);
+        if (vc === quote) break;
+        if (vc === 60 /* '<' */) {
+          state.failed = true;
+          return true;
+        }
+        valEnd += 1;
+      }
+      if (valEnd >= len) {
+        state.failed = true;
+        return true;
+      }
+
+      const isGid = attrName === 'GID';
+      const isDefaultXmlns = attrName === 'xmlns';
+      const attrPrefix = attrColonIndex >= 0 ? xml.slice(attrQNameStart, attrColonIndex) : null;
+      const isXmlnsDecl = attrPrefix === 'xmlns';
+      const needDecoded = isGid || isDefaultXmlns || isXmlnsDecl;
+      const decoded = processXmlText(xml, valStart, valEnd, true, needDecoded);
+      if (decoded === null) {
+        state.failed = true;
+        return true;
+      }
+
+      if (isGid) {
+        gidAttr = decoded;
+      } else if (isDefaultXmlns) {
+        if (decoded === XML_NS_URI || decoded === XMLNS_NS_URI) {
+          state.failed = true;
+          return true;
+        }
+      } else if (isXmlnsDecl) {
+        const declPrefix = xml.slice(attrColonIndex + 1, attrQNameEnd);
+        if (
+          declPrefix === 'xmlns' ||
+          decoded.length === 0 ||
+          decoded === XMLNS_NS_URI ||
+          (declPrefix === 'xml' ? decoded !== XML_NS_URI : decoded === XML_NS_URI)
+        ) {
+          state.failed = true;
+          return true;
+        }
+        if (localNs === null) localNs = new Map();
+        localNs.set(declPrefix, decoded);
+      } else if (attrPrefix !== null) {
+        const attrLocal = xml.slice(attrColonIndex + 1, attrQNameEnd);
+        if (prefixedAttrs === null) prefixedAttrs = [];
+        prefixedAttrs.push({ prefix: attrPrefix, local: attrLocal });
+      }
+
+      cursor = valEnd + 1;
+    }
+
+    if (cursor >= len || xml.charCodeAt(cursor) !== 62 /* '>' */) {
+      state.failed = true;
+      return true;
+    }
+
+    const nextDepth = tagStack.length + 1;
+    if (localNs !== null) {
+      nsStack.push({ depth: nextDepth, bindings: localNs });
+    }
+    if (elemPrefix !== null && resolvePrefixUri(state, elemPrefix) === null) {
+      state.failed = true;
+      return true;
+    }
+    if (prefixedAttrs !== null) {
+      let expandedSeen: Set<string> | null = null;
+      for (let i = 0; i < prefixedAttrs.length; i += 1) {
+        const { prefix, local } = prefixedAttrs[i];
+        const uri = resolvePrefixUri(state, prefix);
+        if (uri === null) {
+          state.failed = true;
+          return true;
+        }
+        if (prefixedAttrs.length > 1) {
+          const key = `${uri}\0${local}`;
+          if (expandedSeen === null) expandedSeen = new Set([key]);
+          else if (expandedSeen.has(key)) {
+            state.failed = true;
+            return true;
+          } else expandedSeen.add(key);
+        }
+      }
+    }
 
     if (!selfClosing) {
-      tagStack.push(openName);
+      if (state.rootState === 'before') state.rootState = 'inside';
+      tagStack.push(rawOpen);
       const depth = tagStack.length;
 
       if (openName === 'AR-PACKAGE') {
@@ -377,60 +1043,64 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
           values: null,
         };
       } else if (state.activeItem) {
-        if (openName === 'SDG' && !state.activeItem.foundDbcSdg && innerEnd > nameEnd) {
-          const gid = extractGidAttribute(xml.slice(lt + 1, innerEnd));
-          if (gid === 'DbcSource') {
-            state.activeItem.foundDbcSdg = true;
-            state.activeItem.dbcSdgDepth = depth;
-            state.activeItem.values = new Map();
-          }
+        if (openName === 'SDG' && !state.activeItem.foundDbcSdg && gidAttr === 'DbcSource') {
+          state.activeItem.foundDbcSdg = true;
+          state.activeItem.dbcSdgDepth = depth;
+          state.activeItem.values = new Map();
         } else if (
           openName === 'SD' &&
           state.activeItem.dbcSdgDepth >= 0 &&
           depth > state.activeItem.dbcSdgDepth &&
-          innerEnd > nameEnd
+          gidAttr
         ) {
-          const gid = extractGidAttribute(xml.slice(lt + 1, innerEnd));
-          if (gid) {
-            state.captureMode = 'sd';
-            state.captureDepth = depth;
-            state.captureSdGid = gid;
-            state.captureText = '';
-          }
+          state.captureMode = 'sd';
+          state.captureDepth = depth;
+          state.captureSdGid = gidAttr;
+          state.captureText = '';
         }
       }
-    } else if (
-      state.activeItem &&
-      openName === 'SD' &&
-      state.activeItem.dbcSdgDepth >= 0 &&
-      innerEnd > nameEnd
-    ) {
-      const gid = extractGidAttribute(xml.slice(lt + 1, innerEnd));
-      if (gid && state.activeItem.values) {
-        state.activeItem.values.set(gid, '');
+    } else {
+      if (localNs !== null) {
+        nsStack.pop();
+      }
+      if (state.rootState === 'before') {
+        state.rootState = 'after';
+      }
+      if (
+        state.activeItem &&
+        openName === 'SD' &&
+        state.activeItem.dbcSdgDepth >= 0 &&
+        gidAttr &&
+        state.activeItem.values
+      ) {
+        state.activeItem.values.set(gidAttr, '');
       }
     }
-    state.pos = gt + 1;
+    state.pos = cursor + 1;
   }
 
   return state.pos >= len;
 }
 
 function finalizeScanner(state: ScannerState): ParsedDbcExtractMetadata {
-  if (state.failed || !state.sawRootElement || state.tagStack.length !== 0) {
+  if (state.failed || state.rootState !== 'after' || state.tagStack.length !== 0) {
     return { signals: new Map(), frames: new Map() };
   }
   return { signals: state.signals, frames: state.frames };
+}
+
+function mayContainDbcSource(xml: string): boolean {
+  return Boolean(xml && (xml.includes('DbcSource') || xml.includes('&#')));
 }
 
 /**
  * Single-pass zero-DOM ARXML scanner extracting both `<I-SIGNAL>` and `<CAN-FRAME>`
  * `DbcSource` metadata (`factor`, `offset`, `unit`, `min`, `max`, `comment`, `valueTable`,
  * `messageName`, `sourceId`). Avoids constructing multi-megabyte XML DOM trees on the
- * WebView main thread while rejecting malformed XML safely.
+ * WebView main thread while enforcing standard XML 1.0 + Namespaces 1.0 well-formedness.
  */
 export function parseDbcExtractMetadataFromArxml(xml: string): ParsedDbcExtractMetadata {
-  if (!xml || !xml.includes('DbcSource')) {
+  if (!mayContainDbcSource(xml)) {
     return { signals: new Map(), frames: new Map() };
   }
   const state = createScannerState(xml);
@@ -447,7 +1117,7 @@ export async function parseDbcExtractMetadataFromArxmlAsync(
   xml: string,
   options?: { budgetMs?: number; isCancelled?: () => boolean },
 ): Promise<ParsedDbcExtractMetadata> {
-  if (!xml || !xml.includes('DbcSource')) {
+  if (!mayContainDbcSource(xml)) {
     return { signals: new Map(), frames: new Map() };
   }
   const budgetMs = options?.budgetMs ?? 8;
@@ -460,11 +1130,12 @@ export async function parseDbcExtractMetadataFromArxmlAsync(
     const sliceStart = now();
     let done = false;
     while (!done) {
-      done = stepScanner(state, 512);
+      done = stepScanner(state, 128);
       if (done || now() - sliceStart >= budgetMs) break;
     }
     if (done) return finalizeScanner(state);
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    // Yield >= 4 ms so pending 16 ms timers and rAF ticks in WebKitGTK are never starved by 0 ms timer chains.
+    await new Promise<void>((resolve) => setTimeout(resolve, 4));
   }
 }
 
