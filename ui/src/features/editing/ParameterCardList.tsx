@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { FocusEvent, KeyboardEvent, MutableRefObject, ReactNode } from 'react';
 import { ChevronRight, CircleQuestionMark, CircleX, Lock, TriangleAlert } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
@@ -573,6 +573,36 @@ function ParameterCard({
   const cardRef = useRef<HTMLElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const applyButtonRef = useRef<HTMLButtonElement>(null);
+  const onReleaseIssuePinRef = useRef(onReleaseIssuePin);
+  useLayoutEffect(() => {
+    onReleaseIssuePinRef.current = onReleaseIssuePin;
+  }, [onReleaseIssuePin]);
+  const applyPressRef = useRef<{
+    active: boolean;
+    deferredBlur: boolean;
+    cleanupListeners: (() => void) | null;
+    fallbackTimer: number | null;
+  }>({
+    active: false,
+    deferredBlur: false,
+    cleanupListeners: null,
+    fallbackTimer: null,
+  });
+  const clearApplyPressGuard = useCallback(() => {
+    const state = applyPressRef.current;
+    if (state.fallbackTimer !== null) {
+      window.clearTimeout(state.fallbackTimer);
+      state.fallbackTimer = null;
+    }
+    if (state.cleanupListeners) {
+      state.cleanupListeners();
+      state.cleanupListeners = null;
+    }
+    state.active = false;
+    state.deferredBlur = false;
+  }, []);
+  useEffect(() => clearApplyPressGuard, [clearApplyPressGuard]);
 
   // Preserve keyboard focus & caret when editing transitions a card across groups.
   useLayoutEffect(() => {
@@ -655,11 +685,72 @@ function ParameterCard({
       expected: field.reference ?? { state: 'absent' },
       value: next,
     });
+  const beginApplyPressGuard = (button: number | undefined) => {
+    if (c.busy) return;
+    if (typeof button === 'number' && button !== 0) return;
+    const state = applyPressRef.current;
+    if (state.fallbackTimer !== null) {
+      window.clearTimeout(state.fallbackTimer);
+      state.fallbackTimer = null;
+    }
+    if (state.active) return;
+
+    const finishPress = (immediate: boolean) => {
+      if (immediate) {
+        const shouldRelease = state.deferredBlur;
+        clearApplyPressGuard();
+        if (shouldRelease) {
+          onReleaseIssuePinRef.current();
+        }
+        return;
+      }
+      if (state.fallbackTimer !== null) return;
+      state.fallbackTimer = window.setTimeout(() => {
+        const shouldRelease = state.deferredBlur;
+        clearApplyPressGuard();
+        if (shouldRelease) {
+          onReleaseIssuePinRef.current();
+        }
+      }, 0);
+    };
+
+    const handleGlobalRelease = (event: Event) => {
+      const target = event.target;
+      const releasedOnApply = Boolean(
+        target instanceof Node && applyButtonRef.current?.contains(target),
+      );
+      finishPress(!releasedOnApply);
+    };
+    const handleGlobalCancel = () => {
+      finishPress(true);
+    };
+    const handleWindowBlur = (event: Event) => {
+      if (event.target === window) {
+        finishPress(true);
+      }
+    };
+
+    window.addEventListener('pointerup', handleGlobalRelease, true);
+    window.addEventListener('mouseup', handleGlobalRelease, true);
+    window.addEventListener('pointercancel', handleGlobalCancel, true);
+    window.addEventListener('blur', handleWindowBlur, false);
+
+    state.active = true;
+    state.deferredBlur = false;
+    state.cleanupListeners = () => {
+      window.removeEventListener('pointerup', handleGlobalRelease, true);
+      window.removeEventListener('mouseup', handleGlobalRelease, true);
+      window.removeEventListener('pointercancel', handleGlobalCancel, true);
+      window.removeEventListener('blur', handleWindowBlur, false);
+    };
+  };
   const apply = () => {
+    clearApplyPressGuard();
     onReleaseIssuePin();
     void c.applyField(field.fieldId);
   };
   const revert = () => {
+    clearApplyPressGuard();
     onEquivalentDraftChange(null);
     onReleaseIssuePin();
     if (staged) c.discardChanges(field.fieldId);
@@ -669,15 +760,22 @@ function ParameterCard({
       onPinIssueField();
     }
   };
+  const handleCardFocus = () => {
+    applyPressRef.current.deferredBlur = false;
+  };
   const handleCardBlur = (event: FocusEvent<HTMLElement>) => {
-    const nextTarget = event.relatedTarget as Node | null;
+    const nextTarget = event.relatedTarget;
     const stillInsideCard = Boolean(
-      nextTarget &&
+      nextTarget instanceof Node &&
       (cardRef.current?.contains(nextTarget) || contextMenuRef.current?.contains(nextTarget)),
     );
-    if (!stillInsideCard) {
-      onReleaseIssuePin();
+    if (stillInsideCard) return;
+    if (nextTarget === null && applyPressRef.current.active) {
+      applyPressRef.current.deferredBlur = true;
+      return;
     }
+    clearApplyPressGuard();
+    onReleaseIssuePin();
   };
   const hasEquivalentDraft =
     !staged &&
@@ -689,6 +787,7 @@ function ParameterCard({
     // Enter during IME composition commits the candidate, not the value.
     if (event.nativeEvent.isComposing) return;
     if (event.key === 'Escape') {
+      clearApplyPressGuard();
       onReleaseIssuePin();
       if (staged || hasEquivalentDraft) {
         // Escape reverts this cell only; it must not also close a tool window.
@@ -893,6 +992,7 @@ function ParameterCard({
       ref={cardRef}
       data-parameter-row={field.fieldId}
       data-parameter-group={group}
+      onFocus={handleCardFocus}
       onBlur={handleCardBlur}
       className={[
         'parameter-card',
@@ -1010,11 +1110,14 @@ function ParameterCard({
                 {staged ? (
                   <div className="parameter-status-primary">
                     <Button
+                      ref={applyButtonRef}
                       variant="secondary"
                       size="sm"
                       className="param-apply-btn"
                       disabled={Boolean(c.busy)}
                       disabledReason={c.busy ? text(c.busy) : undefined}
+                      onPointerDown={(event) => beginApplyPressGuard(event.button)}
+                      onMouseDown={(event) => beginApplyPressGuard(event.button)}
                       onClick={apply}
                     >
                       {t('action.applyParameter')}
