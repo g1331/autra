@@ -1,24 +1,14 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
-import type { CSSProperties, KeyboardEvent } from 'react';
-import { CircleQuestionMark, CircleX, TriangleAlert } from 'lucide-react';
-import { ContextMenu } from 'radix-ui';
+import { useLayoutEffect, useMemo, useRef, useState, Fragment } from 'react';
+import type { CSSProperties } from 'react';
+import { Lock, TriangleAlert } from 'lucide-react';
 import { useLocale, type I18nKey } from '../../i18n';
-import { editorValueKindKeys } from '../../i18n/editors';
 import type { Workbench } from '../../app/useWorkbench';
-import type {
-  ConfigurationChange,
-  FieldDescriptor,
-  ObjectProjection,
-  ReferenceState,
-  ValueState,
-} from '../../ipc/types';
+import type { ObjectProjection } from '../../ipc/types';
 import { Badge, Banner, Button, FilterBar, PageHeader, Section } from '../../shared/ui';
-import { fieldName } from './batchEditing';
-import { areValueStatesEquivalent, parseIntegerLexeme } from './valueEquivalence';
 import { buildCanMatrix, buildStackNodes, type OverviewStackModule } from './canOverview';
 import { iconSize } from '../../shared/ui/icons';
 import { objectRoleClass } from '../project/objectRole';
-import { fieldState, groupedObjectTree, moduleLabel, multiplicity } from '../project/projectGroups';
+import { groupedObjectTree, moduleLabel, multiplicity } from '../project/projectGroups';
 import type { ObjectMarks, TreeNode } from '../project/projectGroups';
 import { MarkIcons, markLabels, useObjectMarks } from './ObjectMarks';
 import {
@@ -29,17 +19,26 @@ import {
   definitionName,
 } from './ObjectMenu';
 import { BatchBar, ObjectEditor } from './ObjectEditor';
+import { ParameterCardList } from './ParameterCardList';
+import {
+  alternateBase,
+  formatSourceRoleHint,
+  outsideRange,
+  parseInteger,
+  resolveObjectEditLock,
+  stagedField,
+} from './fieldMetadata';
 import { Tabs, tabPanelProps } from '../project/Tabs';
 import { profileLabel } from '../../shared/ui/labels';
 import { EmptyState } from '../../shared/ui/Primitives';
-import { SelectField } from '../../shared/ui/SelectField';
 import {
-  fieldReferenceCandidates,
   findModuleRootObjects,
   indexProjection,
   LIN_ARCH_MODULES,
   parentInstanceDefinitionOptions,
 } from '../views/model';
+
+export { alternateBase, outsideRange, parseInteger, stagedField };
 
 type ConfigurationView = Workbench;
 
@@ -54,56 +53,6 @@ const OVERVIEW_MODULE_ROLE_KEY: Record<OverviewStackModule, I18nKey> = {
   PduR: 'editor.overview.role.PduR',
   Rte: 'editor.overview.role.Rte',
 };
-
-const LINKED_EDIT_KIND_KEY: Partial<Record<string, I18nKey>> = {
-  'transport-policy': 'editor.container.linked.transport-policy',
-  'transport-length': 'editor.container.linked.transport-length',
-  'signal-setting': 'editor.container.linked.signal-setting',
-  'can-id': 'editor.container.linked.can-id',
-  'application-period': 'editor.container.linked.application-period',
-  'application-com-period': 'editor.container.linked.application-com-period',
-};
-
-/** Decimal or `0x` hexadecimal integer lexeme, as the backend accepts it; null otherwise. */
-export function parseInteger(lexeme: string): bigint | null {
-  return parseIntegerLexeme(lexeme);
-}
-
-/** The other base of an integer lexeme: hexadecimal for decimal input and the reverse. */
-export function alternateBase(lexeme: string): string | null {
-  const value = parseInteger(lexeme);
-  if (value === null) return null;
-  if (/0x/i.test(lexeme)) return value.toString();
-  const magnitude = value < 0n ? -value : value;
-  return `${value < 0n ? '-' : ''}0x${magnitude.toString(16).toUpperCase()}`;
-}
-
-/** Immediate hint only; the backend still validates on apply. Lexemes can exceed Number precision. */
-export function outsideRange(
-  lexeme: string,
-  field: Pick<FieldDescriptor, 'minimum' | 'maximum'>,
-): boolean {
-  const value = parseInteger(lexeme);
-  if (value === null) return false;
-  try {
-    return (
-      (field.minimum !== null && value < BigInt(field.minimum)) ||
-      (field.maximum !== null && value > BigInt(field.maximum))
-    );
-  } catch {
-    return false;
-  }
-}
-
-/** The staged value or reference change of an existing field. */
-export function stagedField(changes: readonly ConfigurationChange[], fieldId: string) {
-  return changes.find(
-    (change): change is Extract<ConfigurationChange, { op: 'set-value' | 'set-reference' }> =>
-      (change.op === 'set-value' || change.op === 'set-reference') &&
-      change.field.kind === 'existing' &&
-      change.field.fieldId === fieldId,
-  );
-}
 
 type View = 'container' | 'objects';
 
@@ -146,7 +95,7 @@ export function ConfigurationDocument({ controller: c }: { controller: Configura
 }
 
 export function ContainerView({ controller: c }: { controller: ConfigurationView }) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const lookup = indexProjection(c.projection);
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
@@ -161,6 +110,9 @@ export function ContainerView({ controller: c }: { controller: ConfigurationView
       : [object];
   const definition =
     object.definitionId && object.definitionId !== object.kind ? object.definitionId : null;
+  const objectSource = c.projection.sources?.find((entry) => entry.sourceId === object.sourceId);
+  const objectLock = selected.length === 1 ? resolveObjectEditLock(object, objectSource) : null;
+  const sourceRoleLabel = formatSourceRoleHint(objectSource?.roleHint, t);
   return (
     <>
       <PageHeader
@@ -180,10 +132,55 @@ export function ContainerView({ controller: c }: { controller: ConfigurationView
         subtitle={object.path}
       />
       {definition ? <p className="mono path-text container-definition">{definition}</p> : null}
+      {objectLock ? (
+        <div
+          className="container-lock-notice"
+          data-lock-scope={objectLock.scope}
+          data-lock-reason={objectLock.reason ?? 'legacy'}
+        >
+          <span className="param-lock-scope">
+            <Lock size={12} aria-hidden="true" />
+            <span>{t(objectLock.scopeLabelKey)}</span>
+          </span>
+          <span className="param-lock-reason">
+            {objectLock.reasonLabelKey && objectLock.reasonDetailKey ? (
+              <>
+                <strong>{t(objectLock.reasonLabelKey)}</strong>
+                {' · '}
+                {t(objectLock.reasonDetailKey)}
+              </>
+            ) : objectLock.fallbackReason ? (
+              text(objectLock.fallbackReason)
+            ) : (
+              t('editor.objects.noCapability')
+            )}
+          </span>
+          {sourceRoleLabel && objectSource?.roleHint ? (
+            <Badge
+              tone="info"
+              emphasis="inline"
+              icon={null}
+              className="container-source-role"
+              data-source-role-hint={objectSource.roleHint}
+              title={objectSource.roleHint}
+            >
+              {sourceRoleLabel}
+            </Badge>
+          ) : null}
+          {objectLock.editableHint ? (
+            <span className="param-lock-hint" data-editable-hint={objectLock.editableHint}>
+              <span className="param-lock-hint-label">{t('editor.lock.editableWhere')}</span>
+              <span className="mono param-lock-hint-path" title={objectLock.editableHint}>
+                {objectLock.editableHint}
+              </span>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {selected.length === 1 ? (
         <ChildContainers controller={c} object={object} marks={marks} />
       ) : null}
-      <ParameterGrid controller={c} objects={selected} />
+      <ParameterCardList controller={c} objects={selected} />
     </>
   );
 }
@@ -859,570 +856,5 @@ function ChildContainers({
         </div>
       </ObjectTreeContextMenu>
     </Section>
-  );
-}
-
-function ParameterGrid({
-  controller: c,
-  objects,
-}: {
-  controller: ConfigurationView;
-  objects: ObjectProjection[];
-}) {
-  const { t } = useLocale();
-  const [filter, setFilter] = useState<'all' | 'changed' | 'issues'>('all');
-  const lookup = indexProjection(c.projection);
-  const allSections = objects.map((object) => ({
-    object,
-    fields: lookup.byObjectIdList.get(object.objectId) ?? [],
-  }));
-  const allFields = allSections.flatMap((section) => section.fields);
-  const isChanged = (field: FieldDescriptor) =>
-    Boolean(stagedField(c.changes, field.fieldId)) ||
-    (Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field));
-  const hasIssue = (field: FieldDescriptor) =>
-    Boolean(c.fieldErrors[field.fieldId]) ||
-    (lookup.diagnosticsByFieldId.get(field.fieldId)?.some((issue) => issue.severity !== 'info') ??
-      false);
-  const changedCount = allFields.filter(isChanged).length;
-  const issueCount = allFields.filter(hasIssue).length;
-  const sections = allSections.map(({ object, fields }) => ({
-    object,
-    fields:
-      filter === 'changed'
-        ? fields.filter(isChanged)
-        : filter === 'issues'
-          ? fields.filter(hasIssue)
-          : fields,
-  }));
-  return (
-    <Section className="container-section">
-      <div className="section-bar">
-        <h3>{t('editor.container.parameters')}</h3>
-        {allFields.length ? (
-          <FilterBar
-            className="inline-filters"
-            role="group"
-            aria-label={t('editor.container.parameters')}
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className={filter === 'all' ? 'inline-filter active' : 'inline-filter'}
-              aria-pressed={filter === 'all'}
-              onClick={() => setFilter('all')}
-            >
-              {t('editor.container.filterAll')} ({allFields.length})
-            </Button>
-            {changedCount > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className={filter === 'changed' ? 'inline-filter active' : 'inline-filter'}
-                aria-pressed={filter === 'changed'}
-                onClick={() => setFilter('changed')}
-              >
-                {t('editor.container.filterChanged')} ({changedCount})
-              </Button>
-            ) : null}
-            {issueCount > 0 ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className={filter === 'issues' ? 'inline-filter active' : 'inline-filter'}
-                aria-pressed={filter === 'issues'}
-                onClick={() => setFilter('issues')}
-              >
-                {t('editor.container.filterIssues')} ({issueCount})
-              </Button>
-            ) : null}
-          </FilterBar>
-        ) : null}
-      </div>
-      {sections.some((section) => section.fields.length) ? (
-        <div className="table-wrap parameter-table-wrap" data-allow-hscroll="true">
-          <table className="data-table parameter-grid">
-            <colgroup>
-              <col className="col-name" />
-              <col className="col-value" />
-              <col className="col-unit" />
-              <col className="col-default" />
-              <col className="col-range" />
-              <col className="col-multiplicity" />
-              <col className="col-status" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">{t('editor.container.parameter')}</th>
-                <th scope="col">{t('editor.container.value')}</th>
-                <th scope="col">{t('editor.container.unit')}</th>
-                <th scope="col">{t('editor.container.default')}</th>
-                <th scope="col">{t('editor.container.range')}</th>
-                <th scope="col">{t('editor.container.multiplicity')}</th>
-                <th scope="col">{t('editor.container.status')}</th>
-              </tr>
-            </thead>
-            {sections.map(({ object, fields }) =>
-              fields.length ? (
-                <tbody key={object.objectId}>
-                  {sections.length > 1 ? (
-                    <tr className="row-group">
-                      <th scope="rowgroup" colSpan={7} className="mono">
-                        {object.path}
-                      </th>
-                    </tr>
-                  ) : null}
-                  {fields.map((field) => (
-                    <ParameterRow key={field.fieldId} controller={c} field={field} />
-                  ))}
-                </tbody>
-              ) : null,
-            )}
-          </table>
-        </div>
-      ) : (
-        <EmptyState
-          compact
-          title={
-            allFields.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')
-          }
-          action={
-            allFields.length
-              ? {
-                  label: t('editor.problems.resetFilters'),
-                  variant: 'ghost',
-                  onClick: () => setFilter('all'),
-                }
-              : {
-                  label: t('shell.document.architecture'),
-                  variant: 'ghost',
-                  onClick: () => c.openDocument({ kind: 'architecture' }),
-                }
-          }
-        />
-      )}
-    </Section>
-  );
-}
-
-function ParameterRow({
-  controller: c,
-  field,
-}: {
-  controller: ConfigurationView;
-  field: FieldDescriptor;
-}) {
-  const { t, text } = useLocale();
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [equivalentDraft, setEquivalentDraft] = useState<{
-    committed: string;
-    typed: string;
-  } | null>(null);
-  const helpId = useId();
-  const staged = stagedField(c.changes, field.fieldId);
-  const value: ValueState = staged?.op === 'set-value' ? staged.value : field.current;
-  const explicit = value.state === 'explicit';
-  const lexeme = explicit ? value.value.lexeme : '';
-  const committedLexeme = field.current.state === 'explicit' ? field.current.value.lexeme : null;
-  const shownInputText =
-    !staged &&
-    equivalentDraft !== null &&
-    committedLexeme !== null &&
-    equivalentDraft.committed === committedLexeme
-      ? equivalentDraft.typed
-      : lexeme;
-  const reference = staged?.op === 'set-reference' ? staged.value : field.reference;
-  const lookup = indexProjection(c.projection);
-  const diagnostics = lookup.diagnosticsByFieldId.get(field.fieldId) ?? [];
-  const errors = diagnostics.filter((issue) => issue.severity === 'error');
-  const warnings = diagnostics.filter((issue) => issue.severity === 'warning');
-  const rejection = c.fieldErrors[field.fieldId];
-  const outOfRange = field.kind === 'integer' && explicit && outsideRange(lexeme, field);
-  const invalid = errors.length > 0 || Boolean(rejection) || outOfRange;
-  // Busy only pauses input (read-only keeps focus); other reasons make the whole grid read-only.
-  const blocked = Boolean(c.actionReason('prepare-change')) && !c.busy;
-  const editable = field.writable && !blocked;
-  const modified = Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field);
-  const nonDefault =
-    explicit && field.defaultValue !== null && lexeme !== field.defaultValue.lexeme;
-  const name = fieldName(field);
-  const errorId = `field-error-${field.fieldId}`;
-  const candidates = fieldReferenceCandidates(c.projection, field);
-  const stage = (change: ConfigurationChange) => {
-    if (!c.busy) c.stageChange(change);
-  };
-  const stageValue = (next: ValueState, typedText?: string) => {
-    if (c.busy) return;
-    if (areValueStatesEquivalent(field.kind, field.current, next)) {
-      if (typedText !== undefined && committedLexeme !== null && typedText !== committedLexeme) {
-        setEquivalentDraft({ committed: committedLexeme, typed: typedText });
-      } else {
-        setEquivalentDraft(null);
-      }
-      c.discardChanges(field.fieldId);
-      return;
-    }
-    setEquivalentDraft(null);
-    stage({
-      op: 'set-value',
-      changeId: field.fieldId,
-      field: { kind: 'existing', fieldId: field.fieldId },
-      expected: field.current,
-      value: next,
-    });
-  };
-  const stageReference = (next: ReferenceState) =>
-    stage({
-      op: 'set-reference',
-      changeId: field.fieldId,
-      field: { kind: 'existing', fieldId: field.fieldId },
-      expected: field.reference ?? { state: 'absent' },
-      value: next,
-    });
-  const apply = () => void c.applyField(field.fieldId);
-  const hasEquivalentDraft =
-    !staged &&
-    equivalentDraft !== null &&
-    committedLexeme !== null &&
-    equivalentDraft.committed === committedLexeme;
-  const keyDown = (event: KeyboardEvent<HTMLElement>) => {
-    // Enter during IME composition commits the candidate, not the value.
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape' && (staged || hasEquivalentDraft)) {
-      // Escape reverts this cell only; it must not also close a tool window.
-      event.preventDefault();
-      event.stopPropagation();
-      setEquivalentDraft(null);
-      if (staged) c.discardChanges(field.fieldId);
-      return;
-    }
-    if (!staged) return;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      apply();
-    }
-  };
-  const control = {
-    id: `field-${field.fieldId}`,
-    'data-field-id': field.fieldId,
-    'aria-label': name,
-    'aria-invalid': invalid,
-    'aria-describedby': invalid ? errorId : undefined,
-    onKeyDown: keyDown,
-    onFocus: () => c.setActiveFieldId(field.fieldId),
-  };
-  const shownReference =
-    reference?.state === 'explicit' ? `${reference.rawPath} · DEST=${reference.dest}` : null;
-  let cell;
-  if (!editable)
-    cell = (
-      <span
-        className="readonly-cell mono"
-        tabIndex={-1}
-        data-field-id={field.fieldId}
-        onFocus={control.onFocus}
-      >
-        {shownReference ?? (explicit ? lexeme : t('editor.common.unset'))}
-        {field.writable ? null : (
-          <small>{field.reason ? text(field.reason) : t('editor.objects.noCapability')}</small>
-        )}
-      </span>
-    );
-  else if (field.kind === 'reference')
-    cell = (
-      <SelectField
-        id={control.id}
-        dataFieldId={field.fieldId}
-        ariaLabel={name}
-        ariaInvalid={invalid}
-        ariaDescribedBy={invalid ? errorId : undefined}
-        onKeyDown={keyDown}
-        onFocus={control.onFocus}
-        variant="cell"
-        value={
-          reference?.state === 'explicit' && reference.target?.kind === 'existing'
-            ? `${reference.target.objectId}:${reference.dest}`
-            : ''
-        }
-        title={shownReference ?? undefined}
-        onValueChange={(next) => {
-          const candidate = candidates.find((item) => `${item.targetId}:${item.dest}` === next);
-          if (candidate)
-            stageReference({
-              state: 'explicit',
-              rawPath: candidate.path,
-              dest: candidate.dest,
-              target: { kind: 'existing', objectId: candidate.targetId },
-            });
-        }}
-        options={[
-          {
-            value: '',
-            label:
-              reference?.state === 'explicit' && reference.target?.kind !== 'existing'
-                ? reference.rawPath
-                : t('editor.objects.chooseTarget'),
-          },
-          ...candidates.map((candidate) => ({
-            value: `${candidate.targetId}:${candidate.dest}`,
-            label: `${candidate.shortName} · ${candidate.path} · ${candidate.dest}`,
-          })),
-        ]}
-      />
-    );
-  else if (field.kind === 'boolean' || field.enumeration.length)
-    cell = (
-      <SelectField
-        id={control.id}
-        dataFieldId={field.fieldId}
-        ariaLabel={name}
-        ariaInvalid={invalid}
-        ariaDescribedBy={invalid ? errorId : undefined}
-        onKeyDown={keyDown}
-        onFocus={control.onFocus}
-        variant="cell"
-        value={lexeme}
-        onValueChange={(next) =>
-          stageValue({
-            state: 'explicit',
-            value: { kind: field.kind!, lexeme: next },
-          })
-        }
-        options={[
-          {
-            value: '',
-            label: explicit ? t('editor.objects.emptyExplicit') : t('editor.common.unset'),
-          },
-          ...(field.kind === 'boolean' ? ['true', 'false'] : field.enumeration).map((entry) => ({
-            value: entry,
-            label: entry,
-          })),
-        ]}
-      />
-    );
-  else
-    cell = (
-      <input
-        {...control}
-        className={field.kind === 'integer' || field.kind === 'float' ? 'mono' : undefined}
-        value={shownInputText}
-        placeholder={
-          explicit ? undefined : (field.defaultValue?.lexeme ?? t('editor.common.unset'))
-        }
-        readOnly={Boolean(c.busy)}
-        onBlur={() => setEquivalentDraft(null)}
-        onChange={(event) =>
-          stageValue(
-            {
-              state: 'explicit',
-              value: { kind: field.kind!, lexeme: event.target.value },
-            },
-            event.target.value,
-          )
-        }
-      />
-    );
-  const alternate = field.kind === 'integer' && explicit ? alternateBase(lexeme) : null;
-  const problemText = [
-    ...(rejection ? [text(rejection)] : []),
-    ...errors.map((error) => `${error.code} · ${text(error.message)}`),
-  ];
-  const rangeText =
-    field.minimum !== null || field.maximum !== null
-      ? `${field.minimum ?? '−∞'}..${field.maximum ?? '+∞'}`
-      : '';
-  const multiplicityText = multiplicity(field.lowerMultiplicity, field.upperMultiplicity);
-  const row = (
-    <tr
-      data-parameter-row={field.fieldId}
-      className={
-        [
-          invalid ? 'row-err' : '',
-          staged ? 'unapplied' : '',
-          c.activeFieldId === field.fieldId ? 'current' : '',
-        ]
-          .filter(Boolean)
-          .join(' ') || undefined
-      }
-    >
-      <th scope="row" title={field.definitionId}>
-        <div className="param-name-head">
-          <span>{name}</span>
-          {field.description ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="help-toggle"
-              icon={<CircleQuestionMark size={iconSize.inline} />}
-              aria-label={t('editor.container.help', { name })}
-              aria-expanded={helpOpen}
-              aria-controls={helpId}
-              onClick={() => setHelpOpen(!helpOpen)}
-            />
-          ) : null}
-        </div>
-        <small>{field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind}</small>
-        {field.linkedEdit
-          ? (() => {
-              const linkedKey = LINKED_EDIT_KIND_KEY[field.linkedEdit.kind];
-              return linkedKey ? (
-                <p className="field-help" data-copy-role="standing" data-copy-key={linkedKey}>
-                  {t(linkedKey)}
-                </p>
-              ) : null;
-            })()
-          : null}
-        {field.description ? (
-          <p id={helpId} className="field-help" data-copy-role="help-detail" hidden={!helpOpen}>
-            {text(field.description)}
-          </p>
-        ) : null}
-      </th>
-      <td className="param-value-cell">
-        <div className="value-cell">
-          {cell}
-          {alternate ? (
-            <small className="mono" title={alternate}>
-              {alternate}
-            </small>
-          ) : null}
-        </div>
-        {invalid ? (
-          <div id={errorId} className="field-error">
-            {rejection ? <p>{text(rejection)}</p> : null}
-            {!rejection && outOfRange ? (
-              <p>
-                {t('editor.objects.outOfRange', {
-                  minimum: field.minimum ?? '−∞',
-                  maximum: field.maximum ?? '+∞',
-                })}
-              </p>
-            ) : null}
-            {errors.map((error, index) => (
-              <p key={`${error.code}-${index}`}>
-                {error.code} · {text(error.message)}
-              </p>
-            ))}
-          </div>
-        ) : null}
-      </td>
-      <td className="mono secondary param-cell-nowrap" title={field.unit ?? undefined}>
-        {field.unit ?? ''}
-      </td>
-      <td
-        className="mono secondary param-default-cell"
-        title={field.defaultValue?.lexeme ?? undefined}
-      >
-        {field.defaultValue?.lexeme ?? ''}
-      </td>
-      <td className="mono secondary param-cell-nowrap" title={rangeText || undefined}>
-        {rangeText}
-      </td>
-      <td className="mono secondary param-cell-nowrap" title={multiplicityText}>
-        {multiplicityText}
-      </td>
-      <td className="parameter-status">
-        {staged || problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
-          <div className="parameter-status-stack">
-            {staged ? (
-              <div className="parameter-status-primary">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="param-apply-btn"
-                  disabled={Boolean(c.busy)}
-                  disabledReason={c.busy ? text(c.busy) : undefined}
-                  onClick={apply}
-                >
-                  {t('action.applyParameter')}
-                </Button>
-                <Badge tone="warning" className="status-unapplied">
-                  {t('editor.container.unapplied')}
-                </Badge>
-              </div>
-            ) : null}
-            {problemText.length > 0 || warnings.length > 0 || modified || nonDefault ? (
-              <div className="parameter-status-badges">
-                {problemText.length ? (
-                  <Badge
-                    tone="error"
-                    className="status-error"
-                    icon={<CircleX size={iconSize.inline} />}
-                    title={problemText.join('\n')}
-                  >
-                    {t('editor.severity.error')}
-                  </Badge>
-                ) : null}
-                {warnings.length ? (
-                  <Badge
-                    tone="warning"
-                    className="status-warning"
-                    icon={<TriangleAlert size={iconSize.inline} />}
-                    title={warnings
-                      .map((issue) => `${issue.code} · ${text(issue.message)}`)
-                      .join('\n')}
-                  >
-                    {t('editor.severity.warning')}
-                  </Badge>
-                ) : null}
-                {modified ? <Badge tone="info">{t('editor.container.modified')}</Badge> : null}
-                {nonDefault ? (
-                  <Badge tone="neutral">{t('editor.container.nonDefault')}</Badge>
-                ) : null}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
-      </td>
-    </tr>
-  );
-  if (!editable) return row;
-  return (
-    <ContextMenu.Root>
-      <ContextMenu.Trigger asChild>{row}</ContextMenu.Trigger>
-      <ContextMenu.Portal>
-        <ContextMenu.Content className="menu-popup" loop>
-          {staged ? (
-            <>
-              <ContextMenu.Item className="menu-item" onSelect={apply}>
-                <span>{t('action.applyParameter')}</span>
-              </ContextMenu.Item>
-              <ContextMenu.Item
-                className="menu-item"
-                onSelect={() => c.discardChanges(field.fieldId)}
-              >
-                <span>{t('editor.container.revert')}</span>
-              </ContextMenu.Item>
-              <ContextMenu.Separator />
-            </>
-          ) : null}
-          {field.kind === 'reference' ? (
-            <ContextMenu.Item
-              className="menu-item"
-              onSelect={() => stageReference({ state: 'absent' })}
-            >
-              <span>{t('editor.objects.removeReference')}</span>
-            </ContextMenu.Item>
-          ) : (
-            <>
-              {field.defaultValue ? (
-                <ContextMenu.Item
-                  className="menu-item"
-                  onSelect={() => stageValue({ state: 'explicit', value: field.defaultValue! })}
-                >
-                  <span>{t('editor.objects.useDefault')}</span>
-                </ContextMenu.Item>
-              ) : null}
-              <ContextMenu.Item
-                className="menu-item"
-                onSelect={() => stageValue({ state: 'absent' })}
-              >
-                <span>{t('editor.objects.removeValue')}</span>
-              </ContextMenu.Item>
-            </>
-          )}
-        </ContextMenu.Content>
-      </ContextMenu.Portal>
-    </ContextMenu.Root>
   );
 }

@@ -2056,23 +2056,12 @@ test('#801: ProjectTree repeated reveal requests with incrementing seq re-scroll
   expect(scroller.scrollTop).toBe(firstScrollTop);
 });
 
-test('#801: parameter grid uses content-adaptive short columns for kbit/s, 32/64-bit ranges, status labels, and omits misleading row context shortcuts', () => {
+test('#801: parameter cards keep unwrapped kbit/s, 32/64-bit ranges, status labels, and omit misleading row context shortcuts', () => {
   const containerCss = readFileSync('src/features/editing/ContainerView.css', 'utf8');
   expect(containerCss).toMatch(
-    /\.parameter-grid\s*\{[^}]*table-layout:\s*auto;[^}]*width:\s*100%;[^}]*min-width:\s*0;/,
+    /\.param-spec-val\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;/,
   );
-  expect(containerCss).toMatch(
-    /\.parameter-grid\s+\.col-unit,\s*\.parameter-grid\s+\.col-default,\s*\.parameter-grid\s+\.col-range,\s*\.parameter-grid\s+\.col-multiplicity,\s*\.parameter-grid\s+\.col-status\s*\{\s*width:\s*1%;/,
-  );
-  expect(containerCss).toMatch(
-    /\.parameter-grid\s+\.param-cell-nowrap\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;/,
-  );
-  expect(containerCss).not.toMatch(
-    /\.parameter-grid\s+\.param-cell-nowrap\s*\{[^}]*text-overflow:\s*ellipsis;/,
-  );
-  expect(containerCss).toMatch(
-    /\.parameter-grid\s+\.parameter-status\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;/,
-  );
+  expect(containerCss).not.toMatch(/\.param-spec-val\s*\{[^}]*text-overflow:\s*ellipsis;/);
 
   const ctrlObj = {
     objectId: 'can-ctrl',
@@ -2165,27 +2154,27 @@ test('#801: parameter grid uses content-adaptive short columns for kbit/s, 32/64
   const baudRow = view.container.querySelector('[data-parameter-row="f-baud"]');
   const baseRow = view.container.querySelector('[data-parameter-row="f-base"]');
   const maskRow = view.container.querySelector('[data-parameter-row="f-mask"]');
-  const baudTds = baudRow.querySelectorAll('td');
-  const baseTds = baseRow.querySelectorAll('td');
-  const maskTds = maskRow.querySelectorAll('td');
 
-  // Unit cell (kbit/s)
-  expect(baudTds[1].textContent).toBe('kbit/s');
-  expect(baudTds[1].classList.contains('param-cell-nowrap')).toBe(true);
-  expect(baudTds[1].getAttribute('title')).toBe('kbit/s');
+  // Unit spec (kbit/s)
+  const baudUnit = baudRow.querySelector('[data-spec="unit"] .param-spec-val');
+  expect(baudUnit.textContent).toBe('kbit/s');
+  expect(baudUnit.getAttribute('title')).toBe('kbit/s');
 
-  // 32-bit and 64-bit range cells stay unwrapped without ellipsis truncation
-  expect(baseTds[3].textContent).toBe('0..4294967295');
-  expect(baseTds[3].classList.contains('param-cell-nowrap')).toBe(true);
-  expect(baseTds[3].getAttribute('title')).toBe('0..4294967295');
-  expect(maskTds[3].textContent).toBe('0..18446744073709551615');
-  expect(maskTds[3].classList.contains('param-cell-nowrap')).toBe(true);
-  expect(maskTds[3].getAttribute('title')).toBe('0..18446744073709551615');
+  // 32-bit and 64-bit range specs stay unwrapped without ellipsis truncation
+  const baseRange = baseRow.querySelector('[data-spec="range"] .param-spec-val');
+  const maskRange = maskRow.querySelector('[data-spec="range"] .param-spec-val');
+  expect(baseRange.textContent).toBe('0..4294967295');
+  expect(baseRange.getAttribute('title')).toBe('0..4294967295');
+  expect(maskRange.textContent).toBe('0..18446744073709551615');
+  expect(maskRange.getAttribute('title')).toBe('0..18446744073709551615');
 
-  // Multiplicity cell (1..1) and non-default English status label
-  expect(baseTds[4].textContent).toBe('1..1');
-  expect(baseTds[4].classList.contains('param-cell-nowrap')).toBe(true);
-  expect(baudTds[5].textContent).toContain(translate('editor.container.nonDefault'));
+  // Multiplicity spec (1..1) and non-default English status label
+  expect(baseRow.querySelector('[data-spec="multiplicity"] .param-spec-val').textContent).toBe(
+    '1..1',
+  );
+  expect(baudRow.querySelector('.parameter-status').textContent).toContain(
+    translate('editor.container.nonDefault'),
+  );
 
   // Parameter row context menu does NOT display misleading Enter / Esc shortcut hints
   fireEvent.contextMenu(baudRow);

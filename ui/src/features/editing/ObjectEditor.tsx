@@ -3,11 +3,18 @@ import { useLocale } from '../../i18n';
 import { displayPath } from '../../pathDisplay';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { Search } from 'lucide-react';
+import { Lock, Search } from 'lucide-react';
 import type { Workbench } from '../../app/useWorkbench';
 import type { ConfigurationChange, FieldDescriptor } from '../../ipc/types';
 import { Badge, Banner, Button, FilterBar, Section } from '../../shared/ui';
 import { fieldName } from './batchEditing';
+import {
+  describeValueProvenance,
+  formatSourceRoleHint,
+  LOCK_REASON_META,
+  resolveFieldEditLock,
+  resolveObjectEditLock,
+} from './fieldMetadata';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
 import {
@@ -174,6 +181,11 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
               const access = object.writable
                 ? t('editor.common.configurable')
                 : t('editor.common.readonly');
+              const accessDetail = object.lock
+                ? t(LOCK_REASON_META[object.lock.reason].labelKey)
+                : object.reason
+                  ? text(object.reason)
+                  : null;
               return (
                 <tr
                   key={object.objectId}
@@ -209,9 +221,7 @@ export function ObjectEditor({ controller: c }: { controller: ObjectEditorView }
                   >
                     {definition ?? '—'}
                   </td>
-                  <td title={object.reason ? `${access} · ${text(object.reason)}` : access}>
-                    {access}
-                  </td>
+                  <td title={accessDetail ? `${access} · ${accessDetail}` : access}>{access}</td>
                 </tr>
               );
             })}
@@ -321,8 +331,14 @@ export function ObjectInspector({
       change.object.kind === 'existing' &&
       change.object.objectId === object?.objectId,
   );
-  const sourcePath = displayPath(
-    c.projection?.sources.find((source) => source.sourceId === object?.sourceId)?.path ?? '',
+  const source = object
+    ? c.projection?.sources?.find((entry) => entry.sourceId === object.sourceId)
+    : undefined;
+  const sourcePath = displayPath(source?.path ?? '');
+  const sourceRoleLabel = formatSourceRoleHint(source?.roleHint, t);
+  const objectLock = resolveObjectEditLock(object, source);
+  const showStructuredObjectLock = Boolean(
+    objectLock && (object?.lock || (!object?.reason && source?.readonly)),
   );
   const compactObjectPath =
     object && object.path.length > 16
@@ -512,7 +528,42 @@ export function ObjectInspector({
               {object.writable ? t('editor.common.configurable') : t('editor.common.readonly')}
             </Badge>
           </div>
-          {object.reason ? (
+          {showStructuredObjectLock && objectLock ? (
+            <div
+              className="inspector-lock-box"
+              data-lock-scope={objectLock.scope}
+              data-lock-reason={objectLock.reason ?? 'legacy'}
+            >
+              <div className="inspector-lock-head">
+                <Lock size={12} aria-hidden="true" />
+                <span className="inspector-lock-scope">{t(objectLock.scopeLabelKey)}</span>
+                {objectLock.reasonLabelKey ? (
+                  <strong className="inspector-lock-reason-label">
+                    {t(objectLock.reasonLabelKey)}
+                  </strong>
+                ) : null}
+              </div>
+              {objectLock.reasonDetailKey ? (
+                <p className="inspector-lock-detail" data-copy-role="diagnostic">
+                  {t(objectLock.reasonDetailKey)}
+                </p>
+              ) : objectLock.fallbackReason ? (
+                <p className="inspector-lock-detail" data-copy-role="diagnostic">
+                  {text(objectLock.fallbackReason)}
+                </p>
+              ) : null}
+              {objectLock.editableHint ? (
+                <p className="inspector-lock-hint" data-editable-hint={objectLock.editableHint}>
+                  <span className="inspector-lock-hint-label">
+                    {t('editor.lock.editableWhere')}
+                  </span>{' '}
+                  <span className="mono inspector-lock-hint-path" title={objectLock.editableHint}>
+                    {objectLock.editableHint}
+                  </span>
+                </p>
+              ) : null}
+            </div>
+          ) : object.reason ? (
             <p className="field-help" data-copy-role="diagnostic">
               {text(object.reason ?? '')}
             </p>
@@ -530,10 +581,42 @@ export function ObjectInspector({
                   />
                 </KeyValueRow>
                 {sourcePath ? (
-                  <KeyValueRow label={t('editor.problems.sourceFile')}>
-                    <span className="mono inspector-meta-val" title={sourcePath}>
-                      {labelFromPath(sourcePath)}
-                    </span>
+                  <KeyValueRow
+                    label={t('editor.problems.sourceFile')}
+                    className="inspector-source-row"
+                  >
+                    <div className="inspector-source-meta">
+                      <span className="mono inspector-meta-val" title={sourcePath}>
+                        {labelFromPath(sourcePath)}
+                      </span>
+                      {source?.readonly || (sourceRoleLabel && source?.roleHint) ? (
+                        <div className="inspector-source-tags">
+                          {source?.readonly ? (
+                            <Badge
+                              tone="neutral"
+                              emphasis="inline"
+                              icon={null}
+                              className="inspector-source-readonly"
+                              data-source-readonly="true"
+                            >
+                              {t('editor.common.readonly')}
+                            </Badge>
+                          ) : null}
+                          {sourceRoleLabel && source?.roleHint ? (
+                            <Badge
+                              tone="info"
+                              emphasis="inline"
+                              icon={null}
+                              className="inspector-source-role"
+                              data-source-role-hint={source.roleHint}
+                              title={source.roleHint}
+                            >
+                              {sourceRoleLabel}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
                   </KeyValueRow>
                 ) : null}
               </KeyValueList>
@@ -708,9 +791,32 @@ function FieldDetails({
   const rejection = c.fieldErrors[field.fieldId];
   const candidates = fieldReferenceCandidates(c.projection, field);
   const reference = field.reference;
+  const ownerObject = lookup.objectById.get(field.objectId);
+  const ownerSource = ownerObject
+    ? c.projection?.sources?.find((entry) => entry.sourceId === ownerObject.sourceId)
+    : undefined;
+  const provenance = describeValueProvenance(field.provenance, t);
+  const fieldLock = resolveFieldEditLock(field, ownerObject, ownerSource);
   const rows: [string, ReactNode][] = [
     [t('editor.objects.definition'), <span className="mono path-text">{field.definitionId}</span>],
     [t('editor.common.type'), field.kind ? t(editorValueKindKeys[field.kind]) : field.elementKind],
+    [
+      t('editor.container.provenance'),
+      <div
+        className="field-details-stack"
+        data-provenance={provenance.kind}
+        data-derived-kind={provenance.derivedSourceKind ?? undefined}
+      >
+        <Badge tone={provenance.tone} emphasis="inline" icon={null}>
+          {provenance.label}
+        </Badge>
+        {provenance.detail && provenance.kind !== 'unknown' ? (
+          <span className="field-details-sub mono" title={provenance.detail}>
+            {provenance.detail}
+          </span>
+        ) : null}
+      </div>,
+    ],
     [
       t('editor.container.multiplicity'),
       <span className="mono">
@@ -743,11 +849,47 @@ function FieldDetails({
           : t('editor.objects.unsetReference')}
       </span>,
     ]);
-  if (!field.writable)
-    rows.push([
-      t('editor.common.access'),
-      field.reason ? text(field.reason) : t('editor.objects.noCapability'),
-    ]);
+  rows.push([
+    t('editor.container.accessControl'),
+    fieldLock ? (
+      <div
+        className="field-details-stack field-details-lock"
+        data-lock-scope={fieldLock.scope}
+        data-lock-reason={fieldLock.reason ?? 'legacy'}
+      >
+        <span className="field-details-lock-head">
+          <Lock size={12} aria-hidden="true" />
+          <span>{t(fieldLock.scopeLabelKey)}</span>
+          {fieldLock.reasonLabelKey ? (
+            <>
+              {' · '}
+              <strong>{t(fieldLock.reasonLabelKey)}</strong>
+            </>
+          ) : null}
+        </span>
+        {fieldLock.reasonDetailKey ? (
+          <span className="field-details-sub">{t(fieldLock.reasonDetailKey)}</span>
+        ) : fieldLock.fallbackReason ? (
+          <span className="field-details-sub">{text(fieldLock.fallbackReason)}</span>
+        ) : (
+          <span className="field-details-sub">{t('editor.objects.noCapability')}</span>
+        )}
+        {fieldLock.editableHint ? (
+          <span
+            className="field-details-sub field-details-editable-hint"
+            data-editable-hint={fieldLock.editableHint}
+          >
+            <span>{t('editor.lock.editableWhere')}</span>{' '}
+            <span className="mono" title={fieldLock.editableHint}>
+              {fieldLock.editableHint}
+            </span>
+          </span>
+        ) : null}
+      </div>
+    ) : (
+      <span>{t('editor.common.configurable')}</span>
+    ),
+  ]);
   return (
     <Section className="field-details" aria-label={fieldName(field)}>
       <h3>{fieldName(field)}</h3>
