@@ -367,7 +367,7 @@ type NmCacheEntry = {
   inspection: IntegrationInspection | null;
   changes: readonly ConfigurationChange[];
   comm: CommunicationModel;
-  diag: DiagnosticsModel;
+  diag: DiagnosticsModel | null;
   result: NetworkManagementModel;
 };
 
@@ -378,10 +378,10 @@ export function buildNetworkManagementModel(
   inspection: IntegrationInspection | null,
   changes: readonly ConfigurationChange[],
   comm: CommunicationModel,
-  diag: DiagnosticsModel,
+  diag: DiagnosticsModel | null,
 ): NetworkManagementModel {
   const plan = inspection?.description ?? null;
-  const hasPersistence = Boolean(diag.nvm.available || diag.nvm.feeObjectId || plan?.persistence);
+  const hasPersistence = Boolean(diag?.nvm.available || diag?.nvm.feeObjectId || plan?.persistence);
   if (!projection) {
     return {
       hasCanNm: false,
@@ -435,10 +435,10 @@ function computeNetworkManagementModel(
   inspection: IntegrationInspection | null,
   changes: readonly ConfigurationChange[],
   comm: CommunicationModel,
-  diag: DiagnosticsModel,
+  diag: DiagnosticsModel | null,
 ): NetworkManagementModel {
   const plan = inspection?.description ?? null;
-  const hasPersistence = Boolean(diag.nvm.available || diag.nvm.feeObjectId || plan?.persistence);
+  const hasPersistence = Boolean(diag?.nvm.available || diag?.nvm.feeObjectId || plan?.persistence);
 
   const lookup = indexProjection(projection);
   const findModule = (name: string) =>
@@ -648,7 +648,7 @@ function computeNetworkManagementModel(
       : undefined;
     const demEventObj = demEventTargetId ? lookup.objectById.get(demEventTargetId) : undefined;
     const demEventView = demEventTargetId
-      ? diag.dem.events.find((ev) => ev.objectId === demEventTargetId)
+      ? diag?.dem.events.find((ev) => ev.objectId === demEventTargetId)
       : undefined;
 
     const fields = [l1Field, l1ToL2Field, l2Field, txEnsuredField].filter(

@@ -1,4 +1,5 @@
 import {
+  startTransition,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -33,8 +34,7 @@ import {
   type CommGatewaySourcePduFilter,
   type CommMatrixSavedFilters,
 } from '../../app/viewNavigationMemory';
-import { groupedObjectTree } from '../project/projectGroups';
-import { useObjectMarks } from '../editing/ObjectMarks';
+import { moduleName, type ObjectMarks } from '../project/projectGroups';
 import { BatchBar } from '../editing/ObjectEditor';
 import { Badge, Banner, Button, Card, PageHeader, Tooltip } from '../../shared/ui';
 import { errorText } from '../../shared/ui/forms';
@@ -42,14 +42,16 @@ import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
 import {
+  OSEK_NM_DEFINITION_PREFIX,
   buildCommunicationModel,
   buildDiagnosticsModel,
   buildGatewayViewModel,
   buildNetworkManagementModel,
   channelBitrateSummary,
   findStagedChange,
-  parseDbcFrameMetadataFromArxml,
-  parseDbcSignalMetadataFromArxml,
+  indexProjection,
+  parseDbcExtractMetadataFromArxmlAsync,
+  shortDefName,
 } from './model';
 import { CommunicationGatewayPanel, type GatewayLocateContext } from './CommunicationGatewayPanel';
 import { CommunicationNmPanel } from './CommunicationNmPanel';
@@ -63,8 +65,121 @@ import type {
   CommSignalView,
   FrameDbcMeta,
   GatewaySubMode,
+  NetworkManagementModel,
   SignalScalingMeta,
 } from './model';
+import type { PlanDiagnostic, ProjectProjection } from '../../ipc/types';
+
+const EMPTY_OBJECT_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
+
+const EMPTY_NM_MODEL: NetworkManagementModel = {
+  hasCanNm: false,
+  hasOsekNm: false,
+  hasCanSm: false,
+  hasComM: false,
+  hasPersistence: false,
+  canNmCount: 0,
+  osekNmCount: 0,
+  canSmCount: 0,
+  comMCount: 0,
+  canNmObjectId: null,
+  osekNmObjectId: null,
+  globalConfigObjectId: null,
+  osekGlobalConfigObjectId: null,
+  canSmObjectId: null,
+  comMObjectId: null,
+  globalPassiveMode: false,
+  globalPassiveField: null,
+  osekGlobalPassiveMode: false,
+  osekGlobalPassiveField: null,
+  osekGlobalUserDataEnabled: false,
+  osekGlobalUserDataField: null,
+  channels: [],
+  byChannelId: {},
+};
+
+function hasNmOrCanSmObjects(projection: ProjectProjection | null): boolean {
+  if (!projection) return false;
+  for (let i = 0; i < projection.objects.length; i += 1) {
+    const obj = projection.objects[i];
+    if (obj.kind === 'ECUC-MODULE-CONFIGURATION-VALUES') {
+      const mod = moduleName(obj) ?? obj.shortName;
+      if (mod === 'CanNm' || mod === 'CanSM' || obj.definitionId === OSEK_NM_DEFINITION_PREFIX) {
+        return true;
+      }
+    }
+    const defTail = shortDefName(obj.definitionId);
+    if (
+      defTail === 'CanNmChannelConfig' ||
+      defTail === 'OsekNmChannelConfig' ||
+      defTail === 'CanSMManagerNetwork'
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Lightweight error-count rollup for `buildCommunicationModel` (which only reads `.errors`
+ * per object). Fast-paths clean projections in O(1) without constructing `groupedObjectTree`
+ * or hashing `fieldState()` across all fields, while preserving exact subtree rollup when
+ * projection or integration errors exist.
+ */
+function buildCommErrorMarks(
+  projection: ProjectProjection | null,
+  integrationIssues: readonly Pick<PlanDiagnostic, 'object'>[],
+): ReadonlyMap<string, ObjectMarks> {
+  if (!projection) return EMPTY_OBJECT_MARKS;
+  const diagnostics = projection.diagnostics ?? [];
+  let hasErrorDiag = false;
+  for (let i = 0; i < diagnostics.length; i += 1) {
+    if (diagnostics[i].severity === 'error') {
+      hasErrorDiag = true;
+      break;
+    }
+  }
+  if (!hasErrorDiag && integrationIssues.length === 0) return EMPTY_OBJECT_MARKS;
+
+  const lookup = indexProjection(projection);
+  const marks = new Map<string, ObjectMarks>();
+  const addErrorUpTree = (startId: string | undefined) => {
+    let cur = startId ? lookup.objectById.get(startId) : undefined;
+    while (cur && cur.kind !== 'AR-PACKAGE') {
+      let entry = marks.get(cur.objectId);
+      if (!entry) {
+        entry = { errors: 0, warnings: 0, modified: false, unapplied: false };
+        marks.set(cur.objectId, entry);
+      }
+      entry.errors += 1;
+      cur = cur.parentId ? lookup.objectById.get(cur.parentId) : undefined;
+    }
+  };
+
+  let fieldObjectById: Map<string, string> | null = null;
+  for (let i = 0; i < diagnostics.length; i += 1) {
+    const issue = diagnostics[i];
+    if (issue.severity !== 'error') continue;
+    let objectId = issue.objectId ?? undefined;
+    if (!objectId && issue.fieldId) {
+      if (fieldObjectById === null) {
+        fieldObjectById = new Map<string, string>();
+        for (let j = 0; j < projection.fields.length; j += 1) {
+          const field = projection.fields[j];
+          fieldObjectById.set(field.fieldId, field.objectId);
+        }
+      }
+      objectId = fieldObjectById.get(issue.fieldId);
+    }
+    addErrorUpTree(objectId);
+  }
+  for (let i = 0; i < integrationIssues.length; i += 1) {
+    const objPath = integrationIssues[i].object;
+    if (!objPath) continue;
+    addErrorUpTree(lookup.objectByPath.get(objPath)?.objectId);
+  }
+  return marks;
+}
 
 type ParsedDbcExtractMeta = {
   signals: Map<string, SignalScalingMeta>;
@@ -327,6 +442,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
     let cancelled = false;
     void (async () => {
+      // Yield past the freshly committed frame list and post-commit toast/gateway/inspection
+      // paints before fetching and time-sliced parsing of large Extract ARXML files begins.
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 260);
+      });
+      if (cancelled) return;
       const updates: Record<string, ExtractSourceLoadEntry> = {};
       for (const src of pendingSources) {
         const cacheKey = `${src.sourceId}:${src.sha256}`;
@@ -336,11 +457,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             sourceId: src.sourceId,
           });
           if (cancelled) return;
+          // Yield a macrotask after IPC JSON deserialization of large Extract ARXML text
+          // so WebKitGTK can deliver pending rAF/timer ticks before starting XML slicing.
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, 8);
+          });
+          if (cancelled) return;
           const xml = reply?.value ?? '';
-          const parsed: ParsedDbcExtractMeta = {
-            signals: parseDbcSignalMetadataFromArxml(xml),
-            frames: parseDbcFrameMetadataFromArxml(xml),
-          };
+          const parsed: ParsedDbcExtractMeta = await parseDbcExtractMetadataFromArxmlAsync(xml, {
+            budgetMs: 5,
+            isCancelled: () => cancelled,
+          });
+          if (cancelled) return;
           dbcExtractMetaCache.set(cacheKey, parsed);
           updates[cacheKey] = { status: 'loaded', meta: parsed };
         } catch (error) {
@@ -353,10 +481,18 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         }
       }
       if (!cancelled && Object.keys(updates).length) {
-        setExtractSourceState((prev) => {
-          const next = { ...prev, ...updates };
-          extractSourceStateRef.current = next;
-          return next;
+        // Yield before committing React transition so the final XML slice never shares a
+        // main-thread turn with CommunicationView re-render and model rebuild.
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 8);
+        });
+        if (cancelled) return;
+        startTransition(() => {
+          setExtractSourceState((prev) => {
+            const next = { ...prev, ...updates };
+            extractSourceStateRef.current = next;
+            return next;
+          });
         });
       }
     })();
@@ -421,8 +557,10 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return { scalingBySignal: mergedSignals, frameMetaByFrame: mergedFrames };
   }, [extractSources, extractSourceState]);
 
-  const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
-  const marks = useObjectMarks(c, tree);
+  const marks = useMemo(
+    () => buildCommErrorMarks(c.projection, c.integrationIssues),
+    [c.projection, c.integrationIssues],
+  );
   const comm = useMemo(
     () =>
       buildCommunicationModel(
@@ -444,13 +582,19 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       frameMetaByFrame,
     ],
   );
+  const hasNmOrCanSm = useMemo(() => hasNmOrCanSmObjects(c.projection), [c.projection]);
+  const needFullNm = channelSubTab === 'nm';
   const diag = useMemo(
-    () => buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes),
-    [c.projection, c.integrationInspection, c.changes],
+    () =>
+      needFullNm ? buildDiagnosticsModel(c.projection, c.integrationInspection, c.changes) : null,
+    [needFullNm, c.projection, c.integrationInspection, c.changes],
   );
   const nm = useMemo(
-    () => buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag),
-    [c.projection, c.integrationInspection, c.changes, comm, diag],
+    () =>
+      needFullNm || hasNmOrCanSm
+        ? buildNetworkManagementModel(c.projection, c.integrationInspection, c.changes, comm, diag)
+        : EMPTY_NM_MODEL,
+    [needFullNm, hasNmOrCanSm, c.projection, c.integrationInspection, c.changes, comm, diag],
   );
   const hasLiveNativeWorkspace = Boolean(c.native && c.workspace && c.capabilities?.hasWorkspace);
   const capFp = c.capabilities?.fingerprint ?? null;
@@ -642,42 +786,52 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   const activeChannelNm = activeChannel ? (nm.byChannelId[activeChannel.id] ?? null) : null;
   const effectiveSubTab: 'matrix' | 'nm' = channelSubTab;
 
-  const frameSearchIndex = useMemo(
-    () =>
-      comm.frames.map((frame) => ({
-        frame,
-        haystack: [
-          frame.name,
-          frame.comment ?? '',
-          frame.canIdDisplay,
-          frame.canIdRaw,
-          formatDecIdentifier(frame.canIdRaw),
-          ...frame.signals.flatMap((sig) => [
-            sig.name,
-            sig.signalGroupName ?? '',
-            sig.comment ?? '',
-            ...sig.valueDescriptions.map((vd) => vd.description),
-          ]),
-        ]
-          .join(' ')
-          .toLowerCase(),
-      })),
-    [comm.frames],
-  );
+  const trimmedSearch = search.trim().toLowerCase();
+  const hasSearch = trimmedSearch.length > 0;
+  const frameSearchIndex = useMemo(() => {
+    if (!hasSearch) return null;
+    return comm.frames.map((frame) => ({
+      frame,
+      haystack: [
+        frame.name,
+        frame.comment ?? '',
+        frame.canIdDisplay,
+        frame.canIdRaw,
+        formatDecIdentifier(frame.canIdRaw),
+        ...frame.signals.flatMap((sig) => [
+          sig.name,
+          sig.signalGroupName ?? '',
+          sig.comment ?? '',
+          ...sig.valueDescriptions.map((vd) => vd.description),
+        ]),
+      ]
+        .join(' ')
+        .toLowerCase(),
+    }));
+  }, [comm.frames, hasSearch]);
 
   const filteredFrames = useMemo(() => {
     if (activeChannelTab === 'GW') return [];
-    const q = search.trim().toLowerCase();
     const out: CommFrameView[] = [];
-    for (const entry of frameSearchIndex) {
+    if (!trimmedSearch || !frameSearchIndex) {
+      for (let i = 0; i < comm.frames.length; i += 1) {
+        const frame = comm.frames[i];
+        if (frame.channelId !== activeChannelTab) continue;
+        if (dirFilter !== 'ALL' && frame.direction !== dirFilter) continue;
+        out.push(frame);
+      }
+      return out;
+    }
+    for (let i = 0; i < frameSearchIndex.length; i += 1) {
+      const entry = frameSearchIndex[i];
       const frame = entry.frame;
       if (frame.channelId !== activeChannelTab) continue;
       if (dirFilter !== 'ALL' && frame.direction !== dirFilter) continue;
-      if (q && !entry.haystack.includes(q)) continue;
+      if (!entry.haystack.includes(trimmedSearch)) continue;
       out.push(frame);
     }
     return out;
-  }, [frameSearchIndex, activeChannelTab, dirFilter, search]);
+  }, [comm.frames, frameSearchIndex, activeChannelTab, dirFilter, trimmedSearch]);
 
   if (c.projection && pendingRestoreFilterCheck) {
     setPendingRestoreFilterCheck(null);

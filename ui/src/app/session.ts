@@ -43,12 +43,16 @@ export interface WorkbenchSession {
   testbenchProjectKey?: RefObject<string>;
   ldfPreviewSeq?: RefObject<number>;
   ldfPickerSeq?: RefObject<number>;
+  sourceReadSeq?: RefObject<number>;
   liveUdsMeta?: RefObject<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;
   changeConfirmation: RefObject<((applied: boolean) => void) | null>;
   catalogDecision: RefObject<((accepted: boolean) => void) | null>;
+  deferCapabilitiesFlush?: RefObject<boolean>;
   field<K extends keyof WorkbenchState>(key: K): Dispatch<SetStateAction<WorkbenchState[K]>>;
   patchState(patch: Partial<WorkbenchState>): void;
+  batchState?: <T>(fn: () => T) => T;
+  flushState?: () => void;
   call: WorkbenchCall;
 }

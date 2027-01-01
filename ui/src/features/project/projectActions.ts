@@ -28,17 +28,20 @@ import { applicationPeriodDraft } from '../editing/applicationPeriod';
 import { emptyLdfImportRequest } from '../editing/linActions';
 import { formatHexIdentifier } from '../views/bitLayout';
 import { collectCanChannels } from '../views/model/canChannels';
+import { buildCommunicationModel } from '../views/model/communication';
 import { indexProjection } from '../views/model/shared';
+import type { ObjectMarks } from './projectGroups';
 import { isPlanDiagnostics, type RunOperation } from '../../app/operationRunner';
 import {
   activeSessionFingerprint,
   getRefreshCoordinator,
   invalidateRefreshLanes,
   isStaleSupersededError,
+  StaleDeliverySupersededError,
 } from '../../app/refreshQueue';
 import type { RefreshProjectionOutcome } from './projection';
 import type { DocumentTab, DraftGuardIntent } from './projectTypes';
-import { projectNeedsSave } from './state';
+import { getCachedProjectionBaseline, projectNeedsSave } from './state';
 import type { WorkbenchSession } from '../../app/session';
 import type {
   CommFocusRequest,
@@ -88,30 +91,101 @@ export function buildProjectDirectoryFromParent(parentDir: string, name: string)
   return `${trimmedParent}${sep}${leaf}`;
 }
 
+const EMPTY_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
+const fallbackSourceReadSeqs = new WeakMap<WorkbenchSession, { current: number }>();
+
+function getSourceReadSeq(session: WorkbenchSession): { current: number } {
+  if (session.sourceReadSeq) return session.sourceReadSeq;
+  let seq = fallbackSourceReadSeqs.get(session);
+  if (!seq) {
+    seq = { current: 0 };
+    fallbackSourceReadSeqs.set(session, seq);
+  }
+  return seq;
+}
+
+export function waitNextPaintFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let rafId: number | null = null;
+    let afterRafTimer: ReturnType<typeof setTimeout> | null = null;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (
+        rafId !== null &&
+        typeof window !== 'undefined' &&
+        typeof window.cancelAnimationFrame === 'function'
+      ) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (afterRafTimer !== null) {
+        clearTimeout(afterRafTimer);
+        afterRafTimer = null;
+      }
+      clearTimeout(fallbackTimer);
+      resolve();
+    };
+    // Fallback guarantees progress when the window is minimized/hidden (where rAF is paused)
+    // or in headless DOM environments where rAF is suspended.
+    const fallbackTimer = setTimeout(finish, 32);
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        clearTimeout(fallbackTimer);
+        // Yield 4 ms after the paint frame so pending 16 ms timers and input events are
+        // never starved ahead of the next heavy stage on WebKitGTK's software pipeline.
+        afterRafTimer = setTimeout(finish, 4);
+      });
+    }
+  });
+}
+
 function pruneSelectionForProjection(prevState: WorkbenchState, nextProjection: ProjectProjection) {
-  const objectIds = new Set((nextProjection.objects ?? []).map((object) => object.objectId));
-  const fieldIds = new Set((nextProjection.fields ?? []).map((item) => item.fieldId));
+  const lookup = indexProjection(nextProjection);
   const sourceIds = new Set((nextProjection.sources ?? []).map((item) => item.sourceId));
   const activeObjectId =
-    prevState.activeObjectId && objectIds.has(prevState.activeObjectId)
+    prevState.activeObjectId && lookup.objectById.has(prevState.activeObjectId)
       ? prevState.activeObjectId
       : null;
   const activeFieldId =
-    prevState.activeFieldId && fieldIds.has(prevState.activeFieldId)
+    prevState.activeFieldId && lookup.byFieldId.has(prevState.activeFieldId)
       ? prevState.activeFieldId
       : null;
   const activeSourceId =
     prevState.activeSourceId && sourceIds.has(prevState.activeSourceId)
       ? prevState.activeSourceId
       : null;
-  const objectSelection = prevState.objectSelection.filter((id) => objectIds.has(id));
-  if (activeObjectId && !objectSelection.includes(activeObjectId)) {
-    objectSelection.push(activeObjectId);
+  let selectionChanged = false;
+  const filteredSelection: string[] = [];
+  for (let i = 0; i < prevState.objectSelection.length; i += 1) {
+    const id = prevState.objectSelection[i];
+    if (lookup.objectById.has(id)) filteredSelection.push(id);
+    else selectionChanged = true;
   }
-  const filteredTabs = prevState.tabs.filter(
-    (tab) => tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId)),
-  );
-  const nextTabs = filteredTabs.length ? filteredTabs : [{ kind: 'architecture' as const }];
+  if (activeObjectId && !filteredSelection.includes(activeObjectId)) {
+    filteredSelection.push(activeObjectId);
+    selectionChanged = true;
+  }
+  const objectSelection = selectionChanged ? filteredSelection : prevState.objectSelection;
+
+  let tabsChanged = false;
+  const filteredTabs: DocumentTab[] = [];
+  for (let i = 0; i < prevState.tabs.length; i += 1) {
+    const tab = prevState.tabs[i];
+    if (tab.kind !== 'source' || (tab.sourceId !== undefined && sourceIds.has(tab.sourceId))) {
+      filteredTabs.push(tab);
+    } else {
+      tabsChanged = true;
+    }
+  }
+  const nextTabs =
+    filteredTabs.length > 0
+      ? tabsChanged
+        ? filteredTabs
+        : prevState.tabs
+      : [{ kind: 'architecture' as const }];
   const activeStillOpen = nextTabs.some(
     (tab) =>
       tab.kind === prevState.activeDocument.kind &&
@@ -858,16 +932,73 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const generation = epoch.current;
     let appliedWorkspace: WorkspaceView | null = null;
     let appliedProjection: ProjectProjection | null = null;
+    let appliedStats: {
+      addedMessages: number;
+      modifiedMessages: number;
+      removedMessages: number;
+      changedFiles: number;
+    } | null = null;
     await run(
       { kind: 'action', label: message('activity.applyDbcDelta') },
-      () =>
-        call('apply_dbc_delta_update', {
+      async () => {
+        // Let the dialog's busy indicator paint cleanly before starting heavy Rust ARXML
+        // delta-merge work so WebKitGTK's software renderer is not CPU-starved mid-frame.
+        await waitNextPaintFrame();
+        if (generation !== epoch.current) throw new StaleDeliverySupersededError();
+        const outcome = await call('apply_dbc_delta_update', {
           request,
           revision: preview.revision,
-        }),
+        });
+        if (generation !== epoch.current) return outcome;
+        // Close the heavy DBC delta preview dialog in its own paint frame before committing
+        // the new projection so Radix Dialog unmount + full-window backdrop repaint never
+        // collides with mounting the updated communication matrix in a single frame.
+        if (stateRef.current.dbcDeltaOpen) {
+          await waitNextPaintFrame();
+          if (generation !== epoch.current) return outcome;
+          patchState({
+            dbcDeltaOpen: false,
+            dbcDeltaPreview: null,
+            dbcDeltaPreviewInputs: null,
+            dbcDeltaDiffPath: '',
+          });
+          // Two frames ensure WebKitGTK's software repaint of dialog unmount finishes and
+          // yields at least one clean idle rAF/timer tick before pre-warming the matrix.
+          await waitNextPaintFrame();
+          if (generation !== epoch.current) return outcome;
+          await waitNextPaintFrame();
+        }
+        if (generation !== epoch.current) return outcome;
+        // Pre-warm the CommunicationView model cache off the commit frame when the user is
+        // viewing Communication so mounting the new frames does not pay model construction
+        // inside React render.
+        if (
+          stateRef.current.activeDocument.kind === 'communication' &&
+          !(outcome.projection.diagnostics ?? []).some((d) => d.severity === 'error')
+        ) {
+          const nextSaved = outcome.projection.dirty
+            ? stateRef.current.savedValues
+            : (getCachedProjectionBaseline(outcome.projection) ?? stateRef.current.savedValues);
+          buildCommunicationModel(
+            outcome.projection,
+            null,
+            stateRef.current.changes,
+            EMPTY_MARKS,
+            nextSaved,
+          );
+          await waitNextPaintFrame();
+        }
+        return outcome;
+      },
       (outcome) => {
         appliedWorkspace = outcome.workspace;
         appliedProjection = outcome.projection;
+        appliedStats = {
+          addedMessages: outcome.stats.addedMessages,
+          modifiedMessages: outcome.stats.modifiedMessages,
+          removedMessages: outcome.stats.removedMessages,
+          changedFiles: outcome.changedFiles,
+        };
         invalidateAfterEdit();
         invalidateRefreshLanes(session, ['assembly', 'gateway', 'lin', 'integration']);
         const coordinator = getRefreshCoordinator(session);
@@ -915,20 +1046,35 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           integrationInspection: null,
           integrationIssues: [],
           integrationPreview: null,
-          notice: {
-            tone: 'success',
-            text: message('workflow.dbc.deltaApplied', {
-              channel: preview.targetChannel,
-              added: outcome.stats.addedMessages,
-              modified: outcome.stats.modifiedMessages,
-              removed: outcome.stats.removedMessages,
-              files: outcome.changedFiles,
-            }),
-          },
         });
       },
     );
     if (generation !== epoch.current || !appliedWorkspace || !appliedProjection) return;
+
+    // Mount the in-flow success toast after the updated matrix paint completes and yields
+    // a clean idle frame so `.notice-toast-stack` layout shift never merges into the mount frame.
+    await waitNextPaintFrame();
+    if (generation !== epoch.current) return;
+    await waitNextPaintFrame();
+    if (generation !== epoch.current) return;
+    if (appliedStats) {
+      const stats = appliedStats as {
+        addedMessages: number;
+        modifiedMessages: number;
+        removedMessages: number;
+        changedFiles: number;
+      };
+      setNotice({
+        tone: 'success',
+        text: message('workflow.dbc.deltaApplied', {
+          channel: preview.targetChannel,
+          added: stats.addedMessages,
+          modified: stats.modifiedMessages,
+          removed: stats.removedMessages,
+          files: stats.changedFiles,
+        }),
+      });
+    }
 
     // Reload active ARXML source tab text after a successful merge (matching batchEditing.ts).
     const activeDoc = stateRef.current.activeDocument;
@@ -936,17 +1082,32 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       const targetSourceId = activeDoc.sourceId;
       const projectionSources = (appliedProjection as ProjectProjection).sources;
       if (projectionSources.some((src) => src.sourceId === targetSourceId)) {
+        const sourceReadSeq = getSourceReadSeq(session);
+        const readSeq = ++sourceReadSeq.current;
+        const isSourceReadCurrent = () => {
+          const live = stateRef.current;
+          return (
+            generation === epoch.current &&
+            sourceReadSeq.current === readSeq &&
+            live.activeDocument.kind === 'source' &&
+            live.activeDocument.sourceId === targetSourceId
+          );
+        };
         try {
           const sourceText = await call('read_project_source', { sourceId: targetSourceId });
           if (generation !== epoch.current) return;
-          patchState({ sourceText, activeSourceId: targetSourceId });
+          if (isSourceReadCurrent()) {
+            patchState({ sourceText, activeSourceId: targetSourceId });
+          }
         } catch (error) {
           if (generation !== epoch.current) return;
-          patchState({ sourceText: null });
-          setNotice({
-            tone: 'error',
-            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
-          });
+          if (isSourceReadCurrent() && !isStaleSupersededError(error)) {
+            patchState({ sourceText: null });
+            setNotice({
+              tone: 'error',
+              text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+            });
+          }
         }
       }
     }
@@ -954,8 +1115,14 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     if ((appliedWorkspace as WorkspaceView).integrationCandidate) {
       const coordinator = getRefreshCoordinator(session);
       const inspectSeq = ++coordinator.seq.integration;
+      // Wait for the newly committed communication matrix to paint before starting
+      // background integration inspection so validation never contends with first paint.
+      await waitNextPaintFrame();
+      if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq) return;
       try {
         const report = await call('inspect_integration');
+        if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq) return;
+        await waitNextPaintFrame();
         if (generation === epoch.current && coordinator.seq.integration === inspectSeq) {
           acceptIntegration(report);
         }
@@ -1582,19 +1749,35 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         nextActiveDocument.sourceId &&
         nextProjection.sources.some((src) => src.sourceId === nextActiveDocument.sourceId)
       ) {
+        const targetSourceId = nextActiveDocument.sourceId;
+        const sourceReadSeq = getSourceReadSeq(session);
+        const readSeq = ++sourceReadSeq.current;
+        const isSourceReadCurrent = () => {
+          const live = stateRef.current;
+          return (
+            generation === epoch.current &&
+            sourceReadSeq.current === readSeq &&
+            live.activeDocument.kind === 'source' &&
+            live.activeDocument.sourceId === targetSourceId
+          );
+        };
         try {
           const sourceText = await call('read_project_source', {
-            sourceId: nextActiveDocument.sourceId,
+            sourceId: targetSourceId,
           });
           if (generation !== epoch.current) return;
-          patchState({ sourceText, activeSourceId: nextActiveDocument.sourceId });
+          if (isSourceReadCurrent()) {
+            patchState({ sourceText, activeSourceId: targetSourceId });
+          }
         } catch (error) {
           if (generation !== epoch.current) return;
-          patchState({ sourceText: null });
-          setNotice({
-            tone: 'error',
-            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
-          });
+          if (isSourceReadCurrent() && !isStaleSupersededError(error)) {
+            patchState({ sourceText: null });
+            setNotice({
+              tone: 'error',
+              text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+            });
+          }
         }
       }
 
@@ -2189,6 +2372,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   function openDocument(tab: DocumentTab, options?: { recordHistory?: boolean }) {
     const current = stateRef.current;
+    if (!sameTab(current.activeDocument, tab)) {
+      getSourceReadSeq(session).current += 1;
+    }
     const recordHistory = options?.recordHistory !== false && Boolean(current.workspace);
     patchState({
       ...derivedProjectionLoadingPatch(current, tab.kind),
@@ -2663,9 +2849,15 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         const report = await call('edit_integration', { changes: integrationPayload(current) });
         if (generation !== epoch.current) return false;
         applied = true;
-        patchState({ integrationSavePending: true });
+        patchState({
+          integrationSavePending: true,
+          integrationPreview: null,
+          integrationUnapplied: false,
+          connectionDrafts: [],
+          variantSelection: null,
+          signalDrafts: {},
+        });
         acceptIntegration(report);
-        patchState({ integrationUnapplied: false });
         view = await call('workspace_view');
         if (generation !== epoch.current) return false;
         patchState({ workspace: view, integrationSavePending: false });
@@ -2859,20 +3051,25 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         : {}),
     });
     openDocument({ kind: 'source', sourceId }, options);
+    const sourceReadSeq = getSourceReadSeq(session);
+    const readSeq = ++sourceReadSeq.current;
+    const isSourceReadCurrent = () => {
+      const current = stateRef.current;
+      return (
+        generation === epoch.current &&
+        sourceReadSeq.current === readSeq &&
+        current.activeDocument.kind === 'source' &&
+        current.activeDocument.sourceId === sourceId &&
+        current.activeSourceId === sourceId
+      );
+    };
     try {
       const contents = await call('read_project_source', { sourceId });
-      const current = stateRef.current;
-      if (
-        generation !== epoch.current ||
-        current.activeDocument.kind !== 'source' ||
-        current.activeDocument.sourceId !== sourceId ||
-        current.activeSourceId !== sourceId
-      )
-        return false;
+      if (!isSourceReadCurrent()) return false;
       patchState({ sourceText: contents });
       return true;
     } catch (error) {
-      if (generation === epoch.current)
+      if (isSourceReadCurrent() && !isStaleSupersededError(error))
         setNotice({
           tone: 'error',
           text: composedMessage('workflow.error.readSource', { error: errorText(error) }),

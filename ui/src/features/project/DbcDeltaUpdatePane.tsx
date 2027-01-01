@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Badge, Button, Banner, Section } from '../../shared/ui';
 import {
   AlertTriangle,
@@ -219,6 +220,133 @@ export function DbcDeltaUpdatePane({
       ? t('workflow.dbc.deltaRequireInputs')
       : null);
 
+  // Memoize the heavy preview message/signal DOM list independently of `c.busy` so clicking
+  // Confirm does not synchronously reconcile thousands of preview rows before the IPC starts.
+  const summaryScrollContent = useMemo(() => {
+    if (!preview) return null;
+    return (
+      <div className="dbc-delta-summary-scroll">
+        {preview.referenceImpacts.length > 0 ? (
+          <Section
+            className="dbc-delta-section dbc-delta-section-error"
+            data-testid="dbc-delta-ref-impacts"
+          >
+            <h3>
+              {t('workflow.dbc.deltaRefImpactsHeading', {
+                count: preview.referenceImpacts.length,
+              })}
+            </h3>
+            <div className="table-wrap">
+              <table className="dbc-delta-ref-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('workflow.dbc.deltaRefColCategory')}</th>
+                    <th scope="col">{t('workflow.dbc.deltaRefColTarget')}</th>
+                    <th scope="col">{t('workflow.dbc.deltaRefColReferrer')}</th>
+                    <th scope="col">{t('workflow.dbc.deltaRefColReason')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.referenceImpacts.map((impact) => (
+                    <tr key={`${impact.referencingPath}:${impact.targetPath}`}>
+                      <td className="dbc-delta-ref-cat">
+                        <span className="status-pill-err">
+                          {t(referenceCategoryKey(impact.category))}
+                        </span>
+                      </td>
+                      <td className="mono dbc-delta-ref-cell" title={impact.targetPath}>
+                        <strong>{impact.targetName}</strong>
+                        <span className="secondary">{impact.targetPath}</span>
+                      </td>
+                      <td
+                        className="mono dbc-delta-ref-cell"
+                        title={`${impact.referencingPath} (${impact.referencingFile})`}
+                      >
+                        <span>{impact.referencingPath}</span>
+                        <span className="secondary">{impact.referencingFile}</span>
+                      </td>
+                      <td className="dbc-delta-ref-reason">{text(impact.reason)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+        ) : null}
+
+        {preview.conflicts.length > 0 ? (
+          <Section
+            className="dbc-delta-section dbc-delta-section-error"
+            data-testid="dbc-delta-conflicts"
+          >
+            <h3>{t('workflow.dbc.deltaConflictsHeading', { count: preview.conflicts.length })}</h3>
+            <ul className="dbc-delta-finding-list">
+              {preview.conflicts.map((item, idx) => (
+                <li key={`${item.code}:${idx}`}>{text(item.message)}</li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+
+        <Section className="dbc-delta-section">
+          <h3>{t('workflow.dbc.deltaMessagesHeading')}</h3>
+          {!preview.hasChanges ? (
+            <p className="dbc-delta-noop" data-testid="dbc-delta-noop">
+              {t('workflow.dbc.deltaNoSemanticChanges')}
+            </p>
+          ) : (
+            <div className="dbc-delta-msg-list">
+              {preview.messages.map((msg) => renderMessageRow(msg, t))}
+            </div>
+          )}
+        </Section>
+
+        <section className="dbc-delta-preserved" data-testid="dbc-delta-preserved">
+          <div className="dbc-delta-preserved-head">
+            <ShieldCheck size={iconSize.inline} aria-hidden="true" />
+            <span>{t('workflow.dbc.deltaPreservedHeading')}</span>
+          </div>
+          <dl className="dbc-delta-preserved-dl">
+            {preview.preserved.preservedModules.length > 0 ? (
+              <>
+                <dt>{t('workflow.dbc.deltaPreservedModules')}</dt>
+                <dd className="mono">{preview.preserved.preservedModules.join(' · ')}</dd>
+              </>
+            ) : null}
+            {preview.preserved.otherChannels.length > 0 ? (
+              <>
+                <dt>{t('workflow.dbc.deltaPreservedChannels')}</dt>
+                <dd className="mono">{preview.preserved.otherChannels.join(' · ')}</dd>
+              </>
+            ) : null}
+            {preview.preserved.diagnosticFrames.length > 0 ? (
+              <>
+                <dt>{t('workflow.dbc.deltaPreservedDiagFrames')}</dt>
+                <dd className="mono">{preview.preserved.diagnosticFrames.join(' · ')}</dd>
+              </>
+            ) : null}
+          </dl>
+        </section>
+
+        {preview.unsupportedItems.length > 0 ? (
+          <div className="dbc-delta-unsupported">
+            <Disclosure
+              label={t('workflow.dbc.deltaUnsupportedHeading', {
+                count: preview.unsupportedItems.length,
+              })}
+            >
+              <ul className="dbc-delta-finding-list">
+                {preview.unsupportedItems.map((item, idx) => (
+                  <li key={`${item.code}:${idx}`}>{text(item.message)}</li>
+                ))}
+              </ul>
+            </Disclosure>
+          </div>
+        ) : null}
+      </div>
+    );
+  }, [preview, t, text]);
+
   return (
     <>
       <div className="dbc-delta-controls">
@@ -419,127 +547,7 @@ export function DbcDeltaUpdatePane({
               onSelectPath={c.setDbcDeltaDiffPath}
             />
           ) : (
-            <div className="dbc-delta-summary-scroll">
-              {preview.referenceImpacts.length > 0 ? (
-                <Section
-                  className="dbc-delta-section dbc-delta-section-error"
-                  data-testid="dbc-delta-ref-impacts"
-                >
-                  <h3>
-                    {t('workflow.dbc.deltaRefImpactsHeading', {
-                      count: preview.referenceImpacts.length,
-                    })}
-                  </h3>
-                  <div className="table-wrap">
-                    <table className="dbc-delta-ref-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">{t('workflow.dbc.deltaRefColCategory')}</th>
-                          <th scope="col">{t('workflow.dbc.deltaRefColTarget')}</th>
-                          <th scope="col">{t('workflow.dbc.deltaRefColReferrer')}</th>
-                          <th scope="col">{t('workflow.dbc.deltaRefColReason')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {preview.referenceImpacts.map((impact) => (
-                          <tr key={`${impact.referencingPath}:${impact.targetPath}`}>
-                            <td className="dbc-delta-ref-cat">
-                              <span className="status-pill-err">
-                                {t(referenceCategoryKey(impact.category))}
-                              </span>
-                            </td>
-                            <td className="mono dbc-delta-ref-cell" title={impact.targetPath}>
-                              <strong>{impact.targetName}</strong>
-                              <span className="secondary">{impact.targetPath}</span>
-                            </td>
-                            <td
-                              className="mono dbc-delta-ref-cell"
-                              title={`${impact.referencingPath} (${impact.referencingFile})`}
-                            >
-                              <span>{impact.referencingPath}</span>
-                              <span className="secondary">{impact.referencingFile}</span>
-                            </td>
-                            <td className="dbc-delta-ref-reason">{text(impact.reason)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Section>
-              ) : null}
-
-              {preview.conflicts.length > 0 ? (
-                <Section
-                  className="dbc-delta-section dbc-delta-section-error"
-                  data-testid="dbc-delta-conflicts"
-                >
-                  <h3>
-                    {t('workflow.dbc.deltaConflictsHeading', { count: preview.conflicts.length })}
-                  </h3>
-                  <ul className="dbc-delta-finding-list">
-                    {preview.conflicts.map((item, idx) => (
-                      <li key={`${item.code}:${idx}`}>{text(item.message)}</li>
-                    ))}
-                  </ul>
-                </Section>
-              ) : null}
-
-              <Section className="dbc-delta-section">
-                <h3>{t('workflow.dbc.deltaMessagesHeading')}</h3>
-                {!preview.hasChanges ? (
-                  <p className="dbc-delta-noop" data-testid="dbc-delta-noop">
-                    {t('workflow.dbc.deltaNoSemanticChanges')}
-                  </p>
-                ) : (
-                  <div className="dbc-delta-msg-list">
-                    {preview.messages.map((msg) => renderMessageRow(msg, t))}
-                  </div>
-                )}
-              </Section>
-
-              <section className="dbc-delta-preserved" data-testid="dbc-delta-preserved">
-                <div className="dbc-delta-preserved-head">
-                  <ShieldCheck size={iconSize.inline} aria-hidden="true" />
-                  <span>{t('workflow.dbc.deltaPreservedHeading')}</span>
-                </div>
-                <dl className="dbc-delta-preserved-dl">
-                  {preview.preserved.preservedModules.length > 0 ? (
-                    <>
-                      <dt>{t('workflow.dbc.deltaPreservedModules')}</dt>
-                      <dd className="mono">{preview.preserved.preservedModules.join(' · ')}</dd>
-                    </>
-                  ) : null}
-                  {preview.preserved.otherChannels.length > 0 ? (
-                    <>
-                      <dt>{t('workflow.dbc.deltaPreservedChannels')}</dt>
-                      <dd className="mono">{preview.preserved.otherChannels.join(' · ')}</dd>
-                    </>
-                  ) : null}
-                  {preview.preserved.diagnosticFrames.length > 0 ? (
-                    <>
-                      <dt>{t('workflow.dbc.deltaPreservedDiagFrames')}</dt>
-                      <dd className="mono">{preview.preserved.diagnosticFrames.join(' · ')}</dd>
-                    </>
-                  ) : null}
-                </dl>
-              </section>
-
-              {preview.unsupportedItems.length > 0 ? (
-                <div className="dbc-delta-unsupported">
-                  <Disclosure
-                    label={t('workflow.dbc.deltaUnsupportedHeading', {
-                      count: preview.unsupportedItems.length,
-                    })}
-                  >
-                    <ul className="dbc-delta-finding-list">
-                      {preview.unsupportedItems.map((item, idx) => (
-                        <li key={`${item.code}:${idx}`}>{text(item.message)}</li>
-                      ))}
-                    </ul>
-                  </Disclosure>
-                </div>
-              ) : null}
-            </div>
+            summaryScrollContent
           )}
         </div>
       )}

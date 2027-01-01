@@ -1194,8 +1194,9 @@ export function useSyncTestbenchStatus(
     }, 600);
     return () => window.clearInterval(timer);
   }, [workspace, shouldPoll]);
+  const hasWorkspace = Boolean(workspace);
   useEffect(() => {
-    if (!native || !workspace) return;
+    if (!native || !hasWorkspace) return;
     let active = true;
     let unlisten: (() => void) | undefined;
     void Promise.resolve()
@@ -1216,5 +1217,5 @@ export function useSyncTestbenchStatus(
       active = false;
       unlisten?.();
     };
-  }, [workspace]);
+  }, [hasWorkspace]);
 }

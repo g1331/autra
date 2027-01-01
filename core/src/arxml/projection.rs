@@ -1515,6 +1515,7 @@ impl Workspace {
             ],
             accepted_extension_definitions: self.catalog.accepted_extensions(),
             dirty: self.is_dirty(),
+            compact: None,
         })
     }
 

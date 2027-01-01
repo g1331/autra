@@ -182,6 +182,15 @@ impl TestbenchRuntime {
     }
 }
 
+pub(crate) fn compact_projection_for_ipc(
+    projection: &mut autosar_config_core::project_model::ProjectProjection,
+    known_definition_fingerprint: Option<&str>,
+) {
+    let include_templates =
+        known_definition_fingerprint.is_none_or(|known| known != projection.definition_fingerprint);
+    projection.compact_for_ipc_in_place(include_templates);
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(test, derive(specta::Type))]
@@ -450,6 +459,14 @@ impl AppState {
     }
 
     fn capabilities_locked(&self, session: &Session) -> Capabilities {
+        self.capabilities_locked_with_coverage(session, false)
+    }
+
+    fn capabilities_locked_with_coverage(
+        &self,
+        session: &Session,
+        include_rule_coverage: bool,
+    ) -> Capabilities {
         let history = session
             .workspace
             .as_deref()
@@ -486,7 +503,11 @@ impl AppState {
             operation: session.active.as_ref().map(|active| active.view.clone()),
             rule_set_identity: self.rule_set_identity.clone(),
             rule_error: self.rule_error.clone(),
-            rule_coverage: self.rule_coverage.clone(),
+            rule_coverage: if include_rule_coverage {
+                self.rule_coverage.clone()
+            } else {
+                Vec::new()
+            },
             definition_fingerprint: session
                 .workspace
                 .as_deref()
@@ -1240,7 +1261,7 @@ impl AppState {
 
     pub fn capabilities(&self) -> Result<Capabilities, autosar_config_core::LocalizedText> {
         let session = self.session.lock();
-        Ok(self.capabilities_locked(&session))
+        Ok(self.capabilities_locked_with_coverage(&session, true))
     }
 
     #[cfg(feature = "native-webdriver")]
@@ -3231,6 +3252,105 @@ mod language_tests {
         assert_eq!(
             serde_json::to_value(&read_err).unwrap()["key"],
             "backend.workbench.stale_delivery"
+        );
+    }
+
+    #[test]
+    fn compact_projection_for_ipc_omits_templates_only_when_fingerprint_matches() {
+        use autosar_config_core::project_model::{
+            DefinitionDescriptor, InstanceDefinitionTemplate, ProjectProjection, RuleSetIdentity,
+        };
+        use std::collections::BTreeMap;
+
+        let make_proj = || {
+            let mut definition_templates = BTreeMap::new();
+            definition_templates.insert(
+                "/AUTOSAR/EcucDefs/Com".into(),
+                InstanceDefinitionTemplate {
+                    definition: DefinitionDescriptor {
+                        definition_id: "/AUTOSAR/EcucDefs/Com".into(),
+                        description: None,
+                        element_kind: "ECUC-MODULE-DEF".into(),
+                        kind: None,
+                        lower_multiplicity: 0,
+                        upper_multiplicity: Some(1),
+                        unit: None,
+                        minimum: None,
+                        maximum: None,
+                        enumeration: Vec::new(),
+                        default_value: None,
+                        default_origin: None,
+                        reference_destinations: Vec::new(),
+                        writable: true,
+                        reason: None,
+                    },
+                    fields: Vec::new(),
+                    children: Vec::new(),
+                    reference_options: Vec::new(),
+                },
+            );
+            ProjectProjection {
+                workspace_epoch: "epoch-1".into(),
+                input_fingerprint: "fp-1".into(),
+                rule_set_identity: RuleSetIdentity {
+                    release: "R24-11".into(),
+                    rules_version: "1".into(),
+                    sha256: "sha-rules".into(),
+                },
+                definition_fingerprint: "def-fp-match".into(),
+                release: "R24-11".into(),
+                profile: "default".into(),
+                project_path: None,
+                dirty: false,
+                sources: Vec::new(),
+                objects: Vec::new(),
+                fields: Vec::new(),
+                references: Vec::new(),
+                reference_targets_by_definition: BTreeMap::new(),
+                parent_instance_definitions: BTreeMap::new(),
+                definition_templates,
+                reference_candidates: Vec::new(),
+                instance_definitions: Vec::new(),
+                extension_definitions: Vec::new(),
+                accepted_extension_definitions: Vec::new(),
+                validation: Vec::new(),
+                diagnostics: Vec::new(),
+                capabilities: Vec::new(),
+                compact: None,
+            }
+        };
+
+        let mut omitted = make_proj();
+        compact_projection_for_ipc(&mut omitted, Some("def-fp-match"));
+        assert!(omitted.definition_templates.is_empty());
+        assert!(
+            omitted
+                .compact
+                .as_ref()
+                .expect("compact payload")
+                .definition_templates_omitted
+        );
+
+        let mut mismatch = make_proj();
+        compact_projection_for_ipc(&mut mismatch, Some("def-fp-stale"));
+        assert_eq!(mismatch.definition_templates.len(), 1);
+        assert!(
+            !mismatch
+                .compact
+                .as_ref()
+                .expect("compact payload")
+                .definition_templates_omitted
+        );
+
+        let mut initial = make_proj();
+        compact_projection_for_ipc(&mut initial, None);
+        assert_eq!(initial.definition_templates.len(), 1);
+        assert!(
+            !initial
+                .compact
+                .as_ref()
+                .expect("compact payload")
+                .definition_templates_omitted
         );
     }
 }

@@ -333,11 +333,13 @@ export default function App() {
   const [paletteMode, setPaletteMode] = useState<PaletteMode | null>(null);
   const palette = paletteMode !== null;
   const [quickOpenLinPicker, setQuickOpenLinPicker] = useState<{
+    openedFingerprint: string | null;
     moduleId: string;
     targetSubTab: 'frames' | 'schedules';
     channels: LinChannelChoice[];
   } | null>(null);
   const [quickOpenModulePicker, setQuickOpenModulePicker] = useState<{
+    openedFingerprint: string | null;
     moduleId: string;
     candidates: ObjectProjection[];
   } | null>(null);
@@ -668,14 +670,12 @@ export default function App() {
     setPaletteMode(null);
     void entry.run();
   };
-  const [appliedFingerprint, setAppliedFingerprint] = useState<string | null>(
-    () => c.projection?.inputFingerprint ?? null,
-  );
   const quickOpenFingerprint = c.projection?.inputFingerprint ?? null;
-  if (quickOpenFingerprint !== appliedFingerprint) {
-    setAppliedFingerprint(quickOpenFingerprint);
-    if (quickOpenLinPicker) setQuickOpenLinPicker(null);
-    if (quickOpenModulePicker) setQuickOpenModulePicker(null);
+  if (quickOpenLinPicker && quickOpenLinPicker.openedFingerprint !== quickOpenFingerprint) {
+    setQuickOpenLinPicker(null);
+  }
+  if (quickOpenModulePicker && quickOpenModulePicker.openedFingerprint !== quickOpenFingerprint) {
+    setQuickOpenModulePicker(null);
   }
   const quickOpenSourceNames = useMemo(() => {
     const map = new Map<string, string>();
@@ -756,6 +756,7 @@ export default function App() {
           translate: (key) => t(key),
           onPickLinChannel: (picker) => {
             setQuickOpenLinPicker({
+              openedFingerprint: c.projection?.inputFingerprint ?? null,
               moduleId: picker.moduleId,
               targetSubTab: picker.targetSubTab,
               channels: picker.channels,
@@ -763,6 +764,7 @@ export default function App() {
           },
           onPickModuleObject: (picker) => {
             setQuickOpenModulePicker({
+              openedFingerprint: c.projection?.inputFingerprint ?? null,
               moduleId: picker.moduleId,
               candidates: picker.candidates,
             });
@@ -1142,12 +1144,13 @@ export default function App() {
     };
   }, []);
   const activeDocument = c.activeDocument;
+  const hasWorkspace = Boolean(c.workspace);
   const source = c.projection?.sources.find((item) => item.sourceId === activeDocument.sourceId);
   const tabKey = (tab: DocumentTab) => `${tab.kind}-${tab.sourceId ?? ''}`;
   const activeTabKey = tabKey(activeDocument);
   useEffect(() => {
     const el = documentTabsRef.current;
-    if (!el || !c.workspace) return;
+    if (!el || !hasWorkspace) return;
     const syncOverflow = () => {
       const left = el.scrollLeft > 0;
       const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
@@ -1175,9 +1178,9 @@ export default function App() {
       el.removeEventListener('scroll', syncOverflow);
       observer.disconnect();
     };
-  }, [c.workspace, c.tabs, language]);
+  }, [hasWorkspace, c.tabs, language]);
   useEffect(() => {
-    if (!c.workspace) return;
+    if (!hasWorkspace) return;
     const activeTabEl = document.getElementById(tabId('documents', activeTabKey));
     if (!activeTabEl) return;
     const reducedMotion =
@@ -1188,7 +1191,7 @@ export default function App() {
       inline: 'nearest',
       block: 'nearest',
     });
-  }, [activeTabKey, c.workspace]);
+  }, [activeTabKey, hasWorkspace]);
   const tabLabel = (tab: DocumentTab) =>
     tab.kind === 'source'
       ? labelFromPath(

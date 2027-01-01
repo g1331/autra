@@ -559,9 +559,15 @@ pub(super) async fn reload_external_sources(
     state: State<'_, Arc<AppState>>,
     fingerprint: String,
     mode: ExternalReloadMode,
+    known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<ExternalReloadOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        reload_external_sources_impl(&state, &fingerprint, mode)
+        let mut reply = reload_external_sources_impl(&state, &fingerprint, mode)?;
+        crate::workbench::compact_projection_for_ipc(
+            &mut reply.value.projection,
+            known_definition_fingerprint.as_deref(),
+        );
+        Ok(reply)
     })
     .await
 }

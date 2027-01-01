@@ -1,5 +1,5 @@
 import { Button, Banner, Section } from '../../shared/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -237,7 +237,6 @@ export function DbcChannelAddPane({
   );
 
   const errorFindings = preview?.findings.filter((item) => item.severity === 'error') ?? [];
-  const nonErrorFindings = preview?.findings.filter((item) => item.severity !== 'error') ?? [];
   const blockingCount =
     errorFindings.length + (preview && !preview.canApply && errorFindings.length === 0 ? 1 : 0);
   const blockerClassification = classifyDbcAddBlockers(errorFindings);
@@ -312,6 +311,121 @@ export function DbcChannelAddPane({
   const previewBtnDisabled = Boolean(c.busy) || !c.dbcAddPath.trim();
   const previewBtnReason =
     busyReason ?? (!c.dbcAddPath.trim() ? t('workflow.dbc.addRequireInputs') : null);
+
+  // Memoize the heavy preview message/signal DOM list independently of `c.busy` so clicking
+  // Confirm does not synchronously reconcile thousands of preview rows before the IPC starts.
+  const summaryScrollContent = useMemo(() => {
+    if (!preview) return null;
+    const errFindings = preview.findings.filter((item) => item.severity === 'error');
+    const warnFindings = preview.findings.filter((item) => item.severity !== 'error');
+    return (
+      <div className="dbc-delta-summary-scroll">
+        {errFindings.length > 0 ? (
+          <Section
+            className="dbc-delta-section dbc-delta-section-error"
+            data-testid="dbc-add-blocking-findings"
+          >
+            <h3>{t('workflow.dbc.addBlockingHeading', { count: errFindings.length })}</h3>
+            <ul className="dbc-delta-finding-list">
+              {errFindings.map((item, idx) => (
+                <li key={`${item.code}:${item.messageName ?? ''}:${idx}`}>{text(item.message)}</li>
+              ))}
+            </ul>
+          </Section>
+        ) : null}
+
+        {preview.remappedNames.length > 0 ? (
+          <Section
+            className="dbc-delta-section dbc-add-remap-section"
+            data-testid="dbc-add-remapped-names"
+          >
+            <Disclosure
+              defaultOpen
+              label={t('workflow.dbc.addRemapHeading', {
+                count: preview.remappedNames.length,
+              })}
+            >
+              <div className="table-wrap">
+                <table className="dbc-delta-ref-table dbc-add-remap-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('workflow.dbc.addRemapColKind')}</th>
+                      <th scope="col">{t('workflow.dbc.addRemapColOriginal')}</th>
+                      <th scope="col">{t('workflow.dbc.addRemapColGenerated')}</th>
+                      <th scope="col">{t('workflow.dbc.addRemapColConflict')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>{preview.remappedNames.map((remap) => renderRemapRow(remap, t))}</tbody>
+                </table>
+              </div>
+            </Disclosure>
+          </Section>
+        ) : null}
+
+        <Section className="dbc-delta-section" data-testid="dbc-add-messages">
+          <h3>{t('workflow.dbc.addMessagesHeading', { count: preview.messages.length })}</h3>
+          {preview.messages.length === 0 ? (
+            <p className="dbc-delta-noop">{t('workflow.dbc.addNoMessages')}</p>
+          ) : (
+            <div className="dbc-delta-msg-list">
+              {preview.messages.map((msg) => renderAddedMessageRow(msg, t))}
+            </div>
+          )}
+        </Section>
+
+        <section className="dbc-delta-preserved" data-testid="dbc-add-preserved">
+          <div className="dbc-delta-preserved-head">
+            <ShieldCheck size={iconSize.inline} aria-hidden="true" />
+            <span>{t('workflow.dbc.deltaPreservedHeading')}</span>
+          </div>
+          {preview.preserved.preservedModules.length === 0 &&
+          preview.preserved.otherChannels.length === 0 &&
+          preview.preserved.diagnosticFrames.length === 0 ? (
+            <p className="dbc-add-preserved-note">{t('workflow.dbc.addPreservedEmpty')}</p>
+          ) : (
+            <dl className="dbc-delta-preserved-dl">
+              {preview.preserved.otherChannels.length > 0 ? (
+                <>
+                  <dt>{t('workflow.dbc.deltaPreservedChannels')}</dt>
+                  <dd className="mono">{preview.preserved.otherChannels.join(' · ')}</dd>
+                </>
+              ) : null}
+              {preview.preserved.preservedModules.length > 0 ? (
+                <>
+                  <dt>{t('workflow.dbc.deltaPreservedModules')}</dt>
+                  <dd className="mono">{preview.preserved.preservedModules.join(' · ')}</dd>
+                </>
+              ) : null}
+              {preview.preserved.diagnosticFrames.length > 0 ? (
+                <>
+                  <dt>{t('workflow.dbc.deltaPreservedDiagFrames')}</dt>
+                  <dd className="mono">{preview.preserved.diagnosticFrames.join(' · ')}</dd>
+                </>
+              ) : null}
+            </dl>
+          )}
+        </section>
+
+        {warnFindings.length > 0 ? (
+          <div className="dbc-delta-unsupported" data-testid="dbc-add-warnings">
+            <Disclosure
+              label={t('workflow.dbc.deltaUnsupportedHeading', {
+                count: warnFindings.length,
+              })}
+            >
+              <ul className="dbc-delta-finding-list">
+                {warnFindings.map((item, idx) => (
+                  <li key={`${item.code}:${item.messageName ?? ''}:${idx}`}>
+                    {text(item.message)}
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
+          </div>
+        ) : null}
+      </div>
+    );
+  }, [preview, t, text]);
 
   return (
     <>
@@ -645,115 +759,7 @@ export function DbcChannelAddPane({
               onSelectPath={c.setDbcAddDiffPath}
             />
           ) : (
-            <div className="dbc-delta-summary-scroll">
-              {errorFindings.length > 0 ? (
-                <Section
-                  className="dbc-delta-section dbc-delta-section-error"
-                  data-testid="dbc-add-blocking-findings"
-                >
-                  <h3>{t('workflow.dbc.addBlockingHeading', { count: errorFindings.length })}</h3>
-                  <ul className="dbc-delta-finding-list">
-                    {errorFindings.map((item, idx) => (
-                      <li key={`${item.code}:${item.messageName ?? ''}:${idx}`}>
-                        {text(item.message)}
-                      </li>
-                    ))}
-                  </ul>
-                </Section>
-              ) : null}
-
-              {preview.remappedNames.length > 0 ? (
-                <Section
-                  className="dbc-delta-section dbc-add-remap-section"
-                  data-testid="dbc-add-remapped-names"
-                >
-                  <Disclosure
-                    defaultOpen
-                    label={t('workflow.dbc.addRemapHeading', {
-                      count: preview.remappedNames.length,
-                    })}
-                  >
-                    <div className="table-wrap">
-                      <table className="dbc-delta-ref-table dbc-add-remap-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">{t('workflow.dbc.addRemapColKind')}</th>
-                            <th scope="col">{t('workflow.dbc.addRemapColOriginal')}</th>
-                            <th scope="col">{t('workflow.dbc.addRemapColGenerated')}</th>
-                            <th scope="col">{t('workflow.dbc.addRemapColConflict')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {preview.remappedNames.map((remap) => renderRemapRow(remap, t))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </Disclosure>
-                </Section>
-              ) : null}
-
-              <Section className="dbc-delta-section" data-testid="dbc-add-messages">
-                <h3>{t('workflow.dbc.addMessagesHeading', { count: preview.messages.length })}</h3>
-                {preview.messages.length === 0 ? (
-                  <p className="dbc-delta-noop">{t('workflow.dbc.addNoMessages')}</p>
-                ) : (
-                  <div className="dbc-delta-msg-list">
-                    {preview.messages.map((msg) => renderAddedMessageRow(msg, t))}
-                  </div>
-                )}
-              </Section>
-
-              <section className="dbc-delta-preserved" data-testid="dbc-add-preserved">
-                <div className="dbc-delta-preserved-head">
-                  <ShieldCheck size={iconSize.inline} aria-hidden="true" />
-                  <span>{t('workflow.dbc.deltaPreservedHeading')}</span>
-                </div>
-                {preview.preserved.preservedModules.length === 0 &&
-                preview.preserved.otherChannels.length === 0 &&
-                preview.preserved.diagnosticFrames.length === 0 ? (
-                  <p className="dbc-add-preserved-note">{t('workflow.dbc.addPreservedEmpty')}</p>
-                ) : (
-                  <dl className="dbc-delta-preserved-dl">
-                    {preview.preserved.otherChannels.length > 0 ? (
-                      <>
-                        <dt>{t('workflow.dbc.deltaPreservedChannels')}</dt>
-                        <dd className="mono">{preview.preserved.otherChannels.join(' · ')}</dd>
-                      </>
-                    ) : null}
-                    {preview.preserved.preservedModules.length > 0 ? (
-                      <>
-                        <dt>{t('workflow.dbc.deltaPreservedModules')}</dt>
-                        <dd className="mono">{preview.preserved.preservedModules.join(' · ')}</dd>
-                      </>
-                    ) : null}
-                    {preview.preserved.diagnosticFrames.length > 0 ? (
-                      <>
-                        <dt>{t('workflow.dbc.deltaPreservedDiagFrames')}</dt>
-                        <dd className="mono">{preview.preserved.diagnosticFrames.join(' · ')}</dd>
-                      </>
-                    ) : null}
-                  </dl>
-                )}
-              </section>
-
-              {nonErrorFindings.length > 0 ? (
-                <div className="dbc-delta-unsupported" data-testid="dbc-add-warnings">
-                  <Disclosure
-                    label={t('workflow.dbc.deltaUnsupportedHeading', {
-                      count: nonErrorFindings.length,
-                    })}
-                  >
-                    <ul className="dbc-delta-finding-list">
-                      {nonErrorFindings.map((item, idx) => (
-                        <li key={`${item.code}:${item.messageName ?? ''}:${idx}`}>
-                          {text(item.message)}
-                        </li>
-                      ))}
-                    </ul>
-                  </Disclosure>
-                </div>
-              ) : null}
-            </div>
+            summaryScrollContent
           )}
         </div>
       )}

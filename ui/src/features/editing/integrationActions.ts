@@ -20,6 +20,15 @@ import { errorText, headline } from '../../shared/ui/forms';
 import { applicationPeriodDraft, applicationPeriodMs } from './applicationPeriod';
 import { formatHexIdentifier } from '../views/bitLayout';
 
+export interface AcceptIntegrationOptions {
+  /**
+   * When true (explicit draft commit such as `applyIntegration` / `applyDrafts`), also resets
+   * `integrationPreview` and integration draft fields from the accepted report.
+   * Defaults to false so background validation writes never clear open save previews or drafts.
+   */
+  resetInteractiveState?: boolean;
+}
+
 interface Dependencies {
   run: RunOperation;
   markStage: (key: Stage, state: StageState, detail: Text) => void;
@@ -33,8 +42,8 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
   const setNotice = field('notice');
   const setIntegrationNotice = field('integrationNotice');
 
-  function syncIntegrationDraftFields(report: IntegrationInspection) {
-    patchState({
+  function integrationDraftPatch(report: IntegrationInspection) {
+    return {
       integrationPreview: null,
       integrationUnapplied: false,
       connectionDrafts: [],
@@ -50,16 +59,21 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
         : {},
       integrationPeriod: applicationPeriodDraft(report.description),
       integrationProcessing: false,
-    });
+    };
   }
 
-  function acceptIntegration(report: IntegrationInspection) {
+  function syncIntegrationDraftFields(report: IntegrationInspection) {
+    patchState(integrationDraftPatch(report));
+  }
+
+  function acceptIntegration(report: IntegrationInspection, options?: AcceptIntegrationOptions) {
     const coordinator = getRefreshCoordinator(session);
     const currentFp = activeSessionFingerprint(session);
     if (currentFp) {
       coordinator.autoInspectedFingerprint = currentFp;
     }
-    const currentStages = stateRef.current.stages;
+    const current = stateRef.current;
+    const currentStages = current.stages;
     const hostApplicability = report.hostVerification ?? null;
     const validationDetail = report.description
       ? message('workflow.stage.integrationValidated')
@@ -72,7 +86,7 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
       },
     };
     if (
-      stateRef.current.deliveryMode !== 'config-only' &&
+      current.deliveryMode !== 'config-only' &&
       hostApplicability &&
       !hostApplicability.applicable
     ) {
@@ -83,12 +97,38 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
     } else if (hostApplicability?.applicable && currentStages.virtual.state === 'not_applicable') {
       nextStages.virtual = stageDefaults.virtual;
     }
+    if (!options?.resetInteractiveState) {
+      const hasInteractiveDraft =
+        current.integrationUnapplied ||
+        current.connectionDrafts.length > 0 ||
+        current.variantSelection !== null ||
+        Object.keys(current.signalDrafts).length > 0;
+      patchState({
+        stages: nextStages,
+        integrationInspection: report,
+        integrationIssues: report.diagnostics,
+        ...(!hasInteractiveDraft
+          ? {
+              integrationIds: report.description
+                ? Object.fromEntries(
+                    report.description.signals.map((signal) => [
+                      signal.port,
+                      formatHexIdentifier(signal.canId, signal.extended ? 8 : 3),
+                    ]),
+                  )
+                : {},
+              integrationPeriod: applicationPeriodDraft(report.description),
+            }
+          : {}),
+      });
+      return;
+    }
     patchState({
       stages: nextStages,
       integrationInspection: report,
       integrationIssues: report.diagnostics,
+      ...integrationDraftPatch(report),
     });
-    syncIntegrationDraftFields(report);
   }
 
   function restoreIntegrationDraft() {
@@ -235,7 +275,7 @@ export function createIntegrationActions(session: WorkbenchSession, dependencies
             linProjectionFingerprint: null,
           });
           invalidateAfterEdit();
-          acceptIntegration(report);
+          acceptIntegration(report, { resetInteractiveState: true });
           setIntegrationNotice(message('controller.integration.modified'));
           return call('workspace_view');
         },
