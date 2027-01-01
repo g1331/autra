@@ -395,6 +395,11 @@
   overflow-wrap: normal;
   max-width: 100%;
 }
+.param-spec-val.param-spec-val-wrap {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .parameter-card-control {
   display: flex;
   flex-direction: column;

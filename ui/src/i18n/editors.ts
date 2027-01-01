@@ -152,7 +152,7 @@ export const editorResources = {
     'editor.lock.scope.lockedField': '锁定字段',
     'editor.lock.editableWhere': '可编辑去处：',
     'editor.lock.reason.readOnlySourceFile.label': '只读源文件',
-    'editor.lock.reason.readOnlySourceFile.detail': '来自只读源文件，请在源文件所属工程中编辑。',
+    'editor.lock.reason.readOnlySourceFile.detail': '请在源文件所属工程中编辑。',
     'editor.lock.reason.baseLayerImmutable.label': '基础层不可修改',
     'editor.lock.reason.baseLayerImmutable.detail':
       '基础层文件保持不可变，请在工程层或变体层覆写。',
@@ -2372,8 +2372,7 @@ export const editorResources = {
     'editor.lock.scope.lockedField': 'Locked field',
     'editor.lock.editableWhere': 'Edit at:',
     'editor.lock.reason.readOnlySourceFile.label': 'Read-only source file',
-    'editor.lock.reason.readOnlySourceFile.detail':
-      'From a read-only source file; edit it in its owning project.',
+    'editor.lock.reason.readOnlySourceFile.detail': 'Edit in its owning project.',
     'editor.lock.reason.baseLayerImmutable.label': 'Base layer immutable',
     'editor.lock.reason.baseLayerImmutable.detail':
       'Base-layer files are immutable; override in the project or variant layer.',

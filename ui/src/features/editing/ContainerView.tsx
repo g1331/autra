@@ -23,6 +23,7 @@ import { ParameterCardList } from './ParameterCardList';
 import {
   alternateBase,
   formatSourceRoleHint,
+  isLockReasonRedundantWithScope,
   outsideRange,
   parseInteger,
   resolveObjectEditLock,
@@ -144,11 +145,15 @@ export function ContainerView({ controller: c }: { controller: ConfigurationView
           </span>
           <span className="param-lock-reason">
             {objectLock.reasonLabelKey && objectLock.reasonDetailKey ? (
-              <>
-                <strong>{t(objectLock.reasonLabelKey)}</strong>
-                {' · '}
-                {t(objectLock.reasonDetailKey)}
-              </>
+              isLockReasonRedundantWithScope(objectLock) ? (
+                t(objectLock.reasonDetailKey)
+              ) : (
+                <>
+                  <strong>{t(objectLock.reasonLabelKey)}</strong>
+                  {' · '}
+                  {t(objectLock.reasonDetailKey)}
+                </>
+              )
             ) : objectLock.fallbackReason ? (
               text(objectLock.fallbackReason)
             ) : (

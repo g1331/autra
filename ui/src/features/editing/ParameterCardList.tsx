@@ -25,6 +25,7 @@ import {
   alternateBase,
   classifyParameterGroup,
   describeValueProvenance,
+  isLockReasonRedundantWithScope,
   isRequiredFieldMissing,
   outsideRange,
   resolveFieldEditLock,
@@ -56,7 +57,10 @@ type AnalyzedField = {
   hasRejection: boolean;
   outOfRange: boolean;
   requiredMissing: boolean;
+  changed: boolean;
+  hasIssue: boolean;
   context: ParameterGroupContext;
+  group: ParameterGroup;
 };
 
 type FocusedFieldSnapshot = {
@@ -108,43 +112,10 @@ export function ParameterCardList({
   const lookup = indexProjection(c.projection);
   const sourcesById = new Map((c.projection?.sources ?? []).map((src) => [src.sourceId, src]));
 
-  const allSections = objects.map((object) => ({
-    object,
-    source: sourcesById.get(object.sourceId),
-    fields: lookup.byObjectIdList.get(object.objectId) ?? [],
-  }));
-  const allFields = allSections.flatMap((section) => section.fields);
-
-  const isChanged = (field: FieldDescriptor) =>
-    Boolean(stagedField(c.changes, field.fieldId)) ||
-    (Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field));
-
-  const hasIssue = (field: FieldDescriptor) => {
-    const staged = stagedField(c.changes, field.fieldId);
-    const value: ValueState = staged?.op === 'set-value' ? staged.value : field.current;
-    const outOfRange =
-      field.kind === 'integer' &&
-      value.state === 'explicit' &&
-      outsideRange(value.value.lexeme, field);
-    return (
-      Boolean(c.fieldErrors[field.fieldId]) ||
-      outOfRange ||
-      (lookup.diagnosticsByFieldId.get(field.fieldId)?.some((issue) => issue.severity !== 'info') ??
-        false)
-    );
-  };
-
-  const changedCount = allFields.filter(isChanged).length;
-  const issueCount = allFields.filter(hasIssue).length;
-
-  const sections = allSections.map(({ object, source, fields }) => {
-    const visible =
-      filter === 'changed'
-        ? fields.filter(isChanged)
-        : filter === 'issues'
-          ? fields.filter(hasIssue)
-          : fields;
-    const analyzed: AnalyzedField[] = visible.map((field) => {
+  const analyzedSections = objects.map((object) => {
+    const source = sourcesById.get(object.sourceId);
+    const fields = lookup.byObjectIdList.get(object.objectId) ?? [];
+    const analyzed: AnalyzedField[] = fields.map((field) => {
       const staged = stagedField(c.changes, field.fieldId);
       const value: ValueState = staged?.op === 'set-value' ? staged.value : field.current;
       const diagnostics = lookup.diagnosticsByFieldId.get(field.fieldId) ?? [];
@@ -155,7 +126,15 @@ export function ParameterCardList({
         field.kind === 'integer' &&
         value.state === 'explicit' &&
         outsideRange(value.value.lexeme, field);
-      const requiredMissing = isRequiredFieldMissing(field);
+      const requiredMissing = isRequiredFieldMissing(field, staged);
+      const changed =
+        Boolean(staged) ||
+        (Boolean(c.savedValues) && c.savedValues?.[field.fieldId] !== fieldState(field));
+      const hasIssue =
+        hasRejection ||
+        outOfRange ||
+        requiredMissing ||
+        diagnostics.some((issue) => issue.severity !== 'info');
       const context: ParameterGroupContext = {
         errorsCount,
         warningsCount,
@@ -163,6 +142,7 @@ export function ParameterCardList({
         outOfRange,
         hasStaged: Boolean(staged),
       };
+      const group = classifyParameterGroup(field, context);
       return {
         field,
         object,
@@ -173,32 +153,86 @@ export function ParameterCardList({
         hasRejection,
         outOfRange,
         requiredMissing,
+        changed,
+        hasIssue,
         context,
+        group,
       };
     });
+    return { object, source, analyzed };
+  });
+
+  const allEntries = analyzedSections.flatMap((section) => section.analyzed);
+  const changedCount = allEntries.filter((entry) => entry.changed).length;
+  const issueCount = allEntries.filter((entry) => entry.hasIssue).length;
+
+  const activeDefaultSection = c.activeFieldId
+    ? analyzedSections.find((section) =>
+        section.analyzed.some(
+          (entry) => entry.group === 'default' && entry.field.fieldId === c.activeFieldId,
+        ),
+      )
+    : undefined;
+  const activeDefaultKey = activeDefaultSection
+    ? `${activeDefaultSection.object.objectId}:${c.activeFieldId}`
+    : '';
+  const [lastActiveDefaultKey, setLastActiveDefaultKey] = useState(activeDefaultKey);
+  const [manualDefaultOpen, setManualDefaultOpen] = useState<ReadonlyMap<string, boolean>>(() =>
+    activeDefaultSection ? new Map([[activeDefaultSection.object.objectId, true]]) : new Map(),
+  );
+
+  if (activeDefaultKey !== lastActiveDefaultKey) {
+    setLastActiveDefaultKey(activeDefaultKey);
+    if (
+      activeDefaultSection &&
+      manualDefaultOpen.get(activeDefaultSection.object.objectId) !== true
+    ) {
+      setManualDefaultOpen((prev) => {
+        const next = new Map(prev);
+        next.set(activeDefaultSection.object.objectId, true);
+        return next;
+      });
+    }
+  }
+
+  const toggleDefaultGroup = (objectId: string) => {
+    setManualDefaultOpen((prev) => {
+      const next = new Map(prev);
+      next.set(objectId, prev.get(objectId) !== true);
+      return next;
+    });
+  };
+
+  const sections = analyzedSections.map(({ object, source, analyzed }) => {
+    const visible =
+      filter === 'changed'
+        ? analyzed.filter((entry) => entry.changed)
+        : filter === 'issues'
+          ? analyzed.filter((entry) => entry.hasIssue)
+          : analyzed;
     const grouped: GroupedParameters<AnalyzedField> = {
       attention: [],
       core: [],
       default: [],
     };
-    for (const entry of analyzed) {
-      grouped[classifyParameterGroup(entry.field, entry.context)].push(entry);
+    for (const entry of visible) {
+      grouped[entry.group].push(entry);
     }
     return {
       object,
       source,
-      fields: visible,
+      entries: visible,
       grouped,
     };
   });
 
-  const hasVisibleFields = sections.some((section) => section.fields.length > 0);
+  const hasVisibleFields = sections.some((section) => section.entries.length > 0);
 
   return (
     <Section className="container-section">
       <div className="section-bar">
         <h3>{t('editor.container.parameters')}</h3>
-        {allFields.length ? (
+        {allEntries.length ? (
           <FilterBar
             className="inline-filters"
             role="group"
@@ -211,7 +245,7 @@ export function ParameterCardList({
               aria-pressed={filter === 'all'}
               onClick={() => setFilter('all')}
             >
-              {t('editor.container.filterAll')} ({allFields.length})
+              {t('editor.container.filterAll')} ({allEntries.length})
             </Button>
             {changedCount > 0 ? (
               <Button
@@ -241,8 +275,8 @@ export function ParameterCardList({
 
       {hasVisibleFields ? (
         <div className="parameter-card-list" data-testid="parameter-card-list">
-          {sections.map(({ object, fields, grouped }) =>
-            fields.length ? (
+          {sections.map(({ object, entries, grouped }) =>
+            entries.length ? (
               <div
                 key={object.objectId}
                 className="parameter-object-section"
@@ -308,11 +342,11 @@ export function ParameterCardList({
 
                 {grouped.default.length > 0 ? (
                   <DefaultGroupSection
-                    objectId={object.objectId}
                     entries={grouped.default}
                     hasAttentionOrCore={grouped.attention.length > 0 || grouped.core.length > 0}
                     filter={filter}
-                    activeFieldId={c.activeFieldId}
+                    manualOpen={manualDefaultOpen.get(object.objectId) === true}
+                    onToggleOpen={() => toggleDefaultGroup(object.objectId)}
                   >
                     {grouped.default.map((entry) => (
                       <ParameterCard
@@ -339,10 +373,10 @@ export function ParameterCardList({
         <EmptyState
           compact
           title={
-            allFields.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')
+            allEntries.length ? t('editor.container.noFilterMatch') : t('editor.objects.noFields')
           }
           action={
-            allFields.length
+            allEntries.length
               ? {
                   label: t('editor.problems.resetFilters'),
                   variant: 'ghost',
@@ -413,40 +447,24 @@ function AttentionGroupSection({
 }
 
 function DefaultGroupSection({
-  objectId,
   entries,
   hasAttentionOrCore,
   filter,
-  activeFieldId,
+  manualOpen,
+  onToggleOpen,
   children,
 }: {
-  objectId: string;
   entries: readonly AnalyzedField[];
   hasAttentionOrCore: boolean;
   filter: ParameterFilter;
-  activeFieldId: string | null;
+  manualOpen: boolean;
+  onToggleOpen: () => void;
   children: ReactNode;
 }) {
   const { t } = useLocale();
   const panelId = useId();
-  const hasActiveInDefault = Boolean(
-    activeFieldId && entries.some((item) => item.field.fieldId === activeFieldId),
-  );
-  const autoKey = `${objectId}:${activeFieldId ?? ''}`;
-  const [lastAutoKey, setLastAutoKey] = useState(autoKey);
-  const [manualOpen, setManualOpen] = useState<Record<string, boolean>>(() =>
-    hasActiveInDefault ? { [objectId]: true } : {},
-  );
-
-  if (autoKey !== lastAutoKey) {
-    setLastAutoKey(autoKey);
-    if (hasActiveInDefault && manualOpen[objectId] !== true) {
-      setManualOpen((prev) => ({ ...prev, [objectId]: true }));
-    }
-  }
-
   const forceOpen = !hasAttentionOrCore || filter !== 'all';
-  const expanded = forceOpen || Boolean(manualOpen[objectId]);
+  const expanded = forceOpen || manualOpen;
 
   return (
     <div
@@ -471,7 +489,7 @@ function DefaultGroupSection({
             aria-expanded={expanded}
             aria-controls={panelId}
             aria-label={t('editor.container.group.toggleDefault', { count: entries.length })}
-            onClick={() => setManualOpen((prev) => ({ ...prev, [objectId]: !expanded }))}
+            onClick={onToggleOpen}
             icon={
               <ChevronRight
                 size={iconSize.inline}
@@ -753,6 +771,11 @@ function ParameterCard({
           rememberFocus(event.currentTarget.selectionStart, event.currentTarget.selectionEnd);
           c.setActiveFieldId(field.fieldId);
         }}
+        onSelect={(event) => {
+          if (document.activeElement === event.currentTarget) {
+            rememberFocus(event.currentTarget.selectionStart, event.currentTarget.selectionEnd);
+          }
+        }}
         onBlur={(event) => {
           if (event.relatedTarget !== null) {
             if (focusedFieldRef.current?.fieldId === field.fieldId) {
@@ -862,7 +885,10 @@ function ParameterCard({
             {field.defaultValue ? (
               <span className="param-spec-item" data-spec="default">
                 <span className="param-spec-label">{t('editor.container.default')}</span>
-                <span className="mono param-spec-val" title={field.defaultValue.lexeme}>
+                <span
+                  className="mono param-spec-val param-spec-val-wrap"
+                  title={field.defaultValue.lexeme}
+                >
                   {field.defaultValue.lexeme}
                 </span>
               </span>
@@ -1004,11 +1030,15 @@ function ParameterCard({
           </span>
           <span className="param-lock-reason">
             {lockInfo.reasonLabelKey && lockInfo.reasonDetailKey ? (
-              <>
-                <strong>{t(lockInfo.reasonLabelKey)}</strong>
-                {' · '}
-                {t(lockInfo.reasonDetailKey)}
-              </>
+              isLockReasonRedundantWithScope(lockInfo) ? (
+                t(lockInfo.reasonDetailKey)
+              ) : (
+                <>
+                  <strong>{t(lockInfo.reasonLabelKey)}</strong>
+                  {' · '}
+                  {t(lockInfo.reasonDetailKey)}
+                </>
+              )
             ) : lockInfo.fallbackReason ? (
               text(lockInfo.fallbackReason)
             ) : (

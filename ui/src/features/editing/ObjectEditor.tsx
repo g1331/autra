@@ -11,6 +11,7 @@ import { fieldName } from './batchEditing';
 import {
   describeValueProvenance,
   formatSourceRoleHint,
+  isLockReasonRedundantWithScope,
   LOCK_REASON_META,
   resolveFieldEditLock,
   resolveObjectEditLock,
@@ -537,7 +538,7 @@ export function ObjectInspector({
               <div className="inspector-lock-head">
                 <Lock size={12} aria-hidden="true" />
                 <span className="inspector-lock-scope">{t(objectLock.scopeLabelKey)}</span>
-                {objectLock.reasonLabelKey ? (
+                {objectLock.reasonLabelKey && !isLockReasonRedundantWithScope(objectLock) ? (
                   <strong className="inspector-lock-reason-label">
                     {t(objectLock.reasonLabelKey)}
                   </strong>
@@ -860,7 +861,7 @@ function FieldDetails({
         <span className="field-details-lock-head">
           <Lock size={12} aria-hidden="true" />
           <span>{t(fieldLock.scopeLabelKey)}</span>
-          {fieldLock.reasonLabelKey ? (
+          {fieldLock.reasonLabelKey && !isLockReasonRedundantWithScope(fieldLock) ? (
             <>
               {' · '}
               <strong>{t(fieldLock.reasonLabelKey)}</strong>

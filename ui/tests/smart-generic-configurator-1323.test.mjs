@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -12,11 +13,12 @@ import {
   describeValueProvenance,
   formatSourceRoleHint,
   groupParameterFields,
+  isRequiredFieldMissing,
   resolveFieldEditLock,
   resolveObjectEditLock,
 } from '../src/features/editing/fieldMetadata';
 import { fieldState } from '../src/features/project/projectGroups';
-import { initialState } from './support/workbench-state.mjs';
+import { initialState, mockWorkspace } from './support/workbench-state.mjs';
 import { withCommands } from './support/commands.mjs';
 
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => false, invoke: vi.fn() }));
@@ -130,6 +132,7 @@ function makeController({
     savedValues,
     stageChange: vi.fn(),
     applyField: vi.fn(),
+    prepareChanges: vi.fn(),
     discardChanges: vi.fn(),
     setActiveFieldId: vi.fn(),
     selectObject: vi.fn(),
@@ -352,14 +355,16 @@ describe('fieldMetadata: authoritative provenance, locks, roleHint, and grouping
     });
     expect(classifyParameterGroup(legacyExplicit, cleanCtx)).toBe('core');
 
-    // Legacy omitted provenance with absent value & reference & lowerMultiplicity === 0 -> default.
+    // Legacy omitted provenance with absent value & reference & lowerMultiplicity === 0 -> core
+    // (unknown provenance must never be silently folded into the default group).
     const legacyOptionalAbsent = makeField('f-legacy-opt', {
       lowerMultiplicity: 0,
+      defaultValue: null,
       current: { state: 'absent' },
       reference: null,
       provenance: undefined,
     });
-    expect(classifyParameterGroup(legacyOptionalAbsent, cleanCtx)).toBe('default');
+    expect(classifyParameterGroup(legacyOptionalAbsent, cleanCtx)).toBe('core');
 
     // Explicit definitionDefault -> default (unless attention condition triggers).
     const defDefault = makeField('f-def', {
@@ -402,15 +407,21 @@ describe('fieldMetadata: authoritative provenance, locks, roleHint, and grouping
     expect(grouped.default.map((f) => f.fieldId)).toEqual(['f-def']);
   });
 
-  test('formatSourceRoleHint maps known roles cleanly and preserves custom role hints verbatim', () => {
+  test('formatSourceRoleHint maps known roles cleanly, preserves custom hints verbatim, and resists prototype collisions', () => {
     previewLanguage('zh-CN');
     expect(formatSourceRoleHint('external-mcal', translate)).toBe('外部 MCAL');
     expect(formatSourceRoleHint('vendor-future', translate)).toBe('vendor-future');
     expect(formatSourceRoleHint('', translate)).toBeNull();
+    for (const protoKey of ['constructor', 'toString', '__proto__']) {
+      expect(formatSourceRoleHint(protoKey, translate)).toBe(protoKey);
+    }
     previewLanguage('en');
     expect(formatSourceRoleHint('external-mcal', translate)).toBe('External MCAL');
     expect(formatSourceRoleHint('base', translate)).toBe('Base layer');
     expect(formatSourceRoleHint('vendor-future', translate)).toBe('vendor-future');
+    for (const protoKey of ['constructor', 'toString', '__proto__']) {
+      expect(formatSourceRoleHint(protoKey, translate)).toBe(protoKey);
+    }
   });
 });
 
@@ -490,6 +501,13 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
         lowerMultiplicity: 0,
         current: { state: 'absent' },
         provenance: { kind: 'unconfirmed' },
+      }),
+      // Omitted provenance & no defaultValue -> Core with data-provenance="unknown" (never Default)
+      makeField('UnknownAbsentParam', {
+        lowerMultiplicity: 0,
+        defaultValue: null,
+        current: { state: 'absent' },
+        provenance: undefined,
       }),
       // Definition default -> Default (collapsed initially)
       makeField('DefaultParam', {
@@ -592,6 +610,10 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
     }
     expect(coreGroup.querySelector('[data-parameter-row="UnconfirmedParam"]')).not.toBeNull();
     expect(defaultGroup.querySelector('[data-parameter-row="UnconfirmedParam"]')).toBeNull();
+    const unknownCard = coreGroup.querySelector('[data-parameter-row="UnknownAbsentParam"]');
+    expect(unknownCard).not.toBeNull();
+    expect(unknownCard.querySelector('[data-provenance="unknown"]')).not.toBeNull();
+    expect(defaultGroup.querySelector('[data-parameter-row="UnknownAbsentParam"]')).toBeNull();
 
     // Default group is collapsed initially because Attention & Core exist.
     expect(defaultGroup.getAttribute('data-open')).toBe('false');
@@ -743,11 +765,21 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
       expected: baud.current,
       value: { state: 'explicit', value: { kind: 'integer', lexeme: '250' } },
     };
-    const c = makeController({ fields: [baud, floatField], changes: [stagedChange] });
+    const c = makeController({
+      workspace: mockWorkspace(),
+      disabled: false,
+      fields: [baud, floatField],
+      changes: [stagedChange],
+    });
     const view = render(createElement(ConfigurationDocument, { controller: c }));
 
-    // BatchBar is visible with pending change count
-    expect(view.container.querySelector('.batch-bar')).not.toBeNull();
+    // BatchBar is visible with pending change count and clicking Preview triggers prepareChanges
+    const batchBar = view.container.querySelector('.batch-bar');
+    expect(batchBar).not.toBeNull();
+    fireEvent.click(
+      within(batchBar).getByRole('button', { name: translate('action.previewChanges') }),
+    );
+    expect(c.prepareChanges).toHaveBeenCalledTimes(1);
 
     // Enter commits staged field; Escape reverts only that cell without bubbling out
     const baudInput = view.container.querySelector('[data-field-id="CanBaudRate"]');
@@ -789,7 +821,7 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
     expect(view.container.querySelector('[data-parameter-row="TxPeriod"]')).toBeNull();
   });
 
-  test('preserves input focus when editing transitions a field from Core to Attention', () => {
+  test('preserves input focus and caret selection when editing transitions a field from Core to Attention', () => {
     const baud = makeField('CanBaudRate', {
       current: { state: 'explicit', value: { kind: 'integer', lexeme: '500' } },
       provenance: { kind: 'userExplicit' },
@@ -799,10 +831,11 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
     const coreInput = view.container.querySelector('[data-field-id="CanBaudRate"]');
     expect(coreInput.closest('[data-parameter-group="core"]')).not.toBeNull();
     coreInput.focus();
+    coreInput.setSelectionRange(1, 2);
     expect(document.activeElement).toBe(coreInput);
 
-    // Simulate staging a change that moves CanBaudRate from Core -> Attention.
-    fireEvent.change(coreInput, { target: { value: '250' } });
+    // Simulate staging a change with an explicit mid-string selection that moves Core -> Attention.
+    fireEvent.change(coreInput, { target: { value: '250', selectionStart: 1, selectionEnd: 2 } });
     const stagedCtrl = makeController({
       fields: [baud],
       changes: [
@@ -819,6 +852,328 @@ describe('ContainerView / ParameterCardList: smart grouping, provenance, locks, 
     const attentionInput = view.container.querySelector('[data-field-id="CanBaudRate"]');
     expect(attentionInput.closest('[data-parameter-group="attention"]')).not.toBeNull();
     expect(document.activeElement).toBe(attentionInput);
+    expect(attentionInput.selectionStart).toBe(1);
+    expect(attentionInput.selectionEnd).toBe(2);
+  });
+
+  test('preserves manual Default group expansion across Changed/Issues filter round-trips and auto-expands when active field migrates into Default', () => {
+    const changedField = makeField('ChangedCore', {
+      current: { state: 'explicit', value: { kind: 'integer', lexeme: '10' } },
+      provenance: { kind: 'userExplicit' },
+    });
+    const missingReqField = makeField('MissingReq', {
+      lowerMultiplicity: 1,
+      current: { state: 'absent' },
+      reference: null,
+      provenance: { kind: 'unconfirmed' },
+    });
+    const defaultField = makeField('DefParam', {
+      defaultValue: { kind: 'integer', lexeme: '100' },
+      current: { state: 'absent' },
+      provenance: { kind: 'definitionDefault' },
+    });
+    const stagedChange = {
+      op: 'set-value',
+      changeId: 'ChangedCore',
+      field: { kind: 'existing', fieldId: 'ChangedCore' },
+      expected: changedField.current,
+      value: { state: 'explicit', value: { kind: 'integer', lexeme: '20' } },
+    };
+
+    const view = render(
+      createElement(ContainerView, {
+        controller: makeController({
+          fields: [changedField, missingReqField, defaultField],
+          changes: [stagedChange],
+        }),
+      }),
+    );
+    const getDefaultGroup = () => view.container.querySelector('[data-parameter-group="default"]');
+    const clickFilter = (key) =>
+      fireEvent.click(view.getByRole('button', { name: new RegExp(`^${translate(key)}`) }));
+
+    // 1. Manually expand Default -> switch to Changed (unmounts Default) -> back to All -> stays open.
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('false');
+    fireEvent.click(within(getDefaultGroup()).getByTestId('parameter-default-group-toggle'));
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('true');
+
+    clickFilter('editor.container.filterChanged');
+    expect(getDefaultGroup()).toBeNull();
+    clickFilter('editor.container.filterAll');
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('true');
+
+    // 2. Switch to Issues (unmounts Default again) -> back to All -> still stays open.
+    clickFilter('editor.container.filterIssues');
+    expect(getDefaultGroup()).toBeNull();
+    clickFilter('editor.container.filterAll');
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('true');
+
+    // 3. Manually collapse -> filter round-trip does NOT permanently force manual open.
+    fireEvent.click(within(getDefaultGroup()).getByTestId('parameter-default-group-toggle'));
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('false');
+    clickFilter('editor.container.filterChanged');
+    clickFilter('editor.container.filterAll');
+    expect(getDefaultGroup().getAttribute('data-open')).toBe('false');
+
+    // 4. activeFieldId unchanged while the field migrates from Core/Attention -> Default -> auto-expands.
+    cleanup();
+    const migratingCore = makeField('MigratingParam', {
+      defaultValue: { kind: 'integer', lexeme: '42' },
+      current: { state: 'explicit', value: { kind: 'integer', lexeme: '99' } },
+      provenance: { kind: 'userExplicit' },
+    });
+    const otherCore = makeField('OtherCore', { provenance: { kind: 'userExplicit' } });
+    const otherDefault = makeField('OtherDefault', {
+      defaultValue: { kind: 'integer', lexeme: '7' },
+      current: { state: 'absent' },
+      provenance: { kind: 'definitionDefault' },
+    });
+
+    const migrateView = render(
+      createElement(ContainerView, {
+        controller: makeController({
+          fields: [otherCore, migratingCore, otherDefault],
+          activeFieldId: 'MigratingParam',
+        }),
+      }),
+    );
+    const getMigrateDefault = () =>
+      migrateView.container.querySelector('[data-parameter-group="default"]');
+    expect(getMigrateDefault().getAttribute('data-open')).toBe('false');
+
+    // Same activeFieldId ('MigratingParam'), now classified into Default (e.g. reverted to default).
+    const migratedToDefault = {
+      ...migratingCore,
+      current: { state: 'absent' },
+      provenance: { kind: 'definitionDefault' },
+    };
+    migrateView.rerender(
+      createElement(ContainerView, {
+        controller: makeController({
+          fields: [otherCore, migratedToDefault, otherDefault],
+          activeFieldId: 'MigratingParam',
+        }),
+      }),
+    );
+    expect(getMigrateDefault().getAttribute('data-open')).toBe('true');
+    expect(
+      getMigrateDefault().querySelector('[data-parameter-row="MigratingParam"]'),
+    ).not.toBeNull();
+    expect(
+      getMigrateDefault().querySelector('.collapsible-grid')?.hasAttribute('aria-hidden'),
+    ).toBe(false);
+  });
+
+  test('aligns required-missing fields under Issues filter and separates valid staged drafts into Changed', () => {
+    const reqValue = makeField('ReqMissingVal', {
+      lowerMultiplicity: 1,
+      current: { state: 'absent' },
+      reference: null,
+      provenance: { kind: 'unconfirmed' },
+    });
+    const reqRef = makeField('ReqMissingRef', {
+      kind: 'reference',
+      lowerMultiplicity: 1,
+      current: { state: 'absent' },
+      reference: { state: 'absent' },
+      provenance: { kind: 'unconfirmed' },
+    });
+    const cleanCore = makeField('HealthyCore', { provenance: { kind: 'userExplicit' } });
+
+    expect(isRequiredFieldMissing(reqValue)).toBe(true);
+    expect(
+      isRequiredFieldMissing(reqValue, {
+        op: 'set-value',
+        changeId: 'ReqMissingVal',
+        field: { kind: 'existing', fieldId: 'ReqMissingVal' },
+        expected: reqValue.current,
+        value: { state: 'explicit', value: { kind: 'integer', lexeme: '128' } },
+      }),
+    ).toBe(false);
+    expect(
+      isRequiredFieldMissing(reqValue, {
+        op: 'set-value',
+        changeId: 'ReqMissingVal',
+        field: { kind: 'existing', fieldId: 'ReqMissingVal' },
+        expected: reqValue.current,
+        value: { state: 'explicit', value: { kind: 'integer', lexeme: '   ' } },
+      }),
+    ).toBe(true);
+    expect(
+      isRequiredFieldMissing(reqRef, {
+        op: 'set-reference',
+        changeId: 'ReqMissingRef',
+        field: { kind: 'existing', fieldId: 'ReqMissingRef' },
+        expected: reqRef.reference,
+        value: {
+          state: 'explicit',
+          rawPath: '/Configuration/CanIf/Target',
+          dest: 'ECUC-CONTAINER-VALUE',
+          target: { kind: 'existing', objectId: 'obj-target' },
+        },
+      }),
+    ).toBe(false);
+
+    // Without backend diagnostics, required-missing fields still appear under Issues (not Changed).
+    const view = render(
+      createElement(ContainerView, {
+        controller: makeController({ fields: [reqValue, reqRef, cleanCore], diagnostics: [] }),
+      }),
+    );
+    expect(
+      view.queryByRole('button', {
+        name: new RegExp(`^${translate('editor.container.filterChanged')}`),
+      }),
+    ).toBeNull();
+    const issuesBtn = view.getByRole('button', {
+      name: new RegExp(`^${translate('editor.container.filterIssues')}`),
+    });
+    expect(issuesBtn.textContent).toContain('(2)');
+    fireEvent.click(issuesBtn);
+    expect(view.container.querySelector('[data-parameter-row="ReqMissingVal"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-parameter-row="ReqMissingRef"]')).not.toBeNull();
+    expect(view.container.querySelector('[data-parameter-row="HealthyCore"]')).toBeNull();
+
+    // Staging valid non-empty value & explicit reference resolves missing issue and moves them to Changed only.
+    view.rerender(
+      createElement(ContainerView, {
+        controller: makeController({
+          fields: [reqValue, reqRef, cleanCore],
+          diagnostics: [],
+          changes: [
+            {
+              op: 'set-value',
+              changeId: 'ReqMissingVal',
+              field: { kind: 'existing', fieldId: 'ReqMissingVal' },
+              expected: reqValue.current,
+              value: { state: 'explicit', value: { kind: 'integer', lexeme: '128' } },
+            },
+            {
+              op: 'set-reference',
+              changeId: 'ReqMissingRef',
+              field: { kind: 'existing', fieldId: 'ReqMissingRef' },
+              expected: reqRef.reference,
+              value: {
+                state: 'explicit',
+                rawPath: '/Configuration/CanIf/Target',
+                dest: 'ECUC-CONTAINER-VALUE',
+                target: { kind: 'existing', objectId: 'obj-target' },
+              },
+            },
+          ],
+        }),
+      }),
+    );
+    expect(
+      view.queryByRole('button', {
+        name: new RegExp(`^${translate('editor.container.filterIssues')}`),
+      }),
+    ).toBeNull();
+    const changedBtn = view.getByRole('button', {
+      name: new RegExp(`^${translate('editor.container.filterChanged')}`),
+    });
+    expect(changedBtn.textContent).toContain('(2)');
+    fireEvent.click(changedBtn);
+    const valRow = view.container.querySelector('[data-parameter-row="ReqMissingVal"]');
+    const refRow = view.container.querySelector('[data-parameter-row="ReqMissingRef"]');
+    expect(valRow).not.toBeNull();
+    expect(refRow).not.toBeNull();
+    expect(valRow.querySelector('.status-missing')).toBeNull();
+    expect(refRow.querySelector('.status-missing')).toBeNull();
+  });
+
+  test('allows long spaceless default values to wrap while keeping short numeric specs nowrap', () => {
+    const containerCss = readFileSync('src/features/editing/ContainerView.css', 'utf8');
+    expect(containerCss).toMatch(
+      /\.param-spec-val\s*\{[^}]*white-space:\s*nowrap;[^}]*overflow-wrap:\s*normal;/,
+    );
+    expect(containerCss).toMatch(
+      /\.param-spec-val\.param-spec-val-wrap\s*\{[^}]*white-space:\s*normal;[^}]*overflow-wrap:\s*anywhere;/,
+    );
+
+    const longDefault = 'AUTOSAR_LONG_DEFAULT_TOKEN_'.repeat(4);
+    expect(longDefault.length).toBeGreaterThanOrEqual(100);
+    const field = makeField('LongDefaultParam', {
+      kind: 'string',
+      unit: 'kbit/s',
+      minimum: '0',
+      maximum: '4294967295',
+      defaultValue: { kind: 'string', lexeme: longDefault },
+      current: { state: 'explicit', value: { kind: 'string', lexeme: 'custom' } },
+      provenance: { kind: 'userExplicit' },
+    });
+    const view = render(
+      createElement(ContainerView, { controller: makeController({ fields: [field] }) }),
+    );
+    const row = view.container.querySelector('[data-parameter-row="LongDefaultParam"]');
+    const defaultSpec = row.querySelector('[data-spec="default"] .param-spec-val');
+    expect(defaultSpec.classList.contains('param-spec-val-wrap')).toBe(true);
+    expect(defaultSpec.textContent).toBe(longDefault);
+    expect(defaultSpec.getAttribute('title')).toBe(longDefault);
+
+    for (const spec of ['unit', 'range', 'multiplicity']) {
+      const el = row.querySelector(`[data-spec="${spec}"] .param-spec-val`);
+      expect(el, spec).not.toBeNull();
+      expect(el.classList.contains('param-spec-val-wrap'), spec).toBe(false);
+    }
+  });
+
+  test('deduplicates redundant read-only file lock phrasing while preserving guidance, editableHint, and distinct lock labels', () => {
+    const roField = makeField('RoFileParam', {
+      writable: false,
+      lock: { reason: 'readOnlySourceFile', editableHint: 'external/mcal/Can.arxml' },
+      provenance: { kind: 'baseInherited', layer: 'mcal', file: 'Can.arxml' },
+    });
+    const lockedField = makeField('PubLockedParam', {
+      writable: false,
+      lock: { reason: 'publishedInformation', editableHint: null },
+      provenance: { kind: 'userExplicit' },
+    });
+    const c = makeController({
+      fields: [roField, lockedField],
+      diagnostics: [
+        {
+          code: 'MCAL_ERR_DEDUPE',
+          severity: 'error',
+          scope: 'definition',
+          objectId: 'obj-main',
+          fieldId: 'RoFileParam',
+          message: 'Clock divider out of range',
+          remedy: '',
+        },
+      ],
+    });
+
+    for (const [lang, expectedScope, forbiddenDup, expectedDetail, expectedDistinctReason] of [
+      ['zh-CN', '只读文件', '只读源文件', '请在源文件所属工程中编辑。', '模块发布信息'],
+      [
+        'en',
+        'Read-only file',
+        'Read-only source file',
+        'Edit in its owning project.',
+        'Published information',
+      ],
+    ]) {
+      previewLanguage(lang);
+      const view = render(createElement(ContainerView, { controller: c }));
+      const roStrip = view.container.querySelector(
+        '[data-parameter-row="RoFileParam"] .param-lock-strip',
+      );
+      expect(roStrip.textContent).toContain(expectedScope);
+      expect(roStrip.textContent).toContain(expectedDetail);
+      expect(roStrip.textContent).toContain('external/mcal/Can.arxml');
+      expect(roStrip.textContent).not.toContain(forbiddenDup);
+      expect(
+        view.container.querySelector('[data-parameter-row="RoFileParam"] .field-error')
+          ?.textContent,
+      ).toContain('MCAL_ERR_DEDUPE');
+
+      const pubStrip = view.container.querySelector(
+        '[data-parameter-row="PubLockedParam"] .param-lock-strip',
+      );
+      expect(pubStrip.textContent).toContain(expectedDistinctReason);
+      cleanup();
+    }
   });
 });
 

@@ -112,13 +112,13 @@ export const LOCK_REASON_META: Record<LockReason, { labelKey: I18nKey; detailKey
   },
 };
 
-const SOURCE_ROLE_HINT_KEYS: Readonly<Record<string, I18nKey>> = {
-  source: 'editor.sourceRole.source',
-  base: 'editor.sourceRole.base',
-  standard: 'editor.sourceRole.standard',
-  'external-mcal': 'editor.sourceRole.externalMcal',
-  ecuc_values: 'editor.sourceRole.ecucValues',
-};
+const SOURCE_ROLE_HINT_KEYS: ReadonlyMap<string, I18nKey> = new Map<string, I18nKey>([
+  ['source', 'editor.sourceRole.source'],
+  ['base', 'editor.sourceRole.base'],
+  ['standard', 'editor.sourceRole.standard'],
+  ['external-mcal', 'editor.sourceRole.externalMcal'],
+  ['ecuc_values', 'editor.sourceRole.ecucValues'],
+]);
 
 /** Decimal or `0x` hexadecimal integer lexeme, as the backend accepts it; null otherwise. */
 export function parseInteger(lexeme: string): bigint | null {
@@ -168,7 +168,7 @@ export function formatSourceRoleHint(
 ): string | null {
   const trimmed = roleHint?.trim();
   if (!trimmed) return null;
-  const knownKey = SOURCE_ROLE_HINT_KEYS[trimmed];
+  const knownKey = SOURCE_ROLE_HINT_KEYS.get(trimmed);
   return knownKey ? t(knownKey) : trimmed;
 }
 
@@ -379,12 +379,37 @@ export function resolveFieldEditLock(
   };
 }
 
-/** True when a required field has neither an explicit value nor explicit reference and is not using a definition default. */
+/**
+ * True when the lock's reason label duplicates its scope label (e.g. `readOnlyFile` +
+ * `readOnlySourceFile`), allowing lock strips to omit the repeated label while keeping detail.
+ */
+export function isLockReasonRedundantWithScope(
+  lock: Pick<ResolvedEditLock, 'scope' | 'reason'>,
+): boolean {
+  return lock.scope === 'readOnlyFile' && lock.reason === 'readOnlySourceFile';
+}
+
+/**
+ * True when a required field has neither an effective explicit non-empty value nor an explicit
+ * reference and is not satisfied by a definition default.
+ * A staged non-empty value or explicit reference clears the missing-value issue so unapplied
+ * drafts (`changed`) stay distinct from unresolved problems (`issues`).
+ */
 export function isRequiredFieldMissing(
   field: Pick<FieldDescriptor, 'lowerMultiplicity' | 'current' | 'reference' | 'provenance'>,
+  staged?: Extract<ConfigurationChange, { op: 'set-value' | 'set-reference' }>,
 ): boolean {
+  if (field.lowerMultiplicity < 1) return false;
+  if (staged?.op === 'set-value') {
+    if (staged.value.state === 'explicit') {
+      return staged.value.value.lexeme.trim() === '';
+    }
+    return field.provenance?.kind !== 'definitionDefault';
+  }
+  if (staged?.op === 'set-reference') {
+    return !(staged.value.state === 'explicit' && staged.value.rawPath.trim() !== '');
+  }
   return (
-    field.lowerMultiplicity >= 1 &&
     field.current.state === 'absent' &&
     field.reference?.state !== 'explicit' &&
     field.provenance?.kind !== 'definitionDefault'
@@ -395,8 +420,7 @@ export function isRequiredFieldMissing(
  * Classifies a parameter into the three smart-configurator groups:
  * - `attention`: diagnostics (error/warning), rejection, integer out-of-range, staged draft,
  *   or required-but-missing — including read-only / locked illegal items.
- * - `default`: non-attention fields whose authoritative provenance is `definitionDefault`
- *   (or legacy fixtures with omitted provenance, absent value/reference, and `lowerMultiplicity === 0`).
+ * - `default`: non-attention fields whose authoritative provenance is `definitionDefault`.
  * - `core`: all other explicit, inherited, overridden (including same-value overrides),
  *   derived, or unconfirmed/unknown fields.
  */
@@ -414,13 +438,7 @@ export function classifyParameterGroup(
   ) {
     return 'attention';
   }
-  if (
-    field.provenance?.kind === 'definitionDefault' ||
-    (field.provenance === undefined &&
-      field.current.state === 'absent' &&
-      field.reference?.state !== 'explicit' &&
-      field.lowerMultiplicity === 0)
-  ) {
+  if (field.provenance?.kind === 'definitionDefault') {
     return 'default';
   }
   return 'core';
