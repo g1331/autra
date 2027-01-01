@@ -29,13 +29,16 @@ export function MiddleEllipsisText({
     if (!el) return;
     const availableWidth = el.clientWidth;
     if (availableWidth <= 0) {
-      setState((prev) =>
-        prev.source === text && prev.display === text && !prev.truncated
-          ? prev
-          : { source: text, display: text, truncated: false },
-      );
-      onTruncatedChangeRef.current?.(false);
-      return;
+      const rect = el.getBoundingClientRect();
+      if (el.scrollWidth <= 0 && rect.height <= 0) {
+        setState((prev) =>
+          prev.source === text && prev.display === text && !prev.truncated
+            ? prev
+            : { source: text, display: text, truncated: false },
+        );
+        onTruncatedChangeRef.current?.(false);
+        return;
+      }
     }
     const measure = createElementTextMeasurer(el, text);
     const next = fitMiddleEllipsis(text, availableWidth, measure);

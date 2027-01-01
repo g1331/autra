@@ -2140,16 +2140,7 @@
 }
 
 .autra-badge.bitgrid-conflict-range {
-  font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: var(--line-height-sm);
-  padding-block: 2px;
 }
 
 /* Wrapping Signal Legend (height-bounded to 2 rows with vertical scroll so 64-signal frames never starve bitgrid-body) */
@@ -2598,16 +2589,7 @@
 }
 
 .autra-badge.bit-ruler-conflict-badge {
-  font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: var(--line-height-sm);
-  padding: 0;
 }
 
 .bit-ruler-grid {

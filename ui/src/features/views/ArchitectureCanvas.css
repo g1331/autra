@@ -525,7 +525,7 @@
 
 .mod-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(min(100%, 40px), 1fr) minmax(0, auto);
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
@@ -534,7 +534,16 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 1;
+  overflow: hidden;
+}
+.mod-head-right > .autra-badge {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  overflow: hidden;
 }
 .mod-companion-row {
   display: flex;
@@ -558,6 +567,7 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-sm);
+  min-height: var(--line-height-sm);
   font-weight: var(--font-weight-semibold);
   color: var(--text);
   min-width: 0;
@@ -569,6 +579,7 @@
   font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
+  min-height: var(--line-height-xs);
   font-weight: var(--font-weight-regular);
   color: var(--secondary);
   min-width: 0;

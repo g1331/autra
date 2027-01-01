@@ -112,9 +112,18 @@ function maxSuffixLength(
   return lo;
 }
 
+function fitUltraNarrowEllipsis(maxWidth: number, measure: (candidate: string) => number): string {
+  if (maxWidth <= 0) return '';
+  if (measure('..') <= maxWidth) return '..';
+  if (measure('.') <= maxWidth) return '.';
+  return '';
+}
+
 /**
  * Pixel-accurate middle truncation using literal `...`.
  * - Triggers ONLY when measured full width exceeds `maxWidth + 1px`.
+ * - Once overflow is detected, never returns `truncated: false` (including short names <= 4 chars
+ *   and ultra-narrow widths below `measure('...')`) so callers always enable full Tooltip disclosure.
  * - Targets ~60% head / 40% tail, preferring the full final `/` path segment when it fits
  *   cleanly alongside a readable prefix, or at least 6 trailing characters when space allows.
  */
@@ -123,7 +132,7 @@ export function fitMiddleEllipsis(
   maxWidth: number,
   measure: (candidate: string) => number,
 ): { text: string; truncated: boolean } {
-  if (!text || !Number.isFinite(maxWidth) || maxWidth <= 0) {
+  if (!text || !Number.isFinite(maxWidth) || maxWidth < 0) {
     return { text, truncated: false };
   }
   const fullWidth = measure(text);
@@ -131,15 +140,15 @@ export function fitMiddleEllipsis(
     return { text, truncated: false };
   }
 
-  const chars = Array.from(text);
-  if (chars.length <= 4) {
-    return { text, truncated: false };
-  }
-
   const ellipsisWidth = measure(ELLIPSIS);
-  if (maxWidth <= ellipsisWidth) {
+  if (!Number.isFinite(ellipsisWidth) || maxWidth < ellipsisWidth) {
+    return { text: fitUltraNarrowEllipsis(maxWidth, measure), truncated: true };
+  }
+  if (maxWidth === ellipsisWidth) {
     return { text: ELLIPSIS, truncated: true };
   }
+
+  const chars = Array.from(text);
   const budget = maxWidth - ellipsisWidth;
 
   // 1. Prefer preserving the complete final `/` segment when a qualified path is truncated.
@@ -162,37 +171,66 @@ export function fitMiddleEllipsis(
   }
 
   // 2. General 60% / 40% split, guaranteeing at least 6 trailing chars when budget allows.
-  const minTailCount = Math.min(MIN_TAIL_CHARS, chars.length - 2);
-  const minTailStr = chars.slice(chars.length - minTailCount).join('');
-  const minTailWidth = measure(minTailStr);
+  const maxTailChars = Math.max(0, chars.length - 2);
+  const minTailCount = Math.min(MIN_TAIL_CHARS, maxTailChars);
+  const minTailStr = minTailCount > 0 ? chars.slice(chars.length - minTailCount).join('') : '';
+  const minTailWidth = minTailCount > 0 ? measure(minTailStr) : 0;
   const desiredTailWidth =
-    minTailWidth <= budget * 0.65 ? Math.max(budget * 0.4, minTailWidth) : budget * 0.4;
+    minTailCount > 0 && minTailWidth <= budget * 0.65
+      ? Math.max(budget * 0.4, minTailWidth)
+      : budget * 0.4;
 
-  let tailLen = maxSuffixLength(chars, desiredTailWidth, chars.length - 2, measure);
+  let tailLen = maxSuffixLength(chars, desiredTailWidth, maxTailChars, measure);
   if (tailLen < minTailCount && minTailWidth <= budget * 0.75) {
     tailLen = minTailCount;
   }
 
   // Keep a small head when budget is extremely narrow.
-  let tailStr = chars.slice(chars.length - tailLen).join('');
-  let headLen = maxPrefixLength(chars, tailStr, maxWidth, chars.length - tailLen - 1, measure);
+  let tailStr = tailLen > 0 ? chars.slice(chars.length - tailLen).join('') : '';
+  let headLen = maxPrefixLength(
+    chars,
+    tailStr,
+    maxWidth,
+    Math.max(0, chars.length - tailLen - 1),
+    measure,
+  );
 
   while (headLen < 1 && tailLen > 1) {
     tailLen -= 1;
     tailStr = chars.slice(chars.length - tailLen).join('');
-    headLen = maxPrefixLength(chars, tailStr, maxWidth, chars.length - tailLen - 1, measure);
+    headLen = maxPrefixLength(
+      chars,
+      tailStr,
+      maxWidth,
+      Math.max(0, chars.length - tailLen - 1),
+      measure,
+    );
   }
 
-  if (headLen + tailLen >= chars.length) {
-    return { text, truncated: false };
+  // Guard against kerning / letter-spacing making `...` + tail exceed maxWidth.
+  while (tailLen > 0 && measure(`${ELLIPSIS}${tailStr}`) > maxWidth) {
+    tailLen -= 1;
+    tailStr = tailLen > 0 ? chars.slice(chars.length - tailLen).join('') : '';
+    headLen = maxPrefixLength(
+      chars,
+      tailStr,
+      maxWidth,
+      Math.max(0, chars.length - tailLen - 1),
+      measure,
+    );
   }
+
   if (headLen === 0 && tailLen === 0) {
     return { text: ELLIPSIS, truncated: true };
   }
 
   const headStr = chars.slice(0, headLen).join('');
+  const candidate = `${headStr}${ELLIPSIS}${tailStr}`;
+  if (measure(candidate) > maxWidth) {
+    return { text: ELLIPSIS, truncated: true };
+  }
   return {
-    text: `${headStr}${ELLIPSIS}${tailStr}`,
+    text: candidate,
     truncated: true,
   };
 }

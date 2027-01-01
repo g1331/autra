@@ -1608,7 +1608,9 @@ textarea {
   font: inherit;
   color: inherit;
 }
-button {
+/* Low-specificity defaults so specialized button controls (e.g. .select-trigger, .autra-btn)
+   keep their own resting, hover, active, open, and invalid boundaries across the cascade. */
+:where(button) {
   min-height: 26px;
   padding: 4px 10px;
   background: var(--button-secondary);
@@ -1623,11 +1625,11 @@ button {
   justify-content: center;
   gap: 5px;
 }
-button:not(:disabled):not([aria-disabled='true']):hover {
+:where(button:not(:disabled):not([aria-disabled='true']):hover) {
   background: var(--button-secondary-hover);
   border-color: var(--button-secondary-border-hover);
 }
-button:not(:disabled):not([aria-disabled='true']):active {
+:where(button:not(:disabled):not([aria-disabled='true']):active) {
   background: var(--active);
   border-color: var(--button-secondary-border-active);
 }

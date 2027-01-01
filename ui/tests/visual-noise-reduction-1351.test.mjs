@@ -52,6 +52,67 @@ const archCss = readCss('features/views/ArchitectureCanvas.css');
 const commCss = readCss('features/views/CommunicationView.css');
 const gwCss = readCss('features/views/CommunicationGateway.css');
 
+const stylesEntry = readCss('styles.css');
+const STYLES_IMPORT_ORDER = [...stylesEntry.matchAll(/^@import\s+['"]\.\/([^'"]+)['"];/gm)].map(
+  (match) => match[1],
+);
+const FULL_STYLESHEET_CSS = STYLES_IMPORT_ORDER.map((rel) => readCss(rel)).join('\n');
+
+function extractColorVarToken(value) {
+  if (!value) return null;
+  const matches = [...value.matchAll(/var\((--[a-z0-9-]+)\)/gi)];
+  return matches.length > 0 ? matches[matches.length - 1][1] : null;
+}
+
+function resolvePaletteColorToken(token, palette) {
+  switch (token) {
+    case '--border-control':
+    case '--border-strong':
+      return palette.borderControl;
+    case '--input-focus-border':
+      return palette.inputFocusBorder;
+    case '--error':
+      return palette.conflict;
+    case '--widget-line':
+      return palette.widgetLine;
+    case '--line':
+      return palette.line;
+    case '--button-secondary-border-hover':
+      return mixSrgb(palette.widgetLine, palette.borderControl, 0.25);
+    case '--button-secondary-border-active':
+      return mixSrgb(palette.widgetLine, palette.borderControl, 0.5);
+    default:
+      return null;
+  }
+}
+
+function withMockedElementWidths(getClientWidth, getScrollWidth, fn) {
+  const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+  const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: getClientWidth,
+  });
+  Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+    configurable: true,
+    get: getScrollWidth,
+  });
+  try {
+    return fn();
+  } finally {
+    if (origClientWidth) {
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth');
+    }
+    if (origScrollWidth) {
+      Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
+    }
+  }
+}
+
 beforeEach(() => {
   localStorage.clear();
   previewLanguage('zh-CN');
@@ -105,8 +166,14 @@ describe('Issue #1351-1: Secondary button low-contrast borders, 10-palette WCAG 
       'var(--widget-line)',
     );
 
-    // Bare button default also softens to --widget-line (no strong resting border leak).
+    // Bare button default also softens to --widget-line (resting) and derived hover/active borders.
     expect(resolveBorder({ tag: 'button', classes: [] })).toContain('var(--widget-line)');
+    expect(resolveBorder({ tag: 'button', classes: [], pseudo: 'hover' })).toBe(
+      'var(--button-secondary-border-hover)',
+    );
+    expect(resolveBorder({ tag: 'button', classes: [], pseudo: 'active' })).toBe(
+      'var(--button-secondary-border-active)',
+    );
 
     // Inputs preserve strong 3:1 --border-control and focus ring keeps 2px solid var(--focus).
     expect(resolveBorder({ tag: 'input', classes: [] })).toContain('var(--border-control)');
@@ -116,6 +183,141 @@ describe('Issue #1351-1: Secondary button low-contrast borders, 10-palette WCAG 
     expect(
       resolveCascade(rules, { ...secBase, pseudo: 'focus-visible' }, 'outline-offset')?.value,
     ).toBe('2px');
+  });
+
+  test('full styles.css cascade keeps SelectField borders >= 3:1 across all 10 palettes in resting/hover/active/open/invalid/compact states without breaking secondary buttons', () => {
+    expect(STYLES_IMPORT_ORDER.indexOf('shared/ui/base.css')).toBe(0);
+    expect(STYLES_IMPORT_ORDER.indexOf('shared/ui/Button.css')).toBeGreaterThan(0);
+    expect(STYLES_IMPORT_ORDER.indexOf('shared/ui/SelectField.css')).toBeGreaterThan(
+      STYLES_IMPORT_ORDER.indexOf('shared/ui/Button.css'),
+    );
+
+    const { rules } = parseStylesheetRules(FULL_STYLESHEET_CSS);
+    const resolveBorder = (target) =>
+      resolveCascade(rules, target, ['border', 'border-color'])?.value;
+    const resolveBg = (target) =>
+      resolveCascade(rules, target, ['background', 'background-color'])?.value;
+
+    // 1. Secondary & bare buttons retain softened resting/hover/active borders in full styles.css.
+    for (const btnSpec of [
+      { tag: 'button', classes: [] },
+      { tag: 'button', classes: ['autra-btn', 'autra-btn-secondary', 'autra-btn-sm'] },
+    ]) {
+      expect(extractColorVarToken(resolveBorder(btnSpec))).toBe('--widget-line');
+      expect(extractColorVarToken(resolveBorder({ ...btnSpec, pseudo: 'hover' }))).toBe(
+        '--button-secondary-border-hover',
+      );
+      expect(extractColorVarToken(resolveBorder({ ...btnSpec, pseudo: 'active' }))).toBe(
+        '--button-secondary-border-active',
+      );
+    }
+
+    // 2. SelectField renders Radix Select.Trigger as <button class="select-trigger ...">.
+    //    Verify resting, hover, and active across normal, compact, open, and invalid states.
+    const selectStates = [
+      {
+        label: 'normal rest',
+        spec: { tag: 'button', classes: ['select-trigger'] },
+        expectedToken: '--border-control',
+      },
+      {
+        label: 'normal hover',
+        spec: { tag: 'button', classes: ['select-trigger'], pseudo: 'hover' },
+        expectedToken: '--border-strong',
+      },
+      {
+        label: 'normal active',
+        spec: { tag: 'button', classes: ['select-trigger'], pseudo: 'active' },
+        expectedToken: '--border-control',
+      },
+      {
+        label: 'compact rest',
+        spec: { tag: 'button', classes: ['select-trigger', 'is-compact'] },
+        expectedToken: '--border-control',
+      },
+      {
+        label: 'compact hover',
+        spec: { tag: 'button', classes: ['select-trigger', 'is-compact'], pseudo: 'hover' },
+        expectedToken: '--border-strong',
+      },
+      {
+        label: 'compact active',
+        spec: { tag: 'button', classes: ['select-trigger', 'is-compact'], pseudo: 'active' },
+        expectedToken: '--border-control',
+      },
+      {
+        label: 'open rest',
+        spec: { tag: 'button', classes: ['select-trigger'], attrs: { 'data-state': 'open' } },
+        expectedToken: '--input-focus-border',
+      },
+      {
+        label: 'open hover',
+        spec: {
+          tag: 'button',
+          classes: ['select-trigger'],
+          attrs: { 'data-state': 'open' },
+          pseudo: 'hover',
+        },
+        expectedToken: '--input-focus-border',
+      },
+      {
+        label: 'open active',
+        spec: {
+          tag: 'button',
+          classes: ['select-trigger'],
+          attrs: { 'data-state': 'open' },
+          pseudo: 'active',
+        },
+        expectedToken: '--input-focus-border',
+      },
+      {
+        label: 'invalid rest',
+        spec: { tag: 'button', classes: ['select-trigger'], attrs: { 'aria-invalid': 'true' } },
+        expectedToken: '--error',
+      },
+      {
+        label: 'invalid hover',
+        spec: {
+          tag: 'button',
+          classes: ['select-trigger'],
+          attrs: { 'aria-invalid': 'true' },
+          pseudo: 'hover',
+        },
+        expectedToken: '--error',
+      },
+      {
+        label: 'invalid active',
+        spec: {
+          tag: 'button',
+          classes: ['select-trigger'],
+          attrs: { 'aria-invalid': 'true' },
+          pseudo: 'active',
+        },
+        expectedToken: '--error',
+      },
+    ];
+
+    for (const { label, spec, expectedToken } of selectStates) {
+      const borderToken = extractColorVarToken(resolveBorder(spec));
+      const bgToken = extractColorVarToken(resolveBg(spec));
+      expect(borderToken, `SelectField ${label} border token`).toBe(expectedToken);
+      expect(bgToken, `SelectField ${label} background token`).toBe('--input');
+
+      for (const preset of THEME_PRESET_IDS) {
+        for (const mode of ['dark', 'light']) {
+          const { palette: p } = resolveThemePalette(preset, mode, {}, { autoAdjustAccent: false });
+          const borderHex = resolvePaletteColorToken(borderToken, p);
+          expect(borderHex, `${preset}:${mode} ${label} hex`).toMatch(/^#[0-9A-F]{6}$/);
+          for (const bgHex of [p.input, p.canvas, p.well, p.shell, p.raised]) {
+            const ratio = contrastRatio(borderHex, bgHex);
+            expect(
+              ratio,
+              `${preset}:${mode} SelectField ${label} (${borderToken}=${borderHex} vs ${bgHex}) = ${ratio.toFixed(2)}:1`,
+            ).toBeGreaterThanOrEqual(3);
+          }
+        }
+      }
+    }
   });
 
   test('preserves WCAG AA contrast across all 10 built-in palettes including 40% unconfigured card background and inline conflict ink', () => {
@@ -335,6 +537,39 @@ describe('Issue #1351-2: Architecture card pixel-accurate middle ellipsis, 2-lin
     expect(pathRes.text.endsWith('/WheelSpeed')).toBe(true);
     expect(pathRes.text.startsWith('/Application')).toBe(true);
     expect(measure(pathRes.text)).toBeLessThanOrEqual(224);
+
+    // Narrow & short-name boundary cases: once measured width > maxWidth + 1, NEVER return truncated: false
+    // and NEVER exceed maxWidth (eliminates silent overflow:hidden clipping without Tooltip).
+    // 1. 0px available width with positive text measurement -> truncated: true & fits 0px.
+    const zeroPx = fitMiddleEllipsis('PduR', 0, measure);
+    expect(zeroPx).toEqual({ text: '', truncated: true });
+    expect(measure(zeroPx.text)).toBeLessThanOrEqual(0);
+    // Unmeasured zero-width fallback measurer at 0px stays untouched.
+    expect(fitMiddleEllipsis('PduR', 0, () => 0)).toEqual({ text: 'PduR', truncated: false });
+
+    // 2. Below ellipsis width (measure('...') = 24px): must NOT return overflowing '...'.
+    for (const width of [4, 8, 12, 16, 20, 23]) {
+      const ultra = fitMiddleEllipsis('PduR', width, measure);
+      expect(ultra.truncated, `width=${width}`).toBe(true);
+      expect(ultra.text, `width=${width}`).not.toBe('...');
+      expect(ultra.text, `width=${width}`).not.toContain('…');
+      expect(measure(ultra.text), `width=${width}`).toBeLessThanOrEqual(width);
+    }
+
+    // 3. Exactly ellipsis width (24px) & 4-char short name overflowing (PduR = 32px @ 24px / 28px).
+    expect(fitMiddleEllipsis('PduR', 24, measure)).toEqual({ text: '...', truncated: true });
+    expect(fitMiddleEllipsis('PduR', 28, measure)).toEqual({ text: '...', truncated: true });
+    expect(fitMiddleEllipsis('PduR', 31, measure)).toEqual({ text: 'PduR', truncated: false });
+    expect(fitMiddleEllipsis('SensorFrontLeftWheelSpeed', 24, measure)).toEqual({
+      text: '...',
+      truncated: true,
+    });
+
+    // 4. Short 4-char wide proportional identifier with room for prefix + '...'.
+    const propMeasure = (s) => Array.from(s).reduce((sum, ch) => sum + (ch === '.' ? 4 : 14), 0);
+    const propShort = fitMiddleEllipsis('WWWW', 42, propMeasure);
+    expect(propShort).toEqual({ text: 'WW...', truncated: true });
+    expect(propMeasure(propShort.text)).toBeLessThanOrEqual(42);
   });
 
   test('renders 2-line SWC cards from structured instancePath/typePath, omits type line on BSW cards, and exposes Tooltip + full accessible name on truncation', () => {
@@ -366,83 +601,168 @@ describe('Issue #1351-2: Architecture card pixel-accurate middle ellipsis, 2-lin
       '/Application/SwComponentTypes/SensorFrontLeftWheelSpeedProcessingType',
     );
 
-    // Mock clientWidth & scrollWidth so SWC identifiers trigger real middle truncation in jsdom.
-    const origClientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
-    const origScrollWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth');
-    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
-      configurable: true,
-      get() {
+    const ownClientDescBefore = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'clientWidth',
+    );
+    const ownScrollDescBefore = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollWidth',
+    );
+
+    withMockedElementWidths(
+      function () {
         if (this.classList?.contains('mod-name') || this.classList?.contains('mod-type-path')) {
           return 180;
         }
         return 300;
       },
-    });
-    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
-      configurable: true,
-      get() {
+      function () {
         return Array.from(this.dataset?.fullText || this.textContent || '').length * 8;
       },
-    });
-
-    try {
-      const view = render(
-        React.createElement(
-          TooltipProvider,
-          null,
-          React.createElement(ArchitectureCanvas, {
-            controller: mockController({
-              projection: canFd.projection,
-              assemblyProjection: assembly,
+      () => {
+        const view = render(
+          React.createElement(
+            TooltipProvider,
+            null,
+            React.createElement(ArchitectureCanvas, {
+              controller: mockController({
+                projection: canFd.projection,
+                assemblyProjection: assembly,
+              }),
             }),
-          }),
-        ),
-      );
+          ),
+        );
 
-      const cardA = view.container.querySelector(
-        '[data-swc-instance="/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_A"]',
-      );
-      const cardB = view.container.querySelector(
-        '[data-swc-instance="/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_B"]',
-      );
-      expect(cardA).not.toBeNull();
-      expect(cardB).not.toBeNull();
-      expect(cardA.classList.contains('has-type-line')).toBe(true);
+        const cardA = view.container.querySelector(
+          '[data-swc-instance="/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_A"]',
+        );
+        const cardB = view.container.querySelector(
+          '[data-swc-instance="/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_B"]',
+        );
+        expect(cardA).not.toBeNull();
+        expect(cardB).not.toBeNull();
+        expect(cardA.classList.contains('has-type-line')).toBe(true);
 
-      const nameA = cardA.querySelector('.mod-name');
-      const nameB = cardB.querySelector('.mod-name');
-      const typeA = cardA.querySelector('.mod-type-path');
-      expect(nameA.dataset.truncated).toBe('true');
-      expect(nameA.textContent).toContain('...');
-      expect(nameA.textContent).not.toBe(nameB.textContent);
-      expect(typeA.dataset.truncated).toBe('true');
-      expect(typeA.textContent).toContain('...');
+        const nameA = cardA.querySelector('.mod-name');
+        const nameB = cardB.querySelector('.mod-name');
+        const typeA = cardA.querySelector('.mod-type-path');
+        expect(nameA.dataset.truncated).toBe('true');
+        expect(nameA.textContent).toContain('...');
+        expect(nameA.textContent).not.toBe(nameB.textContent);
+        expect(typeA.dataset.truncated).toBe('true');
+        expect(typeA.textContent).toContain('...');
 
-      // Full accessible name & shared Tooltip payload preserve complete paths & metrics.
-      expect(cardA.getAttribute('aria-label')).toContain('SensorFrontLeftWheelSpeed_Instance_A');
-      expect(cardA.getAttribute('aria-label')).toContain(
-        '/Application/SwComponentTypes/SensorFrontLeftWheelSpeedProcessingType',
-      );
-      const tipLabel = cardA.getAttribute('data-tooltip-label');
-      expect(tipLabel).toContain(
-        '/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_A',
-      );
-      expect(tipLabel).toContain(
-        '/Application/SwComponentTypes/SensorFrontLeftWheelSpeedProcessingType',
-      );
+        // Full accessible name & shared Tooltip payload preserve complete paths & metrics.
+        expect(cardA.getAttribute('aria-label')).toContain('SensorFrontLeftWheelSpeed_Instance_A');
+        expect(cardA.getAttribute('aria-label')).toContain(
+          '/Application/SwComponentTypes/SensorFrontLeftWheelSpeedProcessingType',
+        );
+        const tipLabel = cardA.getAttribute('data-tooltip-label');
+        expect(tipLabel).toContain(
+          '/Application/VehicleChassisPowertrainComposition/SensorFrontLeftWheelSpeed_Instance_A',
+        );
+        expect(tipLabel).toContain(
+          '/Application/SwComponentTypes/SensorFrontLeftWheelSpeedProcessingType',
+        );
 
-      // Ordinary BSW cards NEVER fabricate a second type-path line and short names never truncate.
-      const osCard = view.container.querySelector('.mod-card[data-mod="Os"]');
-      expect(osCard.querySelector('.mod-type-path')).toBeNull();
-      expect(osCard.querySelector('.mod-name').textContent).toBe('Os');
-      expect(osCard.querySelector('.mod-name').dataset.truncated).toBeUndefined();
-      expect(osCard.getAttribute('data-tooltip-label')).toBeNull();
-    } finally {
-      if (origClientWidth)
-        Object.defineProperty(HTMLElement.prototype, 'clientWidth', origClientWidth);
-      if (origScrollWidth)
-        Object.defineProperty(HTMLElement.prototype, 'scrollWidth', origScrollWidth);
+        // Ordinary BSW cards NEVER fabricate a second type-path line and short names never truncate.
+        const osCard = view.container.querySelector('.mod-card[data-mod="Os"]');
+        expect(osCard.querySelector('.mod-type-path')).toBeNull();
+        expect(osCard.querySelector('.mod-name').textContent).toBe('Os');
+        expect(osCard.querySelector('.mod-name').dataset.truncated).toBeUndefined();
+        expect(osCard.getAttribute('data-tooltip-label')).toBeNull();
+        view.unmount();
+      },
+    );
+
+    // Zero prototype pollution leaked onto HTMLElement.prototype after cleanup.
+    expect(Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')).toEqual(
+      ownClientDescBefore,
+    );
+    expect(Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollWidth')).toEqual(
+      ownScrollDescBefore,
+    );
+  });
+
+  test('narrow BSW card with short name (PduR) + long error count badge still activates shared Tooltip and reserves minimum title width in CSS', () => {
+    const canFd = buildCanFdStressScenario({ withOverlap: false });
+    const pdurObj = canFd.projection.objects.find((o) => o.shortName === 'PduR');
+    expect(pdurObj).toBeTruthy();
+    for (let i = 0; i < 12; i += 1) {
+      canFd.projection.diagnostics.push({
+        scope: 'definition',
+        ruleId: `R-PDUR-${i}`,
+        code: `PDUR_ERR_${i}`,
+        severity: 'error',
+        message: `PduR routing error #${i}`,
+        remedy: 'Fix routing path',
+        file: 'ecuc.arxml',
+        path: pdurObj.path,
+        objectId: pdurObj.objectId,
+        fieldId: null,
+        sourceId: 'src-ecuc',
+        witness: null,
+      });
     }
+
+    // Test both 24px (exact ellipsis width) and 0px (squeezed visible element) on 4-char PduR.
+    for (const [narrowWidth, expectedText] of [
+      [24, '...'],
+      [0, ''],
+    ]) {
+      withMockedElementWidths(
+        function () {
+          if (this.classList?.contains('mod-name')) return narrowWidth;
+          return 240;
+        },
+        function () {
+          return Array.from(this.dataset?.fullText || this.textContent || '').length * 8;
+        },
+        () => {
+          const view = render(
+            React.createElement(
+              TooltipProvider,
+              null,
+              React.createElement(ArchitectureCanvas, {
+                controller: mockController({ projection: canFd.projection }),
+              }),
+            ),
+          );
+          const pdurCard = view.container.querySelector('.mod-card[data-mod="PduR"]');
+          expect(pdurCard).not.toBeNull();
+          const errBadge = pdurCard.querySelector(
+            '.mod-head-right .autra-badge[data-tone="error"]',
+          );
+          expect(errBadge).not.toBeNull();
+          expect(errBadge.dataset.emphasis).toBe('inline');
+          expect(errBadge.textContent).toContain('12');
+
+          const nameEl = pdurCard.querySelector('.mod-name');
+          expect(nameEl.dataset.truncated).toBe('true');
+          expect(nameEl.textContent).toBe(expectedText);
+
+          // Shared Tooltip is enabled with full module name + error summary.
+          const tip = pdurCard.getAttribute('data-tooltip-label');
+          expect(tip).toContain('PduR');
+          expect(tip).toContain('12');
+          expect(pdurCard.getAttribute('aria-label')).toContain('PduR');
+          view.unmount();
+        },
+      );
+    }
+
+    // CSS contract: .mod-head guarantees positive minimum title track & bounded badge column.
+    const { rules } = parseStylesheetRules(`${baseCss}\n${buttonCss}\n${archCss}`);
+    expect(
+      resolveCascade(rules, { tag: 'span', classes: ['mod-head'] }, 'grid-template-columns')?.value,
+    ).toBe('minmax(min(100%,40px),1fr) minmax(0,auto)');
+    expect(
+      resolveCascade(rules, { tag: 'span', classes: ['mod-head-right'] }, 'overflow')?.value,
+    ).toBe('hidden');
+    expect(
+      resolveCascade(rules, { tag: 'span', classes: ['mod-head-right'] }, 'min-width')?.value,
+    ).toBe('0');
   });
 
   test('ArchitectureCanvas.css removes single-letter wrap, enforces opacity:1 on unconfigured cards, preserves LinTrcv hover stability, and aligns BSW columns', () => {
@@ -864,6 +1184,50 @@ describe('Issue #1351-3: Inline conflict badges (Badge emphasis="inline") and si
     expect(rulerBadges.length).toBeGreaterThan(0);
     for (const badge of rulerBadges) {
       expect(badge.dataset.emphasis).toBe('inline');
+    }
+
+    // Real merged cascade (Surfaces.css + CommunicationView.css in styles.css order):
+    // bitgrid-conflict-range and bit-ruler-conflict-badge preserve inline padding:0 & white-space:nowrap,
+    // while outer flex wrappers handle wrapping between badges.
+    const { rules } = parseStylesheetRules(`${baseCss}\n${surfacesCss}\n${commCss}`);
+    for (const extraClass of ['bitgrid-conflict-range', 'bit-ruler-conflict-badge']) {
+      const target = {
+        tag: 'span',
+        classes: ['autra-badge', 'mono', extraClass],
+        attrs: { 'data-tone': 'error', 'data-emphasis': 'inline' },
+      };
+      expect(resolveCascade(rules, target, 'padding')?.value, `${extraClass} padding`).toBe('0');
+      expect(
+        resolveCascade(rules, target, 'padding-block')?.value,
+        `${extraClass} padding-block`,
+      ).toBeUndefined();
+      expect(resolveCascade(rules, target, 'white-space')?.value, `${extraClass} white-space`).toBe(
+        'nowrap',
+      );
+      expect(
+        resolveCascade(rules, target, 'overflow-wrap')?.value,
+        `${extraClass} overflow-wrap`,
+      ).toBeUndefined();
+      expect(
+        resolveCascade(rules, target, 'word-break')?.value,
+        `${extraClass} word-break`,
+      ).toBeUndefined();
+      expect(
+        resolveCascade(rules, target, ['background', 'background-color'])?.value,
+        `${extraClass} background`,
+      ).toBe('transparent');
+      expect(resolveCascade(rules, target, 'color')?.value, `${extraClass} color`).toBe(
+        'var(--conflict-fg)',
+      );
+    }
+    for (const wrapperClass of ['bitgrid-alert-copy', 'bit-ruler-conflict-list']) {
+      const wrapper = { tag: 'div', classes: [wrapperClass] };
+      expect(resolveCascade(rules, wrapper, 'display')?.value, `${wrapperClass} display`).toBe(
+        'flex',
+      );
+      expect(resolveCascade(rules, wrapper, 'flex-wrap')?.value, `${wrapperClass} flex-wrap`).toBe(
+        'wrap',
+      );
     }
   });
 });
