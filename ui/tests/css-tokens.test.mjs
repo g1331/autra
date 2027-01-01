@@ -35,6 +35,7 @@ const runtime = new Set([
   '--radix-context-menu-content-transform-origin',
   '--radix-menubar-content-available-height',
   '--radix-menubar-content-transform-origin',
+  '--radix-popover-content-available-height',
   '--radix-popover-content-transform-origin',
   '--radix-popper-transform-origin',
   '--radix-select-content-available-height',

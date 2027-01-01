@@ -76,30 +76,46 @@ function parentPathOf(path: string): string {
   return parents.length ? `/${parents.join('/')}` : '';
 }
 
+type ReverseSuffixNode = {
+  count: number;
+  children: Map<string, ReverseSuffixNode>;
+};
+
 function computeDisambiguationParents(paths: readonly string[]): Map<string, string> {
   const uniquePaths = [...new Set(paths)];
   const result = new Map<string, string>();
   if (uniquePaths.length < 2) return result;
 
-  const segmentsByPath = new Map<string, string[]>(
-    uniquePaths.map((path) => [path, splitParentSegments(path)]),
-  );
+  const segmentsByPath = new Map<string, string[]>();
+  const root: ReverseSuffixNode = { count: 0, children: new Map() };
+
+  for (const path of uniquePaths) {
+    const own = splitParentSegments(path);
+    segmentsByPath.set(path, own);
+    let node = root;
+    for (let index = own.length - 1; index >= 0; index -= 1) {
+      const segment = own[index];
+      let child = node.children.get(segment);
+      if (!child) {
+        child = { count: 0, children: new Map() };
+        node.children.set(segment, child);
+      }
+      child.count += 1;
+      node = child;
+    }
+  }
 
   for (const path of uniquePaths) {
     const own = segmentsByPath.get(path) ?? [];
-    const others = uniquePaths
-      .filter((other) => other !== path)
-      .map((other) => segmentsByPath.get(other) ?? []);
-
+    let node = root;
     let chosen: string | null = null;
     for (let depth = 1; depth <= own.length; depth += 1) {
-      const candidatePrefix = own.slice(own.length - depth).join('/');
-      const collides = others.some((other) => {
-        if (other.length < depth) return false;
-        return other.slice(other.length - depth).join('/') === candidatePrefix;
-      });
-      if (!collides) {
-        chosen = candidatePrefix;
+      const segment = own[own.length - depth];
+      const child = node.children.get(segment);
+      if (!child) break;
+      node = child;
+      if (child.count === 1) {
+        chosen = own.slice(own.length - depth).join('/');
         break;
       }
     }
@@ -323,18 +339,112 @@ export type ResolvedReferenceStatus =
       reason: 'null-target' | 'missing-object' | 'not-in-candidates' | 'created-target';
     };
 
+export type FieldReferenceCandidatesContext = {
+  /** Raw target list for rendering options (empty when unavailable or zero targets). */
+  candidates: readonly ReferenceTarget[];
+  /** Cached annotated candidates with disambiguation labels and `${targetId}:${dest}` keys. */
+  annotatedCandidates: readonly AnnotatedReferenceCandidate[];
+  /**
+   * Authoritative candidate array for `classifyReferenceState`, or `undefined` when candidate
+   * eligibility is unavailable (e.g., read-only reference field without a backend target table).
+   */
+  eligibleCandidates: readonly AnnotatedReferenceCandidate[] | undefined;
+};
+
+type CachedCandidateBundle = {
+  candidates: readonly ReferenceTarget[];
+  annotated: readonly AnnotatedReferenceCandidate[];
+};
+
+const EMPTY_TARGETS: readonly ReferenceTarget[] = [];
+const EMPTY_ANNOTATED: readonly AnnotatedReferenceCandidate[] = [];
+const fieldCandidatesCache = new WeakMap<ProjectProjection, Map<string, CachedCandidateBundle>>();
+
+/**
+ * Resolves a reference field's target candidates and cached disambiguation annotations once per
+ * `ProjectProjection`, returning:
+ * - an array (including `[]`) in `eligibleCandidates` whenever candidate eligibility is known
+ *   (all writable reference fields, legacy per-field candidates, or fields whose definition has
+ *   an explicit `referenceTargetsByDefinition` entry);
+ * - `undefined` in `eligibleCandidates` only when candidate eligibility is genuinely unavailable
+ *   (read-only reference fields with neither per-field candidates nor a definition target table).
+ */
+export function resolveFieldReferenceCandidates(
+  projection: ProjectProjection | null | undefined,
+  field: Pick<FieldDescriptor, 'fieldId' | 'definitionId' | 'writable' | 'kind'> | null | undefined,
+): FieldReferenceCandidatesContext {
+  if (!projection || !field || field.kind !== 'reference') {
+    return {
+      candidates: EMPTY_TARGETS,
+      annotatedCandidates: EMPTY_ANNOTATED,
+      eligibleCandidates: undefined,
+    };
+  }
+
+  let cache = fieldCandidatesCache.get(projection);
+  if (!cache) {
+    cache = new Map();
+    fieldCandidatesCache.set(projection, cache);
+  }
+
+  const lookup = indexProjection(projection);
+  const legacy = lookup.legacyCandidatesByFieldId.get(field.fieldId);
+  if (legacy && legacy.length > 0) {
+    const cacheKey = `legacy:${field.fieldId}`;
+    let bundle = cache.get(cacheKey);
+    if (!bundle) {
+      bundle = { candidates: legacy, annotated: annotateReferenceCandidates(legacy) };
+      cache.set(cacheKey, bundle);
+    }
+    return {
+      candidates: bundle.candidates,
+      annotatedCandidates: bundle.annotated,
+      eligibleCandidates: bundle.annotated,
+    };
+  }
+
+  const defTargets = projection.referenceTargetsByDefinition?.[field.definitionId];
+  const hasDefTable = Array.isArray(defTargets);
+  if (field.writable || hasDefTable) {
+    const cacheKey = `def:${field.definitionId}`;
+    let bundle = cache.get(cacheKey);
+    if (!bundle) {
+      const targets = hasDefTable && defTargets.length > 0 ? defTargets : EMPTY_TARGETS;
+      bundle = {
+        candidates: targets,
+        annotated: targets.length > 0 ? annotateReferenceCandidates(targets) : EMPTY_ANNOTATED,
+      };
+      cache.set(cacheKey, bundle);
+    }
+    return {
+      candidates: bundle.candidates,
+      annotatedCandidates: bundle.annotated,
+      eligibleCandidates: bundle.annotated,
+    };
+  }
+
+  return {
+    candidates: EMPTY_TARGETS,
+    annotatedCandidates: EMPTY_ANNOTATED,
+    eligibleCandidates: undefined,
+  };
+}
+
 /**
  * Classifies a field's reference state into:
  * - `absent`: unset reference;
- * - `resolved`: explicit reference pointing to an existing object in the projection (and matching
- *   the candidate set when candidates are provided for an editable field);
- * - `unresolved`: explicit reference with `target === null`, missing target object, or target/DEST
- *   outside the field's eligible candidate set.
+ * - `resolved`: explicit reference pointing to an existing object in the projection, and when
+ *   `candidates` is provided (including an empty array `[]`), matching a candidate by
+ *   `${targetId}:${dest}`;
+ * - `unresolved`: explicit reference with `target === null`, created/missing target object, or
+ *   target/`DEST` missing from the field's eligible candidate array (`candidates !== undefined`).
+ *
+ * Pass `candidates === undefined` only when candidate eligibility information is unavailable.
  */
 export function classifyReferenceState(
   reference: ReferenceState | null | undefined,
   projection: ProjectProjection | null | undefined,
-  candidates: readonly AnnotatedReferenceCandidate[] = [],
+  candidates?: readonly AnnotatedReferenceCandidate[],
 ): ResolvedReferenceStatus {
   if (!reference || reference.state === 'absent') {
     return { status: 'absent' };
@@ -371,9 +481,20 @@ export function classifyReferenceState(
     };
   }
 
+  if (candidates === undefined) {
+    return {
+      status: 'resolved',
+      rawPath: reference.rawPath,
+      dest: reference.dest,
+      targetId,
+      object,
+      candidate: null,
+    };
+  }
+
   const key = `${targetId}:${reference.dest}`;
   const matchedCandidate = candidates.find((item) => item.key === key) ?? null;
-  if (candidates.length > 0 && !matchedCandidate) {
+  if (!matchedCandidate) {
     return {
       status: 'unresolved',
       rawPath: reference.rawPath,

@@ -17,7 +17,7 @@ import {
   resolveObjectEditLock,
   stagedField,
 } from './fieldMetadata';
-import { classifyReferenceState } from './referenceLookup';
+import { classifyReferenceState, resolveFieldReferenceCandidates } from './referenceLookup';
 import { ReferenceTargetPeek } from './SmartReferenceCombobox';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
@@ -794,10 +794,13 @@ function FieldDetails({
   );
   const rejection = c.fieldErrors[field.fieldId];
   const candidates = fieldReferenceCandidates(c.projection, field);
+  const { eligibleCandidates } = resolveFieldReferenceCandidates(c.projection, field);
   const staged = stagedField(c.changes, field.fieldId);
   const reference = staged?.op === 'set-reference' ? staged.value : field.reference;
   const referenceStatus =
-    field.kind === 'reference' ? classifyReferenceState(reference, c.projection, []) : null;
+    field.kind === 'reference'
+      ? classifyReferenceState(reference, c.projection, eligibleCandidates)
+      : null;
   const ownerObject = lookup.objectById.get(field.objectId);
   const ownerSource = ownerObject
     ? c.projection?.sources?.find((entry) => entry.sourceId === ownerObject.sourceId)

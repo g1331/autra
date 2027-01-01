@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type {
   FocusEvent,
   FocusEventHandler,
@@ -26,6 +26,7 @@ import {
   classifyReferenceState,
   extractObjectPeekSummary,
   filterReferenceCandidates,
+  type AnnotatedReferenceCandidate,
   type ObjectPeekSummary,
 } from './referenceLookup';
 
@@ -69,94 +70,96 @@ export function ReferencePeekContent({
         </span>
       </div>
 
-      <div className="ref-peek-path mono" title={summary.path}>
-        {summary.path}
-      </div>
-
-      {showSourceStrip ? (
-        <div className="ref-peek-source">
-          {summary.sourceFileName ? (
-            <span
-              className="ref-peek-source-file mono"
-              title={summary.sourcePath ?? summary.sourceFileName}
-            >
-              {summary.sourceFileName}
-            </span>
-          ) : null}
-          {summary.sourceReadonly ? (
-            <Badge tone="neutral" emphasis="inline" icon={null} data-source-readonly="true">
-              {t('editor.common.readonly')}
-            </Badge>
-          ) : null}
-          {summary.sourceRoleLabel && summary.sourceRoleHint ? (
-            <Badge
-              tone="info"
-              emphasis="inline"
-              icon={null}
-              data-source-role-hint={summary.sourceRoleHint}
-              title={summary.sourceRoleHint}
-            >
-              {summary.sourceRoleLabel}
-            </Badge>
-          ) : null}
+      <div className="ref-peek-body" data-testid="reference-peek-body">
+        <div className="ref-peek-path mono" title={summary.path}>
+          {summary.path}
         </div>
-      ) : null}
 
-      {lock ? (
-        <div
-          className="ref-peek-lock"
-          data-lock-scope={lock.scope}
-          data-lock-reason={lock.reason ?? 'legacy'}
-        >
-          <div className="ref-peek-lock-head">
-            <span className="ref-peek-lock-scope">
-              <Lock size={12} aria-hidden="true" />
-              <span>{t(lock.scopeLabelKey)}</span>
-            </span>
-            {lock.reasonLabelKey && !isLockReasonRedundantWithScope(lock) ? (
-              <span className="ref-peek-lock-reason">{t(lock.reasonLabelKey)}</span>
-            ) : lock.reasonDetailKey ? (
-              <span className="ref-peek-lock-reason">{t(lock.reasonDetailKey)}</span>
-            ) : lock.fallbackReason ? (
-              <span className="ref-peek-lock-reason">{text(lock.fallbackReason)}</span>
+        {showSourceStrip ? (
+          <div className="ref-peek-source">
+            {summary.sourceFileName ? (
+              <span
+                className="ref-peek-source-file mono"
+                title={summary.sourcePath ?? summary.sourceFileName}
+              >
+                {summary.sourceFileName}
+              </span>
+            ) : null}
+            {summary.sourceReadonly ? (
+              <Badge tone="neutral" emphasis="inline" icon={null} data-source-readonly="true">
+                {t('editor.common.readonly')}
+              </Badge>
+            ) : null}
+            {summary.sourceRoleLabel && summary.sourceRoleHint ? (
+              <Badge
+                tone="info"
+                emphasis="inline"
+                icon={null}
+                data-source-role-hint={summary.sourceRoleHint}
+                title={summary.sourceRoleHint}
+              >
+                {summary.sourceRoleLabel}
+              </Badge>
             ) : null}
           </div>
-          {lock.editableHint ? (
-            <span
-              className="ref-peek-lock-hint mono"
-              data-editable-hint={lock.editableHint}
-              title={lock.editableHint}
-            >
-              {lock.editableHint}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
 
-      <div className="ref-peek-props-section">
-        {summary.keyProperties.length > 0 ? (
-          <ul className="ref-peek-props" aria-label={t('editor.reference.peekKeyParams')}>
-            {summary.keyProperties.map((prop) => (
-              <li
-                key={prop.fieldId}
-                className="ref-peek-prop-row"
-                data-peek-prop={prop.fieldId}
-                title={prop.formatted}
+        {lock ? (
+          <div
+            className="ref-peek-lock"
+            data-lock-scope={lock.scope}
+            data-lock-reason={lock.reason ?? 'legacy'}
+          >
+            <div className="ref-peek-lock-head">
+              <span className="ref-peek-lock-scope">
+                <Lock size={12} aria-hidden="true" />
+                <span>{t(lock.scopeLabelKey)}</span>
+              </span>
+              {lock.reasonLabelKey && !isLockReasonRedundantWithScope(lock) ? (
+                <span className="ref-peek-lock-reason">{t(lock.reasonLabelKey)}</span>
+              ) : lock.reasonDetailKey ? (
+                <span className="ref-peek-lock-reason">{t(lock.reasonDetailKey)}</span>
+              ) : lock.fallbackReason ? (
+                <span className="ref-peek-lock-reason">{text(lock.fallbackReason)}</span>
+              ) : null}
+            </div>
+            {lock.editableHint ? (
+              <span
+                className="ref-peek-lock-hint mono"
+                data-editable-hint={lock.editableHint}
+                title={lock.editableHint}
               >
-                <span className="ref-peek-prop-name">{prop.name}</span>
-                <span className="ref-peek-prop-sep" aria-hidden="true">
-                  {' = '}
-                </span>
-                <span className="ref-peek-prop-val mono">{prop.valueDisplay}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="ref-peek-empty">{t('editor.reference.peekNoParams')}</p>
-        )}
+                {lock.editableHint}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="ref-peek-props-section">
+          {summary.keyProperties.length > 0 ? (
+            <ul className="ref-peek-props" aria-label={t('editor.reference.peekKeyParams')}>
+              {summary.keyProperties.map((prop) => (
+                <li
+                  key={prop.fieldId}
+                  className="ref-peek-prop-row"
+                  data-peek-prop={prop.fieldId}
+                  title={prop.formatted}
+                >
+                  <span className="ref-peek-prop-name">{prop.name}</span>
+                  <span className="ref-peek-prop-sep" aria-hidden="true">
+                    {' = '}
+                  </span>
+                  <span className="ref-peek-prop-val mono">{prop.valueDisplay}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="ref-peek-empty">{t('editor.reference.peekNoParams')}</p>
+          )}
+        </div>
       </div>
 
-      <div className="ref-peek-footer">
+      <div className="ref-peek-footer" data-testid="reference-peek-footer">
         <span
           className="ref-peek-refs mono"
           data-peek-refs-in={summary.incomingCount}
@@ -175,6 +178,13 @@ export function ReferencePeekContent({
             className="ref-peek-jump-btn"
             data-testid="reference-peek-jump"
             icon={<ArrowUpRight size={iconSize.inline} />}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && !event.repeat) {
+                event.preventDefault();
+                event.stopPropagation();
+                onJump(summary.objectId);
+              }
+            }}
             onClick={() => onJump(summary.objectId)}
           >
             {t('editor.reference.jumpToTarget')}
@@ -193,10 +203,14 @@ export type ReferenceTargetPeekProps = {
   onSelectObject: (objectId: string) => unknown;
   onOverlayOpenChange?: (open: boolean) => void;
   onPinIssueField?: () => void;
+  onTriggerPressStart?: (button: number | undefined, target: HTMLButtonElement | null) => void;
+  onTriggerPressEnd?: () => void;
+  onInteractOutsideCard?: () => void;
   side?: 'top' | 'right' | 'bottom' | 'left';
 };
 
 type PeekOpenMode = 'closed' | 'hover' | 'focus' | 'pinned';
+type PeekCloseReason = 'hover-leave' | 'escape' | 'outside' | 'jump' | null;
 
 /**
  * Lightweight inline Peek trigger + Radix Popover for resolved reference targets.
@@ -210,11 +224,18 @@ export function ReferenceTargetPeek({
   onSelectObject,
   onOverlayOpenChange,
   onPinIssueField,
+  onTriggerPressStart,
+  onTriggerPressEnd,
+  onInteractOutsideCard,
   side = 'bottom',
 }: ReferenceTargetPeekProps) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(false);
+  const [openState, setOpenState] = useState({ open: false, generation: 0 });
+  const { open, generation } = openState;
   const openModeRef = useRef<PeekOpenMode>('closed');
+  const openGenerationRef = useRef(0);
+  const closeReasonRef = useRef<PeekCloseReason>(null);
+  const closeReasonByGenRef = useRef<Map<number, PeekCloseReason>>(new Map());
   const pendingClickPinRef = useRef(false);
   const suppressNextFocusOpenRef = useRef(false);
   const openTimerRef = useRef<number | null>(null);
@@ -239,28 +260,33 @@ export function ReferenceTargetPeek({
     }
   }, []);
 
-  const updateOpen = useCallback(
-    (next: boolean, mode: PeekOpenMode) => {
-      openModeRef.current = next ? mode : 'closed';
-      setOpen((prev) => {
-        if (prev !== next) {
-          onOverlayOpenChange?.(next);
-        }
-        return next;
-      });
-    },
-    [onOverlayOpenChange],
-  );
+  const recordCloseReason = useCallback((reason: Exclude<PeekCloseReason, null>) => {
+    closeReasonRef.current = reason;
+    closeReasonByGenRef.current.set(openGenerationRef.current, reason);
+  }, []);
 
-  useEffect(() => {
+  const updateOpen = useCallback((next: boolean, mode: PeekOpenMode) => {
+    openModeRef.current = next ? mode : 'closed';
+    if (next) {
+      openGenerationRef.current += 1;
+      closeReasonRef.current = null;
+      const nextGeneration = openGenerationRef.current;
+      setOpenState({ open: true, generation: nextGeneration });
+      return;
+    }
+    setOpenState((prev) => (prev.open ? { ...prev, open: false } : prev));
+  }, []);
+
+  const effectiveOpen = open && Boolean(summary);
+  useLayoutEffect(() => {
+    if (!effectiveOpen) return;
+    onOverlayOpenChange?.(true);
     return () => {
-      clearTimers();
-      if (openModeRef.current !== 'closed') {
-        openModeRef.current = 'closed';
-        onOverlayOpenChange?.(false);
-      }
+      onOverlayOpenChange?.(false);
     };
-  }, [clearTimers, onOverlayOpenChange]);
+  }, [effectiveOpen, onOverlayOpenChange]);
+
+  useEffect(() => clearTimers, [clearTimers]);
 
   if (!summary) return null;
 
@@ -290,18 +316,20 @@ export function ReferenceTargetPeek({
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
       if (openModeRef.current === 'hover') {
+        recordCloseReason('hover-leave');
         updateOpen(false, 'closed');
       }
     }, PEEK_HOVER_CLOSE_MS);
   };
 
-  const dismissPeek = (restoreFocus: boolean) => {
+  const dismissPeek = (reason: Exclude<PeekCloseReason, null>) => {
     clearTimers();
-    if (restoreFocus) {
+    recordCloseReason(reason);
+    if (reason === 'escape') {
       suppressNextFocusOpenRef.current = true;
     }
     updateOpen(false, 'closed');
-    if (restoreFocus) {
+    if (reason === 'escape') {
       triggerRef.current?.focus({ preventScroll: true });
       queueMicrotask(() => {
         suppressNextFocusOpenRef.current = false;
@@ -323,6 +351,7 @@ export function ReferenceTargetPeek({
 
   const handleTriggerClick = (event: MouseEvent<HTMLButtonElement>) => {
     clearTimers();
+    onTriggerPressEnd?.();
     if (open && openModeRef.current !== 'pinned') {
       // Upgrade hover/focus preview to pinned instead of immediately closing on click.
       event.preventDefault();
@@ -352,8 +381,7 @@ export function ReferenceTargetPeek({
     if (next instanceof Node && contentRef.current?.contains(next)) {
       return;
     }
-    clearTimers();
-    updateOpen(false, 'closed');
+    dismissPeek('outside');
   };
 
   const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -361,7 +389,7 @@ export function ReferenceTargetPeek({
       event.preventDefault();
       event.stopPropagation();
       event.nativeEvent.stopPropagation();
-      dismissPeek(true);
+      dismissPeek('escape');
       return;
     }
     if (open && openModeRef.current !== 'pinned' && (event.key === 'Enter' || event.key === ' ')) {
@@ -377,12 +405,12 @@ export function ReferenceTargetPeek({
       event.preventDefault();
       event.stopPropagation();
       event.nativeEvent.stopPropagation();
-      dismissPeek(true);
+      dismissPeek('escape');
     }
   };
 
   const handleJump = (objectId: string) => {
-    dismissPeek(false);
+    dismissPeek('jump');
     void onSelectObject(objectId);
   };
 
@@ -401,6 +429,8 @@ export function ReferenceTargetPeek({
           icon={<Eye size={iconSize.inline} />}
           aria-label={peekLabel}
           title={peekLabel}
+          onPointerDown={(event) => onTriggerPressStart?.(event.button, triggerRef.current)}
+          onMouseDown={(event) => onTriggerPressStart?.(event.button, triggerRef.current)}
           onClick={handleTriggerClick}
           onMouseEnter={scheduleHoverOpen}
           onMouseLeave={scheduleHoverClose}
@@ -433,9 +463,48 @@ export function ReferenceTargetPeek({
                 event.preventDefault();
               }
             }}
+            onInteractOutside={(event) => {
+              const target = event.target;
+              const targetEl =
+                target instanceof Element
+                  ? target
+                  : target instanceof Node
+                    ? target.parentElement
+                    : null;
+              if (targetEl && triggerRef.current?.contains(targetEl)) {
+                return;
+              }
+              recordCloseReason('outside');
+              const cardEl = triggerRef.current?.closest('[data-parameter-row]');
+              const insideOwningCard = Boolean(cardEl && targetEl && cardEl.contains(targetEl));
+              if (!insideOwningCard) {
+                onInteractOutsideCard?.();
+              }
+            }}
             onCloseAutoFocus={(event) => {
-              if (openModeRef.current === 'hover') {
+              const isStaleGeneration = generation !== openGenerationRef.current;
+              const reason = closeReasonByGenRef.current.get(generation) ?? closeReasonRef.current;
+              closeReasonByGenRef.current.delete(generation);
+              if (!isStaleGeneration) {
+                closeReasonRef.current = null;
+              }
+              if (isStaleGeneration || openModeRef.current !== 'closed') {
                 event.preventDefault();
+                return;
+              }
+              if (reason === 'hover-leave' || reason === 'outside' || reason === 'jump') {
+                event.preventDefault();
+                return;
+              }
+              if (reason === 'escape') {
+                event.preventDefault();
+                if (triggerRef.current?.isConnected && document.activeElement === document.body) {
+                  suppressNextFocusOpenRef.current = true;
+                  triggerRef.current.focus({ preventScroll: true });
+                  queueMicrotask(() => {
+                    suppressNextFocusOpenRef.current = false;
+                  });
+                }
                 return;
               }
               suppressNextFocusOpenRef.current = true;
@@ -446,7 +515,7 @@ export function ReferenceTargetPeek({
             onEscapeKeyDown={(event) => {
               event.preventDefault();
               event.stopPropagation();
-              dismissPeek(true);
+              dismissPeek('escape');
             }}
             onKeyDown={handleContentKeyDown}
           >
@@ -468,6 +537,8 @@ export type SmartReferenceComboboxProps = {
   field: FieldDescriptor;
   reference: ReferenceState | null | undefined;
   candidates: readonly ReferenceTarget[];
+  /** Optional pre-annotated candidates (reused from parent to avoid duplicate disambiguation). */
+  annotatedCandidates?: readonly AnnotatedReferenceCandidate[];
   name: string;
   id: string;
   invalid: boolean;
@@ -495,6 +566,7 @@ export function SmartReferenceCombobox({
   field,
   reference,
   candidates,
+  annotatedCandidates,
   name,
   id,
   invalid,
@@ -517,11 +589,14 @@ export function SmartReferenceCombobox({
   const [highlightedKey, setHighlightedKey] = useState('');
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const openRef = useRef(false);
+  const openStateRef = useRef(false);
   const skipCloseAutoFocusRef = useRef(false);
   const dismissedByOutsideRef = useRef(false);
 
-  const annotated = useMemo(() => annotateReferenceCandidates(candidates), [candidates]);
+  const annotated = useMemo(
+    () => annotatedCandidates ?? annotateReferenceCandidates(candidates),
+    [annotatedCandidates, candidates],
+  );
   const status = useMemo(
     () => classifyReferenceState(reference, projection, annotated),
     [reference, projection, annotated],
@@ -544,19 +619,17 @@ export function SmartReferenceCombobox({
     [open, effectiveHighlighted, projection, t, changes],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!open) return;
+    onOverlayOpenChange?.(true);
     return () => {
-      if (openRef.current) {
-        openRef.current = false;
-        onOverlayOpenChange?.(false);
-      }
+      onOverlayOpenChange?.(false);
     };
-  }, [onOverlayOpenChange]);
+  }, [open, onOverlayOpenChange]);
 
   const setOpenState = useCallback(
     (next: boolean, restoreFocus = false) => {
-      const wasOpen = openRef.current;
-      openRef.current = next;
+      openStateRef.current = next;
       if (next) {
         setQuery('');
         setHighlightedKey(selectedKey ?? annotated[0]?.key ?? '');
@@ -565,14 +638,11 @@ export function SmartReferenceCombobox({
         setQuery('');
       }
       setOpen(next);
-      if (wasOpen !== next) {
-        onOverlayOpenChange?.(next);
-      }
       if (!next && restoreFocus) {
         triggerRef.current?.focus({ preventScroll: true });
       }
     },
-    [annotated, onOverlayOpenChange, onPinIssueField, selectedKey],
+    [annotated, onPinIssueField, selectedKey],
   );
 
   const handleOpenChange = (next: boolean) => {
@@ -727,6 +797,10 @@ export function SmartReferenceCombobox({
               }
             }}
             onCloseAutoFocus={(event) => {
+              if (openStateRef.current) {
+                event.preventDefault();
+                return;
+              }
               if (skipCloseAutoFocusRef.current) {
                 skipCloseAutoFocusRef.current = false;
                 dismissedByOutsideRef.current = false;
@@ -735,10 +809,13 @@ export function SmartReferenceCombobox({
               }
               if (dismissedByOutsideRef.current) {
                 dismissedByOutsideRef.current = false;
+                event.preventDefault();
                 return;
               }
               event.preventDefault();
-              triggerRef.current?.focus({ preventScroll: true });
+              if (triggerRef.current?.isConnected && document.activeElement === document.body) {
+                triggerRef.current.focus({ preventScroll: true });
+              }
             }}
             onEscapeKeyDown={(event) => {
               event.preventDefault();
@@ -768,36 +845,36 @@ export function SmartReferenceCombobox({
               </div>
             ) : null}
 
-            <Command
-              className="ref-combo-command"
-              label={name}
-              shouldFilter={false}
-              loop
-              vimBindings={false}
-              value={effectiveHighlightedKey}
-              onValueChange={setHighlightedKey}
-            >
-              <div className="ref-combo-search">
-                <Search size={iconSize.inline} aria-hidden="true" />
-                <Command.Input
-                  ref={searchInputRef}
-                  className="ref-combo-search-input"
-                  value={query}
-                  onValueChange={setQuery}
-                  aria-label={t('editor.reference.searchLabel', { name })}
-                  placeholder={t('editor.reference.searchPlaceholder')}
-                />
-                {annotated.length > 0 ? (
-                  <span className="ref-combo-count mono">
-                    {t('editor.reference.candidateCount', {
-                      shown: filtered.length,
-                      total: annotated.length,
-                    })}
-                  </span>
-                ) : null}
-              </div>
+            <div className="ref-combo-body">
+              <Command
+                className="ref-combo-command"
+                label={name}
+                shouldFilter={false}
+                loop
+                vimBindings={false}
+                value={effectiveHighlightedKey}
+                onValueChange={setHighlightedKey}
+              >
+                <div className="ref-combo-search">
+                  <Search size={iconSize.inline} aria-hidden="true" />
+                  <Command.Input
+                    ref={searchInputRef}
+                    className="ref-combo-search-input"
+                    value={query}
+                    onValueChange={setQuery}
+                    aria-label={t('editor.reference.searchLabel', { name })}
+                    placeholder={t('editor.reference.searchPlaceholder')}
+                  />
+                  {annotated.length > 0 ? (
+                    <span className="ref-combo-count mono">
+                      {t('editor.reference.candidateCount', {
+                        shown: filtered.length,
+                        total: annotated.length,
+                      })}
+                    </span>
+                  ) : null}
+                </div>
 
-              <div className="ref-combo-body">
                 <Command.List className="ref-combo-list" label={name}>
                   <Command.Empty className="ref-combo-empty">
                     {annotated.length === 0
@@ -847,22 +924,22 @@ export function SmartReferenceCombobox({
                     );
                   })}
                 </Command.List>
+              </Command>
 
-                {highlightedSummary ? (
-                  <aside
-                    className="ref-combo-peek-pane"
-                    data-testid="ref-combo-inline-peek"
-                    aria-label={t('editor.reference.peekHeading')}
-                  >
-                    <ReferencePeekContent
-                      summary={highlightedSummary}
-                      onJump={handleJumpFromPeek}
-                      compact
-                    />
-                  </aside>
-                ) : null}
-              </div>
-            </Command>
+              {highlightedSummary ? (
+                <aside
+                  className="ref-combo-peek-pane"
+                  data-testid="ref-combo-inline-peek"
+                  aria-label={t('editor.reference.peekHeading')}
+                >
+                  <ReferencePeekContent
+                    summary={highlightedSummary}
+                    onJump={handleJumpFromPeek}
+                    compact
+                  />
+                </aside>
+              ) : null}
+            </div>
 
             {reference?.state === 'explicit' ? (
               <div className="ref-combo-footer">

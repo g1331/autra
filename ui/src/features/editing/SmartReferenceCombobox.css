@@ -142,7 +142,11 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
   container-name: ref-combo-popover;
   z-index: 230;
   width: min(440px, calc(100vw - 24px));
-  max-height: min(468px, calc(100vh - 28px));
+  max-height: min(
+    468px,
+    var(--radix-popover-content-available-height, calc(100vh - 28px)),
+    calc(100vh - 28px)
+  );
   display: flex;
   flex-direction: column;
   background: var(--overlay);
@@ -188,6 +192,7 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
 }
 
 .ref-combo-unresolved-bar {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -226,9 +231,12 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  flex: 1;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 .ref-combo-search {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -267,13 +275,17 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
 .ref-combo-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   min-height: 0;
-  flex: 1;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 .ref-combo-popover.has-peek .ref-combo-body {
   grid-template-columns: minmax(0, 1.15fr) minmax(232px, 0.85fr);
 }
 .ref-combo-list {
+  flex: 1 1 auto;
+  min-height: 0;
   max-height: 292px;
   overflow-y: auto;
   overflow-x: hidden;
@@ -377,11 +389,13 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
   border-left: var(--border-width) solid var(--line);
   background: var(--surface);
   overflow: hidden;
-  max-height: 304px;
+  min-height: 0;
+  max-height: 336px;
   min-width: 0;
 }
 
 .ref-combo-footer {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -408,12 +422,19 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
     width: min(440px, calc(100vw - 24px));
   }
   .ref-combo-popover.has-peek .ref-combo-body {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+  }
+  .ref-combo-popover.has-peek .ref-combo-command {
+    flex: 1 1 auto;
+    min-height: 88px;
   }
   .ref-combo-list {
     max-height: 176px;
   }
   .ref-combo-peek-pane {
+    flex: 0 1 auto;
+    min-height: 116px;
     border-left: 0;
     border-top: var(--border-width) solid var(--line);
     max-height: 224px;
@@ -421,11 +442,22 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
 }
 @container ref-combo-popover (max-width: 520px) {
   .ref-combo-popover.has-peek .ref-combo-body {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+  }
+  .ref-combo-popover.has-peek .ref-combo-command {
+    flex: 1 1 auto;
+    min-height: 88px;
+  }
+  .ref-combo-list {
+    max-height: 176px;
   }
   .ref-combo-peek-pane {
+    flex: 0 1 auto;
+    min-height: 116px;
     border-left: 0;
     border-top: var(--border-width) solid var(--line);
+    max-height: 224px;
   }
 }
 
@@ -442,9 +474,14 @@ button.autra-btn.autra-btn-ghost.ref-peek-trigger[data-state='open'] {
 .ref-peek-popover {
   z-index: 235;
   width: min(360px, calc(100vw - 24px));
-  max-height: min(380px, calc(100vh - 32px));
-  overflow-y: auto;
-  overflow-x: hidden;
+  max-height: min(
+    380px,
+    var(--radix-popover-content-available-height, calc(100vh - 32px)),
+    calc(100vh - 32px)
+  );
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--overlay);
   color: var(--text);
   border: var(--border-width) solid var(--border-control);
@@ -458,22 +495,37 @@ button.autra-btn.autra-btn-ghost.ref-peek-trigger[data-state='open'] {
 .ref-peek-card {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   gap: var(--space-2);
   padding: 10px var(--space-3);
   min-width: 0;
+  overflow: hidden;
 }
 .ref-peek-card.is-compact {
-  flex: 1;
-  min-height: 0;
   padding: var(--space-2) 10px;
   gap: 5px;
 }
 .ref-peek-head {
+  flex: none;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
   min-width: 0;
+}
+.ref-peek-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.ref-peek-card.is-compact .ref-peek-body {
+  gap: 5px;
 }
 .ref-peek-name {
   font-size: var(--font-size-md);
@@ -552,10 +604,7 @@ button.autra-btn.autra-btn-ghost.ref-peek-trigger[data-state='open'] {
   border-top: var(--border-width) solid var(--line);
   padding-top: 5px;
   min-width: 0;
-  min-height: 0;
-  flex: 1 1 auto;
-  overflow-y: auto;
-  overflow-x: hidden;
+  flex: none;
 }
 .ref-peek-props {
   list-style: none;
@@ -594,6 +643,7 @@ button.autra-btn.autra-btn-ghost.ref-peek-trigger[data-state='open'] {
   color: var(--muted);
 }
 .ref-peek-footer {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
