@@ -298,6 +298,15 @@ fn legacy_diagnostics_and_unknown_actions_cannot_authorize_writes() {
     assert!(plan.change_preview.impacts.is_empty());
 }
 
+fn assert_stale_source_error(error: &autosar_config_core::LocalizedText, expected_path: &str) {
+    let value = serde_json::to_value(error).unwrap();
+    assert_eq!(
+        value["key"],
+        "backend.arxml.persistence.stale_source_reimport_required"
+    );
+    assert_eq!(value["params"]["path"], expected_path);
+}
+
 #[test]
 fn external_source_change_blocks_a_prepared_fix() {
     let scratch = Scratch::new();
@@ -311,10 +320,149 @@ fn external_source_change_blocks_a_prepared_fix() {
     let external = original.replace("<VALUE>3</VALUE>", "<VALUE>8</VALUE>");
     assert_ne!(original, external);
     fs::write(&source.path, &external).unwrap();
-    assert!(
-        ws.apply_change(&plan.change_set, &plan.change_preview.change_revision)
-            .is_err()
-    );
+    let err = ws
+        .apply_change(&plan.change_set, &plan.change_preview.change_revision)
+        .unwrap_err();
+    assert_stale_source_error(&err, &source.path);
     assert_eq!(ws.source_text(&source.source_id).unwrap(), original);
     assert_eq!(fs::read_to_string(&source.path).unwrap(), external);
+}
+
+#[test]
+fn external_source_change_blocks_empty_and_all_skipped_fix_planning() {
+    let scratch = Scratch::new();
+    let ws = invalid(&scratch, "3");
+    let view = projection(&ws);
+    let source = &view.sources[0];
+    let original = ws.source_text(&source.source_id).unwrap();
+    let external = original.replace("<VALUE>3</VALUE>", "<VALUE>8</VALUE>");
+    assert_ne!(original, external);
+    fs::write(&source.path, &external).unwrap();
+
+    for err in [
+        ws.plan_diagnostic_fixes(&[]).unwrap_err(),
+        ws.plan_diagnostic_fixes_for_input(&[], "sess:1")
+            .unwrap_err(),
+        ws.plan_diagnostic_fixes_for_input(
+            &[DiagnosticFixSelection {
+                diagnostic_id: "99.0.deadbeef".into(),
+                action_id: None,
+            }],
+            "sess:1",
+        )
+        .unwrap_err(),
+    ] {
+        assert_stale_source_error(&err, &source.path);
+    }
+}
+
+#[test]
+fn mixed_writable_and_readonly_source_fix_planning_is_fail_closed() {
+    let scratch = Scratch::new();
+    let dir = scratch.0.join("MixedReadonly");
+    fs::create_dir(&dir).unwrap();
+    let writable_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd">
+<AR-PACKAGES><AR-PACKAGE><SHORT-NAME>WritablePkg</SHORT-NAME><ELEMENTS>
+<ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Can</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Can</DEFINITION-REF><CONTAINERS>
+<ECUC-CONTAINER-VALUE><SHORT-NAME>CanGeneral</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Can/CanGeneral</DEFINITION-REF></ECUC-CONTAINER-VALUE>
+</CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#;
+    let readonly_xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://autosar.org/schema/r4.0 AUTOSAR_00053.xsd">
+<AR-PACKAGES><AR-PACKAGE><SHORT-NAME>ExternalPkg</SHORT-NAME><ELEMENTS>
+<ECUC-MODULE-CONFIGURATION-VALUES><SHORT-NAME>Os</SHORT-NAME><DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Os</DEFINITION-REF><CONTAINERS>
+<ECUC-CONTAINER-VALUE><SHORT-NAME>TaskRo</SHORT-NAME><DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Os/OsTask</DEFINITION-REF><PARAMETER-VALUES>
+<ECUC-NUMERICAL-PARAM-VALUE><DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Os/OsTask/OsTaskPriority</DEFINITION-REF><VALUE>4294967296</VALUE></ECUC-NUMERICAL-PARAM-VALUE>
+</PARAMETER-VALUES></ECUC-CONTAINER-VALUE></CONTAINERS></ECUC-MODULE-CONFIGURATION-VALUES></ELEMENTS></AR-PACKAGE></AR-PACKAGES></AUTOSAR>"#;
+    fs::write(dir.join("writable.arxml"), writable_xml).unwrap();
+    fs::write(dir.join("external-mcal.arxml"), readonly_xml).unwrap();
+    let manifest = dir.join("workbench-project.json");
+    let manifest_json = serde_json::json!({
+        "formatVersion": 1,
+        "name": "MixedReadonly",
+        "declaredRelease": "R24-11",
+        "profileHint": autosar_config_core::integration::PROFILE,
+        "inputs": [
+            { "path": "writable.arxml", "readonly": false, "roleHint": "source" },
+            { "path": "external-mcal.arxml", "readonly": true, "roleHint": "external-mcal" }
+        ],
+        "applicationInputs": [],
+        "acceptedExtensionDefinitions": []
+    });
+    fs::write(
+        &manifest,
+        serde_json::to_vec_pretty(&manifest_json).unwrap(),
+    )
+    .unwrap();
+
+    let mut ws = Workspace::open_project_manifest(&manifest, &scratch.0.join("cache")).unwrap();
+    let view = projection(&ws);
+    let ro_source = view
+        .sources
+        .iter()
+        .find(|s| s.path.ends_with("external-mcal.arxml"))
+        .unwrap();
+    assert!(ro_source.readonly);
+    assert_eq!(ro_source.role_hint.as_deref(), Some("external-mcal"));
+
+    let writable_field = view
+        .fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/CanDevErrorDetect"))
+        .unwrap();
+    let ro_field = view
+        .fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/OsTaskPriority"))
+        .unwrap();
+    let writable_diag = view
+        .diagnostics
+        .iter()
+        .find(|d| d.field_id.as_ref() == Some(&writable_field.field_id))
+        .unwrap();
+    let ro_diag = view
+        .diagnostics
+        .iter()
+        .find(|d| d.field_id.as_ref() == Some(&ro_field.field_id))
+        .unwrap();
+    assert!(!writable_diag.remediations.is_empty());
+    assert!(ro_diag.remediations.is_empty());
+
+    let writable_sel = selection(writable_diag, None);
+    let ro_sel = DiagnosticFixSelection {
+        diagnostic_id: ro_diag.diagnostic_id.clone().unwrap(),
+        action_id: None,
+    };
+    for mixed in [
+        vec![writable_sel.clone(), ro_sel.clone()],
+        vec![ro_sel, writable_sel.clone()],
+    ] {
+        let err = ws
+            .plan_diagnostic_fixes_for_input(&mixed, "sess:42")
+            .unwrap_err();
+        let val = serde_json::to_value(err).unwrap();
+        assert_eq!(val["key"], "backend.arxml.projection.readonly_source");
+        assert_eq!(val["params"]["path"], "external-mcal.arxml");
+    }
+
+    let plan = ws
+        .plan_diagnostic_fixes_for_input(&[writable_sel], "sess:42")
+        .unwrap();
+    assert_eq!(plan.change_set.changes.len(), 1);
+    assert!(plan.skipped.is_empty());
+    ws.apply_change(&plan.change_set, &plan.change_preview.change_revision)
+        .unwrap();
+    assert_eq!(ws.source_text(&ro_source.source_id).unwrap(), readonly_xml);
+    assert_ne!(
+        ws.source_text(
+            &view
+                .sources
+                .iter()
+                .find(|s| s.path.ends_with("writable.arxml"))
+                .unwrap()
+                .source_id
+        )
+        .unwrap(),
+        writable_xml
+    );
 }

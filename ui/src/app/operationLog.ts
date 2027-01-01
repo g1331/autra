@@ -16,6 +16,7 @@ const SILENT_OPERATION_COMMANDS = new Set<string>([
   'take_pending_external_open',
   'prune_missing_recent_projects',
   'prepare_configuration_change',
+  'plan_diagnostic_fixes',
   'inspect_dbc_import',
   'inspect_integration',
   'virtual_ecu_refresh_dtcs',

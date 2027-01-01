@@ -1134,6 +1134,69 @@ mod regression_tests {
     }
 
     #[test]
+    fn plan_diagnostic_fixes_for_input_binds_session_fingerprint_in_single_prepare_pass() {
+        use crate::project_model::DiagnosticFixSelection;
+        use remediations::PREVIEWS;
+
+        let ws = invalid_enum();
+        let core_fp = ws.input_fingerprint().unwrap();
+        let view = ws.project_projection(&core_fp).unwrap();
+        let issue = view
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "VALUE_RANGE" && !d.remediations.is_empty())
+            .unwrap();
+        let selection = DiagnosticFixSelection {
+            diagnostic_id: issue.diagnostic_id.clone().unwrap(),
+            action_id: Some(issue.remediations[0].action_id.clone()),
+        };
+
+        PREVIEWS.set(0);
+        let session_fp = "987654321:7";
+        let plan = ws
+            .plan_diagnostic_fixes_for_input(std::slice::from_ref(&selection), session_fp)
+            .unwrap();
+        assert_eq!(PREVIEWS.get(), 1);
+        assert_eq!(plan.change_set.input_fingerprint, session_fp);
+        assert_eq!(plan.change_preview.input_fingerprint, session_fp);
+        assert_eq!(
+            plan.change_preview.definition_fingerprint,
+            ws.definition_fingerprint().unwrap()
+        );
+        assert!(!plan.change_preview.change_revision.is_empty());
+
+        let other_plan = ws
+            .plan_diagnostic_fixes_for_input(std::slice::from_ref(&selection), "987654321:8")
+            .unwrap();
+        assert_ne!(
+            plan.change_preview.change_revision,
+            other_plan.change_preview.change_revision
+        );
+        let core_plan = ws
+            .plan_diagnostic_fixes(std::slice::from_ref(&selection))
+            .unwrap();
+        assert_ne!(
+            plan.change_preview.change_revision,
+            core_plan.change_preview.change_revision
+        );
+
+        let empty_err = ws.plan_diagnostic_fixes_for_input(&[], "").unwrap_err();
+        assert_eq!(
+            serde_json::to_value(empty_err).unwrap()["key"],
+            "backend.arxml.changes.stale_change_set_identity"
+        );
+
+        let stale_core_fp = format!("{}:{}", ws.epoch, ws.revision + 99);
+        let stale_err = ws
+            .plan_diagnostic_fixes_for_input(&[], &stale_core_fp)
+            .unwrap_err();
+        assert_eq!(
+            serde_json::to_value(stale_err).unwrap()["key"],
+            "backend.arxml.changes.stale_change_set_identity"
+        );
+    }
+
+    #[test]
     fn ambiguous_and_schema_blocked_diagnostics_only_return_skips() {
         use crate::project_model::{DiagnosticFixSelection, SkipReason};
         let mut ws = invalid_enum();

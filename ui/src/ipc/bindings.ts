@@ -16,6 +16,8 @@ export const commands = {
       fingerprint,
       changeSet,
     }),
+  planDiagnosticFixes: (fingerprint: string, selections: DiagnosticFixSelection[]) =>
+    __TAURI_INVOKE<Reply<FixBatchPreview>>('plan_diagnostic_fixes', { fingerprint, selections }),
   applyConfigurationChange: (
     fingerprint: string,
     changeSet: ChangeSet,
@@ -1428,6 +1430,8 @@ export type ConfigurationChange =
   | { op: 'remove-instance'; changeId: string; object: ObjectRef; expectedShortName: string };
 
 export type ConfigurationDiagnostic = {
+  diagnosticId?: string | null;
+  remediations?: DiagnosticRemediation[];
   scope: ValidationScope;
   ruleId: string;
   severity: Severity;
@@ -2242,12 +2246,25 @@ export type DiagnosticDefaults = {
   datasetSelectionBits: number;
 };
 
+export type DiagnosticFixSelection = {
+  diagnosticId: string;
+  actionId: string | null;
+};
+
 export type DiagnosticPreview = {
   revision: string;
   path: string;
   removed: string[];
   references: string[];
   files: SavePreviewFile[];
+};
+
+export type DiagnosticRemediation = {
+  actionId: string;
+  kind: RemediationKind;
+  preferred: boolean;
+  changes: ConfigurationChange[];
+  rationale: LocalizedText;
 };
 
 export type DiagnosticSessionPort = {
@@ -2485,6 +2502,12 @@ export type FileView = {
   path: string;
   readonly: boolean;
   retainedCount: number;
+};
+
+export type FixBatchPreview = {
+  changeSet: ChangeSet;
+  changePreview: ChangePreview;
+  skipped: SkippedFix[];
 };
 
 export type GatewayApplyResult = GatewayApplyResult_Serialize | GatewayApplyResult_Deserialize;
@@ -3737,6 +3760,8 @@ export type ReferenceTarget = {
   definitionId: string | null;
 };
 
+export type RemediationKind = 'autoSafe' | 'guidedChoice';
+
 export type Reply<T> = {
   value: T;
   capabilities: Capabilities;
@@ -4063,6 +4088,15 @@ export type SignalSetting =
   | { field: 'bitLength'; value: number }
   | { field: 'pduLength'; value: number };
 
+export type SkipReason =
+  'staleDiagnostic' | 'unavailableAction' | 'choiceRequired' | 'conflictingWrite';
+
+export type SkippedFix = {
+  selection: DiagnosticFixSelection;
+  reason: SkipReason;
+  message: LocalizedText;
+};
+
 export type SourceIdentity = {
   logicalPath: string;
   rawSha256: string;
@@ -4074,6 +4108,7 @@ export type SourceProjection = {
   path: string;
   readonly: boolean;
   sha256: string;
+  roleHint?: string | null;
 };
 
 export type SwcConnectionEdit = {
@@ -5234,6 +5269,13 @@ export type CommandMap = {
       changeSet: Parameters<typeof commands.prepareConfigurationChange>[1];
     };
     result: Awaited<ReturnType<typeof commands.prepareConfigurationChange>>;
+  };
+  plan_diagnostic_fixes: {
+    args: {
+      fingerprint: Parameters<typeof commands.planDiagnosticFixes>[0];
+      selections: Parameters<typeof commands.planDiagnosticFixes>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.planDiagnosticFixes>>;
   };
   apply_configuration_change: {
     args: {

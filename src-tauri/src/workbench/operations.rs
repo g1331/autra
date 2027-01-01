@@ -34,6 +34,10 @@ impl Snapshot {
             autosar_config_core::product_message!("backend.workbench.workspace_required")
         })
     }
+
+    pub fn fingerprint(&self) -> &str {
+        &self.fingerprint
+    }
 }
 
 pub(crate) enum OperationKind {

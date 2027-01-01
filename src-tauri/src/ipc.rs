@@ -59,6 +59,44 @@ fn export_bindings(path: &Path) {
         .unwrap();
 }
 
+fn exported_type_block<'a>(generated: &'a str, type_name: &str) -> &'a str {
+    let header = format!("export type {type_name} =");
+    let start = generated
+        .match_indices(&header)
+        .find_map(|(idx, _)| (idx == 0 || generated.as_bytes()[idx - 1] == b'\n').then_some(idx))
+        .unwrap_or_else(|| panic!("missing exported type `{type_name}`"));
+    let tail = &generated[start..];
+    let first_line_end = tail.find('\n').map_or(tail.len(), |i| i + 1);
+    let mut brace_depth = 0usize;
+    for b in tail[..first_line_end].bytes() {
+        match b {
+            b'{' => brace_depth += 1,
+            b'}' => brace_depth = brace_depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    let mut offset = first_line_end;
+    while offset < tail.len() {
+        let rest = &tail[offset..];
+        let line_len = rest.find('\n').map_or(rest.len(), |i| i + 1);
+        let line = &rest[..line_len];
+        if brace_depth == 0
+            && (line.starts_with("export ") || line.starts_with("/**") || line.starts_with("//"))
+        {
+            break;
+        }
+        for b in line.bytes() {
+            match b {
+                b'{' => brace_depth += 1,
+                b'}' => brace_depth = brace_depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        offset += line_len;
+    }
+    tail[..offset].trim_end()
+}
+
 #[test]
 fn ipc_bindings_export_succeeds() {
     let path = std::env::temp_dir().join(format!("autsaro-ipc-export-{}.ts", std::process::id()));
@@ -78,6 +116,67 @@ fn ipc_bindings_export_succeeds() {
     ] {
         assert!(generated.contains(key), "{key}");
     }
+    let assert_type_contains = |type_name: &str, snippets: &[&str]| {
+        let block = exported_type_block(&generated, type_name);
+        for snippet in snippets {
+            assert!(
+                block.contains(snippet),
+                "expected `{snippet}` in exported type `{type_name}`, got:\n{block}"
+            );
+        }
+    };
+    assert_type_contains(
+        "ConfigurationDiagnostic",
+        &[
+            "diagnosticId?: string | null",
+            "remediations?: DiagnosticRemediation[]",
+        ],
+    );
+    assert_type_contains(
+        "SourceProjection",
+        &["readonly: boolean", "roleHint?: string | null"],
+    );
+    assert_type_contains("RemediationKind", &["\"autoSafe\"", "\"guidedChoice\""]);
+    assert_type_contains(
+        "DiagnosticRemediation",
+        &[
+            "actionId: string",
+            "kind: RemediationKind",
+            "preferred: boolean",
+            "changes: ConfigurationChange[]",
+            "rationale: LocalizedText",
+        ],
+    );
+    assert_type_contains(
+        "DiagnosticFixSelection",
+        &["diagnosticId: string", "actionId: string | null"],
+    );
+    assert_type_contains(
+        "SkipReason",
+        &[
+            "\"staleDiagnostic\"",
+            "\"unavailableAction\"",
+            "\"choiceRequired\"",
+            "\"conflictingWrite\"",
+        ],
+    );
+    assert_type_contains(
+        "SkippedFix",
+        &[
+            "selection: DiagnosticFixSelection",
+            "reason: SkipReason",
+            "message: LocalizedText",
+        ],
+    );
+    assert_type_contains(
+        "FixBatchPreview",
+        &[
+            "changeSet: ChangeSet",
+            "changePreview: ChangePreview",
+            "skipped: SkippedFix[]",
+        ],
+    );
+    assert_type_contains("CommandMap", &["plan_diagnostic_fixes:"]);
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
     assert!(generated.contains("open_in_file_manager:"));
@@ -243,15 +342,27 @@ fn serialized_dto_bytes_keep_names_tags_omissions_nulls_and_numbers() {
     round_trip::<autosar_config_core::project_model::ChangeSet>(
         r#"{"workspaceEpoch":"epoch","inputFingerprint":"input","definitionFingerprint":"definition","changes":[{"op":"set-value","changeId":"change","field":{"kind":"existing","fieldId":"field"},"expected":{"state":"absent"},"value":{"state":"explicit","value":{"kind":"integer","lexeme":"18446744073709551614"}}},{"op":"set-reference","changeId":"reference","field":{"kind":"new","object":{"kind":"created","changeId":"object"},"definitionId":"definition","entryKey":"entry"},"expected":{"state":"absent"},"value":{"state":"explicit","rawPath":"/Object","dest":"ECUC-CONTAINER-VALUE","target":null}}]}"#,
     );
+    round_trip::<autosar_config_core::project_model::DiagnosticFixSelection>(
+        r#"{"diagnosticId":"2.0.abc","actionId":"act-1"}"#,
+    );
+    round_trip::<autosar_config_core::project_model::SourceProjection>(
+        r#"{"sourceId":"src-ro","path":"mcal.arxml","readonly":true,"sha256":"deadbeef","roleHint":"external-mcal"}"#,
+    );
+    round_trip::<autosar_config_core::project_model::FixBatchPreview>(
+        r#"{"changeSet":{"workspaceEpoch":"epoch","inputFingerprint":"inst:7","definitionFingerprint":"def","changes":[]},"changePreview":{"changeRevision":"","inputFingerprint":"inst:7","definitionFingerprint":"def","impacts":[],"diagnostics":[]},"skipped":[{"selection":{"diagnosticId":"2.0.abc","actionId":null},"reason":"choiceRequired","message":"pick one"}]}"#,
+    );
 }
 
 #[test]
 fn compact_projection_rust_to_typescript_hydration_is_lossless() {
+    use autosar_config_core::model::Severity;
     use autosar_config_core::project_model::{
-        DefinitionDescriptor, DerivedSourceKind, EditLock, FieldDescriptor,
-        InstanceDefinitionTemplate, LinkedEdit, LockReason, ObjectProjection, ObjectRef,
-        ProjectProjection, ReferenceEdge, ReferenceState, ReferenceTarget, RuleSetIdentity,
-        SourceProjection, TypedValue, ValueKind, ValueProvenance, ValueState,
+        ConfigurationChange, ConfigurationDiagnostic, DefinitionDescriptor, DerivedSourceKind,
+        DiagnosticRemediation, EditLock, FieldDescriptor, FieldRef, InstanceDefinitionTemplate,
+        LinkedEdit, LockReason, ObjectProjection, ObjectRef, ProjectProjection, ReferenceEdge,
+        ReferenceState, ReferenceTarget, RemediationKind, RuleSetIdentity, ScopeValidation,
+        SourceProjection, TypedValue, ValidationScope, ValidationStatus, ValueKind,
+        ValueProvenance, ValueState,
     };
     use std::collections::BTreeMap;
     use std::io::Write;
@@ -471,6 +582,72 @@ fn compact_projection_rust_to_typescript_hydration_is_lossless() {
         });
     }
 
+    let diag_with_remediations = ConfigurationDiagnostic {
+        diagnostic_id: Some("2.0.parity-diag-digest".into()),
+        remediations: vec![
+            DiagnosticRemediation {
+                action_id: "act-auto-default".into(),
+                kind: RemediationKind::AutoSafe,
+                preferred: true,
+                changes: vec![ConfigurationChange::SetValue {
+                    change_id: "act-auto-default".into(),
+                    field: FieldRef::Existing {
+                        field_id: "f-unconfirmed-locked".into(),
+                    },
+                    expected: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::String,
+                            lexeme: "raw-str".into(),
+                        },
+                    },
+                    value: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::Integer,
+                            lexeme: "1".into(),
+                        },
+                    },
+                }],
+                rationale: autosar_config_core::LocalizedText::evidence("Use default value 1"),
+            },
+            DiagnosticRemediation {
+                action_id: "act-guided-b".into(),
+                kind: RemediationKind::GuidedChoice,
+                preferred: false,
+                changes: vec![ConfigurationChange::SetValue {
+                    change_id: "act-guided-b".into(),
+                    field: FieldRef::Existing {
+                        field_id: "f-unconfirmed-locked".into(),
+                    },
+                    expected: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::String,
+                            lexeme: "raw-str".into(),
+                        },
+                    },
+                    value: ValueState::Explicit {
+                        value: TypedValue {
+                            kind: ValueKind::Enumeration,
+                            lexeme: "B".into(),
+                        },
+                    },
+                }],
+                rationale: autosar_config_core::LocalizedText::evidence("Select literal B"),
+            },
+        ],
+        scope: ValidationScope::Definition,
+        rule_id: "AUTOSAR.ECUC.VALUE_RANGE".into(),
+        severity: Severity::Error,
+        code: "VALUE_RANGE".into(),
+        message: autosar_config_core::LocalizedText::evidence("Out of range"),
+        remedy: autosar_config_core::LocalizedText::evidence("Pick a valid literal"),
+        file: Some("a.arxml".into()),
+        path: Some("/Custom/OverridePath".into()),
+        source_id: Some("src-0".into()),
+        object_id: Some("obj-child".into()),
+        field_id: Some("f-unconfirmed-locked".into()),
+        witness: None,
+    };
+
     let original = ProjectProjection {
         workspace_epoch: "epoch-parity".into(),
         input_fingerprint: "inst:42".into(),
@@ -484,13 +661,22 @@ fn compact_projection_rust_to_typescript_hydration_is_lossless() {
         profile: "default".into(),
         project_path: Some("/project/parity.autra".into()),
         dirty: false,
-        sources: vec![SourceProjection {
-            source_id: "src-0".into(),
-            path: "a.arxml".into(),
-            readonly: false,
-            sha256: "abc".into(),
-            role_hint: None,
-        }],
+        sources: vec![
+            SourceProjection {
+                source_id: "src-0".into(),
+                path: "a.arxml".into(),
+                readonly: false,
+                sha256: "abc".into(),
+                role_hint: None,
+            },
+            SourceProjection {
+                source_id: "src-ro".into(),
+                path: "mcal.arxml".into(),
+                readonly: true,
+                sha256: "def".into(),
+                role_hint: Some("external-mcal".into()),
+            },
+        ],
         objects: vec![
             ObjectProjection {
                 object_id: "obj-root".into(),
@@ -544,8 +730,13 @@ fn compact_projection_rust_to_typescript_hydration_is_lossless() {
         definition_templates: templates,
         reference_candidates: Vec::new(),
         instance_definitions: Vec::new(),
-        validation: Vec::new(),
-        diagnostics: Vec::new(),
+        validation: vec![ScopeValidation {
+            scope: ValidationScope::Definition,
+            status: ValidationStatus::Failed,
+            coverage: Vec::new(),
+            diagnostics: vec![diag_with_remediations.clone()],
+        }],
+        diagnostics: vec![diag_with_remediations],
         capabilities: Vec::new(),
         extension_definitions: Vec::new(),
         accepted_extension_definitions: Vec::new(),
@@ -603,12 +794,33 @@ const materialize = (proj) => ({
 resetIpcHydrationCaches();
 const syncHydrated = materialize(hydrateProjectProjection(structuredClone(compactFull)));
 assert.deepStrictEqual(syncHydrated, original);
+assert.equal(syncHydrated.sources[1].readonly, true);
+assert.equal(syncHydrated.sources[1].roleHint, 'external-mcal');
+assert.equal(syncHydrated.diagnostics[0].diagnosticId, '2.0.parity-diag-digest');
+assert.deepEqual(
+  syncHydrated.diagnostics[0].remediations.map((r) => [r.kind, r.preferred]),
+  [
+    ['autoSafe', true],
+    ['guidedChoice', false],
+  ],
+);
+assert.deepStrictEqual(syncHydrated.validation[0].diagnostics[0], syncHydrated.diagnostics[0]);
 
 resetIpcHydrationCaches();
 const asyncHydrated = materialize(
   await hydrateProjectProjectionAsync(structuredClone(compactFull), { budgetMs: 2 }),
 );
 assert.deepStrictEqual(asyncHydrated, original);
+assert.equal(asyncHydrated.sources[1].readonly, true);
+assert.equal(asyncHydrated.sources[1].roleHint, 'external-mcal');
+assert.equal(asyncHydrated.diagnostics[0].diagnosticId, '2.0.parity-diag-digest');
+assert.deepEqual(
+  asyncHydrated.diagnostics[0].remediations.map((r) => [r.kind, r.preferred]),
+  [
+    ['autoSafe', true],
+    ['guidedChoice', false],
+  ],
+);
 
 // Omitted templates must restore identically once cached by compactFull.
 const syncOmittedHydrated = materialize(hydrateProjectProjection(structuredClone(compactOmitted)));

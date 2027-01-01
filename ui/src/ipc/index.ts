@@ -1,5 +1,6 @@
 import { invoke as nativeInvoke } from '@tauri-apps/api/core';
 import type { CommandMap } from './bindings';
+import type { DiagnosticFixSelection, FixBatchPreview } from './types';
 
 export type Command = keyof CommandMap;
 export type WorkbenchCommand = {
@@ -28,3 +29,10 @@ export const invoke = nativeInvoke as <C extends Command>(
     ? [payload?: CommandMap[C]['args']]
     : [payload: CommandMap[C]['args']]
 ) => Promise<CommandMap[C]['result']>;
+
+export function planDiagnosticFixes(
+  call: WorkbenchCall,
+  selections: DiagnosticFixSelection[],
+): Promise<FixBatchPreview> {
+  return call('plan_diagnostic_fixes', { selections });
+}

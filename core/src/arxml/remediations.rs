@@ -174,11 +174,15 @@ impl Workspace {
         Ok(())
     }
 
-    fn fix_set(&self, changes: Vec<ConfigurationChange>) -> Result<ChangeSet, LocalizedText> {
+    fn fix_set(
+        &self,
+        changes: Vec<ConfigurationChange>,
+        input_fingerprint: &str,
+    ) -> Result<ChangeSet, LocalizedText> {
         Ok(ChangeSet {
             workspace_epoch: self.epoch.clone(),
-            input_fingerprint: self.input_fingerprint()?,
-            definition_fingerprint: self.snapshot.definition_fingerprint.clone(),
+            input_fingerprint: input_fingerprint.to_owned(),
+            definition_fingerprint: self.definition_fingerprint()?,
             changes,
         })
     }
@@ -189,6 +193,29 @@ impl Workspace {
         &self,
         selections: &[DiagnosticFixSelection],
     ) -> Result<FixBatchPreview, LocalizedText> {
+        let input_fingerprint = self.input_fingerprint()?;
+        self.plan_diagnostic_fixes_for_input(selections, &input_fingerprint)
+    }
+
+    /// Resolve against the current snapshot and bind the resulting `ChangeSet`
+    /// to a caller-validated `input_fingerprint` (such as an active desktop
+    /// session fingerprint) in a single `prepare_change` pass.
+    pub fn plan_diagnostic_fixes_for_input(
+        &self,
+        selections: &[DiagnosticFixSelection],
+        input_fingerprint: &str,
+    ) -> Result<FixBatchPreview, LocalizedText> {
+        if input_fingerprint.is_empty()
+            || (input_fingerprint
+                .split_once(':')
+                .is_some_and(|(epoch, _)| epoch == self.epoch)
+                && input_fingerprint != self.input_fingerprint()?)
+        {
+            return Err(crate::product_message!(
+                "backend.arxml.changes.stale_change_set_identity"
+            ));
+        }
+        self.ensure_sources_current()?;
         if self.is_layered_project() {
             return Err("Use layer operations to edit a layered project.".into());
         }
@@ -277,7 +304,7 @@ impl Workspace {
             writes.insert(field_id, value);
             changes.extend_from_slice(&action.changes);
         }
-        let change_set = self.fix_set(changes)?;
+        let change_set = self.fix_set(changes, input_fingerprint)?;
         let change_preview = if change_set.changes.is_empty() {
             ChangePreview {
                 change_revision: String::new(),
