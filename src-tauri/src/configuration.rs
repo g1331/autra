@@ -104,21 +104,31 @@ pub(crate) async fn prepare_configuration_change(
     .await
 }
 
+fn run_plan_diagnostic_fixes_with_hook(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    selections: Vec<DiagnosticFixSelection>,
+    before_commit: impl FnOnce(),
+) -> Result<Reply<FixBatchPreview>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.plan_diagnostic_fixes"),
+        OperationKind::Read,
+    )?;
+    let preview = operation
+        .snapshot
+        .workspace()?
+        .plan_diagnostic_fixes_for_input(&selections, operation.snapshot.fingerprint())?;
+    before_commit();
+    operation.commit(|_| Ok(preview))
+}
+
 pub(crate) fn run_plan_diagnostic_fixes(
     state: &Arc<AppState>,
     fingerprint: &str,
     selections: Vec<DiagnosticFixSelection>,
 ) -> Result<Reply<FixBatchPreview>, autosar_config_core::LocalizedText> {
-    let operation = state.begin(
-        fingerprint,
-        autosar_config_core::product_message!("backend.operation.plan_diagnostic_fixes"),
-        OperationKind::Edit,
-    )?;
-    let preview = operation
-        .snapshot
-        .workspace()?
-        .plan_diagnostic_fixes_for_input(&selections, fingerprint)?;
-    operation.commit(|_| Ok(preview))
+    run_plan_diagnostic_fixes_with_hook(state, fingerprint, selections, || {})
 }
 
 #[tauri::command]

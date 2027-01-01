@@ -59,6 +59,44 @@ fn export_bindings(path: &Path) {
         .unwrap();
 }
 
+fn exported_type_block<'a>(generated: &'a str, type_name: &str) -> &'a str {
+    let header = format!("export type {type_name} =");
+    let start = generated
+        .match_indices(&header)
+        .find_map(|(idx, _)| (idx == 0 || generated.as_bytes()[idx - 1] == b'\n').then_some(idx))
+        .unwrap_or_else(|| panic!("missing exported type `{type_name}`"));
+    let tail = &generated[start..];
+    let first_line_end = tail.find('\n').map_or(tail.len(), |i| i + 1);
+    let mut brace_depth = 0usize;
+    for b in tail[..first_line_end].bytes() {
+        match b {
+            b'{' => brace_depth += 1,
+            b'}' => brace_depth = brace_depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    let mut offset = first_line_end;
+    while offset < tail.len() {
+        let rest = &tail[offset..];
+        let line_len = rest.find('\n').map_or(rest.len(), |i| i + 1);
+        let line = &rest[..line_len];
+        if brace_depth == 0
+            && (line.starts_with("export ") || line.starts_with("/**") || line.starts_with("//"))
+        {
+            break;
+        }
+        for b in line.bytes() {
+            match b {
+                b'{' => brace_depth += 1,
+                b'}' => brace_depth = brace_depth.saturating_sub(1),
+                _ => {}
+            }
+        }
+        offset += line_len;
+    }
+    tail[..offset].trim_end()
+}
+
 #[test]
 fn ipc_bindings_export_succeeds() {
     let path = std::env::temp_dir().join(format!("autsaro-ipc-export-{}.ts", std::process::id()));
@@ -75,19 +113,70 @@ fn ipc_bindings_export_succeeds() {
         "LockReason",
         "ValueProvenance",
         "DerivedSourceKind",
-        "RemediationKind",
-        "DiagnosticRemediation",
-        "DiagnosticFixSelection",
-        "SkipReason",
-        "SkippedFix",
-        "FixBatchPreview",
-        "diagnosticId",
-        "remediations",
-        "roleHint",
-        "plan_diagnostic_fixes:",
     ] {
         assert!(generated.contains(key), "{key}");
     }
+    let assert_type_contains = |type_name: &str, snippets: &[&str]| {
+        let block = exported_type_block(&generated, type_name);
+        for snippet in snippets {
+            assert!(
+                block.contains(snippet),
+                "expected `{snippet}` in exported type `{type_name}`, got:\n{block}"
+            );
+        }
+    };
+    assert_type_contains(
+        "ConfigurationDiagnostic",
+        &[
+            "diagnosticId?: string | null",
+            "remediations?: DiagnosticRemediation[]",
+        ],
+    );
+    assert_type_contains(
+        "SourceProjection",
+        &["readonly: boolean", "roleHint?: string | null"],
+    );
+    assert_type_contains("RemediationKind", &["\"autoSafe\"", "\"guidedChoice\""]);
+    assert_type_contains(
+        "DiagnosticRemediation",
+        &[
+            "actionId: string",
+            "kind: RemediationKind",
+            "preferred: boolean",
+            "changes: ConfigurationChange[]",
+            "rationale: LocalizedText",
+        ],
+    );
+    assert_type_contains(
+        "DiagnosticFixSelection",
+        &["diagnosticId: string", "actionId: string | null"],
+    );
+    assert_type_contains(
+        "SkipReason",
+        &[
+            "\"staleDiagnostic\"",
+            "\"unavailableAction\"",
+            "\"choiceRequired\"",
+            "\"conflictingWrite\"",
+        ],
+    );
+    assert_type_contains(
+        "SkippedFix",
+        &[
+            "selection: DiagnosticFixSelection",
+            "reason: SkipReason",
+            "message: LocalizedText",
+        ],
+    );
+    assert_type_contains(
+        "FixBatchPreview",
+        &[
+            "changeSet: ChangeSet",
+            "changePreview: ChangePreview",
+            "skipped: SkippedFix[]",
+        ],
+    );
+    assert_type_contains("CommandMap", &["plan_diagnostic_fixes:"]);
     assert!(generated.contains("verification_metrics:"));
     assert!(generated.contains("verification_owned_failure:"));
     assert!(generated.contains("open_in_file_manager:"));

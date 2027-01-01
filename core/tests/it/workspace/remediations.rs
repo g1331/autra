@@ -298,6 +298,15 @@ fn legacy_diagnostics_and_unknown_actions_cannot_authorize_writes() {
     assert!(plan.change_preview.impacts.is_empty());
 }
 
+fn assert_stale_source_error(error: &autosar_config_core::LocalizedText, expected_path: &str) {
+    let value = serde_json::to_value(error).unwrap();
+    assert_eq!(
+        value["key"],
+        "backend.arxml.persistence.stale_source_reimport_required"
+    );
+    assert_eq!(value["params"]["path"], expected_path);
+}
+
 #[test]
 fn external_source_change_blocks_a_prepared_fix() {
     let scratch = Scratch::new();
@@ -311,10 +320,10 @@ fn external_source_change_blocks_a_prepared_fix() {
     let external = original.replace("<VALUE>3</VALUE>", "<VALUE>8</VALUE>");
     assert_ne!(original, external);
     fs::write(&source.path, &external).unwrap();
-    assert!(
-        ws.apply_change(&plan.change_set, &plan.change_preview.change_revision)
-            .is_err()
-    );
+    let err = ws
+        .apply_change(&plan.change_set, &plan.change_preview.change_revision)
+        .unwrap_err();
+    assert_stale_source_error(&err, &source.path);
     assert_eq!(ws.source_text(&source.source_id).unwrap(), original);
     assert_eq!(fs::read_to_string(&source.path).unwrap(), external);
 }
@@ -330,9 +339,10 @@ fn external_source_change_blocks_empty_and_all_skipped_fix_planning() {
     assert_ne!(original, external);
     fs::write(&source.path, &external).unwrap();
 
-    assert!(ws.plan_diagnostic_fixes(&[]).is_err());
-    assert!(ws.plan_diagnostic_fixes_for_input(&[], "sess:1").is_err());
-    assert!(
+    for err in [
+        ws.plan_diagnostic_fixes(&[]).unwrap_err(),
+        ws.plan_diagnostic_fixes_for_input(&[], "sess:1")
+            .unwrap_err(),
         ws.plan_diagnostic_fixes_for_input(
             &[DiagnosticFixSelection {
                 diagnostic_id: "99.0.deadbeef".into(),
@@ -340,8 +350,10 @@ fn external_source_change_blocks_empty_and_all_skipped_fix_planning() {
             }],
             "sess:1",
         )
-        .is_err()
-    );
+        .unwrap_err(),
+    ] {
+        assert_stale_source_error(&err, &source.path);
+    }
 }
 
 #[test]

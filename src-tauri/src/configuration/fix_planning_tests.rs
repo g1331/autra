@@ -1,6 +1,6 @@
 use super::{
-    run_apply_configuration_change, run_plan_diagnostic_fixes, run_prepare_configuration_change,
-    run_project_projection,
+    run_apply_configuration_change, run_plan_diagnostic_fixes, run_plan_diagnostic_fixes_with_hook,
+    run_prepare_configuration_change, run_project_projection,
 };
 use crate::workbench::{AppState, OperationKind};
 use autosar_config_core::Workspace;
@@ -125,6 +125,15 @@ fn message_key(error: &autosar_config_core::LocalizedText) -> String {
         .as_str()
         .unwrap_or_default()
         .to_owned()
+}
+
+fn assert_stale_source_error(error: &autosar_config_core::LocalizedText, expected_path: &str) {
+    let value = serde_json::to_value(error).unwrap();
+    assert_eq!(
+        value["key"],
+        "backend.arxml.persistence.stale_source_reimport_required"
+    );
+    assert_eq!(value["params"]["path"], expected_path);
 }
 
 #[test]
@@ -335,6 +344,7 @@ fn desktop_fix_plan_is_fail_closed_after_external_disk_modification() {
     let fp = open_workspace_in_state(&state, Workspace::open(vec![file.clone()]).unwrap());
     let proj = uncompacted_projection(&state, &fp);
     let source_id = proj.sources[0].source_id.clone();
+    let source_path = proj.sources[0].path.clone();
     let det = find_diag(&proj, "/CanDevErrorDetect");
     let plan = run_plan_diagnostic_fixes(&state, &fp, vec![select_action(det, None)])
         .unwrap()
@@ -345,18 +355,17 @@ fn desktop_fix_plan_is_fail_closed_after_external_disk_modification() {
     assert_ne!(external, before);
     fs::write(&file, &external).unwrap();
 
-    assert!(
-        run_apply_configuration_change(
-            &state,
-            &fp,
-            plan.change_set,
-            &plan.change_preview.change_revision,
-            None,
-        )
-        .is_err()
-    );
+    let apply_err = expect_err(run_apply_configuration_change(
+        &state,
+        &fp,
+        plan.change_set,
+        &plan.change_preview.change_revision,
+        None,
+    ));
+    assert_stale_source_error(&apply_err, &source_path);
     // Even empty selection planning must fail closed once source files diverged on disk.
-    assert!(run_plan_diagnostic_fixes(&state, &fp, Vec::new()).is_err());
+    let empty_plan_err = expect_err(run_plan_diagnostic_fixes(&state, &fp, Vec::new()));
+    assert_stale_source_error(&empty_plan_err, &source_path);
 
     // Neither external disk content nor in-memory snapshot was overwritten.
     assert_eq!(fs::read_to_string(&file).unwrap(), external);
@@ -516,6 +525,12 @@ fn desktop_fix_plan_isolates_conflicts_stale_ids_and_rejects_empty_apply() {
     );
 
     // Empty and all-skipped plans return empty impacts + empty change_revision and cannot apply.
+    let baseline_history = state
+        .read_workspace(&fp, |w| Ok(w.history_state()))
+        .unwrap()
+        .value;
+    assert_eq!(baseline_history.undo_depth, 0);
+    assert_eq!(baseline_history.redo_depth, 0);
     for selections in [Vec::new(), vec![stale_sel]] {
         let empty_plan = run_plan_diagnostic_fixes(&state, &fp, selections)
             .unwrap()
@@ -541,6 +556,19 @@ fn desktop_fix_plan_isolates_conflicts_stale_ids_and_rejects_empty_apply() {
             message_key(&err),
             "backend.arxml.changes.stale_change_preview"
         );
+
+        let caps = state.capabilities().unwrap();
+        assert_eq!(caps.fingerprint, fp);
+        assert!(!caps.can_undo);
+        assert!(!caps.can_redo);
+        let history = state
+            .read_workspace(&fp, |w| Ok(w.history_state()))
+            .unwrap()
+            .value;
+        assert_eq!(history.undo_depth, baseline_history.undo_depth);
+        assert_eq!(history.redo_depth, baseline_history.redo_depth);
+        assert!(!history.can_undo);
+        assert!(!history.can_redo);
     }
 }
 
@@ -637,4 +665,182 @@ fn desktop_fix_plan_guards_readonly_source_in_mixed_project() {
             .value,
         readonly_xml
     );
+}
+
+#[test]
+fn desktop_fix_plan_does_not_preempt_active_operation() {
+    let temp = TempDir::new("non-preemptive-active-op");
+    let state = AppState::new(temp.path().join("settings.json")).unwrap();
+    let file = temp.path().join("ecu.arxml");
+    fs::write(&file, fixable_arxml("5", "INVALID_SCHED", false)).unwrap();
+
+    let fp = open_workspace_in_state(&state, Workspace::open(vec![file]).unwrap());
+    let proj = uncompacted_projection(&state, &fp);
+    let det = find_diag(&proj, "/CanDevErrorDetect");
+    let selection = select_action(det, None);
+
+    // An in-flight Read operation must not be preempted or invalidated by diagnostic fix planning.
+    let active_read = state
+        .begin(
+            &fp,
+            autosar_config_core::product_message!("backend.operation.validate"),
+            OperationKind::Read,
+        )
+        .unwrap();
+    let read_err = expect_err(run_plan_diagnostic_fixes(
+        &state,
+        &fp,
+        vec![selection.clone()],
+    ));
+    assert_eq!(message_key(&read_err), "backend.workbench.operation_active");
+    assert_eq!(state.capabilities().unwrap().fingerprint, fp);
+    let active_reply = active_read.commit(|_| Ok(())).unwrap();
+    assert_eq!(active_reply.capabilities.fingerprint, fp);
+
+    // An in-flight Edit operation must likewise remain undisturbed by diagnostic fix planning.
+    let active_edit = state
+        .begin(
+            &fp,
+            autosar_config_core::product_message!("backend.operation.apply_configuration_change"),
+            OperationKind::Edit,
+        )
+        .unwrap();
+    let edit_err = expect_err(run_plan_diagnostic_fixes(
+        &state,
+        &fp,
+        vec![selection.clone()],
+    ));
+    assert_eq!(message_key(&edit_err), "backend.workbench.operation_active");
+    assert_eq!(state.capabilities().unwrap().fingerprint, fp);
+    let edit_reply = active_edit.commit(|_| Ok(())).unwrap();
+    assert_eq!(edit_reply.capabilities.fingerprint, fp);
+
+    // Once no operation is active, planning succeeds against the preserved fingerprint.
+    let planned = run_plan_diagnostic_fixes(&state, &fp, vec![selection]).unwrap();
+    assert_eq!(planned.capabilities.fingerprint, fp);
+    assert_eq!(planned.value.change_set.input_fingerprint, fp);
+}
+
+#[test]
+fn desktop_fix_plan_rejects_commit_when_preempted_by_concurrent_edit() {
+    use std::time::Duration;
+
+    let temp = TempDir::new("preempted-before-commit");
+    let state = AppState::new(temp.path().join("settings.json")).unwrap();
+    let file = temp.path().join("ecu.arxml");
+    fs::write(&file, fixable_arxml("5", "INVALID_SCHED", false)).unwrap();
+
+    let fp1 = open_workspace_in_state(&state, Workspace::open(vec![file]).unwrap());
+    let proj1 = uncompacted_projection(&state, &fp1);
+    let source_id = proj1.sources[0].source_id.clone();
+    let det1 = find_diag(&proj1, "/CanDevErrorDetect");
+    let sel1 = select_action(det1, None);
+
+    // Case 1: Concurrent Edit begins while plan_diagnostic_fixes holds its Read snapshot
+    // and remains active across plan_diagnostic_fixes' commit attempt.
+    let fp2 = std::thread::scope(|scope| {
+        let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(0);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(0);
+        let worker_state = Arc::clone(&state);
+        let worker_fp = fp1.clone();
+        let worker = scope.spawn(move || {
+            run_plan_diagnostic_fixes_with_hook(&worker_state, &worker_fp, vec![sel1], || {
+                entered_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+            })
+        });
+
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("fix planning never reached pre-commit pause");
+        let preempting_edit = state
+            .begin(
+                &fp1,
+                autosar_config_core::product_message!(
+                    "backend.operation.apply_configuration_change"
+                ),
+                OperationKind::Edit,
+            )
+            .expect("concurrent Edit must supersede in-flight Read planning");
+        assert_ne!(state.capabilities().unwrap().fingerprint, fp1);
+
+        release_tx.send(()).unwrap();
+        let plan_err = expect_err(worker.join().unwrap());
+        assert_eq!(message_key(&plan_err), "backend.workbench.stale_delivery");
+
+        let edit_reply = preempting_edit.commit(|_| Ok(())).unwrap();
+        assert_ne!(edit_reply.capabilities.fingerprint, fp1);
+        edit_reply.capabilities.fingerprint
+    });
+
+    // Case 2: Real configuration apply preempts and mutates workspace before commit.
+    let proj2 = uncompacted_projection(&state, &fp2);
+    let det2 = find_diag(&proj2, "/CanDevErrorDetect");
+    let sel2 = select_action(det2, None);
+    let prio_field = proj2
+        .fields
+        .iter()
+        .find(|f| f.definition.definition_id.ends_with("/OsTaskPriority"))
+        .unwrap();
+    let other_set = ChangeSet {
+        workspace_epoch: proj2.workspace_epoch.clone(),
+        input_fingerprint: fp2.clone(),
+        definition_fingerprint: proj2.definition_fingerprint.clone(),
+        changes: vec![ConfigurationChange::SetValue {
+            change_id: "edit-prio".into(),
+            field: FieldRef::Existing {
+                field_id: prio_field.field_id.clone(),
+            },
+            expected: prio_field.current.clone(),
+            value: ValueState::Explicit {
+                value: TypedValue {
+                    kind: ValueKind::Integer,
+                    lexeme: "12".into(),
+                },
+            },
+        }],
+    };
+    let other_preview = run_prepare_configuration_change(&state, &fp2, other_set.clone())
+        .unwrap()
+        .value;
+    assert_eq!(state.capabilities().unwrap().fingerprint, fp2);
+
+    let fp3 = std::thread::scope(|scope| {
+        let (entered_tx, entered_rx) = std::sync::mpsc::sync_channel(0);
+        let (release_tx, release_rx) = std::sync::mpsc::sync_channel(0);
+        let worker_state = Arc::clone(&state);
+        let worker_fp = fp2.clone();
+        let worker = scope.spawn(move || {
+            run_plan_diagnostic_fixes_with_hook(&worker_state, &worker_fp, vec![sel2], || {
+                entered_tx.send(()).unwrap();
+                let _ = release_rx.recv();
+            })
+        });
+
+        entered_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("fix planning never reached pre-commit pause");
+        let applied = run_apply_configuration_change(
+            &state,
+            &fp2,
+            other_set,
+            &other_preview.change_revision,
+            None,
+        )
+        .expect("concurrent apply must supersede in-flight Read planning");
+
+        release_tx.send(()).unwrap();
+        let plan_err = expect_err(worker.join().unwrap());
+        assert_eq!(message_key(&plan_err), "backend.workbench.stale_delivery");
+        applied.capabilities.fingerprint
+    });
+
+    assert_ne!(fp3, fp2);
+    assert_eq!(state.capabilities().unwrap().fingerprint, fp3);
+    let xml = state
+        .read_workspace(&fp3, |w| w.source_text(&source_id))
+        .unwrap()
+        .value;
+    assert!(xml.contains("<VALUE>12</VALUE>"), "{xml}");
+    assert!(!xml.contains("CanDevErrorDetect"), "{xml}");
 }
