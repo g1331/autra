@@ -374,3 +374,140 @@ td.severity-info > svg,
   line-height: 1.4;
   color: var(--secondary);
 }
+
+/* Diagnostic remediation actions in Problems */
+.problem-filters > button.autra-btn.problems-batch-safe-fix-btn {
+  margin-left: auto;
+  height: 26px;
+  min-height: 26px;
+}
+
+.problem-actions button.autra-btn.autra-btn-ghost.problem-fix-btn {
+  color: var(--accent-fg);
+}
+
+.problem-actions
+  button.autra-btn.autra-btn-ghost.problem-fix-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--hover);
+  color: var(--link-fg-hover);
+}
+
+.problem-choice-required-badge {
+  flex: none;
+}
+
+/* Guided choice remediation popover (Radix Popover.Portal) */
+.problem-guided-choice-popover {
+  z-index: 36;
+  width: min(360px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  background: var(--overlay);
+  color: var(--text);
+  border: var(--border-width) solid var(--border-control);
+  border-radius: var(--radius-overlay);
+  box-shadow: var(--shadow-overlay);
+  overflow: hidden;
+  outline: none;
+  transform-origin: var(--radix-popover-content-transform-origin, top right);
+}
+
+.problem-guided-choice-popover[data-state='open'] {
+  animation: autra-overlay-in var(--motion-overlay) var(--motion-ease-out);
+}
+
+.problem-guided-choice-popover[data-state='closed'] {
+  animation: autra-overlay-out var(--motion-instant) var(--motion-ease-exit) forwards;
+  pointer-events: none;
+}
+
+.problem-guided-choice-head {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--line);
+  background: var(--surface);
+  font-size: var(--font-size-sm);
+  color: var(--text);
+}
+
+.problem-guided-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.problem-guided-choice-list:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: -2px;
+}
+
+.problem-guided-choice-list button.autra-btn.autra-btn-ghost.problem-guided-choice-option {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: var(--space-2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+.problem-guided-choice-list
+  button.autra-btn.autra-btn-ghost.problem-guided-choice-option:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover,
+.problem-guided-choice-list
+  button.autra-btn.autra-btn-ghost.problem-guided-choice-option:focus-visible {
+  background-color: var(--hover);
+  border-color: var(--line);
+}
+
+.problem-guided-choice-option > .autra-btn-content,
+.problem-guided-choice-option .autra-btn-label {
+  width: 100%;
+  min-width: 0;
+}
+
+.problem-guided-choice-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.problem-guided-choice-option-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.problem-guided-choice-rationale {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.problem-guided-preferred-badge {
+  flex: none;
+}
+
+.problem-guided-choice-value {
+  font-size: var(--font-size-xs);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}

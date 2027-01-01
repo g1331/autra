@@ -46,12 +46,14 @@ import {
   PanelLeftOpen,
   PanelRight,
   Plus,
+  Redo2,
   Save,
   ScrollText,
   Search,
   Settings,
   SlidersHorizontal,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
 import { projectNeedsSave } from '../features/project/state';
@@ -442,6 +444,8 @@ export default function App() {
     };
   }, [inspectorPhase]);
   const toolbarReasonId = useId();
+  const undoReasonId = useId();
+  const redoReasonId = useId();
   const railNarrowReasonId = useId();
   const [railNarrowViewport, setRailNarrowViewport] = useState<boolean>(() =>
     isNarrowNavRailViewport(),
@@ -849,6 +853,7 @@ export default function App() {
     c.guard ||
     c.catalogConfirmation ||
     c.changePreview ||
+    c.remediationPreview ||
     c.savePreview ||
     c.integrationPreview ||
     c.generationPreview ||
@@ -1588,6 +1593,88 @@ export default function App() {
                     />
                   </div>
                 ) : null}
+                {c.workspace
+                  ? (() => {
+                      const undoCommand = command('undo');
+                      const redoCommand = command('redo');
+                      const undoReason = text(undoCommand.reason);
+                      const redoReason = text(redoCommand.reason);
+                      const undoLabelText = c.undoLabel ? text(c.undoLabel) : '';
+                      const redoLabelText = c.redoLabel ? text(c.redoLabel) : '';
+                      const undoTooltip = undoReason
+                        ? `${text(undoCommand.label)} (Ctrl+Z) · ${undoReason}`
+                        : undoLabelText
+                          ? `${text(undoCommand.label)} (Ctrl+Z) · ${undoLabelText}`
+                          : `${text(undoCommand.label)} (Ctrl+Z)`;
+                      const redoTooltip = redoReason
+                        ? `${text(redoCommand.label)} (Ctrl+Y / Ctrl+Shift+Z) · ${redoReason}`
+                        : redoLabelText
+                          ? `${text(redoCommand.label)} (Ctrl+Y / Ctrl+Shift+Z) · ${redoLabelText}`
+                          : `${text(redoCommand.label)} (Ctrl+Y / Ctrl+Shift+Z)`;
+                      return (
+                        <div
+                          className="toolbar-history-group"
+                          data-testid="toolbar-history-group"
+                          role="group"
+                          aria-label={t('shell.app.historyControls')}
+                          data-tauri-drag-region
+                        >
+                          <Tooltip label={undoTooltip}>
+                            <CommandButton
+                              command={undoCommand}
+                              variant="ghost"
+                              size="sm"
+                              run={() => dispatchCommand('undo')}
+                              className="toolbar-history-btn"
+                              data-testid="toolbar-undo"
+                              aria-label={text(undoCommand.label)}
+                              reasonId={
+                                undoReason
+                                  ? undoReason === busyStatus
+                                    ? 'operation-status'
+                                    : undoReasonId
+                                  : undefined
+                              }
+                              icon={<Undo2 size={iconSize.inline} aria-hidden="true" />}
+                            >
+                              {null}
+                            </CommandButton>
+                          </Tooltip>
+                          <Tooltip label={redoTooltip}>
+                            <CommandButton
+                              command={redoCommand}
+                              variant="ghost"
+                              size="sm"
+                              run={() => dispatchCommand('redo')}
+                              className="toolbar-history-btn"
+                              data-testid="toolbar-redo"
+                              aria-label={text(redoCommand.label)}
+                              reasonId={
+                                redoReason
+                                  ? redoReason === busyStatus
+                                    ? 'operation-status'
+                                    : redoReasonId
+                                  : undefined
+                              }
+                              icon={<Redo2 size={iconSize.inline} aria-hidden="true" />}
+                            >
+                              {null}
+                            </CommandButton>
+                          </Tooltip>
+                          {undoReason && undoReason !== busyStatus ? (
+                            <span id={undoReasonId} className="visually-hidden">
+                              {undoReason}
+                            </span>
+                          ) : null}
+                          {redoReason && redoReason !== busyStatus ? (
+                            <span id={redoReasonId} className="visually-hidden">
+                              {redoReason}
+                            </span>
+                          ) : null}
+                        </div>
+                      );
+                    })()
+                  : null}
                 <Tooltip
                   label={`${t('shell.app.searchPlaceholder')} (Ctrl+K) · ${t('shell.palette.modeQuickOpen')} (Ctrl+P)`}
                 >
