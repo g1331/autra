@@ -415,84 +415,242 @@ function isOnlyXmlWhitespace(xml: string, start: number, end: number): boolean {
   return true;
 }
 
-/** Scans `<!DOCTYPE ...>` starting at `start` (the index of `<`), handling quotes, comments, PIs, and `[...]`. */
-function scanDoctypeEnd(xml: string, start: number, len: number): number {
-  let pos = start + 9; // after '<!DOCTYPE'
+function skipXmlWhitespace(xml: string, pos: number, len: number): number {
+  let cursor = pos;
+  while (cursor < len && isXmlWhitespace(xml.charCodeAt(cursor))) cursor += 1;
+  return cursor;
+}
+
+/** XML 1.0 Fifth Edition §2.3 `PubidChar`. */
+function isPubidChar(code: number): boolean {
+  return (
+    code === 0x20 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    (code >= 0x41 && code <= 0x5a) || // A-Z
+    (code >= 0x61 && code <= 0x7a) || // a-z
+    (code >= 0x30 && code <= 0x39) || // 0-9
+    code === 0x2d || // -
+    code === 0x27 || // '
+    code === 0x28 || // (
+    code === 0x29 || // )
+    code === 0x2b || // +
+    code === 0x2c || // ,
+    code === 0x2e || // .
+    code === 0x2f || // /
+    code === 0x3a || // :
+    code === 0x3d || // =
+    code === 0x3f || // ?
+    code === 0x3b || // ;
+    code === 0x21 || // !
+    code === 0x2a || // *
+    code === 0x23 || // #
+    code === 0x40 || // @
+    code === 0x24 || // $
+    code === 0x5f || // _
+    code === 0x25 // %
+  );
+}
+
+function scanDoctypeQuotedLiteral(
+  xml: string,
+  pos: number,
+  len: number,
+  pubidOnly: boolean,
+): number {
+  if (pos >= len) return -1;
+  const quote = xml.charCodeAt(pos);
+  if (quote !== 34 /* '"' */ && quote !== 39 /* "'" */) return -1;
+  const close = xml.indexOf(quote === 34 ? '"' : "'", pos + 1);
+  if (close < 0) return -1;
+  if (pubidOnly) {
+    for (let i = pos + 1; i < close; i += 1) {
+      if (!isPubidChar(xml.charCodeAt(i))) return -1;
+    }
+  } else if (!validateXmlChars(xml, pos + 1, close)) {
+    return -1;
+  }
+  return close + 1;
+}
+
+function scanDoctypeSubsetComment(xml: string, pos: number, len: number): number {
+  const dashDash = xml.indexOf('--', pos + 4);
+  if (
+    dashDash < 0 ||
+    dashDash + 2 >= len ||
+    xml.charCodeAt(dashDash + 2) !== 62 /* '>' */ ||
+    !validateXmlChars(xml, pos + 4, dashDash)
+  ) {
+    return -1;
+  }
+  return dashDash + 3;
+}
+
+function scanDoctypeSubsetPi(xml: string, pos: number): number {
+  const end = xml.indexOf('?>', pos + 2);
+  if (end < 0) return -1;
+  const targetEnd = scanNcName(xml, pos + 2, end);
+  if (targetEnd < 0) return -1;
+  if (targetEnd < end && !isXmlWhitespace(xml.charCodeAt(targetEnd))) return -1;
+  if (!validateXmlChars(xml, targetEnd, end)) return -1;
+  if (xml.slice(pos + 2, targetEnd).toLowerCase() === 'xml') return -1;
+  return end + 2;
+}
+
+function scanDoctypeMarkupDecl(xml: string, start: number, len: number): number {
+  let kind: 'ELEMENT' | 'ATTLIST' | 'ENTITY' | 'NOTATION';
+  let pos: number;
+  if (xml.startsWith('<!ELEMENT', start)) {
+    kind = 'ELEMENT';
+    pos = start + 9;
+  } else if (xml.startsWith('<!ATTLIST', start)) {
+    kind = 'ATTLIST';
+    pos = start + 9;
+  } else if (xml.startsWith('<!ENTITY', start)) {
+    kind = 'ENTITY';
+    pos = start + 8;
+  } else if (xml.startsWith('<!NOTATION', start)) {
+    kind = 'NOTATION';
+    pos = start + 10;
+  } else {
+    return -1;
+  }
+
   if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
-  while (pos < len && isXmlWhitespace(xml.charCodeAt(pos))) pos += 1;
-  const nameEnd = scanQName(xml, pos, len);
+  pos = skipXmlWhitespace(xml, pos, len);
+  if (kind === 'ENTITY' && pos < len && xml.charCodeAt(pos) === 37 /* '%' */) {
+    pos += 1;
+    if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+    pos = skipXmlWhitespace(xml, pos, len);
+  }
+  const nameEnd =
+    kind === 'ELEMENT' || kind === 'ATTLIST' ? scanQName(xml, pos, len) : scanNcName(xml, pos, len);
   if (nameEnd < 0) return -1;
   pos = nameEnd;
 
-  let inSubset = false;
+  const afterNameWs = skipXmlWhitespace(xml, pos, len);
+  const sawSpaceAfterName = afterNameWs > pos;
+  pos = afterNameWs;
+
+  if (kind === 'ATTLIST') {
+    if (pos < len && xml.charCodeAt(pos) === 62 /* '>' */) return pos + 1;
+    if (!sawSpaceAfterName) return -1;
+  } else if (!sawSpaceAfterName) {
+    return -1;
+  }
+
+  let sawBodyToken = false;
   while (pos < len) {
     const ch = xml.charCodeAt(pos);
+    if (ch === 62 /* '>' */) {
+      return kind === 'ATTLIST' || sawBodyToken ? pos + 1 : -1;
+    }
     if (ch === 34 /* '"' */ || ch === 39 /* "'" */) {
+      if (kind === 'ELEMENT') return -1;
       const close = xml.indexOf(ch === 34 ? '"' : "'", pos + 1);
-      if (close < 0) return -1;
-      if (!validateXmlChars(xml, pos + 1, close)) return -1;
+      if (close < 0 || !validateXmlChars(xml, pos + 1, close)) return -1;
+      if (kind === 'ATTLIST') {
+        const ltInVal = xml.indexOf('<', pos + 1);
+        if (ltInVal >= 0 && ltInVal < close) return -1;
+      }
+      sawBodyToken = true;
       pos = close + 1;
       continue;
     }
-    if (!inSubset && ch === 91 /* '[' */) {
-      inSubset = true;
-      pos += 1;
-      continue;
-    }
-    if (inSubset) {
-      if (ch === 93 /* ']' */) {
-        inSubset = false;
-        pos += 1;
-        continue;
-      }
-      if (ch === 60 /* '<' */) {
-        if (xml.startsWith('<!--', pos)) {
-          const dashDash = xml.indexOf('--', pos + 4);
-          if (dashDash < 0 || xml.charCodeAt(dashDash + 2) !== 62) return -1;
-          if (!validateXmlChars(xml, pos + 4, dashDash)) return -1;
-          pos = dashDash + 3;
-          continue;
-        }
-        if (xml.startsWith('<?', pos)) {
-          const end = xml.indexOf('?>', pos + 2);
-          if (end < 0) return -1;
-          if (!validateXmlChars(xml, pos + 2, end)) return -1;
-          pos = end + 2;
-          continue;
-        }
-        // Internal subset markup declaration (e.g. <!ELEMENT ...>, <!ENTITY ...>).
-        pos += 1;
-        while (pos < len) {
-          const inner = xml.charCodeAt(pos);
-          if (inner === 34 || inner === 39) {
-            const close = xml.indexOf(inner === 34 ? '"' : "'", pos + 1);
-            if (close < 0) return -1;
-            if (!validateXmlChars(xml, pos + 1, close)) return -1;
-            pos = close + 1;
-            continue;
-          }
-          if (inner === 62 /* '>' */) {
-            pos += 1;
-            break;
-          }
-          pos += 1;
-        }
-        continue;
-      }
-    } else if (ch === 62 /* '>' */) {
-      return pos;
+    if (ch === 60 /* '<' */ || ch === 91 /* '[' */ || ch === 93 /* ']' */) {
+      return -1;
     }
     if (ch >= 0xd800 && ch <= 0xdbff) {
       if (pos + 1 >= len) return -1;
       const low = xml.charCodeAt(pos + 1);
       if (low < 0xdc00 || low > 0xdfff) return -1;
+      sawBodyToken = true;
       pos += 2;
       continue;
     }
     if (!isXmlChar(ch)) return -1;
+    if (!isXmlWhitespace(ch)) sawBodyToken = true;
     pos += 1;
   }
   return -1;
+}
+
+/**
+ * Strictly scans an XML 1.0 Fifth Edition §2.8 `doctypedecl` starting at `start` (`<`),
+ * validating root `Name`, optional `ExternalID` (`SYSTEM` / `PUBLIC`), and optional
+ * `[ intSubset ]` (comments, PIs, `%Name;`, and `<!ELEMENT|ATTLIST|ENTITY|NOTATION>`).
+ */
+function scanDoctypeEnd(xml: string, start: number, len: number): number {
+  let pos = start + 9; // after '<!DOCTYPE'
+  if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+  pos = skipXmlWhitespace(xml, pos, len);
+  const nameEnd = scanQName(xml, pos, len);
+  if (nameEnd < 0) return -1;
+  pos = nameEnd;
+
+  const afterNameWs = skipXmlWhitespace(xml, pos, len);
+  const sawSpaceAfterName = afterNameWs > pos;
+  pos = afterNameWs;
+
+  if (sawSpaceAfterName && pos < len) {
+    if (xml.startsWith('SYSTEM', pos)) {
+      pos += 6;
+      if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+      pos = skipXmlWhitespace(xml, pos, len);
+      pos = scanDoctypeQuotedLiteral(xml, pos, len, false);
+      if (pos < 0) return -1;
+      pos = skipXmlWhitespace(xml, pos, len);
+    } else if (xml.startsWith('PUBLIC', pos)) {
+      pos += 6;
+      if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+      pos = skipXmlWhitespace(xml, pos, len);
+      pos = scanDoctypeQuotedLiteral(xml, pos, len, true);
+      if (pos < 0) return -1;
+      if (pos >= len || !isXmlWhitespace(xml.charCodeAt(pos))) return -1;
+      pos = skipXmlWhitespace(xml, pos, len);
+      pos = scanDoctypeQuotedLiteral(xml, pos, len, false);
+      if (pos < 0) return -1;
+      pos = skipXmlWhitespace(xml, pos, len);
+    }
+  }
+
+  if (pos < len && xml.charCodeAt(pos) === 91 /* '[' */) {
+    pos += 1;
+    let closedSubset = false;
+    while (pos < len) {
+      pos = skipXmlWhitespace(xml, pos, len);
+      if (pos >= len) return -1;
+      const ch = xml.charCodeAt(pos);
+      if (ch === 93 /* ']' */) {
+        closedSubset = true;
+        pos += 1;
+        break;
+      }
+      if (ch === 37 /* '%' */) {
+        const peEnd = scanNcName(xml, pos + 1, len);
+        if (peEnd < 0 || peEnd >= len || xml.charCodeAt(peEnd) !== 59 /* ';' */) return -1;
+        pos = peEnd + 1;
+        continue;
+      }
+      if (ch === 60 /* '<' */) {
+        if (xml.startsWith('<!--', pos)) {
+          pos = scanDoctypeSubsetComment(xml, pos, len);
+        } else if (xml.startsWith('<?', pos)) {
+          pos = scanDoctypeSubsetPi(xml, pos);
+        } else {
+          pos = scanDoctypeMarkupDecl(xml, pos, len);
+        }
+        if (pos < 0) return -1;
+        continue;
+      }
+      return -1;
+    }
+    if (!closedSubset) return -1;
+    pos = skipXmlWhitespace(xml, pos, len);
+  }
+
+  if (pos >= len || xml.charCodeAt(pos) !== 62 /* '>' */) return -1;
+  return pos;
 }
 
 export type ParsedDbcExtractMetadata = {
@@ -1066,14 +1224,21 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
       if (state.rootState === 'before') {
         state.rootState = 'after';
       }
-      if (
-        state.activeItem &&
-        openName === 'SD' &&
-        state.activeItem.dbcSdgDepth >= 0 &&
-        gidAttr &&
-        state.activeItem.values
-      ) {
-        state.activeItem.values.set(gidAttr, '');
+      if (state.activeItem) {
+        if (openName === 'SDG' && !state.activeItem.foundDbcSdg && gidAttr === 'DbcSource') {
+          // A self-closing `<SDG GID="DbcSource"/>` is semantically identical to
+          // `<SDG GID="DbcSource"></SDG>`: it claims the first `DbcSource` SDG slot for
+          // the enclosing item so any subsequent `<SDG GID="DbcSource">` is ignored.
+          state.activeItem.foundDbcSdg = true;
+          state.activeItem.values = new Map();
+        } else if (
+          openName === 'SD' &&
+          state.activeItem.dbcSdgDepth >= 0 &&
+          gidAttr &&
+          state.activeItem.values
+        ) {
+          state.activeItem.values.set(gidAttr, '');
+        }
       }
     }
     state.pos = cursor + 1;

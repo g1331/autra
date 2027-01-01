@@ -211,8 +211,9 @@ describe('F4: signalScaling XML scanner standard XML 1.0 + Namespaces parity', (
     expect(asyncRes.frames).toEqual(domRef.frames);
   });
 
-  test('supports valid DOCTYPE prolog and BOM while preserving DbcSource extraction', async () => {
-    const xmlWithBomAndDoctype = `\uFEFF<?xml version="1.0" encoding="UTF-8"?>
+  test('supports valid DOCTYPE prolog (minimal, SYSTEM, PUBLIC, intSubset) and BOM while preserving DbcSource extraction', async () => {
+    const validDoctypeFixtures = [
+      `\uFEFF<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE AUTOSAR [
   <!ELEMENT AUTOSAR ANY>
   <!-- doctype comment with > inside -->
@@ -222,27 +223,155 @@ describe('F4: signalScaling XML scanner standard XML 1.0 + Namespaces parity', (
     <SHORT-NAME>SpeedSignal</SHORT-NAME>
     <SDG GID="DbcSource"><SD GID="factor">0.125</SD><SD GID="unit"/></SDG>
   </I-SIGNAL>
-</AUTOSAR>`;
+</AUTOSAR>`,
+      `<!DOCTYPE AUTOSAR>
+<AUTOSAR><I-SIGNAL><SHORT-NAME>SpeedSignal</SHORT-NAME><SDG GID="DbcSource"><SD GID="factor">0.125</SD><SD GID="unit"/></SDG></I-SIGNAL></AUTOSAR>`,
+      `<!DOCTYPE AUTOSAR SYSTEM "autosar.dtd">
+<AUTOSAR><I-SIGNAL><SHORT-NAME>SpeedSignal</SHORT-NAME><SDG GID="DbcSource"><SD GID="factor">0.125</SD><SD GID="unit"/></SDG></I-SIGNAL></AUTOSAR>`,
+      `<!DOCTYPE AUTOSAR PUBLIC "-//AUTOSAR//DTD AUTOSAR 4.0//EN" "autosar.dtd" [
+  <!ELEMENT AUTOSAR ANY>
+  <!ATTLIST AUTOSAR id CDATA #IMPLIED>
+  <!ENTITY note "a > b">
+  <!NOTATION n SYSTEM "n.bin">
+  <!-- comment with > -->
+  <?custom-pi data?>
+  %pe;
+]>
+<AUTOSAR><I-SIGNAL><SHORT-NAME>SpeedSignal</SHORT-NAME><SDG GID="DbcSource"><SD GID="factor">0.125</SD><SD GID="unit"/></SDG></I-SIGNAL></AUTOSAR>`,
+      `<!DOCTYPE AUTOSAR[<!ELEMENT AUTOSAR ANY>]>
+<AUTOSAR><I-SIGNAL><SHORT-NAME>SpeedSignal</SHORT-NAME><SDG GID="DbcSource"><SD GID="factor">0.125</SD><SD GID="unit"/></SDG></I-SIGNAL></AUTOSAR>`,
+    ];
 
-    const domRef = referenceDomParseDbcExtract(xmlWithBomAndDoctype);
-    expect(domRef.valid).toBe(true);
+    for (const xml of validDoctypeFixtures) {
+      const domRef = referenceDomParseDbcExtract(xml);
+      expect(domRef.valid).toBe(true);
 
-    const syncRes = parseDbcExtractMetadataFromArxml(xmlWithBomAndDoctype);
-    const asyncRes = await parseDbcExtractMetadataFromArxmlAsync(xmlWithBomAndDoctype, {
+      const syncRes = parseDbcExtractMetadataFromArxml(xml);
+      const asyncRes = await parseDbcExtractMetadataFromArxmlAsync(xml, {
+        budgetMs: 1,
+      });
+      expect(syncRes.signals).toEqual(domRef.signals);
+      expect(asyncRes.signals).toEqual(domRef.signals);
+      expect(syncRes.signals.get('Speed')).toEqual({
+        factor: '0.125',
+        offset: '0',
+        unit: '',
+        min: undefined,
+        max: undefined,
+        signalName: undefined,
+        comment: undefined,
+        valueDescriptions: undefined,
+      });
+    }
+  });
+
+  test('treats first self-closing <SDG GID="DbcSource"/> identically to explicit empty <SDG></SDG> and DOMParser', async () => {
+    const buildFixture = (selfClosing) => {
+      const emptyDbcSdg = selfClosing
+        ? '<ar:SDG ext:note="x > 0" GID="&#68;bcSource"/>'
+        : '<ar:SDG ext:note="x > 0" GID="&#68;bcSource"></ar:SDG>';
+      const emptyOtherSdg = selfClosing ? '<ar:SDG GID="Other"/>' : '<ar:SDG GID="Other"></ar:SDG>';
+      return `<?xml version="1.0" encoding="UTF-8"?>
+<ar:AUTOSAR xmlns:ar="http://autosar.org/schema/r4.0" xmlns:ext="urn:autra:ext">
+  <ar:AR-PACKAGES>
+    <ar:AR-PACKAGE>
+      <ar:SHORT-NAME>Pkg</ar:SHORT-NAME>
+      <ar:ELEMENTS>
+        <ar:I-SIGNAL>
+          <ar:SHORT-NAME>FirstEmptySignal</ar:SHORT-NAME>
+          <ar:ADMIN-DATA>
+            <ar:SDGS>
+              ${emptyDbcSdg}
+              <ar:SD GID="factor">9.9</ar:SD>
+              <ar:SDG GID="DbcSource">
+                <ar:SD GID="factor">0.5</ar:SD>
+                <ar:SD GID="unit">V</ar:SD>
+              </ar:SDG>
+            </ar:SDGS>
+          </ar:ADMIN-DATA>
+        </ar:I-SIGNAL>
+        <ar:I-SIGNAL>
+          <ar:SHORT-NAME>AfterOtherEmptySignal</ar:SHORT-NAME>
+          <ar:ADMIN-DATA>
+            <ar:SDGS>
+              ${emptyOtherSdg}
+              <ar:SDG GID="DbcSource">
+                <ar:SD GID="factor">0.25</ar:SD>
+                <ar:SD GID="unit">A</ar:SD>
+              </ar:SDG>
+            </ar:SDGS>
+          </ar:ADMIN-DATA>
+        </ar:I-SIGNAL>
+        <ar:CAN-FRAME>
+          <ar:SHORT-NAME>FirstEmptyFrame</ar:SHORT-NAME>
+          <ar:ADMIN-DATA>
+            <ar:SDGS>
+              ${emptyDbcSdg}
+              <ar:SDG GID="DbcSource">
+                <ar:SD GID="messageName">ShouldBeIgnored</ar:SD>
+                <ar:SD GID="comment">Second SDG must not win</ar:SD>
+              </ar:SDG>
+            </ar:SDGS>
+          </ar:ADMIN-DATA>
+        </ar:CAN-FRAME>
+        <ar:CAN-FRAME>
+          <ar:SHORT-NAME>NextValidFrame</ar:SHORT-NAME>
+          <ar:ADMIN-DATA>
+            <ar:SDGS>
+              ${emptyOtherSdg}
+              <ar:SDG GID="DbcSource">
+                <ar:SD GID="messageName">NextValid</ar:SD>
+                <ar:SD GID="comment">Kept cleanly</ar:SD>
+              </ar:SDG>
+            </ar:SDGS>
+          </ar:ADMIN-DATA>
+        </ar:CAN-FRAME>
+      </ar:ELEMENTS>
+    </ar:AR-PACKAGE>
+  </ar:AR-PACKAGES>
+</ar:AUTOSAR>`;
+    };
+
+    const selfClosingXml = buildFixture(true);
+    const explicitEmptyXml = buildFixture(false);
+
+    const domSelf = referenceDomParseDbcExtract(selfClosingXml);
+    const domExplicit = referenceDomParseDbcExtract(explicitEmptyXml);
+    expect(domSelf.valid).toBe(true);
+    expect(domExplicit.valid).toBe(true);
+    expect(domSelf.signals).toEqual(domExplicit.signals);
+    expect(domSelf.frames).toEqual(domExplicit.frames);
+
+    const syncSelf = parseDbcExtractMetadataFromArxml(selfClosingXml);
+    const asyncSelf = await parseDbcExtractMetadataFromArxmlAsync(selfClosingXml, { budgetMs: 1 });
+    const syncExplicit = parseDbcExtractMetadataFromArxml(explicitEmptyXml);
+    const asyncExplicit = await parseDbcExtractMetadataFromArxmlAsync(explicitEmptyXml, {
       budgetMs: 1,
     });
-    expect(syncRes.signals).toEqual(domRef.signals);
-    expect(asyncRes.signals).toEqual(domRef.signals);
-    expect(syncRes.signals.get('Speed')).toEqual({
-      factor: '0.125',
+
+    // First empty/self-closing DbcSource SDG claims the slot; second SDG & sibling SD are ignored.
+    expect(syncSelf.signals.has('FirstEmptySignal')).toBe(false);
+    expect(syncSelf.signals.has('FirstEmpty')).toBe(false);
+    expect(syncSelf.frames.has('FirstEmptyFrame')).toBe(false);
+    expect(syncSelf.signals.get('/Pkg/AfterOtherEmptySignal')).toMatchObject({
+      factor: '0.25',
       offset: '0',
-      unit: '',
-      min: undefined,
-      max: undefined,
-      signalName: undefined,
-      comment: undefined,
-      valueDescriptions: undefined,
+      unit: 'A',
     });
+    expect(syncSelf.frames.get('/Pkg/NextValidFrame')).toMatchObject({
+      messageName: 'NextValid',
+      comment: 'Kept cleanly',
+    });
+
+    // 100% parity across sync, async, explicit empty, and independent DOMParser.
+    expect(syncSelf.signals).toEqual(domSelf.signals);
+    expect(syncSelf.frames).toEqual(domSelf.frames);
+    expect(asyncSelf.signals).toEqual(domSelf.signals);
+    expect(asyncSelf.frames).toEqual(domSelf.frames);
+    expect(syncSelf.signals).toEqual(syncExplicit.signals);
+    expect(syncSelf.frames).toEqual(syncExplicit.frames);
+    expect(asyncSelf.signals).toEqual(asyncExplicit.signals);
+    expect(asyncSelf.frames).toEqual(asyncExplicit.frames);
   });
 
   const validBody = (inner) =>
@@ -311,6 +440,42 @@ describe('F4: signalScaling XML scanner standard XML 1.0 + Namespaces parity', (
       '<AUTOSAR><I-SIGNAL><SHORT-NAME>S</SHORT-NAME><SDG GID="DbcSource"><SD GID="comment"><![CDATA[unterminated',
     ],
     ['truncated mid-comment', '<AUTOSAR><!-- unterminated'],
+    [
+      'DOCTYPE inside root element',
+      `<AUTOSAR><!DOCTYPE AUTOSAR><I-SIGNAL><SHORT-NAME>S</SHORT-NAME><SDG GID="DbcSource"><SD GID="factor">1</SD></SDG></I-SIGNAL></AUTOSAR>`,
+    ],
+    [
+      'duplicate DOCTYPE in prolog',
+      `<!DOCTYPE AUTOSAR><!DOCTYPE AUTOSAR>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    ['DOCTYPE after root element', `${validBody('<SD GID="factor">1</SD>')}<!DOCTYPE AUTOSAR>`],
+    ['unclosed DOCTYPE before root', `<!DOCTYPE AUTOSAR ${validBody('<SD GID="factor">1</SD>')}`],
+    [
+      'unclosed DOCTYPE internal subset',
+      `<!DOCTYPE AUTOSAR [ <!ELEMENT AUTOSAR ANY>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'unclosed quote in DOCTYPE',
+      `<!DOCTYPE AUTOSAR SYSTEM "autosar.dtd>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    ['missing DOCTYPE name', `<!DOCTYPE >${validBody('<SD GID="factor">1</SD>')}`],
+    ['lowercase <!doctype>', `<!doctype AUTOSAR>${validBody('<SD GID="factor">1</SD>')}`],
+    [
+      'double hyphen inside DOCTYPE subset comment',
+      `<!DOCTYPE AUTOSAR [ <!-- bad -- comment --> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'triple hyphen closing DOCTYPE subset comment',
+      `<!DOCTYPE AUTOSAR [ <!-- bad ---> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'illegal NUL char inside DOCTYPE subset declaration',
+      `<!DOCTYPE AUTOSAR [ <!ELEMENT AUTOSAR \u0000> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'unclosed PI inside DOCTYPE subset',
+      `<!DOCTYPE AUTOSAR [ <?pi ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
   ];
 
   test.each(malformedCases)(
@@ -320,6 +485,95 @@ describe('F4: signalScaling XML scanner standard XML 1.0 + Namespaces parity', (
       const domRef = referenceDomParseDbcExtract(badXml);
       expect(domRef.valid).toBe(false);
 
+      const syncRes = parseDbcExtractMetadataFromArxml(badXml);
+      const asyncRes = await parseDbcExtractMetadataFromArxmlAsync(badXml, { budgetMs: 1 });
+      expect(syncRes.signals.size).toBe(0);
+      expect(syncRes.frames.size).toBe(0);
+      expect(asyncRes.signals.size).toBe(0);
+      expect(asyncRes.frames.size).toBe(0);
+    },
+  );
+
+  // Strict XML 1.0 Fifth Edition §2.8 doctypedecl rejections (matching WebKitGTK libxml2 & Expat,
+  // even where jsdom's lax saxes DTD skipper does not validate DOCTYPE grammar internals).
+  const strictXml10MalformedDoctypes = [
+    [
+      'unclosed DOCTYPE swallowing following tag',
+      `<!DOCTYPE AUTOSAR <extra>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'garbage tokens after DOCTYPE name',
+      `<!DOCTYPE AUTOSAR garbage>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'SYSTEM missing SystemLiteral',
+      `<!DOCTYPE AUTOSAR SYSTEM>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'PUBLIC missing SystemLiteral',
+      `<!DOCTYPE AUTOSAR PUBLIC "-//AUTOSAR//DTD//EN">${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'illegal PubidChar (tab) in PUBLIC literal',
+      `<!DOCTYPE AUTOSAR PUBLIC "bad\tpub" "a.dtd">${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'missing whitespace after SYSTEM keyword',
+      `<!DOCTYPE AUTOSAR SYSTEM"a.dtd">${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'trailing garbage after internal subset',
+      `<!DOCTYPE AUTOSAR [] garbage>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'duplicate internal subset',
+      `<!DOCTYPE AUTOSAR [] []>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'bare text inside internal subset',
+      `<!DOCTYPE AUTOSAR [ garbage ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'bare quoted string inside internal subset',
+      `<!DOCTYPE AUTOSAR [ "quoted" ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'unknown markup declaration inside subset',
+      `<!DOCTYPE AUTOSAR [ <!BOGUS x> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'element tag inside internal subset',
+      `<!DOCTYPE AUTOSAR [ <foo/> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'unclosed markup declaration before ]>',
+      `<!DOCTYPE AUTOSAR [ <!ELEMENT AUTOSAR ANY ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'reserved xml PI target inside subset',
+      `<!DOCTYPE AUTOSAR [ <?xml version="1.0"?> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'empty PI target inside subset',
+      `<!DOCTYPE AUTOSAR [ <??> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'missing whitespace after <!DOCTYPE',
+      `<!DOCTYPEAUTOSAR>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'invalid DOCTYPE name starting with digit',
+      `<!DOCTYPE 1AUTOSAR>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+    [
+      'lone surrogate inside DOCTYPE subset declaration',
+      `<!DOCTYPE AUTOSAR [ <!ELEMENT AUTOSAR \uD800> ]>${validBody('<SD GID="factor">1</SD>')}`,
+    ],
+  ];
+
+  test.each(strictXml10MalformedDoctypes)(
+    'strictly rejects XML 1.0 §2.8 malformed DOCTYPE (sync + async, never throws): %s',
+    async (_label, badXml) => {
       const syncRes = parseDbcExtractMetadataFromArxml(badXml);
       const asyncRes = await parseDbcExtractMetadataFromArxmlAsync(badXml, { budgetMs: 1 });
       expect(syncRes.signals.size).toBe(0);

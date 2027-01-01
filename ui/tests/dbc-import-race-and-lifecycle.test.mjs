@@ -176,8 +176,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   localStorage.clear();
   resetIpcHydrationCaches();
   native.invoke.mockReset();
@@ -336,10 +336,18 @@ describe('F5: missing definition template cache recovery without replaying write
 });
 
 describe('F3 & F6: delayed acceptIntegration preserves previews/drafts/#1282 save errors and read_project_source guards races', () => {
-  test('F3: delayed inspect_integration after DBC import updates validation without clearing open savePreview, integrationPreview, projectPreview, active drafts, or #1282 saveErrorNotice', async () => {
+  test('F3: delayed inspect_integration after DBC import updates validation without clearing real opened save previews (requestSave/saveProject), active drafts, or #1282 saveErrorNotice', async () => {
     const caps0 = mockCapabilities({ fingerprint: '3:1', hasWorkspace: true });
     const caps1 = mockCapabilities({ fingerprint: '3:2', hasWorkspace: true });
     const inspectDef = deferred();
+    const realIntegrationPreview = {
+      revision: 'int-save-rev-1',
+      files: [{ path: '/work/a.arxml', changed: true, before: '<A/>', after: '<C/>' }],
+    };
+    const realSavePreview = {
+      revision: 'save-rev-1',
+      files: [{ path: '/work/a.arxml', changed: true, before: '<A/>', after: '<B/>' }],
+    };
 
     native.invoke.mockImplementation(async (command) => {
       if (command === 'workbench_capabilities') return caps0;
@@ -357,6 +365,12 @@ describe('F3 & F6: delayed acceptIntegration preserves previews/drafts/#1282 sav
       }
       if (command === 'inspect_integration') {
         return inspectDef.promise;
+      }
+      if (command === 'preview_integration_save') {
+        return { inputFingerprint: '3:2', capabilities: caps1, value: realIntegrationPreview };
+      }
+      if (command === 'preview_save_project') {
+        return { inputFingerprint: '3:2', capabilities: caps1, value: realSavePreview };
       }
       throw new Error(`Unexpected command: ${command}`);
     });
@@ -396,26 +410,31 @@ describe('F3 & F6: delayed acceptIntegration preserves previews/drafts/#1282 sav
       );
     });
 
-    // User immediately opens save preview (Ctrl+S), has an active integration draft, and holds a #1282 persistent saveErrorNotice.
-    const openSavePreview = {
-      revision: 'save-rev-1',
-      files: [{ path: '/work/a.arxml', before: '<A/>', after: '<B/>' }],
-    };
-    const openIntegrationPreview = {
-      revision: 'int-save-rev-1',
-      files: [{ path: '/work/a.arxml', before: '<A/>', after: '<C/>' }],
-    };
+    // Interleave REAL save-preview entrypoints (`requestSave` -> `preview_integration_save`,
+    // and `saveProject` -> `preview_save_project`) while background inspect_integration is pending!
+    await act(async () => {
+      await result.current.requestSave();
+    });
+    await vi.waitFor(() => {
+      expect(result.current.integrationPreview).toEqual(realIntegrationPreview);
+    });
+
+    act(() => {
+      result.current.saveProject();
+    });
+    await vi.waitFor(() => {
+      expect(result.current.savePreview).toEqual(realSavePreview);
+    });
+
+    // Also hold an active integration draft, projectPreview, and #1282 persistent saveErrorNotice.
     const openProjectPreview = {
       directory: '/work/out',
       manifestPath: '/work/out/demo.autra',
       files: [],
     };
     const persistentSaveErr = { tone: 'error', text: 'Disk full', persistent: true };
-
     act(() => {
       result.current.store.patch({
-        savePreview: openSavePreview,
-        integrationPreview: openIntegrationPreview,
         projectPreview: openProjectPreview,
         saveErrorNotice: persistentSaveErr,
         integrationUnapplied: true,
@@ -437,9 +456,9 @@ describe('F3 & F6: delayed acceptIntegration preserves previews/drafts/#1282 sav
     // Background inspection result MUST be written...
     expect(result.current.integrationInspection).toEqual(report);
     expect(result.current.stages.validate.state).toBe('done');
-    // ...while NEVER clearing open previews, active integration draft, or #1282 persistent save error!
-    expect(result.current.savePreview).toEqual(openSavePreview);
-    expect(result.current.integrationPreview).toEqual(openIntegrationPreview);
+    // ...while NEVER clearing real opened save previews, active draft, or #1282 persistent save error!
+    expect(result.current.integrationPreview).toEqual(realIntegrationPreview);
+    expect(result.current.savePreview).toEqual(realSavePreview);
     expect(result.current.projectPreview).toEqual(openProjectPreview);
     expect(result.current.integrationUnapplied).toBe(true);
     expect(result.current.integrationPeriod).toBe('25');
@@ -631,7 +650,11 @@ describe('F3 & F6: delayed acceptIntegration preserves previews/drafts/#1282 sav
 });
 
 describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) and waitNextPaintFrame fallback', () => {
-  test('cancelOperation mid-async-hydration prevents stale compact projection from landing in state', async () => {
+  test('cancelOperation mid-async-hydration after entering first field slice aborts subsequent slices and leaves state unpolluted', async () => {
+    vi.useFakeTimers();
+    let fakeNow = 100;
+    vi.spyOn(performance, 'now').mockImplementation(() => fakeNow);
+
     const caps0 = mockCapabilities({ fingerprint: '6:1', hasWorkspace: true });
     const capsCancel = mockCapabilities({ fingerprint: '6:1', hasWorkspace: true });
     const projDef = deferred();
@@ -651,30 +674,90 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     });
 
     const refreshPromise = result.current.refreshProjection({ force: true });
-    await vi.waitFor(() => {
-      expect(native.invoke).toHaveBeenCalledWith(
-        'project_projection',
-        expect.objectContaining({ fingerprint: '6:1' }),
-      );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(native.invoke).toHaveBeenCalledWith(
+      'project_projection',
+      expect.objectContaining({ fingerprint: '6:1' }),
+    );
+
+    // 1,536 fields span 3 async hydration slices of 512 ([0..511], [512..1023], [1024..1535]).
+    // Instrument slice boundaries so reading field 511 exceeds the 6 ms slice budget and
+    // forces a real macrotask yield strictly between slice 0 and slice 1.
+    const wireProj = makeCompactWireProjection({ fingerprint: '6:1', fieldCount: 1536 });
+    const field0 = wireProj.compact.fields[0];
+    const field511 = wireProj.compact.fields[511];
+    const field512 = wireProj.compact.fields[512];
+    const field1024 = wireProj.compact.fields[1024];
+    let slice0StartRead = false;
+    let slice0EndRead = false;
+    let slice1StartRead = false;
+    let slice2StartRead = false;
+    Object.defineProperty(wireProj.compact.fields, 0, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        slice0StartRead = true;
+        return field0;
+      },
+    });
+    Object.defineProperty(wireProj.compact.fields, 511, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        slice0EndRead = true;
+        fakeNow += 20;
+        return field511;
+      },
+    });
+    Object.defineProperty(wireProj.compact.fields, 512, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        slice1StartRead = true;
+        return field512;
+      },
+    });
+    Object.defineProperty(wireProj.compact.fields, 1024, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        slice2StartRead = true;
+        return field1024;
+      },
     });
 
-    // Resolve with a large (>500 fields) compact projection, then immediately cancel mid-async-hydration.
     projDef.resolve({
       inputFingerprint: '6:1',
       capabilities: caps0,
-      value: makeCompactWireProjection({ fingerprint: '6:1', fieldCount: 620 }),
+      value: wireProj,
     });
 
+    // Advance only the initial 4 ms yield: hydration MUST enter slice 0 (fields 0..511)
+    // and then pause at the macrotask yield BEFORE slice 1 (field 512).
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4);
+    });
+    expect(slice0StartRead).toBe(true);
+    expect(slice0EndRead).toBe(true);
+    expect(slice1StartRead).toBe(false);
+
+    // Cancel strictly mid-slice, then flush timers so the yielded slice resumes and aborts.
     await act(async () => {
       await result.current.cancelOperation();
+      await vi.advanceTimersByTimeAsync(20);
       await refreshPromise;
     });
 
-    // Stale cancelled projection MUST NOT overwrite state.
+    // Subsequent slices MUST NOT execute and cancelled projection MUST NOT pollute state.
+    expect(slice1StartRead).toBe(false);
+    expect(slice2StartRead).toBe(false);
+    expect(wireProj.compact).toBeDefined();
     expect(result.current.projection).toBeNull();
   });
 
-  test('undoWorkspace interleaving with a stale background inspect_integration discards older validation', async () => {
+  test('undoWorkspace interleaving with out-of-order inspect_integration preserves newer report when older report arrives late', async () => {
     const caps0 = mockCapabilities({
       fingerprint: '7:1',
       hasWorkspace: true,
@@ -734,7 +817,6 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
       expect(inspectCalls).toBe(2);
     });
 
-    // Late 7:1 inspection resolves with an error diagnostics report; it MUST be ignored.
     const staleReport = makeIntegrationReport({
       description: null,
       diagnostics: [
@@ -750,8 +832,8 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     });
     const freshReport = makeIntegrationReport();
 
+    // True out-of-order race: NEWER 7:2 report publishes FIRST...
     await act(async () => {
-      staleInspect.resolve({ inputFingerprint: '7:1', capabilities: caps0, value: staleReport });
       freshInspect.resolve({
         inputFingerprint: '7:2',
         capabilities: capsAfterUndo,
@@ -759,9 +841,21 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
       });
       await undoPromise;
     });
+    expect(result.current.projection?.inputFingerprint).toBe('7:2');
+    expect(result.current.integrationInspection).toEqual(freshReport);
+    expect(result.current.stages.validate.state).toBe('done');
+    expect(result.current.integrationIssues).toEqual([]);
+
+    // ...and OLDER 7:1 error report arrives AFTERWARDS; it MUST NOT overwrite the published new report!
+    await act(async () => {
+      staleInspect.resolve({ inputFingerprint: '7:1', capabilities: caps0, value: staleReport });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
 
     expect(result.current.projection?.inputFingerprint).toBe('7:2');
     expect(result.current.integrationInspection).toEqual(freshReport);
+    expect(result.current.stages.validate.state).toBe('done');
     expect(result.current.integrationIssues).toEqual([]);
   });
 
@@ -783,8 +877,9 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     expect(cancelSpy).toHaveBeenCalledWith(77);
   });
 
-  test('waitNextPaintFrame clears fallback timer on normal rAF completion and settles strictly once', async () => {
+  test('waitNextPaintFrame passes exact 32 ms fallback timer ID to clearTimeout on rAF completion and ignores late timer delivery', async () => {
     vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, 'setTimeout');
     const clearTimeoutSpy = vi.spyOn(globalThis, 'clearTimeout');
     let rafCallback = null;
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
@@ -796,17 +891,28 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     const onSettled = vi.fn();
     const promise = waitNextPaintFrame().then(onSettled);
 
+    const fallbackIdx = setTimeoutSpy.mock.calls.findIndex(([, delay]) => delay === 32);
+    expect(fallbackIdx).toBeGreaterThanOrEqual(0);
+    const fallbackTimerId = setTimeoutSpy.mock.results[fallbackIdx]?.value;
+    const fallbackCallback = setTimeoutSpy.mock.calls[fallbackIdx]?.[0];
+    expect(fallbackTimerId).toBeDefined();
+    expect(typeof fallbackCallback).toBe('function');
+
     expect(typeof rafCallback).toBe('function');
     rafCallback(16);
+    // rAF branch MUST immediately clear the exact timer ID returned by setTimeout(..., 32).
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(fallbackTimerId);
+
     await vi.advanceTimersByTimeAsync(4);
     await promise;
 
     expect(onSettled).toHaveBeenCalledTimes(1);
-    expect(clearTimeoutSpy).toHaveBeenCalled();
     expect(cancelSpy).not.toHaveBeenCalled();
 
-    // Advancing past the 32 ms fallback window must NEVER invoke the callback again.
+    // Advancing past the 32 ms window and even firing a late timer callback MUST NOT settle twice.
     await vi.advanceTimersByTimeAsync(100);
+    fallbackCallback();
+    await Promise.resolve();
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
@@ -949,9 +1055,8 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     ]);
   });
 
-  test('closing or switching project mid-async-hydration discards stale projection from previous project', async () => {
+  test('cross-project out-of-order hydration: Project B publishes first while Project A late hydration/callback arrives afterwards without corrupting Project B', async () => {
     const capsA = mockCapabilities({ fingerprint: '9:1', hasWorkspace: true });
-    const capsClosed = mockCapabilities({ fingerprint: '9:2', hasWorkspace: false });
     const capsB = mockCapabilities({ fingerprint: '9:3', hasWorkspace: true });
     const projADef = deferred();
 
@@ -965,12 +1070,11 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
           value: makeCompactWireProjection({
             fingerprint: '9:3',
             definitionFingerprint: 'def-fp-b',
+            sourceId: 'src-proj-b',
             sourcePath: '/work/project-b.arxml',
+            fieldCount: 14,
           }),
         };
-      }
-      if (command === 'close_project') {
-        return { inputFingerprint: payload.fingerprint, capabilities: capsClosed, value: null };
       }
       if (command === 'open_member_project') {
         return {
@@ -992,7 +1096,7 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
       });
     });
 
-    // Start hydrating a large (>500 fields) compact projection for Project A...
+    // 1. Start refreshing Project A; its projection reply stays in flight.
     const refreshA = result.current.refreshProjection({ force: true });
     await vi.waitFor(() => {
       expect(native.invoke).toHaveBeenCalledWith(
@@ -1000,26 +1104,40 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
         expect.objectContaining({ fingerprint: '9:1' }),
       );
     });
-    projADef.resolve({
-      inputFingerprint: '9:1',
-      capabilities: capsA,
-      value: makeCompactWireProjection({ fingerprint: '9:1', fieldCount: 620 }),
-    });
 
-    // ...and close Project A mid-hydration: stale Project A projection must never land.
-    await act(async () => {
-      await result.current.startProject('empty');
-      await refreshA;
-    });
-    expect(result.current.workspace).toBeNull();
-    expect(result.current.projection).toBeNull();
-
-    // Now switch into Project B: Project B's projection lands cleanly.
+    // 2. Switch directly to Project B and let Project B publish COMPLETELY first!
     await act(async () => {
       await result.current.openMemberProjectPath('/work/ProjectB.autra');
     });
     expect(result.current.workspace?.name).toBe('ProjectB');
     expect(result.current.projection?.inputFingerprint).toBe('9:3');
+    expect(result.current.projection?.sources[0]?.path).toBe('/work/project-b.arxml');
+    expect(result.current.projection?.fields).toHaveLength(14);
+
+    // 3. ONLY NOW does Project A's late large compact payload arrive and finish its async hydration/callback.
+    const lateProjAWire = makeCompactWireProjection({
+      fingerprint: '9:1',
+      definitionFingerprint: 'def-fp-a',
+      sourceId: 'src-proj-a',
+      sourcePath: '/work/project-a.arxml',
+      fieldCount: 620,
+    });
+    await act(async () => {
+      projADef.resolve({
+        inputFingerprint: '9:1',
+        capabilities: capsA,
+        value: lateProjAWire,
+      });
+      await refreshA;
+    });
+
+    // Project B state MUST remain 100% intact and uncorrupted by Project A's late arrival.
+    expect(result.current.workspace?.name).toBe('ProjectB');
+    expect(result.current.projection?.inputFingerprint).toBe('9:3');
+    expect(result.current.projection?.definitionFingerprint).toBe('def-fp-b');
+    expect(result.current.projection?.sources[0]?.path).toBe('/work/project-b.arxml');
+    expect(result.current.projection?.fields).toHaveLength(14);
+    expect(lateProjAWire.compact).toBeDefined();
   });
 
   test('consecutive DBC delta import, redoWorkspace, and immediate saveDirect interleave cleanly with background inspect_integration', async () => {
@@ -1146,7 +1264,7 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     });
     expect(inspectIdx).toBe(2);
 
-    // Resolve stale inspect #1 with an error diagnostic — MUST be discarded!
+    // True out-of-order validation: NEWER 10:3 redo report publishes FIRST...
     const staleErrorReport = makeIntegrationReport({
       description: null,
       diagnostics: [
@@ -1162,20 +1280,31 @@ describe('F7: concurrency boundaries (mid-hydration cancel/switch, undo/redo) an
     });
     const redoReport = makeIntegrationReport();
     await act(async () => {
-      inspectAfterImport.resolve({
-        inputFingerprint: '10:2',
-        capabilities: caps2,
-        value: staleErrorReport,
-      });
       inspectAfterRedo.resolve({
         inputFingerprint: '10:3',
         capabilities: caps3,
         value: redoReport,
       });
-      await Promise.all([importPromise, redoPromise]);
+      await redoPromise;
+    });
+    expect(result.current.projection?.inputFingerprint).toBe('10:3');
+    expect(result.current.integrationInspection).toEqual(redoReport);
+    expect(result.current.stages.validate.state).toBe('done');
+    expect(result.current.integrationIssues).toEqual([]);
+
+    // ...then OLDER 10:2 import error report arrives late and MUST NOT overwrite 10:3!
+    await act(async () => {
+      inspectAfterImport.resolve({
+        inputFingerprint: '10:2',
+        capabilities: caps2,
+        value: staleErrorReport,
+      });
+      await importPromise;
     });
 
     expect(result.current.projection?.inputFingerprint).toBe('10:3');
+    expect(result.current.integrationInspection).toEqual(redoReport);
+    expect(result.current.stages.validate.state).toBe('done');
     expect(result.current.integrationIssues).toEqual([]);
 
     // 3. Immediate saveDirect advances cleanly to clean 10:4.

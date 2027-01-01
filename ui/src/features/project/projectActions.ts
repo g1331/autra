@@ -1095,15 +1095,19 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         };
         try {
           const sourceText = await call('read_project_source', { sourceId: targetSourceId });
-          if (!isSourceReadCurrent()) return;
-          patchState({ sourceText, activeSourceId: targetSourceId });
+          if (generation !== epoch.current) return;
+          if (isSourceReadCurrent()) {
+            patchState({ sourceText, activeSourceId: targetSourceId });
+          }
         } catch (error) {
-          if (!isSourceReadCurrent() || isStaleSupersededError(error)) return;
-          patchState({ sourceText: null });
-          setNotice({
-            tone: 'error',
-            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
-          });
+          if (generation !== epoch.current) return;
+          if (isSourceReadCurrent() && !isStaleSupersededError(error)) {
+            patchState({ sourceText: null });
+            setNotice({
+              tone: 'error',
+              text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+            });
+          }
         }
       }
     }
@@ -1761,15 +1765,19 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           const sourceText = await call('read_project_source', {
             sourceId: targetSourceId,
           });
-          if (!isSourceReadCurrent()) return;
-          patchState({ sourceText, activeSourceId: targetSourceId });
+          if (generation !== epoch.current) return;
+          if (isSourceReadCurrent()) {
+            patchState({ sourceText, activeSourceId: targetSourceId });
+          }
         } catch (error) {
-          if (!isSourceReadCurrent() || isStaleSupersededError(error)) return;
-          patchState({ sourceText: null });
-          setNotice({
-            tone: 'error',
-            text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
-          });
+          if (generation !== epoch.current) return;
+          if (isSourceReadCurrent() && !isStaleSupersededError(error)) {
+            patchState({ sourceText: null });
+            setNotice({
+              tone: 'error',
+              text: composedMessage('workflow.error.readSource', { error: errorText(error) }),
+            });
+          }
         }
       }
 
