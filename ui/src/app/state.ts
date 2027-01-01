@@ -380,12 +380,28 @@ function acceptedPatch(state: WorkbenchDomains, patch: WorkbenchPatch): Workbenc
     state.delivery.savePreviewError !== null &&
     !Object.hasOwn(patch, 'savePreviewError');
 
+  const clearRemediationOnLeave =
+    leaveProjectBoundary &&
+    !Object.hasOwn(patch, 'remediationPreview') &&
+    (state.editing.remediationPreview !== null || state.editing.remediationPreviewError !== null);
+  const nextRemediationPreview = Object.hasOwn(patch, 'remediationPreview')
+    ? (patch.remediationPreview ?? null)
+    : clearRemediationOnLeave
+      ? null
+      : state.editing.remediationPreview;
+  const clearRemediationPreviewError =
+    !nextRemediationPreview &&
+    state.editing.remediationPreviewError !== null &&
+    !Object.hasOwn(patch, 'remediationPreviewError');
+
   return {
     ...patch,
     ...(hasNotificationPatch ? notificationPatch : {}),
     ...(hasTransientPatch ? transientPatch : {}),
     ...(hasTreePatch ? treePatch : {}),
     ...(clearSavePreviewError ? { savePreviewError: null } : {}),
+    ...(clearRemediationOnLeave ? { remediationPreview: null } : {}),
+    ...(clearRemediationPreviewError ? { remediationPreviewError: null } : {}),
     ...projectionBaseline(patch.projection),
     ...(patch.projection === null ? { rejection: null } : {}),
     ...(patch.toolWindow !== undefined && patch.toolWindow !== null

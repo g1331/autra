@@ -577,6 +577,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
       catalogConfirmation: null,
       changePreview: null,
       preparedChangeSet: null,
+      remediationPreview: null,
+      remediationPreviewError: null,
       applicationPreview: null,
       savingForReplacement: false,
       replacementReady: false,

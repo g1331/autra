@@ -4,12 +4,16 @@ import { message } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { IntegrationInspection, PlanDiagnostic, SavePreview } from '../../ipc/types';
 import type { ChangePreview, ChangeSet, ConfigurationChange } from '../../ipc/types';
+import type { Notice } from '../../shared/ui/forms';
 import type { Rejection } from './batchEditing';
+import type { RemediationPreviewSession } from './remediationPreview';
 
 export type EditingState = {
   changes: ConfigurationChange[];
   changePreview: ChangePreview | null;
   preparedChangeSet: ChangeSet | null;
+  remediationPreview: RemediationPreviewSession | null;
+  remediationPreviewError: NonNullable<Notice> | null;
   /** Rejections attached to the grid cell that caused them, by field ID. */
   fieldErrors: Record<string, Text>;
   /** The last rejected change, split into diagnostics for the problems window. */
@@ -33,6 +37,8 @@ export function initialEditingState(): EditingState {
     changes: [],
     changePreview: null,
     preparedChangeSet: null,
+    remediationPreview: null,
+    remediationPreviewError: null,
     fieldErrors: {},
     rejection: null,
     integrationInspection: null,

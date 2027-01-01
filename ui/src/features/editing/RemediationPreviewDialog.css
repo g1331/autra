@@ -1,0 +1,317 @@
+/* Diagnostic remediation preview dialog — separated impacts, skipped conflicts, and file diff views. */
+.remediation-preview-dialog > .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  min-height: 0;
+}
+
+.remediation-apply-error {
+  flex: none;
+}
+
+.remediation-summary-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  flex: none;
+}
+
+.remediation-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.remediation-view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background: var(--well);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  flex: none;
+}
+
+.remediation-view-tabs button.autra-btn.autra-btn-ghost.remediation-tab-btn {
+  min-height: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--space-2);
+  color: var(--secondary);
+}
+
+.remediation-view-tabs
+  button.autra-btn.autra-btn-ghost.remediation-tab-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  color: var(--text);
+}
+
+.remediation-view-tabs button.autra-btn.autra-btn-ghost.remediation-tab-btn[aria-selected='true'],
+.remediation-view-tabs
+  button.autra-btn.autra-btn-ghost.remediation-tab-btn[aria-selected='true']:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
+  color: var(--selection-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.remediation-skipped-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--warning-bg);
+  border: var(--border-width) solid var(--warning);
+  border-radius: var(--radius-control);
+  flex: none;
+}
+
+.remediation-skipped-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warning);
+}
+
+.remediation-skipped-header h3 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+}
+
+.remediation-skipped-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 168px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
+}
+
+.remediation-skipped-list:focus-visible,
+.remediation-impacts-wrap:focus-visible,
+.remediation-file-diff-list:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-control);
+}
+
+.remediation-skipped-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--canvas);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+}
+
+.remediation-skipped-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.remediation-skip-badge {
+  flex: none;
+}
+
+.remediation-skipped-target {
+  font-size: var(--font-size-xs);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.remediation-skipped-action {
+  font-size: var(--font-size-xs);
+  color: var(--secondary);
+  margin-left: auto;
+}
+
+.remediation-skipped-message {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.remediation-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.remediation-impacts-wrap {
+  max-height: 360px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.remediation-impacts-table {
+  min-width: 720px;
+}
+
+.remediation-impacts-table .col-remediation-object {
+  width: 28%;
+}
+
+.remediation-impacts-table .col-remediation-kind {
+  width: 112px;
+}
+
+.remediation-impacts-table .col-remediation-before {
+  width: 18%;
+}
+
+.remediation-impacts-table .col-remediation-after {
+  width: 18%;
+}
+
+.remediation-impacts-table .col-remediation-rationale {
+  width: auto;
+}
+
+.remediation-kind-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.remediation-rationale-cell {
+  white-space: normal;
+  min-width: 0;
+}
+
+.remediation-rationale-text {
+  display: block;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+
+.remediation-files-panel {
+  min-height: 240px;
+}
+
+.remediation-file-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 380px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 2px;
+}
+
+.remediation-file-diff-card {
+  display: flex;
+  flex-direction: column;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--canvas);
+  overflow: hidden;
+}
+
+.remediation-file-diff-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  background: var(--surface);
+  border-bottom: var(--border-width) solid var(--line);
+}
+
+.remediation-file-diff-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.remediation-file-diff-stats {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-xs);
+  flex: none;
+}
+
+.remediation-file-diff-hunks {
+  display: flex;
+  flex-direction: column;
+}
+
+.remediation-file-diff-hunk + .remediation-file-diff-hunk {
+  border-top: var(--border-width) solid var(--line);
+}
+
+.remediation-file-diff-hunk-head {
+  padding: var(--space-1) var(--space-3);
+  background: var(--well);
+  color: var(--secondary);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.remediation-file-diff-line {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: 3px var(--space-3);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  overflow-wrap: anywhere;
+}
+
+.remediation-file-diff-line.is-del {
+  background: var(--error-bg);
+  color: var(--error);
+}
+
+.remediation-file-diff-line.is-add {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.remediation-diff-sign {
+  flex: none;
+  width: 12px;
+  font-weight: var(--font-weight-semibold);
+  user-select: none;
+}
+
+.remediation-diff-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.remediation-file-diff-info {
+  margin: 0;
+}

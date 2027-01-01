@@ -8,6 +8,7 @@ import {
   renderDbcExportPreview,
 } from '../features/project/ProjectDialogs';
 import { renderChangePreview } from '../features/editing/ChangePreviewDialog';
+import { renderRemediationPreview } from '../features/editing/RemediationPreviewDialog';
 import {
   renderApplicationPreview,
   renderSavePreview,
@@ -42,6 +43,7 @@ export function PreviewDialogs({ controller: c }: { controller: Workbench }) {
     renderDraftGuard(c, locale) ??
     renderCatalogConfirmation(c, locale) ??
     renderChangePreview(c, locale) ??
+    renderRemediationPreview(c, locale) ??
     renderApplicationPreview(c, locale, applicationFile, setApplicationFile) ??
     renderProjectPreview(c, locale, projectFile, setProjectFile) ??
     renderDbcExportPreview(c, locale, dbcChannel, setDbcChannel) ??

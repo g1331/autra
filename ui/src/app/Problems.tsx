@@ -14,19 +14,27 @@ import {
   Info,
   ListChecks,
   TriangleAlert,
+  WandSparkles,
 } from 'lucide-react';
 import { message, useLocale } from '../i18n';
 import { editorCategoryKeys, editorSeverityKeys } from '../i18n/editors';
 import { displayPath } from '../pathDisplay';
 import type { Workbench } from './useWorkbench';
 import { Button } from '../shared/ui/Button';
-import { CopyText } from '../shared/ui/Dialog';
+import { Badge } from '../shared/ui';
+import { CopyText, rememberDialogOpener } from '../shared/ui/Dialog';
 import { EmptyState } from '../shared/ui/Primitives';
 import { SelectField } from '../shared/ui/SelectField';
 import { Tooltip } from '../shared/ui/Tooltip';
 import { distinct } from '../shared/ui/forms';
 import { fieldName } from '../features/editing/batchEditing';
 import type { RejectedDiagnostic } from '../features/editing/batchEditing';
+import {
+  collectBatchAutoSafeSelections,
+  formatRemediationCandidatePreview,
+  summarizeDiagnosticRemediations,
+  type DiagnosticRemediationSummary,
+} from '../features/editing/remediationPreview';
 import { iconSize } from '../shared/ui/icons';
 import { moduleName } from '../features/project/projectGroups';
 import { tabId } from '../features/project/Tabs';
@@ -251,13 +259,161 @@ type Row = {
   impact: string;
   hint: string | null;
   field?: FieldDescriptor;
-  defaultFixValue: { kind: NonNullable<FieldDescriptor['kind']>; lexeme: string } | null;
+  remediation: DiagnosticRemediationSummary;
   file: string;
   locate: LocateTarget | null;
   smartFix: SmartFixRoute | null;
   detail: unknown;
 };
 type SortKey = 'severity' | 'module' | 'target' | 'message' | 'file';
+
+const EMPTY_REMEDIATION: DiagnosticRemediationSummary = {
+  diagnosticId: null,
+  autoSafe: [],
+  guidedChoices: [],
+  primaryAutoSafe: null,
+  all: [],
+  hasAny: false,
+};
+
+function ProblemRemediationAction({
+  remediation,
+  field,
+  disabledReason,
+  onPlan,
+}: {
+  remediation: DiagnosticRemediationSummary;
+  field?: FieldDescriptor;
+  disabledReason: string;
+  onPlan: (diagnosticId: string, actionId: string) => void;
+}) {
+  const { t, text } = useLocale();
+  const [open, setOpen] = useState(false);
+  if (!remediation.hasAny || !remediation.diagnosticId) return null;
+  const diagnosticId = remediation.diagnosticId;
+  const disabled = Boolean(disabledReason);
+
+  // Pure autoSafe diagnostic: single low-noise inline button opening preview dialog.
+  if (remediation.primaryAutoSafe && remediation.guidedChoices.length === 0) {
+    const actionId = remediation.primaryAutoSafe.actionId;
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="problem-fix-btn"
+        data-testid="problem-preview-fix-btn"
+        disabled={disabled}
+        disabledReason={disabled ? disabledReason : undefined}
+        icon={<WandSparkles size={iconSize.inline} aria-hidden="true" />}
+        onClick={(event) => {
+          event.stopPropagation();
+          rememberDialogOpener(event.currentTarget);
+          onPlan(diagnosticId, actionId);
+        }}
+      >
+        {t('editor.problems.previewFix')}
+      </Button>
+    );
+  }
+
+  // Guided choice diagnostic: present candidate actions with rationale and preferred mark;
+  // never auto-apply without explicit user selection.
+  const options = [...remediation.all].sort((left, right) =>
+    left.preferred === right.preferred ? 0 : left.preferred ? -1 : 1,
+  );
+  const triggerButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="problem-fix-btn problem-guided-choice-btn"
+      data-testid="problem-guided-choice-trigger"
+      disabled={disabled}
+      disabledReason={disabled ? disabledReason : undefined}
+      aria-haspopup="dialog"
+      aria-expanded={disabled ? false : open}
+      icon={<WandSparkles size={iconSize.inline} aria-hidden="true" />}
+      onClick={(event) => {
+        event.stopPropagation();
+      }}
+    >
+      <span>{t('editor.problems.chooseFix')}</span>
+      <ChevronDown size={12} aria-hidden="true" />
+    </Button>
+  );
+
+  if (disabled) return triggerButton;
+
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>{triggerButton}</Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          className="problem-guided-choice-popover"
+          data-testid="problem-guided-choice-popover"
+          role="dialog"
+          aria-label={t('editor.problems.chooseFixTitle')}
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <header className="problem-guided-choice-head">
+            <strong>{t('editor.problems.chooseFixTitle')}</strong>
+          </header>
+          <div
+            className="problem-guided-choice-list"
+            role="group"
+            aria-label={t('editor.problems.chooseFixTitle')}
+            tabIndex={0}
+          >
+            {options.map((option) => {
+              const valuePreview = formatRemediationCandidatePreview(option, field, t);
+              return (
+                <Button
+                  key={option.actionId}
+                  variant="ghost"
+                  size="sm"
+                  className="problem-guided-choice-option"
+                  data-testid="problem-guided-choice-option"
+                  data-action-id={option.actionId}
+                  data-preferred={option.preferred ? 'true' : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (disabled) return;
+                    setOpen(false);
+                    rememberDialogOpener();
+                    onPlan(diagnosticId, option.actionId);
+                  }}
+                >
+                  <span className="problem-guided-choice-option-main">
+                    <span className="problem-guided-choice-option-head">
+                      <span className="problem-guided-choice-rationale">
+                        {text(option.rationale)}
+                      </span>
+                      {option.preferred ? (
+                        <Badge
+                          tone="info"
+                          className="problem-guided-preferred-badge"
+                          data-testid="problem-guided-preferred-badge"
+                        >
+                          {t('editor.problems.recommendedFix')}
+                        </Badge>
+                      ) : null}
+                    </span>
+                    {valuePreview ? (
+                      <span className="problem-guided-choice-value mono">{valuePreview}</span>
+                    ) : null}
+                  </span>
+                </Button>
+              );
+            })}
+          </div>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 /**
  * Automatic diagnostics, explicit validation findings and standard-input findings in one
@@ -324,6 +480,20 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
   };
   const moduleOf = (objectId: string | null) =>
     (objectId ? moduleName(targets.objects.get(objectId) ?? { definitionId: null }) : null) ?? '';
+  const editActionReason = c.actionReason ? text(c.actionReason('edit')) : '';
+  const hasUnappliedDrafts = Boolean(
+    c.unapplied || (c.changes?.length ?? 0) > 0 || c.integrationUnapplied,
+  );
+  const fixDisabledReason = c.busy
+    ? t('shell.busy', { operation: text(c.busy) })
+    : c.updateInstalling
+      ? t('shell.app.updateInstallingShort')
+      : editActionReason || (hasUnappliedDrafts ? t('shell.reason.draft') : '');
+  const batchSafeSelections = useMemo(
+    () => collectBatchAutoSafeSelections(c.diagnostics),
+    [c.diagnostics],
+  );
+  const canPlanFixes = typeof c.planDiagnosticFixes === 'function';
   const rows: Row[] = [];
   c.diagnostics.forEach((issue, index) => {
     const located = resolve(issue);
@@ -339,6 +509,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       field,
       t,
     });
+    const remediation = summarizeDiagnosticRemediations(issue);
     const smartFix = supportsRoute(
       resolveSmartFixRoute({
         module: mod,
@@ -360,7 +531,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       impact: t(guidance.impactKey),
       hint: guidance.hint,
       field,
-      defaultFixValue: guidance.defaultFixValue,
+      remediation,
       file: displayPath(issue.file ?? ''),
       locate: located,
       smartFix,
@@ -392,7 +563,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       remedy: '',
       impact: t(guidance.impactKey),
       hint: guidance.hint,
-      defaultFixValue: null,
+      remediation: EMPTY_REMEDIATION,
       file: displayPath(issue.file ?? ''),
       locate: located,
       smartFix,
@@ -430,7 +601,7 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
       remedy: remedyText,
       impact: t(guidance.impactKey),
       hint: guidance.hint,
-      defaultFixValue: null,
+      remediation: EMPTY_REMEDIATION,
       file: displayPath(issue.file ?? ''),
       locate: located,
       smartFix,
@@ -530,6 +701,23 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
+        {canPlanFixes && batchSafeSelections.length >= 1 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="problems-batch-safe-fix-btn"
+            data-testid="problems-batch-safe-fix-btn"
+            disabled={Boolean(fixDisabledReason)}
+            disabledReason={fixDisabledReason || undefined}
+            icon={<WandSparkles size={iconSize.inline} aria-hidden="true" />}
+            onClick={(event) => {
+              rememberDialogOpener(event.currentTarget);
+              void c.planDiagnosticFixes(batchSafeSelections, 'batch');
+            }}
+          >
+            {t('editor.problems.previewSafeFixes', { count: batchSafeSelections.length })}
+          </Button>
+        ) : null}
       </div>
       {rows.length ? (
         <div className="table-wrap" data-allow-hscroll="true">
@@ -605,6 +793,18 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                         <span className={`problem-impact severity-${row.severity}`}>
                           {row.impact}
                         </span>
+                        {row.remediation.hasAny &&
+                        !row.remediation.primaryAutoSafe &&
+                        row.remediation.guidedChoices.length > 0 ? (
+                          <Badge
+                            tone="warning"
+                            emphasis="inline"
+                            className="problem-choice-required-badge"
+                            data-testid="problem-choice-required-badge"
+                          >
+                            {t('editor.problems.choiceRequiredBadge')}
+                          </Badge>
+                        ) : null}
                         {row.hint ? <span className="problem-hint">{row.hint}</span> : null}
                       </div>
                     </td>
@@ -647,32 +847,15 @@ export function ProblemsTable({ controller: c }: { controller: ProblemsView }) {
                       ) : (
                         <small>{t('editor.tools.unqualifiedTarget')}</small>
                       )}
-                      {row.field && row.defaultFixValue && c.stageChange ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={Boolean(c.updateInstalling || c.busy)}
-                          disabledReason={
-                            c.busy
-                              ? t('shell.busy', { operation: text(c.busy) })
-                              : c.updateInstalling
-                                ? t('shell.app.updateInstallingShort')
-                                : undefined
-                          }
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            c.stageChange({
-                              op: 'set-value',
-                              changeId: row.field!.fieldId,
-                              field: { kind: 'existing', fieldId: row.field!.fieldId },
-                              expected: row.field!.current,
-                              value: { state: 'explicit', value: row.defaultFixValue! },
-                            });
-                            if (row.locate) void locate(row.locate);
+                      {canPlanFixes ? (
+                        <ProblemRemediationAction
+                          remediation={row.remediation}
+                          field={row.field}
+                          disabledReason={fixDisabledReason}
+                          onPlan={(diagnosticId, actionId) => {
+                            void c.planDiagnosticFixes([{ diagnosticId, actionId }], 'single');
                           }}
-                        >
-                          {t('editor.objects.useDefault')}
-                        </Button>
+                        />
                       ) : null}
                       <CopyText
                         text={JSON.stringify(row.detail, null, 2)}

@@ -329,9 +329,12 @@ test('global Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y leave text inputs, textareas, conten
   });
   await waitFor(() => expect(view.getByTestId('breadcrumb-bar')).toBeTruthy());
 
-  // Clean topbar omits static undo/redo buttons; Edit menu and Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y own history.
-  expect(view.queryByTestId('toolbar-undo')).toBeNull();
-  expect(view.queryByTestId('toolbar-redo')).toBeNull();
+  // Topbar exposes explicit undo/redo controls aligned with Edit menu and shortcuts (#1323).
+  const toolbarUndo = view.getByTestId('toolbar-undo');
+  const toolbarRedo = view.getByTestId('toolbar-redo');
+  expect(toolbarUndo.getAttribute('aria-disabled')).toBeNull();
+  expect(toolbarUndo.getAttribute('data-tooltip-label')).not.toContain('[object Object]');
+  expect(toolbarRedo.getAttribute('aria-disabled')).toBe('true');
 
   const checkEditMenu = (expectedUndoDisabled, expectedRedoDisabled) => {
     const editMenu = openMenu(view, 'edit');
