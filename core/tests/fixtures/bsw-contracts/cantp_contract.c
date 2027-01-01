@@ -42,7 +42,7 @@ enum
 enum
 {
     N_AS    = 5u,
-    N_AR    = 5u,
+    N_AR    = 4u,
     N_BR    = 4u,
     N_BS    = 10u,
     N_CR    = 10u,
@@ -663,7 +663,11 @@ flow_control_failures(void)
         uint8         pci;
         PduLengthType length;
         uint8         error;
-    } cases[] = {{0x32u, 8u, E_COM}, {0x35u, 8u, E_COM}, {0x30u, 3u, E_PADDING}};
+    } cases[] = {
+        {0x32u, 8u, E_COM    },
+        {0x35u, 8u, E_COM    },
+        {0x30u, 3u, E_PADDING}
+    };
     unsigned i;
     for (i = 0u; i < 3u; ++i)
     {
@@ -1017,6 +1021,38 @@ shortest_timers(void)
  *  [07] OWNERSHIP AND REENTRANCY
  * ============================================================================ */
 
+/* Verifies: SWS_CanTp_00075, 00310, 00311 */
+static void
+shared_slot_deadlines(void)
+{
+    start();
+    expect_result(transmit(5u), E_OK);
+    receive_data(0x10u, 20u, 1u, 8u);
+    ticks(N_AR - 2u);
+    assert(sent_count == 1u);
+    confirm(E_OK);
+    ticks(1u);
+    expect_flow(1u, 0u);
+    ticks(N_AR - 1u);
+    assert((rx_done == 0u) && (det_count == 0u));
+    ticks(1u);
+    assert((rx_done == 1u) && (rx_result == E_NOT_OK));
+    expect_det(MAIN, E_RX_COM);
+
+    /* The expired FC still owns the slot. Neither queue may wait indefinitely. */
+    expect_result(transmit(5u), E_OK);
+    ticks(N_AS);
+    assert((tx_done == 2u) && (tx_result == E_NOT_OK));
+    expect_det(MAIN, E_COM);
+    receive_data(0x10u, 20u, 1u, 8u);
+    ticks(N_AR);
+    assert((rx_done == 2u) && (rx_result == E_NOT_OK));
+    expect_det(MAIN, E_COM);
+    confirm(E_OK);
+    ticks(1u);
+    assert((sent_count == 2u) && (tx_done == 2u) && (rx_done == 2u));
+}
+
 static void
 full_duplex(void)
 {
@@ -1033,6 +1069,8 @@ full_duplex(void)
     confirm(E_OK);
     ticks(1u);
     expect_frame(2u, 0x21u, 7u, 7u, 1u);
+    ticks(N_AS - 1u);
+    assert((tx_done == 0u) && (det_count == 0u));
     receive_data(0x21u, 0u, 7u, 8u);
     confirm(E_OK);
     assert(sent_count == 3u);
@@ -1172,6 +1210,7 @@ main(void)
     buffer_waits();
     reception_timer_ordering();
     shortest_timers();
+    shared_slot_deadlines();
     full_duplex();
     cancellation();
     stop_and_restart();

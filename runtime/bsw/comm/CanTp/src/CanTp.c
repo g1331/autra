@@ -138,7 +138,8 @@ typedef enum
     CANTP_RX_FLOW_SEND,
     CANTP_RX_FLOW_CONFIRM,
     CANTP_RX_DATA,
-    CANTP_RX_DONE /* Finished; the upper indication is owed. */
+    CANTP_RX_FINAL, /**< Final CF copy in progress, untimed and no longer cancellable. */
+    CANTP_RX_DONE   /* Finished; the upper indication is owed. */
 } CanTp_RxStateType;
 typedef enum
 {
@@ -156,12 +157,21 @@ typedef enum
     CANTP_WORK_LOWER,
     CANTP_WORK_POLL
 } CanTp_WorkKindType;
+/* Several CFs may arrive while a different connection owns the runner. */
+typedef struct
+{
+    uint32            generation; /**< Reception at indication, invalidated by cancellation or timeout. */
+    CanTp_RxStateType state;      /**< State immediately after this CF, before later queued CFs. */
+    PduLengthType     payload;    /**< Validated data bytes excluding PCI and padding. */
+} CanTp_CfType;
+
 /* One call made outside the area, prepared inside it. A generation that changed meanwhile
  * (finish, Init, Shutdown) makes its result stale. */
 typedef struct
 {
     uint32             connection;
     CanTp_WorkKindType kind;
+    CanTp_CfType       cf; /**< Only for queued consecutive frames. */
     CanTp_LowerType    direction;
     uint32             generation;
     PduIdType          id;
@@ -189,7 +199,7 @@ typedef struct
 {
     CanTp_TxStateType state;                    /**< Step of the transmission. */
     uint32            generation;               /**< Advanced at each end or reset. */
-    CanTp_TimerType   timer;                    /**< N_As, N_Bs or N_Cs. */
+    CanTp_TimerType   timer;                    /**< Slot wait, N_As, N_Bs or N_Cs. */
     uint32            since_cf;                 /**< Periods since CF confirmation, saturated at the largest gap. */
     uint32            separation;               /**< Effective STmin in periods. */
     boolean           reserved_stmin;           /**< A reserved CTS value binds the rest of this N-SDU. */
@@ -211,12 +221,12 @@ typedef struct
 {
     CanTp_RxStateType state;                      /**< Step of the reception. */
     uint32            generation;                 /**< Advanced at each start, end or reset. */
-    CanTp_TimerType   timer;                      /**< N_Ar, N_Br or N_Cr. */
-    boolean           due;                        /**< BUFFER state: ask PduR for buffer again. */
+    CanTp_TimerType   timer;                      /**< Slot wait, N_Ar, N_Br or N_Cr. */
+    boolean           due;                        /**< Poll PduR once the receiver needs buffer space. */
     uint8             flow;                       /**< FS of the FC to send next: CTS, WAIT or OVFLW. */
     uint8             waits;                      /**< FC(WAIT) frames sent, at most wait_frame_max. */
     PduLengthType     total;                      /**< N-SDU length in bytes from the SF or FF. */
-    PduLengthType     position;                   /**< Bytes already copied to PduR. */
+    PduLengthType     position;                   /**< Received bytes including the CF being copied. */
     uint8             sequence;                   /**< SN expected in the next CF, 0 to 15. */
     uint8             block_received;             /**< CFs received since the most recent CTS. */
     Std_ReturnType    result;                     /**< Result owed to PduR in CANTP_RX_DONE. */
@@ -236,6 +246,7 @@ typedef struct
     PduIdType                         pending_lower_id;
     uint8                             queued[CANTP_RX_QUEUE][CANTP_FRAME_BYTES];
     uint8                             queued_length[CANTP_RX_QUEUE];
+    CanTp_CfType                      queued_cf[CANTP_RX_QUEUE]; /**< Only valid for CF slots. */
     uint8                             queue_head;
     uint8                             queue_count;
 } CanTp_ConnectionType;
@@ -566,8 +577,8 @@ CanTp_FlowConfirmed(CanTp_ConnectionType *connection, Std_ReturnType result)
     }
 }
 
-/* A prepared CF must not spend its N_As budget on separation (ISO 15765-2:2011 8.7.1,
- * SWS_CanTp_00310). Preserve the bounded wait for a shared lower slot. */
+/* Bound local slot waits with the configured durations. Each claim starts a fresh
+ * confirmation timer (ISO 15765-2:2011 8.7.1, SWS_CanTp_00310/00311). */
 static CANTP_SEC_CODE void
 CanTp_ReadyToSend(CanTp_ConnectionType *connection)
 {
@@ -596,9 +607,9 @@ CanTp_TxTick(CanTp_ConnectionType *connection)
     {
         if (CanTp_TimerElapsed(&connection->tx.timer) == TRUE)
         {
-            /* N_As, N_Bs or N_Cs (SWS_CanTp_00229, 00280, 00310, 00316). */
+            /* Slot wait, N_As, N_Bs or N_Cs (SWS_CanTp_00229, 00280, 00310, 00316). */
+            error = (connection->tx.state == CANTP_TX_SEND) ? CANTP_E_COM : CANTP_E_TX_COM;
             CanTp_TxFinish(connection, E_NOT_OK);
-            error = CANTP_E_TX_COM;
         }
         else if (connection->tx.state == CANTP_TX_COPY)
         {
@@ -620,7 +631,12 @@ static CANTP_SEC_CODE uint8
 CanTp_RxTick(CanTp_ConnectionType *connection)
 {
     uint8 error = 0u;
-    if (CanTp_Receiving(connection) == TRUE)
+    if (connection->rx.state == CANTP_RX_START)
+    {
+        /* FF admission also consumes N_Br. Only an accepted FF needs a buffer decision. */
+        connection->rx.due = CanTp_TimerElapsed(&connection->rx.timer);
+    }
+    else if (CanTp_Receiving(connection) == TRUE)
     {
         const boolean elapsed = CanTp_TimerElapsed(&connection->rx.timer);
         if (connection->rx.state == CANTP_RX_BUFFER)
@@ -631,7 +647,8 @@ CanTp_RxTick(CanTp_ConnectionType *connection)
         }
         else if (elapsed)
         {
-            /* N_Ar or N_Cr (SWS_CanTp_00223, 00311, 00313). */
+            /* Slot wait, N_Ar or N_Cr (SWS_CanTp_00223, 00311, 00313). */
+            error = (connection->rx.state == CANTP_RX_FLOW_SEND) ? CANTP_E_COM : CANTP_E_RX_COM;
             if ((connection->rx.state != CANTP_RX_DATA) && (connection->rx.flow == CANTP_FS_OVFLW))
             {
                 CanTp_RxDrop(connection);
@@ -640,12 +657,15 @@ CanTp_RxTick(CanTp_ConnectionType *connection)
             {
                 CanTp_RxFinish(connection, E_NOT_OK);
             }
-            error = CANTP_E_RX_COM;
         }
         else
         {
             /* Waiting for the N-PDU, its confirmation or a CF. */
         }
+    }
+    else
+    {
+        /* Idle, final copy and completed receptions have no active timer. */
     }
     return error;
 }
@@ -734,6 +754,7 @@ CanTp_PrepareFlow(CanTp_ConnectionType *connection, CanTp_WorkType *work)
     connection->rx.frame[1] = connection->config->rx_block_size;
     connection->rx.frame[2] = 0u;
     connection->rx.state    = CANTP_RX_FLOW_CONFIRM;
+    CanTp_StartTimer(&connection->rx.timer, connection->config->n_ar);
     CanTp_Claim(connection, work, CANTP_LOWER_RX);
 }
 
@@ -744,6 +765,10 @@ CanTp_TakeFrame(CanTp_ConnectionType *connection, CanTp_WorkType *work)
     for (uint8 i = 0u; i < CANTP_FRAME_BYTES; ++i)
     {
         work->frame[i] = connection->queued[connection->queue_head][i];
+    }
+    if ((work->frame[0] / 16u) == CANTP_PCI_CF)
+    {
+        work->cf = connection->queued_cf[connection->queue_head];
     }
     work->length           = connection->queued_length[connection->queue_head];
     work->kind             = CANTP_WORK_FRAME;
@@ -822,6 +847,7 @@ CanTp_NextConnection(CanTp_ConnectionType *connection, CanTp_WorkType *work, boo
         (CanTp_Pending(connection->config->lower_transmit) == NULL_PTR))
     {
         connection->tx.state = CANTP_TX_CONFIRM; /* Published before a synchronous confirmation. */
+        CanTp_StartTimer(&connection->tx.timer, connection->config->n_as);
         CanTp_Claim(connection, work, CANTP_LOWER_TX);
     }
     else if ((connection->rx.state == CANTP_RX_BUFFER) && connection->rx.due)
@@ -918,8 +944,8 @@ CanTp_ReserveBlock(CanTp_ConnectionType *connection, PduLengthType available)
     }
     else
     {
+        /* Preserve a poll requested during the upper call, especially at N_Br expiry. */
         connection->rx.state = CANTP_RX_BUFFER;
-        connection->rx.due   = FALSE;
     }
 }
 
@@ -1037,75 +1063,111 @@ CanTp_Admit(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 }
 
 static CANTP_SEC_CODE void
-CanTp_CompleteConsecutive(CanTp_ConnectionType *connection, PduLengthType length, PduLengthType available)
+CanTp_Prv_BeginConsecutive(CanTp_ConnectionType *connection, PduLengthType length)
 {
+    const uint8 block_size = connection->config->rx_block_size;
+    /* Cancellation must see which CF the new N_Cr awaits (SWS_CanTp_00262). */
     connection->rx.position += length;
     connection->rx.sequence = (uint8)((connection->rx.sequence + 1u) % 16u);
-    const uint8 block_size  = connection->config->rx_block_size;
     if (block_size > 0u)
     {
         ++connection->rx.block_received;
     }
     if (connection->rx.position == connection->rx.total)
     {
-        CanTp_RxFinish(connection, E_OK);
+        connection->rx.state = CANTP_RX_FINAL;
     }
     else if ((block_size > 0u) && (connection->rx.block_received == block_size))
     {
+        /* The single runner cannot poll until the copy returns (SWS_CanTp_00166). */
+        connection->rx.state = CANTP_RX_BUFFER;
+        connection->rx.due   = FALSE;
         CanTp_StartTimer(&connection->rx.timer, connection->config->n_br);
-        CanTp_ReserveBlock(connection, available);
     }
     else
     {
-        CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr);
+        CanTp_StartTimer(&connection->rx.timer, connection->config->n_cr); /* SWS_CanTp_00312 */
     }
 }
 
-/* A received CF of the reception (SWS_CanTp_00269, 00271, 00314, 00346). */
+/* A queued valid SF or FF preempts the old session before any later CF (SWS_CanTp_00057). */
+static CANTP_SEC_CODE boolean
+CanTp_Prv_ExpectsConsecutive(const CanTp_ConnectionType *connection)
+{
+    boolean expected = (connection->rx.state == CANTP_RX_DATA);
+    for (uint8 i = 0u; expected && (i < connection->queue_count); ++i)
+    {
+        const uint8 slot = (uint8)((connection->queue_head + i) % CANTP_RX_QUEUE);
+        expected         = (CanTp_DecodeStart(connection->queued[slot], connection->queued_length[slot]).total == 0u);
+    }
+    return expected;
+}
+
+/* Validate and start timing at indication, even if the runner is busy (SWS_CanTp_00312). */
+static CANTP_SEC_CODE uint8
+CanTp_Prv_AcceptConsecutive(CanTp_ConnectionType *connection, const PduInfoType *frame, CanTp_CfType *cf)
+{
+    uint8               error     = 0u;
+    const uint8         capacity  = connection->rx.rx_dl - 1u;
+    const PduLengthType remaining = connection->rx.total - connection->rx.position;
+    cf->payload                   = (remaining > capacity) ? capacity : remaining;
+    if ((remaining < CANTP_MIN_PADDED_DL) && (frame->SduLength < CANTP_MIN_PADDED_DL))
+    {
+        CanTp_RxFinish(connection, E_NOT_OK);
+        error = CANTP_E_PADDING; /* SWS_CanTp_00346 */
+    }
+    else if (
+        (frame->SduLength < CanTp_WireLength(1u + (uint8)cf->payload)) || (frame->SduLength > connection->rx.rx_dl) ||
+        ((frame->SduDataPtr[0] & 0x0fu) != connection->rx.sequence))
+    {
+        CanTp_RxFinish(connection, E_NOT_OK);
+        error = CANTP_E_COM;
+    }
+    else
+    {
+        CanTp_Prv_BeginConsecutive(connection, cf->payload);
+        cf->state      = connection->rx.state;
+        cf->generation = connection->rx.generation;
+    }
+    return error;
+}
+
+/* A queued CF may have been overtaken before or during the copy (SWS_CanTp_00269, 00271). */
 static CANTP_SEC_CODE uint8
 CanTp_Consecutive(CanTp_ConnectionType *connection, CanTp_WorkType *work)
 {
-    uint8       error   = 0u;
-    boolean     copy    = FALSE;
-    PduInfoType payload = {&work->frame[1], NULL_PTR, 0u};
+    uint8             error   = 0u;
+    const PduInfoType payload = {&work->frame[1], NULL_PTR, work->cf.payload};
     SchM_Enter_CanTp_CANTP_STATE();
-    if ((connection->rx.state == CANTP_RX_DATA) && (work->generation == connection->rx.generation))
+    const boolean copy = (work->cf.generation == connection->rx.generation);
+    if (copy)
     {
-        const uint8         capacity  = connection->rx.rx_dl - 1u;
-        const PduLengthType remaining = connection->rx.total - connection->rx.position;
-        payload.SduLength             = (remaining > capacity) ? capacity : remaining;
-        if (work->length < CanTp_WireLength(1u + (uint8)payload.SduLength))
-        {
-            CanTp_RxFinish(connection, E_NOT_OK);
-            error = CANTP_E_PADDING;
-        }
-        else if ((work->length > connection->rx.rx_dl) || ((work->frame[0] & 0x0fu) != connection->rx.sequence))
-        {
-            CanTp_RxFinish(connection, E_NOT_OK);
-            error = CANTP_E_COM;
-        }
-        else
-        {
-            work->id = connection->config->upper_receive;
-            copy     = (boolean)TRUE;
-        }
+        work->id = connection->config->upper_receive;
     }
     SchM_Exit_CanTp_CANTP_STATE();
-    if (copy == TRUE)
+    if (copy)
     {
         PduLengthType           available = 0u;
         const BufReq_ReturnType result    = PduR_CanTpCopyRxData(work->id, &payload, &available);
         SchM_Enter_CanTp_CANTP_STATE();
-        if ((work->generation == connection->rx.generation) && (connection->rx.state == CANTP_RX_DATA))
+        if (work->cf.generation == connection->rx.generation)
         {
             if (result != BUFREQ_OK)
             {
                 CanTp_RxFinish(connection, E_NOT_OK);
                 error = CANTP_E_COM;
             }
+            else if (work->cf.state == CANTP_RX_FINAL)
+            {
+                CanTp_RxFinish(connection, E_OK);
+            }
+            else if (work->cf.state == CANTP_RX_BUFFER)
+            {
+                CanTp_ReserveBlock(connection, available);
+            }
             else
             {
-                CanTp_CompleteConsecutive(connection, payload.SduLength, available);
+                /* The next CF is already timed from the indication. */
             }
         }
         SchM_Exit_CanTp_CANTP_STATE();
@@ -1466,13 +1528,13 @@ CanTp_CancelReceive(PduIdType RxPduId)
                 result = E_OK;
             }
         }
-        else if (connection->rx.state != CANTP_RX_START)
+        else if ((connection->rx.state != CANTP_RX_START) && (connection->rx.state != CANTP_RX_FINAL))
         {
             error = CANTP_E_OPER_NOT_SUPP;
         }
         else
         {
-            /* An SF or FF is being admitted: not cancellable yet. */
+            /* Admission and the final CF copy cannot be cancelled. */
         }
     }
     SchM_Exit_CanTp_CANTP_STATE();
@@ -1518,15 +1580,26 @@ CanTp_RxIndication(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
         {
             error = CanTp_ReceiveFlow(connection, PduInfoPtr->SduDataPtr, length);
         }
+        else if ((kind == CANTP_PCI_CF) && (CanTp_Prv_ExpectsConsecutive(connection) == FALSE))
+        {
+            /* Unexpected CF (SWS_CanTp_00057). */
+        }
         else if ((kind <= CANTP_PCI_CF) && (connection->queue_count < CANTP_RX_QUEUE))
         {
             const uint8 slot = (uint8)((connection->queue_head + connection->queue_count) % CANTP_RX_QUEUE);
-            for (uint8 i = 0u; i < length; ++i)
+            if (kind == CANTP_PCI_CF)
             {
-                connection->queued[slot][i] = PduInfoPtr->SduDataPtr[i];
+                error = CanTp_Prv_AcceptConsecutive(connection, PduInfoPtr, &connection->queued_cf[slot]);
             }
-            connection->queued_length[slot] = length;
-            ++connection->queue_count;
+            if (error == 0u)
+            {
+                for (uint8 i = 0u; i < length; ++i)
+                {
+                    connection->queued[slot][i] = PduInfoPtr->SduDataPtr[i];
+                }
+                connection->queued_length[slot] = length;
+                ++connection->queue_count;
+            }
         }
         else if (kind <= CANTP_PCI_CF)
         {
