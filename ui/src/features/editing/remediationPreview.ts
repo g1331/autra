@@ -1,4 +1,4 @@
-import { composedMessage, isMessage, message } from '../../i18n';
+import { composedMessage, isMessage, message, ProductError } from '../../i18n';
 import type { Text } from '../../i18n';
 import type {
   ChangeImpact,
@@ -80,6 +80,7 @@ const PERMISSION_LOST_KEYS = new Set([
 ]);
 
 const STALE_PREVIEW_KEYS = new Set([
+  'controller.error.staleDelivery',
   'backend.workbench.stale_delivery',
   'backend.configuration.change_identity_mismatch',
   'backend.arxml.changes.stale_change_set_identity',
@@ -95,6 +96,7 @@ const STALE_PREVIEW_KEYS = new Set([
   'backend.arxml.persistence.external_modification_overwrite_refused',
   'backend.arxml.persistence.project_manifest_externally_modified',
   'backend.arxml.persistence.application_source_externally_modified',
+  'backend.arxml.persistence.project_root_missing',
   'backend.arxml.persistence.stale_source_reimport_required',
   'backend.arxml.persistence.save_preview_stale',
   'backend.arxml.fixes.stale',
@@ -108,6 +110,9 @@ const PERMISSION_LOST_TEXT_RE =
 const STALE_PREVIEW_TEXT_RE =
   /\b(stale|outdated|superseded|mismatch|fingerprint|workspace\s*epoch|change\s*revision|external(?:ly)?\s+(?:file|source|modified|changed|edited)|changed\s+since\s+preview|expected_original_value_changed|expected_original_reference_changed)\b|已过期|快照不匹配|指纹不匹配|外部修改/i;
 
+const MISSING_SOURCE_TEXT_RE =
+  /\b(?:no\s+such\s+file\s+or\s+directory|cannot\s+find\s+the\s+(?:file|path)\s+specified|enoent)\b|\(\s*os\s+error\s+[23]\s*\)|系统找不到指定的(?:文件|路径)/i;
+
 function hasText(value: Text | null | undefined): value is Text {
   if (value == null) return false;
   if (typeof value === 'string') return value.trim().length > 0;
@@ -115,39 +120,59 @@ function hasText(value: Text | null | undefined): value is Text {
   return true;
 }
 
-function collectErrorSignals(value: unknown, keys: Set<string>, texts: string[]): void {
+function collectErrorSignals(
+  value: unknown,
+  keys: Set<string>,
+  texts: string[],
+  seen: Set<object> = new Set(),
+): void {
   if (value == null) return;
   if (typeof value === 'string') {
     if (value.trim()) texts.push(value);
     return;
   }
+  if (typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
   if (value instanceof Error) {
     if (value.message.trim()) texts.push(value.message);
+    if (value instanceof ProductError) {
+      collectErrorSignals(value.text, keys, texts, seen);
+    } else if ('text' in value) {
+      collectErrorSignals((value as { text?: unknown }).text, keys, texts, seen);
+    }
     if ('product' in value) {
-      collectErrorSignals((value as { product?: unknown }).product, keys, texts);
+      collectErrorSignals((value as { product?: unknown }).product, keys, texts, seen);
+    }
+    if ('cause' in value) {
+      collectErrorSignals((value as { cause?: unknown }).cause, keys, texts, seen);
     }
     return;
   }
   if (isMessage(value)) {
     keys.add(value.key);
+    const record = value as Record<string, unknown>;
+    if ('values' in record && record.values && typeof record.values === 'object') {
+      for (const nested of Object.values(record.values as Record<string, unknown>)) {
+        collectErrorSignals(nested, keys, texts, seen);
+      }
+    }
     return;
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectErrorSignals(item, keys, texts);
+    for (const item of value) collectErrorSignals(item, keys, texts, seen);
     return;
   }
-  if (typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    if ('message' in record && record.message !== value) {
-      collectErrorSignals(record.message, keys, texts);
-    }
-    if ('text' in record && record.text !== value) {
-      collectErrorSignals(record.text, keys, texts);
-    }
-    if ('values' in record && record.values && typeof record.values === 'object') {
-      for (const nested of Object.values(record.values as Record<string, unknown>)) {
-        collectErrorSignals(nested, keys, texts);
-      }
+  const record = value as Record<string, unknown>;
+  if ('message' in record && record.message !== value) {
+    collectErrorSignals(record.message, keys, texts, seen);
+  }
+  if ('text' in record && record.text !== value) {
+    collectErrorSignals(record.text, keys, texts, seen);
+  }
+  if ('values' in record && record.values && typeof record.values === 'object') {
+    for (const nested of Object.values(record.values as Record<string, unknown>)) {
+      collectErrorSignals(nested, keys, texts, seen);
     }
   }
 }
@@ -182,9 +207,9 @@ export function getEditCapabilityBlockReason(
 }
 
 /**
- * Classifies a backend apply rejection to distinguish stale/snapshot-mismatch/external-change
- * and lost-permission failures (which must fail-closed and forbid blind retries) from transient
- * retryable transport errors.
+ * Classifies a backend apply rejection to distinguish stale/snapshot-mismatch/external-change/
+ * missing-source and lost-permission failures (which must fail-closed and forbid blind retries)
+ * from transient retryable transport errors.
  */
 export function classifyRemediationApplyError(error: unknown): {
   stale: boolean;
@@ -221,7 +246,7 @@ export function classifyRemediationApplyError(error: unknown): {
       reason: message('workflow.remediation.permissionLostReason'),
     };
   }
-  if (combined && STALE_PREVIEW_TEXT_RE.test(combined)) {
+  if (combined && (STALE_PREVIEW_TEXT_RE.test(combined) || MISSING_SOURCE_TEXT_RE.test(combined))) {
     return {
       stale: true,
       kind: 'stale',

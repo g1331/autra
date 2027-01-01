@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { message, previewLanguage, translate } from '../src/i18n';
+import { message, previewLanguage, ProductError, translate } from '../src/i18n';
 import App from '../src/app/App';
 import { ProblemsTable } from '../src/app/Problems';
 import { renderRemediationPreview } from '../src/features/editing/RemediationPreviewDialog';
@@ -921,4 +921,195 @@ describe('Issue #1323 R2 Guards: Monaco / editable focus isolation & bilingual U
     },
     15_000,
   );
+});
+
+describe('Issue #1323 R3 Guards: ProductError.text staleDelivery & deleted-source OS errors', () => {
+  test.each([['controller.error.staleDelivery'], ['backend.workbench.stale_delivery']])(
+    'classifies ProductError(%s) via .text and fails closed with 0 retry RPCs when local identity and permissions stay unchanged',
+    async (errorKey) => {
+      const staleError = new ProductError(message(errorKey));
+      expect(staleError.message).toBe('Product operation failed');
+      expect(classifyRemediationApplyError(staleError)).toEqual({
+        stale: true,
+        kind: 'stale',
+        reason: message('workflow.remediation.stalePreviewReason'),
+      });
+
+      const { batch, call, stateRef, capabilitiesRef } = createBatchHarness();
+      call.mockResolvedValueOnce(makeFixPreview({ changeRevision: 'rev-r3-1' }));
+      expect(
+        await batch.planDiagnosticFixes(
+          [{ diagnosticId: 'diag-auto-1', actionId: 'act-clamp-timeout' }],
+          'single',
+        ),
+      ).toBe(true);
+
+      // Keep local workspaceEpoch / inputFingerprint / definitionFingerprint and edit permission unchanged.
+      call.mockRejectedValueOnce(staleError);
+      expect(await batch.applyRemediationPreview()).toBe(false);
+
+      const sessionAfterReject = stateRef.current.remediationPreview;
+      expect(sessionAfterReject?.staleReason).toEqual(
+        message('workflow.remediation.stalePreviewReason'),
+      );
+      expect(sessionAfterReject?.staleKind).toBe('stale');
+      expect(
+        getRemediationApplyBlockReason({
+          session: sessionAfterReject,
+          capabilities: capabilitiesRef.current,
+          projection: stateRef.current.projection,
+        }),
+      ).toEqual({
+        kind: 'stale',
+        reason: message('workflow.remediation.stalePreviewReason'),
+      });
+
+      const rpcCountAfterFirstApply = call.mock.calls.length;
+      expect(await batch.applyRemediationPreview()).toBe(false);
+      expect(call.mock.calls.length - rpcCountAfterFirstApply).toBe(0);
+    },
+  );
+
+  test.each([
+    [
+      'Linux plain Error (os error 2)',
+      () => new Error('/workspace/Can.arxml: No such file or directory (os error 2)'),
+    ],
+    [
+      'Linux ProductError (os error 2)',
+      () => new ProductError('/workspace/Can.arxml: No such file or directory (os error 2)'),
+    ],
+    [
+      'Windows plain Error (os error 2)',
+      () =>
+        new Error(
+          'C:\\workspace\\Can.arxml: The system cannot find the file specified. (os error 2)',
+        ),
+    ],
+    [
+      'Windows ProductError (os error 2)',
+      () =>
+        new ProductError(
+          'C:\\workspace\\Can.arxml: The system cannot find the file specified. (os error 2)',
+        ),
+    ],
+  ])(
+    'classifies externally deleted source %s as stale and blocks retry with 0 new RPCs',
+    async (_label, buildError) => {
+      const missingError = buildError();
+      expect(classifyRemediationApplyError(missingError)).toEqual({
+        stale: true,
+        kind: 'stale',
+        reason: message('workflow.remediation.stalePreviewReason'),
+      });
+
+      const { batch, call, stateRef, capabilitiesRef } = createBatchHarness();
+      call.mockResolvedValueOnce(makeFixPreview({ changeRevision: 'rev-r3-missing' }));
+      expect(
+        await batch.planDiagnosticFixes(
+          [{ diagnosticId: 'diag-auto-1', actionId: 'act-clamp-timeout' }],
+          'single',
+        ),
+      ).toBe(true);
+
+      call.mockRejectedValueOnce(missingError);
+      expect(await batch.applyRemediationPreview()).toBe(false);
+
+      const sessionAfterReject = stateRef.current.remediationPreview;
+      expect(sessionAfterReject?.staleReason).toEqual(
+        message('workflow.remediation.stalePreviewReason'),
+      );
+      expect(
+        getRemediationApplyBlockReason({
+          session: sessionAfterReject,
+          capabilities: capabilitiesRef.current,
+          projection: stateRef.current.projection,
+        })?.kind,
+      ).toBe('stale');
+
+      const rpcCountAfterFirstApply = call.mock.calls.length;
+      expect(await batch.applyRemediationPreview()).toBe(false);
+      expect(call.mock.calls.length - rpcCountAfterFirstApply).toBe(0);
+    },
+  );
+
+  test('also classifies Windows missing-path (os error 3) and ProductError array payload as stale', () => {
+    expect(
+      classifyRemediationApplyError(
+        new Error('C:\\workspace\\ecu: The system cannot find the path specified. (os error 3)'),
+      ).stale,
+    ).toBe(true);
+    expect(
+      classifyRemediationApplyError(
+        new ProductError([
+          message('backend.arxml.source_unreadable', { path: '/workspace/Can.arxml' }),
+          '/workspace/Can.arxml: No such file or directory (os error 2)',
+        ]),
+      ).stale,
+    ).toBe(true);
+  });
+
+  test('keeps genuine transient IPC / transport errors retryable on the same preview until apply succeeds', async () => {
+    for (const transient of [
+      new Error('IPC transport temporarily unavailable'),
+      new ProductError('IPC transport temporarily unavailable'),
+      new Error('Request timed out after 5000ms'),
+      new Error('Connection reset by peer (os error 104)'),
+      new Error(
+        'The process cannot access the file because it is being used by another process. (os error 32)',
+      ),
+    ]) {
+      expect(classifyRemediationApplyError(transient)).toEqual({
+        stale: false,
+        kind: null,
+        reason: null,
+      });
+    }
+
+    const { batch, call, stateRef, capabilitiesRef, projection, workspace } = createBatchHarness();
+    const { guidedDiag } = makeDiagnostics();
+    const fixedProjection = makeGuardProjection({
+      inputFingerprint: 'inst:2',
+      dirty: true,
+      fields: [makeField('CanTimeout', '100'), projection.fields[1]],
+      diagnostics: [guidedDiag],
+    });
+
+    call.mockResolvedValueOnce(makeFixPreview({ changeRevision: 'rev-r3-retry' }));
+    expect(
+      await batch.planDiagnosticFixes(
+        [{ diagnosticId: 'diag-auto-1', actionId: 'act-clamp-timeout' }],
+        'single',
+      ),
+    ).toBe(true);
+
+    // 1. Transient IPC failure does not mark staleReason or block retry.
+    call.mockRejectedValueOnce(new Error('IPC transport temporarily unavailable'));
+    expect(await batch.applyRemediationPreview()).toBe(false);
+    expect(stateRef.current.remediationPreview?.staleReason).toBeNull();
+    expect(stateRef.current.remediationPreviewError).not.toBeNull();
+    expect(
+      getRemediationApplyBlockReason({
+        session: stateRef.current.remediationPreview,
+        capabilities: capabilitiesRef.current,
+        projection: stateRef.current.projection,
+      }),
+    ).toBeNull();
+
+    // 2. Retry on the exact same preview succeeds without re-planning.
+    call.mockResolvedValueOnce({
+      projection: fixedProjection,
+      selectionId: 'obj-can',
+      createdIds: [],
+      createdFields: [],
+    });
+    call.mockResolvedValueOnce({ ...workspace, dirty: true });
+    expect(await batch.applyRemediationPreview()).toBe(true);
+    expect(stateRef.current.remediationPreview).toBeNull();
+    expect(stateRef.current.remediationPreviewError).toBeNull();
+    expect(
+      stateRef.current.projection.fields.find((f) => f.fieldId === 'CanTimeout')?.current.value
+        .lexeme,
+    ).toBe('100');
+  });
 });
