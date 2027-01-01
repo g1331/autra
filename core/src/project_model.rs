@@ -61,6 +61,7 @@ pub struct ValidationWitness {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum RemediationKind {
     AutoSafe,
     GuidedChoice,
@@ -68,6 +69,7 @@ pub enum RemediationKind {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DiagnosticRemediation {
     pub action_id: String,
     pub kind: RemediationKind,
@@ -80,13 +82,9 @@ pub struct DiagnosticRemediation {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct ConfigurationDiagnostic {
-    // Serde carries these additive fields. The existing desktop commands do not
-    // expose fix planning in their generated TypeScript contract yet.
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub diagnostic_id: Option<String>,
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub remediations: Vec<DiagnosticRemediation>,
     pub scope: ValidationScope,
     pub rule_id: String,
@@ -311,7 +309,6 @@ pub struct SourceProjection {
     pub readonly: bool,
     pub sha256: String,
     #[serde(default)]
-    #[cfg_attr(feature = "ipc-types", specta(skip))]
     pub role_hint: Option<String>,
 }
 
@@ -570,6 +567,7 @@ pub struct ChangeOutcome {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct DiagnosticFixSelection {
     pub diagnostic_id: String,
     pub action_id: Option<String>,
@@ -577,6 +575,7 @@ pub struct DiagnosticFixSelection {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub enum SkipReason {
     StaleDiagnostic,
     UnavailableAction,
@@ -586,6 +585,7 @@ pub enum SkipReason {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct SkippedFix {
     pub selection: DiagnosticFixSelection,
     pub reason: SkipReason,
@@ -594,6 +594,7 @@ pub struct SkippedFix {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
 pub struct FixBatchPreview {
     pub change_set: ChangeSet,
     pub change_preview: ChangePreview,

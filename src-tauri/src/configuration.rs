@@ -5,7 +5,8 @@ use crate::workbench::{
 };
 use autosar_config_core::arxml::ProjectCreationPreview;
 use autosar_config_core::project_model::{
-    ChangeOutcome, ChangePreview, ChangeSet, ProjectProjection,
+    ChangeOutcome, ChangePreview, ChangeSet, DiagnosticFixSelection, FixBatchPreview,
+    ProjectProjection,
 };
 use autosar_config_core::{Workspace, WorkspaceView};
 use std::path::Path;
@@ -24,6 +25,18 @@ fn check_batch_token(
     Ok(())
 }
 
+pub(crate) fn run_project_projection(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    known_definition_fingerprint: Option<&str>,
+) -> Result<Reply<ProjectProjection>, autosar_config_core::LocalizedText> {
+    let mut reply = state.read_workspace(fingerprint, |workspace| {
+        workspace.project_projection(fingerprint)
+    })?;
+    compact_projection_for_ipc(&mut reply.value, known_definition_fingerprint);
+    Ok(reply)
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn project_projection(
@@ -35,11 +48,11 @@ pub(crate) async fn project_projection(
     #[cfg(feature = "native-webdriver")]
     let request = crate::verification::NativeRequest::begin("project_projection", _evaluation);
     let result = background(state, move |state| {
-        let mut reply = state.read_workspace(&fingerprint, |workspace| {
-            workspace.project_projection(&fingerprint)
-        })?;
-        compact_projection_for_ipc(&mut reply.value, known_definition_fingerprint.as_deref());
-        Ok(reply)
+        run_project_projection(
+            &state,
+            &fingerprint,
+            known_definition_fingerprint.as_deref(),
+        )
     })
     .await;
     #[cfg(feature = "native-webdriver")]
@@ -60,6 +73,24 @@ pub(crate) async fn read_project_source(
     .await
 }
 
+pub(crate) fn run_prepare_configuration_change(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    change_set: ChangeSet,
+) -> Result<Reply<ChangePreview>, autosar_config_core::LocalizedText> {
+    check_batch_token(fingerprint, &change_set)?;
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.preview_configuration_change"),
+        OperationKind::Edit,
+    )?;
+    let preview = operation
+        .snapshot
+        .workspace()?
+        .prepare_change(&change_set)?;
+    operation.commit(|_| Ok(preview))
+}
+
 #[tauri::command]
 #[cfg_attr(test, specta::specta)]
 pub(crate) async fn prepare_configuration_change(
@@ -68,19 +99,59 @@ pub(crate) async fn prepare_configuration_change(
     change_set: ChangeSet,
 ) -> Result<Reply<ChangePreview>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        check_batch_token(&fingerprint, &change_set)?;
-        let operation = state.begin(
-            &fingerprint,
-            autosar_config_core::product_message!("backend.operation.preview_configuration_change"),
-            OperationKind::Edit,
-        )?;
-        let preview = operation
-            .snapshot
-            .workspace()?
-            .prepare_change(&change_set)?;
-        operation.commit(|_| Ok(preview))
+        run_prepare_configuration_change(&state, &fingerprint, change_set)
     })
     .await
+}
+
+pub(crate) fn run_plan_diagnostic_fixes(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    selections: Vec<DiagnosticFixSelection>,
+) -> Result<Reply<FixBatchPreview>, autosar_config_core::LocalizedText> {
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.plan_diagnostic_fixes"),
+        OperationKind::Edit,
+    )?;
+    let preview = operation
+        .snapshot
+        .workspace()?
+        .plan_diagnostic_fixes_for_input(&selections, fingerprint)?;
+    operation.commit(|_| Ok(preview))
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn plan_diagnostic_fixes(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    selections: Vec<DiagnosticFixSelection>,
+) -> Result<Reply<FixBatchPreview>, autosar_config_core::LocalizedText> {
+    background(state, move |state| {
+        run_plan_diagnostic_fixes(&state, &fingerprint, selections)
+    })
+    .await
+}
+
+pub(crate) fn run_apply_configuration_change(
+    state: &Arc<AppState>,
+    fingerprint: &str,
+    change_set: ChangeSet,
+    change_revision: &str,
+    known_definition_fingerprint: Option<&str>,
+) -> Result<Reply<ChangeOutcome>, autosar_config_core::LocalizedText> {
+    check_batch_token(fingerprint, &change_set)?;
+    let operation = state.begin(
+        fingerprint,
+        autosar_config_core::product_message!("backend.operation.apply_configuration_change"),
+        OperationKind::Edit,
+    )?;
+    let mut workspace = operation.snapshot.workspace()?.clone();
+    let outcome = workspace.apply_change(&change_set, change_revision)?;
+    let mut reply = operation.publish_configuration(workspace, outcome)?;
+    compact_projection_for_ipc(&mut reply.value.projection, known_definition_fingerprint);
+    Ok(reply)
 }
 
 #[tauri::command]
@@ -93,20 +164,13 @@ pub(crate) async fn apply_configuration_change(
     known_definition_fingerprint: Option<String>,
 ) -> Result<Reply<ChangeOutcome>, autosar_config_core::LocalizedText> {
     background(state, move |state| {
-        check_batch_token(&fingerprint, &change_set)?;
-        let operation = state.begin(
+        run_apply_configuration_change(
+            &state,
             &fingerprint,
-            autosar_config_core::product_message!("backend.operation.apply_configuration_change"),
-            OperationKind::Edit,
-        )?;
-        let mut workspace = operation.snapshot.workspace()?.clone();
-        let outcome = workspace.apply_change(&change_set, &change_revision)?;
-        let mut reply = operation.publish_configuration(workspace, outcome)?;
-        compact_projection_for_ipc(
-            &mut reply.value.projection,
+            change_set,
+            &change_revision,
             known_definition_fingerprint.as_deref(),
-        );
-        Ok(reply)
+        )
     })
     .await
 }
@@ -572,3 +636,6 @@ fn save_as_keeps_old_workspace_visible_until_testbench_teardown_finishes() {
     assert!(runtime.lock().session.is_none());
     std::fs::remove_dir_all(root).unwrap();
 }
+
+#[cfg(test)]
+mod fix_planning_tests;

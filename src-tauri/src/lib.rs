@@ -5,6 +5,7 @@ macro_rules! ipc_commands {
             configuration::project_projection,
             configuration::read_project_source,
             configuration::prepare_configuration_change,
+            configuration::plan_diagnostic_fixes,
             configuration::apply_configuration_change,
             configuration::import_definition_catalog,
             configuration::remove_definition_catalog,
