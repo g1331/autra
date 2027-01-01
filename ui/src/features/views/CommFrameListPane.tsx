@@ -289,11 +289,15 @@ export function CommFrameListPane({
               </span>
               <span className="comm-master-meta-status">
                 {hasOverlap ? (
-                  <Badge tone="error">{t('editor.comm.statusOverlap')}</Badge>
+                  <Badge tone="error" emphasis="inline">
+                    {t('editor.comm.statusOverlap')}
+                  </Badge>
                 ) : hasOverflow ? (
-                  <Badge tone="error">{t('editor.comm.statusOverflow')}</Badge>
+                  <Badge tone="error" emphasis="inline">
+                    {t('editor.comm.statusOverflow')}
+                  </Badge>
                 ) : frame.ecucErrors > 0 ? (
-                  <Badge tone="error">
+                  <Badge tone="error" emphasis="inline">
                     {t('editor.arch.errorsShort', { count: frame.ecucErrors })}
                   </Badge>
                 ) : frame.staged || frame.modified ? (

@@ -30,7 +30,8 @@ label > .select-trigger {
   border-color: var(--border-strong);
   background: var(--input);
 }
-.select-trigger[data-state='open'] {
+.select-trigger[data-state='open'],
+.select-trigger[data-state='open']:not(:disabled):hover {
   border-color: var(--input-focus-border);
   background: var(--input);
 }
@@ -46,7 +47,8 @@ label > .select-trigger {
   cursor: not-allowed;
   opacity: 0.72;
 }
-.select-trigger[aria-invalid='true'] {
+.select-trigger[aria-invalid='true'],
+.select-trigger[aria-invalid='true']:not(:disabled):hover {
   border-color: var(--error);
 }
 .select-trigger.is-cell {

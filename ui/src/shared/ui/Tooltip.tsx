@@ -110,11 +110,14 @@ export function Tooltip({
   label,
   side = 'bottom',
   openOnOverflow = false,
+  disabled = false,
   children,
 }: {
   label: string;
   /** For transient text driven by hover/focus on another control. */
   openOnOverflow?: boolean;
+  /** Suppresses tooltip display without unmounting the trigger element. */
+  disabled?: boolean;
   side?: 'top' | 'right' | 'bottom' | 'left';
   children: ReactElement;
 }) {
@@ -158,6 +161,10 @@ export function Tooltip({
   };
 
   const handleOpenChange = (nextOpen: boolean) => {
+    if (disabled && nextOpen) {
+      setOpen(false);
+      return;
+    }
     if (nextOpen && suppressFocusOpenRef.current) {
       suppressFocusOpenRef.current = false;
       return;
@@ -167,11 +174,11 @@ export function Tooltip({
   };
 
   const root = (
-    <Primitive.Root open={open} onOpenChange={handleOpenChange}>
+    <Primitive.Root open={disabled ? false : open} onOpenChange={handleOpenChange}>
       <Primitive.Trigger
         asChild
         ref={openOnOverflow ? trigger : undefined}
-        data-tooltip-label={trimmedLabel || undefined}
+        data-tooltip-label={!disabled && trimmedLabel ? trimmedLabel : undefined}
         onFocus={handleTriggerFocus}
         onPointerMove={handleTriggerPointerMove}
       >

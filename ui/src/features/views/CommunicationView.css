@@ -507,12 +507,6 @@
   color: var(--secondary);
 }
 
-.comm-master-row.row-error,
-.comm-signals-table tr.row-error {
-  outline: 1px solid var(--error);
-  outline-offset: -1px;
-}
-
 .comm-master-row.row-modified,
 .comm-signals-table tr.row-modified {
   outline: 1px solid var(--warning);
@@ -2130,7 +2124,7 @@
   word-break: break-word;
 }
 
-.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn {
+.comm-stage button.autra-btn.autra-btn-secondary.bitgrid-quick-move-btn {
   max-width: 100%;
   height: auto;
   min-height: var(--control-height-sm);
@@ -2140,22 +2134,13 @@
   flex-shrink: 1;
 }
 
-.comm-stage button.autra-btn.autra-btn-danger.bitgrid-quick-move-btn .autra-btn-label {
+.comm-stage button.autra-btn.autra-btn-secondary.bitgrid-quick-move-btn .autra-btn-label {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
 
 .autra-badge.bitgrid-conflict-range {
-  font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: var(--line-height-sm);
-  padding-block: 2px;
 }
 
 /* Wrapping Signal Legend (height-bounded to 2 rows with vertical scroll so 64-signal frames never starve bitgrid-body) */
@@ -2604,16 +2589,7 @@
 }
 
 .autra-badge.bit-ruler-conflict-badge {
-  font-variant-numeric: tabular-nums;
   font-variant-ligatures: none;
-  flex: 0 1 auto;
-  min-width: 0;
-  max-width: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-  line-height: var(--line-height-sm);
-  padding-block: 2px;
 }
 
 .bit-ruler-grid {

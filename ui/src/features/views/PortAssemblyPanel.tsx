@@ -854,9 +854,13 @@ export function PortAssemblyPanel({
                 ) : status === 'connected' ? (
                   <Badge tone="info">{t('editor.sched.assembly.statusConnected')}</Badge>
                 ) : status === 'blocked' ? (
-                  <Badge tone="error">{t('editor.sched.assembly.statusBlocked')}</Badge>
+                  <Badge tone="error" emphasis="inline">
+                    {t('editor.sched.assembly.statusBlocked')}
+                  </Badge>
                 ) : status === 'pending' ? (
-                  <Badge tone="warning">{t('editor.sched.assembly.statusPending')}</Badge>
+                  <Badge tone="warning" emphasis="inline">
+                    {t('editor.sched.assembly.statusPending')}
+                  </Badge>
                 ) : null}
               </span>
             </span>

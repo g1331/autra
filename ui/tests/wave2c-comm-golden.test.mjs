@@ -254,15 +254,15 @@ function assertBitRulerCssContract(cssText) {
     );
   }
 
-  // 5. Resting conflict readout badges allow safe wrapping without horizontal clipping
+  // 5. Outer conflict readout list wraps between inline badges without overriding inline badge nowrap
   if (
     !hasRule(
-      (sel) => isRestingTarget(sel, ['bit-ruler-conflict-badge']),
-      (d) => d.get('white-space') === 'normal' && d.get('overflow-wrap') === 'anywhere',
+      (sel) => sel.text === '.bit-ruler-conflict-list',
+      (d) => d.get('display') === 'flex' && d.get('flex-wrap') === 'wrap',
     )
   ) {
     throw new Error(
-      'Missing wrapping rule on .bit-ruler-conflict-badge (white-space: normal; overflow-wrap: anywhere)',
+      'Missing flex-wrap rule on .bit-ruler-conflict-list (display: flex; flex-wrap: wrap)',
     );
   }
 

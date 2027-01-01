@@ -36,6 +36,7 @@ export {
   FilterBar,
   Badge,
   Banner,
+  type BadgeEmphasis,
   type PageHeaderProps,
   type Tone,
 } from './Surfaces';

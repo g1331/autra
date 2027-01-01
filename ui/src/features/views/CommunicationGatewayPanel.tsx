@@ -5,6 +5,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  CircleAlert,
   GitFork,
   Info,
   MapPin,
@@ -370,7 +371,7 @@ export function CommunicationGatewayPanel({
             <span className="gw-item-badges">
               <Badge tone={role === 'source' ? 'info' : 'teal'}>{chLabel}</Badge>
               {hasErr ? (
-                <Badge tone="error">
+                <Badge tone="error" emphasis="inline">
                   {t('editor.comm.gw.conflictCount', { count: route.issues.length })}
                 </Badge>
               ) : null}
@@ -458,7 +459,7 @@ export function CommunicationGatewayPanel({
           <div className="gw-item-badges">
             <Badge tone="teal">{chLabel}</Badge>
             {hasErr ? (
-              <Badge tone="error">
+              <Badge tone="error" emphasis="inline">
                 {t('editor.comm.gw.conflictCount', { count: dest.issues.length })}
               </Badge>
             ) : null}
@@ -488,22 +489,21 @@ export function CommunicationGatewayPanel({
           </span>
         </div>
         {dest.issues.length > 0 ? (
-          <div className="gw-bridge-issues">
+          <ul className="gw-bridge-issues">
             {dest.issues.map((issue, idx) => (
-              <Banner
+              <li
                 key={`${issue.code}-${idx}`}
-                tone={issue.severity === 'error' ? 'error' : 'warning'}
-                className="gw-issue-item"
+                className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
               >
-                <ShieldAlert
-                  size={iconSize.inline - 2}
-                  className="gw-notice-icon"
-                  aria-hidden="true"
-                />
+                {issue.severity === 'error' ? (
+                  <CircleAlert size={12} className="gw-issue-icon" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle size={12} className="gw-issue-icon" aria-hidden="true" />
+                )}
                 <span>{text(issue.message)}</span>
-              </Banner>
+              </li>
             ))}
-          </div>
+          </ul>
         ) : null}
         <div className="gw-item-actions">
           {sig?.channelId ? (
@@ -1046,7 +1046,10 @@ export function CommunicationGatewayPanel({
 
                 <div className="gw-bridge-status-row">
                   <Badge tone="neutral">{t('editor.comm.gw.configWrittenBadge')}</Badge>
-                  <Badge tone={activePduRRoute.generationSupported ? 'success' : 'error'}>
+                  <Badge
+                    tone={activePduRRoute.generationSupported ? 'success' : 'error'}
+                    emphasis={activePduRRoute.generationSupported ? 'solid' : 'inline'}
+                  >
                     {activePduRRoute.generationSupported
                       ? t('editor.comm.gw.genReadyBadge')
                       : t('editor.comm.gw.genUnavailableBadge')}
@@ -1054,22 +1057,21 @@ export function CommunicationGatewayPanel({
                 </div>
 
                 {activePduRRoute.issues.length > 0 ? (
-                  <div className="gw-bridge-issues">
+                  <ul className="gw-bridge-issues">
                     {activePduRRoute.issues.map((issue, idx) => (
-                      <Banner
+                      <li
                         key={`${issue.code}-${idx}`}
-                        tone={issue.severity === 'error' ? 'error' : 'warning'}
-                        className="gw-issue-item"
+                        className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
                       >
-                        <ShieldAlert
-                          size={iconSize.inline - 2}
-                          className="gw-notice-icon"
-                          aria-hidden="true"
-                        />
+                        {issue.severity === 'error' ? (
+                          <CircleAlert size={12} className="gw-issue-icon" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle size={12} className="gw-issue-icon" aria-hidden="true" />
+                        )}
                         <span>{text(issue.message)}</span>
-                      </Banner>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : null}
 
                 <div className="gw-bridge-footer">
@@ -1210,7 +1212,7 @@ export function CommunicationGatewayPanel({
                               </Badge>
                             ) : null}
                             {totalIssues > 0 ? (
-                              <Badge tone="error">
+                              <Badge tone="error" emphasis="inline">
                                 {t('editor.comm.gw.conflictCount', { count: totalIssues })}
                               </Badge>
                             ) : null}
@@ -1328,22 +1330,21 @@ export function CommunicationGatewayPanel({
                 </div>
 
                 {activeComMapping.issues.length > 0 ? (
-                  <div className="gw-bridge-issues">
+                  <ul className="gw-bridge-issues">
                     {activeComMapping.issues.map((issue, idx) => (
-                      <Banner
+                      <li
                         key={`${issue.code}-${idx}`}
-                        tone={issue.severity === 'error' ? 'error' : 'warning'}
-                        className="gw-issue-item"
+                        className={`gw-issue-item ${issue.severity === 'error' ? 'is-error' : 'is-warning'}`}
                       >
-                        <ShieldAlert
-                          size={iconSize.inline - 2}
-                          className="gw-notice-icon"
-                          aria-hidden="true"
-                        />
+                        {issue.severity === 'error' ? (
+                          <CircleAlert size={12} className="gw-issue-icon" aria-hidden="true" />
+                        ) : (
+                          <AlertTriangle size={12} className="gw-issue-icon" aria-hidden="true" />
+                        )}
                         <span>{text(issue.message)}</span>
-                      </Banner>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 ) : null}
 
                 <div className="gw-bridge-footer">

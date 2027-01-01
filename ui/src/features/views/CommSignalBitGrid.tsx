@@ -215,7 +215,8 @@ export const CommSignalBitGrid = memo(function CommSignalBitGrid({
             </span>{' '}
             <Badge
               tone="error"
-              icon={<AlertTriangle size={11} />}
+              emphasis="inline"
+              icon={<AlertTriangle size={12} />}
               className="mono bitgrid-conflict-range"
               data-testid="bitgrid-overlap-range"
             >
@@ -227,7 +228,7 @@ export const CommSignalBitGrid = memo(function CommSignalBitGrid({
           </div>
           {suggestedFreeBit !== null && primaryOverlapTarget ? (
             <Button
-              variant="danger"
+              variant="secondary"
               size="sm"
               className="bitgrid-quick-move-btn"
               data-testid="bitgrid-quick-move-btn"
@@ -528,7 +529,8 @@ export const CommSignalBitGrid = memo(function CommSignalBitGrid({
                     <Badge
                       key={group.key}
                       tone="error"
-                      icon={<AlertTriangle size={11} />}
+                      emphasis="inline"
+                      icon={<AlertTriangle size={12} />}
                       className="mono bit-ruler-conflict-badge"
                       data-testid="bit-ruler-conflict-group"
                       data-conflict-group={group.key}

@@ -178,7 +178,7 @@ components:
   button-secondary:
     backgroundColor: '{colors.button-secondary}'
     textColor: '{colors.text-primary}'
-    borderColor: '{colors.border-control}'
+    borderColor: '{colors.widget-line}'
     rounded: '{rounded.control}'
   button-ghost:
     textColor: '{colors.text-primary}'

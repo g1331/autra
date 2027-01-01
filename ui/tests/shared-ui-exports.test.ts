@@ -30,6 +30,7 @@ import {
   iconSize,
 } from '../src/shared/ui';
 import type {
+  BadgeEmphasis,
   PageHeaderProps,
   Tone,
   ButtonProps,
@@ -93,12 +94,13 @@ describe('shared/ui INDEX.md and TypeScript export contract', () => {
     const buttonEl = createElement(Button, buttonProps, 'Run');
     const selectEl = createElement(SelectField, selectProps);
     const tone: Tone = 'success';
+    const inlineEmphasis: BadgeEmphasis = 'inline';
     const rxTone: Tone = 'rx';
     const txTone: Tone = 'tx';
     const headerProps: PageHeaderProps = {
       as: 'h1',
       title: createElement('span', null, 'Artifacts'),
-      meta: createElement(Badge, { tone }, '3'),
+      meta: createElement(Badge, { tone, emphasis: inlineEmphasis }, '3'),
       className: 'overview',
       actions: buttonEl,
     };

@@ -379,8 +379,8 @@ export function TestbenchDoctorChip({ controller: c }: { controller: Workbench }
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger asChild>
         <Button
-          variant="secondary"
-          size="md"
+          variant="ghost"
+          size="sm"
           className={`tb-doctor-chip is-${effectiveState}`}
           icon={
             effectiveState === 'blocked' ? (

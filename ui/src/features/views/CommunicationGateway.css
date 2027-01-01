@@ -578,18 +578,37 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding-top: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  list-style: none;
   border-top: var(--border-width) solid var(--line);
 }
 
-.autra-banner.gw-issue-item {
+.gw-issue-item {
   display: flex;
   align-items: flex-start;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-size: var(--font-size-xs);
   line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-medium);
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gw-issue-item.is-error {
+  color: var(--conflict-fg);
+}
+
+.gw-issue-item.is-warning {
+  color: var(--warning);
+}
+
+.gw-issue-icon {
+  flex: none;
+  margin-top: 2px;
 }
 
 .gw-bridge-footer {
