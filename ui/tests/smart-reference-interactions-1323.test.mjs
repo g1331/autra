@@ -430,6 +430,10 @@ describe('P1-2: ReferenceTargetPeek closeReasonRef prevents hover focus theft an
       vi.advanceTimersByTime(220);
     });
     expect(document.querySelector('[data-testid="reference-peek-popover"]')).toBeNull();
+    // FocusScope schedules close autofocus only after the unmount commits.
+    act(() => {
+      vi.advanceTimersByTime(10);
+    });
     expect(document.activeElement).toBe(externalInput);
     expect(document.activeElement).not.toBe(peekBtn);
 
@@ -843,6 +847,67 @@ describe('P2-2: Issues filter Peek press guard, React.StrictMode overlay countin
     expect(comboCount).toBe(0);
   });
 
+  test.each(['pointerUp', 'pointerCancel'])(
+    'releases the Issues pin after a hovered Peek closes following %s outside',
+    (release) => {
+      vi.useFakeTimers();
+      const scenario = buildScenario();
+      const field = makeRefField('HoverPeekRef', { provenance: { kind: 'unconfirmed' } });
+      const { targetA } = scenario;
+      const candidate = makeCandidate(
+        targetA.objectId,
+        targetA.shortName,
+        targetA.path,
+        'ECUC-CONTAINER-VALUE',
+        { fieldId: field.fieldId },
+      );
+      const view = render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(StatefulContainer, {
+            scenario,
+            fields: [field],
+            referenceCandidates: [candidate],
+          }),
+        ),
+      );
+      fireEvent.click(
+        view.getByRole('button', {
+          name: new RegExp(`^${translate('editor.container.filterIssues')}`),
+        }),
+      );
+      const row = () => view.container.querySelector('[data-parameter-row="HoverPeekRef"]');
+      const trigger = row().querySelector('#field-HoverPeekRef');
+      act(() => trigger.focus());
+      fireEvent.click(trigger);
+      fireEvent.click(document.querySelector('[data-candidate-key]'));
+      expect(row().querySelector('.status-missing')).toBeNull();
+      const filled = row().querySelector('#field-HoverPeekRef');
+      expect(document.activeElement).toBe(filled);
+
+      const peek = view.getByTestId('ref-peek-trigger-HoverPeekRef');
+      fireEvent.mouseEnter(peek);
+      act(() => {
+        vi.advanceTimersByTime(120);
+      });
+      expect(view.queryByTestId('reference-peek-popover')).not.toBeNull();
+      fireEvent.pointerDown(peek, { button: 0 });
+      act(() => filled.blur());
+      expect(document.activeElement).toBe(document.body);
+      fireEvent.mouseLeave(peek);
+      fireEvent[release](document.body);
+      expect(view.queryByTestId('reference-peek-popover')).not.toBeNull();
+      expect(row()).not.toBeNull();
+
+      act(() => {
+        vi.advanceTimersByTime(220);
+      });
+      expect(view.queryByTestId('reference-peek-popover')).toBeNull();
+      expect(row()).toBeNull();
+    },
+  );
+
   test('protects quick Peek click against blur(null) on a pinned Issues card, releases on drag-out/cancel/Escape/external blur, and handles Remove reference cleanly', async () => {
     const scenario = buildScenario();
     const makeReqMissing = (fieldId) =>
@@ -968,11 +1033,13 @@ describe('P2-2: Issues filter Peek press guard, React.StrictMode overlay countin
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    act(() => {
+    await act(async () => {
       document.body.dispatchEvent(
         new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
       );
       document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      // DismissableLayer defers synthetic outside clicks to a microtask.
+      await Promise.resolve();
     });
     expect(document.querySelector('[data-testid="reference-peek-popover"]')).toBeNull();
     expect(view.container.querySelector('[data-parameter-row="OutsidePeekRef"]')).toBeNull();
@@ -1029,7 +1096,7 @@ describe('P2-2: Issues filter Peek press guard, React.StrictMode overlay countin
 });
 
 describe('P2-3: narrow-viewport inline Peek isolates scrollable body from fixed bottom footer and clamps available height', () => {
-  test('separates long path, source badges, long lock hint, and params inside scrollable body from pinned footer', () => {
+  function renderLongPeek(reference) {
     const scenario = buildScenario();
     const longTarget = makeObject('obj-long-target', {
       shortName: 'LongLockedController_0',
@@ -1052,7 +1119,7 @@ describe('P2-3: narrow-viewport inline Peek isolates scrollable body from fixed 
     );
     const refField = makeRefField('LongPeekRef', {
       objectId: scenario.mainObj.objectId,
-      reference: { state: 'absent' },
+      reference,
     });
 
     const c = makeController({
@@ -1074,6 +1141,37 @@ describe('P2-3: narrow-viewport inline Peek isolates scrollable body from fixed 
 
     const view = render(createElement(ContainerView, { controller: c }));
     fireEvent.click(view.container.querySelector('#field-LongPeekRef'));
+    return { longTarget, popover: view.getByTestId('ref-combo-popover-LongPeekRef') };
+  }
+
+  test('keeps a long unresolved path scrollable above search, inline Peek and Remove at narrow widths', () => {
+    const rawPath = '/Configuration/' + 'LongBrokenReferenceSegment/'.repeat(80) + 'Missing';
+    const { popover, longTarget } = renderLongPeek({
+      state: 'explicit',
+      rawPath,
+      dest: 'ECUC-CONTAINER-VALUE',
+      target: null,
+    });
+    const bar = within(popover).getByTestId('ref-combo-unresolved-bar');
+    expect(bar.querySelector('.ref-combo-unresolved-path').textContent).toBe(rawPath);
+    const body = bar.nextElementSibling;
+    expect(body.querySelector('.ref-combo-search-input')).toBe(document.activeElement);
+    expect(body.querySelector('.ref-peek-path').textContent).toBe(longTarget.path);
+    const footer = within(body).getByTestId('reference-peek-footer');
+    expect(footer.querySelector('.ref-peek-refs')).not.toBeNull();
+    expect(within(footer).getByTestId('reference-peek-jump').disabled).toBe(false);
+    expect(within(body.nextElementSibling).getByTestId('ref-combo-remove-btn').disabled).toBe(
+      false,
+    );
+
+    const css = readFileSync(join(SRC, 'features/editing/SmartReferenceCombobox.css'), 'utf8');
+    expect(css).toMatch(
+      /\.ref-combo-unresolved-bar\s*\{[^}]*max-height:\s*64px;[^}]*overflow-y:\s*auto;/s,
+    );
+  });
+
+  test('separates long path, source badges, long lock hint, and params inside scrollable body from pinned footer', () => {
+    const { longTarget } = renderLongPeek({ state: 'absent' });
 
     const inlinePeek = document.querySelector('[data-testid="ref-combo-inline-peek"]');
     expect(inlinePeek).not.toBeNull();

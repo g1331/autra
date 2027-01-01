@@ -192,6 +192,8 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
 }
 
 .ref-combo-unresolved-bar {
+  max-height: 64px;
+  overflow-y: auto;
   flex: none;
   display: flex;
   flex-direction: column;

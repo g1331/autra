@@ -65,6 +65,7 @@ type AnalyzedField = {
   requiredMissing: boolean;
   changed: boolean;
   hasIssue: boolean;
+  issuePinned: boolean;
   context: ParameterGroupContext;
   group: ParameterGroup;
 };
@@ -181,6 +182,7 @@ export function ParameterCardList({
         requiredMissing,
         changed,
         hasIssue,
+        issuePinned: filter === 'issues' && pinnedIssueFieldId === field.fieldId,
         context,
         group,
       };
@@ -197,8 +199,6 @@ export function ParameterCardList({
   if (pinnedIssueFieldId !== null && (filter !== 'issues' || !hasPinnedEntry)) {
     setPinnedIssueFieldId(null);
   }
-  const activePinnedIssueFieldId =
-    filter === 'issues' && hasPinnedEntry ? pinnedIssueFieldId : null;
 
   const activeDefaultSection = c.activeFieldId
     ? analyzedSections.find((section) =>
@@ -242,9 +242,7 @@ export function ParameterCardList({
       filter === 'changed'
         ? analyzed.filter((entry) => entry.changed)
         : filter === 'issues'
-          ? analyzed.filter(
-              (entry) => entry.hasIssue || entry.field.fieldId === activePinnedIssueFieldId,
-            )
+          ? analyzed.filter((entry) => entry.hasIssue || entry.issuePinned)
           : analyzed;
     const grouped: GroupedParameters<AnalyzedField> = {
       attention: [],
@@ -588,21 +586,6 @@ function ParameterCard({
   const inputRef = useRef<HTMLInputElement>(null);
   const applyButtonRef = useRef<HTMLButtonElement>(null);
   const openReferenceOverlaysRef = useRef<Set<'combobox' | 'peek'>>(new Set());
-  const setReferenceOverlayOpen = useCallback((source: 'combobox' | 'peek', open: boolean) => {
-    if (open) {
-      openReferenceOverlaysRef.current.add(source);
-    } else {
-      openReferenceOverlaysRef.current.delete(source);
-    }
-  }, []);
-  const handleComboboxOverlayOpenChange = useCallback(
-    (open: boolean) => setReferenceOverlayOpen('combobox', open),
-    [setReferenceOverlayOpen],
-  );
-  const handlePeekOverlayOpenChange = useCallback(
-    (open: boolean) => setReferenceOverlayOpen('peek', open),
-    [setReferenceOverlayOpen],
-  );
   const onReleaseIssuePinRef = useRef(onReleaseIssuePin);
   useLayoutEffect(() => {
     onReleaseIssuePinRef.current = onReleaseIssuePin;
@@ -620,6 +603,44 @@ function ParameterCard({
     cleanupListeners: null,
     fallbackTimer: null,
   });
+  // A canceled press can finish before the hovered Peek's close timer fires.
+  const pendingDeferredBlurRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!entry.issuePinned) pendingDeferredBlurRef.current = false;
+  }, [entry.issuePinned]);
+  const isInsideCard = useCallback(
+    (target: EventTarget | null) =>
+      (target instanceof Node &&
+        (cardRef.current?.contains(target) || contextMenuRef.current?.contains(target))) ||
+      isInsideFieldReferencePortal(target, field.fieldId),
+    [field.fieldId],
+  );
+  const setReferenceOverlayOpen = useCallback(
+    (source: 'combobox' | 'peek', open: boolean) => {
+      if (open) {
+        openReferenceOverlaysRef.current.add(source);
+      } else {
+        openReferenceOverlaysRef.current.delete(source);
+        if (
+          pendingDeferredBlurRef.current &&
+          !cardPressRef.current.active &&
+          openReferenceOverlaysRef.current.size === 0
+        ) {
+          pendingDeferredBlurRef.current = false;
+          if (!isInsideCard(document.activeElement)) onReleaseIssuePinRef.current();
+        }
+      }
+    },
+    [isInsideCard],
+  );
+  const handleComboboxOverlayOpenChange = useCallback(
+    (open: boolean) => setReferenceOverlayOpen('combobox', open),
+    [setReferenceOverlayOpen],
+  );
+  const handlePeekOverlayOpenChange = useCallback(
+    (open: boolean) => setReferenceOverlayOpen('peek', open),
+    [setReferenceOverlayOpen],
+  );
   const clearCardPressGuard = useCallback(() => {
     const state = cardPressRef.current;
     if (state.fallbackTimer !== null) {
@@ -744,23 +765,19 @@ function ParameterCard({
         clearCardPressGuard();
       }
 
+      const endPress = () => {
+        const shouldRelease = state.deferredBlur || pendingDeferredBlurRef.current;
+        clearCardPressGuard();
+        if (!shouldRelease) return;
+        pendingDeferredBlurRef.current = openReferenceOverlaysRef.current.size > 0;
+        if (!pendingDeferredBlurRef.current) onReleaseIssuePinRef.current();
+      };
       const finishPress = (immediate: boolean) => {
         if (immediate) {
-          const shouldRelease = state.deferredBlur;
-          clearCardPressGuard();
-          if (shouldRelease && openReferenceOverlaysRef.current.size === 0) {
-            onReleaseIssuePinRef.current();
-          }
-          return;
+          endPress();
+        } else if (state.fallbackTimer === null) {
+          state.fallbackTimer = window.setTimeout(endPress, 0);
         }
-        if (state.fallbackTimer !== null) return;
-        state.fallbackTimer = window.setTimeout(() => {
-          const shouldRelease = state.deferredBlur;
-          clearCardPressGuard();
-          if (shouldRelease && openReferenceOverlaysRef.current.size === 0) {
-            onReleaseIssuePinRef.current();
-          }
-        }, 0);
       };
 
       const handleGlobalRelease = (event: Event) => {
@@ -818,15 +835,11 @@ function ParameterCard({
   };
   const handleCardFocus = () => {
     cardPressRef.current.deferredBlur = false;
+    pendingDeferredBlurRef.current = false;
   };
   const handleCardBlur = (event: FocusEvent<HTMLElement>) => {
     const nextTarget = event.relatedTarget;
-    const stillInsideCard = Boolean(
-      (nextTarget instanceof Node &&
-        (cardRef.current?.contains(nextTarget) || contextMenuRef.current?.contains(nextTarget))) ||
-      isInsideFieldReferencePortal(nextTarget, field.fieldId),
-    );
-    if (stillInsideCard) return;
+    if (isInsideCard(nextTarget)) return;
     if (
       nextTarget === null &&
       (cardPressRef.current.active || openReferenceOverlaysRef.current.size > 0)
