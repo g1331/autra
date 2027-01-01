@@ -506,6 +506,7 @@ export const NON_STANDING_SLOT_CLASSIFICATION = {
   'editor.arch.inferredLsduRBody': 'diagnostic',
   'editor.dbc.noEcuNodesDiagnostic': 'diagnostic',
   'editor.comm.linMissingHint': 'diagnostic',
+  'editor.reference.unresolvedBarHint': 'diagnostic',
   'editor.testbench.buildFailureHint': 'diagnostic',
   'editor.testbench.processExitedHint': 'diagnostic',
   'editor.testbench.processExitedStaleHint': 'diagnostic',

@@ -15,7 +15,10 @@ import {
   LOCK_REASON_META,
   resolveFieldEditLock,
   resolveObjectEditLock,
+  stagedField,
 } from './fieldMetadata';
+import { classifyReferenceState, resolveFieldReferenceCandidates } from './referenceLookup';
+import { ReferenceTargetPeek } from './SmartReferenceCombobox';
 import { multiplicity } from '../project/projectGroups';
 import { StructureEditor } from './StructureEditor';
 import {
@@ -791,7 +794,13 @@ function FieldDetails({
   );
   const rejection = c.fieldErrors[field.fieldId];
   const candidates = fieldReferenceCandidates(c.projection, field);
-  const reference = field.reference;
+  const { eligibleCandidates } = resolveFieldReferenceCandidates(c.projection, field);
+  const staged = stagedField(c.changes, field.fieldId);
+  const reference = staged?.op === 'set-reference' ? staged.value : field.reference;
+  const referenceStatus =
+    field.kind === 'reference'
+      ? classifyReferenceState(reference, c.projection, eligibleCandidates)
+      : null;
   const ownerObject = lookup.objectById.get(field.objectId);
   const ownerSource = ownerObject
     ? c.projection?.sources?.find((entry) => entry.sourceId === ownerObject.sourceId)
@@ -844,11 +853,27 @@ function FieldDetails({
   if (field.kind === 'reference')
     rows.push([
       t('editor.container.target'),
-      <span className="mono path-text">
-        {reference?.state === 'explicit'
-          ? `${reference.rawPath} · DEST=${reference.dest}`
-          : t('editor.objects.unsetReference')}
-      </span>,
+      <div className="field-details-ref-target">
+        <span className="mono path-text">
+          {reference?.state === 'explicit'
+            ? `${reference.rawPath} · DEST=${reference.dest}`
+            : t('editor.objects.unsetReference')}
+        </span>
+        {referenceStatus?.status === 'unresolved' ? (
+          <Badge tone="warning" emphasis="inline" icon={null} data-reference-unresolved="true">
+            {t('editor.reference.unresolvedBadge')}
+          </Badge>
+        ) : null}
+        {referenceStatus?.status === 'resolved' ? (
+          <ReferenceTargetPeek
+            projection={c.projection}
+            changes={c.changes}
+            targetId={referenceStatus.targetId}
+            onSelectObject={(targetId) => c.selectObject(targetId)}
+            side="left"
+          />
+        ) : null}
+      </div>,
     ]);
   rows.push([
     t('editor.container.accessControl'),

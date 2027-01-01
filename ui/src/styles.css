@@ -29,6 +29,7 @@
 @import './app/Responsive.css';
 @import './features/project/TreeMarks.css';
 @import './features/editing/ContainerView.css';
+@import './features/editing/SmartReferenceCombobox.css';
 @import './features/views/ArchitectureCanvas.css';
 @import './features/views/CommunicationView.css';
 @import './features/views/CommunicationGateway.css';
