@@ -29,6 +29,8 @@ impl Edit<'_, '_> {
     // Patch individual values, retaining unrelated mapping options, comments and vendor extensions.
     fn set_field(&mut self, path: &str, key: &str, value: Option<&str>) -> Result<()> {
         let (file, n) = self.get(path)?;
+        mapping::check_target_writable(self.ws, file, path)
+            .map_err(mapping::TargetLockError::into_localized)?;
         let param = matches!(key, FLAG | POSITION);
         let (group, tag) = if param {
             ("PARAMETER-VALUES", "VALUE")

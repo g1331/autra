@@ -257,6 +257,16 @@ pub enum AssemblyChange {
         #[serde(rename = "typePath")]
         type_path: String,
     },
+    AddMappedInstance {
+        composition: String,
+        name: String,
+        #[serde(rename = "typePath")]
+        type_path: String,
+    },
+    CompleteInstanceMapping {
+        #[serde(rename = "instancePath")]
+        instance_path: String,
+    },
     RenameInstance {
         path: String,
         name: String,
@@ -291,6 +301,197 @@ pub struct AssemblyPreview {
     pub blockers: Vec<String>,
     pub before: Vec<InstanceEvent>,
     pub after: Vec<InstanceEvent>,
+    pub files: Vec<SavePreviewFile>,
+    pub generation_diagnostics: Vec<PlanDiagnostic>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxSignalChainRequest {
+    pub com_signal_path: String,
+    pub target: RxSignalChainTarget,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "mode", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxSignalChainTarget {
+    #[serde(rename_all = "camelCase")]
+    ReuseInstance {
+        instance_path: String,
+        port: RxChainPortStrategy,
+        runnable: RxChainRunnableStrategy,
+        #[serde(default)]
+        task_binding: Option<RxChainTaskBindingStrategy>,
+    },
+    #[serde(rename_all = "camelCase")]
+    CreateSwc {
+        #[serde(default)]
+        package_path: Option<String>,
+        #[serde(default)]
+        target_file: Option<String>,
+        type_name: String,
+        composition: String,
+        instance_name: String,
+        port_name: String,
+        runnable_name: String,
+        symbol: String,
+        period_seconds: String,
+        task_binding: RxChainTaskBindingStrategy,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "mode", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxChainPortStrategy {
+    #[serde(rename_all = "camelCase")]
+    ReusePort { port_path: String },
+    #[serde(rename_all = "camelCase")]
+    CreatePort {
+        port_name: String,
+        #[serde(default)]
+        interface_path: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "mode", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxChainRunnableStrategy {
+    #[serde(rename_all = "camelCase")]
+    ReuseRunnable { runnable_path: String },
+    #[serde(rename_all = "camelCase")]
+    CreateRunnable {
+        runnable_name: String,
+        symbol: String,
+        period_seconds: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "mode", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxChainTaskBindingStrategy {
+    #[serde(rename_all = "camelCase")]
+    ReuseTask {
+        task_path: String,
+        #[serde(default)]
+        os_event_path: Option<String>,
+        #[serde(default)]
+        timing_source_path: Option<String>,
+        #[serde(default)]
+        position: Option<u32>,
+    },
+    #[serde(rename_all = "camelCase")]
+    CreateTask {
+        task_name: String,
+        priority: u32,
+        #[serde(default)]
+        timing_source_path: Option<String>,
+        #[serde(default)]
+        position: Option<u32>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxChainItemKind {
+    ComSignal,
+    SystemSignal,
+    DataType,
+    DataTypeMappingSet,
+    PortInterface,
+    SwcType,
+    SwcInstance,
+    Port,
+    VariableAccess,
+    Runnable,
+    TimingEvent,
+    OsTask,
+    OsEvent,
+    TimingSource,
+    EcuMapping,
+    RteInstance,
+    EventToTaskMapping,
+    SignalMapping,
+    ComUserSignal,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxChainPlanItem {
+    pub kind: RxChainItemKind,
+    pub path: String,
+    pub file: Option<String>,
+    pub detail: Option<LocalizedText>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub enum RxChainImpactKind {
+    SharedSwcTypeInstance,
+    ExistingSignalReader,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxChainInstanceImpact {
+    pub kind: RxChainImpactKind,
+    pub instance_path: String,
+    pub object_path: String,
+    pub reason: LocalizedText,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxChainBlocker {
+    pub code: String,
+    pub object_path: String,
+    pub reason: LocalizedText,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxChainSignalSummary {
+    pub com_signal_path: String,
+    pub com_pdu_path: String,
+    pub system_signal_path: String,
+    pub i_signal_path: String,
+    pub signal_mapping_path: String,
+    pub system_pdu_path: String,
+    pub frame_path: String,
+    pub frame_trigger_path: String,
+    pub physical_channel_path: String,
+    pub cluster_path: String,
+    pub native_type: String,
+    pub bit_length: u16,
+    pub timeout_ms: u32,
+    pub initial_value: String,
+    pub scale_factor: Option<f64>,
+    pub scale_offset: Option<f64>,
+    pub unit: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "ipc-types", derive(specta::Type))]
+pub struct RxSignalChainPreview {
+    pub revision: String,
+    pub can_apply: bool,
+    pub primary_path: String,
+    pub signal: Option<RxChainSignalSummary>,
+    pub reused: Vec<RxChainPlanItem>,
+    pub created: Vec<RxChainPlanItem>,
+    pub impacts_other_instances: Vec<RxChainInstanceImpact>,
+    pub blockers: Vec<RxChainBlocker>,
     pub files: Vec<SavePreviewFile>,
     pub generation_diagnostics: Vec<PlanDiagnostic>,
 }

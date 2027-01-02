@@ -1,6 +1,12 @@
 import { invoke as nativeInvoke } from '@tauri-apps/api/core';
 import type { CommandMap } from './bindings';
-import type { DiagnosticFixSelection, FixBatchPreview } from './types';
+import type {
+  DiagnosticFixSelection,
+  FixBatchPreview,
+  RxSignalChainApplyResult,
+  RxSignalChainPreview,
+  RxSignalChainRequest,
+} from './types';
 
 export type Command = keyof CommandMap;
 export type WorkbenchCommand = {
@@ -35,4 +41,19 @@ export function planDiagnosticFixes(
   selections: DiagnosticFixSelection[],
 ): Promise<FixBatchPreview> {
   return call('plan_diagnostic_fixes', { selections });
+}
+
+export function previewRxSignalChain(
+  call: WorkbenchCall,
+  request: RxSignalChainRequest,
+): Promise<RxSignalChainPreview> {
+  return call('preview_rx_signal_chain', { request });
+}
+
+export function applyRxSignalChain(
+  call: WorkbenchCall,
+  request: RxSignalChainRequest,
+  revision: string,
+): Promise<RxSignalChainApplyResult> {
+  return call('apply_rx_signal_chain', { request, revision });
 }

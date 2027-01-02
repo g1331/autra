@@ -6,6 +6,7 @@ use autosar_config_core::{
     LocalizedText, WorkspaceView,
     arxml::assembly::{
         AssemblyCandidate, AssemblyChange, AssemblyPreview, AssemblyProjection, ConnectionQuery,
+        RxSignalChainPreview, RxSignalChainRequest,
     },
 };
 use std::sync::Arc;
@@ -15,6 +16,15 @@ use tauri::State;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[cfg_attr(test, derive(specta::Type))]
 pub(crate) struct AssemblyApplyResult {
+    workspace: WorkspaceView,
+    path: String,
+    history_depth: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(test, derive(specta::Type))]
+pub(crate) struct RxSignalChainApplyResult {
     workspace: WorkspaceView,
     path: String,
     history_depth: u32,
@@ -84,5 +94,40 @@ pub(crate) async fn assembly_candidates(
     run_workspace_read(state, fingerprint, move |workspace| {
         workspace.assembly_candidates(&query)
     })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn preview_rx_signal_chain(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: RxSignalChainRequest,
+) -> Result<Reply<RxSignalChainPreview>, LocalizedText> {
+    run_workspace_read(state, fingerprint, move |workspace| {
+        workspace.preview_rx_signal_chain(&request)
+    })
+    .await
+}
+
+#[tauri::command]
+#[cfg_attr(test, specta::specta)]
+pub(crate) async fn apply_rx_signal_chain(
+    state: State<'_, Arc<AppState>>,
+    fingerprint: String,
+    request: RxSignalChainRequest,
+    revision: String,
+) -> Result<Reply<RxSignalChainApplyResult>, LocalizedText> {
+    run_workspace_apply(
+        state,
+        fingerprint,
+        autosar_config_core::product_message!("backend.assembly.rx_chain.apply"),
+        move |workspace| workspace.apply_rx_signal_chain(&request, &revision),
+        |workspace, path, history_depth| RxSignalChainApplyResult {
+            workspace,
+            path,
+            history_depth,
+        },
+    )
     .await
 }

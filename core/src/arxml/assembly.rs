@@ -1,7 +1,9 @@
 //! Instance-qualified assembly and scheduling over the current ARXML bytes.
 mod edit;
+mod mapping;
 mod ports;
 mod project;
+mod rx_chain;
 mod schedule;
 mod types;
 
@@ -113,7 +115,14 @@ impl Workspace {
                 crate::product_message!("backend.assembly.blocked", "path" => path)
             }
         })?;
-        self.publish_replacements(candidate, crate::product_message!("backend.assembly.edit"))?;
+        let changed = self
+            .files
+            .iter()
+            .zip(&candidate.files)
+            .any(|(before, after)| before.text != after.text);
+        if changed {
+            self.publish_replacements(candidate, crate::product_message!("backend.assembly.edit"))?;
+        }
         Ok(preview.path)
     }
 
@@ -170,6 +179,10 @@ impl Workspace {
             let (renamed, incoming) = self.rename_candidate(path, name)?;
             preview.affected = incoming;
             renamed
+        } else if edit.patches.is_empty()
+            && matches!(request, AssemblyChange::CompleteInstanceMapping { .. })
+        {
+            self.clone()
         } else {
             let mut replacements = BTreeMap::new();
             for (file, mut patches) in edit.patches {
@@ -197,7 +210,10 @@ impl Workspace {
         preview.generation_diagnostics = candidate.integration_plan().err().unwrap_or_default();
         if matches!(
             request,
-            AssemblyChange::Bind(_) | AssemblyChange::Unbind { .. }
+            AssemblyChange::Bind(_)
+                | AssemblyChange::Unbind { .. }
+                | AssemblyChange::AddMappedInstance { .. }
+                | AssemblyChange::CompleteInstanceMapping { .. }
         ) {
             if matches!(request, AssemblyChange::Bind(_))
                 && !preview.generation_diagnostics.is_empty()
@@ -218,15 +234,27 @@ impl Workspace {
             let after = documents(&candidate)?;
             let after_index = XmlIndex::build(&after);
             let after_projection = project::build(&candidate, &after_index);
-            preview.after = after_projection
-                .events
-                .into_iter()
-                .filter(|e| {
-                    e.task
-                        .as_ref()
-                        .is_some_and(|t| preview.affected.contains(t))
-                })
-                .collect();
+            preview.after = if matches!(
+                request,
+                AssemblyChange::AddMappedInstance { .. }
+                    | AssemblyChange::CompleteInstanceMapping { .. }
+            ) {
+                after_projection
+                    .events
+                    .into_iter()
+                    .filter(|e| e.instance == preview.path)
+                    .collect()
+            } else {
+                after_projection
+                    .events
+                    .into_iter()
+                    .filter(|e| {
+                        e.task
+                            .as_ref()
+                            .is_some_and(|t| preview.affected.contains(t))
+                    })
+                    .collect()
+            };
         }
         Ok((preview, Some(candidate)))
     }

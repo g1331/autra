@@ -30,5 +30,6 @@ mod odx;
 mod protocol_oracles;
 mod r11_reference;
 mod rules;
+mod rx_signal_chain;
 mod variants;
 mod workspace;
