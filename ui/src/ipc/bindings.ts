@@ -233,6 +233,17 @@ export const commands = {
       request,
       revision,
     }),
+  previewRxSignalChain: (fingerprint: string, request: RxSignalChainRequest) =>
+    __TAURI_INVOKE<Reply<RxSignalChainPreview>>('preview_rx_signal_chain', {
+      fingerprint,
+      request,
+    }),
+  applyRxSignalChain: (fingerprint: string, request: RxSignalChainRequest, revision: string) =>
+    __TAURI_INVOKE<Reply<RxSignalChainApplyResult_Serialize>>('apply_rx_signal_chain', {
+      fingerprint,
+      request,
+      revision,
+    }),
   gatewayProjection: (fingerprint: string) =>
     __TAURI_INVOKE<Reply<GatewayProjection>>('gateway_projection', { fingerprint }),
   previewGatewayChange: (fingerprint: string, request: GatewayChange) =>
@@ -663,6 +674,42 @@ export type AssemblyChange =
         typePath: string;
       };
     } & {
+      addMappedInstance?: never;
+      addPort?: never;
+      addTask?: never;
+      bind?: never;
+      completeInstanceMapping?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({
+      addMappedInstance: {
+        composition: string;
+        name: string;
+        typePath: string;
+      };
+    } & {
+      addInstance?: never;
+      addPort?: never;
+      addTask?: never;
+      bind?: never;
+      completeInstanceMapping?: never;
+      connect?: never;
+      deleteInstance?: never;
+      disconnect?: never;
+      renameInstance?: never;
+      unbind?: never;
+    })
+  | ({
+      completeInstanceMapping: {
+        instancePath: string;
+      };
+    } & {
+      addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
@@ -679,9 +726,11 @@ export type AssemblyChange =
       };
     } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -693,9 +742,11 @@ export type AssemblyChange =
       };
     } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       disconnect?: never;
       renameInstance?: never;
@@ -703,8 +754,10 @@ export type AssemblyChange =
     })
   | ({ addPort: PortAddition } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -713,9 +766,11 @@ export type AssemblyChange =
     })
   | ({ connect: SwcConnectionEdit } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       deleteInstance?: never;
       disconnect?: never;
       renameInstance?: never;
@@ -727,9 +782,11 @@ export type AssemblyChange =
       };
     } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       renameInstance?: never;
@@ -737,8 +794,10 @@ export type AssemblyChange =
     })
   | ({ bind: EventBinding } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -752,9 +811,11 @@ export type AssemblyChange =
       };
     } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       addTask?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -767,8 +828,10 @@ export type AssemblyChange =
       };
     } & {
       addInstance?: never;
+      addMappedInstance?: never;
       addPort?: never;
       bind?: never;
+      completeInstanceMapping?: never;
       connect?: never;
       deleteInstance?: never;
       disconnect?: never;
@@ -3883,6 +3946,148 @@ export type Runnable = {
   bswTarget: BswTarget | null;
 };
 
+export type RxChainBlocker = {
+  code: string;
+  objectPath: string;
+  reason: LocalizedText;
+};
+
+export type RxChainImpactKind = 'sharedSwcTypeInstance' | 'existingSignalReader';
+
+export type RxChainInstanceImpact = {
+  kind: RxChainImpactKind;
+  instancePath: string;
+  objectPath: string;
+  reason: LocalizedText;
+};
+
+export type RxChainItemKind =
+  | 'comSignal'
+  | 'systemSignal'
+  | 'dataType'
+  | 'dataTypeMappingSet'
+  | 'portInterface'
+  | 'swcType'
+  | 'swcInstance'
+  | 'port'
+  | 'variableAccess'
+  | 'runnable'
+  | 'timingEvent'
+  | 'osTask'
+  | 'osEvent'
+  | 'timingSource'
+  | 'ecuMapping'
+  | 'rteInstance'
+  | 'eventToTaskMapping'
+  | 'signalMapping'
+  | 'comUserSignal';
+
+export type RxChainPlanItem = {
+  kind: RxChainItemKind;
+  path: string;
+  file: string | null;
+  detail: LocalizedText | null;
+};
+
+export type RxChainPortStrategy =
+  | { mode: 'reusePort'; portPath: string }
+  | { mode: 'createPort'; portName: string; interfacePath?: string | null };
+
+export type RxChainRunnableStrategy =
+  | { mode: 'reuseRunnable'; runnablePath: string }
+  | { mode: 'createRunnable'; runnableName: string; symbol: string; periodSeconds: string };
+
+export type RxChainSignalSummary = {
+  comSignalPath: string;
+  comPduPath: string;
+  systemSignalPath: string;
+  iSignalPath: string;
+  signalMappingPath: string;
+  systemPduPath: string;
+  framePath: string;
+  frameTriggerPath: string;
+  physicalChannelPath: string;
+  clusterPath: string;
+  nativeType: string;
+  bitLength: number;
+  timeoutMs: number;
+  initialValue: string;
+  scaleFactor: number | null;
+  scaleOffset: number | null;
+  unit: string | null;
+};
+
+export type RxChainTaskBindingStrategy =
+  | {
+      mode: 'reuseTask';
+      taskPath: string;
+      osEventPath?: string | null;
+      timingSourcePath?: string | null;
+      position?: number | null;
+    }
+  | {
+      mode: 'createTask';
+      taskName: string;
+      priority: number;
+      timingSourcePath?: string | null;
+      position?: number | null;
+    };
+
+export type RxSignalChainApplyResult =
+  RxSignalChainApplyResult_Serialize | RxSignalChainApplyResult_Deserialize;
+
+export type RxSignalChainApplyResult_Deserialize = {
+  workspace: WorkspaceView_Deserialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type RxSignalChainApplyResult_Serialize = {
+  workspace: WorkspaceView_Serialize;
+  path: string;
+  historyDepth: number;
+};
+
+export type RxSignalChainPreview = {
+  revision: string;
+  canApply: boolean;
+  primaryPath: string;
+  signal: RxChainSignalSummary | null;
+  reused: RxChainPlanItem[];
+  created: RxChainPlanItem[];
+  impactsOtherInstances: RxChainInstanceImpact[];
+  blockers: RxChainBlocker[];
+  files: SavePreviewFile[];
+  generationDiagnostics: PlanDiagnostic[];
+};
+
+export type RxSignalChainRequest = {
+  comSignalPath: string;
+  target: RxSignalChainTarget;
+};
+
+export type RxSignalChainTarget =
+  | {
+      mode: 'reuseInstance';
+      instancePath: string;
+      port: RxChainPortStrategy;
+      runnable: RxChainRunnableStrategy;
+      taskBinding?: RxChainTaskBindingStrategy | null;
+    }
+  | {
+      mode: 'createSwc';
+      packagePath?: string | null;
+      targetFile?: string | null;
+      typeName: string;
+      composition: string;
+      instanceName: string;
+      portName: string;
+      runnableName: string;
+      symbol: string;
+      periodSeconds: string;
+      taskBinding: RxChainTaskBindingStrategy;
+    };
+
 export type SaveOutcome = SaveOutcome_Serialize | SaveOutcome_Deserialize;
 
 export type SaveOutcome_Deserialize = {
@@ -5501,6 +5706,21 @@ export type CommandMap = {
       revision: Parameters<typeof commands.applyAssemblyChange>[2];
     };
     result: Awaited<ReturnType<typeof commands.applyAssemblyChange>>;
+  };
+  preview_rx_signal_chain: {
+    args: {
+      fingerprint: Parameters<typeof commands.previewRxSignalChain>[0];
+      request: Parameters<typeof commands.previewRxSignalChain>[1];
+    };
+    result: Awaited<ReturnType<typeof commands.previewRxSignalChain>>;
+  };
+  apply_rx_signal_chain: {
+    args: {
+      fingerprint: Parameters<typeof commands.applyRxSignalChain>[0];
+      request: Parameters<typeof commands.applyRxSignalChain>[1];
+      revision: Parameters<typeof commands.applyRxSignalChain>[2];
+    };
+    result: Awaited<ReturnType<typeof commands.applyRxSignalChain>>;
   };
   gateway_projection: {
     args: { fingerprint: Parameters<typeof commands.gatewayProjection>[0] };
