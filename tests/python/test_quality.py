@@ -2401,5 +2401,168 @@ class UiFileSizeRatchetTests(unittest.TestCase):
             self.assertEqual(errors, ["ui/index.html: 300 lines exceeds the 250-line limit"])
 
 
+class RustFileSizeRatchetTests(unittest.TestCase):
+    @staticmethod
+    def _write_lines(path: Path, count: int, *, crlf: bool = False) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ending = b"\r\n" if crlf else b"\n"
+        path.write_bytes((b"// line" + ending) * count)
+
+    def test_repository_rust_size_ratchet_passes_and_excludes_split_rx_chain(self):
+        self.assertEqual(quality.rust_file_size_errors(), [])
+        baseline = quality._load_rust_size_baseline(quality.ROOT)
+        for rel in baseline:
+            self.assertNotIn("rx_chain", rel, "split rx_chain modules must not be exempted")
+        rx_chain_files = [
+            quality.ROOT / "core/src/arxml/assembly/rx_chain.rs",
+            *sorted((quality.ROOT / "core/src/arxml/assembly/rx_chain").glob("*.rs")),
+        ]
+        self.assertTrue(rx_chain_files)
+        for path in rx_chain_files:
+            self.assertLess(
+                quality._count_lines(path),
+                900,
+                f"{path.relative_to(quality.ROOT).as_posix()} must stay under 900 lines",
+            )
+
+    def test_new_oversized_production_rust_files_fail_while_tests_are_exempt(self):
+        self.assertEqual(quality.RUST_SOURCE_MAX_LINES, 1500)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._write_lines(
+                root / "core/src/ok_core.rs",
+                quality.RUST_SOURCE_MAX_LINES,
+                crlf=True,
+            )
+            self._write_lines(root / "src-tauri/src/ok_desktop.rs", 200)
+            self._write_lines(root / "cli/src/ok_cli.rs", 200)
+            # Integration tests outside core/src, src-tauri/src, cli/src are not capped here.
+            self._write_lines(
+                root / "core/tests/it/large_test.rs",
+                quality.RUST_SOURCE_MAX_LINES + 500,
+            )
+            self.assertEqual(quality.rust_file_size_errors(root, baseline={}), [])
+
+            self._write_lines(
+                root / "core/src/too_big.rs",
+                quality.RUST_SOURCE_MAX_LINES + 1,
+            )
+            self._write_lines(
+                root / "src-tauri/src/nested/too_big.rs",
+                quality.RUST_SOURCE_MAX_LINES + 5,
+            )
+            self._write_lines(
+                root / "cli/src/too_big.rs",
+                quality.RUST_SOURCE_MAX_LINES + 10,
+            )
+            errors = quality.rust_file_size_errors(root, baseline={})
+            self.assertEqual(len(errors), 3, errors)
+            for prefix in (
+                f"core/src/too_big.rs: {quality.RUST_SOURCE_MAX_LINES + 1} lines exceeds",
+                f"src-tauri/src/nested/too_big.rs: {quality.RUST_SOURCE_MAX_LINES + 5} lines exceeds",
+                f"cli/src/too_big.rs: {quality.RUST_SOURCE_MAX_LINES + 10} lines exceeds",
+            ):
+                self.assertTrue(any(e.startswith(prefix) for e in errors), (prefix, errors))
+
+    def test_baselined_rust_ratchet_blocks_growth_and_enforces_cleanup_and_validity(self):
+        baseline = {
+            "core/src/legacy_big.rs": 1800,
+            "src-tauri/src/legacy_desktop.rs": 2100,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            core_legacy = root / "core/src/legacy_big.rs"
+            desktop_legacy = root / "src-tauri/src/legacy_desktop.rs"
+            self._write_lines(core_legacy, 1800)
+            self._write_lines(desktop_legacy, 2100)
+            self.assertEqual(quality.rust_file_size_errors(root, baseline=baseline), [])
+
+            # Shrinking while still > 1,500 lines passes.
+            self._write_lines(core_legacy, 1600)
+            self._write_lines(desktop_legacy, 1900)
+            self.assertEqual(quality.rust_file_size_errors(root, baseline=baseline), [])
+
+            # +1 line over cap fails immediately.
+            self._write_lines(core_legacy, 1801)
+            self._write_lines(desktop_legacy, 2101)
+            growth_errors = quality.rust_file_size_errors(root, baseline=baseline)
+            self.assertEqual(len(growth_errors), 2, growth_errors)
+            self.assertTrue(
+                any("core/src/legacy_big.rs: 1801 lines exceeds" in e for e in growth_errors),
+                growth_errors,
+            )
+            self.assertTrue(
+                any(
+                    "src-tauri/src/legacy_desktop.rs: 2101 lines exceeds" in e
+                    for e in growth_errors
+                ),
+                growth_errors,
+            )
+
+            # Dropping to <= 1,500 lines or deleting file requires removing the baseline entry.
+            self._write_lines(core_legacy, quality.RUST_SOURCE_MAX_LINES)
+            desktop_legacy.unlink()
+            cleanup_errors = quality.rust_file_size_errors(root, baseline=baseline)
+            self.assertEqual(len(cleanup_errors), 2, cleanup_errors)
+            self.assertTrue(
+                any("core/src/legacy_big.rs" in e and "remove it" in e for e in cleanup_errors),
+                cleanup_errors,
+            )
+            self.assertTrue(
+                any(
+                    "src-tauri/src/legacy_desktop.rs" in e and "no longer exists" in e
+                    for e in cleanup_errors
+                ),
+                cleanup_errors,
+            )
+
+            # Invalid caps and out-of-scope paths are rejected.
+            bad_errors = quality.rust_file_size_errors(
+                root,
+                baseline={
+                    "core/src/legacy_big.rs": quality.RUST_SOURCE_MAX_LINES,
+                    "core/tests/it/out_of_scope.rs": 2000,
+                },
+            )
+            self.assertEqual(len(bad_errors), 2, bad_errors)
+            self.assertTrue(any("invalid ratchet cap" in e for e in bad_errors), bad_errors)
+            self.assertTrue(any("out-of-scope entry" in e for e in bad_errors), bad_errors)
+
+    def test_source_quality_propagates_rust_file_size_failures(self):
+        import io
+        from contextlib import ExitStack, redirect_stdout
+
+        from autosar_tooling import documentation
+
+        with ExitStack() as stack:
+            for name in (
+                "commit_range_errors",
+                "source_paths",
+                "scoped_paths",
+                "document_size_errors",
+                "text_leak_errors",
+                "paired_tool_errors",
+            ):
+                stack.enter_context(patch.object(quality, name, return_value=[]))
+            stack.enter_context(patch.object(quality, "changed_files", return_value=set()))
+            stack.enter_context(patch.object(quality, "renamed_sources", return_value={}))
+            stack.enter_context(patch.object(documentation, "check", return_value=[]))
+            stack.enter_context(
+                patch.object(
+                    quality,
+                    "rust_file_size_errors",
+                    return_value=[
+                        "core/src/big.rs: 1600 lines exceeds the 1500-line Rust source limit"
+                    ],
+                )
+            )
+            with redirect_stdout(io.StringIO()):
+                errors = quality.check("base", scope="core")
+            self.assertEqual(
+                errors,
+                ["core/src/big.rs: 1600 lines exceeds the 1500-line Rust source limit"],
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
