@@ -872,6 +872,9 @@ describe('Configuration view ui:review coverage & hard geometry assertions (#135
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1080 });
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 720 });
     document.body.innerHTML = `
+      <header class="menubar">
+        <button type="button">文件</button>
+      </header>
       <div class="configuration-document">
         <div class="parameter-card">
           <span class="param-name">CanIfTxPduRef</span>
@@ -891,6 +894,12 @@ describe('Configuration view ui:review coverage & hard geometry assertions (#135
         <button data-testid="ref-combo-remove-btn">移除引用</button>
       </div>
     `;
+    mockRect(document.querySelector('header.menubar button'), {
+      left: 12,
+      top: 6,
+      right: 76,
+      bottom: 34,
+    });
     mockRect(document.querySelector('.configuration-document'), {
       left: 0,
       top: 0,

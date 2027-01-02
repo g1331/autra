@@ -101,8 +101,8 @@ export function auditConfigurationViewAssertions(options = {}) {
     '.ref-combo-popover .autra-badge',
     '.ref-peek-popover .autra-badge',
   ].join(',');
-  for (const badge of doc.querySelectorAll(badgeScopes)) {
-    if (!isVisible(badge)) continue;
+  const visibleBadges = [...doc.querySelectorAll(badgeScopes)].filter((el) => isVisible(el));
+  for (const badge of visibleBadges) {
     const rect = badge.getBoundingClientRect();
     const lines = countRenderedLines(badge);
     if (rect.height > 28 || lines > 1) {
@@ -116,11 +116,12 @@ export function auditConfigurationViewAssertions(options = {}) {
   }
 
   // 2. Topbar & configuration heading single-line / zero-wrapping check
-  const topbarItems = doc.querySelectorAll(
-    'header.menubar button, .document-tabs [role="tab"], .configuration-document > .document-heading [role="tab"]',
+  const topbarSelector =
+    'header.menubar button, .document-tabs [role="tab"], .configuration-document > .document-heading [role="tab"]';
+  const visibleTopbarItems = [...doc.querySelectorAll(topbarSelector)].filter((el) =>
+    isVisible(el),
   );
-  for (const item of topbarItems) {
-    if (!isVisible(item)) continue;
+  for (const item of visibleTopbarItems) {
     const rect = item.getBoundingClientRect();
     const labelText = (item.textContent || '').trim();
     const lines = labelText ? countRenderedLines(item) : 1;
@@ -135,8 +136,11 @@ export function auditConfigurationViewAssertions(options = {}) {
   }
 
   // 3. Parameter field-name harsh truncation check (no ellipsis / horizontal clipping)
-  for (const nameEl of doc.querySelectorAll('.parameter-card .param-name')) {
-    if (!isVisible(nameEl)) continue;
+  const paramNameSelector = '.parameter-card .param-name';
+  const visibleParamNames = [...doc.querySelectorAll(paramNameSelector)].filter((el) =>
+    isVisible(el),
+  );
+  for (const nameEl of visibleParamNames) {
     const style = win.getComputedStyle(nameEl);
     const hasEllipsis = style.textOverflow === 'ellipsis';
     const clippedX = nameEl.clientWidth > 0 && nameEl.scrollWidth > nameEl.clientWidth + 1;
@@ -157,7 +161,79 @@ export function auditConfigurationViewAssertions(options = {}) {
     }
   }
 
+  const checkPopoverControl = (
+    pop,
+    popRect,
+    sel,
+    { required = false, missingCategory = 'config-popover-control-missing', label = sel } = {},
+  ) => {
+    const child = pop.querySelector(sel);
+    if (!child || !isVisible(child)) {
+      if (required) {
+        violations.push({
+          category: missingCategory,
+          selector: `${describeEl(pop)} ${sel}`,
+          message: `Required popover control "${label}" is missing or hidden${fixtureId ? ` in ${fixtureId}` : ''}`,
+        });
+      }
+      return null;
+    }
+    const cr = child.getBoundingClientRect();
+    if (
+      cr.left < popRect.left - 1 ||
+      cr.top < popRect.top - 1 ||
+      cr.right > popRect.right + 1 ||
+      cr.bottom > popRect.bottom + 1 ||
+      cr.left < -1 ||
+      cr.top < -1 ||
+      cr.right > vw + 1 ||
+      cr.bottom > vh + 1
+    ) {
+      violations.push({
+        category: 'config-popover-control-clipped',
+        selector: `${describeEl(pop)} ${sel}`,
+        message: `Critical popover control clipped outside popover/viewport: child=[${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.right)},${Math.round(cr.bottom)}], popover=[${Math.round(popRect.left)},${Math.round(popRect.top)},${Math.round(popRect.right)},${Math.round(popRect.bottom)}], viewport=${vw}x${vh}`,
+      });
+    }
+    return child;
+  };
+
   // 4. Open SmartReferenceCombobox & ReferenceTargetPeek popovers strictly inside viewport
+  const requiredComboControls =
+    fixtureId === 'configuration/smart-ref-combobox-large-and-peek'
+      ? new Map([
+          [
+            '.ref-combo-search-input',
+            { missingCategory: 'config-combobox-search-missing', label: 'search input' },
+          ],
+          [
+            '[data-testid="ref-combo-window-bar"]',
+            { missingCategory: 'config-combobox-window-bar-missing', label: 'window bar' },
+          ],
+          [
+            '[data-testid="ref-combo-show-more-btn"]',
+            { missingCategory: 'config-combobox-show-more-missing', label: 'show more button' },
+          ],
+          [
+            '[data-testid="ref-combo-remove-btn"]',
+            { missingCategory: 'config-combobox-remove-missing', label: 'remove reference button' },
+          ],
+          [
+            '[data-testid="ref-combo-inline-peek"]',
+            { missingCategory: 'config-combobox-peek-missing', label: 'inline Peek pane' },
+          ],
+          [
+            '[data-testid="reference-peek-jump"]',
+            { missingCategory: 'config-peek-jump-missing', label: 'inline Peek jump button' },
+          ],
+        ])
+      : new Map([
+          [
+            '.ref-combo-search-input',
+            { missingCategory: 'config-combobox-search-missing', label: 'search input' },
+          ],
+        ]);
+
   const popovers = [...doc.querySelectorAll('.ref-combo-popover, .ref-peek-popover')].filter((el) =>
     isVisible(el),
   );
@@ -186,37 +262,80 @@ export function auditConfigurationViewAssertions(options = {}) {
       });
     }
 
-    const innerChecks = [
-      '.ref-combo-search-input',
-      '[data-testid="ref-combo-window-bar"]',
-      '[data-testid="ref-combo-show-more-btn"]',
-      '[data-testid="ref-combo-remove-btn"]',
-      '[data-testid="reference-peek-jump"]',
-    ];
-    for (const sel of innerChecks) {
-      const child = pop.querySelector(sel);
-      if (!child || !isVisible(child)) continue;
-      const cr = child.getBoundingClientRect();
-      if (
-        cr.left < rect.left - 1 ||
-        cr.top < rect.top - 1 ||
-        cr.right > rect.right + 1 ||
-        cr.bottom > rect.bottom + 1 ||
-        cr.left < -1 ||
-        cr.top < -1 ||
-        cr.right > vw + 1 ||
-        cr.bottom > vh + 1
-      ) {
-        violations.push({
-          category: 'config-popover-control-clipped',
-          selector: `${describeEl(pop)} ${sel}`,
-          message: `Critical popover control clipped outside popover/viewport: child=[${Math.round(cr.left)},${Math.round(cr.top)},${Math.round(cr.right)},${Math.round(cr.bottom)}], popover=[${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}], viewport=${vw}x${vh}`,
+    const isComboPopover = pop.classList.contains('ref-combo-popover');
+    const isPeekPopover = pop.classList.contains('ref-peek-popover');
+    if (isComboPopover) {
+      const comboControlChecks = [
+        '.ref-combo-search-input',
+        '[data-testid="ref-combo-window-bar"]',
+        '[data-testid="ref-combo-show-more-btn"]',
+        '[data-testid="ref-combo-remove-btn"]',
+        '[data-testid="ref-combo-inline-peek"]',
+        '[data-testid="reference-peek-jump"]',
+      ];
+      for (const sel of comboControlChecks) {
+        const req = requiredComboControls.get(sel);
+        checkPopoverControl(pop, rect, sel, {
+          required: Boolean(req),
+          missingCategory: req?.missingCategory,
+          label: req?.label ?? sel,
         });
       }
+    } else if (isPeekPopover) {
+      checkPopoverControl(pop, rect, '[data-testid="reference-peek-jump"]', {
+        required: true,
+        missingCategory: 'config-peek-jump-missing',
+        label: 'Peek jump button',
+      });
     }
   }
 
-  // 5. Fixture-specific required elements & contracts
+  // 5. Fixture-specific required elements & contracts (zero silent skips on empty selectors)
+  const fixtureSurfaceRequirements = {
+    'configuration/grouped-cards-provenance-locks': {
+      requireTopbar: true,
+      requireParamNames: true,
+      requireBadges: true,
+    },
+    'configuration/smart-ref-combobox-large-and-peek': {
+      requireTopbar: true,
+      requireParamNames: true,
+      requireBadges: true,
+    },
+    'configuration/structure-editor-searchable-ref': {
+      requireTopbar: true,
+      requireParamNames: false,
+      requireBadges: true,
+    },
+    'configuration/peek-after-capture': {
+      requireTopbar: true,
+      requireParamNames: true,
+      requireBadges: true,
+    },
+  };
+  const surfaceReq = fixtureId ? fixtureSurfaceRequirements[fixtureId] : null;
+  if (surfaceReq?.requireTopbar && visibleTopbarItems.length < 1) {
+    violations.push({
+      category: 'config-topbar-missing',
+      selector: topbarSelector,
+      message: `Expected at least 1 visible topbar/heading control in ${fixtureId}, found 0`,
+    });
+  }
+  if (surfaceReq?.requireParamNames && visibleParamNames.length < 1) {
+    violations.push({
+      category: 'config-param-name-missing',
+      selector: paramNameSelector,
+      message: `Expected at least 1 visible parameter field name in ${fixtureId}, found 0`,
+    });
+  }
+  if (surfaceReq?.requireBadges && visibleBadges.length < 1) {
+    violations.push({
+      category: 'config-badge-missing',
+      selector: badgeScopes,
+      message: `Expected at least 1 visible badge in ${fixtureId}, found 0`,
+    });
+  }
+
   if (fixtureId === 'configuration/grouped-cards-provenance-locks') {
     for (const group of ['attention', 'core', 'default']) {
       const groupEl = doc.querySelector(`[data-parameter-group="${group}"]`);
@@ -278,22 +397,6 @@ export function auditConfigurationViewAssertions(options = {}) {
           message: `Expected accurate total match count "1200 / 1200", got "${countText}"`,
         });
       }
-      const windowBar = comboPop.querySelector('[data-testid="ref-combo-window-bar"]');
-      if (!windowBar || !isVisible(windowBar)) {
-        violations.push({
-          category: 'config-combobox-window-bar-missing',
-          selector: '[data-testid="ref-combo-window-bar"]',
-          message: 'Expected visible truncation/show-more bar for 1,200-item candidate list',
-        });
-      }
-      const inlinePeek = comboPop.querySelector('[data-testid="ref-combo-inline-peek"]');
-      if (!inlinePeek || !isVisible(inlinePeek)) {
-        violations.push({
-          category: 'config-combobox-peek-missing',
-          selector: '[data-testid="ref-combo-inline-peek"]',
-          message: 'Expected visible inline ReferencePeekContent pane',
-        });
-      }
     }
   }
 
@@ -326,6 +429,17 @@ export function auditConfigurationViewAssertions(options = {}) {
           message: `Expected both pending (>=1) and existing (>=1) targets in StructureEditor combobox, found pending=${pendingItems.length}, existing=${existingItems.length}`,
         });
       }
+    }
+  }
+
+  if (fixtureId === 'configuration/peek-after-capture') {
+    const peekPop = doc.querySelector('[data-testid="reference-peek-popover"]');
+    if (!peekPop || !isVisible(peekPop)) {
+      violations.push({
+        category: 'config-peek-popover-missing',
+        selector: '[data-testid="reference-peek-popover"]',
+        message: `Expected visible standalone ReferenceTargetPeek popover in ${fixtureId}`,
+      });
     }
   }
 

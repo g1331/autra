@@ -230,6 +230,7 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
   color: var(--secondary);
 }
 
+.ref-combo-main,
 .ref-combo-command {
   display: flex;
   flex-direction: column;
@@ -469,7 +470,7 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
     display: flex;
     flex-direction: column;
   }
-  .ref-combo-popover.has-peek .ref-combo-command {
+  .ref-combo-popover.has-peek .ref-combo-main {
     flex: 1 1 auto;
     min-height: 88px;
   }
@@ -489,7 +490,7 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
     display: flex;
     flex-direction: column;
   }
-  .ref-combo-popover.has-peek .ref-combo-command {
+  .ref-combo-popover.has-peek .ref-combo-main {
     flex: 1 1 auto;
     min-height: 88px;
   }

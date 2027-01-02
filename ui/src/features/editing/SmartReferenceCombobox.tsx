@@ -610,6 +610,7 @@ export function SmartReferenceCombobox({
   const openStateRef = useRef(false);
   const skipCloseAutoFocusRef = useRef(false);
   const dismissedByOutsideRef = useRef(false);
+  const pendingWindowAdvanceRef = useRef(false);
 
   const annotated = useMemo(
     () => annotatedCandidates ?? annotateReferenceCandidates(candidates),
@@ -669,10 +670,25 @@ export function SmartReferenceCombobox({
     };
   }, [open, onOverlayOpenChange]);
 
+  useLayoutEffect(() => {
+    if (!open || !pendingWindowAdvanceRef.current) return;
+    pendingWindowAdvanceRef.current = false;
+    const input = searchInputRef.current;
+    if (!input) return;
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  }, [open, visibleLimit, visibleItems.length]);
+
   const setOpenState = useCallback(
     (next: boolean, restoreFocus = false) => {
       if (next && disabled) return;
       openStateRef.current = next;
+      pendingWindowAdvanceRef.current = false;
       if (next) {
         setQuery('');
         setVisibleLimit(baseRenderLimit);
@@ -696,11 +712,13 @@ export function SmartReferenceCombobox({
   };
 
   const handleQueryChange = (next: string) => {
+    pendingWindowAdvanceRef.current = false;
     setQuery(next);
     setVisibleLimit(baseRenderLimit);
   };
 
   const handleLoadMore = () => {
+    pendingWindowAdvanceRef.current = false;
     setVisibleLimit((prev) => prev + REFERENCE_LIST_LOAD_STEP);
     searchInputRef.current?.focus({ preventScroll: true });
   };
@@ -717,12 +735,8 @@ export function SmartReferenceCombobox({
     ) {
       event.preventDefault();
       event.stopPropagation();
-      const shownKeys = new Set(visibleItems.map((item) => item.key));
-      const nextItem = filtered.find((item) => !shownKeys.has(item.key));
+      pendingWindowAdvanceRef.current = true;
       setVisibleLimit((prev) => prev + REFERENCE_LIST_LOAD_STEP);
-      if (nextItem) {
-        setHighlightedKey(nextItem.key);
-      }
     }
   };
 
@@ -957,99 +971,103 @@ export function SmartReferenceCombobox({
             ) : null}
 
             <div className="ref-combo-body">
-              <Command
-                className="ref-combo-command"
-                label={name}
-                shouldFilter={false}
-                loop={remainingCount === 0}
-                vimBindings={false}
-                value={effectiveHighlightedKey}
-                onValueChange={setHighlightedKey}
-                onKeyDown={handleCommandKeyDown}
-              >
-                <div className="ref-combo-search">
-                  <Search size={iconSize.inline} aria-hidden="true" />
-                  <Command.Input
-                    ref={searchInputRef}
-                    className="ref-combo-search-input"
-                    value={query}
-                    onValueChange={handleQueryChange}
-                    aria-label={t('editor.reference.searchLabel', { name })}
-                    placeholder={t('editor.reference.searchPlaceholder')}
-                  />
-                  {annotated.length > 0 ? (
-                    <span className="ref-combo-count mono" data-testid="ref-combo-count">
-                      {t('editor.reference.candidateCount', {
-                        shown: filtered.length,
-                        total: annotated.length,
-                      })}
-                    </span>
-                  ) : null}
-                </div>
+              <div className="ref-combo-main">
+                <Command
+                  className="ref-combo-command"
+                  label={name}
+                  shouldFilter={false}
+                  loop={remainingCount === 0}
+                  vimBindings={false}
+                  value={effectiveHighlightedKey}
+                  onValueChange={setHighlightedKey}
+                  onKeyDown={handleCommandKeyDown}
+                >
+                  <div className="ref-combo-search">
+                    <Search size={iconSize.inline} aria-hidden="true" />
+                    <Command.Input
+                      ref={searchInputRef}
+                      className="ref-combo-search-input"
+                      value={query}
+                      onValueChange={handleQueryChange}
+                      aria-label={t('editor.reference.searchLabel', { name })}
+                      placeholder={t('editor.reference.searchPlaceholder')}
+                    />
+                    {annotated.length > 0 ? (
+                      <span className="ref-combo-count mono" data-testid="ref-combo-count">
+                        {t('editor.reference.candidateCount', {
+                          shown: filtered.length,
+                          total: annotated.length,
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
 
-                <Command.List className="ref-combo-list" label={name}>
-                  <Command.Empty className="ref-combo-empty">
-                    {annotated.length === 0
-                      ? t('editor.reference.noCandidates')
-                      : t('editor.reference.noMatches')}
-                  </Command.Empty>
-                  {visibleItems.map((item) => {
-                    const isCurrent = selectedKey === item.key;
-                    return (
-                      <Command.Item
-                        key={item.key}
-                        value={item.key}
-                        className="ref-combo-item"
-                        data-candidate-key={item.key}
-                        data-target-id={item.candidate.targetId}
-                        data-candidate-dest={item.candidate.dest}
-                        data-pending-target={item.isPendingCreation ? 'true' : undefined}
-                        data-current-selection={isCurrent ? 'true' : undefined}
-                        onMouseEnter={() => setHighlightedKey(item.key)}
-                        onSelect={() => handleSelectCandidate(item.candidate)}
-                      >
-                        <div className="ref-combo-item-top">
-                          <span className="ref-combo-item-title">
-                            {item.disambiguationParent ? (
-                              <span className="ref-combo-item-disambig mono">
-                                {item.disambiguationParent === '/'
-                                  ? '/'
-                                  : `${item.disambiguationParent}/`}
+                  <Command.List className="ref-combo-list" label={name}>
+                    <Command.Empty className="ref-combo-empty">
+                      {annotated.length === 0
+                        ? t('editor.reference.noCandidates')
+                        : t('editor.reference.noMatches')}
+                    </Command.Empty>
+                    {visibleItems.map((item) => {
+                      const isCurrent = selectedKey === item.key;
+                      return (
+                        <Command.Item
+                          key={item.key}
+                          value={item.key}
+                          className="ref-combo-item"
+                          data-candidate-key={item.key}
+                          data-target-id={item.candidate.targetId}
+                          data-candidate-dest={item.candidate.dest}
+                          data-pending-target={item.isPendingCreation ? 'true' : undefined}
+                          data-current-selection={isCurrent ? 'true' : undefined}
+                          onMouseEnter={() => setHighlightedKey(item.key)}
+                          onSelect={() => handleSelectCandidate(item.candidate)}
+                        >
+                          <div className="ref-combo-item-top">
+                            <span className="ref-combo-item-title">
+                              {item.disambiguationParent ? (
+                                <span className="ref-combo-item-disambig mono">
+                                  {item.disambiguationParent === '/'
+                                    ? '/'
+                                    : `${item.disambiguationParent}/`}
+                                </span>
+                              ) : null}
+                              <span className="ref-combo-item-name">
+                                {item.candidate.shortName}
                               </span>
-                            ) : null}
-                            <span className="ref-combo-item-name">{item.candidate.shortName}</span>
-                          </span>
-                          <span className="ref-combo-item-badges">
-                            {item.isPendingCreation ? (
-                              <Badge
-                                tone="info"
-                                emphasis="inline"
-                                icon={null}
-                                className="ref-combo-pending-badge"
-                                data-pending-target="true"
-                              >
-                                {t('editor.reference.pendingBadge')}
-                              </Badge>
-                            ) : null}
-                            {isCurrent ? (
-                              <span className="ref-combo-item-check" aria-hidden="true">
-                                <Check size={iconSize.inline} />
-                              </span>
-                            ) : null}
-                          </span>
-                        </div>
-                        <div className="ref-combo-item-sub">
-                          <span className="ref-combo-item-path mono" title={item.candidate.path}>
-                            {item.candidate.path}
-                          </span>
-                          <span className="ref-combo-item-dest mono" title={item.candidate.dest}>
-                            {item.candidate.dest}
-                          </span>
-                        </div>
-                      </Command.Item>
-                    );
-                  })}
-                </Command.List>
+                            </span>
+                            <span className="ref-combo-item-badges">
+                              {item.isPendingCreation ? (
+                                <Badge
+                                  tone="info"
+                                  emphasis="inline"
+                                  icon={null}
+                                  className="ref-combo-pending-badge"
+                                  data-pending-target="true"
+                                >
+                                  {t('editor.reference.pendingBadge')}
+                                </Badge>
+                              ) : null}
+                              {isCurrent ? (
+                                <span className="ref-combo-item-check" aria-hidden="true">
+                                  <Check size={iconSize.inline} />
+                                </span>
+                              ) : null}
+                            </span>
+                          </div>
+                          <div className="ref-combo-item-sub">
+                            <span className="ref-combo-item-path mono" title={item.candidate.path}>
+                              {item.candidate.path}
+                            </span>
+                            <span className="ref-combo-item-dest mono" title={item.candidate.dest}>
+                              {item.candidate.dest}
+                            </span>
+                          </div>
+                        </Command.Item>
+                      );
+                    })}
+                  </Command.List>
+                </Command>
                 {remainingCount > 0 ? (
                   <div className="ref-combo-window-bar" data-testid="ref-combo-window-bar">
                     <span className="ref-combo-window-note" data-copy-role="detail">
@@ -1063,6 +1081,19 @@ export function SmartReferenceCombobox({
                       size="sm"
                       className="ref-combo-show-more-btn"
                       data-testid="ref-combo-show-more-btn"
+                      onKeyDown={(event) => {
+                        if (
+                          (event.key === 'Enter' ||
+                            event.key === ' ' ||
+                            event.key === 'Spacebar') &&
+                          !event.nativeEvent.isComposing &&
+                          !event.repeat
+                        ) {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          handleLoadMore();
+                        }
+                      }}
                       onClick={handleLoadMore}
                     >
                       {t('editor.reference.showMore', {
@@ -1071,7 +1102,7 @@ export function SmartReferenceCombobox({
                     </Button>
                   </div>
                 ) : null}
-              </Command>
+              </div>
 
               {highlightedSummary ? (
                 <aside
