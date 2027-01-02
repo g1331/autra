@@ -10,9 +10,11 @@ import {
   HelpCircle,
   Info,
   Layers,
+  Link2,
   MessageSquareText,
   Play,
   RefreshCw,
+  X,
 } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useLocale } from '../../i18n';
@@ -27,12 +29,14 @@ import {
   clearFieldToAbsent,
   effectiveFieldLexeme,
   findStagedChange,
+  shortPathName,
   stageFieldLexeme,
 } from './model';
 import type { CommChannelInfo, CommFrameView, CommSignalView } from './model';
 import { buildCanSignalHandoff } from './model/testbenchHandoff';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import { CommSignalBitGrid } from './CommSignalBitGrid';
+import { RxSignalChainDialog } from './RxSignalChainDialog';
 import { disambiguateSignalLabels } from './signalLabelDisambiguation';
 
 const CLASSIC_DLC_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -170,6 +174,24 @@ export function CommFrameDetailPane({
   };
   const [expandedFrameCommentId, setExpandedFrameCommentId] = useState<string | null>(null);
   const [expandedSignalMetaId, setExpandedSignalMetaId] = useState<string | null>(null);
+  const [rxChainContext, setRxChainContext] = useState<{
+    comSignalPath: string;
+    signal: CommSignalView;
+    frame: CommFrameView;
+    channel:
+      | (Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> & {
+          controllerId?: number | null;
+        })
+      | null;
+  } | null>(null);
+  const [appliedChainFeedback, setAppliedChainFeedback] = useState<{
+    signalName: string;
+    comSignalPath: string;
+    frameName: string;
+    instancePath: string;
+    instanceName: string;
+    composition?: string;
+  } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -425,6 +447,58 @@ export function CommFrameDetailPane({
     }
   };
 
+  const canonicalComSignalPath = selectedSignal?.comSignalPath?.trim() || null;
+  const hasUnappliedDrafts = c.changes.length > 0 || c.integrationUnapplied;
+  const editCapabilityReason = c.actionReason?.('edit');
+  const rxConnectDisabledReason = !c.native
+    ? t('controller.error.desktopRequired')
+    : !c.workspace
+      ? t('shell.reason.noProject')
+      : c.busy
+        ? t('shell.busy', { operation: text(c.busy) })
+        : hasUnappliedDrafts
+          ? t('editor.sched.events.writeBlockedDrafts')
+          : editBlocked
+            ? text(c.actionReason('prepare-change'))
+            : editCapabilityReason
+              ? text(editCapabilityReason)
+              : c.assemblyProjection?.readOnlyReason
+                ? text(c.assemblyProjection.readOnlyReason)
+                : c.disabled
+                  ? t('editor.sched.events.writeBlockedBackend')
+                  : !canonicalComSignalPath
+                    ? t('editor.comm.rxChain.missingCanonicalSignal')
+                    : undefined;
+
+  const handleOpenRxSignalChain = () => {
+    if (!selectedSignal || !canonicalComSignalPath || rxConnectDisabledReason) return;
+    const assemblyNeedsLoad =
+      !c.assemblyProjection ||
+      Boolean(
+        c.projection?.inputFingerprint &&
+        c.assemblyProjectionFingerprint &&
+        c.assemblyProjectionFingerprint !== c.projection.inputFingerprint,
+      );
+    if (
+      assemblyNeedsLoad &&
+      c.assemblyProjectionStatus !== 'loading' &&
+      typeof c.loadAssemblyProjection === 'function'
+    ) {
+      void c.loadAssemblyProjection();
+    }
+    setRxChainContext({
+      comSignalPath: canonicalComSignalPath,
+      signal: selectedSignal,
+      frame,
+      channel,
+    });
+  };
+
+  const visibleChainFeedback =
+    appliedChainFeedback && appliedChainFeedback.frameName === frame.name
+      ? appliedChainFeedback
+      : null;
+
   const clampRatio = (r: number) => Math.max(MIN_SIGNAL_RATIO, Math.min(MAX_SIGNAL_RATIO, r));
   const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
   const dirIcon =
@@ -658,6 +732,63 @@ export function CommFrameDetailPane({
         </div>
       ) : null}
 
+      {visibleChainFeedback ? (
+        <Banner
+          tone="success"
+          className="comm-rx-chain-applied-banner"
+          data-testid="comm-rx-chain-applied-banner"
+        >
+          <div className="comm-rx-chain-applied-main">
+            <CircleCheck size={iconSize.inline} aria-hidden="true" />
+            <div className="comm-rx-chain-applied-copy">
+              <span className="comm-rx-chain-applied-title">
+                {t('editor.comm.rxChain.appliedBannerTitle', {
+                  signal: visibleChainFeedback.signalName,
+                  instance: visibleChainFeedback.instanceName,
+                })}
+              </span>
+              <span className="comm-rx-chain-applied-meta" data-copy-role="detail">
+                {t('editor.comm.rxChain.appliedBannerUndoSummary')}
+              </span>
+            </div>
+          </div>
+          <div className="comm-rx-chain-applied-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="comm-rx-chain-view-topology"
+              icon={<GitFork size={iconSize.inline - 1} aria-hidden="true" />}
+              onClick={() =>
+                c.focusScheduling({
+                  tab: 'assembly',
+                  composition: visibleChainFeedback.composition,
+                  instancePath: visibleChainFeedback.instancePath,
+                  delegation: false,
+                })
+              }
+            >
+              {t('editor.comm.rxChain.viewTopologyAction')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              data-testid="comm-rx-chain-test-virtual-ecu"
+              icon={<Play size={iconSize.inline - 1} aria-hidden="true" />}
+              onClick={handleTestRxInVirtualEcu}
+            >
+              {t('editor.comm.testInVirtualEcu')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={t('action.close')}
+              icon={<X size={iconSize.inline - 1} aria-hidden="true" />}
+              onClick={() => setAppliedChainFeedback(null)}
+            />
+          </div>
+        </Banner>
+      ) : null}
+
       <div
         ref={splitBodyRef}
         className="comm-detail-split-body"
@@ -684,6 +815,18 @@ export function CommFrameDetailPane({
             selectedSignal &&
             c.dbcPostCreateHandoff?.kind !== 'ambiguous-rx' ? (
               <div className="comm-subhead-actions">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="comm-rx-connect-btn"
+                  data-testid="comm-rx-connect-to-swc"
+                  icon={<Link2 size={iconSize.inline - 1} aria-hidden="true" />}
+                  disabled={Boolean(rxConnectDisabledReason)}
+                  disabledReason={rxConnectDisabledReason}
+                  onClick={handleOpenRxSignalChain}
+                >
+                  {t('editor.comm.connectToSwc')}
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1397,6 +1540,29 @@ export function CommFrameDetailPane({
           />
         </div>
       </div>
+
+      {rxChainContext ? (
+        <RxSignalChainDialog
+          controller={c}
+          signal={rxChainContext.signal}
+          frame={rxChainContext.frame}
+          channel={rxChainContext.channel}
+          comSignalPath={rxChainContext.comSignalPath}
+          onClose={() => setRxChainContext(null)}
+          onApplied={({ instancePath, composition }) => {
+            const ctx = rxChainContext;
+            setRxChainContext(null);
+            setAppliedChainFeedback({
+              signalName: ctx.signal.name,
+              comSignalPath: ctx.comSignalPath,
+              frameName: ctx.frame.name,
+              instancePath,
+              instanceName: shortPathName(instancePath) || instancePath,
+              composition,
+            });
+          }}
+        />
+      ) : null}
     </section>
   );
 }

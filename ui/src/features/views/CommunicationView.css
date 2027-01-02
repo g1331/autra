@@ -1509,8 +1509,8 @@
 }
 
 .comm-stage button.autra-btn.autra-btn-ghost.comm-subhead-action {
-  min-height: 22px;
-  height: 22px;
+  min-height: var(--control-height-sm);
+  height: var(--control-height-sm);
   min-width: 0;
   padding: 0 var(--space-1);
   font-size: var(--font-size-xs);
