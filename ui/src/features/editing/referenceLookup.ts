@@ -50,10 +50,15 @@ export function sameReferenceState(
   return false;
 }
 
+export type SearchableReferenceTarget = ReferenceTarget & {
+  /** Set when this candidate represents a pending `create-instance` change in the current batch. */
+  pendingCreationId?: string;
+};
+
 export type AnnotatedReferenceCandidate = {
   /** Stable key `${targetId}:${dest}`. */
   key: string;
-  candidate: ReferenceTarget;
+  candidate: SearchableReferenceTarget;
   /** True when more than one candidate shares `shortName`. */
   hasDuplicateShortName: boolean;
   /** True when the same `targetId` appears with multiple distinct `DEST` values. */
@@ -64,6 +69,12 @@ export type AnnotatedReferenceCandidate = {
   disambiguatedLabel: string;
   /** Parent path excluding the trailing segment, or `''` for root-level objects. */
   parentPath: string;
+  /** True when this candidate represents a pending created container rather than an existing projection object. */
+  isPendingCreation?: boolean;
+  /** Precomputed lowercase search keys for large candidate sets. */
+  shortNameLower?: string;
+  pathLower?: string;
+  destLower?: string;
 };
 
 function splitParentSegments(path: string): string[] {
@@ -133,9 +144,9 @@ function computeDisambiguationParents(paths: readonly string[]): Map<string, str
  * distinguishing parent path context whenever multiple candidates share the same `shortName`.
  */
 export function annotateReferenceCandidates(
-  candidates: readonly ReferenceTarget[],
+  candidates: readonly SearchableReferenceTarget[],
 ): AnnotatedReferenceCandidate[] {
-  const byShortName = new Map<string, ReferenceTarget[]>();
+  const byShortName = new Map<string, SearchableReferenceTarget[]>();
   const targetIdCounts = new Map<string, number>();
 
   for (const candidate of candidates) {
@@ -175,6 +186,10 @@ export function annotateReferenceCandidates(
       disambiguationParent,
       disambiguatedLabel,
       parentPath: parentPathOf(candidate.path),
+      isPendingCreation: Boolean(candidate.pendingCreationId),
+      shortNameLower: candidate.shortName.toLocaleLowerCase(),
+      pathLower: candidate.path.toLocaleLowerCase(),
+      destLower: candidate.dest.toLocaleLowerCase(),
     };
   });
 }
@@ -280,9 +295,9 @@ export function filterReferenceCandidates(
   for (let index = 0; index < candidates.length; index += 1) {
     const item = candidates[index];
     const { shortName, path, dest } = item.candidate;
-    const shortLower = shortName.toLocaleLowerCase();
-    const pathLower = path.toLocaleLowerCase();
-    const destLower = dest.toLocaleLowerCase();
+    const shortLower = item.shortNameLower ?? shortName.toLocaleLowerCase();
+    const pathLower = item.pathLower ?? path.toLocaleLowerCase();
+    const destLower = item.destLower ?? dest.toLocaleLowerCase();
 
     let total = 0;
     let matched = true;
@@ -330,6 +345,15 @@ export type ResolvedReferenceStatus =
       targetId: string;
       object: ObjectProjection;
       candidate: AnnotatedReferenceCandidate | null;
+    }
+  | {
+      status: 'resolved-pending';
+      rawPath: string;
+      dest: string;
+      changeId: string;
+      shortName: string;
+      candidate: AnnotatedReferenceCandidate;
+      pathStale: boolean;
     }
   | {
       status: 'unresolved';
@@ -459,6 +483,22 @@ export function classifyReferenceState(
     };
   }
   if (reference.target.kind !== 'existing') {
+    const changeId = reference.target.changeId;
+    const matchedPending = candidates?.find(
+      (item) =>
+        item.candidate.pendingCreationId === changeId && item.candidate.dest === reference.dest,
+    );
+    if (matchedPending) {
+      return {
+        status: 'resolved-pending',
+        rawPath: reference.rawPath,
+        dest: reference.dest,
+        changeId,
+        shortName: matchedPending.candidate.shortName,
+        candidate: matchedPending,
+        pathStale: matchedPending.candidate.path !== reference.rawPath,
+      };
+    }
     return {
       status: 'unresolved',
       rawPath: reference.rawPath,

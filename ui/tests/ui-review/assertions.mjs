@@ -46,6 +46,7 @@ import {
   VALID_COPY_ROLES,
 } from '../copy-guardrails.mjs';
 import { runToastInteractiveAssertions } from './toast-assertions.mjs';
+import { runConfigurationAssertions } from './configuration-assertions.mjs';
 
 /**
  * Shared candidate selectors audited by Gate G2 (left accent stripe prohibition).
@@ -3224,6 +3225,11 @@ export async function runDomHardAssertions(
   const toastViolations = await runToastInteractiveAssertions(page, { fixtureId });
   if (toastViolations.length > 0) {
     domAudit.violations.push(...toastViolations);
+  }
+
+  const configViolations = await runConfigurationAssertions(page, { fixtureId });
+  if (configViolations.length > 0) {
+    domAudit.violations.push(...configViolations);
   }
 
   return domAudit;

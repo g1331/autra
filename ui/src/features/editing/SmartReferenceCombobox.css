@@ -104,7 +104,8 @@ button.ref-combo-trigger[aria-invalid='true']:not(:disabled):not([aria-disabled=
   flex: 1;
   overflow: hidden;
 }
-.ref-combo-unresolved-badge {
+.ref-combo-unresolved-badge,
+.ref-combo-pending-badge {
   flex: none;
 }
 .ref-combo-trigger-raw {
@@ -353,6 +354,12 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
 .ref-combo-list [cmdk-item].ref-combo-item[data-selected='true'] .ref-combo-item-check {
   color: var(--selection-text);
 }
+.ref-combo-item-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex: none;
+}
 .ref-combo-item-check {
   display: inline-flex;
   align-items: center;
@@ -383,6 +390,41 @@ button.ref-combo-trigger[data-state='open'] .ref-combo-chevron {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.ref-combo-window-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
+  border-top: var(--border-width) solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.ref-combo-window-note {
+  min-width: 0;
+  flex: 1 1 auto;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-sm);
+  color: var(--secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ref-combo-window-bar button.autra-btn.autra-btn-ghost.ref-combo-show-more-btn {
+  flex: none;
+  font-size: var(--font-size-xs);
+  color: var(--link-fg);
+  padding: 0 6px;
+}
+.ref-combo-window-bar
+  button.autra-btn.autra-btn-ghost.ref-combo-show-more-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--hover);
+  color: var(--link-fg-hover);
 }
 
 .ref-combo-peek-pane {
@@ -672,7 +714,15 @@ button.autra-btn.autra-btn-ghost.ref-peek-trigger[data-state='open'] {
   color: var(--link-fg-hover);
 }
 
-/* Read-only reference cell & FieldDetails inline Peek alignment */
+/* Read-only reference cell, StructureEditor reference row & FieldDetails inline Peek alignment */
+.structure-ref-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  min-width: 0;
+  width: 100%;
+}
 .readonly-ref-cell {
   display: inline-flex;
   align-items: center;

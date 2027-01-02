@@ -14,6 +14,7 @@ import { buildReviewGates } from './review-gates.mjs';
 import { buildBasicViewFixtures } from './views-basic.mjs';
 import { buildAdvancedViewAndModalFixtures } from './views-advanced.mjs';
 import { buildToastReviewFixtures } from './toast-review.mjs';
+import { buildConfigurationReviewFixtures } from './configuration-review.mjs';
 
 export const ORTHOGONAL_BASELINES = [
   {
@@ -54,6 +55,7 @@ export const UI_STATE_FIXTURES = [
   ...baseFixtures,
   ...buildReviewGates(baseFixtures),
   ...buildToastReviewFixtures(),
+  ...buildConfigurationReviewFixtures(),
 ];
 const fullMatrix = ['dark', 'light'].flatMap((theme) =>
   ['zh-CN', 'en'].flatMap((language) =>

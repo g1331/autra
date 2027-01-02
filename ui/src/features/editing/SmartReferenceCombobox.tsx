@@ -16,7 +16,6 @@ import type {
   FieldDescriptor,
   ProjectProjection,
   ReferenceState,
-  ReferenceTarget,
 } from '../../ipc/types';
 import { Badge, Button } from '../../shared/ui';
 import { iconSize } from '../../shared/ui/icons';
@@ -28,10 +27,16 @@ import {
   filterReferenceCandidates,
   type AnnotatedReferenceCandidate,
   type ObjectPeekSummary,
+  type SearchableReferenceTarget,
 } from './referenceLookup';
 
 const PEEK_HOVER_OPEN_MS = 100;
 const PEEK_HOVER_CLOSE_MS = 160;
+
+/** Default initial rendered `<Command.Item>` cap for large candidate lists (>= 1,000 targets). */
+export const REFERENCE_LIST_INITIAL_LIMIT = 100;
+/** Incremental batch size when the user requests additional rendered items. */
+export const REFERENCE_LIST_LOAD_STEP = 100;
 
 function immediateParentSegment(path: string): string | null {
   const segments = path.split('/').filter(Boolean);
@@ -534,17 +539,23 @@ export function ReferenceTargetPeek({
 export type SmartReferenceComboboxProps = {
   projection: ProjectProjection | null | undefined;
   changes?: readonly ConfigurationChange[];
-  field: FieldDescriptor;
+  field: Pick<FieldDescriptor, 'fieldId'>;
   reference: ReferenceState | null | undefined;
-  candidates: readonly ReferenceTarget[];
+  candidates: readonly SearchableReferenceTarget[];
   /** Optional pre-annotated candidates (reused from parent to avoid duplicate disambiguation). */
   annotatedCandidates?: readonly AnnotatedReferenceCandidate[];
   name: string;
   id: string;
   invalid: boolean;
   errorId?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  disabledReason?: string;
   busy?: boolean;
-  onSelectCandidate: (candidate: ReferenceTarget) => void;
+  busyReason?: string;
+  /** Optional override for initial rendered item window size (defaults to REFERENCE_LIST_INITIAL_LIMIT). */
+  initialRenderLimit?: number;
+  onSelectCandidate: (candidate: SearchableReferenceTarget) => void;
   onRemoveReference: () => void;
   onSelectObject: (objectId: string) => unknown;
   onFocus?: FocusEventHandler<HTMLButtonElement>;
@@ -558,7 +569,7 @@ export type SmartReferenceComboboxProps = {
 /**
  * Searchable reference combobox built on Radix Popover + cmdk Command with
  * same-shortName disambiguation, DEST key preservation, broken-reference preservation,
- * and live inline target Peek preview.
+ * windowed rendering for large projects, and live inline target Peek preview.
  */
 export function SmartReferenceCombobox({
   projection,
@@ -571,7 +582,12 @@ export function SmartReferenceCombobox({
   id,
   invalid,
   errorId,
+  placeholder,
+  disabled = false,
+  disabledReason,
   busy = false,
+  busyReason,
+  initialRenderLimit,
   onSelectCandidate,
   onRemoveReference,
   onSelectObject,
@@ -584,9 +600,11 @@ export function SmartReferenceCombobox({
 }: SmartReferenceComboboxProps) {
   const { t } = useLocale();
   const popupId = useId();
+  const baseRenderLimit = Math.max(1, initialRenderLimit ?? REFERENCE_LIST_INITIAL_LIMIT);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedKey, setHighlightedKey] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState(baseRenderLimit);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const openStateRef = useRef(false);
@@ -604,16 +622,40 @@ export function SmartReferenceCombobox({
   const filtered = useMemo(() => filterReferenceCandidates(annotated, query), [annotated, query]);
 
   const selectedKey =
-    status.status === 'resolved' && status.candidate ? status.candidate.key : null;
+    (status.status === 'resolved' || status.status === 'resolved-pending') && status.candidate
+      ? status.candidate.key
+      : null;
+
+  const { visibleItems, remainingCount } = useMemo(() => {
+    if (filtered.length <= visibleLimit) {
+      return { visibleItems: filtered, remainingCount: 0 };
+    }
+    const sliced = filtered.slice(0, visibleLimit);
+    if (selectedKey && !sliced.some((item) => item.key === selectedKey)) {
+      const selectedItem = filtered.find((item) => item.key === selectedKey);
+      if (selectedItem) {
+        const pinnedWindow = [selectedItem, ...filtered.slice(0, Math.max(0, visibleLimit - 1))];
+        return {
+          visibleItems: pinnedWindow,
+          remainingCount: filtered.length - pinnedWindow.length,
+        };
+      }
+    }
+    return {
+      visibleItems: sliced,
+      remainingCount: filtered.length - sliced.length,
+    };
+  }, [filtered, visibleLimit, selectedKey]);
+
   const effectiveHighlighted = useMemo(() => {
-    if (filtered.length === 0) return null;
-    return filtered.find((item) => item.key === highlightedKey) ?? filtered[0];
-  }, [filtered, highlightedKey]);
+    if (visibleItems.length === 0) return null;
+    return visibleItems.find((item) => item.key === highlightedKey) ?? visibleItems[0];
+  }, [visibleItems, highlightedKey]);
   const effectiveHighlightedKey = effectiveHighlighted?.key ?? '';
 
   const highlightedSummary = useMemo(
     () =>
-      open && effectiveHighlighted
+      open && effectiveHighlighted && !effectiveHighlighted.isPendingCreation
         ? extractObjectPeekSummary(projection, effectiveHighlighted.candidate.targetId, t, changes)
         : null,
     [open, effectiveHighlighted, projection, t, changes],
@@ -629,27 +671,63 @@ export function SmartReferenceCombobox({
 
   const setOpenState = useCallback(
     (next: boolean, restoreFocus = false) => {
+      if (next && disabled) return;
       openStateRef.current = next;
       if (next) {
         setQuery('');
+        setVisibleLimit(baseRenderLimit);
         setHighlightedKey(selectedKey ?? annotated[0]?.key ?? '');
         onPinIssueField?.();
       } else {
         setQuery('');
+        setVisibleLimit(baseRenderLimit);
       }
       setOpen(next);
       if (!next && restoreFocus) {
         triggerRef.current?.focus({ preventScroll: true });
       }
     },
-    [annotated, onPinIssueField, selectedKey],
+    [annotated, baseRenderLimit, disabled, onPinIssueField, selectedKey],
   );
 
   const handleOpenChange = (next: boolean) => {
+    if (next && disabled) return;
     setOpenState(next, false);
   };
 
+  const handleQueryChange = (next: string) => {
+    setQuery(next);
+    setVisibleLimit(baseRenderLimit);
+  };
+
+  const handleLoadMore = () => {
+    setVisibleLimit((prev) => prev + REFERENCE_LIST_LOAD_STEP);
+    searchInputRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleCommandKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      event.key === 'ArrowDown' &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      remainingCount > 0 &&
+      visibleItems.length > 0 &&
+      effectiveHighlightedKey === visibleItems[visibleItems.length - 1].key
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      const shownKeys = new Set(visibleItems.map((item) => item.key));
+      const nextItem = filtered.find((item) => !shownKeys.has(item.key));
+      setVisibleLimit((prev) => prev + REFERENCE_LIST_LOAD_STEP);
+      if (nextItem) {
+        setHighlightedKey(nextItem.key);
+      }
+    }
+  };
+
   const handleTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
     if (open && event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -676,8 +754,8 @@ export function SmartReferenceCombobox({
     }
   };
 
-  const handleSelectCandidate = (candidate: ReferenceTarget) => {
-    if (!busy) {
+  const handleSelectCandidate = (candidate: SearchableReferenceTarget) => {
+    if (!busy && !disabled) {
       onRememberFocus?.();
       onSelectCandidate(candidate);
     }
@@ -685,7 +763,7 @@ export function SmartReferenceCombobox({
   };
 
   const handleRemoveReference = () => {
-    if (!busy) {
+    if (!busy && !disabled) {
       onRememberFocus?.();
       onRemoveReference();
     }
@@ -700,28 +778,34 @@ export function SmartReferenceCombobox({
 
   const triggerTitle =
     reference?.state === 'explicit' ? `${reference.rawPath} · DEST=${reference.dest}` : undefined;
+  const effectiveTriggerTitle =
+    disabled && disabledReason?.trim() ? disabledReason.trim() : triggerTitle;
+  const effectiveBusyReason = busy
+    ? busyReason?.trim() || t('editor.reference.busyDisabled')
+    : undefined;
   const resolvedParent =
     status.status === 'resolved' && !status.candidate?.disambiguationParent
       ? immediateParentSegment(status.rawPath)
       : null;
 
   return (
-    <Popover.Root open={open} onOpenChange={handleOpenChange} modal={false}>
+    <Popover.Root open={open && !disabled} onOpenChange={handleOpenChange} modal={false}>
       <Popover.Trigger
         ref={triggerRef}
         type="button"
         id={id}
         className="ref-combo-trigger"
         role="combobox"
+        disabled={disabled}
         aria-label={name}
         aria-invalid={invalid}
         aria-describedby={invalid ? errorId : undefined}
-        aria-expanded={open}
+        aria-expanded={open && !disabled}
         aria-controls={popupId}
         aria-haspopup="listbox"
         data-field-id={field.fieldId}
         data-reference-status={status.status}
-        title={triggerTitle}
+        title={effectiveTriggerTitle}
         onFocus={onFocus}
         onKeyDown={handleTriggerKeyDown}
       >
@@ -742,6 +826,33 @@ export function SmartReferenceCombobox({
                 {resolvedParent ? `${resolvedParent} · ${status.dest}` : status.dest}
               </span>
             </>
+          ) : status.status === 'resolved-pending' ? (
+            <>
+              <Badge
+                tone="info"
+                emphasis="inline"
+                icon={null}
+                className="ref-combo-pending-badge"
+                data-pending-target="true"
+              >
+                {t('editor.reference.pendingBadge')}
+              </Badge>
+              <span className="ref-combo-trigger-primary">
+                {status.candidate.disambiguationParent ? (
+                  <span className="ref-combo-trigger-prefix mono">
+                    {status.candidate.disambiguationParent === '/'
+                      ? '/'
+                      : `${status.candidate.disambiguationParent}/`}
+                  </span>
+                ) : null}
+                <span className="ref-combo-trigger-name">{status.shortName}</span>
+              </span>
+              <span className="ref-combo-trigger-meta mono">
+                {status.pathStale
+                  ? `${t('editor.reference.pendingPathStale')} · ${status.dest}`
+                  : status.dest}
+              </span>
+            </>
           ) : status.status === 'unresolved' ? (
             <span className="ref-combo-trigger-unresolved" data-reference-unresolved="true">
               <Badge
@@ -757,7 +868,7 @@ export function SmartReferenceCombobox({
             </span>
           ) : (
             <span className="ref-combo-trigger-placeholder" data-placeholder="">
-              {t('editor.objects.chooseTarget')}
+              {placeholder ?? t('editor.objects.chooseTarget')}
             </span>
           )}
         </span>
@@ -765,7 +876,7 @@ export function SmartReferenceCombobox({
           <ChevronDown size={iconSize.inline} />
         </span>
       </Popover.Trigger>
-      {open ? (
+      {open && !disabled ? (
         <Popover.Portal>
           <Popover.Content
             id={popupId}
@@ -850,10 +961,11 @@ export function SmartReferenceCombobox({
                 className="ref-combo-command"
                 label={name}
                 shouldFilter={false}
-                loop
+                loop={remainingCount === 0}
                 vimBindings={false}
                 value={effectiveHighlightedKey}
                 onValueChange={setHighlightedKey}
+                onKeyDown={handleCommandKeyDown}
               >
                 <div className="ref-combo-search">
                   <Search size={iconSize.inline} aria-hidden="true" />
@@ -861,12 +973,12 @@ export function SmartReferenceCombobox({
                     ref={searchInputRef}
                     className="ref-combo-search-input"
                     value={query}
-                    onValueChange={setQuery}
+                    onValueChange={handleQueryChange}
                     aria-label={t('editor.reference.searchLabel', { name })}
                     placeholder={t('editor.reference.searchPlaceholder')}
                   />
                   {annotated.length > 0 ? (
-                    <span className="ref-combo-count mono">
+                    <span className="ref-combo-count mono" data-testid="ref-combo-count">
                       {t('editor.reference.candidateCount', {
                         shown: filtered.length,
                         total: annotated.length,
@@ -881,7 +993,7 @@ export function SmartReferenceCombobox({
                       ? t('editor.reference.noCandidates')
                       : t('editor.reference.noMatches')}
                   </Command.Empty>
-                  {filtered.map((item) => {
+                  {visibleItems.map((item) => {
                     const isCurrent = selectedKey === item.key;
                     return (
                       <Command.Item
@@ -891,6 +1003,7 @@ export function SmartReferenceCombobox({
                         data-candidate-key={item.key}
                         data-target-id={item.candidate.targetId}
                         data-candidate-dest={item.candidate.dest}
+                        data-pending-target={item.isPendingCreation ? 'true' : undefined}
                         data-current-selection={isCurrent ? 'true' : undefined}
                         onMouseEnter={() => setHighlightedKey(item.key)}
                         onSelect={() => handleSelectCandidate(item.candidate)}
@@ -906,11 +1019,24 @@ export function SmartReferenceCombobox({
                             ) : null}
                             <span className="ref-combo-item-name">{item.candidate.shortName}</span>
                           </span>
-                          {isCurrent ? (
-                            <span className="ref-combo-item-check" aria-hidden="true">
-                              <Check size={iconSize.inline} />
-                            </span>
-                          ) : null}
+                          <span className="ref-combo-item-badges">
+                            {item.isPendingCreation ? (
+                              <Badge
+                                tone="info"
+                                emphasis="inline"
+                                icon={null}
+                                className="ref-combo-pending-badge"
+                                data-pending-target="true"
+                              >
+                                {t('editor.reference.pendingBadge')}
+                              </Badge>
+                            ) : null}
+                            {isCurrent ? (
+                              <span className="ref-combo-item-check" aria-hidden="true">
+                                <Check size={iconSize.inline} />
+                              </span>
+                            ) : null}
+                          </span>
                         </div>
                         <div className="ref-combo-item-sub">
                           <span className="ref-combo-item-path mono" title={item.candidate.path}>
@@ -924,6 +1050,27 @@ export function SmartReferenceCombobox({
                     );
                   })}
                 </Command.List>
+                {remainingCount > 0 ? (
+                  <div className="ref-combo-window-bar" data-testid="ref-combo-window-bar">
+                    <span className="ref-combo-window-note" data-copy-role="detail">
+                      {t('editor.reference.windowSummary', {
+                        shown: visibleItems.length,
+                        matched: filtered.length,
+                      })}
+                    </span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="ref-combo-show-more-btn"
+                      data-testid="ref-combo-show-more-btn"
+                      onClick={handleLoadMore}
+                    >
+                      {t('editor.reference.showMore', {
+                        count: Math.min(REFERENCE_LIST_LOAD_STEP, remainingCount),
+                      })}
+                    </Button>
+                  </div>
+                ) : null}
               </Command>
 
               {highlightedSummary ? (
@@ -950,7 +1097,7 @@ export function SmartReferenceCombobox({
                   data-testid="ref-combo-remove-btn"
                   icon={<Trash2 size={iconSize.inline} />}
                   disabled={busy}
-                  disabledReason={busy ? t('editor.container.unapplied') : undefined}
+                  disabledReason={effectiveBusyReason}
                   onClick={handleRemoveReference}
                 >
                   {t('editor.objects.removeReference')}
