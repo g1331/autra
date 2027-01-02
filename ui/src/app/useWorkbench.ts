@@ -275,6 +275,8 @@ function useWorkbenchController() {
     setHandoffImportDestination: field('handoffImportDestination'),
     setProjectPreview: field('projectPreview'),
     setDbcProjectPreview: field('dbcProjectPreview'),
+    setDbcSelectedRxSignal: field('dbcSelectedRxSignal'),
+    setDbcPostCreateHandoff: field('dbcPostCreateHandoff'),
     setDbcExportPreview: field('dbcExportPreview'),
     setDbcExportDirectory: field('dbcExportDirectory'),
     setDbcDeltaTargetChannel: resettingSetter('dbcDeltaTargetChannel', DBC_DELTA_PREVIEW_RESET),
@@ -510,8 +512,40 @@ function useWorkbenchController() {
     setIntegrationPreviewPath: field('integrationPreviewPath'),
     setEcuImportDirectory: field('ecuImportDirectory'),
     setIntegrationUnapplied: field('integrationUnapplied'),
-    setProjectName: field('projectName'),
-    setProjectDirectory: field('projectDirectory'),
+    setProjectName: (next: SetStateAction<string>) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.projectName) : next;
+      if (
+        current.projectPreviewKind === 'dbc' &&
+        (current.dbcProjectPreview || current.projectPreview)
+      ) {
+        session.patchState({
+          projectName: resolved,
+          projectPreview: null,
+          dbcProjectPreview: null,
+          dbcSelectedRxSignal: null,
+        });
+      } else {
+        session.patchState({ projectName: resolved });
+      }
+    },
+    setProjectDirectory: (next: SetStateAction<string>) => {
+      const current = session.stateRef.current;
+      const resolved = typeof next === 'function' ? next(current.projectDirectory) : next;
+      if (
+        current.projectPreviewKind === 'dbc' &&
+        (current.dbcProjectPreview || current.projectPreview)
+      ) {
+        session.patchState({
+          projectDirectory: resolved,
+          projectPreview: null,
+          dbcProjectPreview: null,
+          dbcSelectedRxSignal: null,
+        });
+      } else {
+        session.patchState({ projectDirectory: resolved });
+      }
+    },
     setInitAppScaffold: field('initAppScaffold'),
     setPendingLdfPath: field('pendingLdfPath'),
     setImportPaths: field('importPaths'),

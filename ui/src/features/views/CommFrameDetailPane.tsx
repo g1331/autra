@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   CircleCheck,
   GitFork,
@@ -648,6 +649,18 @@ export function CommFrameDetailPane({
             >
               {t('editor.comm.signalsSubtitle')}
             </span>
+            {frame.direction === 'RX' && selectedSignal ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="comm-subhead-action"
+                data-testid="comm-rx-view-port-assembly"
+                icon={<ArrowRight size={iconSize.inline - 1} aria-hidden="true" />}
+                onClick={() => c.focusScheduling({ tab: 'assembly' })}
+              >
+                {t('editor.comm.viewPortAssembly')}
+              </Button>
+            ) : null}
           </div>
           <div ref={tableWrapRef} className="eng-table-wrap comm-signals-table-wrap">
             <table

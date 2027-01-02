@@ -355,15 +355,38 @@ export function SourceEntry({
           ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
           : t('workflow.dbc.requireInputs'))
     : undefined;
+  const dbcFirstBlockingReason = !canPreviewDbc
+    ? text(createReason) ||
+      (!c.dbcChannels.length
+        ? t('editor.dbc.noFiles')
+        : !dbcInspection
+          ? t('editor.dbc.inspectRequired')
+          : hasNoEcuNodes
+            ? t('editor.dbc.noEcuNodesDiagnostic')
+            : !c.dbcEcuNode.trim()
+              ? t('editor.dbc.selectEcuNode')
+              : dbcFindings && dbcFindings.blocking.length
+                ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
+                : !dbcInspection.canImport
+                  ? t('workflow.dbc.requireInputs')
+                  : !c.projectName.trim()
+                    ? t('editor.dbc.requireProjectName')
+                    : !c.projectDirectory
+                      ? t('editor.dbc.requireProjectDirectory')
+                      : t('workflow.dbc.requireInputs'))
+    : null;
 
   const formContent = (
     <section className="start-form-section">
       {c.source === 'dbc' ? (
-        <div className="form-fields">
-          <div className="import-queue-head">
-            <span className="import-queue-count">
-              {t('editor.dbc.channelCount', { count: c.dbcChannels.length })}
-            </span>
+        <div className="form-fields dbc-compact-form">
+          <div className="dbc-form-section-head">
+            <div className="dbc-form-section-title-group">
+              <span className="dbc-form-section-title">{t('editor.dbc.sectionFiles')}</span>
+              <span className="import-queue-count">
+                {t('editor.dbc.channelCount', { count: c.dbcChannels.length })}
+              </span>
+            </div>
             <Button
               icon={<FolderOpen size={iconSize.inline} aria-hidden="true" />}
               onClick={() => void c.chooseDbcFiles()}
@@ -374,7 +397,11 @@ export function SourceEntry({
             </Button>
           </div>
           {c.dbcChannels.length ? (
-            <ul className="dbc-channel-list">
+            <ul
+              className="dbc-channel-list"
+              data-testid="dbc-channel-list"
+              aria-label={t('editor.dbc.sectionFiles')}
+            >
               {c.dbcChannels.map((channel, index) => (
                 <li key={`${channel.path}:${index}`} className="dbc-channel-row">
                   <input
@@ -405,19 +432,6 @@ export function SourceEntry({
               {t('editor.dbc.noFiles')}
             </p>
           )}
-          <Disclosure label={t('editor.source.pastePaths')}>
-            <label>
-              {t('editor.dbc.pathLines')}
-              <textarea
-                value={c.dbcPathText
-                  .split(/(\r?\n)/)
-                  .map(displayPath)
-                  .join('')}
-                rows={4}
-                onChange={(event) => c.setDbcChannelsFromText(event.target.value)}
-              />
-            </label>
-          </Disclosure>
           <div className="dbc-import-toolbar">
             <label className="dbc-encoding-field">
               {t('editor.dbc.encoding')}
@@ -438,27 +452,54 @@ export function SourceEntry({
               {t('action.inspectDbc')}
             </Button>
           </div>
+          <Disclosure label={t('editor.source.pastePaths')}>
+            <label>
+              {t('editor.dbc.pathLines')}
+              <textarea
+                value={c.dbcPathText
+                  .split(/(\r?\n)/)
+                  .map(displayPath)
+                  .join('')}
+                rows={4}
+                onChange={(event) => c.setDbcChannelsFromText(event.target.value)}
+              />
+            </label>
+          </Disclosure>
           {dbcInspection ? (
-            <div className="dbc-inspection-card">
-              <label>
-                {t('editor.dbc.ecuNode')}
-                <SelectField
-                  name="dbcEcuNode"
-                  ariaLabel={t('editor.dbc.ecuNode')}
-                  value={c.dbcEcuNode}
-                  disabled={Boolean(c.busy)}
-                  onValueChange={(next) => void c.selectDbcEcuNode(next)}
-                  options={[
-                    {
-                      value: '',
-                      label: hasNoEcuNodes
-                        ? t('editor.dbc.noEcuNodesOption')
-                        : t('editor.dbc.selectEcuNode'),
-                    },
-                    ...dbcInspection.nodes.map((node) => ({ value: node, label: node })),
-                  ]}
-                />
-              </label>
+            <div className="dbc-inspection-card" data-testid="dbc-node-section">
+              <div className="dbc-node-row">
+                <label className="dbc-node-select-field">
+                  {t('editor.dbc.ecuNode')}
+                  <SelectField
+                    name="dbcEcuNode"
+                    ariaLabel={t('editor.dbc.ecuNode')}
+                    value={c.dbcEcuNode}
+                    disabled={Boolean(c.busy)}
+                    onValueChange={(next) => void c.selectDbcEcuNode(next)}
+                    options={[
+                      {
+                        value: '',
+                        label: hasNoEcuNodes
+                          ? t('editor.dbc.noEcuNodesOption')
+                          : t('editor.dbc.selectEcuNode'),
+                      },
+                      ...dbcInspection.nodes.map((node) => ({ value: node, label: node })),
+                    ]}
+                  />
+                </label>
+                {c.dbcEcuNode.trim() && !hasNoEcuNodes ? (
+                  <div className="dbc-node-stats" data-testid="dbc-node-stats">
+                    <span className="dbc-node-stats-text">
+                      {t('editor.dbc.nodeStats', {
+                        rxMessages: dbcInspection.rxMessages,
+                        rxSignals: dbcInspection.rxSignals,
+                        txMessages: dbcInspection.txMessages,
+                        txSignals: dbcInspection.txSignals,
+                      })}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
               <p className="dbc-summary-text">
                 {t('editor.dbc.summary', {
                   channels: dbcInspection.channels.length,
@@ -587,6 +628,9 @@ export function SourceEntry({
               ) : null}
             </div>
           ) : null}
+          <div className="dbc-form-section-head dbc-form-section-head-subtle">
+            <span className="dbc-form-section-title">{t('editor.dbc.sectionLocation')}</span>
+          </div>
           <label>
             {t('editor.source.name')}
             <input
@@ -605,21 +649,26 @@ export function SourceEntry({
             pickingReason={t('workflow.dialog.chooseDirectory')}
             onPick={() => c.chooseDirectory(c.setProjectDirectory, projectDialogDefault)}
           />
-          <div className="start-form-submit">
+          <div className="start-form-submit dbc-form-submit-row">
             <Button
               variant="primary"
+              data-testid="dbc-preview-project-btn"
               onClick={() => c.previewDbcProject()}
               disabled={!canPreviewDbc}
               disabledReason={dbcPreviewDisabledReason}
             >
-              {t('editor.source.previewFiles')}
+              {t('editor.dbc.previewProject')}
             </Button>
+            {dbcFirstBlockingReason ? (
+              <span
+                className="dbc-submit-reason"
+                data-testid="dbc-first-blocking-reason"
+                data-copy-role="diagnostic"
+              >
+                {dbcFirstBlockingReason}
+              </span>
+            ) : null}
           </div>
-          {createReason ? (
-            <p className="field-help" data-copy-role="diagnostic">
-              {text(createReason)}
-            </p>
-          ) : null}
           {notice}
         </div>
       ) : c.source !== 'import' ? (
@@ -795,27 +844,39 @@ export function SourceEntry({
 
   // Three-entry onboarding Welcome Window when no workspace is open.
   if (!c.workspace) {
+    const activateWelcomeEntry = (id: 'dbc' | 'empty' | 'import') => {
+      const shouldDirectPickDbc =
+        id === 'dbc' && c.dbcChannels.length === 0 && !createReason && c.native;
+      c.openProjectEntry(id);
+      if (shouldDirectPickDbc) {
+        void c.chooseDbcFiles?.();
+      }
+    };
+
     const entryCards = [
       {
         id: 'dbc' as const,
-        actionKey: 'action.importDbc',
-        descKey: 'editor.source.entryDbcDesc',
+        titleKey: 'editor.source.entryDbcTitle' as const,
+        actionKey: 'action.importDbc' as const,
+        descKey: 'editor.source.entryDbcDesc' as const,
         meta: '.dbc → ARXML · CAN / FD',
         badge: t('editor.source.recommended'),
         Icon: Network,
       },
       {
         id: 'empty' as const,
-        actionKey: 'action.newProject',
-        descKey: 'editor.source.entryTemplateDesc',
+        titleKey: null,
+        actionKey: 'action.newProject' as const,
+        descKey: 'editor.source.entryTemplateDesc' as const,
         meta: 'Standard ECU · SC1',
         badge: null,
         Icon: Layers,
       },
       {
         id: 'import' as const,
-        actionKey: 'action.importArxml',
-        descKey: 'editor.source.entryArxmlDesc',
+        titleKey: null,
+        actionKey: 'action.importArxml' as const,
+        descKey: 'editor.source.entryArxmlDesc' as const,
         meta: '.arxml · R24-11',
         badge: null,
         Icon: FileCode2,
@@ -916,18 +977,26 @@ export function SourceEntry({
               </Card>
 
               <section className="entry-grid" aria-label={t('editor.source.heading')}>
-                {entryCards.map(({ id, actionKey, descKey, meta, badge, Icon }) => {
+                {entryCards.map(({ id, titleKey, actionKey, descKey, meta, badge, Icon }) => {
                   const selected = c.source === id;
                   return (
                     <article
                       key={id}
                       className={`entry-card${selected ? ' is-selected' : ''}${id === 'dbc' ? ' is-featured' : ''}`}
-                      onClick={() => c.openProjectEntry(id)}
+                      data-entry-id={id}
+                      onClick={() => activateWelcomeEntry(id)}
                     >
                       <div className="entry-card-head">
                         <div className="entry-card-head-top">
-                          <span className="entry-card-icon" aria-hidden="true">
-                            <Icon size={iconSize.control} />
+                          <span className="entry-card-head-lead">
+                            <span className="entry-card-icon" aria-hidden="true">
+                              <Icon size={iconSize.control} />
+                            </span>
+                            {titleKey ? (
+                              <strong className="entry-card-title" title={t(titleKey)}>
+                                {t(titleKey)}
+                              </strong>
+                            ) : null}
                           </span>
                           {badge ? (
                             <Badge tone="info" className="entry-card-badge">
@@ -951,7 +1020,7 @@ export function SourceEntry({
                           aria-pressed={selected}
                           onClick={(event) => {
                             event.stopPropagation();
-                            c.openProjectEntry(id);
+                            activateWelcomeEntry(id);
                           }}
                         >
                           {t(actionKey)}

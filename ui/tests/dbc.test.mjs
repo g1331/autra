@@ -248,7 +248,7 @@ test('DBC import flow inspects files, shows unsupported notices, previews ARXML,
 
   // Preview DBC project creation
   await act(async () => {
-    fireEvent.click(view.getByRole('button', { name: translate('editor.source.previewFiles') }));
+    fireEvent.click(view.getByRole('button', { name: translate('editor.dbc.previewProject') }));
   });
   await waitFor(() => expect(controller.projectPreview).not.toBeNull());
 

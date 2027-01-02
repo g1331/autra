@@ -16,6 +16,7 @@ import type {
 import {
   bitrateKbpsString,
   buildDbcChannelAdditionRequest,
+  resolveDbcRxSignalInProjection,
   suggestNextChannelName,
   type DbcAddPreviewInputs,
   type DbcDialogMode,
@@ -93,6 +94,7 @@ export function buildProjectDirectoryFromParent(parentDir: string, name: string)
 
 const EMPTY_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
 const fallbackSourceReadSeqs = new WeakMap<WorkbenchSession, { current: number }>();
+const dbcInspectSeqs = new WeakMap<WorkbenchSession, { current: number }>();
 
 function getSourceReadSeq(session: WorkbenchSession): { current: number } {
   if (session.sourceReadSeq) return session.sourceReadSeq;
@@ -100,6 +102,15 @@ function getSourceReadSeq(session: WorkbenchSession): { current: number } {
   if (!seq) {
     seq = { current: 0 };
     fallbackSourceReadSeqs.set(session, seq);
+  }
+  return seq;
+}
+
+function getDbcInspectSeq(session: WorkbenchSession): { current: number } {
+  let seq = dbcInspectSeqs.get(session);
+  if (!seq) {
+    seq = { current: 0 };
+    dbcInspectSeqs.set(session, seq);
   }
   return seq;
 }
@@ -342,50 +353,114 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function dbcBlueprintInvalidationPatch(current = stateRef.current): Partial<WorkbenchState> {
+    return {
+      dbcProjectPreview: null,
+      dbcSelectedRxSignal: null,
+      ...(current.projectPreviewKind === 'dbc' ? { projectPreview: null } : {}),
+    };
+  }
+
   async function inspectDbcImport(
     overrideChannels?: DbcChannelInput[],
     overrideEcuNode?: string | null,
     overrideEncoding?: import('../../ipc/types').NetworkTextEncoding,
   ) {
+    if (!native) return;
+    const inspectSeqRef = getDbcInspectSeq(session);
+    const seq = ++inspectSeqRef.current;
+    const generation = epoch.current;
     const current = stateRef.current;
     const channels = overrideChannels ?? current.dbcChannels;
     if (!channels.length) {
-      patchState({ dbcInspection: null });
+      patchState({
+        dbcInspecting: false,
+        dbcInspection: null,
+        ...dbcBlueprintInvalidationPatch(current),
+      });
       return;
     }
     const requestedEcu =
       overrideEcuNode !== undefined ? overrideEcuNode : current.dbcEcuNode.trim() || null;
     const effectiveEncoding = overrideEncoding ?? current.dbcEncoding;
     const encodingParam = effectiveEncoding === 'auto' ? null : effectiveEncoding;
-    await run(
-      { kind: 'action', label: message('activity.inspectDbc') },
-      () =>
-        call('inspect_dbc_import', {
+    const isCurrentInspect = () => generation === epoch.current && inspectSeqRef.current === seq;
+
+    patchState({
+      dbcInspecting: true,
+      notice: null,
+      ...dbcBlueprintInvalidationPatch(current),
+    });
+
+    try {
+      let report = await call('inspect_dbc_import', {
+        channels,
+        ecuNode: requestedEcu,
+        encoding: encodingParam,
+      });
+      if (!isCurrentInspect()) return;
+
+      // For a single-ECU DBC, wait until that node's direction stats finish computing
+      // before exposing the inspection result so counts never flash 0/unselected.
+      if (
+        !requestedEcu &&
+        report.nodes.length === 1 &&
+        !report.selectedEcuNode &&
+        report.nodes[0]
+      ) {
+        const onlyNode = report.nodes[0];
+        report = await call('inspect_dbc_import', {
           channels,
-          ecuNode: requestedEcu,
+          ecuNode: onlyNode,
           encoding: encodingParam,
-        }),
-      (report) => {
-        const nextEcu =
-          report.selectedEcuNode ??
-          (overrideEcuNode === undefined && report.nodes.length === 1
-            ? report.nodes[0]
-            : current.dbcEcuNode);
-        patchState({
-          dbcInspection: report,
-          dbcEcuNode: nextEcu,
-          notice: null,
         });
-        if (
-          overrideEcuNode === undefined &&
-          !requestedEcu &&
-          report.nodes.length === 1 &&
-          report.nodes[0]
-        ) {
-          void inspectDbcImport(channels, report.nodes[0], effectiveEncoding);
-        }
-      },
-    );
+        if (!isCurrentInspect()) return;
+      }
+
+      const nextEcu = requestedEcu
+        ? (report.selectedEcuNode ?? requestedEcu)
+        : report.nodes.length === 1
+          ? (report.selectedEcuNode ?? report.nodes[0] ?? '')
+          : (report.selectedEcuNode ?? '');
+      patchState({
+        dbcInspecting: false,
+        dbcInspection: report,
+        dbcEcuNode: nextEcu,
+        notice: null,
+      });
+    } catch (error) {
+      if (!isCurrentInspect() || isStaleSupersededError(error)) return;
+      patchState({ dbcInspecting: false });
+      const label = message('activity.inspectDbc');
+      setNotice({
+        tone: 'error',
+        text: composedMessage('controller.operation.failed', { label, error: headline(error) }),
+        detail: errorText(error),
+      });
+    }
+  }
+
+  async function applyDbcFileSelection(
+    paths: readonly string[],
+    options?: { preserveExistingChannelNames?: boolean; openEntry?: boolean },
+  ) {
+    const cleaned = paths.map((item) => item.trim()).filter(Boolean);
+    if (!cleaned.length) return;
+    const previous = options?.preserveExistingChannelNames ? stateRef.current.dbcChannels : [];
+    const nextChannels = buildDbcChannels(cleaned, previous);
+    if (options?.openEntry) {
+      openProjectEntry('dbc');
+    } else if (!stateRef.current.workspace && stateRef.current.source !== 'dbc') {
+      setSource('dbc');
+    }
+    patchState({
+      dbcChannels: nextChannels,
+      dbcPathText: cleaned.join('\n'),
+      dbcInspection: null,
+      dbcEcuNode: '',
+      ...dbcBlueprintInvalidationPatch(),
+    });
+    await inspectDbcImport(nextChannels, null);
   }
 
   async function chooseDbcFiles() {
@@ -403,14 +478,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       );
       if (paths) {
         const selected = Array.isArray(paths) ? paths : [paths];
-        const nextChannels = buildDbcChannels(selected, stateRef.current.dbcChannels);
-        patchState({
-          dbcChannels: nextChannels,
-          dbcPathText: selected.join('\n'),
-          dbcInspection: null,
-          dbcEcuNode: '',
-        });
-        await inspectDbcImport(nextChannels, null);
+        if (!selected.some((item) => typeof item === 'string' && item.trim())) return;
+        await applyDbcFileSelection(selected, { preserveExistingChannelNames: true });
       }
     } catch (error) {
       setNotice({
@@ -421,23 +490,33 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   function updateDbcChannelName(index: number, channelName: string) {
+    getDbcInspectSeq(session).current += 1;
     const nextChannels = stateRef.current.dbcChannels.map((item, i) =>
       i === index ? { ...item, channelName } : item,
     );
-    patchState({ dbcChannels: nextChannels, dbcInspection: null });
+    patchState({
+      dbcChannels: nextChannels,
+      dbcInspecting: false,
+      dbcInspection: null,
+      ...dbcBlueprintInvalidationPatch(),
+    });
   }
 
   function removeDbcChannel(index: number) {
+    getDbcInspectSeq(session).current += 1;
     const nextChannels = stateRef.current.dbcChannels.filter((_, i) => i !== index);
     patchState({
       dbcChannels: nextChannels,
       dbcPathText: nextChannels.map((item) => item.path).join('\n'),
+      dbcInspecting: false,
       dbcInspection: null,
+      ...dbcBlueprintInvalidationPatch(),
       ...(nextChannels.length === 0 ? { dbcEcuNode: '' } : {}),
     });
   }
 
   function setDbcChannelsFromText(rawText: string) {
+    getDbcInspectSeq(session).current += 1;
     const paths = rawText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -446,14 +525,21 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     patchState({
       dbcPathText: rawText,
       dbcChannels: nextChannels,
+      dbcInspecting: false,
       dbcInspection: null,
+      ...dbcBlueprintInvalidationPatch(),
     });
   }
 
   async function selectDbcEcuNode(node: string) {
-    patchState({ dbcEcuNode: node });
+    patchState({
+      dbcEcuNode: node,
+      ...dbcBlueprintInvalidationPatch(),
+    });
     if (stateRef.current.dbcChannels.length) {
       await inspectDbcImport(stateRef.current.dbcChannels, node.trim() || null);
+    } else {
+      getDbcInspectSeq(session).current += 1;
     }
   }
 
@@ -461,7 +547,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     patchState({
       dbcEncoding: encoding,
       dbcInspection: null,
-      dbcProjectPreview: null,
+      ...dbcBlueprintInvalidationPatch(),
     });
     if (stateRef.current.dbcChannels.length) {
       await inspectDbcImport(
@@ -469,6 +555,8 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
         stateRef.current.dbcEcuNode.trim() || null,
         encoding,
       );
+    } else {
+      getDbcInspectSeq(session).current += 1;
     }
   }
 
@@ -501,6 +589,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           patchState({
             dbcInspection: dbcPreview.inspection,
             dbcProjectPreview: dbcPreview,
+            dbcSelectedRxSignal: null,
             projectPreview: dbcPreview.project,
             projectPreviewKind: 'dbc',
           }),
@@ -1902,14 +1991,20 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   function applyProject(
     view: WorkspaceView,
     reopened = false,
-    options?: { initialDocument?: DocumentTab; memberProjectPath?: string | null },
+    options?: {
+      initialDocument?: DocumentTab;
+      memberProjectPath?: string | null;
+      onProjectionReady?: (outcome: RefreshProjectionOutcome) => void;
+    },
   ) {
     const previousKind = stateRef.current.activeDocument.kind;
     const keepIntegration = reopened && view.integrationCandidate && previousKind === 'integration';
     const keepConfiguration = reopened && previousKind === 'configuration';
     const queuedLdfPath = !reopened ? stateRef.current.pendingLdfPath : null;
+    const applyGeneration = epoch.current;
     setIntegrationUnapplied(false);
     invalidateOperation();
+    getDbcInspectSeq(session).current += 1;
     if (session.ldfPreviewSeq) session.ldfPreviewSeq.current += 1;
     if (session.ldfPickerSeq) session.ldfPickerSeq.current += 1;
     setIntegrationProcessing(false);
@@ -2005,8 +2100,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       memberProjectPath: options?.memberProjectPath ?? null,
       integrationSavePending: false,
       dbcEncoding: 'auto',
+      dbcInspecting: false,
       dbcExportPreview: null,
       dbcProjectPreview: null,
+      dbcSelectedRxSignal: null,
+      dbcPostCreateHandoff: null,
       dbcDeltaOpen: false,
       dbcDialogMode: 'delta',
       dbcDeltaChannels: [],
@@ -2052,7 +2150,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     setOperationIssues([]);
     setBuildDirectory(resolvedPaths?.buildDirectory ?? '');
     acceptView(view);
-    void refreshProjection().then(() => {
+    const nextGeneration = epoch.current;
+    void refreshProjection().then((outcome) => {
+      if (epoch.current !== nextGeneration && epoch.current !== applyGeneration) return;
+      options?.onProjectionReady?.(outcome);
       if (queuedLdfPath && openLdfImport && stateRef.current.workspace) {
         openLdfImport(queuedLdfPath);
       }
@@ -2166,8 +2267,11 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
           dbcPathText: '',
           dbcEcuNode: '',
           dbcEncoding: 'auto',
+          dbcInspecting: false,
           dbcInspection: null,
           dbcProjectPreview: null,
+          dbcSelectedRxSignal: null,
+          dbcPostCreateHandoff: null,
           dbcExportPreview: null,
           dbcExportDirectory: '',
           dbcDeltaOpen: false,
@@ -2528,14 +2632,16 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   function focusCommunication(focus: CommFocusRequest) {
     const current = stateRef.current;
     const tab: DocumentTab = { kind: 'communication' };
-    const isLinRequest = Boolean(
+    const shouldStampRequestId = Boolean(
       focus.linChannelPath ||
       focus.linFramePath ||
       focus.linSchedulePath ||
       focus.linSubTab ||
+      focus.frameId ||
+      focus.signalId ||
       focus.requestId !== undefined,
     );
-    const stampedFocus: CommFocusRequest = isLinRequest
+    const stampedFocus: CommFocusRequest = shouldStampRequestId
       ? {
           ...focus,
           requestId: focus.requestId ?? (commFocusSeq.current += 1),
@@ -3218,15 +3324,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       return;
     }
     if (request.kind === 'dbc') {
-      const nextChannels = buildDbcChannels(request.paths, []);
-      openProjectEntry('dbc');
-      patchState({
-        dbcChannels: nextChannels,
-        dbcPathText: request.paths.join('\n'),
-        dbcInspection: null,
-        dbcEcuNode: '',
+      await applyDbcFileSelection(request.paths, {
+        preserveExistingChannelNames: false,
+        openEntry: true,
       });
-      await inspectDbcImport(nextChannels, null);
       if (!stateRef.current.notice) {
         setNotice({
           tone: 'info',
@@ -3352,6 +3453,34 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     const isDbc = current.projectPreviewKind === 'dbc';
     const dbcPreview = current.dbcProjectPreview;
     if (isDbc && !dbcPreview) return;
+    if (isDbc && dbcPreview) {
+      const req = dbcPreview.request;
+      const reqEncoding = req.encoding ?? 'auto';
+      const currentEncoding = current.dbcEncoding ?? 'auto';
+      const channelsMatch =
+        req.channels.length === current.dbcChannels.length &&
+        req.channels.every(
+          (ch, idx) =>
+            ch.channelName === current.dbcChannels[idx]?.channelName &&
+            ch.path === current.dbcChannels[idx]?.path,
+        );
+      if (
+        req.name.trim() !== current.projectName.trim() ||
+        req.directory !== current.projectDirectory ||
+        req.ecuNode.trim() !== current.dbcEcuNode.trim() ||
+        reqEncoding !== currentEncoding ||
+        !channelsMatch
+      ) {
+        patchState(dbcBlueprintInvalidationPatch(current));
+        return;
+      }
+    }
+    const selectedRx = isDbc ? current.dbcSelectedRxSignal : null;
+    const previewExtractXml = isDbc
+      ? (preview.files.find((file) => /(?:^|[\\/])extract\.arxml$/i.test(file.path))?.contents ??
+        null)
+      : null;
+    const hasRxSignals = isDbc ? (dbcPreview?.inspection.rxSignals ?? 0) > 0 : false;
     await run(
       {
         kind: 'action',
@@ -3377,8 +3506,64 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
             ? manifest.path
             : `${preview.directory.replace(/[\\/]$/, '')}/${manifest.path}`
           : null;
-        patchState({ projectPreview: null, dbcProjectPreview: null });
-        applyProject(view, false, { memberProjectPath: resolvedManifestPath });
+        patchState({ projectPreview: null, dbcProjectPreview: null, dbcSelectedRxSignal: null });
+        applyProject(view, false, {
+          memberProjectPath: resolvedManifestPath,
+          initialDocument: selectedRx ? { kind: 'communication' } : undefined,
+          onProjectionReady: isDbc
+            ? (outcome) => {
+                if (selectedRx) {
+                  if (outcome.status === 'ok') {
+                    const resolved = resolveDbcRxSignalInProjection(
+                      selectedRx,
+                      outcome.projection,
+                      stateRef.current.integrationInspection,
+                      previewExtractXml,
+                    );
+                    if (resolved.status === 'unique') {
+                      patchState({ dbcPostCreateHandoff: null });
+                      focusCommunication({
+                        channel: resolved.channelId,
+                        frameId: resolved.frameId,
+                        signalId: resolved.signalId,
+                        subTab: 'matrix',
+                      });
+                    } else {
+                      patchState({
+                        dbcPostCreateHandoff: {
+                          kind: 'ambiguous-rx',
+                          selected: selectedRx,
+                          candidates: resolved.candidates,
+                        },
+                      });
+                      if (resolved.channelId) {
+                        focusCommunication({
+                          channel: resolved.channelId,
+                          subTab: 'matrix',
+                        });
+                      }
+                    }
+                  } else {
+                    patchState({
+                      dbcPostCreateHandoff: {
+                        kind: 'ambiguous-rx',
+                        selected: selectedRx,
+                        candidates: [],
+                      },
+                    });
+                  }
+                } else {
+                  patchState({
+                    dbcPostCreateHandoff: {
+                      kind: 'no-rx-selected',
+                      projectName: view.name,
+                      hasRxSignals,
+                    },
+                  });
+                }
+              }
+            : undefined,
+        });
         setNotice({
           tone: 'success',
           text: message(

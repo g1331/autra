@@ -31,6 +31,43 @@ export type CanChannelRemovalTarget = {
   adjacentChannel: string | null;
 };
 
+export type DbcBlueprintRxSelection = {
+  channelName: string;
+  channelSourceId: string;
+  messageName: string;
+  messageSourceId: string;
+  canId: number;
+  extended: boolean;
+  signalName: string;
+  signalSourceId: string;
+  startBit: number;
+  bitLength: number;
+};
+
+export type DbcPostCreateRxCandidate = {
+  channelId: string;
+  channelName: string;
+  frameId: string;
+  frameName: string;
+  canIdDisplay: string;
+  signalId: string;
+  signalName: string;
+  startBit: number;
+  bitLength: number;
+};
+
+export type DbcPostCreateSignalHandoff =
+  | {
+      kind: 'no-rx-selected';
+      projectName: string;
+      hasRxSignals: boolean;
+    }
+  | {
+      kind: 'ambiguous-rx';
+      selected: DbcBlueprintRxSelection;
+      candidates: DbcPostCreateRxCandidate[];
+    };
+
 export type ProjectionLoadStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export type ProjectState = {
@@ -72,8 +109,11 @@ export type ProjectState = {
   dbcPathText: string;
   dbcEcuNode: string;
   dbcEncoding: NetworkTextEncoding;
+  dbcInspecting: boolean;
   dbcInspection: DbcInspectionReport | null;
   dbcProjectPreview: DbcProjectCreationPreview | null;
+  dbcSelectedRxSignal: DbcBlueprintRxSelection | null;
+  dbcPostCreateHandoff: DbcPostCreateSignalHandoff | null;
   dbcExportPreview: DbcExportBundle | null;
   dbcExportDirectory: string;
   dbcDeltaOpen: boolean;
@@ -172,8 +212,11 @@ export function initialProjectState(): ProjectState {
     dbcPathText: '',
     dbcEcuNode: '',
     dbcEncoding: 'auto',
+    dbcInspecting: false,
     dbcInspection: null,
     dbcProjectPreview: null,
+    dbcSelectedRxSignal: null,
+    dbcPostCreateHandoff: null,
     dbcExportPreview: null,
     dbcExportDirectory: '',
     dbcDeltaOpen: false,

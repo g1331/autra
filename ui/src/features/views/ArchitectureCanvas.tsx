@@ -9,6 +9,7 @@ import {
   FileUp,
   FolderTree,
   GitFork,
+  X,
 } from 'lucide-react';
 import { ContextMenu } from 'radix-ui';
 import { useLocale } from '../../i18n';
@@ -1027,6 +1028,39 @@ export function ArchitectureCanvas({ controller: c }: { controller: Workbench })
           </>
         }
       />
+
+      {c.dbcPostCreateHandoff?.kind === 'no-rx-selected' ? (
+        <Banner
+          tone="info"
+          className="arch-dbc-handoff-banner"
+          data-testid="arch-dbc-handoff-banner"
+        >
+          <span>{t('editor.arch.dbcCreatedNotice')}</span>
+          <span className="arch-dbc-handoff-actions">
+            <Button
+              variant="secondary"
+              size="sm"
+              data-testid="arch-dbc-open-comm-btn"
+              icon={<ArrowRight size={iconSize.inline - 1} aria-hidden="true" />}
+              onClick={() => {
+                c.setDbcPostCreateHandoff?.(null);
+                c.focusCommunication({ subTab: 'matrix' });
+              }}
+            >
+              {c.dbcPostCreateHandoff.hasRxSignals
+                ? t('editor.arch.selectRxSignal')
+                : t('editor.arch.viewCommSignals')}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<X size={iconSize.inline - 2} aria-hidden="true" />}
+              aria-label={t('action.close')}
+              onClick={() => c.setDbcPostCreateHandoff?.(null)}
+            />
+          </span>
+        </Banner>
+      ) : null}
 
       <Section
         className="arch-guide-panel"
