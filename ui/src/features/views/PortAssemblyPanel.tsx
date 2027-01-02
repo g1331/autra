@@ -48,8 +48,11 @@ import {
 } from '../../shared/ui';
 import { errorText } from '../../shared/ui/forms';
 import {
+  buildFocusedTopologyModel,
   endpointKey,
   findReplaceableConnector,
+  formatInstanceAccessibleName,
+  resolveAssemblyLayoutTier,
   resolveEventBindingMode,
   shortPathName,
   suggestUniqueShortName,
@@ -59,6 +62,7 @@ import {
   type SchedulingModel,
   type SwcPortMappingRow,
 } from './model';
+import { PortAssemblyTopology } from './PortAssemblyTopology';
 import {
   AddInstanceDialog,
   AddPortDialog,
@@ -128,13 +132,26 @@ export function PortAssemblyPanel({
     onExplicitScrollConsumedRef.current = onExplicitInstanceScrollConsumed;
   }, [onExplicitInstanceScrollConsumed]);
 
-  const [narrowLayout, setNarrowLayout] = useState(false);
+  const [panelWidth, setPanelWidth] = useState<number | null>(null);
+  const narrowLayout = panelWidth !== null && panelWidth > 0 && panelWidth < 760;
+  const layoutTier = resolveAssemblyLayoutTier(panelWidth);
+  const [activeSurface, setActiveSurface] = useState<'topology' | 'list'>('topology');
   const [railSearch, setRailSearch] = useState('');
   const [rightSearch, setRightSearch] = useState('');
   const [detailSearch, setDetailSearch] = useState('');
   const [connectorScope, setConnectorScope] = useState<'instance' | 'all'>('instance');
   const [onlyConnectable, setOnlyConnectable] = useState(false);
   const [composerOpen, setComposerOpen] = useState<boolean>(() => Boolean(initialLockEndpoint));
+  const [composerTargetPickMode, setComposerTargetPickMode] = useState(false);
+  const [selectedPeerContext, setSelectedPeerContext] = useState<string | null>(null);
+  const [expandedEdgeId, setExpandedEdgeId] = useState<string | null>(null);
+  const [expandedUnconnected, setExpandedUnconnected] = useState(false);
+  const [draggingSourceKey, setDraggingSourceKey] = useState<string | null>(null);
+  const [focusHistory, setFocusHistory] = useState<{ path: string; shortName: string }[]>([]);
+  const [activeRailIndex, setActiveRailIndex] = useState(0);
+  const [activeConnectorIndex, setActiveConnectorIndex] = useState(0);
+  const connectorsListRef = useRef<HTMLDivElement | null>(null);
+  const lastTopoFocusTriggerRef = useRef<HTMLElement | null>(null);
 
   const [lockedSourceKey, setLockedSourceKey] = useState<string | null>(() =>
     initialLockEndpoint ? endpointKey(initialLockEndpoint) : null,
@@ -216,7 +233,7 @@ export function PortAssemblyPanel({
     if (!el) return;
     const update = () => {
       const w = el.getBoundingClientRect().width;
-      if (w > 0) setNarrowLayout(w < 760);
+      if (w > 0) setPanelWidth(w);
     };
     update();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(update) : null;
@@ -227,6 +244,19 @@ export function PortAssemblyPanel({
       window.removeEventListener('resize', update);
     };
   }, []);
+
+  // Cancel transient drag state when revision, composition, or mode changes
+  const [transientContextKey, setTransientContextKey] = useState(
+    `${model.revision}|${selectedComposition}|${delegationMode ? 'D' : 'A'}`,
+  );
+  const nextTransientKey = `${model.revision}|${selectedComposition}|${delegationMode ? 'D' : 'A'}`;
+  if (nextTransientKey !== transientContextKey) {
+    setTransientContextKey(nextTransientKey);
+    if (draggingSourceKey) setDraggingSourceKey(null);
+    if (selectedPeerContext) setSelectedPeerContext(null);
+    if (expandedEdgeId) setExpandedEdgeId(null);
+    if (expandedUnconnected) setExpandedUnconnected(false);
+  }
 
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
   const writeBlocked =
@@ -380,8 +410,9 @@ export function PortAssemblyPanel({
     candidatesState.queryKey === activeCandidateQueryKey &&
     !candidatesState.error;
 
-  const lockSourcePort = (portView: AssemblyPortView) => {
+  const lockSourcePort = (portView: AssemblyPortView, targetPickMode = false) => {
     setComposerOpen(true);
+    setComposerTargetPickMode(targetPickMode);
     setLockedSourceKey(portView.key);
     setSelectedTargetKey(null);
     setReplaceConnector(null);
@@ -392,16 +423,19 @@ export function PortAssemblyPanel({
     setSelectedTargetKey(null);
     setReplaceConnector(null);
     setLockedSourceKey(null);
+    setComposerTargetPickMode(false);
   };
 
   const toggleComposer = () => {
     if (composerOpen) {
       setComposerOpen(false);
+      setComposerTargetPickMode(false);
       setSelectedTargetKey(null);
       setReplaceConnector(null);
       return;
     }
     setComposerOpen(true);
+    setComposerTargetPickMode(false);
     if (delegationMode) {
       if (activeBoundaryPort) setLockedSourceKey(activeBoundaryPort.key);
     } else if (activeInstance) {
@@ -434,36 +468,94 @@ export function PortAssemblyPanel({
     }
   };
 
-  // Esc steps back cleanly: target -> locked source -> close composer
+  // Esc steps back cleanly: active drag -> target -> candidate picker -> expanded topology group -> mobile rail drawer
   const handleWorkspaceKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== 'Escape') return;
-    if (selectedTargetKey) {
+    if (draggingSourceKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      setDraggingSourceKey(null);
+    } else if (selectedTargetKey) {
       event.preventDefault();
       event.stopPropagation();
       setSelectedTargetKey(null);
       setReplaceConnector(null);
-    } else if (lockedSourceKey && composerOpen) {
-      event.preventDefault();
-      event.stopPropagation();
-      unlockSource();
     } else if (composerOpen) {
       event.preventDefault();
       event.stopPropagation();
-      setComposerOpen(false);
+      if (lockedSourceKey && !composerTargetPickMode) {
+        unlockSource();
+      } else {
+        setComposerOpen(false);
+        unlockSource();
+        lastTopoFocusTriggerRef.current?.focus?.();
+      }
+    } else if (expandedEdgeId || expandedUnconnected) {
+      event.preventDefault();
+      event.stopPropagation();
+      setExpandedEdgeId(null);
+      setExpandedUnconnected(false);
+      lastTopoFocusTriggerRef.current?.focus?.();
+    } else if (mobileRailOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseMobileRail();
+      document.querySelector<HTMLElement>('[data-testid="sched-mobile-rail-toggle"]')?.focus?.();
     }
   };
 
   const handleRailKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
     const container = railRef.current;
     if (!container) return;
     const items = Array.from(container.querySelectorAll<HTMLElement>('[data-rail-item="true"]'));
     const idx = items.indexOf(event.currentTarget);
-    if (idx < 0) return;
-    const nextIdx = event.key === 'ArrowDown' ? idx + 1 : idx - 1;
-    if (nextIdx >= 0 && nextIdx < items.length) {
+    if (idx < 0 || items.length === 0) return;
+    let nextIdx = idx;
+    if (event.key === 'ArrowDown') nextIdx = Math.min(items.length - 1, idx + 1);
+    else if (event.key === 'ArrowUp') nextIdx = Math.max(0, idx - 1);
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = items.length - 1;
+    if (nextIdx !== idx) {
       event.preventDefault();
+      setActiveRailIndex(nextIdx);
       items[nextIdx].focus();
+      items[nextIdx].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+  };
+
+  const handleConnectorListKeyDown = (event: KeyboardEvent<HTMLElement>, idx: number) => {
+    if (
+      event.key !== 'ArrowDown' &&
+      event.key !== 'ArrowUp' &&
+      event.key !== 'Home' &&
+      event.key !== 'End'
+    ) {
+      return;
+    }
+    const container = connectorsListRef.current;
+    if (!container) return;
+    const items = Array.from(
+      container.querySelectorAll<HTMLElement>('[data-connector-trigger="true"]'),
+    );
+    if (items.length === 0) return;
+    let nextIdx = idx;
+    if (event.key === 'ArrowDown') nextIdx = Math.min(items.length - 1, idx + 1);
+    else if (event.key === 'ArrowUp') nextIdx = Math.max(0, idx - 1);
+    else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = items.length - 1;
+    if (nextIdx !== idx) {
+      event.preventDefault();
+      setActiveConnectorIndex(nextIdx);
+      items[nextIdx].focus();
+      items[nextIdx].scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     }
   };
 
@@ -635,6 +727,25 @@ export function PortAssemblyPanel({
     delegationMode,
   ]);
 
+  const topologyModel = useMemo(
+    () =>
+      buildFocusedTopologyModel(model, {
+        delegationMode,
+        focusInstancePath: activeInstance?.instance.path ?? null,
+        focusBoundaryPortKey: activeBoundaryPort?.key ?? null,
+      }),
+    [model, delegationMode, activeInstance, activeBoundaryPort],
+  );
+
+  const disambiguationByPath = topologyModel?.disambiguationByPath ?? null;
+  const formatContextDisplay = (contextPath: string, fallbackShortName: string) => {
+    const disambig = disambiguationByPath?.get(contextPath);
+    return disambig ? `${disambig}/${fallbackShortName}` : fallbackShortName;
+  };
+
+  const expandedTopologyEdge =
+    expandedEdgeId && topologyModel ? (topologyModel.edgesById.get(expandedEdgeId) ?? null) : null;
+
   // Routes visible for the selected instance / boundary port (or all composition connectors)
   const visibleConnectors = useMemo(() => {
     const q = detailSearch.trim().toLowerCase();
@@ -647,6 +758,17 @@ export function PortAssemblyPanel({
             conn.connector.from.context === activeInstance.instance.path ||
             conn.connector.to.context === activeInstance.instance.path;
           if (!touches) return false;
+        }
+        if (expandedTopologyEdge) {
+          const inExpanded = expandedTopologyEdge.connectors.some(
+            (item) => item.connector.connector.path === conn.connector.path,
+          );
+          if (!inExpanded) return false;
+        } else if (selectedPeerContext) {
+          const touchesPeer =
+            conn.connector.from.context === selectedPeerContext ||
+            conn.connector.to.context === selectedPeerContext;
+          if (!touchesPeer) return false;
         }
       }
       if (!q) return true;
@@ -670,6 +792,8 @@ export function PortAssemblyPanel({
     delegationMode,
     activeBoundaryPort,
     activeInstance,
+    expandedTopologyEdge,
+    selectedPeerContext,
     detailSearch,
   ]);
 
@@ -736,6 +860,95 @@ export function PortAssemblyPanel({
       c.setNotice({ tone: 'error', text: errorText(error) });
     } finally {
       setBusyAction(false);
+    }
+  };
+
+  const handleDragConnectToTarget = async (
+    sourcePort: AssemblyPortView,
+    targetPort: AssemblyPortView,
+  ) => {
+    if (!model.selectedComposition || writeBlocked) return;
+    const stem = delegationMode
+      ? `Del_${sourcePort.portName}_${targetPort.contextName}`
+      : `Asm_${sourcePort.contextName}_${targetPort.contextName}_${sourcePort.portName}`;
+    const suggestedName = suggestUniqueShortName(stem, existingConnectorNames, 'Connection');
+    setLockedSourceKey(sourcePort.key);
+    setSelectedTargetKey(targetPort.key);
+    setReplaceConnector(null);
+    setConnectorName(suggestedName);
+    setConnectorNameTouched(false);
+    const req: AssemblyChange = {
+      connect: {
+        query: {
+          composition: model.selectedComposition,
+          delegation: delegationMode,
+          from: sourcePort.port.endpoint,
+          replace: null,
+        },
+        to: targetPort.port.endpoint,
+        name: suggestedName,
+      },
+    };
+    setBusyAction(true);
+    try {
+      const preview = await c.previewAssemblyChange(req);
+      setConnPreview({
+        request: req,
+        preview,
+        from: sourcePort.port.endpoint,
+        to: targetPort.port.endpoint,
+        replaceConnector: null,
+      });
+    } catch (error) {
+      c.setNotice({ tone: 'error', text: errorText(error) });
+    } finally {
+      setBusyAction(false);
+    }
+  };
+
+  const handleDropSourceToBlank = (sourcePort: AssemblyPortView) => {
+    if (writeBlocked) return;
+    lastTopoFocusTriggerRef.current = document.activeElement as HTMLElement | null;
+    lockSourcePort(sourcePort, true);
+  };
+
+  const handleFocusPeerInstance = (peerContextPath: string) => {
+    if (activeInstance && activeInstance.instance.path !== peerContextPath) {
+      setFocusHistory((prev) => [
+        ...prev.slice(-9),
+        { path: activeInstance.instance.path, shortName: activeInstance.shortName },
+      ]);
+    }
+    setRememberedInstancePath(peerContextPath);
+    navMemory.patchScheduling(navProjectKey, { selectedInstancePath: peerContextPath });
+    onSelectInstancePath(peerContextPath);
+    setSelectedPeerContext(null);
+    setExpandedEdgeId(null);
+    setExpandedUnconnected(false);
+    setDraggingSourceKey(null);
+    setSelectedTargetKey(null);
+    setReplaceConnector(null);
+  };
+
+  const handleFocusBack = () => {
+    if (focusHistory.length === 0) return;
+    const prev = focusHistory[focusHistory.length - 1];
+    setFocusHistory((list) => list.slice(0, -1));
+    setRememberedInstancePath(prev.path);
+    navMemory.patchScheduling(navProjectKey, { selectedInstancePath: prev.path });
+    onSelectInstancePath(prev.path);
+    setSelectedPeerContext(null);
+    setExpandedEdgeId(null);
+    setExpandedUnconnected(false);
+    setDraggingSourceKey(null);
+  };
+
+  const handleSelectConnectorFromList = (conn: AssemblyConnectorView) => {
+    setHighlightedConnectorPath(conn.connector.path);
+    const edgeId = topologyModel?.edgeIdByConnectorPath.get(conn.connector.path) ?? null;
+    if (edgeId) {
+      setExpandedEdgeId(edgeId);
+      setExpandedUnconnected(false);
     }
   };
 
@@ -1043,7 +1256,8 @@ export function PortAssemblyPanel({
   return (
     <div
       ref={shellRef}
-      className={`sched-md-shell asm-md-shell${narrowLayout ? ' is-narrow' : ''}`}
+      className={`sched-md-shell asm-md-shell is-tier-${layoutTier === 'wide-split' ? 'wide' : layoutTier === 'medium-tabs' ? 'medium' : 'drawer'}${narrowLayout ? ' is-narrow' : ''}`}
+      data-layout-tier={layoutTier}
       data-testid="port-assembly-panel"
       onKeyDown={handleWorkspaceKeyDown}
     >
@@ -1127,13 +1341,16 @@ export function PortAssemblyPanel({
 
           {delegationMode ? (
             filteredBoundaryPorts.length > 0 ? (
-              filteredBoundaryPorts.map((portView) => {
+              filteredBoundaryPorts.map((portView, idx) => {
                 const isActive = activeBoundaryPort?.key === portView.key;
                 const roleText = `${portView.port.direction} · ${portView.interfaceKind === 'UNKNOWN' ? '—' : portView.interfaceKind}`;
+                const rovingTabIndex =
+                  idx === Math.min(activeRailIndex, filteredBoundaryPorts.length - 1) ? 0 : -1;
                 return (
                   <Button
                     key={portView.key}
                     variant="ghost"
+                    tabIndex={rovingTabIndex}
                     icon={<GitFork size={14} aria-hidden="true" />}
                     data-rail-item="true"
                     data-left-port-key={portView.key}
@@ -1141,9 +1358,15 @@ export function PortAssemblyPanel({
                     aria-pressed={lockedSourceKey === portView.key}
                     aria-current={isActive ? 'true' : undefined}
                     className={`sched-rail-item is-icon-purple${isActive ? ' is-active' : ''}`}
+                    onFocus={() => setActiveRailIndex(idx)}
                     onKeyDown={handleRailKeyDown}
                     onClick={() => {
+                      setActiveRailIndex(idx);
                       setConnectorScope('instance');
+                      setSelectedPeerContext(null);
+                      setExpandedEdgeId(null);
+                      setExpandedUnconnected(false);
+                      setDraggingSourceKey(null);
                       lockSourcePort(portView);
                       onCloseMobileRail();
                     }}
@@ -1166,27 +1389,43 @@ export function PortAssemblyPanel({
               <div className="sched-empty-state">{t('editor.sched.assembly.noBoundaryPorts')}</div>
             )
           ) : filteredRailInstances.length > 0 ? (
-            filteredRailInstances.map((inst) => {
+            filteredRailInstances.map((inst, idx) => {
               const isActive = activeInstance?.instance.path === inst.instance.path;
               const connCount = connectorCountByInstance.get(inst.instance.path) ?? 0;
+              const disambig = disambiguationByPath?.get(inst.instance.path) ?? null;
+              const accessibleName = formatInstanceAccessibleName(
+                inst.shortName,
+                inst.typeName,
+                disambig,
+              );
+              const rovingTabIndex =
+                idx === Math.min(activeRailIndex, filteredRailInstances.length - 1) ? 0 : -1;
               return (
                 <Button
                   key={inst.instance.path}
                   variant="ghost"
+                  tabIndex={rovingTabIndex}
                   icon={<GitFork size={14} aria-hidden="true" />}
                   data-rail-item="true"
                   data-instance-group={inst.instance.path}
                   data-testid={`asm-instance-item-${inst.shortName}`}
+                  aria-label={accessibleName}
                   aria-current={isActive ? 'true' : undefined}
                   className={`sched-rail-item is-icon-purple${isActive ? ' is-active' : ''}`}
+                  onFocus={() => setActiveRailIndex(idx)}
                   onKeyDown={handleRailKeyDown}
                   onClick={() => {
+                    setActiveRailIndex(idx);
                     setRememberedInstancePath(inst.instance.path);
                     navMemory.patchScheduling(navProjectKey, {
                       selectedInstancePath: inst.instance.path,
                     });
                     onSelectInstancePath(inst.instance.path);
                     setConnectorScope('instance');
+                    setSelectedPeerContext(null);
+                    setExpandedEdgeId(null);
+                    setExpandedUnconnected(false);
+                    setDraggingSourceKey(null);
                     setSelectedTargetKey(null);
                     setReplaceConnector(null);
                     if (composerOpen && lockedSourceKey) {
@@ -1200,6 +1439,7 @@ export function PortAssemblyPanel({
                       {inst.shortName}
                     </strong>
                     <small className="sched-wrap-text" title={inst.instance.typePath}>
+                      {disambig ? `${disambig} · ` : ''}
                       {inst.typeName}
                       {inst.sharedInstanceCount > 1 ? ` · ${inst.sharedInstanceCount}` : ''}
                     </small>
@@ -1497,10 +1737,18 @@ export function PortAssemblyPanel({
                   <div className="asm-composer-head">
                     <div className="asm-composer-title-group">
                       <Link2 size={14} aria-hidden="true" />
-                      <strong>{t('editor.sched.assembly.composerHeading')}</strong>
+                      <strong data-testid="asm-composer-heading">
+                        {composerTargetPickMode
+                          ? t('editor.sched.assembly.topoSelectTargetHeading')
+                          : t('editor.sched.assembly.composerHeading')}
+                      </strong>
                       {lockedSource ? (
                         <Badge tone="info" className="mono">
-                          {lockedSource.contextName}.{lockedSource.portName}
+                          {formatContextDisplay(
+                            lockedSource.port.endpoint.context,
+                            lockedSource.contextName,
+                          )}
+                          .{lockedSource.portName}
                         </Badge>
                       ) : null}
                     </div>
@@ -1509,7 +1757,10 @@ export function PortAssemblyPanel({
                       size="sm"
                       className="gw-mini-btn"
                       icon={<X size={12} aria-hidden="true" />}
-                      onClick={() => setComposerOpen(false)}
+                      onClick={() => {
+                        setComposerOpen(false);
+                        setComposerTargetPickMode(false);
+                      }}
                     >
                       {t('action.close')}
                     </Button>
@@ -1748,174 +1999,338 @@ export function PortAssemblyPanel({
                 </Card>
               </CollapsiblePanel>
 
-              {/* Sender -> Receiver Connection Route Cards */}
-              <Section className="asm-routes-section" data-testid="asm-connectors-detail-section">
-                <FilterBar className="sched-seq-toolbar">
-                  <div className="asm-routes-heading-group">
-                    <span className="sched-seq-heading">
-                      {t('editor.sched.assembly.routesHeading')}
-                    </span>
-                    <div className="seg-group asm-scope-seg" role="tablist">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        role="tab"
-                        aria-selected={connectorScope === 'instance'}
-                        className={`seg-btn${connectorScope === 'instance' ? ' active' : ''}`}
-                        data-testid="asm-scope-instance"
-                        onClick={() => setConnectorScope('instance')}
-                      >
-                        {t('editor.sched.assembly.scopeInstance')}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        role="tab"
-                        aria-selected={connectorScope === 'all'}
-                        className={`seg-btn${connectorScope === 'all' ? ' active' : ''}`}
-                        data-testid="asm-scope-all"
-                        onClick={() => setConnectorScope('all')}
-                      >
-                        {t('editor.sched.assembly.scopeAll')} ({model.connectors.length})
-                      </Button>
+              {/* Topology / Connections Surface Switcher (shown on W < 1180px) */}
+              {layoutTier !== 'wide-split' && !(narrowLayout && composerOpen) ? (
+                <div className="asm-surface-bar" data-testid="asm-surface-toggle-bar">
+                  <div
+                    className="seg-group"
+                    role="tablist"
+                    aria-label={t('editor.sched.assembly.surfaceSwitchLabel')}
+                    data-testid="asm-surface-toggle"
+                  >
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      role="tab"
+                      aria-selected={activeSurface === 'topology'}
+                      className={`seg-btn${activeSurface === 'topology' ? ' active' : ''}`}
+                      data-testid="asm-surface-topology"
+                      onClick={() => setActiveSurface('topology')}
+                    >
+                      {t('editor.sched.assembly.surfaceTopology')}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      role="tab"
+                      aria-selected={activeSurface === 'list'}
+                      className={`seg-btn${activeSurface === 'list' ? ' active' : ''}`}
+                      data-testid="asm-surface-list"
+                      onClick={() => setActiveSurface('list')}
+                    >
+                      {t('editor.sched.assembly.surfaceConnections')} ({visibleConnectors.length})
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Focused 1-Hop Topology + Connection List (Side-by-Side at W >= 1180px; Master/Detail Switch at W < 1180px) */}
+              {!(narrowLayout && composerOpen) ? (
+                <div
+                  className={`asm-workspace-body${layoutTier === 'wide-split' ? ' is-split' : ''}`}
+                  data-testid="asm-workspace-body"
+                >
+                  {topologyModel &&
+                  (layoutTier === 'wide-split' || activeSurface === 'topology') ? (
+                    <div className="asm-workspace-pane is-topology">
+                      <PortAssemblyTopology
+                        topology={topologyModel}
+                        portByKey={model.portByKey}
+                        delegationMode={delegationMode}
+                        highlightedConnectorPath={highlightedConnectorPath}
+                        selectedPeerContext={selectedPeerContext}
+                        expandedEdgeId={expandedEdgeId}
+                        expandedUnconnected={expandedUnconnected}
+                        focusHistory={focusHistory}
+                        writeBlocked={writeBlocked}
+                        writeBlockedReason={writeBlockedReason}
+                        draggingSourceKey={draggingSourceKey}
+                        onSelectPeer={(peerCtx) => {
+                          setSelectedPeerContext(peerCtx);
+                          setExpandedEdgeId(null);
+                          setConnectorScope('instance');
+                        }}
+                        onFocusPeerInstance={handleFocusPeerInstance}
+                        onFocusBack={handleFocusBack}
+                        onToggleExpandEdge={(edgeId) => {
+                          lastTopoFocusTriggerRef.current =
+                            document.activeElement as HTMLElement | null;
+                          setExpandedEdgeId(edgeId);
+                          setExpandedUnconnected(false);
+                          if (edgeId) {
+                            const edge = topologyModel.edgesById.get(edgeId);
+                            if (edge) {
+                              setConnectorScope('instance');
+                              if (edge.flowSide === 'incoming' || edge.flowSide === 'outgoing') {
+                                setSelectedPeerContext(edge.peerContextPath);
+                              }
+                              const hasCurrent = edge.connectors.some(
+                                (item) =>
+                                  item.connector.connector.path === highlightedConnectorPath,
+                              );
+                              if (!hasCurrent && edge.connectors[0]) {
+                                setHighlightedConnectorPath(
+                                  edge.connectors[0].connector.connector.path,
+                                );
+                              }
+                            }
+                          }
+                        }}
+                        onToggleExpandUnconnected={(open) => {
+                          lastTopoFocusTriggerRef.current =
+                            document.activeElement as HTMLElement | null;
+                          setExpandedUnconnected(open);
+                          if (open) setExpandedEdgeId(null);
+                        }}
+                        onSelectConnector={(conn) => {
+                          setHighlightedConnectorPath(conn.connector.path);
+                        }}
+                        onStartDragPort={(portView) => setDraggingSourceKey(portView?.key ?? null)}
+                        onDropSourceToBlank={handleDropSourceToBlank}
+                        onDragConnectToTarget={(src, dst) =>
+                          void handleDragConnectToTarget(src, dst)
+                        }
+                        onConnectFromPort={handleDropSourceToBlank}
+                        onDisconnectConnector={(conn) =>
+                          setRemoveTarget({ kind: 'connector', connector: conn })
+                        }
+                      />
                     </div>
-                  </div>
-                  <div className="sched-search-wrap asm-route-search">
-                    <Search size={13} className="sched-search-icon" aria-hidden="true" />
-                    <input
-                      type="search"
-                      className="sched-search-input"
-                      value={detailSearch}
-                      onChange={(e) => setDetailSearch(e.target.value)}
-                      placeholder={t('editor.sched.assembly.searchDetailPlaceholder')}
-                      aria-label={t('editor.sched.assembly.searchDetailPlaceholder')}
-                      data-testid="asm-detail-search"
-                    />
-                  </div>
-                </FilterBar>
+                  ) : null}
 
-                <div className="sched-table-card">
-                  {visibleConnectors.length > 0 ? (
-                    visibleConnectors.map((conn) => {
-                      const isHighlighted = highlightedConnectorPath === conn.connector.path;
-                      const fromPortView = model.portByKey.get(endpointKey(conn.connector.from));
-                      const toPortView = model.portByKey.get(endpointKey(conn.connector.to));
-                      const queueText =
-                        fromPortView?.queueLengthSummary ?? toPortView?.queueLengthSummary ?? null;
-                      const wireLabel =
-                        conn.kind === 'delegation'
-                          ? t('editor.sched.assembly.wireDelegation')
-                          : conn.kind === 'assembly-cs'
-                            ? `C/S · ${t('editor.sched.assembly.wireCall')}`
-                            : 'S/R';
-                      const kindPillText =
-                        conn.kind === 'delegation'
-                          ? `${t('editor.sched.assembly.delegationTag')} · ${conn.fromDirection ?? ''}↔${conn.toDirection ?? ''}`
-                          : conn.kind === 'assembly-cs'
-                            ? `Assembly · C/S (${t('editor.sched.assembly.wireCall')})`
-                            : 'Assembly · S/R';
-                      const isActiveFrom =
-                        !delegationMode &&
-                        activeInstance?.instance.path === conn.connector.from.context;
-                      const isActiveTo =
-                        !delegationMode &&
-                        activeInstance?.instance.path === conn.connector.to.context;
-
-                      return (
-                        <div
-                          key={conn.connector.path}
-                          data-connector-row={conn.connector.path}
-                          className={`asm-route-card${isHighlighted ? ' is-highlighted' : ''}`}
-                        >
-                          <div className="asm-route-main">
-                            <div className="asm-route-end">
-                              <small className="mono" title={conn.connector.from.context}>
-                                {conn.fromContextName}
-                                {conn.fromDirection ? ` · ${conn.fromDirection}` : ''}
-                              </small>
-                              <strong
-                                className={`mono${isActiveFrom ? ' is-teal' : ''}`}
-                                title={conn.connector.from.port}
-                              >
-                                {conn.fromPortName}
-                              </strong>
-                            </div>
-
-                            <div
-                              className={`asm-route-wire${conn.connector.delegation ? ' is-delegation' : ''}${conn.flowDirection === 'right-to-left' ? ' is-reverse' : ''}`}
-                            >
-                              <span className="asm-route-wire-label">{wireLabel}</span>
-                              <div className="asm-route-wire-line" aria-hidden="true" />
-                            </div>
-
-                            <div className="asm-route-end">
-                              <small className="mono" title={conn.connector.to.context}>
-                                {conn.toContextName}
-                                {conn.toDirection ? ` · ${conn.toDirection}` : ''}
-                              </small>
-                              <strong
-                                className={`mono${isActiveTo ? ' is-teal' : ''}`}
-                                title={conn.connector.to.port}
-                              >
-                                {conn.toPortName}
-                              </strong>
-                            </div>
-                          </div>
-
-                          <div className="asm-route-footer">
-                            <div className="asm-route-meta">
-                              <Badge tone={conn.connector.delegation ? 'teal' : 'neutral'}>
-                                {kindPillText}
-                              </Badge>
-                              <code className="asm-route-meta-code" title={conn.connector.path}>
-                                {conn.interfaceName || '—'}
-                                {queueText ? ` · ${queueText}` : ''}
-                                {` · ${conn.shortName}`}
-                              </code>
-                            </div>
-
-                            <div className="sched-row-actions">
+                  {layoutTier === 'wide-split' || activeSurface === 'list' ? (
+                    <div className="asm-workspace-pane is-list">
+                      {/* Sender -> Receiver Connection Route Cards */}
+                      <Section
+                        className="asm-routes-section"
+                        data-testid="asm-connectors-detail-section"
+                      >
+                        <FilterBar className="sched-seq-toolbar">
+                          <div className="asm-routes-heading-group">
+                            <span className="sched-seq-heading">
+                              {t('editor.sched.assembly.routesHeading')}
+                            </span>
+                            <div className="seg-group asm-scope-seg" role="tablist">
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="gw-mini-btn"
+                                role="tab"
+                                aria-selected={connectorScope === 'instance'}
+                                className={`seg-btn${connectorScope === 'instance' ? ' active' : ''}`}
+                                data-testid="asm-scope-instance"
+                                onClick={() => setConnectorScope('instance')}
+                              >
+                                {t('editor.sched.assembly.scopeInstance')}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                role="tab"
+                                aria-selected={connectorScope === 'all'}
+                                className={`seg-btn${connectorScope === 'all' ? ' active' : ''}`}
+                                data-testid="asm-scope-all"
                                 onClick={() => {
-                                  onChangeDelegationMode(conn.connector.delegation);
-                                  setComposerOpen(true);
-                                  setLockedSourceKey(endpointKey(conn.connector.from));
-                                  setHighlightedConnectorPath(conn.connector.path);
+                                  setConnectorScope('all');
+                                  setSelectedPeerContext(null);
+                                  setExpandedEdgeId(null);
                                 }}
                               >
-                                {t('editor.sched.assembly.focusWire')}
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="gw-mini-btn is-danger-ghost"
-                                icon={<Link2Off size={11} aria-hidden="true" />}
-                                disabled={writeBlocked}
-                                disabledReason={writeBlocked ? writeBlockedReason : undefined}
-                                data-testid={`asm-detail-disconnect-${conn.shortName}`}
-                                onClick={() =>
-                                  setRemoveTarget({ kind: 'connector', connector: conn })
-                                }
-                              >
-                                {t('editor.sched.assembly.disconnectAction')}
+                                {t('editor.sched.assembly.scopeAll')} ({model.connectors.length})
                               </Button>
                             </div>
                           </div>
+                          <div className="sched-search-wrap asm-route-search">
+                            <Search size={13} className="sched-search-icon" aria-hidden="true" />
+                            <input
+                              type="search"
+                              className="sched-search-input"
+                              value={detailSearch}
+                              onChange={(e) => setDetailSearch(e.target.value)}
+                              placeholder={t('editor.sched.assembly.searchDetailPlaceholder')}
+                              aria-label={t('editor.sched.assembly.searchDetailPlaceholder')}
+                              data-testid="asm-detail-search"
+                            />
+                          </div>
+                        </FilterBar>
+
+                        <div ref={connectorsListRef} className="sched-table-card">
+                          {visibleConnectors.length > 0 ? (
+                            visibleConnectors.map((conn, idx) => {
+                              const isHighlighted =
+                                highlightedConnectorPath === conn.connector.path;
+                              const fromPortView = model.portByKey.get(
+                                endpointKey(conn.connector.from),
+                              );
+                              const toPortView = model.portByKey.get(
+                                endpointKey(conn.connector.to),
+                              );
+                              const queueText =
+                                fromPortView?.queueLengthSummary ??
+                                toPortView?.queueLengthSummary ??
+                                null;
+                              const wireLabel =
+                                conn.kind === 'delegation'
+                                  ? t('editor.sched.assembly.wireDelegation')
+                                  : conn.kind === 'assembly-cs'
+                                    ? `C/S · ${t('editor.sched.assembly.wireCall')}`
+                                    : 'S/R';
+                              const kindPillText =
+                                conn.kind === 'delegation'
+                                  ? `${t('editor.sched.assembly.delegationTag')} · ${conn.fromDirection ?? ''}↔${conn.toDirection ?? ''}`
+                                  : conn.kind === 'assembly-cs'
+                                    ? `Assembly · C/S (${t('editor.sched.assembly.wireCall')})`
+                                    : 'Assembly · S/R';
+                              const isActiveFrom =
+                                !delegationMode &&
+                                activeInstance?.instance.path === conn.connector.from.context;
+                              const isActiveTo =
+                                !delegationMode &&
+                                activeInstance?.instance.path === conn.connector.to.context;
+                              const fromCtxLabel = formatContextDisplay(
+                                conn.connector.from.context,
+                                conn.fromContextName,
+                              );
+                              const toCtxLabel = formatContextDisplay(
+                                conn.connector.to.context,
+                                conn.toContextName,
+                              );
+                              const rowTabIndex =
+                                idx === Math.min(activeConnectorIndex, visibleConnectors.length - 1)
+                                  ? 0
+                                  : -1;
+
+                              return (
+                                <div
+                                  key={conn.connector.path}
+                                  data-connector-row={conn.connector.path}
+                                  className={`asm-route-card${isHighlighted ? ' is-highlighted' : ''}`}
+                                >
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    tabIndex={rowTabIndex}
+                                    className="asm-route-select-trigger"
+                                    data-connector-trigger="true"
+                                    data-testid={`asm-route-select-${conn.shortName}`}
+                                    aria-pressed={isHighlighted}
+                                    onFocus={() => setActiveConnectorIndex(idx)}
+                                    onKeyDown={(e) => handleConnectorListKeyDown(e, idx)}
+                                    onClick={() => {
+                                      setActiveConnectorIndex(idx);
+                                      handleSelectConnectorFromList(conn);
+                                    }}
+                                  >
+                                    <div className="asm-route-main">
+                                      <div className="asm-route-end">
+                                        <small className="mono" title={conn.connector.from.context}>
+                                          {fromCtxLabel}
+                                          {conn.fromDirection ? ` · ${conn.fromDirection}` : ''}
+                                        </small>
+                                        <strong
+                                          className={`mono${isActiveFrom ? ' is-teal' : ''}`}
+                                          title={conn.connector.from.port}
+                                        >
+                                          {conn.fromPortName}
+                                        </strong>
+                                      </div>
+
+                                      <div
+                                        className={`asm-route-wire${conn.connector.delegation ? ' is-delegation' : ''}${conn.flowDirection === 'right-to-left' ? ' is-reverse' : ''}`}
+                                      >
+                                        <span className="asm-route-wire-label">{wireLabel}</span>
+                                        <div className="asm-route-wire-line" aria-hidden="true" />
+                                      </div>
+
+                                      <div className="asm-route-end">
+                                        <small className="mono" title={conn.connector.to.context}>
+                                          {toCtxLabel}
+                                          {conn.toDirection ? ` · ${conn.toDirection}` : ''}
+                                        </small>
+                                        <strong
+                                          className={`mono${isActiveTo ? ' is-teal' : ''}`}
+                                          title={conn.connector.to.port}
+                                        >
+                                          {conn.toPortName}
+                                        </strong>
+                                      </div>
+                                    </div>
+                                  </Button>
+
+                                  <div className="asm-route-footer">
+                                    <div className="asm-route-meta">
+                                      <Badge tone={conn.connector.delegation ? 'teal' : 'neutral'}>
+                                        {kindPillText}
+                                      </Badge>
+                                      <code
+                                        className="asm-route-meta-code"
+                                        title={conn.connector.path}
+                                      >
+                                        {conn.interfaceName || '—'}
+                                        {queueText ? ` · ${queueText}` : ''}
+                                        {` · ${conn.shortName}`}
+                                      </code>
+                                    </div>
+
+                                    <div className="sched-row-actions">
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        tabIndex={-1}
+                                        className="gw-mini-btn"
+                                        onClick={() => {
+                                          onChangeDelegationMode(conn.connector.delegation);
+                                          setComposerOpen(true);
+                                          setLockedSourceKey(endpointKey(conn.connector.from));
+                                          handleSelectConnectorFromList(conn);
+                                        }}
+                                      >
+                                        {t('editor.sched.assembly.focusWire')}
+                                      </Button>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        tabIndex={-1}
+                                        className="gw-mini-btn is-danger-ghost"
+                                        icon={<Link2Off size={11} aria-hidden="true" />}
+                                        disabled={writeBlocked}
+                                        disabledReason={
+                                          writeBlocked ? writeBlockedReason : undefined
+                                        }
+                                        data-testid={`asm-detail-disconnect-${conn.shortName}`}
+                                        onClick={() =>
+                                          setRemoveTarget({ kind: 'connector', connector: conn })
+                                        }
+                                      >
+                                        {t('editor.sched.assembly.disconnectAction')}
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })
+                          ) : (
+                            <div className="sched-empty-state">
+                              {connectorScope === 'instance' && !detailSearch
+                                ? t('editor.sched.assembly.noInstanceConnectors')
+                                : t('editor.sched.assembly.noConnectors')}
+                            </div>
+                          )}
                         </div>
-                      );
-                    })
-                  ) : (
-                    <div className="sched-empty-state">
-                      {connectorScope === 'instance' && !detailSearch
-                        ? t('editor.sched.assembly.noInstanceConnectors')
-                        : t('editor.sched.assembly.noConnectors')}
+                      </Section>
                     </div>
-                  )}
+                  ) : null}
                 </div>
-              </Section>
+              ) : null}
 
               {/* Related Execution Sequence Chips (bidirectional jump back to Tasks & Events) */}
               {!delegationMode && activeInstance ? (
