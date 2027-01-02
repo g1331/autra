@@ -353,7 +353,7 @@ describe('Issue #1281 · R2 P2-1 & P2-4: Empty ECU nodes diagnostic and accurate
 
       // Preview button disabled reason reuses the empty-nodes diagnostic
       const previewBtn = view.getByRole('button', {
-        name: translate('editor.source.previewFiles'),
+        name: translate('editor.dbc.previewProject'),
       });
       expect(previewBtn.disabled).toBe(true);
       const reasonId = previewBtn.getAttribute('aria-describedby');
@@ -387,7 +387,7 @@ describe('Issue #1281 · R2 P2-1 & P2-4: Empty ECU nodes diagnostic and accurate
     const ecuSelect = view.container.querySelector('[data-select-name="dbcEcuNode"]');
     expect(ecuSelect?.textContent).toContain(translate('editor.dbc.selectEcuNode'));
 
-    const previewBtn = view.getByRole('button', { name: translate('editor.source.previewFiles') });
+    const previewBtn = view.getByRole('button', { name: translate('editor.dbc.previewProject') });
     expect(previewBtn.disabled).toBe(true);
     const reasonId = previewBtn.getAttribute('aria-describedby');
     expect(document.getElementById(reasonId)?.textContent).toBe(
@@ -415,7 +415,7 @@ describe('Issue #1281 · R2 P2-1 & P2-4: Empty ECU nodes diagnostic and accurate
         React.createElement(SourceEntry, { controller: withCommands(base), logo: '/logo.png' }),
       );
       const previewBtn = view.getByRole('button', {
-        name: translate('editor.source.previewFiles'),
+        name: translate('editor.dbc.previewProject'),
       });
       expect(previewBtn.disabled).toBe(true);
       expect(view.container.textContent).toContain(translate('editor.dbc.precheckPassedHint'));
@@ -436,7 +436,7 @@ describe('Issue #1281 · R2 P2-1 & P2-4: Empty ECU nodes diagnostic and accurate
         }),
       );
       const enabledPreviewBtn = view.getByRole('button', {
-        name: translate('editor.source.previewFiles'),
+        name: translate('editor.dbc.previewProject'),
       });
       expect(enabledPreviewBtn.disabled).toBe(false);
       expect(view.container.textContent).toContain(translate('editor.dbc.readyHint'));

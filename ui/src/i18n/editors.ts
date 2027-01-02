@@ -210,6 +210,9 @@ export const editorResources = {
     'editor.views.ecucTree': '标准模块树',
     'editor.views.openInEcuc': '在标准模块树中精调',
     'editor.arch.title': '架构全景',
+    'editor.arch.dbcCreatedNotice': '工程已从 DBC 创建，可前往通信矩阵查看信号或定位 Rx 信号。',
+    'editor.arch.viewCommSignals': '查看通信信号',
+    'editor.arch.selectRxSignal': '选择 Rx 信号',
     'editor.arch.summary':
       '{{channels}} 路 CAN 通道 · {{frames}} · {{signals}} · {{services}} · {{dids}} · {{tasks}}',
     'editor.arch.flowHint':
@@ -741,6 +744,12 @@ export const editorResources = {
     'editor.comm.statusNormal': '正常',
     'editor.comm.noFrames': '当前筛选条件下没有匹配的报文。',
     'editor.comm.signalsSubtitle': '信号定义',
+    'editor.comm.viewPortAssembly': '查看端口装配',
+    'editor.comm.dbcAmbiguousTitle': '请选择对应的工程信号',
+    'editor.comm.dbcAmbiguousMeta':
+      '已选 {{channel}} · {{signal}}（{{canId}}），未能自动唯一匹配工程信号',
+    'editor.comm.dbcAmbiguousEmpty':
+      '当前通信矩阵未找到对应候选 Rx 信号，请手动在通道与报文列表中选择。',
     'editor.comm.opaqueOrder': '不透明字节序',
     'editor.comm.placeBitHint': '点击空位移动所选信号',
     'editor.comm.signalName': '信号名称',
@@ -2029,7 +2038,8 @@ export const editorResources = {
     'editor.source.createNow': '立即创建工程',
     'editor.source.dropHint': '支持拖入 .autra · .dbc · .ldf · .arxml',
     'editor.source.pendingLdfNotice': '建完或打开工程后将自动导入：{{file}}',
-    'editor.source.entryDbcDesc': '从 DBC 识别收发方向',
+    'editor.source.entryDbcTitle': '导入 DBC',
+    'editor.source.entryDbcDesc': '从 CAN 或 CAN FD 数据库创建工程',
     'editor.source.entryTemplateDesc': '从单核 ECU 模板开始',
     'editor.source.entryArxmlDesc': '导入一个或多个 R24-11 文件',
     'editor.source.boundaryTitle': '支持范围',
@@ -2048,17 +2058,26 @@ export const editorResources = {
     'editor.source.boundaryGroupIoLabel': '系统、I/O 与交付',
     'editor.source.boundaryGroupIo':
       'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm、虚拟 ECU、开放虚拟总线、autra CLI 与离线 CMake 交付',
+    'editor.dbc.sectionFiles': 'DBC 文件',
+    'editor.dbc.sectionNode': '本车节点',
+    'editor.dbc.sectionLocation': '工程位置',
+    'editor.dbc.previewProject': '预览工程',
+    'editor.dbc.inspectRequired': '请先完成 DBC 预检。',
+    'editor.dbc.nodeStats':
+      'Rx {{rxMessages}} 帧 / {{rxSignals}} 信号 · Tx {{txMessages}} 帧 / {{txSignals}} 信号',
+    'editor.dbc.requireProjectName': '请填写工程名称。',
+    'editor.dbc.requireProjectDirectory': '请选择新工程目录。',
     'editor.dbc.channelCount': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_one': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.channelCount_other': '已选择 {{count}} 路 DBC 通道',
     'editor.dbc.noFiles': '尚未选择 .dbc 文件。',
     'editor.dbc.channelName': '通道名称',
     'editor.dbc.pathLines': 'DBC 路径（每行一份）',
-    'editor.dbc.ecuNode': '本 ECU 节点',
-    'editor.dbc.selectEcuNode': '请选择本 ECU 节点',
-    'editor.dbc.noEcuNodesOption': '无可用 ECU 节点',
+    'editor.dbc.ecuNode': '本车节点',
+    'editor.dbc.selectEcuNode': '请选择本车节点',
+    'editor.dbc.noEcuNodesOption': '未找到 ECU 节点',
     'editor.dbc.noEcuNodesDiagnostic':
-      '未检测到可用 ECU 节点，请检查报文发送/接收节点声明或更换 DBC 文件。',
+      '未找到 ECU 节点，请检查报文发送/接收节点声明或更换 DBC 文件。',
     'editor.dbc.encoding': '文件编码',
     'editor.dbc.commentsPreviewHeading': '报文与信号注释预览',
     'editor.dbc.summary':
@@ -2460,6 +2479,10 @@ export const editorResources = {
     'editor.views.ecucTree': 'Standard module tree',
     'editor.views.openInEcuc': 'Fine-tune in module tree',
     'editor.arch.title': 'Architecture',
+    'editor.arch.dbcCreatedNotice':
+      'Project created from DBC. Open Communication to inspect signals or select an Rx signal.',
+    'editor.arch.viewCommSignals': 'View communication signals',
+    'editor.arch.selectRxSignal': 'Select Rx signal',
     'editor.arch.summary':
       '{{channels}} CAN ch · {{frames}} · {{signals}} · {{services}} · {{dids}} · {{tasks}}',
     'editor.arch.flowHint':
@@ -3017,6 +3040,12 @@ export const editorResources = {
     'editor.comm.statusNormal': 'OK',
     'editor.comm.noFrames': 'No frames match the current filter.',
     'editor.comm.signalsSubtitle': 'Signals',
+    'editor.comm.viewPortAssembly': 'View port assembly',
+    'editor.comm.dbcAmbiguousTitle': 'Select the matching project signal',
+    'editor.comm.dbcAmbiguousMeta':
+      'Selected {{channel}} · {{signal}} ({{canId}}) could not be uniquely matched in the created project',
+    'editor.comm.dbcAmbiguousEmpty':
+      'No matching Rx candidates were found in the matrix; select a channel and frame manually.',
     'editor.comm.opaqueOrder': 'Opaque',
     'editor.comm.placeBitHint': 'Select a free bit to move the signal',
     'editor.comm.signalName': 'Signal name',
@@ -4380,7 +4409,8 @@ export const editorResources = {
     'editor.source.dropHint': 'Drop .autra · .dbc · .ldf · .arxml',
     'editor.source.pendingLdfNotice':
       'Will auto-import after opening or creating a project: {{file}}',
-    'editor.source.entryDbcDesc': 'Infer Rx/Tx from DBC',
+    'editor.source.entryDbcTitle': 'Import DBC',
+    'editor.source.entryDbcDesc': 'Create a project from CAN or CAN FD databases',
     'editor.source.entryTemplateDesc': 'Use a single-core ECU template',
     'editor.source.entryArxmlDesc': 'Import one or more R24-11 files',
     'editor.source.boundaryTitle': 'Supported features',
@@ -4400,6 +4430,15 @@ export const editorResources = {
     'editor.source.boundaryGroupIoLabel': 'System, I/O & delivery',
     'editor.source.boundaryGroupIo':
       'EcuM/WdgM/CanTrcv/Gpt/IoHwAb/Dio/Adc/Pwm, deterministic virtual ECU, open virtual bus bridge, autra CLI, and offline CMake delivery',
+    'editor.dbc.sectionFiles': 'DBC files',
+    'editor.dbc.sectionNode': 'Local ECU node',
+    'editor.dbc.sectionLocation': 'Project location',
+    'editor.dbc.previewProject': 'Preview project',
+    'editor.dbc.inspectRequired': 'Inspect DBC files first.',
+    'editor.dbc.nodeStats':
+      'Rx {{rxMessages}} frame(s) / {{rxSignals}} signal(s) · Tx {{txMessages}} frame(s) / {{txSignals}} signal(s)',
+    'editor.dbc.requireProjectName': 'Enter a project name.',
+    'editor.dbc.requireProjectDirectory': 'Choose a project directory.',
     'editor.dbc.channelCount': '{{count}} DBC channels selected',
     'editor.dbc.channelCount_one': '{{count}} DBC channel selected',
     'editor.dbc.channelCount_other': '{{count}} DBC channels selected',
@@ -4408,9 +4447,9 @@ export const editorResources = {
     'editor.dbc.pathLines': 'DBC paths (one per line)',
     'editor.dbc.ecuNode': 'Local ECU node',
     'editor.dbc.selectEcuNode': 'Select local ECU node',
-    'editor.dbc.noEcuNodesOption': 'No ECU nodes available',
+    'editor.dbc.noEcuNodesOption': 'No ECU nodes found',
     'editor.dbc.noEcuNodesDiagnostic':
-      'No usable ECU nodes were detected. Check message transmitter/receiver declarations or choose another DBC file.',
+      'No ECU nodes found. Check message transmitter/receiver declarations or choose another DBC file.',
     'editor.dbc.encoding': 'File encoding',
     'editor.dbc.commentsPreviewHeading': 'Message & signal comment preview',
     'editor.dbc.summary':

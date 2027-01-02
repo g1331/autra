@@ -44,6 +44,8 @@ export interface WorkbenchSession {
   ldfPreviewSeq?: RefObject<number>;
   ldfPickerSeq?: RefObject<number>;
   sourceReadSeq?: RefObject<number>;
+  dbcInspectSeq?: RefObject<number>;
+  dbcPreviewSeq?: RefObject<number>;
   liveUdsMeta?: RefObject<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>;
   pendingGuard: RefObject<(() => void | Promise<void>) | null>;
   pendingReplacement: RefObject<(() => void | Promise<void>) | null>;

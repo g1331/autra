@@ -235,6 +235,8 @@ export function mockController(overrides = {}) {
     previewDbcChannelAddition: vi.fn(),
     confirmDbcChannelAddition: vi.fn(),
     setDbcDialogMode: vi.fn(),
+    setDbcSelectedRxSignal: vi.fn(),
+    setDbcPostCreateHandoff: vi.fn(),
     setDbcDeltaTargetChannel: vi.fn(),
     setDbcDeltaPath: vi.fn(),
     setDbcDeltaEcuNode: vi.fn(),

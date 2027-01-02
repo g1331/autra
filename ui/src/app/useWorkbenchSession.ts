@@ -188,6 +188,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
   const ldfPreviewSeq = useRef(0);
   const ldfPickerSeq = useRef(0);
   const sourceReadSeq = useRef(0);
+  const dbcInspectSeq = useRef(0);
+  const dbcPreviewSeq = useRef(0);
   const liveUdsMeta = useRef<WeakMap<UdsResponseView, CapturedUdsEntryMeta> | null>(null);
 
   const applyCapabilities = useCallback(
@@ -800,6 +802,8 @@ export function useWorkbenchSession(): WorkbenchSession & {
     ldfPreviewSeq,
     ldfPickerSeq,
     sourceReadSeq,
+    dbcInspectSeq,
+    dbcPreviewSeq,
     liveUdsMeta,
     pendingGuard,
     pendingReplacement,

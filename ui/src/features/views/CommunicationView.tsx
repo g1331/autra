@@ -34,6 +34,7 @@ import {
   type CommGatewaySourcePduFilter,
   type CommMatrixSavedFilters,
 } from '../../app/viewNavigationMemory';
+import { formatCanIdHex } from '../project/dbcDialogHelpers';
 import { moduleName, type ObjectMarks } from '../project/projectGroups';
 import { BatchBar } from '../editing/ObjectEditor';
 import { Badge, Banner, Button, Card, PageHeader, Tooltip } from '../../shared/ui';
@@ -921,11 +922,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return gwReturnContext;
   }, [gwReturnContext, comm.channels, gatewayModel]);
 
-  const activeFrame: CommFrameView | null =
-    filteredFrames.find((f) => f.id === requestedFrameId) ??
-    (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
-    filteredFrames[0] ??
-    null;
+  const pendingDbcAmbiguousRx = c.dbcPostCreateHandoff?.kind === 'ambiguous-rx';
+
+  const activeFrame: CommFrameView | null = pendingDbcAmbiguousRx
+    ? null
+    : (filteredFrames.find((f) => f.id === requestedFrameId) ??
+      (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
+      filteredFrames[0] ??
+      null);
 
   const matchedFrameId = filteredFrames.length > 0 ? (activeFrame?.id ?? null) : null;
 
@@ -933,11 +937,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
   );
 
-  const activeSignal: CommSignalView | null = activeFrame
-    ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
-      activeFrame.signals[0] ??
-      null)
-    : null;
+  const activeSignal: CommSignalView | null =
+    !pendingDbcAmbiguousRx && activeFrame
+      ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
+        activeFrame.signals[0] ??
+        null)
+      : null;
 
   useEffect(() => {
     if (!c.projection) return;
@@ -1133,6 +1138,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const chooseFrame = (frame: CommFrameView) => {
     clearFrameScroll();
+    if (c.dbcPostCreateHandoff?.kind === 'ambiguous-rx') {
+      c.setDbcPostCreateHandoff?.(null);
+    }
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
@@ -1143,6 +1151,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
 
   const chooseSignal = (signalId: string) => {
+    if (c.dbcPostCreateHandoff?.kind === 'ambiguous-rx') {
+      c.setDbcPostCreateHandoff?.(null);
+    }
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     if (activeFrame) setSelectedFrameId(activeFrame.id);
@@ -1820,6 +1831,80 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
             />
           ) : (
             <>
+              {/* Post-DBC-creation scoped signal ambiguity picker (never silently guesses first match) */}
+              {c.dbcPostCreateHandoff?.kind === 'ambiguous-rx' ? (
+                <Banner
+                  tone="warning"
+                  className="comm-dbc-ambiguous-banner"
+                  data-testid="comm-dbc-ambiguous-banner"
+                >
+                  <div className="comm-dbc-ambiguous-head">
+                    <div className="gw-notice-main">
+                      <AlertTriangle
+                        size={iconSize.inline}
+                        className="gw-notice-icon"
+                        aria-hidden="true"
+                      />
+                      <div className="gw-notice-copy">
+                        <span className="gw-notice-title">
+                          {t('editor.comm.dbcAmbiguousTitle')}
+                        </span>
+                        <span className="gw-notice-desc" data-copy-role="diagnostic">
+                          {t('editor.comm.dbcAmbiguousMeta', {
+                            channel: c.dbcPostCreateHandoff.selected.channelName,
+                            signal: c.dbcPostCreateHandoff.selected.signalName,
+                            canId: formatCanIdHex(
+                              c.dbcPostCreateHandoff.selected.canId,
+                              c.dbcPostCreateHandoff.selected.extended,
+                            ),
+                          })}
+                        </span>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<X size={iconSize.inline - 2} aria-hidden="true" />}
+                      aria-label={t('action.close')}
+                      onClick={() => c.setDbcPostCreateHandoff?.(null)}
+                    />
+                  </div>
+                  {c.dbcPostCreateHandoff.candidates.length > 0 ? (
+                    <div
+                      className="comm-dbc-ambiguous-candidates"
+                      data-testid="comm-dbc-ambiguous-candidates"
+                    >
+                      {c.dbcPostCreateHandoff.candidates.map((cand) => (
+                        <Button
+                          key={`${cand.channelId}:${cand.frameId}:${cand.signalId}`}
+                          variant="secondary"
+                          size="sm"
+                          className="comm-dbc-ambiguous-choice"
+                          onClick={() => {
+                            c.setDbcPostCreateHandoff?.(null);
+                            c.focusCommunication({
+                              channel: cand.channelId,
+                              frameId: cand.frameId,
+                              signalId: cand.signalId,
+                              subTab: 'matrix',
+                            });
+                          }}
+                        >
+                          <span className="mono">{cand.signalName}</span>
+                          <span className="comm-dbc-ambiguous-choice-meta mono">
+                            {cand.channelName} · {cand.frameName} ({cand.canIdDisplay})
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="comm-dbc-ambiguous-empty" data-copy-role="diagnostic">
+                      {t('editor.comm.dbcAmbiguousEmpty')}
+                    </p>
+                  )}
+                </Banner>
+              ) : null}
+
               {/* Temporary Locate Banner / Return to GW Context */}
               {effectiveGwReturnContext || matrixSavedFilters ? (
                 <Banner
@@ -2020,7 +2105,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   />
                 ) : (
                   <Card className="comm-detail-empty" data-testid="comm-detail-empty">
-                    <p>{t('editor.comm.noFrames')}</p>
+                    <p>
+                      {pendingDbcAmbiguousRx
+                        ? t('editor.comm.dbcAmbiguousTitle')
+                        : t('editor.comm.noFrames')}
+                    </p>
                   </Card>
                 )}
               </div>
