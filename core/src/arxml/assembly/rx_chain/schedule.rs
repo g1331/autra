@@ -684,7 +684,11 @@ pub(super) fn plan_timing_binding(
                 ));
             };
             let new_task_path = format!("{os_module}/{task_name}");
-            if !valid_name(task_name)
+            // Non-queued S/R readers must run on the ECU owner task when one already exists.
+            // Check this before looking up timing triggers so callers get TASK_INCOMPATIBLE
+            // rather than a misleading TIMING_SOURCE_MISSING for a non-existent task.
+            if owner.is_some()
+                || !valid_name(task_name)
                 || index.get(&new_task_path).is_some()
                 || *priority == 0
                 || projection.tasks.len() >= MAX_OS_TASKS
@@ -756,14 +760,6 @@ pub(super) fn plan_timing_binding(
                     }
                 }
             };
-            // Non-queued S/R readers must run on the ECU owner task when one already exists.
-            if owner.is_some() {
-                return Err(blocker(
-                    "TASK_INCOMPATIBLE",
-                    &new_task_path,
-                    crate::product_message!("backend.assembly.rx_chain.task_incompatible", "path" => &new_task_path),
-                ));
-            }
             let pos = allocate_position(&BTreeSet::new(), *position, &new_task_path)?;
             Ok(PlannedTaskBinding {
                 task_path: new_task_path,

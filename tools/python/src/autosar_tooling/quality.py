@@ -53,6 +53,10 @@ UI_TEST_MAX_LINES = 1500
 UI_INDEX_HTML_MAX_LINES = 250
 UI_HOTSPOT_TARGET_LINES = 1500
 UI_SIZE_BASELINE_REL_PATH = Path("tools/python/src/autosar_tooling/ui_size_baseline.json")
+# Production Rust source single-file line-count ratchet limits.
+RUST_SOURCE_MAX_LINES = 1500
+RUST_SOURCE_SIZE_ROOTS = ("core/src", "src-tauri/src", "cli/src")
+RUST_SIZE_BASELINE_REL_PATH = Path("tools/python/src/autosar_tooling/rust_size_baseline.json")
 # One LLVM release provides both; PyPI publishes them as separate projects, sometimes days apart.
 PAIRED_TOOLS = ("clang-format", "clang-tidy")
 UI_ARCH_MODEL_PATH = Path("ui/src/features/views/model/overview.ts")
@@ -505,6 +509,89 @@ def ui_file_size_errors(
                     f"{rel}: {lines} lines is now within the {target_limit}-line target; "
                     f"remove it from {baseline_name} to tighten the ratchet"
                 )
+
+    return errors
+
+
+def _load_rust_size_baseline(base: Path) -> dict[str, int]:
+    local = base / RUST_SIZE_BASELINE_REL_PATH
+    source = local if local.is_file() else ROOT / RUST_SIZE_BASELINE_REL_PATH
+    data = json.loads(source.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise TypeError(f"{RUST_SIZE_BASELINE_REL_PATH.as_posix()}: expected JSON object")
+    rust_sources = data.get("rust_sources")
+    if not isinstance(rust_sources, dict):
+        raise TypeError(f"{RUST_SIZE_BASELINE_REL_PATH.as_posix()}: expected 'rust_sources' object")
+    return rust_sources
+
+
+def rust_file_size_errors(
+    root: Path | None = None,
+    *,
+    baseline: dict[str, int] | None = None,
+) -> list[str]:
+    """Enforce the 1,500-line hard cap and non-increasing ratchet on production Rust sources."""
+    base = ROOT if root is None else root
+    errors: list[str] = []
+    baseline_name = RUST_SIZE_BASELINE_REL_PATH.as_posix()
+
+    try:
+        rust_baseline = _load_rust_size_baseline(base) if baseline is None else baseline
+    except (OSError, TypeError, ValueError, json.JSONDecodeError) as error:
+        return [f"{baseline_name}: failed to load Rust size ratchet baseline: {error}"]
+
+    if not isinstance(rust_baseline, dict):
+        return [f"{baseline_name}: 'rust_sources' must be a JSON object"]
+
+    # 1. Hard cap on all new or non-baselined production Rust source files.
+    for root_rel in RUST_SOURCE_SIZE_ROOTS:
+        src_dir = base / root_rel
+        if not src_dir.is_dir():
+            continue
+        for path in sorted(p for p in src_dir.rglob("*.rs") if p.is_file()):
+            rel = path.relative_to(base).as_posix()
+            if rel in rust_baseline:
+                continue
+            lines = _count_lines(path)
+            if lines > RUST_SOURCE_MAX_LINES:
+                errors.append(
+                    f"{rel}: {lines} lines exceeds the {RUST_SOURCE_MAX_LINES}-line Rust source limit; "
+                    "split into focused submodules"
+                )
+
+    # 2. Monotonic ratchet on baselined legacy oversized production Rust files.
+    valid_prefixes = tuple(f"{prefix}/" for prefix in RUST_SOURCE_SIZE_ROOTS)
+    for rel, cap in sorted(rust_baseline.items()):
+        if not rel.startswith(valid_prefixes) or not rel.endswith(".rs"):
+            errors.append(
+                f"{rel}: out-of-scope entry in {baseline_name}; "
+                f"expected a .rs file under {', '.join(RUST_SOURCE_SIZE_ROOTS)}"
+            )
+            continue
+        if not isinstance(cap, int) or isinstance(cap, bool) or cap <= RUST_SOURCE_MAX_LINES:
+            errors.append(
+                f"{rel}: invalid ratchet cap {cap!r} in {baseline_name}; "
+                f"expected an integer > {RUST_SOURCE_MAX_LINES}"
+            )
+            continue
+        target = base / rel
+        if not target.is_file():
+            errors.append(
+                f"{rel}: stale entry in {baseline_name} (file no longer exists); "
+                "remove it from the ratchet baseline"
+            )
+            continue
+        lines = _count_lines(target)
+        if lines > cap:
+            errors.append(
+                f"{rel}: {lines} lines exceeds Rust source ratchet baseline of {cap} lines "
+                f"(+{lines - cap}); reduce size or split instead of growing this file"
+            )
+        elif lines <= RUST_SOURCE_MAX_LINES:
+            errors.append(
+                f"{rel}: {lines} lines is now within the {RUST_SOURCE_MAX_LINES}-line target; "
+                f"remove it from {baseline_name} to tighten the ratchet"
+            )
 
     return errors
 
@@ -1662,6 +1749,8 @@ def check(
     errors.extend(oversized)
     ui_sizes = ui_file_size_errors()
     errors.extend(ui_sizes)
+    rust_sizes = rust_file_size_errors()
+    errors.extend(rust_sizes)
     from autosar_tooling import documentation
 
     documents = documentation.check(base, all_links=all_format)
@@ -1689,7 +1778,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; ui size ratchet={len(ui_sizes)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; ui size ratchet={len(ui_sizes)}; rust size ratchet={len(rust_sizes)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 
