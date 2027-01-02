@@ -15,10 +15,7 @@ fn render_stack_lifecycle_variant(
 ) -> Result<String, Vec<PlanDiagnostic>> {
     let transport = &description.diagnostic_transport;
     let mode = description.ecu_mode()?;
-    let cdd = mode
-        .channels
-        .iter()
-        .any(|channel| !channel.can_bus && !channel.lin_bus);
+    let cdd = mode.channels.iter().any(|channel| channel.is_cdd());
     let mut config = String::new();
     // Eight initialization stages; a test build can fail before each one, and
     // retirement undoes only the stages that began, newest first.

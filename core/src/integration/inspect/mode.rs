@@ -1,4 +1,4 @@
-//! Source-backed CAN and CDD channels and immediate BswM arbitration.
+//! Source-backed CAN, LIN and CDD channels and immediate BswM arbitration.
 use super::component::milliseconds;
 use super::graph::Graph;
 use super::network_management::{self, NetworkManagement, NmVariant};
@@ -44,6 +44,12 @@ pub struct ModeChannel {
     pub(in crate::integration) lin_bus: bool,
     #[serde(skip)]
     pub(in crate::integration) nm_variant: NmVariant,
+}
+
+impl ModeChannel {
+    pub(in crate::integration) fn is_cdd(&self) -> bool {
+        !self.can_bus && !self.lin_bus
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -217,10 +223,7 @@ pub(in crate::integration) fn inspect(
     let can_sm =
         network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
     let nm = network_management::inspect_nm(graph, schedule, &channels, communication)?;
-    let cdd_count = channels
-        .values()
-        .filter(|channel| !channel.can_bus && !channel.lin_bus)
-        .count();
+    let cdd_count = channels.values().filter(|channel| channel.is_cdd()).count();
     let lin_count = channels.values().filter(|channel| channel.lin_bus).count();
     let configured_users = containers(graph, "ComMUser");
     if configured_users.is_empty() || configured_users.len() > usize::from(u16::MAX) {
@@ -403,7 +406,7 @@ pub(in crate::integration) fn inspect(
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let config = channels
             .get_mut(channel)
-            .filter(|channel| !channel.can_bus && !channel.lin_bus)
+            .filter(|channel| channel.is_cdd())
             .ok_or_else(|| fail(graph, condition, "MODE_REFERENCE"))?;
         let channel_handle = config.channel_handle;
         let expected = child(graph, condition, "BswMBswMode")?;

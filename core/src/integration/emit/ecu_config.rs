@@ -49,6 +49,11 @@ pub(in crate::integration) fn files(
         target,
         delivery_mode,
         outputs::OptionalModules {
+            // mode inspection requires BswMDcmEnabled exactly for CommunicationControl.
+            bswm_dcm: description
+                .diagnostic_transport
+                .as_ref()
+                .is_some_and(|tp| tp.uds.control.subnets != 0),
             xcp: description.xcp.is_some(),
             dem: description.dem.is_some(),
             fim: description.dem.as_ref().is_some_and(|d| d.fim.is_some()),

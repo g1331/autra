@@ -50,7 +50,7 @@
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 
-/** Record the latest CanSM mode request port value.
+/** Record the latest CanSM mode request port value (SWS_BswM_00049).
  * @param[in] Network Configured network handle.
  * @param[in] CurrentState CanSM state to publish.
  * @par Return

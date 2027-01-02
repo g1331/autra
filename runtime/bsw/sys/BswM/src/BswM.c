@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  *  @file      BswM.c
  *  @module    BswM  (BSW / System)
- *  @brief     BswM with IMMEDIATE ComM mode inputs and generated actions, run
+ *  @brief     BswM with IMMEDIATE ComM and Dcm inputs and generated actions, run
  *             in caller context. BSWM_STATE protects module data only; the
  *             action runs outside it.
  *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
@@ -89,8 +89,10 @@
 
 #if defined(ECU_LINSM_ENABLED) && (ECU_LINSM_ENABLED == STD_ON)
 #define BSWM_LINSM_ACTIVE STD_ON
+#define BSWM_INITIAL_PORT {.mode = COMM_NO_COMMUNICATION, .linsm_state = LINSM_NO_COM}
 #else
 #define BSWM_LINSM_ACTIVE STD_OFF
+#define BSWM_INITIAL_PORT {.mode = COMM_NO_COMMUNICATION}
 #endif
 
 /* ============================================================================
@@ -99,12 +101,23 @@
 
 typedef struct
 {
-    ComM_ModeType mode;        /**< Latest indication for this port. */
-    uint32        postponed;   /**< Inputs awaiting arbitration. */
-    boolean       nm_disabled; /**< Last successful NM transmit action on this port. */
-    uint8         cansm;       /**< Independent CanSM input, reset by Init. */
-    uint8         linsm_state; /**< Independent LinSM state input, reset by Init. */
-    uint8         linsm_sched; /**< Independent LinSM schedule input, reset by Init. */
+    ComM_ModeType mode;      /**< Latest indication for this port. */
+    uint32        postponed; /**< Inputs awaiting arbitration. */
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+    /* Independent traffic classes: an NM-only request must not erase pending normal traffic. */
+    Dcm_CommunicationModeType normal_mode;
+    Dcm_CommunicationModeType nm_mode;
+    uint32                    normal_pending;
+    uint32                    nm_pending;
+    boolean                   nm_disabled; /**< Last successful NM transmit action on this port. */
+#endif
+#if (ECU_CANSM_ENABLED == STD_ON)
+    uint8 cansm; /**< Independent CanSM input, reset by Init. */
+#endif
+#if (BSWM_LINSM_ACTIVE == STD_ON)
+    LinSM_ModeType linsm_state; /**< Independent LinSM state input, reset by Init. */
+    uint8          linsm_sched; /**< Independent LinSM schedule input, reset by Init. */
+#endif
 } BswM_PortType;
 
 /* ============================================================================
@@ -123,9 +136,24 @@ typedef struct
 static const BswM_ConfigType *bswm_configuration BSWM_SEC_VAR_CLEARED; /**< NULL when uninitialized. */
 /** Port states in configuration order; cleared by Init or Deinit. */
 static BswM_PortType bswm_ports[COMM_CHANNEL_CAPACITY] BSWM_SEC_VAR_CLEARED;
-static boolean       processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in flight. */
+/** A reset cancels the current owner's remaining steps, even on restart with the same config. */
+static boolean cancelled BSWM_SEC_VAR_CLEARED;
+static boolean processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in flight. */
 #define BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
+
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON) && \
+    ((ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON))
+#define BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED
+#include "BswM_MemMap.h"
+/** The single 0x28 network can still be disabled in Nm across a BswM-only restart.
+ * Keep the outstanding disable separate from resettable port state until a fresh
+ * command settles it. Never infer success for a new port from an old result. */
+static boolean           nm_disable_pending BSWM_SEC_VAR_CLEARED;
+static NetworkHandleType nm_network BSWM_SEC_VAR_CLEARED; /**< Valid while nm_disable_pending. */
+#define BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
+#include "BswM_MemMap.h"
+#endif
 
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(MEMMAP_AR_RELEASE_MAJOR_VERSION) || !defined(MEMMAP_AR_RELEASE_MINOR_VERSION)
@@ -143,14 +171,11 @@ static boolean       processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in 
 static BSWM_SEC_CODE void
 BswM_ResetPorts(void)
 {
+    const BswM_PortType initial = BSWM_INITIAL_PORT;
+    cancelled                   = TRUE;
     for (uint16 i = 0u; i < COMM_CHANNEL_CAPACITY; ++i)
     {
-        bswm_ports[i].mode        = COMM_NO_COMMUNICATION;
-        bswm_ports[i].postponed   = 0u;
-        bswm_ports[i].cansm       = 0u;
-        bswm_ports[i].linsm_state = 0u;
-        bswm_ports[i].linsm_sched = 0u;
-        bswm_ports[i].nm_disabled = FALSE;
+        bswm_ports[i] = initial;
     }
 }
 
@@ -173,62 +198,13 @@ BswM_Valid(const BswM_ConfigType *config)
     return valid;
 }
 
-/* Called by the claimed processor only; arbitrates postponed inputs until none is left. */
-static BSWM_SEC_CODE void
-BswM_Process(void)
-{
-    boolean owner = TRUE;
-    while (owner)
-    {
-        BswM_ModeActionType action                       = NULL_PTR;
-        void (*action_failed)(NetworkHandleType Network) = NULL_PTR;
-        NetworkHandleType network                        = 0u;
-        ComM_ModeType     mode                           = COMM_NO_COMMUNICATION;
-        SchM_Enter_BswM_BSWM_STATE();
-        if (bswm_configuration != NULL_PTR)
-        {
-            for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
-            {
-                BswM_PortType *port = &bswm_ports[i];
-                if (port->postponed != 0u)
-                {
-                    --port->postponed;
-                    action        = bswm_configuration->action;
-                    action_failed = bswm_configuration->action_failed;
-                    network       = bswm_configuration->channels[i];
-                    mode          = port->mode;
-                    break;
-                }
-            }
-        }
-        if (action == NULL_PTR)
-        {
-            processing = FALSE;
-            owner      = FALSE;
-        }
-        SchM_Exit_BswM_BSWM_STATE();
-        if (owner)
-        {
-            const Std_ReturnType result = action(network, mode);
-            if ((result != E_OK) && (action_failed != NULL_PTR))
-            {
-                action_failed(network);
-            }
-        }
-    }
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#if (ECU_CANSM_ENABLED == STD_ON) || (BSWM_LINSM_ACTIVE == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
 static BSWM_SEC_CODE uint16
 BswM_Network(NetworkHandleType network)
 {
     uint16 slot = COMM_CHANNEL_CAPACITY;
     if (bswm_configuration != NULL_PTR)
     {
-        for (uint16 i = 0u; i < bswm_configuration->channel_count; ++i)
+        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
         {
             if (network == bswm_configuration->channels[i])
             {
@@ -239,9 +215,287 @@ BswM_Network(NetworkHandleType network)
     }
     return slot;
 }
+
+/* Only the single processor can claim a new action and clear cancellation. */
+static BSWM_SEC_CODE boolean
+BswM_Active(void)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    const boolean active = !cancelled;
+    SchM_Exit_BswM_BSWM_STATE();
+    return active;
+}
+
+static BSWM_SEC_CODE boolean
+BswM_Claim(void)
+{
+    const boolean owner = !processing;
+    processing          = TRUE;
+    return owner;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (ECU_CANNM_ENABLED == STD_ON) && (ECU_OSEKNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE void
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    const boolean osek = OsekNm_HasChannel(Network);
+    if (BswM_Active())
+    {
+        if (osek)
+        {
+            OsekNm_SetRxDisabled(Network, stop_rx);
+        }
+        else
+        {
+            CanNm_SetRxDisabled(Network, stop_rx);
+        }
+    }
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#elif (ECU_CANNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE void
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    CanNm_SetRxDisabled(Network, stop_rx);
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#elif (ECU_OSEKNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE void
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    OsekNm_SetRxDisabled(Network, stop_rx);
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE void
+BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
+{
+    (void)Network;
+    (void)stop_rx;
+}
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
 #endif
+
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+/* The validated 0x28 profile binds normal traffic to Tx group 1 and Rx group 0.
+ * Each external operation is claimed separately. A reset during one drops the rest. */
+static BSWM_SEC_CODE void
+BswM_NormalControl(boolean stop_tx, boolean stop_rx)
+{
+    if (stop_tx)
+    {
+        Com_IpduGroupStop(1u);
+    }
+    else
+    {
+        Com_IpduGroupStart(1u, FALSE);
+    }
+    if (BswM_Active())
+    {
+        if (stop_rx)
+        {
+            Com_IpduGroupStop(0u);
+        }
+        else
+        {
+            Com_IpduGroupStart(0u, FALSE);
+            if (BswM_Active())
+            {
+                Com_EnableReceptionDM(0u);
+            }
+        }
+    }
+}
+
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+
+#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE boolean
+BswM_NmNeedsChange(uint16 slot, NetworkHandleType network, boolean stop_tx)
+{
+    return !cancelled && (slot < COMM_CHANNEL_CAPACITY) &&
+        ((bswm_ports[slot].nm_disabled != stop_tx) || (nm_disable_pending && (nm_network == network)));
+}
+
+static BSWM_SEC_CODE Std_ReturnType
+BswM_ApplyNmTxControl(NetworkHandleType network, boolean stop_tx)
+{
+    Std_ReturnType status = E_OK;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16  slot   = BswM_Network(network);
+    const boolean change = BswM_NmNeedsChange(slot, network, stop_tx);
+    if (change && stop_tx)
+    {
+        nm_disable_pending = TRUE;
+        nm_network         = network;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    if (change)
+    {
+        status = stop_tx ? Nm_DisableCommunication(network) : Nm_EnableCommunication(network);
+        SchM_Enter_BswM_BSWM_STATE();
+        if (!cancelled)
+        {
+            nm_disable_pending = FALSE;
+            if (status == E_OK)
+            {
+                bswm_ports[slot].nm_disabled = stop_tx;
+            }
+        }
+        SchM_Exit_BswM_BSWM_STATE();
+    }
+    return status;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE Std_ReturnType
+BswM_ApplyNmTxControl(NetworkHandleType network, boolean stop_tx)
+{
+    (void)network;
+    (void)stop_tx;
+    return E_OK;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE Std_ReturnType
+BswM_DcmAction(NetworkHandleType network, Dcm_CommunicationModeType mode)
+{
+    const boolean  stop_tx = (mode & 1u) != 0u;
+    const boolean  stop_rx = (mode & 2u) != 0u;
+    Std_ReturnType status  = E_OK;
+    if (((mode < 4u) || (mode >= 8u)) && BswM_Active())
+    {
+        BswM_NormalControl(stop_tx, stop_rx);
+    }
+    if ((mode >= 4u) && BswM_Active())
+    {
+        BswM_SetNmRxDisabled(network, stop_rx);
+        status = BswM_ApplyNmTxControl(network, stop_tx);
+    }
+    return status;
+}
+
+/* Take both directions of a combined request before any external call. */
+static BSWM_SEC_CODE BswM_ModeActionType
+BswM_TakeDcm(BswM_PortType *port, uint8 *mode)
+{
+    BswM_ModeActionType action = NULL_PTR;
+    if (port->normal_pending != 0u)
+    {
+        --port->normal_pending;
+        *mode = port->normal_mode & 3u;
+        if ((port->nm_pending != 0u) && (port->nm_mode == port->normal_mode))
+        {
+            --port->nm_pending;
+            *mode = port->normal_mode;
+        }
+        action = &BswM_DcmAction;
+    }
+    else if (port->nm_pending != 0u)
+    {
+        --port->nm_pending;
+        *mode  = (port->nm_mode & 3u) | 4u;
+        action = &BswM_DcmAction;
+    }
+    else
+    {
+        /* No diagnostic input on this port. */
+    }
+    return action;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#else
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+static BSWM_SEC_CODE BswM_ModeActionType
+BswM_TakeDcm(BswM_PortType *port, uint8 *mode)
+{
+    (void)port;
+    (void)mode;
+    return NULL_PTR;
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+/* Called by the claimed processor only. Take the latest value for each pending input. */
+static BSWM_SEC_CODE void
+BswM_Process(void)
+{
+    boolean owner = TRUE;
+    while (owner)
+    {
+        BswM_ModeActionType action                       = NULL_PTR;
+        void (*action_failed)(NetworkHandleType Network) = NULL_PTR;
+        NetworkHandleType network                        = 0u;
+        uint8             mode                           = 0u;
+        SchM_Enter_BswM_BSWM_STATE();
+        if (bswm_configuration != NULL_PTR)
+        {
+            for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
+            {
+                BswM_PortType *port = &bswm_ports[i];
+                action              = BswM_TakeDcm(port, &mode);
+                if ((action == NULL_PTR) && (port->postponed != 0u))
+                {
+                    --port->postponed;
+                    action = bswm_configuration->action;
+                    mode   = port->mode;
+                }
+                if (action != NULL_PTR)
+                {
+                    cancelled     = FALSE;
+                    action_failed = bswm_configuration->action_failed;
+                    network       = bswm_configuration->channels[i];
+                    break;
+                }
+            }
+        }
+        owner      = action != NULL_PTR;
+        processing = owner;
+        SchM_Exit_BswM_BSWM_STATE();
+        if (owner)
+        {
+            const Std_ReturnType result = action(network, mode);
+            if ((result != E_OK) && (action_failed != NULL_PTR) && BswM_Active())
+            {
+                action_failed(network);
+            }
+        }
+    }
+}
+
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
 
 /* ============================================================================
  *  [07] PUBLIC API
@@ -286,24 +540,14 @@ BswM_ComM_CurrentMode(NetworkHandleType Network, ComM_ModeType RequestedMode)
 {
     boolean owner = FALSE;
     SchM_Enter_BswM_BSWM_STATE();
-    if ((bswm_configuration != NULL_PTR) && (RequestedMode <= COMM_FULL_COMMUNICATION))
+    const uint16 slot = BswM_Network(Network);
+    if ((slot < COMM_CHANNEL_CAPACITY) && (RequestedMode <= COMM_FULL_COMMUNICATION))
     {
-        for (uint16 i = 0u; (i < COMM_CHANNEL_CAPACITY) && (i < bswm_configuration->channel_count); ++i)
+        bswm_ports[slot].mode = RequestedMode;
+        if (bswm_configuration->action != NULL_PTR)
         {
-            if (Network == bswm_configuration->channels[i])
-            {
-                bswm_ports[i].mode = RequestedMode;
-                if (bswm_configuration->action != NULL_PTR)
-                {
-                    ++bswm_ports[i].postponed;
-                    if (!processing)
-                    {
-                        processing = (boolean)TRUE;
-                        owner      = (boolean)TRUE;
-                    }
-                }
-                break;
-            }
+            ++bswm_ports[slot].postponed;
+            owner = BswM_Claim();
         }
     }
     SchM_Exit_BswM_BSWM_STATE();
@@ -408,154 +652,33 @@ BswM_GetLinSMSchedule(NetworkHandleType network, LinIf_SchHandleType *schedule)
 #endif
 
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
-#if (ECU_CANNM_ENABLED == STD_ON) && (ECU_OSEKNM_ENABLED == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
-{
-    if (OsekNm_HasChannel(Network))
-    {
-        OsekNm_SetRxDisabled(Network, stop_rx);
-    }
-    else
-    {
-        CanNm_SetRxDisabled(Network, stop_rx);
-    }
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#elif (ECU_CANNM_ENABLED == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
-{
-    CanNm_SetRxDisabled(Network, stop_rx);
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#elif (ECU_OSEKNM_ENABLED == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
-{
-    OsekNm_SetRxDisabled(Network, stop_rx);
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#else
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_SetNmRxDisabled(NetworkHandleType Network, boolean stop_rx)
-{
-    (void)Network;
-    (void)stop_rx;
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#endif
-
-#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_ApplyNmTxControl(
-    uint16            slot,
-    NetworkHandleType Network,
-    boolean           stop_tx,
-    boolean           change,
-    void (*failed)(NetworkHandleType Network))
-{
-    if (change)
-    {
-        const Std_ReturnType status = stop_tx ? Nm_DisableCommunication(Network) : Nm_EnableCommunication(Network);
-        if (status == E_OK)
-        {
-            SchM_Enter_BswM_BSWM_STATE();
-            bswm_ports[slot].nm_disabled = stop_tx;
-            SchM_Exit_BswM_BSWM_STATE();
-        }
-        else if (failed != NULL_PTR)
-        {
-            failed(Network);
-        }
-        else
-        {
-            /* No optional error observer. */
-        }
-    }
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#else
-#define BSWM_START_SEC_CODE
-#include "BswM_MemMap.h"
-static BSWM_SEC_CODE void
-BswM_ApplyNmTxControl(
-    uint16            slot,
-    NetworkHandleType Network,
-    boolean           stop_tx,
-    boolean           change,
-    void (*failed)(NetworkHandleType Network))
-{
-    (void)slot;
-    (void)Network;
-    (void)stop_tx;
-    (void)change;
-    (void)failed;
-}
-#define BSWM_STOP_SEC_CODE
-#include "BswM_MemMap.h"
-#endif
-
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 BSWM_SEC_CODE void
 BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_CommunicationModeType RequestedMode)
 {
-    const boolean stop_tx                     = (RequestedMode & 1u) != 0u;
-    const boolean stop_rx                     = (RequestedMode & 2u) != 0u;
-    boolean       change                      = FALSE;
-    void (*failed)(NetworkHandleType Network) = NULL_PTR;
+    boolean owner = FALSE;
     SchM_Enter_BswM_BSWM_STATE();
     const uint16 slot = BswM_Network(Network);
-    if (slot < COMM_CHANNEL_CAPACITY)
-    {
-        change = bswm_ports[slot].nm_disabled != stop_tx;
-        failed = bswm_configuration->action_failed;
-    }
-    SchM_Exit_BswM_BSWM_STATE();
     if ((slot < COMM_CHANNEL_CAPACITY) && (RequestedMode <= 11u))
     {
-        /* The generator validates one CAN channel with Rx group 0 and Tx group 1. */
+        BswM_PortType *port = &bswm_ports[slot];
         if ((RequestedMode < 4u) || (RequestedMode >= 8u))
         {
-            if (stop_tx)
-            {
-                Com_IpduGroupStop(1u);
-            }
-            else
-            {
-                Com_IpduGroupStart(1u, FALSE);
-            }
-            if (stop_rx)
-            {
-                Com_IpduGroupStop(0u);
-            }
-            else
-            {
-                Com_IpduGroupStart(0u, FALSE);
-                Com_EnableReceptionDM(0u);
-            }
+            port->normal_mode = RequestedMode;
+            ++port->normal_pending;
         }
         if (RequestedMode >= 4u)
         {
-            BswM_SetNmRxDisabled(Network, stop_rx);
-            BswM_ApplyNmTxControl(slot, Network, stop_tx, change, failed);
+            port->nm_mode = RequestedMode;
+            ++port->nm_pending;
         }
+        owner = BswM_Claim();
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    if (owner)
+    {
+        BswM_Process();
     }
 }
 #define BSWM_STOP_SEC_CODE

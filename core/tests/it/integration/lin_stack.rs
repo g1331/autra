@@ -200,6 +200,8 @@ fn lin_stack_dual_mode_generation_and_ldf_to_ecu_plan() {
     assert!(runtime_cfg.contains("LinIf_MainFunction();"));
     assert!(runtime_cfg.contains("LinSM_MainFunction();"));
     assert!(runtime_cfg.contains("LinSM_RequestComMode"));
+    assert!(runtime_cfg.contains("&Ecu_BswMAction"));
+    assert!(runtime_cfg.contains("result = Ecu_HostBusSM_ConfirmMode("));
 
     let profile_cfg = super::collapse_c_ws(file(
         &standalone_files,
@@ -608,4 +610,31 @@ fn linsm_schedule_zero_still_requires_the_local_null_table() {
                 .is_some_and(|o| o.ends_with("/LinBody/LinSMSchedule_NormalTable"))),
         "{errors:?}"
     );
+}
+
+#[test]
+fn bswm_lin_channels_do_not_add_cdd_rules() {
+    use crate::support::{lin_stack::with_lin_stack, mainline::parameter, multichannel, nm};
+
+    for (base, cdd_count) in [
+        (multichannel::multichannel_sources(2), 2),
+        (nm::sources(1, 0, false, false), 0),
+    ] {
+        let mut sources = with_lin_stack(base, SAMPLE_LIN22_LDF);
+        if cdd_count == 2 {
+            parameter(&mut sources, "LinBody", "ComMChannelId", "2");
+        }
+        let plan = build(&sources).unwrap_or_else(|issues| panic!("{issues:#?}"));
+        let scratch = Scratch::new();
+        let files = crate::support::mainline::single_component_project_into(
+            &scratch.0,
+            &scratch.0.join("project"),
+            BuildTarget::LinuxX64ControlledV1,
+            &plan,
+        );
+        let config = file(&files, "generated/src/Ecu_RuntimeConfig.c");
+        assert!(config.contains("Ecu_UsesLin(channel)"));
+        assert_eq!(config.contains("&Ecu_BswMAction"), cdd_count != 0);
+        assert_eq!(config.contains("CanSM_RequestComMode"), cdd_count == 0);
+    }
 }

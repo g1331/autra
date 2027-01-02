@@ -278,7 +278,10 @@ pub(crate) fn with_lin_stack(mut sources: Vec<InputSource>, ldf: &str) -> Vec<In
                 .find(|c| c.has_tag_name("BSW-MODULE-ENTRY-REF"))
                 .and_then(|c| c.text())
                 == Some("/AUTOSAR_ComM/BswModuleEntrys/ComM_MainFunction_Host");
-        if short.is_some_and(|s| s.starts_with("ComM_MainFunction_Host")) || is_entry_ref {
+        if short.is_some_and(|s| {
+            s == "ComM_MainFunction_Host" || s.starts_with("ComM_MainFunction_Host_")
+        }) || is_entry_ref
+        {
             bsw_edits.push((
                 node.range().end,
                 bsw_xml[node.range()]

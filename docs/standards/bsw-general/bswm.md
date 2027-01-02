@@ -2,12 +2,12 @@
 
 本篇属于 [BSW General](README.md)，按 BswM 单独处置全部 150 条；原文与核算方式见[标准基线](../README.md#5-条款处置与核算)。BswM 的选择边界与拒绝测试见 [BswM](../bswm/README.md)，其他模块的标记不替本模块处置。
 
-BswM 只有一个 IMMEDIATE 的 ComM 模式输入和三条规则，动作是静态的 BswMUserCallout；BSWM_STATE 只保护自身数据，动作列表在区外运行。开发错误、版本 API、通用请求等可选功能在生成前拒绝，下表的“不适用（配置）”依据这些参数。
+BswM 按通道接收 IMMEDIATE 的 ComM 指示，只有 CDD 通道配置三条静态 BswMUserCallout 规则。CanSM、LinSM 状态和 Dcm 通信控制按配置启用；BSWM_STATE 只保护自身数据，动作列表在区外运行。开发错误、版本 API、通用请求等可选功能在生成前拒绝，下表的“不适用（配置）”依据这些参数。
 
 | 分组 | 依据与处置 |
 | --- | --- |
-| 文件与前缀 | 模块缩写与实现前缀均为 BswM；文件为 BswM.c、BswM.h、BswM_ComM.h、BswM_MemMap.h 与 SchM_BswM.h；文件名大小写无歧义。 已核对（源码）[BswM]：SWS_BSW_00101–00105、00170、00171 |
-| 实现源 | BswM.c 包含自身头、BswM_MemMap.h、BswM_ComM.h 与 SchM_BswM.h（提供独占区与主函数）；动作列表经配置中的函数指针调用，不直接调用其他模块的回调；不向 Dem 报告。私有函数与全部数据为 static，没有全局变量。 已核对（源码）[BswM]：SWS_BSW_00004–00008、00010、00060、00129–00131 |
+| 文件与前缀 | 模块缩写与实现前缀均为 BswM；文件为 BswM.c、BswM.h、BswM_ComM.h、BswM_MemMap.h 与 SchM_BswM.h，另按开关交付 BswM_CanSM.h、BswM_LinSM.h、BswM_Dcm.h；文件名大小写无歧义。 已核对（源码）[BswM]：SWS_BSW_00101–00105、00170、00171 |
+| 实现源 | BswM.c 包含自身头、BswM_MemMap.h、BswM_ComM.h 与 SchM_BswM.h（提供独占区与主函数）；CDD 动作经配置中的函数指针调用，Dcm 0x28 动作在区外调用 Com、Nm 和总线 Nm；不向 Dem 报告。私有函数与全部数据为 static，没有全局变量。 已核对（源码）[BswM]：SWS_BSW_00004–00008、00010、00060、00129–00131 |
 | 中断与硬件 | BswM 不实现 ISR、interrupt frame 或寄存器访问，不依赖 MCU。ComM 回调在宿主任务上下文执行，只更新有界状态并在区外运行动作列表。 已核对（源码）[BswM]：SWS_BSW_00003、00016–00019、00021、00041、00043、00065、00068、00119、00137、00167、00179、00181、00182、00188 |
 | 配置源 | 只有 pre-compile 选择；只读 bswm_config 由 Ecu_RuntimeConfig.c 生成，经 BswM_Init 的 const 指针传入，没有 link-time／post-build 配置文件。 已核对（生成样本）[BswM]：SWS_BSW_00013–00015、00056、00057、00063、00117、00158、00160、00184 |
 | 实现头 | BswM.h 自包含、带唯一保护，经 ComM.h 取得 Std_Types.h 与 ComM_ModeType；ComM 的入口 BswM_ComM_CurrentMode 在 BswM_ComM.h；主函数在 SchM_BswM.h，不在模块头。 已核对（源码）[BswM]：SWS_BSW_00020、00024、00048、00110、00210、00249 |
