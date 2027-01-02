@@ -106,12 +106,20 @@ export function parseCommCanId(raw: string | null | undefined): number | null {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
+function normalizeControllerId(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 export function buildCanSignalHandoff(input: {
   source: TestbenchProjectIdentitySource;
   projection: Pick<ProjectProjection, 'objects'> | null | undefined;
   frame: CommFrameView;
   signal: CommSignalView;
-  channel?: Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> | null;
+  channel?:
+    | (Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> & {
+        controllerId?: number | null;
+      })
+    | null;
 }): TestbenchCanSignalHandoff {
   const { source, projection, frame, signal, channel } = input;
   const identity = resolveTestbenchProjectIdentity(source);
@@ -133,6 +141,7 @@ export function buildCanSignalHandoff(input: {
     workspaceName: identity.workspaceName,
     channelId: channel?.id ?? frame.channelId,
     channelName: channel?.name ?? frame.channelId,
+    controllerId: normalizeControllerId(channel?.controllerId),
     physicalChannelPath: channel?.physicalChannelPath ?? null,
     canIfPdu,
     frameObjectId: frame.objectId ?? frame.id,
@@ -144,6 +153,7 @@ export function buildCanSignalHandoff(input: {
     canId: parseCommCanId(frame.canIdRaw),
     extended: frame.idType === '29-bit',
     fd: frame.isFd,
+    acceptsFd: Boolean(frame.acceptsFd),
     dlc: frame.dlc,
     returnCommFocus: {
       channel: frame.channelId,
@@ -189,10 +199,27 @@ export type CatalogChannelDescriptor = {
 
 function catalogFrameMatchesChannel(
   frame: TestbenchFrame,
-  handoff: Pick<TestbenchCanSignalHandoff, 'channelId' | 'channelName' | 'physicalChannelPath'>,
+  handoff: Pick<
+    TestbenchCanSignalHandoff,
+    'channelId' | 'channelName' | 'controllerId' | 'physicalChannelPath'
+  >,
   catalogChannels: readonly CatalogChannelDescriptor[],
 ): boolean {
-  if (!handoff.channelId && !handoff.channelName && !handoff.physicalChannelPath) return true;
+  const handoffCtrlId = normalizeControllerId(handoff.controllerId);
+  const handoffPhys = handoff.physicalChannelPath?.trim() || null;
+  if (!handoff.channelId && !handoff.channelName && !handoffPhys && handoffCtrlId === null) {
+    return true;
+  }
+  const catCh = catalogChannels.find((ch) => ch.controllerId === frame.channelId) ?? null;
+  const frameCtrlId = normalizeControllerId(frame.channelId ?? catCh?.controllerId);
+  const catPhys = catCh?.physicalChannel?.trim() || null;
+  const physConflict = Boolean(handoffPhys && catPhys && handoffPhys !== catPhys);
+  if (physConflict) return false;
+
+  if (handoffCtrlId !== null && frameCtrlId !== null) {
+    return handoffCtrlId === frameCtrlId;
+  }
+
   if (
     frame.channelName === handoff.channelName ||
     frame.channelName === handoff.channelId ||
@@ -200,14 +227,9 @@ function catalogFrameMatchesChannel(
   ) {
     return true;
   }
-  const catCh = catalogChannels.find((ch) => ch.controllerId === frame.channelId);
   if (!catCh) return false;
   if (catCh.name === handoff.channelName || catCh.name === handoff.channelId) return true;
-  if (
-    handoff.physicalChannelPath &&
-    catCh.physicalChannel &&
-    catCh.physicalChannel === handoff.physicalChannelPath
-  ) {
+  if (handoffPhys && catPhys && catPhys === handoffPhys) {
     return true;
   }
   return false;
@@ -215,13 +237,17 @@ function catalogFrameMatchesChannel(
 
 function catalogFrameMatchesBusProps(
   frame: TestbenchFrame,
-  handoff: Pick<TestbenchCanSignalHandoff, 'canId' | 'extended' | 'fd' | 'dlc'>,
+  handoff: Pick<TestbenchCanSignalHandoff, 'canId' | 'extended' | 'fd' | 'acceptsFd' | 'dlc'>,
 ): boolean {
   if (frame.direction !== 'rx') return false;
   if (handoff.canId !== null && frame.canId !== handoff.canId) return false;
   if (frame.extended !== handoff.extended) return false;
-  if (frame.fd !== handoff.fd) return false;
-  if (frame.dlc !== handoff.dlc) return false;
+  const fdMatches =
+    frame.fd === handoff.fd ||
+    (!handoff.fd && frame.fd && (Boolean(handoff.acceptsFd) || frame.acceptsFd));
+  if (!fdMatches) return false;
+  const lengthMatches = frame.dlc === handoff.dlc || frame.pduLength === handoff.dlc;
+  if (!lengthMatches) return false;
   return true;
 }
 
@@ -707,13 +733,27 @@ function normalizeDirection(raw: string | null | undefined): 'RX' | 'TX' | null 
 function commFrameMatchesChannel(
   frame: CommFrameView,
   commChannels: readonly CommChannelInfo[],
-  target: Pick<CommDefinitionJumpTarget, 'channelName' | 'catalogChannel'>,
+  target: Pick<CommDefinitionJumpTarget, 'channelId' | 'channelName' | 'catalogChannel'>,
 ): boolean {
+  const targetCtrlId = normalizeControllerId(
+    target.channelId ?? target.catalogChannel?.controllerId,
+  );
   const chName = target.channelName?.trim() || null;
   const catPhys = target.catalogChannel?.physicalChannel?.trim() || null;
   const catName = target.catalogChannel?.name?.trim() || null;
-  if (!chName && !catPhys && !catName) return true;
+  if (targetCtrlId === null && !chName && !catPhys && !catName) return true;
   const commCh = commChannels.find((ch) => ch.id === frame.channelId);
+  const commCtrlId = normalizeControllerId(commCh?.controllerId);
+  const physMatches = Boolean(
+    catPhys && commCh && (commCh.physicalChannelPath === catPhys || commCh.clusterPath === catPhys),
+  );
+  const physConflict = Boolean(catPhys && commCh?.physicalChannelPath && !physMatches);
+  if (physConflict) return false;
+
+  if (targetCtrlId !== null && commCtrlId !== null) {
+    return targetCtrlId === commCtrlId;
+  }
+
   if (chName && (frame.channelId === chName || commCh?.name === chName || commCh?.id === chName)) {
     return true;
   }
@@ -723,11 +763,7 @@ function commFrameMatchesChannel(
   ) {
     return true;
   }
-  if (
-    catPhys &&
-    commCh &&
-    (commCh.physicalChannelPath === catPhys || commCh.clusterPath === catPhys)
-  ) {
+  if (physMatches) {
     return true;
   }
   return false;

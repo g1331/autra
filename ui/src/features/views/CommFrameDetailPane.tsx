@@ -129,7 +129,11 @@ export function CommFrameDetailPane({
   onOpenGatewayForRxFrame,
 }: {
   controller: Workbench;
-  channel?: Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> | null;
+  channel?:
+    | (Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> & {
+        controllerId?: number | null;
+      })
+    | null;
   frame: CommFrameView;
   selectedSignal: CommSignalView | null;
   hasExplicitSignalSelection?: boolean;

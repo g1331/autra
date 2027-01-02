@@ -1,6 +1,17 @@
-import type { ConfigurationChange, ProjectProjection } from '../../../ipc/types';
+import type {
+  ConfigurationChange,
+  FieldDescriptor,
+  ProjectProjection,
+  ValueState,
+} from '../../../ipc/types';
+import { parseNonNegativeInt } from '../bitLayout';
 import type { FieldLookup, PlanDescription } from './shared';
-import { effectiveFieldLexeme, getFieldOnDescendant, shortDefName } from './shared';
+import {
+  effectiveFieldLexeme,
+  findStagedChange,
+  getFieldOnDescendant,
+  shortDefName,
+} from './shared';
 
 export type CommChannelInfo = {
   id: string;
@@ -12,6 +23,7 @@ export type CommChannelInfo = {
   frameCount: number;
   signalCount: number;
   hasConflict: boolean;
+  controllerId: number | null;
   controllerObjectId: string | null;
   clusterPath: string | null;
   physicalChannelPath: string | null;
@@ -22,6 +34,20 @@ export type CommChannelInfo = {
    */
   identityUnresolved?: boolean;
 };
+
+function explicitFieldLexeme(
+  field: FieldDescriptor | null | undefined,
+  changes: readonly ConfigurationChange[],
+): string | null {
+  if (!field) return null;
+  const staged = findStagedChange(changes, field.fieldId);
+  const value: ValueState = staged?.op === 'set-value' ? staged.value : field.current;
+  return value.state === 'explicit' ? value.value.lexeme : null;
+}
+
+function normalizeControllerId(value: number | null | undefined): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
 
 function formatBitrate(bps: number | null | undefined): string {
   if (!bps || bps <= 0) return '';
@@ -259,6 +285,39 @@ export function collectCanChannels(
     }
   }
 
+  const ecucControllerIdByObjectId = new Map<string, number>();
+  const ecucControllerIdCounts = new Map<number, number>();
+  const conflictedControllerObjects = new Set<string>();
+  for (const obj of projection.objects) {
+    if (shortDefName(obj.definitionId) !== 'CanController') continue;
+    const explicitIds: number[] = [];
+    let invalidExplicit = false;
+    for (const field of lookup.byObjectIdList.get(obj.objectId) ?? []) {
+      if (shortDefName(field.definitionId) !== 'CanControllerId') continue;
+      const raw = explicitFieldLexeme(field, changes);
+      if (raw === null) continue;
+      const parsed = parseNonNegativeInt(raw);
+      if (parsed === null) {
+        invalidExplicit = true;
+      } else {
+        explicitIds.push(parsed);
+        ecucControllerIdCounts.set(parsed, (ecucControllerIdCounts.get(parsed) ?? 0) + 1);
+      }
+    }
+    if (invalidExplicit || explicitIds.length !== 1) {
+      if (explicitIds.length > 0) conflictedControllerObjects.add(obj.objectId);
+      continue;
+    }
+    ecucControllerIdByObjectId.set(obj.objectId, explicitIds[0]!);
+  }
+  const uniqueEcucControllerIdByObjectId = new Map<string, number>();
+  for (const [objectId, id] of ecucControllerIdByObjectId.entries()) {
+    if (conflictedControllerObjects.has(objectId)) continue;
+    if (ecucControllerIdCounts.get(id) === 1) {
+      uniqueEcucControllerIdByObjectId.set(objectId, id);
+    }
+  }
+
   for (const ch of runtimeChannels) {
     const shortName =
       ch.controller.split('/').at(-1) ??
@@ -276,6 +335,7 @@ export function collectCanChannels(
       frameCount: 0,
       signalCount: 0,
       hasConflict: false,
+      controllerId: normalizeControllerId(ch.controllerId),
       controllerObjectId: ctrlObj?.objectId ?? null,
       clusterPath: findClusterPath(ch.physicalChannel, ch.network, displayName),
       physicalChannelPath: ch.physicalChannel || null,
@@ -358,6 +418,10 @@ export function collectCanChannels(
         frameCount: 0,
         signalCount: 0,
         hasConflict: false,
+        controllerId:
+          runtimeChannels.length === 0
+            ? (uniqueEcucControllerIdByObjectId.get(obj.objectId) ?? null)
+            : null,
         controllerObjectId: obj.objectId,
         clusterPath,
         physicalChannelPath,

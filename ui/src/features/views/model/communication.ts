@@ -45,6 +45,7 @@ export type CommSignalGroupSummary = {
 export type CommSignalView = BitSignalInput & {
   objectId: string | null;
   comSignalPath: string | null;
+  iSignalPath: string | null;
   port: string | null;
   signed: boolean;
   isByteArray: boolean;
@@ -151,6 +152,7 @@ type CommCacheEntry = {
   savedValues: Readonly<Record<string, string>> | null;
   scalingBySignal: ReadonlyMap<string, SignalScalingMeta> | null;
   frameMetaByFrame: ReadonlyMap<string, FrameDbcMeta> | null;
+  iSignalPathByMappingPath: ReadonlyMap<string, string> | null;
   result: CommunicationModel;
 };
 
@@ -168,6 +170,7 @@ export function buildCommunicationModel(
   savedValues: Readonly<Record<string, string>> | null,
   scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
   frameMetaByFrame?: ReadonlyMap<string, FrameDbcMeta> | null,
+  iSignalPathByMappingPath?: ReadonlyMap<string, string> | null,
 ): CommunicationModel {
   if (!projection) {
     return {
@@ -183,6 +186,8 @@ export function buildCommunicationModel(
   }
   const normalizedScaling = scalingBySignal && scalingBySignal.size > 0 ? scalingBySignal : null;
   const normalizedFrames = frameMetaByFrame && frameMetaByFrame.size > 0 ? frameMetaByFrame : null;
+  const normalizedMappings =
+    iSignalPathByMappingPath && iSignalPathByMappingPath.size > 0 ? iSignalPathByMappingPath : null;
   const bucket = communicationModelCache.get(projection);
   const hit = bucket?.find(
     (entry) =>
@@ -191,7 +196,8 @@ export function buildCommunicationModel(
       sameMapOrBothEmpty(entry.marks, marks) &&
       entry.savedValues === savedValues &&
       entry.scalingBySignal === normalizedScaling &&
-      entry.frameMetaByFrame === normalizedFrames,
+      entry.frameMetaByFrame === normalizedFrames &&
+      entry.iSignalPathByMappingPath === normalizedMappings,
   );
   if (hit) return hit.result;
   const result = computeCommunicationModel(
@@ -202,6 +208,7 @@ export function buildCommunicationModel(
     savedValues,
     normalizedScaling,
     normalizedFrames,
+    normalizedMappings,
   );
   const entry: CommCacheEntry = {
     inspection,
@@ -210,6 +217,7 @@ export function buildCommunicationModel(
     savedValues,
     scalingBySignal: normalizedScaling,
     frameMetaByFrame: normalizedFrames,
+    iSignalPathByMappingPath: normalizedMappings,
     result,
   };
   if (bucket) {
@@ -221,6 +229,104 @@ export function buildCommunicationModel(
   return result;
 }
 
+type ExplicitRefTarget = {
+  targetId: string | null;
+  rawPath: string;
+  dest: string;
+};
+
+function collectExplicitRefTargets(
+  lookup: ReturnType<typeof indexProjection>,
+  objectId: string,
+  refDefShortName: string,
+): ExplicitRefTarget[] {
+  const byFieldId = new Map<string, ExplicitRefTarget>();
+  for (const field of lookup.byObjectIdList.get(objectId) ?? []) {
+    if (shortDefName(field.definitionId) !== refDefShortName) continue;
+    if (field.reference?.state !== 'explicit') continue;
+    const targetId =
+      field.reference.target?.kind === 'existing' ? field.reference.target.objectId : null;
+    const rawPath =
+      field.reference.rawPath || (targetId ? (lookup.objectById.get(targetId)?.path ?? '') : '');
+    byFieldId.set(field.fieldId, {
+      targetId,
+      rawPath,
+      dest: field.reference.dest || '',
+    });
+  }
+  for (const edge of lookup.referencesByNodeId.get(objectId) ?? []) {
+    if (edge.objectId !== objectId) continue;
+    const field = lookup.byFieldId.get(edge.fieldId);
+    if (!field || shortDefName(field.definitionId) !== refDefShortName) continue;
+    if (field.reference && field.reference.state !== 'explicit') continue;
+    const targetId = edge.targetId ?? null;
+    const rawPath = edge.rawPath || (targetId ? (lookup.objectById.get(targetId)?.path ?? '') : '');
+    const dest = edge.dest || '';
+    const existing = byFieldId.get(edge.fieldId);
+    if (!existing) {
+      if (targetId || rawPath) byFieldId.set(edge.fieldId, { targetId, rawPath, dest });
+    } else {
+      if (!existing.targetId && targetId) existing.targetId = targetId;
+      if (!existing.rawPath && rawPath) existing.rawPath = rawPath;
+      if (!existing.dest && dest) existing.dest = dest;
+    }
+  }
+  return [...byFieldId.values()];
+}
+
+function resolveCanonicalISignalPath(
+  sigObj: ObjectProjection,
+  lookup: ReturnType<typeof indexProjection>,
+  planSig: { signal?: string } | undefined,
+  iSignalPathByMappingPath?: ReadonlyMap<string, string> | null,
+): string | null {
+  if (planSig?.signal && planSig.signal.startsWith('/')) {
+    return planSig.signal;
+  }
+  const sysRefs = collectExplicitRefTargets(
+    lookup,
+    sigObj.objectId,
+    'ComSystemTemplateSystemSignalRef',
+  );
+  if (sysRefs.length !== 1) return null;
+  const sysRef = sysRefs[0]!;
+  const targetObj =
+    (sysRef.targetId ? lookup.objectById.get(sysRef.targetId) : null) ??
+    (sysRef.rawPath ? lookup.objectByPath.get(sysRef.rawPath) : null) ??
+    null;
+
+  if (targetObj) {
+    if (targetObj.kind === 'I-SIGNAL') {
+      return targetObj.path.startsWith('/') ? targetObj.path : null;
+    }
+    if (targetObj.kind === 'I-SIGNAL-TO-I-PDU-MAPPING') {
+      const iSigRefs = collectExplicitRefTargets(lookup, targetObj.objectId, 'I-SIGNAL-REF');
+      const resolvedPaths = new Set<string>();
+      for (const ref of iSigRefs) {
+        const refPath =
+          (ref.targetId ? lookup.objectById.get(ref.targetId)?.path : null) ?? ref.rawPath;
+        if (refPath && refPath.startsWith('/')) {
+          resolvedPaths.add(refPath);
+        }
+      }
+      if (resolvedPaths.size > 1) return null;
+      if (resolvedPaths.size === 1) return [...resolvedPaths][0]!;
+      const fromExtract = iSignalPathByMappingPath?.get(targetObj.path);
+      return fromExtract && fromExtract.startsWith('/') ? fromExtract : null;
+    }
+    return null;
+  }
+
+  if (sysRef.dest === 'I-SIGNAL' && sysRef.rawPath.startsWith('/')) {
+    return sysRef.rawPath;
+  }
+  if (sysRef.rawPath) {
+    const fromExtract = iSignalPathByMappingPath?.get(sysRef.rawPath);
+    if (fromExtract && fromExtract.startsWith('/')) return fromExtract;
+  }
+  return null;
+}
+
 function computeCommunicationModel(
   projection: ProjectProjection,
   inspection: IntegrationInspection | null,
@@ -229,6 +335,7 @@ function computeCommunicationModel(
   savedValues: Readonly<Record<string, string>> | null,
   scalingBySignal?: ReadonlyMap<string, SignalScalingMeta> | null,
   frameMetaByFrame?: ReadonlyMap<string, FrameDbcMeta> | null,
+  iSignalPathByMappingPath?: ReadonlyMap<string, string> | null,
 ): CommunicationModel {
   const lookup = indexProjection(projection);
   const stagedChangeIds = new Set<string>();
@@ -379,11 +486,20 @@ function computeCommunicationModel(
       firstTimeoutMs = Math.round(parsedFirstTimeout * 1000);
     }
 
-    const scalingMeta = lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
+    const iSignalPath = resolveCanonicalISignalPath(
+      sigObj,
+      lookup,
+      planSig,
+      iSignalPathByMappingPath,
+    );
+    const scalingMeta = iSignalPath
+      ? (scalingBySignal?.get(iSignalPath) ?? null)
+      : lookupSignalScaling(scalingBySignal, sigObj.shortName, planSig);
     return {
       id: sigObj.objectId,
       objectId: sigObj.objectId,
       comSignalPath: sigObj.path,
+      iSignalPath,
       port: planSig?.port ?? null,
       name: sigObj.shortName,
       startBit,
@@ -441,6 +557,7 @@ function computeCommunicationModel(
         frameCount: 0,
         signalCount: 0,
         hasConflict: false,
+        controllerId: null,
         controllerObjectId: null,
         clusterPath: null,
         physicalChannelPath: null,
@@ -575,12 +692,16 @@ function computeCommunicationModel(
         signals.push(buildSignalFromEcuc(sigObj, pSig, parentGroup));
       } else if (!sigObj) {
         const pName = pSig.comSignal.split('/').at(-1) ?? pSig.port.split('/').at(-1) ?? pSig.port;
-        const scalingMeta = lookupSignalScaling(scalingBySignal, pName, pSig);
+        const pISignalPath = pSig.signal && pSig.signal.startsWith('/') ? pSig.signal : null;
+        const scalingMeta = pISignalPath
+          ? (scalingBySignal?.get(pISignalPath) ?? null)
+          : lookupSignalScaling(scalingBySignal, pName, pSig);
         const pIsByteArray = isByteArrayType('', pSig.nativeType);
         signals.push({
           id: `plan:${pSig.port}`,
           objectId: null,
           comSignalPath: pSig.comSignal,
+          iSignalPath: pISignalPath,
           port: pSig.port,
           name: pName,
           startBit: pSig.startBit,
@@ -698,7 +819,10 @@ function computeCommunicationModel(
       const signals: CommSignalView[] = list.map((sig) => {
         const sName =
           sig.comSignal?.split('/').at(-1) ?? sig.port?.split('/').at(-1) ?? sig.port ?? 'Signal';
-        const scalingMeta = lookupSignalScaling(scalingBySignal, sName, sig);
+        const sISignalPath = sig.signal && sig.signal.startsWith('/') ? sig.signal : null;
+        const scalingMeta = sISignalPath
+          ? (scalingBySignal?.get(sISignalPath) ?? null)
+          : lookupSignalScaling(scalingBySignal, sName, sig);
         const sIsByteArray = isByteArrayType('', sig.nativeType);
         const sBitLen = sig.bitLength ?? 8;
         return {
@@ -707,6 +831,7 @@ function computeCommunicationModel(
             ? (lookup.objectByPath.get(sig.comSignal)?.objectId ?? null)
             : null,
           comSignalPath: sig.comSignal ?? null,
+          iSignalPath: sISignalPath,
           port: sig.port ?? null,
           name: sName,
           startBit: sig.startBit ?? 0,

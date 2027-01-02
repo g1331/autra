@@ -111,6 +111,8 @@ export type TestbenchCanSignalHandoff = {
   workspaceName?: string | null;
   channelId: string;
   channelName: string;
+  /** Unique numeric ECUC CanControllerId when provable (used when runtime inspection is absent). */
+  controllerId?: number | null;
   physicalChannelPath?: string | null;
   /** Canonical CanIf Rx PDU path matching `TestbenchFrame.id` / `canIfPdu`. */
   canIfPdu: string | null;
@@ -126,6 +128,8 @@ export type TestbenchCanSignalHandoff = {
   canId: number | null;
   extended: boolean;
   fd: boolean;
+  /** True when RX CanIf ID type accepts both Classical CAN and CAN FD wire frames. */
+  acceptsFd?: boolean;
   dlc: number;
   returnCommFocus: CommFocusRequest;
 };

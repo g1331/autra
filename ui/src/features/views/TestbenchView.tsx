@@ -83,6 +83,7 @@ import { TestbenchFaultPanel } from './TestbenchFaultPanel';
 import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
+import { useDbcExtractMeta } from './useDbcExtractMeta';
 import { TestbenchLinStimulus, type LinPrefillRequest } from './TestbenchLinStimulus';
 import {
   deriveDtcReadContextFromHistory,
@@ -850,6 +851,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
+  const { scalingBySignal, signalsByPath, frameMetaByFrame, iSignalPathByMappingPath } =
+    useDbcExtractMeta(c.native, c.projection, { initialDelayMs: 0 });
   const comm = useMemo(
     () =>
       buildCommunicationModel(
@@ -858,8 +861,20 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         c.changes,
         marks,
         c.savedValues,
+        scalingBySignal,
+        frameMetaByFrame,
+        iSignalPathByMappingPath,
       ),
-    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues],
+    [
+      c.projection,
+      c.integrationInspection,
+      c.changes,
+      marks,
+      c.savedValues,
+      scalingBySignal,
+      frameMetaByFrame,
+      iSignalPathByMappingPath,
+    ],
   );
 
   const catalog = snapshot?.catalog ?? null;
@@ -924,17 +939,6 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     }
     return map;
   }, [catalog]);
-  const commScalingByName = useMemo(() => {
-    const map = new Map<string, { factor: string; offset: string; unit: string }>();
-    for (const frame of comm.frames) {
-      for (const sig of frame.signals) {
-        if (!sig.scalingMeta) continue;
-        map.set(sig.name, sig.scalingMeta);
-        if (sig.comSignalPath) map.set(sig.comSignalPath, sig.scalingMeta);
-      }
-    }
-    return map;
-  }, [comm.frames]);
 
   const hasUnappliedDrafts = Boolean(c.unapplied || c.changes.length > 0 || c.integrationUnapplied);
   const needsProjectSave = projectNeedsSave(c) || snapshot?.staleReason === 'unsaved_changes';
@@ -1003,18 +1007,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         }
       }
     }
-    // Enrich with Communication metadata (scaling + enum valueDescriptions) ONLY when the current
-    // projection belongs to the same clean build and matches the exact canonical `comSignalPath`.
-    if (isFresh && comm.frames.length > 0) {
+    // Enrich with Extract DBC metadata (`valueDescriptions` + fallback scaling) ONLY when
+    // the current projection belongs to the same clean build, maps unambiguously to the exact
+    // canonical `comSignalPath`, and proves a canonical `<I-SIGNAL>` path in `signalsByPath`
+    // (never falling back to short signal names across channels).
+    if (isFresh && comm.frames.length > 0 && signalsByPath.size > 0) {
+      const candidatesBySignalKey = new Map<
+        string,
+        { iSignalPath: string | null; stagedOrModified: boolean }[]
+      >();
       for (const frame of comm.frames) {
         const frameCanIfPath = frame.objectId ? objectPathById.get(frame.objectId) : null;
         for (const sig of frame.signals) {
-          if (sig.staged || sig.modified) continue;
           const sigKey =
             sig.comSignalPath ?? (sig.objectId ? objectPathById.get(sig.objectId) : null);
-          if (!sigKey) continue;
-          const existing = map.get(sigKey);
-          if (!existing) continue;
+          if (!sigKey || !map.has(sigKey)) continue;
           const catFrame = signalFrameById.get(sigKey);
           if (
             catFrame &&
@@ -1025,19 +1032,40 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
           ) {
             continue;
           }
-          map.set(sigKey, {
-            ...existing,
-            commScalingMeta: sig.scalingMeta ?? existing.commScalingMeta ?? null,
-            valueDescriptions:
-              sig.valueDescriptions.length > 0
-                ? sig.valueDescriptions
-                : (existing.valueDescriptions ?? null),
+          let list = candidatesBySignalKey.get(sigKey);
+          if (!list) candidatesBySignalKey.set(sigKey, (list = []));
+          list.push({
+            iSignalPath: sig.iSignalPath,
+            stagedOrModified: Boolean(sig.staged || sig.modified),
           });
+        }
+      }
+      for (const [sigKey, candidates] of candidatesBySignalKey.entries()) {
+        if (candidates.length !== 1) continue;
+        const only = candidates[0]!;
+        if (only.stagedOrModified) continue;
+        if (!only.iSignalPath || !only.iSignalPath.startsWith('/')) continue;
+        const exactMeta = signalsByPath.get(only.iSignalPath);
+        if (!exactMeta) continue;
+        const existing = map.get(sigKey);
+        if (!existing) continue;
+        const enriched: SameBuildSignalMetadata = {
+          ...existing,
+          commScalingMeta: exactMeta,
+          valueDescriptions:
+            exactMeta.valueDescriptions && exactMeta.valueDescriptions.length > 0
+              ? exactMeta.valueDescriptions
+              : (existing.valueDescriptions ?? null),
+        };
+        map.set(sigKey, enriched);
+        const catId = existing.catalogSignal?.id;
+        if (catId && catId !== sigKey) {
+          map.set(catId, enriched);
         }
       }
     }
     return map;
-  }, [catalog, isFresh, comm.frames, objectPathById]);
+  }, [catalog, isFresh, comm.frames, objectPathById, signalsByPath]);
   // Configuration validation errors stay cleanly separated from transient build/tool failures
   // and external disk modifications so recovery actions are never locked out.
   const configErrorCount = useMemo(() => {
@@ -1476,11 +1504,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     traceId?: number | null,
   ) => {
     const catalogChannel =
-      channels.find(
-        (ch) =>
-          (target.channelId != null && ch.controllerId === target.channelId) ||
-          (target.channelName && ch.name === target.channelName),
-      ) ?? null;
+      (target.channelId != null
+        ? channels.find((ch) => ch.controllerId === target.channelId)
+        : undefined) ??
+      (target.channelName ? channels.find((ch) => ch.name === target.channelName) : undefined) ??
+      null;
     const catFrame = target.frameId ? (catalogFrameById.get(target.frameId) ?? null) : null;
     const expectedProject = activeCanHandoff
       ? {
@@ -2892,8 +2920,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               kind === 'integer'
                                 ? resolveSignalScaling(
                                     sig,
-                                    commScalingByName.get(sig.id) ??
-                                      commScalingByName.get(sig.name) ??
+                                    sameBuildMetadataBySignalId.get(sig.id)?.commScalingMeta ??
                                       null,
                                   )
                                 : null;
@@ -4270,9 +4297,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                                           catalogSignalById.get(sig.signalName);
                                         const sigScaling = resolveSignalScaling(
                                           catSig ?? {},
-                                          commScalingByName.get(sig.signalId) ??
-                                            commScalingByName.get(sig.signalName) ??
-                                            null,
+                                          sameBuildMetadataBySignalId.get(sig.signalId)
+                                            ?.commScalingMeta ?? null,
                                         );
                                         const phys = formatPhysicalValue(sig.rawValue, sigScaling);
                                         return phys ? (
