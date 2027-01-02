@@ -148,6 +148,7 @@ pub(super) struct PhysicalScaling {
     pub factor: Option<f64>,
     pub offset: Option<f64>,
     pub unit: Option<String>,
+    pub unit_ref_path: Option<String>,
     pub explicit_compu: bool,
     pub explicit_unit: bool,
     pub compu_method_path: Option<String>,
@@ -185,7 +186,7 @@ fn blocker(code: &str, object_path: impl Into<String>, reason: LocalizedText) ->
     }
 }
 
-fn descendant_text(node: Node<'_, '_>, tag: &str) -> Option<String> {
+pub(super) fn descendant_text(node: Node<'_, '_>, tag: &str) -> Option<String> {
     node.descendants()
         .find(|n| n.has_tag_name(tag))
         .and_then(|n| n.text())
@@ -277,7 +278,7 @@ fn extract_dbc_source_scaling(node: Node<'_, '_>) -> (Option<f64>, Option<f64>, 
     (factor, offset, unit)
 }
 
-fn extract_compu_and_unit_from_nodes(
+pub(super) fn extract_compu_and_unit_from_nodes(
     index: &XmlIndex<'_>,
     nodes: &[Node<'_, '_>],
 ) -> PhysicalScaling {
@@ -291,8 +292,11 @@ fn extract_compu_and_unit_from_nodes(
             out.explicit_compu = true;
             out.compu_method_path = Some(compu_path.clone());
             if let Some((_, compu)) = index.get(&compu_path) {
-                if let Some(unit_ref) = descendant_text(compu, "UNIT-REF") {
+                if out.unit_ref_path.is_none()
+                    && let Some(unit_ref) = descendant_text(compu, "UNIT-REF")
+                {
                     out.explicit_unit = true;
+                    out.unit_ref_path = Some(unit_ref.clone());
                     out.unit = resolve_unit_display(index, &unit_ref);
                 }
                 let category = child_text(compu, "CATEGORY");
@@ -346,10 +350,11 @@ fn extract_compu_and_unit_from_nodes(
                 out.non_linear = true;
             }
         }
-        if out.unit.is_none()
+        if out.unit_ref_path.is_none()
             && let Some(unit_ref) = descendant_text(node, "UNIT-REF")
         {
             out.explicit_unit = true;
+            out.unit_ref_path = Some(unit_ref.clone());
             out.unit = resolve_unit_display(index, &unit_ref);
         }
     }
@@ -370,7 +375,7 @@ fn extract_compu_and_unit_from_nodes(
     out
 }
 
-fn approx_eq(a: f64, b: f64) -> bool {
+pub(super) fn approx_eq(a: f64, b: f64) -> bool {
     (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
 }
 
@@ -799,320 +804,4 @@ pub(super) fn resolve_rx_signal(
         existing_readers,
         com_user_signal,
     })
-}
-
-fn find_data_type_map<'a>(
-    index: &'a XmlIndex<'a>,
-    behavior: Option<Node<'a, 'a>>,
-    app_type_path: &str,
-) -> Option<(usize, String, String)> {
-    // 1. Prefer mapping sets already referenced by the target SWC behavior.
-    if let Some(beh) = behavior {
-        let mut found = Vec::new();
-        for r in beh
-            .descendants()
-            .filter(|n| n.has_tag_name("DATA-TYPE-MAPPING-REF"))
-            .filter_map(|n| n.text().map(str::trim))
-        {
-            if let Some((file, set_node)) = index.get(r) {
-                for map in set_node
-                    .descendants()
-                    .filter(|n| n.has_tag_name("DATA-TYPE-MAP"))
-                {
-                    if child_text(map, "APPLICATION-DATA-TYPE-REF").as_deref()
-                        == Some(app_type_path)
-                        && let Some(impl_path) = child_text(map, "IMPLEMENTATION-DATA-TYPE-REF")
-                    {
-                        found.push((file, path_of(set_node), impl_path));
-                    }
-                }
-            }
-        }
-        if found.len() == 1 {
-            return found.into_iter().next();
-        }
-        if found.len() > 1 {
-            return None;
-        }
-    }
-
-    // 2. Fallback: look across all DATA-TYPE-MAPPING-SETs in the workspace.
-    let mut matches = Vec::new();
-    for &(file, set_node) in index.by_tag("DATA-TYPE-MAPPING-SET") {
-        for map in set_node
-            .descendants()
-            .filter(|n| n.has_tag_name("DATA-TYPE-MAP"))
-        {
-            if child_text(map, "APPLICATION-DATA-TYPE-REF").as_deref() == Some(app_type_path)
-                && let Some(impl_path) = child_text(map, "IMPLEMENTATION-DATA-TYPE-REF")
-            {
-                matches.push((file, path_of(set_node), impl_path));
-            }
-        }
-    }
-    if matches.len() == 1 {
-        matches.into_iter().next()
-    } else {
-        matches
-            .into_iter()
-            .find(|(_, set_path, _)| set_path == "/Types/ApplicationTypes")
-    }
-}
-
-pub(super) fn check_interface_compatibility(
-    index: &XmlIndex<'_>,
-    signal: &ResolvedRxSignal,
-    interface_path: &str,
-    behavior: Option<Node<'_, '_>>,
-    report_path: &str,
-) -> std::result::Result<ResolvedInterface, RxChainBlocker> {
-    let Some((interface_file, iface_node)) = index.get(interface_path) else {
-        return Err(blocker(
-            "PORT_QUEUED_UNSUPPORTED",
-            report_path,
-            crate::product_message!("backend.assembly.rx_chain.port_queued_unsupported", "path" => report_path),
-        ));
-    };
-    if !iface_node.has_tag_name("SENDER-RECEIVER-INTERFACE")
-        || iface_node
-            .descendants()
-            .any(|n| n.has_tag_name("INVALID-VALUE"))
-    {
-        return Err(blocker(
-            "PORT_QUEUED_UNSUPPORTED",
-            report_path,
-            crate::product_message!("backend.assembly.rx_chain.port_queued_unsupported", "path" => report_path),
-        ));
-    }
-    let elements: Vec<_> = iface_node
-        .descendants()
-        .filter(|n| n.has_tag_name("VARIABLE-DATA-PROTOTYPE"))
-        .collect();
-    if elements.len() != 1 {
-        return Err(blocker(
-            "PORT_QUEUED_UNSUPPORTED",
-            report_path,
-            crate::product_message!("backend.assembly.rx_chain.port_queued_unsupported", "path" => report_path),
-        ));
-    }
-    let elem_node = elements[0];
-    let data_element_path = path_of(elem_node);
-    if descendant_text(elem_node, "SW-IMPL-POLICY").as_deref() == Some("QUEUED") {
-        return Err(blocker(
-            "PORT_QUEUED_UNSUPPORTED",
-            report_path,
-            crate::product_message!("backend.assembly.rx_chain.port_queued_unsupported", "path" => report_path),
-        ));
-    }
-    let Some(app_type_path) = child_text(elem_node, "TYPE-TREF") else {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => "missing",
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    };
-    let Some((_, app_type_node)) = index.get(&app_type_path) else {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => &app_type_path,
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    };
-    if !app_type_node.has_tag_name("APPLICATION-PRIMITIVE-DATA-TYPE")
-        || child_text(app_type_node, "CATEGORY").as_deref() != Some("VALUE")
-        || app_type_node
-            .descendants()
-            .any(|n| n.has_tag_name("INVALID-VALUE"))
-    {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => app_type_node.tag_name().name(),
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    }
-
-    let Some((set_file, set_path, impl_type_path)) =
-        find_data_type_map(index, behavior, &app_type_path)
-    else {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => &app_type_path,
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    };
-    let Some((_, impl_type_node)) = index.get(&impl_type_path) else {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => &impl_type_path,
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    };
-    if child_text(impl_type_node, "CATEGORY").as_deref() != Some("VALUE")
-        || child_text(impl_type_node, "TYPE-EMITTER").is_some_and(|emitter| emitter != "RTE")
-        || impl_type_node
-            .descendants()
-            .any(|n| n.has_tag_name("INVALID-VALUE"))
-    {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => &impl_type_path,
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    }
-    let port_scalar = descendant_text(impl_type_node, "BASE-TYPE-REF")
-        .and_then(|p| index.get(&p))
-        .and_then(|(_, n)| ScalarTypeInfo::from_base_node(n));
-    let Some(port_scalar) = port_scalar else {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => &impl_type_path,
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    };
-    if port_scalar.native != signal.scalar_type.native
-        || !port_scalar.accepts_width(signal.bit_length)
-    {
-        return Err(blocker(
-            "PORT_DATA_TYPE_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_data_type_mismatch",
-                "path" => report_path,
-                "actual" => format!("{} ({}b)", port_scalar.native, port_scalar.bits),
-                "expected" => format!("{} ({}b)", signal.scalar_type.native, signal.bit_length)
-            ),
-        ));
-    }
-
-    // Compare physical scaling (COMPU-METHOD) and UNIT contracts.
-    let port_scaling =
-        extract_compu_and_unit_from_nodes(index, &[elem_node, app_type_node, impl_type_node]);
-    let sig_factor = signal.scaling.factor.unwrap_or(1.0);
-    let sig_offset = signal.scaling.offset.unwrap_or(0.0);
-    let port_factor = port_scaling.factor.unwrap_or(1.0);
-    let port_offset = port_scaling.offset.unwrap_or(0.0);
-
-    if port_scaling.non_linear || signal.scaling.non_linear {
-        if port_scaling.compu_method_path != signal.scaling.compu_method_path {
-            return Err(blocker(
-                "PORT_SCALING_MISMATCH",
-                report_path,
-                crate::product_message!("backend.assembly.rx_chain.port_scaling_mismatch", "path" => report_path),
-            ));
-        }
-    } else if port_scaling.explicit_compu
-        || port_scaling.factor.is_some()
-        || port_scaling.offset.is_some()
-    {
-        if !approx_eq(port_factor, sig_factor) || !approx_eq(port_offset, sig_offset) {
-            return Err(blocker(
-                "PORT_SCALING_MISMATCH",
-                report_path,
-                crate::product_message!("backend.assembly.rx_chain.port_scaling_mismatch", "path" => report_path),
-            ));
-        }
-    } else if signal.scaling.explicit_compu
-        && (!approx_eq(sig_factor, 1.0) || !approx_eq(sig_offset, 0.0))
-    {
-        return Err(blocker(
-            "PORT_SCALING_MISMATCH",
-            report_path,
-            crate::product_message!("backend.assembly.rx_chain.port_scaling_mismatch", "path" => report_path),
-        ));
-    }
-
-    if port_scaling.explicit_unit || port_scaling.unit.is_some() {
-        if port_scaling.unit != signal.scaling.unit {
-            return Err(blocker(
-                "PORT_UNIT_MISMATCH",
-                report_path,
-                crate::product_message!(
-                    "backend.assembly.rx_chain.port_unit_mismatch",
-                    "path" => report_path,
-                    "actual" => port_scaling.unit.as_deref().unwrap_or("none"),
-                    "expected" => signal.scaling.unit.as_deref().unwrap_or("none")
-                ),
-            ));
-        }
-    } else if signal.scaling.explicit_unit && signal.scaling.unit.is_some() {
-        return Err(blocker(
-            "PORT_UNIT_MISMATCH",
-            report_path,
-            crate::product_message!(
-                "backend.assembly.rx_chain.port_unit_mismatch",
-                "path" => report_path,
-                "actual" => "none",
-                "expected" => signal.scaling.unit.as_deref().unwrap_or("none")
-            ),
-        ));
-    }
-
-    Ok(ResolvedInterface {
-        interface_file,
-        interface_path: interface_path.to_owned(),
-        data_element_path,
-        app_type_path,
-        mapping_set_path: Some((set_file, set_path)),
-    })
-}
-
-pub(super) fn find_compatible_interface(
-    index: &XmlIndex<'_>,
-    signal: &ResolvedRxSignal,
-    behavior: Option<Node<'_, '_>>,
-) -> Option<ResolvedInterface> {
-    let mut candidates: Vec<(u8, String, ResolvedInterface)> = Vec::new();
-    for (path, &(_, node)) in &index.paths {
-        if !node.has_tag_name("SENDER-RECEIVER-INTERFACE") {
-            continue;
-        }
-        if let Ok(resolved) = check_interface_compatibility(index, signal, path, behavior, path) {
-            let preferred_name = format!("/Types/{}", signal.scalar_type.interface_name);
-            let rank = if path == &preferred_name {
-                0
-            } else if path.starts_with("/Types/") {
-                1
-            } else {
-                2
-            };
-            candidates.push((rank, path.clone(), resolved));
-        }
-    }
-    candidates.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-    candidates.into_iter().next().map(|(_, _, iface)| iface)
 }
