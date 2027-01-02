@@ -6,9 +6,11 @@
 
 ## 已选配置与行为
 
-主线只启用 ComM 输入：一个 `BSWM_IMMEDIATE` 的 `BswMModeRequestPort`，来源为引用 ComM 通道的 `BswMComMIndication`，初值为 `COMM_NO_COMMUNICATION`。三条规则分别以 `BSWM_EQUALS` 比较 NO、SILENT、FULL，各自的 true 动作列表以 `BSWM_CONDITION` 执行一个 `BswMUserCallout`，调用文本固定为 `Ecu_HostBusSM_ConfirmMode(<通道>u, COMM_<模式>_COMMUNICATION)`。其他模块输入、DEFERRED 处理、事件与定时器、TRIGGER、false 列表、嵌套列表、其他动作、分区与 Det 都在生成前拒绝。
+每个 ComM 通道有一个 `BSWM_IMMEDIATE` 的 `BswMComMIndication` 输入，初值为 `COMM_NO_COMMUNICATION`。只有 CDD 通道配置 NO、SILENT、FULL 三条等值规则，每条 true 列表按 `BSWM_CONDITION` 执行一个确认实际模式的 `BswMUserCallout`。混合配置中，CanSM、LinSM 通道未绑定 CDD 规则，合法模式无需调用 HostBusSM。无 CDD 通道时动作与失败回调均为空。
 
-`BswM_ComM_CurrentMode` 在调用者上下文仲裁，只评估使用该输入的规则。BswM 按 [ADR 0018](../../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md) 使用自己的 `BSWM_STATE`，动作列表在区外运行：动作期间到达的输入不递归执行，而是在当前动作之后各仲裁一次，仲裁前取最新指示值（`SWS_BswM_00069`、`00281`）。`BswM_Deinit` 之后的输入不再处理，正在运行的动作照常结束；`BswM_MainFunction` 没有 DEFERRED 输入可处理。
+CanSM 与 LinSM 可独立发布状态，LinSM 还可发布调度表。启用 Dcm CommunicationControl 时，生成器绑定单网络的 0x28 输入和固定的 Com／Nm 动作。独立 ECU 仅在 `BswMDcmEnabled` 打开时交付 `BswM_Dcm.h`。Config-Only 只交付生成文件，启用时由外部 BSW 提供该头。通用请求、DEFERRED、事件、定时器、TRIGGER、false 列表、嵌套列表、分区与 Det 未启用。
+
+ComM 和 Dcm 共用一个仲裁处理者。按 [ADR 0018](../../adr/0018-per-module-exclusive-areas-without-cross-module-locking.md)，`BSWM_STATE` 保护端口、待处理计数与处理权，区外执行动作。动作期间的 IMMEDIATE 请求由当前处理者在动作结束后继续仲裁，取对应输入的最新值（`SWS_BswM_00069`、`00281`）。Init 或 Deinit 清空待处理输入；已取得执行权的外部调用可以结束，旧结果不能写入新配置或触发后续失败通知。重启沿用在途处理者，避免新动作抢先执行。`BswM_MainFunction` 无 DEFERRED 工作。
 
 HostBusSM 在通知 ComM 前已经应用方向。生成器按通道执行配置的实际模式核验调用。旧源 ARXML 仍可导入。生成前会在旧的 `Ecu_HostBusSM_ApplyMode` 调用处提示需要手动替换的完整值。当前模式无法读取或已和指示不一致时，生成动作返回 `E_NOT_OK`。BswM 在区外调用失败回调，请求 HostBusSM 在后续 ECU 周期重新读取并发布该通道的实际模式。这样，迟到的 NO 指示也不会把已经恢复到 FULL 的 CAN 方向写回 OFFLINE。失败回调独立于标准 Det 报告配置。
 
@@ -18,7 +20,7 @@ HostBusSM 在通知 ComM 前已经应用方向。生成器按通道执行配置�
 - [公开接口与类型](interfaces.md)：初始化、反初始化、ComM 输入、主函数、类型与未选模块接口。
 - [ECUC 配置与选择边界](configuration.md)：接纳的容器与参数、模块开关及生成前拒绝。
 
-独立 C 消费者通过标准公开头验证规则与动作；真实线程握手在 BswM 退出 `BSWM_STATE` 后暂停，验证推迟输入的次序、反初始化与重启。配置测试要求集成计划与普通校验在源对象位置拒绝。
+`tests/c/test_bswm.c` 验证 LinSM 初值、Dcm 推迟、反初始化及 Nm 调用期间跨线程重启；`lin_stack_main.c` 直接调用混合配置的生成动作。独立 C 消费者通过标准公开头验证规则与动作；真实线程握手在 BswM 退出 `BSWM_STATE` 后暂停，验证推迟输入的次序、反初始化与重启。配置测试要求集成计划与普通校验在源对象位置拒绝。
 
 ## MISRA 偏离
 

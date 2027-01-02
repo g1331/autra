@@ -38,6 +38,19 @@ require_at(int accepted, unsigned line)
 }
 #define require(accepted) require_at((accepted), __LINE__)
 
+void __real_BswM_Init(const BswM_ConfigType *config);
+void __wrap_BswM_Init(const BswM_ConfigType *config);
+
+void
+__wrap_BswM_Init(const BswM_ConfigType *config)
+{
+    /* The mixed CDD + LIN binding has rules only for the CDD channel. */
+    require(config->action != NULL_PTR);
+    require(config->action(ComMConf_ComMChannel_LinBody, COMM_NO_COMMUNICATION) == E_OK);
+    require(config->action(ComMConf_ComMChannel_LinBody, COMM_FULL_COMMUNICATION) == E_OK);
+    __real_BswM_Init(config);
+}
+
 static void
 on_lin_bus_frame(
     uint8                 channel,

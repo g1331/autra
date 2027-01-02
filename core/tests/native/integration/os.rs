@@ -48,7 +48,7 @@ fn build_moved_ecu(project: &Path, output: &Path, mode: &str, control: Option<&P
 }
 
 #[cfg(all(feature = "native-tests", any(windows, target_os = "linux")))]
-fn finish_build(mut command: std::process::Command, output: &Path) -> PathBuf {
+pub(super) fn finish_build(mut command: std::process::Command, output: &Path) -> PathBuf {
     checked(
         &mut command,
         output.parent().unwrap(),

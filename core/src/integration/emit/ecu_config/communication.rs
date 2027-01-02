@@ -200,7 +200,7 @@ pub(super) fn init_runtime_config_and_can(
     if description
         .mode_runtime
         .as_ref()
-        .is_some_and(|mode| mode.channels.iter().any(|channel| !channel.can_bus))
+        .is_some_and(|mode| mode.channels.iter().any(|channel| channel.is_cdd()))
     {
         config_callbacks(
             &mut config.private_data,
@@ -379,7 +379,7 @@ pub(super) fn build_signal_and_gateway_routes(
             ));
         }
     }
-    let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
+    let has_cdd = mode.channels.iter().any(|channel| channel.is_cdd());
     let mut can_if_configuration = format!(
         r#"/** @file Source-derived selected CanIf configuration. */
 #define RTE_CORE
@@ -966,7 +966,7 @@ pub(super) fn emit_post_build_modules(
         &controllers,
     );
     let mode = description.ecu_mode()?;
-    let has_cdd = mode.channels.iter().any(|channel| !channel.can_bus);
+    let has_cdd = mode.channels.iter().any(|channel| channel.is_cdd());
     let has_osek = !mode.network.osek_nm.is_empty();
     let osek_bus_off_dispatch = if has_osek {
         let mut lines = String::new();

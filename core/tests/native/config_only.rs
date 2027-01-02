@@ -232,6 +232,10 @@ fn config_only_gendata_passes_clang_clang_tidy_and_cppcheck_misra_with_zero_diag
             .unwrap(),
         ),
         (
+            "host-control",
+            super::mainline::build(&super::uds::control_sources()).unwrap(),
+        ),
+        (
             "host-nm",
             super::mainline::build(&super::nm::sources(1, 1, false, true)).unwrap(),
         ),

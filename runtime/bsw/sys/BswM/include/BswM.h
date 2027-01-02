@@ -59,8 +59,8 @@ typedef uint16 BswM_ModeType;
  * uses it; see the BswM deviation record. */
 typedef uint16 BswM_UserType;
 
-/** Generated action list of the three ComM rules: one user callout per indicated mode.
- * Returns E_NOT_OK for another channel or mode, otherwise the callout's result.
+/** Generated ComM action list: one user callout per matching CDD rule.
+ * Unruled configured channels succeed without a callout.
  */
 typedef Std_ReturnType (*BswM_ModeActionType)(NetworkHandleType Network, ComM_ModeType Mode);
 
@@ -83,8 +83,8 @@ typedef struct
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 
-/** Start arbitrating ComM indications (SWS_BswM_00002).
- * @param[in] ConfigPtr Configuration with an action; otherwise BswM is unchanged.
+/** Start arbitrating mode indications (SWS_BswM_00002).
+ * @param[in] ConfigPtr Valid channel configuration. Invalid input leaves BswM unchanged.
  * @par Return
  * None.
  * Preconditions: None.

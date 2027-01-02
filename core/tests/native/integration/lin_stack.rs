@@ -59,12 +59,15 @@ fn run_staged_frames(
     }
     let (project_dir, _) =
         single_component_project_from(&scratch.0, tooling::native_target(), &plan);
-    let binary = os::build_ecu(
+    let output_dir = scratch.0.join("build");
+    let mut command = tooling::ecu_fixture_build_command(
         &project_dir,
-        &scratch.0.join("build"),
+        &output_dir,
         "test",
         Some(&fixture("os/lin_stack_main.c")),
     );
+    command.arg("-Wl,--wrap=BswM_Init");
+    let binary = os::finish_build(command, &output_dir);
     let output = os::run(&binary, &[]);
     assert!(
         output.contains("lin_stack_e2e: LDF+ComM+LinSM+LinIf+LinTrcv+Lin verified"),

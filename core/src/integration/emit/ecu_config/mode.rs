@@ -19,7 +19,7 @@ pub(super) fn append_comm_and_bswm_tables(
     let bus_rows = mode
         .channels
         .iter()
-        .filter(|channel| !channel.can_bus && !channel.lin_bus)
+        .filter(|channel| channel.is_cdd())
         .map(|channel| {
             row(&format!(
                 "{}, {}",
@@ -319,7 +319,7 @@ pub(super) fn append_bswm_action_and_startup(
     let cdd: Vec<_> = mode
         .channels
         .iter()
-        .filter(|channel| !channel.can_bus && !channel.lin_bus)
+        .filter(|channel| channel.is_cdd())
         .collect();
     if cdd.is_empty() {
         config.push_str(
@@ -337,12 +337,21 @@ pub(super) fn append_bswm_action_and_startup(
         return Ok(());
     }
     if cdd.len() == 1 && mode.network.can_sm.is_empty() {
+        let lin = if mode.channels.iter().any(|channel| channel.lin_bus) {
+            r#"    if ((Ecu_UsesLin(channel) == TRUE) && (requested <= COMM_FULL_COMMUNICATION))
+    {
+        return E_OK;
+    }
+"#
+        } else {
+            ""
+        };
         // The validated callout text contains the complete preconfigured arguments.
         config.push_str(&format!(
             r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)
 {{
     Std_ReturnType result;
-    if (channel != {})
+{lin}    if (channel != {})
     {{
         return E_NOT_OK;
     }}
@@ -379,7 +388,7 @@ pub(super) fn append_bswm_action_and_startup(
 "#,
         );
     } else {
-        // The validator requires the same three confirmation actions for each channel.
+        // The validator requires the same three confirmation actions for each CDD channel.
         // The controller argument is taken from their validated symbolic binding.
         config.push_str(
             r#"static RTE_Ecu_SEC_CODE Std_ReturnType Ecu_BswMAction(NetworkHandleType channel, ComM_ModeType requested)

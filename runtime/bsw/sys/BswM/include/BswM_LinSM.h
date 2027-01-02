@@ -50,7 +50,7 @@
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 
-/** Record the latest LinSM mode indication for a LIN network (SWS_BswM_00156).
+/** Record the latest LinSM mode indication for a LIN network (SWS_BswM_00052).
  * @param[in] Network Configured LIN network handle.
  * @param[in] CurrentState LinSM state to publish (LINSM_NO_COM or LINSM_FULL_COM).
  * @par Return
@@ -62,7 +62,7 @@
  */
 BSWM_SEC_CODE void BswM_LinSM_CurrentState(NetworkHandleType Network, LinSM_ModeType CurrentState);
 
-/** Record the latest active schedule table indicated by LinSM (SWS_BswM_00157).
+/** Record the latest active schedule table indicated by LinSM (SWS_BswM_00058).
  * @param[in] Network Configured LIN network handle.
  * @param[in] CurrentSchedule Active schedule table handle on the LIN network.
  * @par Return

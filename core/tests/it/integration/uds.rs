@@ -225,3 +225,56 @@ fn testbench_catalog_exposes_comm_control_ecu_reset_and_programming_session() {
         Some(TestbenchRestartResponseTiming::BeforeReset)
     );
 }
+
+#[test]
+fn bswm_dcm_delivery_tracks_communication_control() {
+    // Verifies: SWS_BswM_00279
+    use autosar_config_core::arxml::DeliveryMode;
+    use autosar_config_core::prepared::prepare_ecu_project_for_mode;
+    use autosar_config_core::target::BuildTarget;
+
+    for (sources, enabled) in [
+        (crate::support::uds::sources(), false),
+        (crate::support::uds::control_sources(), true),
+    ] {
+        let plan = build(&sources).unwrap();
+        let standalone = prepared_pipeline_files(&plan);
+        let config_only = prepare_ecu_project_for_mode(
+            &plan,
+            BuildTarget::LinuxX64ControlledV1,
+            DeliveryMode::ConfigOnly,
+            false,
+        )
+        .unwrap()
+        .into_files();
+        assert_eq!(
+            standalone
+                .iter()
+                .any(|(path, _)| path.ends_with("/BswM_Dcm.h")),
+            enabled
+        );
+        let runtime =
+            crate::support::os_variants::file(&standalone, "generated/src/Ecu_RuntimeConfig.c");
+        assert_eq!(runtime.contains("#include \"BswM_Dcm.h\""), enabled);
+        assert_eq!(
+            runtime.contains("BswM_Dcm_CommunicationMode_CurrentState"),
+            enabled
+        );
+
+        // GenData leaves runtime bindings and private headers to the external BSW.
+        for (path, bytes) in &config_only {
+            assert!(!path.ends_with("/BswM_Dcm.h"));
+            if path.ends_with(".c") || path.ends_with(".h") {
+                assert!(
+                    !String::from_utf8_lossy(bytes).contains("BswM_Dcm.h"),
+                    "{path}"
+                );
+            }
+        }
+        for files in [&standalone, &config_only] {
+            let profile =
+                crate::support::os_variants::file(files, "generated/include/Bsw_ProfileConfig.h");
+            assert_eq!(profile.contains("DCM_COMM_CONTROL"), enabled);
+        }
+    }
+}

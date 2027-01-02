@@ -85,7 +85,7 @@ pub(in crate::integration) fn rte_sections_for_mode(
         for scope in ["Com", "ComM"] {
             sections.push((scope.into(), "CODE"));
         }
-        if (mode.channels.iter().any(|channel| !channel.can_bus) && !mode.network.can_sm.is_empty())
+        if (mode.channels.iter().any(|channel| channel.is_cdd()) && !mode.network.can_sm.is_empty())
             || !mode.network.osek_nm.is_empty()
         {
             sections.push(("CanIf".into(), "CODE"));

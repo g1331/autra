@@ -49,7 +49,8 @@
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 
-/** Apply the 0x28 direction and traffic class for the selected network (SWS_BswM_00048).
+/** Arbitrate the 0x28 direction and traffic class for the selected network (SWS_BswM_00048).
+ * During IMMEDIATE processing the owner postpones this input (SWS_BswM_00069).
  * @param[in] Network Configured channel.
  * @param[in] RequestedMode Dcm communication mode.
  * @par Return
