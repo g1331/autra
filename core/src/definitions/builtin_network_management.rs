@@ -169,7 +169,8 @@ fn nm(a: &mut Author<'_>) -> Result<(), LocalizedText> {
     a.container(features, 1, Some(1))?;
     a.booleans(features, "NmPartialNetworkSupportEnabled", 0)?;
     a.default(features, "NmPartialNetworkSupportEnabled", "false");
-    a.booleans(features, "NmCarWakeUpRxEnabled", 0)?;
+    a.booleans(features, "NmCarWakeUpRxEnabled", 1)?;
+    a.default(features, "NmCarWakeUpRxEnabled", "false");
     a.field(features, "NmCarWakeUpCallout", ValueKind::FunctionName, 0)?;
     a.booleans(features, "NmComControlEnabled", 1)?;
     a.booleans(features, "NmCoordinatorSupportEnabled", 1)?;

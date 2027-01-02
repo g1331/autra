@@ -690,6 +690,7 @@ pub(crate) fn bind_transceiver(inputs: &mut [InputSource], network: &str, phy: &
 
 pub(crate) fn enable_car_wake_up(inputs: &mut [InputSource]) {
     parameter(inputs, "General", "BswMNmEnabled", "true");
+    parameter(inputs, "Features", "NmCarWakeUpRxEnabled", "true");
     parameter(inputs, "Channel0", "CanNmCarWakeUpRxEnabled", "true");
     let wake = param(NM, "CanNmCarWakeUpBytePosition", "INTEGER", "2")
         + &param(NM, "CanNmCarWakeUpBitPosition", "INTEGER", "3");
@@ -804,7 +805,8 @@ fn nm_module(channels: &[String]) -> String {
     ) + &container(
         features,
         "Features",
-        &(param(features, "NmComControlEnabled", "BOOLEAN", "false")
+        &(param(features, "NmCarWakeUpRxEnabled", "BOOLEAN", "false")
+            + &param(features, "NmComControlEnabled", "BOOLEAN", "false")
             + &param(features, "NmCoordinatorSupportEnabled", "BOOLEAN", "false")),
         "",
         "",

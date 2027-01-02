@@ -700,12 +700,8 @@ fn emit_nm(
             .push_str("#include \"SchM_OsekNm.h\"\n");
     }
     let selected = mode.network.nm_api();
-    let control = description
-        .diagnostic_transport
-        .as_ref()
-        .is_some_and(|tp| tp.uds.control.subnets != 0);
     let mut switches = vec![
-        ("NM_COM_CONTROL_ENABLED", switch(control)),
+        ("NM_COM_CONTROL_ENABLED", switch(selected.com_control)),
         ("NM_PARTIAL_NETWORK_SUPPORT_ENABLED", switch(selected.pn)),
         ("NM_CAR_WAKE_UP_RX_ENABLED", switch(selected.wake)),
         (
@@ -753,10 +749,8 @@ RTE_Nm_SEC_CALLOUT_CODE void {callout}(NetworkHandleType nmNetworkHandle);
             ),
         )?;
     }
-    let api = c_layout::commented_defines(
-        &switches,
-        "Nm service selection for configured BusNm providers.",
-    );
+    let api =
+        c_layout::commented_defines(&switches, "ECUC NmGlobalFeatures and BusNm API selection.");
     let body = format!(
         "{}#include \"Std_Types.h\"\n{}{}{}{}",
         c_layout::banner("Includes"),

@@ -222,7 +222,9 @@ pub(in crate::integration) fn inspect(
     }
     let can_sm =
         network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
-    let nm = network_management::inspect_nm(graph, schedule, &channels, communication)?;
+    let com_control = transport.is_some_and(|tp| tp.uds.control.subnets != 0);
+    let nm =
+        network_management::inspect_nm(graph, schedule, &channels, communication, com_control)?;
     let cdd_count = channels.values().filter(|channel| channel.is_cdd()).count();
     let lin_count = channels.values().filter(|channel| channel.lin_bus).count();
     let configured_users = containers(graph, "ComMUser");
@@ -595,10 +597,12 @@ pub(in crate::integration) fn inspect(
             partition: (!can_sm.is_empty() || !nm.can_nm.is_empty() || !nm.osek_nm.is_empty())
                 .then(|| communication.partition.path.clone()),
             can_sm,
+            com_control,
             dev_error_detect: network_management::inspect_nm_globals(
                 graph,
-                communication,
+                &communication.partition.path,
                 nm.can_nm.len() + nm.osek_nm.len(),
+                com_control,
             )?,
             car_wake_up_callout: nm.car_wake_up_callout,
             can_nm: nm.can_nm,

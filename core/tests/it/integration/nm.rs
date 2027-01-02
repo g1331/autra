@@ -890,6 +890,7 @@ fn cannm_selected_modes_drive_public_contracts() {
     for flag in ["CanNmCarWakeUpRxEnabled", "CanNmBusLoadReductionActive"] {
         parameter(&mut sources, "Channel0", flag, "true");
     }
+    parameter(&mut sources, "Features", "NmCarWakeUpRxEnabled", "true");
     parameter(&mut sources, "Channel0", "CanNmMsgReducedTime", "0.003");
     for (field, value) in [
         ("CanNmActiveWakeupBitEnabled", "BOOLEAN:true"),
@@ -960,19 +961,14 @@ fn cannm_selected_modes_drive_public_contracts() {
     }
     // Verifies: ECUC_Nm_00234, 00235
     parameter(&mut sources, "General", "BswMNmEnabled", "false");
-    for (name, value) in [
-        ("NmCarWakeUpRxEnabled", "BOOLEAN:true"),
-        ("NmCarWakeUpCallout", "FUNCTION-NAME:WakeHandler"),
-    ] {
-        add_to_container(
-            &mut sources,
-            "Features",
-            &format!("{GLOBAL}/NmGlobalFeatures"),
-            name,
-            value,
-            "",
-        );
-    }
+    add_to_container(
+        &mut sources,
+        "Features",
+        &format!("{GLOBAL}/NmGlobalFeatures"),
+        "NmCarWakeUpCallout",
+        "FUNCTION-NAME:WakeHandler",
+        "",
+    );
     assert!(nm_output(&sources, "/Nm_Api_Cfg.h").contains("NM_CAR_WAKE_UP_CALLOUT WakeHandler"));
     assert!(
         !nm_output(&sources, "Host_Implementation.arxml").contains("BswM_Nm_CarWakeUpIndication")
@@ -982,9 +978,43 @@ fn cannm_selected_modes_drive_public_contracts() {
             .contains("void WakeHandler(NetworkHandleType nmNetworkHandle)")
     );
     assert!(nm_output(&sources, "Host_Implementation.arxml").contains(">WakeHandler<"));
+    let mut missing_wake = sources.clone();
+    xml_edit(
+        &mut missing_wake,
+        "ecuc.arxml",
+        |node| {
+            node.has_tag_name("ECUC-NUMERICAL-PARAM-VALUE")
+                && node.children().any(|child| {
+                    child.has_tag_name("DEFINITION-REF")
+                        && child
+                            .text()
+                            .is_some_and(|text| text.ends_with("/NmCarWakeUpRxEnabled"))
+                })
+        },
+        |_| String::new(),
+    );
+    rejected_at(
+        &missing_wake,
+        "MULTIPLICITY_LOWER",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global/Features",
+    );
     parameter(&mut sources, "Features", "NmCarWakeUpRxEnabled", "false");
     rejected_at(
         &sources,
+        "NM_CONFIGURATION",
+        "ecuc.arxml",
+        "/Configuration/Nm/Global/Features",
+    );
+    let mut wake_without_cannm = crate::support::nm::sources(1, 1, false, false);
+    parameter(
+        &mut wake_without_cannm,
+        "Features",
+        "NmCarWakeUpRxEnabled",
+        "true",
+    );
+    rejected_at(
+        &wake_without_cannm,
         "NM_CONFIGURATION",
         "ecuc.arxml",
         "/Configuration/Nm/Global/Features",
@@ -1592,4 +1622,73 @@ fn oseknm_rejects_invalid_configurations_and_validation_escapes() {
         "ecuc.arxml",
         "/Configuration/OsekNm/Global",
     );
+}
+
+#[test]
+fn nm_com_control_is_rejected_without_active_dcm_transport() {
+    let scratch = Scratch::new();
+    let (sources, catalog) = crate::support::production_can::client_inputs(&scratch.0, false);
+    let mut sources = crate::support::nm::attach(sources, 1, 1, false, false);
+    for (owner, field, value) in [
+        ("RxNm0", "CanIfRxPduId", "3"),
+        ("TxNm0", "CanIfTxPduId", "3"),
+        ("DiagRequest", "CanIfRxPduId", "4"),
+        ("DiagResponse", "CanIfTxPduId", "4"),
+    ] {
+        parameter(&mut sources, owner, field, value);
+    }
+    let live = scratch.0.join("live");
+    let cache = scratch.0.join("catalog-cache");
+    let mut workspace = live_pipeline_workspace(&live, &sources);
+    workspace
+        .accept_definition_catalog(&scratch.0.join("vendor/catalog.json"), &cache)
+        .unwrap();
+    let save = workspace.preview_integration_save().unwrap();
+    workspace
+        .save_integration_previewed(&save.revision)
+        .unwrap();
+    let plan = workspace
+        .saved_integration_plan()
+        .unwrap_or_else(|issues| panic!("{issues:#?}"));
+    assert!(plan.description().diagnostic_transport.is_none());
+    let files = autosar_config_core::prepared::prepare_ecu_project_for_workspace_mode(
+        &workspace,
+        &plan,
+        autosar_config_core::target::BuildTarget::LinuxX64ControlledV1,
+        autosar_config_core::arxml::DeliveryMode::ConfigOnly,
+        false,
+    )
+    .unwrap()
+    .into_files();
+    let (_, api_bytes) = files
+        .iter()
+        .find(|(path, _)| path.ends_with("/Nm_Api_Cfg.h"))
+        .expect("missing Nm_Api_Cfg.h");
+    let api = std::str::from_utf8(api_bytes)
+        .unwrap()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(api.contains("NM_COM_CONTROL_ENABLED STD_OFF"));
+    assert!(api.contains("ECUC NmGlobalFeatures"));
+
+    for (owner, field) in [
+        ("Features", "NmComControlEnabled"),
+        ("Global", "CanNmComControlEnabled"),
+    ] {
+        let mut invalid = sources.clone();
+        parameter(&mut invalid, owner, field, "true");
+        let issues = autosar_config_core::integration::build_plan_native(&invalid, &catalog)
+            .err()
+            .unwrap_or_else(|| panic!("{field}=true without active ComControl was accepted"));
+        assert!(
+            issues.iter().any(|issue| {
+                matches!(
+                    issue.code.as_str(),
+                    "NM_CONFIGURATION" | "DIAGNOSTIC_SERVICE_CONFIGURATION"
+                )
+            }),
+            "{field}: {issues:#?}"
+        );
+    }
 }

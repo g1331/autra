@@ -1678,8 +1678,8 @@ endif()
         "",
     );
 
-    // 5a-2. Generated CanNm_Api_Cfg.h uses external_mcal_release_check: accepts exact 4.4 with opt-in (-Wundef),
-    // rejects 4.4 without opt-in, and rejects partial primary + incompatible 4.3 alias.
+    // 5a-2. Generated CanNm_Api_Cfg.h and Nm_Api_Cfg.h use external_mcal_release_check:
+    // accept exact 4.4 with opt-in (-Wundef), reject 4.4 without opt-in, and reject partial primary + incompatible 4.3 alias.
     let cannm_plan = super::mainline::build(&super::nm::sources(1, 1, false, false)).unwrap();
     let cannm_gendata = work.join("gendata-cannm");
     prepare_ecu_project_for_mode(
@@ -1700,40 +1700,51 @@ endif()
         "#include \"CanNm_Api_Cfg.h\"\ntypedef int cannm_api_cfg_r44_ok;\n",
     )
     .unwrap();
-    check_compile_with(
-        "r44-pos-cannm-api-cfg-wundef",
-        MockR44HeaderSpec::default(),
-        Some("4U"),
-        true,
-        &[cannm_inc.as_path()],
-        &cannm_check,
-        true,
-        "",
-    );
-    check_compile_with(
-        "default-4-10-rejects-4-4-cannm-api-cfg",
-        MockR44HeaderSpec::default(),
-        None,
-        false,
-        &[cannm_inc.as_path()],
-        &cannm_check,
-        false,
-        "AUTOSAR release",
-    );
-    check_compile_with(
-        "r44-neg-partial-std-primary-4-3-cannm-api-cfg",
-        MockR44HeaderSpec {
-            std_minor: 3,
-            std_primary_major_only: true,
-            ..MockR44HeaderSpec::default()
-        },
-        Some("4U"),
-        false,
-        &[cannm_inc.as_path()],
-        &cannm_check,
-        false,
-        "incompatible AUTOSAR release",
-    );
+    let nm_check = work.join("nm_api_cfg_r44_check.c");
+    fs::write(
+        &nm_check,
+        "#include \"Nm_Api_Cfg.h\"\ntypedef int nm_api_cfg_r44_ok;\n",
+    )
+    .unwrap();
+    for (suffix, probe) in [
+        ("cannm-api-cfg", cannm_check.as_path()),
+        ("nm-api-cfg", nm_check.as_path()),
+    ] {
+        check_compile_with(
+            &format!("r44-pos-{suffix}-wundef"),
+            MockR44HeaderSpec::default(),
+            Some("4U"),
+            true,
+            &[cannm_inc.as_path()],
+            probe,
+            true,
+            "",
+        );
+        check_compile_with(
+            &format!("default-4-10-rejects-4-4-{suffix}"),
+            MockR44HeaderSpec::default(),
+            None,
+            false,
+            &[cannm_inc.as_path()],
+            probe,
+            false,
+            "AUTOSAR release",
+        );
+        check_compile_with(
+            &format!("r44-neg-partial-std-primary-4-3-{suffix}"),
+            MockR44HeaderSpec {
+                std_minor: 3,
+                std_primary_major_only: true,
+                ..MockR44HeaderSpec::default()
+            },
+            Some("4U"),
+            false,
+            &[cannm_inc.as_path()],
+            probe,
+            false,
+            "incompatible AUTOSAR release",
+        );
+    }
 
     // 5b. With R4.4 opt-in enabled, wrong CAN minor (4.3 or 4.5) MUST STILL FAIL!
     check_compile(

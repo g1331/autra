@@ -21,7 +21,7 @@
 
 R24-11 §7.5.1、§8.3.4、§8.4.2.4 未为 PDU、节点查询、Repeat 和发送超时指示分别定义 Nm 全局开关。项目按提供方能力选择。两种总线均支持 PDU 查询，配置 OsekNm 或 CanNm 节点标识时提供节点查询。仅配置 CanNm 节点检测时提供 Repeat，OsekNm 通道不执行 Repeat。主动且非即时确认的 CanNm 选入超时指示。验证见 `cannm_selected_modes_drive_public_contracts`。
 
-`Nm_CarWakeUpIndication`（0x1D）经内核分区转发原网络句柄。NmCarWakeUpRxEnabled 省略时由 CanNm 接收配置推导，显式值必须一致。配置 NmCarWakeUpCallout 时由集成方按 Nm_Externals.h 提供同名函数，否则须开启 BswMNmEnabled，由 BswM_Nm_CarWakeUpIndication 锁存事件。独立的网络启动指示（0x11）仍按普通接收流程通知 ComM。验证见 `test_car_wake_up`、`aborted_and_reasserted_modes_reconcile_the_bus`。
+`Nm_CarWakeUpIndication`（0x1D）经内核分区转发原网络句柄。NmCarWakeUpRxEnabled 为必填开关（默认 false），其值必须与 CanNm 通道的唤醒接收配置一致。配置 NmCarWakeUpCallout 时由集成方按 Nm_Externals.h 提供同名函数，否则须开启 BswMNmEnabled，由 BswM_Nm_CarWakeUpIndication 锁存事件。独立的网络启动指示（0x11）仍按普通接收流程通知 ComM。验证见 `test_car_wake_up`、`aborted_and_reasserted_modes_reconcile_the_bus`。
 
 ## 静态局部网络
 
