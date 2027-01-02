@@ -290,10 +290,26 @@ export function shouldAllowNativeContextMenu(
   return false;
 }
 
+function isClippingOverflowValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return trimmed.split(/\s+/).some((token) => token !== 'visible');
+}
+
+function hasClippingOverflow(style: CSSStyleDeclaration): boolean {
+  return (
+    isClippingOverflowValue(style.overflow) ||
+    isClippingOverflowValue(style.overflowX) ||
+    isClippingOverflowValue(style.overflowY)
+  );
+}
+
 function isVisibleFilterInput(input: HTMLInputElement | null): input is HTMLInputElement {
   if (!input || input.disabled || input.readOnly) return false;
   if (input.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
-  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+  const hasComputedStyle =
+    typeof window !== 'undefined' && typeof window.getComputedStyle === 'function';
+  if (hasComputedStyle) {
     const style = window.getComputedStyle(input);
     if (style.display === 'none' || style.visibility === 'hidden') return false;
   }
@@ -302,7 +318,21 @@ function isVisibleFilterInput(input: HTMLInputElement | null): input is HTMLInpu
   if (hasRealLayout) {
     const rect = input.getBoundingClientRect?.();
     if (!rect || rect.width <= 0 || rect.height <= 0) return false;
-  } else if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    if (hasComputedStyle) {
+      for (
+        let cur: Element | null = input.parentElement;
+        cur && cur !== document.body && cur !== document.documentElement;
+        cur = cur.parentElement
+      ) {
+        const curStyle = window.getComputedStyle(cur);
+        if (curStyle.display === 'none' || curStyle.visibility === 'hidden') return false;
+        if (hasClippingOverflow(curStyle)) {
+          const curRect = cur.getBoundingClientRect?.();
+          if (!curRect || curRect.width <= 0 || curRect.height <= 0) return false;
+        }
+      }
+    }
+  } else if (hasComputedStyle) {
     for (let cur: Element | null = input; cur; cur = cur.parentElement) {
       const curStyle = window.getComputedStyle(cur);
       if (curStyle.display === 'none' || curStyle.visibility === 'hidden') return false;
@@ -315,8 +345,9 @@ function focusFirstVisibleFilterInput(root: ParentNode, selectors: readonly stri
   for (const selector of selectors) {
     const candidates = root.querySelectorAll<HTMLInputElement>(selector);
     for (const input of candidates) {
-      if (isVisibleFilterInput(input)) {
-        input.focus();
+      if (!isVisibleFilterInput(input)) continue;
+      input.focus();
+      if (document.activeElement === input) {
         input.select?.();
         return true;
       }
@@ -945,7 +976,14 @@ export default function App() {
   );
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.isComposing || event.key === 'Process' || event.defaultPrevented) return;
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.key === 'Process' ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
     // Global UI zoom shortcuts (Ctrl/Cmd + =/+/-/0) apply everywhere including inside inputs
     // and dialogs, preventing WebView2/WebKitGTK from layering an untracked browser zoom.
     const zoomAction = matchUiZoomShortcut(event);
