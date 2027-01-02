@@ -133,8 +133,28 @@
   border-bottom: var(--border-width) solid var(--line);
   font-size: var(--font-size-xs);
 }
+.asm-topo-readonly-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-bottom: var(--border-width) solid var(--line);
+  font-size: var(--font-size-xs);
+}
+.asm-topo-readonly-banner-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asm-topo-readonly-inline {
+  color: var(--warning);
+  font-weight: var(--font-weight-medium);
+}
 
-/* Topology Canvas Container (< 520px switches automatically to vertical focused stack) */
+/* Topology Canvas Container (< 520px content-box switches automatically to vertical focused stack) */
 .asm-topo-canvas {
   container-type: inline-size;
   container-name: asm-topo;
@@ -147,21 +167,73 @@
   background: var(--primary-soft);
 }
 
+/* Shared-Coordinate Stage wrapping SVG wire overlay + interactive node/edge grid */
+.asm-topo-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.asm-topo-wires-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.asm-topo-wire-group {
+  color: var(--teal);
+  transition: opacity var(--motion-control) var(--motion-ease-out);
+}
+.asm-topo-wire-group.is-delegation {
+  color: var(--purple);
+}
+.asm-topo-wire-group.is-unresolved {
+  color: var(--warning);
+}
+.asm-topo-wire-group.is-more {
+  color: var(--muted);
+}
+.asm-topo-wire-group.is-selected {
+  color: var(--accent-fg);
+}
+.asm-topo-wire-group.is-dimmed {
+  opacity: 0.35;
+}
+.asm-topo-wire-path,
+.asm-topo-wire-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.asm-topo-wire-group.is-selected .asm-topo-wire-path,
+.asm-topo-wire-group.is-selected .asm-topo-wire-arrow {
+  stroke-width: 2;
+}
+.asm-topo-wire-path.is-dashed {
+  stroke-dasharray: 4 3;
+}
+
 /* 3-Column Horizontal Focused Layout (adapts cleanly when only incoming or only outgoing peers exist) */
 .asm-topo-grid {
+  position: relative;
+  z-index: 2;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(184px, 220px) minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   min-width: 0;
 }
 .asm-topo-grid.has-outgoing:not(.has-incoming) {
   grid-template-columns: minmax(184px, 220px) minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .asm-topo-grid.has-incoming:not(.has-outgoing) {
   grid-template-columns: minmax(0, 1fr) minmax(184px, 220px);
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
 .asm-topo-grid.is-zero-connections {
   grid-template-columns: minmax(0, 1fr);
@@ -170,15 +242,15 @@
 .asm-topo-grid.is-vertical {
   grid-template-columns: minmax(0, 1fr);
   align-items: stretch;
-  gap: var(--space-3);
+  gap: var(--space-4);
 }
-@container asm-topo (max-width: 519px) {
+@container asm-topo (max-width: 519.98px) {
   .asm-topo-grid,
   .asm-topo-grid.has-outgoing:not(.has-incoming),
   .asm-topo-grid.has-incoming:not(.has-outgoing) {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
-    gap: var(--space-3);
+    gap: var(--space-4);
   }
 }
 
@@ -197,7 +269,7 @@
 .asm-topo-grid.is-vertical .asm-topo-column.is-center {
   max-width: 100%;
 }
-@container asm-topo (max-width: 519px) {
+@container asm-topo (max-width: 519.98px) {
   .asm-topo-column.is-center {
     max-width: 100%;
   }
@@ -235,6 +307,12 @@
 .asm-topo-peer-row.is-outgoing {
   grid-template-columns: minmax(68px, 1fr) minmax(144px, 184px);
 }
+.asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+  order: 1;
+}
+.asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+  order: 2;
+}
 .asm-topo-grid.has-outgoing:not(.has-incoming) .asm-topo-peer-row.is-outgoing {
   grid-template-columns: minmax(76px, 112px) minmax(168px, 1fr);
 }
@@ -251,12 +329,24 @@
 .asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-@container asm-topo (max-width: 519px) {
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+  order: 1;
+}
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+  order: 2;
+}
+@container asm-topo (max-width: 519.98px) {
   .asm-topo-peer-row.is-incoming,
   .asm-topo-peer-row.is-outgoing,
   .asm-topo-grid.has-outgoing:not(.has-incoming) .asm-topo-peer-row.is-outgoing,
   .asm-topo-grid.has-incoming:not(.has-outgoing) .asm-topo-peer-row.is-incoming {
     grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+    order: 1;
+  }
+  .asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+    order: 2;
   }
 }
 
@@ -400,44 +490,50 @@
   color: var(--text);
 }
 
-/* Orthogonal Aggregated Edge Track & Pill */
+/* Orthogonal Aggregated Edge Track & Compact Pill Sitting Along Shared SVG Wire */
 .asm-topo-edge-stack {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-1);
   min-width: 0;
 }
 .asm-topo-edge-slot {
   display: flex;
   align-items: center;
+  justify-content: center;
+  max-width: 100%;
   min-width: 0;
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
   height: auto;
-  min-height: 28px;
-  padding: 2px var(--space-1);
+  min-height: 22px;
+  padding: 2px var(--space-2);
   border-radius: var(--radius-control);
-  border: var(--border-width) solid transparent;
-  background-color: transparent;
+  border: var(--border-width) solid var(--line);
+  background-color: var(--canvas);
   color: var(--teal);
   font-size: var(--font-size-xs);
   line-height: var(--line-height-xs);
   transition:
     opacity var(--motion-control) var(--motion-ease-out),
-    background-color var(--motion-control) var(--motion-ease-out);
+    background-color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn > .autra-btn-content,
 .sched-stage
   button.autra-btn.autra-btn-ghost.asm-topo-edge-btn
   > .autra-btn-content
   > .autra-btn-label {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 2px;
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-delegation {
@@ -445,16 +541,17 @@
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-unresolved {
   color: var(--warning);
+  border-style: dashed;
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-dimmed {
-  opacity: 0.42;
+  opacity: 0.48;
 }
 .sched-stage
   button.autra-btn.autra-btn-ghost.asm-topo-edge-btn:not(:disabled):not([aria-disabled='true']):not(
     .is-selected
   ):hover {
   background-color: var(--hover);
-  border-color: var(--line);
+  border-color: var(--border-control);
 }
 .sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-selected,
 .sched-stage
@@ -471,7 +568,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: 3px;
   max-width: 100%;
   white-space: nowrap;
 }
@@ -482,28 +579,6 @@
 .asm-topo-edge-count {
   font-weight: var(--font-weight-semibold);
   flex-shrink: 0;
-}
-
-.asm-topo-wire-svg {
-  width: 100%;
-  height: 12px;
-  display: block;
-  overflow: visible;
-}
-.asm-topo-wire-path,
-.asm-topo-wire-arrow {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1;
-  stroke-linecap: square;
-  stroke-linejoin: miter;
-}
-.asm-topo-wire-svg.is-selected .asm-topo-wire-path,
-.asm-topo-wire-svg.is-selected .asm-topo-wire-arrow {
-  stroke-width: 2;
-}
-.asm-topo-wire-path.is-dashed {
-  stroke-dasharray: 4 3;
 }
 
 /* Special Self-Loop & Unresolved Groups */
@@ -699,12 +774,14 @@
 @media (prefers-reduced-motion: reduce) {
   .asm-topo-canvas,
   .asm-topo-peer-card-wrap,
-  .asm-topo-edge-btn {
+  .asm-topo-edge-btn,
+  .asm-topo-wire-group {
     transition: none;
   }
 }
 :root[data-reduced-motion='true'] .asm-topo-canvas,
 :root[data-reduced-motion='true'] .asm-topo-peer-card-wrap,
-:root[data-reduced-motion='true'] .asm-topo-edge-btn {
+:root[data-reduced-motion='true'] .asm-topo-edge-btn,
+:root[data-reduced-motion='true'] .asm-topo-wire-group {
   transition: none;
 }

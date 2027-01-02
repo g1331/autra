@@ -25,6 +25,7 @@ import {
   buildDiagnosticsModel,
   buildSchedulingModel,
   endpointKey,
+  resolveConnectorFocusTarget,
   resolveEventBindingMode,
   shortPathName,
 } from './model';
@@ -70,6 +71,82 @@ function resolveCompositionForFocus(
   return null;
 }
 
+function resolveAssemblyFocusResolution(
+  focus: SchedFocusRequest | null | undefined,
+  assemblyProjection: Workbench['assemblyProjection'],
+): {
+  composition: string | null;
+  delegationMode: boolean | undefined;
+  instancePath: string | null;
+  boundaryPortKey: string | null;
+  connectorPath: string | null;
+  stalePath: string | null;
+} {
+  if (!focus) {
+    return {
+      composition: null,
+      delegationMode: undefined,
+      instancePath: null,
+      boundaryPortKey: null,
+      connectorPath: null,
+      stalePath: null,
+    };
+  }
+  const baseComp = resolveCompositionForFocus(focus, assemblyProjection);
+  if (focus.tab === 'assembly' && focus.connectorPath && assemblyProjection) {
+    const conn = assemblyProjection.connectors.find((item) => item.path === focus.connectorPath);
+    if (conn) {
+      const boundaryKeys = new Set(
+        assemblyProjection.ports
+          .filter((p) => p.endpoint.context === p.composition)
+          .map((p) => endpointKey(p.endpoint)),
+      );
+      const target = resolveConnectorFocusTarget(conn, {
+        instances: assemblyProjection.instances,
+        boundaryPortKeys: boundaryKeys,
+        preferredInstancePath: focus.instancePath ?? null,
+        preferredDelegationMode: focus.delegation ?? null,
+      });
+      return {
+        composition: focus.composition ?? target.composition,
+        delegationMode: focus.delegation !== undefined ? focus.delegation : target.delegationMode,
+        instancePath: focus.instancePath ?? target.focusInstancePath,
+        boundaryPortKey: target.focusBoundaryPortKey,
+        connectorPath: conn.path,
+        stalePath: null,
+      };
+    }
+    return {
+      composition: baseComp,
+      delegationMode: focus.delegation,
+      instancePath: focus.instancePath ?? null,
+      boundaryPortKey: null,
+      connectorPath: focus.connectorPath,
+      stalePath: focus.connectorPath,
+    };
+  }
+  const staleInstance =
+    assemblyProjection &&
+    focus.instancePath &&
+    !assemblyProjection.instances.some((i) => i.path === focus.instancePath)
+      ? focus.instancePath
+      : null;
+  return {
+    composition: baseComp,
+    delegationMode:
+      focus.delegation !== undefined
+        ? focus.delegation
+        : focus.tab === 'assembly' && focus.instancePath
+          ? false
+          : undefined,
+    instancePath: focus.instancePath ?? null,
+    boundaryPortKey:
+      focus.delegation && focus.portEndpoint ? endpointKey(focus.portEndpoint) : null,
+    connectorPath: focus.connectorPath ?? null,
+    stalePath: staleInstance,
+  };
+}
+
 export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
   const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
@@ -79,15 +156,13 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       c.schedFocus && c.schedFocus !== navMemory.getLastConsumedSchedFocus(navProjectKey),
     );
     const focus = hasFreshFocus ? c.schedFocus : null;
-    const resolvedFocusComp = resolveCompositionForFocus(focus, c.assemblyProjection);
-    const needsDeferredComp = Boolean(
+    const resolved = resolveAssemblyFocusResolution(focus, c.assemblyProjection);
+    const needsDeferredFocus = Boolean(
       focus &&
-      !focus.composition &&
-      !resolvedFocusComp &&
       !c.assemblyProjection &&
       (focus.instancePath || focus.connectorPath || focus.portEndpoint),
     );
-    return { saved, focus, resolvedFocusComp, needsDeferredComp };
+    return { saved, focus, resolved, needsDeferredFocus };
   });
   const [activeTab, setActiveTab] = useState<SchedFocusTab>(
     () => initialNav.focus?.tab ?? initialNav.saved?.activeTab ?? 'tasks',
@@ -95,14 +170,16 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const [timelineMode, setTimelineMode] = useState(false);
   const [mobileRailOpen, setMobileRailOpen] = useState(false);
   const [selectedComposition, setSelectedComposition] = useState<string>(
-    () => initialNav.resolvedFocusComp ?? initialNav.saved?.selectedComposition ?? '',
+    () => initialNav.resolved.composition ?? initialNav.saved?.selectedComposition ?? '',
   );
   const [pendingCompositionFocus, setPendingCompositionFocus] = useState<SchedFocusRequest | null>(
-    () => (initialNav.needsDeferredComp ? initialNav.focus : null),
+    () => (initialNav.needsDeferredFocus ? initialNav.focus : null),
   );
   const [delegationMode, setDelegationMode] = useState<boolean>(() =>
     initialNav.focus
-      ? Boolean(initialNav.focus.delegation)
+      ? initialNav.resolved.delegationMode !== undefined
+        ? initialNav.resolved.delegationMode
+        : Boolean(initialNav.focus.delegation)
       : Boolean(initialNav.saved?.delegationMode),
   );
   const [selectedTaskBucket, setSelectedTaskBucket] = useState<string | null>(
@@ -133,16 +210,19 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const [selectedInstancePath, setSelectedInstancePath] = useState<string | null>(() =>
     initialNav.focus
       ? initialNav.focus.tab === 'assembly'
-        ? (initialNav.focus.instancePath ?? null)
+        ? (initialNav.resolved.instancePath ?? null)
         : (initialNav.saved?.selectedInstancePath ?? null)
       : (initialNav.saved?.selectedInstancePath ?? null),
+  );
+  const [selectedBoundaryPortKey, setSelectedBoundaryPortKey] = useState<string | null>(
+    () => initialNav.resolved.boundaryPortKey,
   );
   const [assemblyScrollState, setAssemblyScrollState] = useState<{
     seq: number;
     request: { instancePath: string; seq: number } | null;
   }>(() =>
-    initialNav.focus?.tab === 'assembly' && initialNav.focus.instancePath
-      ? { seq: 1, request: { instancePath: initialNav.focus.instancePath, seq: 1 } }
+    initialNav.focus?.tab === 'assembly' && initialNav.resolved.instancePath
+      ? { seq: 1, request: { instancePath: initialNav.resolved.instancePath, seq: 1 } }
       : { seq: 0, request: null },
   );
   const assemblyScrollRequest = assemblyScrollState.request;
@@ -154,6 +234,25 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   }, []);
   const clearAssemblyScroll = useCallback(() => {
     setAssemblyScrollState((prev) => (prev.request ? { seq: prev.seq, request: null } : prev));
+  }, []);
+  const [connectorLocateState, setConnectorLocateState] = useState<{
+    seq: number;
+    request: { connectorPath: string; seq: number } | null;
+  }>(() =>
+    initialNav.focus?.tab === 'assembly' && initialNav.focus.connectorPath
+      ? { seq: 1, request: { connectorPath: initialNav.focus.connectorPath, seq: 1 } }
+      : { seq: 0, request: null },
+  );
+  const requestConnectorLocate = useCallback((connectorPath: string) => {
+    setConnectorLocateState((prev) => {
+      const nextSeq = prev.seq + 1;
+      return { seq: nextSeq, request: { connectorPath, seq: nextSeq } };
+    });
+  }, []);
+  const handleConnectorLocateConsumed = useCallback((seq: number) => {
+    setConnectorLocateState((prev) =>
+      prev.request && prev.request.seq === seq ? { seq: prev.seq, request: null } : prev,
+    );
   }, []);
   const [assemblyInstanceFilter, setAssemblyInstanceFilter] = useState<string | null>(() =>
     initialNav.focus?.tab === 'assembly' &&
@@ -168,7 +267,9 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
   const [highlightedConnectorPath, setHighlightedConnectorPath] = useState<string | null>(
     () => initialNav.focus?.connectorPath ?? null,
   );
-  const [staleReferencePath, setStaleReferencePath] = useState<string | null>(null);
+  const [staleReferencePath, setStaleReferencePath] = useState<string | null>(
+    () => initialNav.resolved.stalePath,
+  );
   const [appliedFocus, setAppliedFocus] = useState(c.schedFocus);
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
@@ -223,7 +324,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       ? null
       : c.assemblyProjection;
 
-  // Resolve incoming cross-page / Problems focus composition BEFORE constructing the assembly model.
+  // Resolve incoming cross-page / Problems focus composition & endpoints BEFORE constructing the assembly model.
   let immediateRequestedComposition = selectedComposition;
   if (c.schedFocus !== appliedFocus) {
     setAppliedFocus(c.schedFocus);
@@ -232,13 +333,12 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       setActiveTab(focus.tab);
       setTimelineMode(false);
       setMobileRailOpen(false);
-      const resolvedComp = resolveCompositionForFocus(focus, c.assemblyProjection);
-      if (resolvedComp) {
-        immediateRequestedComposition = resolvedComp;
-        setSelectedComposition(resolvedComp);
-        setPendingCompositionFocus(null);
-      } else if (
-        !focus.composition &&
+      const resolved = resolveAssemblyFocusResolution(focus, c.assemblyProjection);
+      if (resolved.composition) {
+        immediateRequestedComposition = resolved.composition;
+        setSelectedComposition(resolved.composition);
+      }
+      if (
         !c.assemblyProjection &&
         (focus.instancePath || focus.connectorPath || focus.portEndpoint)
       ) {
@@ -246,10 +346,8 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
       } else {
         setPendingCompositionFocus(null);
       }
-      if (focus.delegation !== undefined) {
-        setDelegationMode(focus.delegation);
-      } else if (focus.tab === 'assembly' && focus.instancePath) {
-        setDelegationMode(false);
+      if (resolved.delegationMode !== undefined) {
+        setDelegationMode(resolved.delegationMode);
       }
       if (focus.tab === 'tasks') {
         clearAssemblyScroll();
@@ -277,9 +375,10 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
         );
       } else {
         disarmFocusRestore();
-        setSelectedInstancePath(focus.instancePath ?? null);
-        if (focus.instancePath) {
-          requestAssemblyScroll(focus.instancePath);
+        setSelectedInstancePath(resolved.instancePath);
+        setSelectedBoundaryPortKey(resolved.boundaryPortKey);
+        if (resolved.instancePath && !resolved.delegationMode) {
+          requestAssemblyScroll(resolved.instancePath);
         } else {
           clearAssemblyScroll();
         }
@@ -288,23 +387,38 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
         );
         setLockedPortEndpoint(focus.portEndpoint ?? null);
         setHighlightedConnectorPath(focus.connectorPath ?? null);
+        if (focus.connectorPath) {
+          requestConnectorLocate(focus.connectorPath);
+        }
       }
-      if (
-        c.assemblyProjection &&
-        focus.instancePath &&
-        !c.assemblyProjection.instances.some((i) => i.path === focus.instancePath)
-      ) {
-        setStaleReferencePath(focus.instancePath);
-      } else {
-        setStaleReferencePath(null);
-      }
+      setStaleReferencePath(resolved.stalePath);
     }
   } else if (pendingCompositionFocus && c.assemblyProjection) {
-    const resolvedComp = resolveCompositionForFocus(pendingCompositionFocus, c.assemblyProjection);
+    const deferredFocus = pendingCompositionFocus;
+    const resolved = resolveAssemblyFocusResolution(deferredFocus, c.assemblyProjection);
     setPendingCompositionFocus(null);
-    if (resolvedComp) {
-      immediateRequestedComposition = resolvedComp;
-      setSelectedComposition(resolvedComp);
+    if (resolved.composition) {
+      immediateRequestedComposition = resolved.composition;
+      setSelectedComposition(resolved.composition);
+    }
+    if (deferredFocus.tab === 'assembly') {
+      if (resolved.delegationMode !== undefined) {
+        setDelegationMode(resolved.delegationMode);
+      }
+      if (resolved.instancePath) {
+        setSelectedInstancePath(resolved.instancePath);
+        if (!resolved.delegationMode) {
+          requestAssemblyScroll(resolved.instancePath);
+        }
+      }
+      if (resolved.boundaryPortKey) {
+        setSelectedBoundaryPortKey(resolved.boundaryPortKey);
+      }
+      if (deferredFocus.connectorPath) {
+        setHighlightedConnectorPath(deferredFocus.connectorPath);
+        requestConnectorLocate(deferredFocus.connectorPath);
+      }
+      setStaleReferencePath(resolved.stalePath);
     }
   }
 
@@ -436,10 +550,16 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
     disarmFocusRestore();
     setDelegationMode(nextDelegation);
     setSelectedInstancePath(instancePath);
+    setSelectedBoundaryPortKey(
+      nextDelegation && nextLockedEndpoint ? endpointKey(nextLockedEndpoint) : null,
+    );
     requestAssemblyScroll(instancePath);
     setAssemblyInstanceFilter(null);
     setLockedPortEndpoint(nextLockedEndpoint);
     setHighlightedConnectorPath(nextConnectorPath);
+    if (nextConnectorPath) {
+      requestConnectorLocate(nextConnectorPath);
+    }
     setTimelineMode(false);
     setMobileRailOpen(false);
     setActiveTab('assembly');
@@ -739,6 +859,7 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
             setSelectedComposition(nextComp);
             setAssemblyInstanceFilter(null);
             setSelectedInstancePath(null);
+            setSelectedBoundaryPortKey(null);
             clearAssemblyScroll();
           }}
           selectedInstancePath={validSelectedInstancePath}
@@ -748,8 +869,16 @@ export function SchedulingView({ controller: c }: { controller: Workbench }) {
             setMobileRailOpen(false);
             if (c.schedFocus) c.setSchedFocus(null);
           }}
+          selectedBoundaryPortKey={selectedBoundaryPortKey}
+          onSelectBoundaryPortKey={(portKey) => {
+            setSelectedBoundaryPortKey(portKey);
+            setMobileRailOpen(false);
+            if (c.schedFocus) c.setSchedFocus(null);
+          }}
           explicitInstanceScrollRequest={assemblyScrollRequest}
           onExplicitInstanceScrollConsumed={handleAssemblyScrollConsumed}
+          explicitConnectorLocateRequest={connectorLocateState.request}
+          onExplicitConnectorLocateConsumed={handleConnectorLocateConsumed}
           initialLockEndpoint={lockedPortEndpoint}
           initialHighlightConnector={highlightedConnectorPath}
           initialInstanceFilter={assemblyInstanceFilter}

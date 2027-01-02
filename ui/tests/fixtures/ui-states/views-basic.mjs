@@ -11,6 +11,7 @@ import {
   verifyArchitectureFocus,
 } from '../../ui-review/architecture.mjs';
 import { verifyMatrix } from '../../ui-review/comm-matrix.mjs';
+import { verifyFocusedTopologyGeometry } from '../../ui-review/topology-geometry.mjs';
 import {
   makeCapabilities,
   makeField,
@@ -3208,6 +3209,7 @@ export function buildBasicViewFixtures() {
         await page.locator('[data-testid="sched-tab-assembly"]').click();
         await page.waitForSelector('[data-testid="port-assembly-panel"]');
       },
+      afterCapture: async (page) => verifyFocusedTopologyGeometry(page),
     },
     {
       id: 'scheduling/error',

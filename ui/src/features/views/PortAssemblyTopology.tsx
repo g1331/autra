@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, KeyboardEvent } from 'react';
 import {
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   GitFork,
   Link2,
   Link2Off,
+  Lock,
   Repeat2,
   Search,
   X,
@@ -18,6 +19,10 @@ import { Badge, Button, Card, CollapsiblePanel, Tooltip } from '../../shared/ui'
 import { MiddleEllipsisText } from './MiddleEllipsisText';
 import {
   TOPOLOGY_DEFAULT_PEER_CAP,
+  computeTopologyOrthogonalWires,
+  endpointKey,
+  formatDisambiguatedContext,
+  formatDisambiguatedEndpoint,
   moveTopologyNavFocus,
   resolveTopologyOrientation,
   selectVisiblePeers,
@@ -25,11 +30,22 @@ import {
   type AssemblyPortView,
   type FocusedTopologyModel,
   type TopologyAggregatedEdge,
+  type TopologyBoxRect,
+  type TopologyFocusHistoryEntry,
   type TopologyOrientation,
   type TopologyPeerGroup,
+  type TopologyRenderedWire,
+  type TopologyWireEdgeInput,
+  type TopologyWireMoreInput,
 } from './model';
 
 const MAX_UNFILTERED_PORT_ROWS = 24;
+const FOCUS_PEER_PREFIX = 'focus-peer::';
+
+export type TopologyFocusReturnTarget =
+  | { kind: 'port-action'; portKey: string; action: 'connect' | 'row' }
+  | { kind: 'connector-action'; connectorPath: string; action: 'connect' | 'row' }
+  | { kind: 'nav-id'; navId: string };
 
 export type PortAssemblyTopologyProps = {
   topology: FocusedTopologyModel;
@@ -39,22 +55,69 @@ export type PortAssemblyTopologyProps = {
   selectedPeerContext: string | null;
   expandedEdgeId: string | null;
   expandedUnconnected: boolean;
-  focusHistory: readonly { path: string; shortName: string }[];
+  focusHistory: readonly TopologyFocusHistoryEntry[];
+  locateResetSeq?: number;
   writeBlocked: boolean;
   writeBlockedReason: string | null;
   draggingSourceKey: string | null;
   onSelectPeer: (peerContextPath: string | null) => void;
   onFocusPeerInstance: (peerContextPath: string) => void;
   onFocusBack: () => void;
-  onToggleExpandEdge: (edgeId: string | null) => void;
-  onToggleExpandUnconnected: (open: boolean) => void;
+  onToggleExpandEdge: (
+    edgeId: string | null,
+    returnTarget?: TopologyFocusReturnTarget | null,
+  ) => void;
+  onToggleExpandUnconnected: (
+    open: boolean,
+    returnTarget?: TopologyFocusReturnTarget | null,
+  ) => void;
   onSelectConnector: (connector: AssemblyConnectorView) => void;
   onStartDragPort: (portView: AssemblyPortView | null) => void;
-  onDropSourceToBlank: (sourcePort: AssemblyPortView) => void;
+  onDropSourceToBlank: (
+    sourcePort: AssemblyPortView,
+    returnTarget?: TopologyFocusReturnTarget | null,
+  ) => void;
   onDragConnectToTarget: (sourcePort: AssemblyPortView, targetPort: AssemblyPortView) => void;
-  onConnectFromPort: (sourcePort: AssemblyPortView) => void;
+  onConnectFromPort: (
+    sourcePort: AssemblyPortView,
+    returnTarget?: TopologyFocusReturnTarget | null,
+  ) => void;
   onDisconnectConnector: (connector: AssemblyConnectorView) => void;
 };
+
+function readContentBoxInlineSize(el: HTMLElement, entry?: ResizeObserverEntry): number {
+  const boxSize = entry?.contentBoxSize;
+  if (boxSize) {
+    const first = Array.isArray(boxSize) ? boxSize[0] : boxSize;
+    if (first && typeof first.inlineSize === 'number' && Number.isFinite(first.inlineSize)) {
+      return first.inlineSize;
+    }
+  }
+  const style = typeof window !== 'undefined' ? window.getComputedStyle(el) : null;
+  const padLeft = style ? Number.parseFloat(style.paddingLeft) || 0 : 0;
+  const padRight = style ? Number.parseFloat(style.paddingRight) || 0 : 0;
+  if (el.clientWidth > 0) {
+    return Math.max(0, el.clientWidth - padLeft - padRight);
+  }
+  const rectWidth = el.getBoundingClientRect().width;
+  if (rectWidth > 0) {
+    const borderLeft = style ? Number.parseFloat(style.borderLeftWidth) || 0 : 0;
+    const borderRight = style ? Number.parseFloat(style.borderRightWidth) || 0 : 0;
+    return Math.max(0, rectWidth - padLeft - padRight - borderLeft - borderRight);
+  }
+  return 0;
+}
+
+function toRelativeRect(rect: DOMRect, origin: DOMRect): TopologyBoxRect {
+  return {
+    left: rect.left - origin.left,
+    top: rect.top - origin.top,
+    right: rect.right - origin.left,
+    bottom: rect.bottom - origin.top,
+    width: rect.width,
+    height: rect.height,
+  };
+}
 
 function edgeSemanticBadgeText(
   edge: TopologyAggregatedEdge,
@@ -96,41 +159,8 @@ function focusSecondaryText(
   return focus.typeName;
 }
 
-function WireSvg({
-  semanticArrow,
-  selected,
-  dimmed,
-  delegation,
-}: {
-  semanticArrow: TopologyAggregatedEdge['semanticArrow'];
-  selected: boolean;
-  dimmed: boolean;
-  delegation: boolean;
-}) {
-  const cls = [
-    'asm-topo-wire-svg',
-    selected ? 'is-selected' : '',
-    dimmed ? 'is-dimmed' : '',
-    delegation ? 'is-delegation' : '',
-    semanticArrow === 'unresolved' ? 'is-unresolved' : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-
-  if (semanticArrow === 'unresolved') {
-    return (
-      <svg className={cls} viewBox="0 0 48 16" aria-hidden="true" focusable="false">
-        <path className="asm-topo-wire-path is-dashed" d="M 2 8 H 46" />
-      </svg>
-    );
-  }
-
-  return (
-    <svg className={cls} viewBox="0 0 48 16" aria-hidden="true" focusable="false">
-      <path className="asm-topo-wire-path" d="M 2 8 H 42" />
-      <path className="asm-topo-wire-arrow" d="M 37 4 L 44 8 L 37 12" />
-    </svg>
-  );
+function focusPeerNavId(peerId: string): string {
+  return `${FOCUS_PEER_PREFIX}${peerId}`;
 }
 
 export function PortAssemblyTopology({
@@ -142,6 +172,7 @@ export function PortAssemblyTopology({
   expandedEdgeId,
   expandedUnconnected,
   focusHistory,
+  locateResetSeq = 0,
   writeBlocked,
   writeBlockedReason,
   draggingSourceKey,
@@ -157,8 +188,9 @@ export function PortAssemblyTopology({
   onConnectFromPort,
   onDisconnectConnector,
 }: PortAssemblyTopologyProps) {
-  const { t } = useLocale();
+  const { t, text } = useLocale();
   const canvasRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const graphRegionRef = useRef<HTMLDivElement | null>(null);
   const expandedListRef = useRef<HTMLDivElement | null>(null);
 
@@ -169,8 +201,17 @@ export function PortAssemblyTopology({
   const [showAllIncoming, setShowAllIncoming] = useState(false);
   const [showAllOutgoing, setShowAllOutgoing] = useState(false);
   const [activeNavId, setActiveNavId] = useState<string>(topology.focus.id);
-  const [activeExpandedIndex, setActiveExpandedIndex] = useState(0);
+  const [activeExpandedSlot, setActiveExpandedSlot] = useState<{ row: number; col: number }>({
+    row: 0,
+    col: 0,
+  });
   const [dropActive, setDropActive] = useState(false);
+  const [portRejectionNotice, setPortRejectionNotice] = useState<string | null>(null);
+  const [wireLayout, setWireLayout] = useState<{
+    width: number;
+    height: number;
+    wires: TopologyRenderedWire[];
+  }>({ width: 0, height: 0, wires: [] });
 
   // Reset per-focus expansion caps when center focus changes
   const [lastFocusId, setLastFocusId] = useState(topology.focus.id);
@@ -181,6 +222,16 @@ export function PortAssemblyTopology({
     setShowAllExpandedRows(false);
     setActiveNavId(topology.focus.id);
     setExpandedSearch('');
+    setPortRejectionNotice(null);
+  }
+
+  // Clear local search filters on explicit external/cross-center connector locate
+  const [lastLocateResetSeq, setLastLocateResetSeq] = useState(locateResetSeq);
+  if (locateResetSeq !== lastLocateResetSeq) {
+    setLastLocateResetSeq(locateResetSeq);
+    setTopoSearch('');
+    setExpandedSearch('');
+    setPortRejectionNotice(null);
   }
 
   const [lastExpandedKey, setLastExpandedKey] = useState<string>('');
@@ -188,23 +239,32 @@ export function PortAssemblyTopology({
   if (currentExpandedKey !== lastExpandedKey) {
     setLastExpandedKey(currentExpandedKey);
     setShowAllExpandedRows(false);
-    setActiveExpandedIndex(0);
+    setActiveExpandedSlot({ row: 0, col: 0 });
+    setPortRejectionNotice(null);
   }
 
+  // Measure content-box inline width so JS orientation matches CSS `@container asm-topo (max-width: 519.98px)`
   useLayoutEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
-    const measure = () => {
-      const w = el.getBoundingClientRect().width;
+    const measure = (entry?: ResizeObserverEntry) => {
+      const w = readContentBoxInlineSize(el, entry);
       if (w > 0) setCanvasWidth(w);
     };
     measure();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            const match = entries.find((e) => e.target === el) ?? entries[0];
+            measure(match);
+          })
+        : null;
     ro?.observe(el);
-    window.addEventListener('resize', measure);
+    const onResize = () => measure();
+    window.addEventListener('resize', onResize);
     return () => {
       ro?.disconnect();
-      window.removeEventListener('resize', measure);
+      window.removeEventListener('resize', onResize);
     };
   }, []);
 
@@ -247,6 +307,15 @@ export function PortAssemblyTopology({
     [topology.outgoingPeers, showAllOutgoing, pinnedPeerContexts, topoSearch],
   );
 
+  const hasIncomingMoreBtn =
+    incomingSlice.hiddenCount > 0 ||
+    (showAllIncoming && topology.incomingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP);
+  const hasOutgoingMoreBtn =
+    outgoingSlice.hiddenCount > 0 ||
+    (showAllOutgoing && topology.outgoingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP);
+  const hasUnconnectedBtn =
+    !topology.hasAnyConnections || topology.focus.unconnectedPorts.length > 0;
+
   // Port-level search matches across the focused instance (supports 100-port instant locate)
   const portSearchQuery = topoSearch.trim().toLowerCase();
   const focusPortSearchMatches = useMemo(() => {
@@ -258,28 +327,77 @@ export function PortAssemblyTopology({
     });
   }, [topology.focus.allPorts, portSearchQuery]);
 
+  // Peer map for roving focus-peer sub-action navigation
+  const peerByNavId = useMemo(() => {
+    const map = new Map<string, TopologyPeerGroup>();
+    for (const peer of incomingSlice.visible) map.set(peer.id, peer);
+    for (const peer of outgoingSlice.visible) map.set(peer.id, peer);
+    return map;
+  }, [incomingSlice.visible, outgoingSlice.visible]);
+
   const navColumns = useMemo(() => {
-    const incomingPeerIds = incomingSlice.visible.map((p) => p.id);
+    const incomingPeerIds = [
+      ...incomingSlice.visible.map((p) => p.id),
+      ...(hasIncomingMoreBtn ? ['__more_incoming__'] : []),
+    ];
     const incomingEdgeIds = incomingSlice.visible.flatMap((p) => p.edges.map((e) => e.id));
     const centerIds = [
       topology.focus.id,
       ...topology.selfLoopEdges.map((e) => e.id),
       ...topology.unresolvedEdges.map((e) => e.id),
+      ...(hasUnconnectedBtn ? ['__view_unconnected__'] : []),
     ];
     const outgoingEdgeIds = outgoingSlice.visible.flatMap((p) => p.edges.map((e) => e.id));
-    const outgoingPeerIds = outgoingSlice.visible.map((p) => p.id);
+    const outgoingPeerIds = [
+      ...outgoingSlice.visible.map((p) => p.id),
+      ...(hasOutgoingMoreBtn ? ['__more_outgoing__'] : []),
+    ];
     return {
       columns: [incomingPeerIds, incomingEdgeIds, centerIds, outgoingEdgeIds, outgoingPeerIds],
     };
   }, [
     incomingSlice.visible,
     outgoingSlice.visible,
+    hasIncomingMoreBtn,
+    hasOutgoingMoreBtn,
+    hasUnconnectedBtn,
     topology.focus.id,
     topology.selfLoopEdges,
     topology.unresolvedEdges,
   ]);
 
-  const validNavIds = useMemo(() => new Set(navColumns.columns.flat()), [navColumns]);
+  // Linear order for vertical mode including peer focus-jump buttons
+  const verticalNavSequence = useMemo(() => {
+    const seq: string[] = [];
+    for (const peer of incomingSlice.visible) {
+      seq.push(peer.id);
+      if (!peer.isBoundary) seq.push(focusPeerNavId(peer.id));
+      for (const edge of peer.edges) seq.push(edge.id);
+    }
+    if (hasIncomingMoreBtn) seq.push('__more_incoming__');
+    seq.push(topology.focus.id);
+    for (const edge of topology.selfLoopEdges) seq.push(edge.id);
+    for (const edge of topology.unresolvedEdges) seq.push(edge.id);
+    if (hasUnconnectedBtn) seq.push('__view_unconnected__');
+    for (const peer of outgoingSlice.visible) {
+      for (const edge of peer.edges) seq.push(edge.id);
+      seq.push(peer.id);
+      if (!peer.isBoundary) seq.push(focusPeerNavId(peer.id));
+    }
+    if (hasOutgoingMoreBtn) seq.push('__more_outgoing__');
+    return seq;
+  }, [
+    incomingSlice.visible,
+    outgoingSlice.visible,
+    hasIncomingMoreBtn,
+    hasOutgoingMoreBtn,
+    hasUnconnectedBtn,
+    topology.focus.id,
+    topology.selfLoopEdges,
+    topology.unresolvedEdges,
+  ]);
+
+  const validNavIds = useMemo(() => new Set(verticalNavSequence), [verticalNavSequence]);
   const effectiveActiveNavId = validNavIds.has(activeNavId) ? activeNavId : topology.focus.id;
 
   const focusNavItem = (targetId: string) => {
@@ -307,15 +425,252 @@ export function PortAssemblyTopology({
       return;
     }
     event.preventDefault();
+
+    if (orientation === 'vertical') {
+      const idx = verticalNavSequence.indexOf(currentId);
+      if (idx < 0 || verticalNavSequence.length === 0) return;
+      let nextId: string | null = currentId;
+      if (event.key === 'Home') nextId = verticalNavSequence[0];
+      else if (event.key === 'End') nextId = verticalNavSequence[verticalNavSequence.length - 1];
+      else if (event.key === 'ArrowDown' || event.key === 'ArrowRight') {
+        nextId = verticalNavSequence[Math.min(verticalNavSequence.length - 1, idx + 1)];
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') {
+        nextId = verticalNavSequence[Math.max(0, idx - 1)];
+      }
+      if (nextId && nextId !== currentId) focusNavItem(nextId);
+      return;
+    }
+
+    // Horizontal mode: integrate per-peer focus-jump sub-action seamlessly into roving navigation
+    if (currentId.startsWith(FOCUS_PEER_PREFIX)) {
+      const basePeerId = currentId.slice(FOCUS_PEER_PREFIX.length);
+      const peer = peerByNavId.get(basePeerId);
+      if (event.key === 'ArrowLeft') {
+        focusNavItem(basePeerId);
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        if (peer && peer.side === 'incoming' && peer.edges[0]) {
+          focusNavItem(peer.edges[0].id);
+        }
+        return;
+      }
+      const nextFromBase = moveTopologyNavFocus(navColumns, basePeerId, event.key, orientation);
+      if (nextFromBase && nextFromBase !== currentId) {
+        focusNavItem(nextFromBase);
+      }
+      return;
+    }
+
+    const peer = peerByNavId.get(currentId);
+    if (peer && !peer.isBoundary && event.key === 'ArrowRight') {
+      focusNavItem(focusPeerNavId(peer.id));
+      return;
+    }
+
     const nextId = moveTopologyNavFocus(navColumns, currentId, event.key, orientation);
     if (nextId && nextId !== currentId) {
       focusNavItem(nextId);
     }
   };
 
+  // Compute shared-coordinate orthogonal SVG wires anchored to real DOM node boundaries
+  const recomputeWires = useCallback(() => {
+    const stageEl = stageRef.current;
+    const graphEl = graphRegionRef.current;
+    if (!stageEl || !graphEl) return;
+
+    const stageRect = stageEl.getBoundingClientRect();
+    if (stageRect.width <= 0 || stageRect.height <= 0) return;
+
+    const focusEl = graphEl.querySelector<HTMLElement>('[data-testid="topo-focus-node"]');
+    if (!focusEl) return;
+    const rawFocusRect = focusEl.getBoundingClientRect();
+    if (rawFocusRect.width <= 0 || rawFocusRect.height <= 0) return;
+
+    const focusRect = toRelativeRect(rawFocusRect, stageRect);
+    const edgeInputs: TopologyWireEdgeInput[] = [];
+
+    const collectSide = (peers: readonly TopologyPeerGroup[], side: 'incoming' | 'outgoing') => {
+      for (const peer of peers) {
+        const peerCardEl = Array.from(
+          graphEl.querySelectorAll<HTMLElement>('[data-peer-card-context]'),
+        ).find(
+          (el) =>
+            el.dataset.peerCardContext === peer.contextPath && el.dataset.peerCardSide === side,
+        );
+        const rawPeerRect = peerCardEl?.getBoundingClientRect() ?? null;
+        if (!rawPeerRect || rawPeerRect.width <= 0 || rawPeerRect.height <= 0) continue;
+        const peerRect = toRelativeRect(rawPeerRect, stageRect);
+
+        for (const edge of peer.edges) {
+          const edgeEl = Array.from(graphEl.querySelectorAll<HTMLElement>('[data-edge-id]')).find(
+            (el) => el.dataset.edgeId === edge.id,
+          );
+          const rawEdgeRect = edgeEl?.getBoundingClientRect() ?? null;
+          const edgeRect =
+            rawEdgeRect && rawEdgeRect.width > 0 && rawEdgeRect.height > 0
+              ? toRelativeRect(rawEdgeRect, stageRect)
+              : null;
+          const isExpanded = expandedEdgeId === edge.id;
+          const isDimmed = Boolean(expandedEdgeId && !isExpanded);
+          const isHighlighted = edge.connectors.some(
+            (item) => item.connector.connector.path === highlightedConnectorPath,
+          );
+          edgeInputs.push({
+            edgeId: edge.id,
+            flowSide: edge.flowSide,
+            semanticArrow: edge.semanticArrow,
+            category: edge.category,
+            selected: isExpanded || isHighlighted || selectedPeerContext === peer.contextPath,
+            dimmed: isDimmed,
+            peerContextPath: peer.contextPath,
+            peerRect,
+            edgeRect,
+          });
+        }
+      }
+    };
+
+    collectSide(incomingSlice.visible, 'incoming');
+    collectSide(outgoingSlice.visible, 'outgoing');
+
+    for (const edge of [...topology.selfLoopEdges, ...topology.unresolvedEdges]) {
+      const edgeEl = Array.from(graphEl.querySelectorAll<HTMLElement>('[data-edge-id]')).find(
+        (el) => el.dataset.edgeId === edge.id,
+      );
+      const rawEdgeRect = edgeEl?.getBoundingClientRect() ?? null;
+      const edgeRect =
+        rawEdgeRect && rawEdgeRect.width > 0 && rawEdgeRect.height > 0
+          ? toRelativeRect(rawEdgeRect, stageRect)
+          : null;
+      const isExpanded = expandedEdgeId === edge.id;
+      const isDimmed = Boolean(expandedEdgeId && !isExpanded);
+      const isHighlighted = edge.connectors.some(
+        (item) => item.connector.connector.path === highlightedConnectorPath,
+      );
+      edgeInputs.push({
+        edgeId: edge.id,
+        flowSide: edge.flowSide,
+        semanticArrow: edge.semanticArrow,
+        category: edge.category,
+        selected: isExpanded || isHighlighted,
+        dimmed: isDimmed,
+        peerContextPath: edge.peerContextPath,
+        peerRect: null,
+        edgeRect,
+      });
+    }
+
+    const moreAnchors: TopologyWireMoreInput[] = [];
+    if (incomingSlice.hiddenCount > 0) {
+      const btn = graphEl.querySelector<HTMLElement>('[data-testid="topo-more-incoming-btn"]');
+      const r = btn?.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) {
+        moreAnchors.push({
+          id: '__more_incoming__',
+          side: 'incoming',
+          buttonRect: toRelativeRect(r, stageRect),
+        });
+      }
+    }
+    if (outgoingSlice.hiddenCount > 0) {
+      const btn = graphEl.querySelector<HTMLElement>('[data-testid="topo-more-outgoing-btn"]');
+      const r = btn?.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) {
+        moreAnchors.push({
+          id: '__more_outgoing__',
+          side: 'outgoing',
+          buttonRect: toRelativeRect(r, stageRect),
+        });
+      }
+    }
+
+    const wires = computeTopologyOrthogonalWires({
+      stageWidth: stageRect.width,
+      stageHeight: stageRect.height,
+      orientation,
+      focusContextPath: topology.focus.contextPath,
+      focusRect,
+      edges: edgeInputs,
+      moreAnchors,
+    });
+
+    const nextWidth = Math.ceil(stageRect.width);
+    const nextHeight = Math.ceil(stageRect.height);
+    setWireLayout((prev) => {
+      if (
+        prev.width === nextWidth &&
+        prev.height === nextHeight &&
+        prev.wires.length === wires.length &&
+        prev.wires.every(
+          (w, idx) =>
+            w.id === wires[idx].id &&
+            w.pathD === wires[idx].pathD &&
+            w.arrowD === wires[idx].arrowD &&
+            w.selected === wires[idx].selected &&
+            w.dimmed === wires[idx].dimmed,
+        )
+      ) {
+        return prev;
+      }
+      return { width: nextWidth, height: nextHeight, wires };
+    });
+  }, [
+    incomingSlice.visible,
+    incomingSlice.hiddenCount,
+    outgoingSlice.visible,
+    outgoingSlice.hiddenCount,
+    topology.focus.contextPath,
+    topology.selfLoopEdges,
+    topology.unresolvedEdges,
+    orientation,
+    expandedEdgeId,
+    highlightedConnectorPath,
+    selectedPeerContext,
+  ]);
+
+  useLayoutEffect(() => {
+    recomputeWires();
+  }, [recomputeWires, canvasWidth, topoSearch, expandedUnconnected]);
+
+  useLayoutEffect(() => {
+    const stageEl = stageRef.current;
+    const canvasEl = canvasRef.current;
+    if (!stageEl) return;
+    let rafId: number | null = null;
+    const schedule = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        recomputeWires();
+      });
+    };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null;
+    ro?.observe(stageEl);
+    if (canvasEl && canvasEl !== stageEl) ro?.observe(canvasEl);
+    const scrollParent = stageEl.closest('.sched-md-main');
+    scrollParent?.addEventListener('scroll', schedule, { passive: true });
+    canvasEl?.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      scrollParent?.removeEventListener('scroll', schedule);
+      canvasEl?.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+    };
+  }, [recomputeWires]);
+
   const expandedEdge = expandedEdgeId ? (topology.edgesById.get(expandedEdgeId) ?? null) : null;
   const hasAnyExpanded = Boolean(expandedEdge || expandedUnconnected);
   const draggingSourcePort = draggingSourceKey ? (portByKey.get(draggingSourceKey) ?? null) : null;
+
+  const getPortBlockReason = (portView: AssemblyPortView | null | undefined): string | null => {
+    if (writeBlocked) return writeBlockedReason;
+    if (portView?.port.readOnlyReason) return text(portView.port.readOnlyReason);
+    return null;
+  };
 
   const resolveDraggedSourcePort = (event: DragEvent<HTMLElement>): AssemblyPortView | null => {
     if (draggingSourcePort) return draggingSourcePort;
@@ -327,10 +682,13 @@ export function PortAssemblyTopology({
     delegationMode ? portView.isDelegationOrigin : portView.isAssemblyOrigin;
 
   const handlePortDragStart = (event: DragEvent<HTMLElement>, portView: AssemblyPortView) => {
-    if (writeBlocked || !isPortOriginForMode(portView)) {
+    const blockReason = getPortBlockReason(portView);
+    if (blockReason || !isPortOriginForMode(portView)) {
       event.preventDefault();
+      if (blockReason) setPortRejectionNotice(blockReason);
       return;
     }
+    setPortRejectionNotice(null);
     event.dataTransfer?.setData('text/plain', portView.key);
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'link';
@@ -339,7 +697,7 @@ export function PortAssemblyTopology({
   };
 
   const handleBlankDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (writeBlocked || !draggingSourcePort) return;
+    if (writeBlocked || !draggingSourcePort || draggingSourcePort.port.readOnlyReason) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'link';
     if (!dropActive) setDropActive(true);
@@ -348,32 +706,63 @@ export function PortAssemblyTopology({
   const handleBlankDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDropActive(false);
-    if (writeBlocked) {
-      onStartDragPort(null);
-      return;
-    }
     const sourcePort = resolveDraggedSourcePort(event);
     onStartDragPort(null);
     if (!sourcePort || !isPortOriginForMode(sourcePort)) return;
-    onDropSourceToBlank(sourcePort);
+    const blockReason = getPortBlockReason(sourcePort);
+    if (blockReason) {
+      setPortRejectionNotice(blockReason);
+      return;
+    }
+    setPortRejectionNotice(null);
+    onDropSourceToBlank(sourcePort, {
+      kind: 'port-action',
+      portKey: sourcePort.key,
+      action: 'connect',
+    });
   };
 
   const handleTargetPortDrop = (event: DragEvent<HTMLElement>, targetPort: AssemblyPortView) => {
     event.preventDefault();
     event.stopPropagation();
     setDropActive(false);
-    if (writeBlocked) {
-      onStartDragPort(null);
-      return;
-    }
     const sourcePort = resolveDraggedSourcePort(event);
     onStartDragPort(null);
     if (!sourcePort || !isPortOriginForMode(sourcePort)) return;
-    if (sourcePort.key === targetPort.key) {
-      onDropSourceToBlank(sourcePort);
+    const srcBlockReason = getPortBlockReason(sourcePort);
+    if (srcBlockReason) {
+      setPortRejectionNotice(srcBlockReason);
       return;
     }
+    if (sourcePort.key === targetPort.key) {
+      setPortRejectionNotice(null);
+      onDropSourceToBlank(sourcePort, {
+        kind: 'port-action',
+        portKey: sourcePort.key,
+        action: 'connect',
+      });
+      return;
+    }
+    const dstBlockReason = getPortBlockReason(targetPort);
+    if (dstBlockReason) {
+      setPortRejectionNotice(dstBlockReason);
+      return;
+    }
+    setPortRejectionNotice(null);
     onDragConnectToTarget(sourcePort, targetPort);
+  };
+
+  const focusDisambigLabel = formatDisambiguatedContext(
+    topology.focus.contextPath,
+    topology.focus.shortName,
+    topology.disambiguationByPath,
+  );
+
+  const edgePeerDisambigLabel = (edge: TopologyAggregatedEdge): string => {
+    if (!edge.peerShortName) return focusDisambigLabel;
+    return edge.peerDisambiguationPath
+      ? `${edge.peerDisambiguationPath}/${edge.peerShortName}`
+      : edge.peerShortName;
   };
 
   // Filtered rows inside the expanded group panel
@@ -384,6 +773,14 @@ export function PortAssemblyTopology({
     if (!effectiveExpandedQuery) return expandedEdge.connectors;
     return expandedEdge.connectors.filter((item) => {
       const c = item.connector;
+      const srcDisp = formatDisambiguatedEndpoint(
+        item.semanticSource,
+        topology.disambiguationByPath,
+      );
+      const dstDisp = formatDisambiguatedEndpoint(
+        item.semanticTarget,
+        topology.disambiguationByPath,
+      );
       const hay = [
         c.shortName,
         c.connector.path,
@@ -392,6 +789,10 @@ export function PortAssemblyTopology({
         c.toContextName,
         c.toPortName,
         c.interfaceName,
+        item.semanticSource.context,
+        item.semanticTarget.context,
+        srcDisp,
+        dstDisp,
         item.focusPort?.port.endpoint.port ?? '',
         item.peerPort?.port.endpoint.port ?? '',
       ]
@@ -399,30 +800,31 @@ export function PortAssemblyTopology({
         .toLowerCase();
       return hay.includes(effectiveExpandedQuery);
     });
-  }, [expandedEdge, effectiveExpandedQuery]);
+  }, [expandedEdge, effectiveExpandedQuery, topology.disambiguationByPath]);
 
+  // P1-05: Unconnected port group MUST strictly use `topology.focus.unconnectedPorts` (never disguise `allPorts`)
   const filteredUnconnectedPorts = useMemo(() => {
     if (!expandedUnconnected) return [];
-    const sourceList =
-      topology.focus.unconnectedPorts.length > 0 || !portSearchQuery
-        ? topology.focus.unconnectedPorts
-        : topology.focus.allPorts;
+    const sourceList = topology.focus.unconnectedPorts;
     if (!effectiveExpandedQuery) return sourceList;
     return sourceList.filter((p) => {
       const hay =
         `${p.portName} ${p.port.endpoint.port} ${p.interfaceName} ${p.port.interface}`.toLowerCase();
       return hay.includes(effectiveExpandedQuery);
     });
-  }, [
-    expandedUnconnected,
-    topology.focus.unconnectedPorts,
-    topology.focus.allPorts,
-    portSearchQuery,
-    effectiveExpandedQuery,
-  ]);
+  }, [expandedUnconnected, topology.focus.unconnectedPorts, effectiveExpandedQuery]);
+
+  // Ensure a highlighted connector beyond row 24 is always visible & scrollable into view
+  const highlightedBeyondCap = Boolean(
+    expandedEdge &&
+    highlightedConnectorPath &&
+    filteredEdgeItems.findIndex(
+      (item) => item.connector.connector.path === highlightedConnectorPath,
+    ) >= MAX_UNFILTERED_PORT_ROWS,
+  );
 
   const visibleEdgeItems =
-    showAllExpandedRows || Boolean(effectiveExpandedQuery)
+    showAllExpandedRows || Boolean(effectiveExpandedQuery) || highlightedBeyondCap
       ? filteredEdgeItems
       : filteredEdgeItems.slice(0, MAX_UNFILTERED_PORT_ROWS);
 
@@ -431,33 +833,91 @@ export function PortAssemblyTopology({
       ? filteredUnconnectedPorts
       : filteredUnconnectedPorts.slice(0, MAX_UNFILTERED_PORT_ROWS);
 
-  const handleExpandedListKeyDown = (
-    event: KeyboardEvent<HTMLElement>,
-    index: number,
-    total: number,
-  ) => {
-    if (
-      event.key !== 'ArrowDown' &&
-      event.key !== 'ArrowUp' &&
-      event.key !== 'Home' &&
-      event.key !== 'End'
-    ) {
-      return;
+  // Auto-scroll highlighted port-pair row into view when located externally or from list
+  useEffect(() => {
+    if (!expandedEdge || !highlightedConnectorPath) return;
+    const listEl = expandedListRef.current;
+    if (!listEl) return;
+    const targetRow = Array.from(
+      listEl.querySelectorAll<HTMLElement>('[data-connector-path]'),
+    ).find((el) => el.dataset.connectorPath === highlightedConnectorPath);
+    targetRow?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [expandedEdge, highlightedConnectorPath, locateResetSeq]);
+
+  const hasExpandedShowAllBtn = Boolean(
+    expandedEdge
+      ? !showAllExpandedRows &&
+          !effectiveExpandedQuery &&
+          !highlightedBeyondCap &&
+          filteredEdgeItems.length > visibleEdgeItems.length
+      : !showAllExpandedRows &&
+          !effectiveExpandedQuery &&
+          filteredUnconnectedPorts.length > visibleUnconnectedPorts.length,
+  );
+  const expandedRowCount = expandedEdge ? visibleEdgeItems.length : visibleUnconnectedPorts.length;
+  const totalExpandedNavRows = expandedRowCount + (hasExpandedShowAllBtn ? 1 : 0);
+
+  const getExpandedRowColCount = (rowIdx: number): number => {
+    if (rowIdx >= expandedRowCount) return 1;
+    if (expandedEdge) {
+      const item = visibleEdgeItems[rowIdx];
+      const hasOrigin = Boolean(item?.focusPort && isPortOriginForMode(item.focusPort));
+      return hasOrigin ? 3 : 2;
     }
-    event.preventDefault();
-    let next = index;
-    if (event.key === 'ArrowDown') next = Math.min(total - 1, index + 1);
-    else if (event.key === 'ArrowUp') next = Math.max(0, index - 1);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = Math.max(0, total - 1);
-    setActiveExpandedIndex(next);
+    const portView = visibleUnconnectedPorts[rowIdx];
+    return portView && isPortOriginForMode(portView) ? 2 : 1;
+  };
+
+  const clampedExpandedRow =
+    totalExpandedNavRows > 0 ? Math.min(activeExpandedSlot.row, totalExpandedNavRows - 1) : 0;
+  const clampedExpandedCol =
+    totalExpandedNavRows > 0
+      ? Math.min(
+          activeExpandedSlot.col,
+          Math.max(0, getExpandedRowColCount(clampedExpandedRow) - 1),
+        )
+      : 0;
+
+  const focusExpandedSlot = (row: number, col: number) => {
+    setActiveExpandedSlot({ row, col });
     const list = expandedListRef.current;
     if (!list) return;
-    const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-topo-expanded-item="true"]'));
-    const target = rows[next];
-    if (target) {
-      target.focus();
-      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    const targetBtn = list.querySelector<HTMLElement>(
+      `[data-expanded-row="${row}"][data-expanded-col="${col}"]`,
+    );
+    if (!targetBtn) return;
+    const focusable =
+      targetBtn instanceof HTMLButtonElement && targetBtn.disabled
+        ? (targetBtn.closest<HTMLElement>('.disabled-tooltip-wrap') ?? targetBtn)
+        : targetBtn;
+    focusable.focus();
+    focusable.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
+  const handleExpandedSlotKeyDown = (
+    event: KeyboardEvent<HTMLElement>,
+    row: number,
+    col: number,
+    colCount: number,
+  ) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusExpandedSlot(Math.min(totalExpandedNavRows - 1, row + 1), 0);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusExpandedSlot(Math.max(0, row - 1), 0);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusExpandedSlot(0, 0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusExpandedSlot(Math.max(0, totalExpandedNavRows - 1), 0);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      focusExpandedSlot(row, Math.min(colCount - 1, col + 1));
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      focusExpandedSlot(row, Math.max(0, col - 1));
     }
   };
 
@@ -468,7 +928,11 @@ export function PortAssemblyTopology({
       (item) => item.connector.connector.path === highlightedConnectorPath,
     );
     const label = edgeSemanticBadgeText(edge, t);
-    const edgeAria = `${edge.peerShortName || topology.focus.shortName} · ${label}${edge.count > 1 ? ` ×${edge.count}` : ''}`;
+    const peerLabel = edgePeerDisambigLabel(edge);
+    const edgeAria = `${peerLabel} · ${label}${edge.count > 1 ? ` ×${edge.count}` : ''}`;
+
+    const toggleThisEdge = () =>
+      onToggleExpandEdge(isExpanded ? null : edge.id, { kind: 'nav-id', navId: edge.id });
 
     return (
       <div
@@ -492,8 +956,15 @@ export function PortAssemblyTopology({
           data-edge-count={edge.count}
           data-testid={`topo-edge-${edge.flowSide}-${edge.interfaceKind}-${edge.category}-${edge.peerShortName || 'self'}`}
           onFocus={() => setActiveNavId(edge.id)}
-          onKeyDown={(e) => handleGraphKeyDown(e, edge.id)}
-          onClick={() => onToggleExpandEdge(isExpanded ? null : edge.id)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              toggleThisEdge();
+              return;
+            }
+            handleGraphKeyDown(e, edge.id);
+          }}
+          onClick={toggleThisEdge}
         >
           <span className="asm-topo-edge-label-row">
             <span className="asm-topo-edge-text">{label}</span>
@@ -501,12 +972,6 @@ export function PortAssemblyTopology({
               <span className="asm-topo-edge-count mono">×{edge.count}</span>
             ) : null}
           </span>
-          <WireSvg
-            semanticArrow={edge.semanticArrow}
-            selected={isExpanded || isHighlighted}
-            dimmed={isDimmed}
-            delegation={edge.category === 'delegation'}
-          />
         </Button>
       </div>
     );
@@ -520,10 +985,13 @@ export function PortAssemblyTopology({
       ? `${peer.contextPath} (${peer.typePath})`
       : peer.contextPath;
     const secondary = peerSecondaryText(peer, t);
+    const focusBtnNavId = focusPeerNavId(peer.id);
 
     const peerCard = (
       <div
         className={`asm-topo-peer-card-wrap${isSelected ? ' is-selected' : ''}${isDimmed ? ' is-dimmed' : ''}`}
+        data-peer-card-context={peer.contextPath}
+        data-peer-card-side={peer.side}
       >
         <Tooltip label={tooltipLabel}>
           <Button
@@ -538,7 +1006,14 @@ export function PortAssemblyTopology({
             data-peer-side={peer.side}
             data-testid={`topo-peer-${peer.side}-${peer.shortName}`}
             onFocus={() => setActiveNavId(peer.id)}
-            onKeyDown={(e) => handleGraphKeyDown(e, peer.id)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onSelectPeer(isSelected ? null : peer.contextPath);
+                return;
+              }
+              handleGraphKeyDown(e, peer.id);
+            }}
             onClick={() => onSelectPeer(isSelected ? null : peer.contextPath)}
             onDoubleClick={() => {
               if (!peer.isBoundary) onFocusPeerInstance(peer.contextPath);
@@ -566,12 +1041,22 @@ export function PortAssemblyTopology({
             <Button
               variant="ghost"
               size="sm"
-              tabIndex={-1}
+              tabIndex={effectiveActiveNavId === focusBtnNavId ? 0 : -1}
               className="asm-topo-focus-jump-btn"
               icon={<Crosshair size={12} aria-hidden="true" />}
               aria-label={`${t('editor.sched.assembly.topoFocusInstance')}: ${peer.accessibleName}`}
+              data-topo-nav-id={focusBtnNavId}
               data-focus-peer-context={peer.contextPath}
               data-testid={`topo-focus-peer-${peer.side}-${peer.shortName}`}
+              onFocus={() => setActiveNavId(focusBtnNavId)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onFocusPeerInstance(peer.contextPath);
+                  return;
+                }
+                handleGraphKeyDown(e, focusBtnNavId);
+              }}
               onClick={() => onFocusPeerInstance(peer.contextPath)}
             />
           </Tooltip>
@@ -589,39 +1074,30 @@ export function PortAssemblyTopology({
         className={`asm-topo-peer-row is-${peer.side}`}
         data-peer-row-context={peer.contextPath}
       >
-        {peer.side === 'incoming' ? (
-          <>
-            {peerCard}
-            {edgesStack}
-          </>
-        ) : (
-          <>
-            {edgesStack}
-            {peerCard}
-          </>
-        )}
+        {peerCard}
+        {edgesStack}
       </div>
     );
   };
 
+  // P1-05: Strict full endpointKey matching (NEVER cross-instance short port-name fallback)
   const handleJumpToSearchedPort = (portView: AssemblyPortView) => {
-    // Check if any aggregated edge references this port; otherwise open unconnected ports panel.
     for (const edge of topology.edgesById.values()) {
       const hit = edge.connectors.find(
         (item) =>
+          endpointKey(item.focusEndpoint) === portView.key ||
+          endpointKey(item.peerEndpoint) === portView.key ||
           item.focusPort?.key === portView.key ||
-          item.peerPort?.key === portView.key ||
-          item.connector.fromPortName === portView.portName ||
-          item.connector.toPortName === portView.portName,
+          item.peerPort?.key === portView.key,
       );
       if (hit) {
-        onToggleExpandEdge(edge.id);
+        onToggleExpandEdge(edge.id, { kind: 'nav-id', navId: edge.id });
         onSelectConnector(hit.connector);
         setExpandedSearch(portView.portName);
         return;
       }
     }
-    onToggleExpandUnconnected(true);
+    onToggleExpandUnconnected(true, { kind: 'nav-id', navId: topology.focus.id });
     setExpandedSearch(portView.portName);
   };
 
@@ -636,7 +1112,7 @@ export function PortAssemblyTopology({
       data-testid="asm-topology-panel"
       data-topology-orientation={orientation}
     >
-      {/* Compact Topology Header: Back history + Search + Drag indicator */}
+      {/* Compact Topology Header: Back history + Search */}
       <div className="asm-topo-header">
         <div className="asm-topo-header-left">
           <span className="asm-topo-title">{t('editor.sched.assembly.topoHeading')}</span>
@@ -713,9 +1189,29 @@ export function PortAssemblyTopology({
           <Link2 size={12} aria-hidden="true" />
           <span className="mono">
             {t('editor.sched.assembly.topoDraggingPort', {
-              port: `${draggingSourcePort.contextName}.${draggingSourcePort.portName}`,
+              port: `${formatDisambiguatedContext(draggingSourcePort.port.endpoint.context, draggingSourcePort.contextName, topology.disambiguationByPath)}.${draggingSourcePort.portName}`,
             })}
           </span>
+        </div>
+      ) : null}
+
+      {/* Inline read-only port rejection feedback (P1-06) */}
+      {portRejectionNotice ? (
+        <div
+          className="asm-topo-readonly-banner"
+          role="alert"
+          data-testid="topo-readonly-rejection"
+        >
+          <Lock size={12} aria-hidden="true" />
+          <span className="asm-topo-readonly-banner-text">{portRejectionNotice}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gw-mini-btn"
+            icon={<X size={11} aria-hidden="true" />}
+            aria-label={t('action.close')}
+            onClick={() => setPortRejectionNotice(null)}
+          />
         </div>
       ) : null}
 
@@ -729,211 +1225,358 @@ export function PortAssemblyTopology({
         onDragLeave={() => setDropActive(false)}
         onDrop={handleBlankDrop}
       >
-        <div
-          ref={graphRegionRef}
-          className={[
-            'asm-topo-grid',
-            `is-${orientation}`,
-            !topology.hasAnyConnections ? 'is-zero-connections' : '',
-            topology.incomingPeers.length > 0 ? 'has-incoming' : '',
-            topology.outgoingPeers.length > 0 ? 'has-outgoing' : '',
-          ]
-            .filter(Boolean)
-            .join(' ')}
-          role="region"
-          aria-label={t('editor.sched.assembly.topoGraphRegionAria')}
-          data-testid="topo-graph-region"
-        >
-          {/* Left / Top Column: Incoming 1-hop peers */}
-          {topology.incomingPeers.length > 0 ? (
-            <div
-              className="asm-topo-column is-incoming"
-              data-testid="topo-incoming-column"
-              aria-label={t('editor.sched.assembly.topoIncomingHeading')}
-            >
-              <div className="asm-topo-col-label">
-                <span>{t('editor.sched.assembly.topoIncomingHeading')}</span>
-                <span className="mono">{topology.incomingPeers.length}</span>
-              </div>
-              <div className="asm-topo-peer-list">{incomingSlice.visible.map(renderPeerRow)}</div>
-              {incomingSlice.hiddenCount > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="asm-topo-more-btn"
-                  icon={<ChevronDown size={12} aria-hidden="true" />}
-                  data-testid="topo-more-incoming-btn"
-                  onClick={() => setShowAllIncoming(true)}
+        <div ref={stageRef} className="asm-topo-stage">
+          {/* Shared-Coordinate Orthogonal SVG Wire Layer anchored to real node boundaries */}
+          <svg
+            className="asm-topo-wires-layer"
+            data-testid="topo-wires-svg"
+            data-orientation={orientation}
+            viewBox={
+              wireLayout.width > 0 && wireLayout.height > 0
+                ? `0 0 ${wireLayout.width} ${wireLayout.height}`
+                : '0 0 1 1'
+            }
+            width={wireLayout.width > 0 ? wireLayout.width : undefined}
+            height={wireLayout.height > 0 ? wireLayout.height : undefined}
+            aria-hidden="true"
+            focusable="false"
+          >
+            {wireLayout.wires.map((wire) => {
+              const groupClass = [
+                'asm-topo-wire-group',
+                `is-${wire.kind}`,
+                wire.category === 'delegation' ? 'is-delegation' : '',
+                wire.selected ? 'is-selected' : '',
+                wire.dimmed ? 'is-dimmed' : '',
+              ]
+                .filter(Boolean)
+                .join(' ');
+              return (
+                <g
+                  key={wire.id}
+                  className={groupClass}
+                  data-wire-edge-id={wire.edgeId}
+                  data-wire-kind={wire.kind}
+                  data-wire-orientation={wire.orientation}
+                  data-wire-direction={wire.arrowDirection}
+                  data-wire-start={`${wire.x1},${wire.y1}`}
+                  data-wire-end={`${wire.x2},${wire.y2}`}
+                  data-wire-source-context={wire.sourceContext}
+                  data-wire-target-context={wire.targetContext}
                 >
-                  {t('editor.sched.assembly.topoMorePeers', {
-                    count: incomingSlice.hiddenCount,
-                  })}
-                </Button>
-              ) : showAllIncoming && topology.incomingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="asm-topo-more-btn"
-                  icon={<ChevronUp size={12} aria-hidden="true" />}
-                  data-testid="topo-collapse-incoming-btn"
-                  onClick={() => setShowAllIncoming(false)}
-                >
-                  {t('editor.sched.assembly.topoShowLessPeers')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
+                  <path
+                    className={`asm-topo-wire-path${wire.dashed ? ' is-dashed' : ''}`}
+                    d={wire.pathD}
+                  />
+                  {wire.arrowD ? <path className="asm-topo-wire-arrow" d={wire.arrowD} /> : null}
+                </g>
+              );
+            })}
+          </svg>
 
-          {/* Center Column: Focused Instance / Boundary Port */}
-          <div className="asm-topo-column is-center" data-testid="topo-center-column">
-            <Tooltip label={focusTooltipLabel}>
-              <Button
-                variant="ghost"
-                size="sm"
-                tabIndex={effectiveActiveNavId === topology.focus.id ? 0 : -1}
-                className={`asm-topo-node-btn is-focus${expandedUnconnected ? ' is-selected' : ''}`}
-                aria-label={topology.focus.accessibleName}
-                aria-expanded={expandedUnconnected}
-                data-topo-nav-id={topology.focus.id}
-                data-focus-context={topology.focus.contextPath}
-                data-testid="topo-focus-node"
-                onFocus={() => setActiveNavId(topology.focus.id)}
-                onKeyDown={(e) => handleGraphKeyDown(e, topology.focus.id)}
-                onClick={() => onToggleExpandUnconnected(!expandedUnconnected)}
+          <div
+            ref={graphRegionRef}
+            className={[
+              'asm-topo-grid',
+              `is-${orientation}`,
+              !topology.hasAnyConnections ? 'is-zero-connections' : '',
+              topology.incomingPeers.length > 0 ? 'has-incoming' : '',
+              topology.outgoingPeers.length > 0 ? 'has-outgoing' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            role="region"
+            aria-label={t('editor.sched.assembly.topoGraphRegionAria')}
+            data-testid="topo-graph-region"
+          >
+            {/* Left / Top Column: Incoming 1-hop peers */}
+            {topology.incomingPeers.length > 0 ? (
+              <div
+                className="asm-topo-column is-incoming"
+                data-testid="topo-incoming-column"
+                aria-label={t('editor.sched.assembly.topoIncomingHeading')}
               >
-                <span className="asm-topo-node-head">
-                  <GitFork size={13} className="asm-topo-focus-icon" aria-hidden="true" />
+                <div className="asm-topo-col-label">
+                  <span>{t('editor.sched.assembly.topoIncomingHeading')}</span>
+                  <span className="mono">{topology.incomingPeers.length}</span>
+                </div>
+                <div className="asm-topo-peer-list">{incomingSlice.visible.map(renderPeerRow)}</div>
+                {incomingSlice.hiddenCount > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__more_incoming__' ? 0 : -1}
+                    className="asm-topo-more-btn"
+                    icon={<ChevronDown size={12} aria-hidden="true" />}
+                    data-topo-nav-id="__more_incoming__"
+                    data-testid="topo-more-incoming-btn"
+                    onFocus={() => setActiveNavId('__more_incoming__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setShowAllIncoming(true);
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__more_incoming__');
+                    }}
+                    onClick={() => setShowAllIncoming(true)}
+                  >
+                    {t('editor.sched.assembly.topoMorePeers', {
+                      count: incomingSlice.hiddenCount,
+                    })}
+                  </Button>
+                ) : showAllIncoming && topology.incomingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__more_incoming__' ? 0 : -1}
+                    className="asm-topo-more-btn"
+                    icon={<ChevronUp size={12} aria-hidden="true" />}
+                    data-topo-nav-id="__more_incoming__"
+                    data-testid="topo-collapse-incoming-btn"
+                    onFocus={() => setActiveNavId('__more_incoming__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setShowAllIncoming(false);
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__more_incoming__');
+                    }}
+                    onClick={() => setShowAllIncoming(false)}
+                  >
+                    {t('editor.sched.assembly.topoShowLessPeers')}
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Center Column: Focused Instance / Boundary Port */}
+            <div className="asm-topo-column is-center" data-testid="topo-center-column">
+              <Tooltip label={focusTooltipLabel}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  tabIndex={effectiveActiveNavId === topology.focus.id ? 0 : -1}
+                  className={`asm-topo-node-btn is-focus${expandedUnconnected ? ' is-selected' : ''}`}
+                  aria-label={topology.focus.accessibleName}
+                  aria-expanded={expandedUnconnected}
+                  data-topo-nav-id={topology.focus.id}
+                  data-focus-context={topology.focus.contextPath}
+                  data-testid="topo-focus-node"
+                  onFocus={() => setActiveNavId(topology.focus.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onToggleExpandUnconnected(!expandedUnconnected, {
+                        kind: 'nav-id',
+                        navId: topology.focus.id,
+                      });
+                      return;
+                    }
+                    handleGraphKeyDown(e, topology.focus.id);
+                  }}
+                  onClick={() =>
+                    onToggleExpandUnconnected(!expandedUnconnected, {
+                      kind: 'nav-id',
+                      navId: topology.focus.id,
+                    })
+                  }
+                >
+                  <span className="asm-topo-node-head">
+                    <GitFork size={13} className="asm-topo-focus-icon" aria-hidden="true" />
+                    <MiddleEllipsisText
+                      text={topology.focus.shortName}
+                      className="mono asm-topo-node-name"
+                      remeasureKey={canvasWidth ?? 0}
+                    />
+                  </span>
                   <MiddleEllipsisText
-                    text={topology.focus.shortName}
-                    className="mono asm-topo-node-name"
+                    text={focusSecondaryText(topology, t)}
+                    className="asm-topo-node-sub mono"
                     remeasureKey={canvasWidth ?? 0}
                   />
-                </span>
-                <MiddleEllipsisText
-                  text={focusSecondaryText(topology, t)}
-                  className="asm-topo-node-sub mono"
-                  remeasureKey={canvasWidth ?? 0}
-                />
-                <span className="asm-topo-focus-counts mono" data-testid="topo-focus-counts">
-                  <span>
-                    {t('editor.sched.assembly.topoCountIn', {
-                      count: topology.focus.incomingCount,
-                    })}
+                  <span className="asm-topo-focus-counts mono" data-testid="topo-focus-counts">
+                    <span>
+                      {t('editor.sched.assembly.topoCountIn', {
+                        count: topology.focus.incomingCount,
+                      })}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {t('editor.sched.assembly.topoCountOut', {
+                        count: topology.focus.outgoingCount,
+                      })}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {t('editor.sched.assembly.topoCountUnconnected', {
+                        count: topology.focus.unconnectedPorts.length,
+                      })}
+                    </span>
                   </span>
-                  <span>·</span>
-                  <span>
-                    {t('editor.sched.assembly.topoCountOut', {
-                      count: topology.focus.outgoingCount,
-                    })}
-                  </span>
-                  <span>·</span>
-                  <span>
-                    {t('editor.sched.assembly.topoCountUnconnected', {
+                </Button>
+              </Tooltip>
+
+              {/* Self-loop & Unresolved dedicated groups under focus instance */}
+              {topology.selfLoopEdges.length > 0 ? (
+                <div className="asm-topo-special-group" data-testid="topo-self-loop-group">
+                  <div className="asm-topo-special-label">
+                    <Repeat2 size={11} aria-hidden="true" />
+                    <span>{t('editor.sched.assembly.topoSelfLoop')}</span>
+                  </div>
+                  {topology.selfLoopEdges.map(renderEdgeButton)}
+                </div>
+              ) : null}
+
+              {topology.unresolvedEdges.length > 0 ? (
+                <div
+                  className="asm-topo-special-group is-unresolved"
+                  data-testid="topo-unresolved-group"
+                >
+                  <div className="asm-topo-special-label">
+                    <AlertTriangle size={11} aria-hidden="true" />
+                    <span>{t('editor.sched.assembly.topoUnresolved')}</span>
+                  </div>
+                  {topology.unresolvedEdges.map(renderEdgeButton)}
+                </div>
+              ) : null}
+
+              {/* Zero-connection empty guidance (no fake peers or fake lines) */}
+              {!topology.hasAnyConnections ? (
+                <div className="asm-topo-zero-bar" data-testid="topo-zero-connections">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__view_unconnected__' ? 0 : -1}
+                    data-topo-nav-id="__view_unconnected__"
+                    data-testid="topo-view-unconnected-btn"
+                    onFocus={() => setActiveNavId('__view_unconnected__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onToggleExpandUnconnected(!expandedUnconnected, {
+                          kind: 'nav-id',
+                          navId: '__view_unconnected__',
+                        });
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__view_unconnected__');
+                    }}
+                    onClick={() =>
+                      onToggleExpandUnconnected(!expandedUnconnected, {
+                        kind: 'nav-id',
+                        navId: '__view_unconnected__',
+                      })
+                    }
+                  >
+                    {t('editor.sched.assembly.topoViewUnconnected', {
                       count: topology.focus.unconnectedPorts.length,
                     })}
-                  </span>
-                </span>
-              </Button>
-            </Tooltip>
-
-            {/* Self-loop & Unresolved dedicated groups under focus instance */}
-            {topology.selfLoopEdges.length > 0 ? (
-              <div className="asm-topo-special-group" data-testid="topo-self-loop-group">
-                <div className="asm-topo-special-label">
-                  <Repeat2 size={11} aria-hidden="true" />
-                  <span>{t('editor.sched.assembly.topoSelfLoop')}</span>
+                  </Button>
                 </div>
-                {topology.selfLoopEdges.map(renderEdgeButton)}
-              </div>
-            ) : null}
+              ) : topology.focus.unconnectedPorts.length > 0 ? (
+                <div className="asm-topo-unconnected-trigger">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__view_unconnected__' ? 0 : -1}
+                    className="gw-mini-btn"
+                    data-topo-nav-id="__view_unconnected__"
+                    data-testid="topo-view-unconnected-btn"
+                    onFocus={() => setActiveNavId('__view_unconnected__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onToggleExpandUnconnected(!expandedUnconnected, {
+                          kind: 'nav-id',
+                          navId: '__view_unconnected__',
+                        });
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__view_unconnected__');
+                    }}
+                    onClick={() =>
+                      onToggleExpandUnconnected(!expandedUnconnected, {
+                        kind: 'nav-id',
+                        navId: '__view_unconnected__',
+                      })
+                    }
+                  >
+                    {t('editor.sched.assembly.topoViewUnconnected', {
+                      count: topology.focus.unconnectedPorts.length,
+                    })}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
 
-            {topology.unresolvedEdges.length > 0 ? (
+            {/* Right / Bottom Column: Outgoing 1-hop peers */}
+            {topology.outgoingPeers.length > 0 ? (
               <div
-                className="asm-topo-special-group is-unresolved"
-                data-testid="topo-unresolved-group"
+                className="asm-topo-column is-outgoing"
+                data-testid="topo-outgoing-column"
+                aria-label={t('editor.sched.assembly.topoOutgoingHeading')}
               >
-                <div className="asm-topo-special-label">
-                  <AlertTriangle size={11} aria-hidden="true" />
-                  <span>{t('editor.sched.assembly.topoUnresolved')}</span>
+                <div className="asm-topo-col-label">
+                  <span>{t('editor.sched.assembly.topoOutgoingHeading')}</span>
+                  <span className="mono">{topology.outgoingPeers.length}</span>
                 </div>
-                {topology.unresolvedEdges.map(renderEdgeButton)}
-              </div>
-            ) : null}
-
-            {/* Zero-connection empty guidance (no fake peers or fake lines) */}
-            {!topology.hasAnyConnections ? (
-              <div className="asm-topo-zero-bar" data-testid="topo-zero-connections">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  data-testid="topo-view-unconnected-btn"
-                  onClick={() => onToggleExpandUnconnected(!expandedUnconnected)}
-                >
-                  {t('editor.sched.assembly.topoViewUnconnected', {
-                    count: topology.focus.unconnectedPorts.length,
-                  })}
-                </Button>
-              </div>
-            ) : topology.focus.unconnectedPorts.length > 0 ? (
-              <div className="asm-topo-unconnected-trigger">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gw-mini-btn"
-                  data-testid="topo-view-unconnected-btn"
-                  onClick={() => onToggleExpandUnconnected(!expandedUnconnected)}
-                >
-                  {t('editor.sched.assembly.topoViewUnconnected', {
-                    count: topology.focus.unconnectedPorts.length,
-                  })}
-                </Button>
+                <div className="asm-topo-peer-list">{outgoingSlice.visible.map(renderPeerRow)}</div>
+                {outgoingSlice.hiddenCount > 0 ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__more_outgoing__' ? 0 : -1}
+                    className="asm-topo-more-btn"
+                    icon={<ChevronDown size={12} aria-hidden="true" />}
+                    data-topo-nav-id="__more_outgoing__"
+                    data-testid="topo-more-outgoing-btn"
+                    onFocus={() => setActiveNavId('__more_outgoing__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setShowAllOutgoing(true);
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__more_outgoing__');
+                    }}
+                    onClick={() => setShowAllOutgoing(true)}
+                  >
+                    {t('editor.sched.assembly.topoMorePeers', {
+                      count: outgoingSlice.hiddenCount,
+                    })}
+                  </Button>
+                ) : showAllOutgoing && topology.outgoingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    tabIndex={effectiveActiveNavId === '__more_outgoing__' ? 0 : -1}
+                    className="asm-topo-more-btn"
+                    icon={<ChevronUp size={12} aria-hidden="true" />}
+                    data-topo-nav-id="__more_outgoing__"
+                    data-testid="topo-collapse-outgoing-btn"
+                    onFocus={() => setActiveNavId('__more_outgoing__')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setShowAllOutgoing(false);
+                        return;
+                      }
+                      handleGraphKeyDown(e, '__more_outgoing__');
+                    }}
+                    onClick={() => setShowAllOutgoing(false)}
+                  >
+                    {t('editor.sched.assembly.topoShowLessPeers')}
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </div>
-
-          {/* Right / Bottom Column: Outgoing 1-hop peers */}
-          {topology.outgoingPeers.length > 0 ? (
-            <div
-              className="asm-topo-column is-outgoing"
-              data-testid="topo-outgoing-column"
-              aria-label={t('editor.sched.assembly.topoOutgoingHeading')}
-            >
-              <div className="asm-topo-col-label">
-                <span>{t('editor.sched.assembly.topoOutgoingHeading')}</span>
-                <span className="mono">{topology.outgoingPeers.length}</span>
-              </div>
-              <div className="asm-topo-peer-list">{outgoingSlice.visible.map(renderPeerRow)}</div>
-              {outgoingSlice.hiddenCount > 0 ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="asm-topo-more-btn"
-                  icon={<ChevronDown size={12} aria-hidden="true" />}
-                  data-testid="topo-more-outgoing-btn"
-                  onClick={() => setShowAllOutgoing(true)}
-                >
-                  {t('editor.sched.assembly.topoMorePeers', {
-                    count: outgoingSlice.hiddenCount,
-                  })}
-                </Button>
-              ) : showAllOutgoing && topology.outgoingPeers.length > TOPOLOGY_DEFAULT_PEER_CAP ? (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="asm-topo-more-btn"
-                  icon={<ChevronUp size={12} aria-hidden="true" />}
-                  data-testid="topo-collapse-outgoing-btn"
-                  onClick={() => setShowAllOutgoing(false)}
-                >
-                  {t('editor.sched.assembly.topoShowLessPeers')}
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
       </div>
 
-      {/* Single-Slot Expanded Port-Pair / Unconnected Ports Panel (max 6 visible rows, internal scroll + search) */}
+      {/* Single-Slot Expanded Port-Pair / Unconnected Ports Panel (max ~6 visible rows, internal scroll + search) */}
       <CollapsiblePanel open={hasAnyExpanded} id="asm-topo-expanded-panel">
         <div className="asm-topo-expanded" data-testid="topo-expanded-panel">
           <div className="asm-topo-expanded-head">
@@ -942,11 +1585,11 @@ export function PortAssemblyTopology({
                 <>
                   <strong className="mono">
                     {expandedEdge.flowSide === 'incoming'
-                      ? `${expandedEdge.peerShortName} → ${topology.focus.shortName}`
+                      ? `${edgePeerDisambigLabel(expandedEdge)} → ${focusDisambigLabel}`
                       : expandedEdge.flowSide === 'outgoing'
-                        ? `${topology.focus.shortName} → ${expandedEdge.peerShortName}`
+                        ? `${focusDisambigLabel} → ${edgePeerDisambigLabel(expandedEdge)}`
                         : expandedEdge.flowSide === 'self-loop'
-                          ? `${topology.focus.shortName} ↺`
+                          ? `${focusDisambigLabel} ↺`
                           : t('editor.sched.assembly.topoUnresolved')}
                   </strong>
                   <Badge tone={expandedEdge.flowSide === 'unresolved' ? 'warning' : 'info'}>
@@ -984,25 +1627,45 @@ export function PortAssemblyTopology({
                 aria-label={t('action.close')}
                 data-testid="topo-expanded-close-btn"
                 onClick={() => {
-                  onToggleExpandEdge(null);
-                  onToggleExpandUnconnected(false);
+                  const target: TopologyFocusReturnTarget = {
+                    kind: 'nav-id',
+                    navId: expandedEdgeId ?? topology.focus.id,
+                  };
+                  onToggleExpandEdge(null, target);
+                  onToggleExpandUnconnected(false, target);
                 }}
               />
             </div>
           </div>
 
-          <div ref={expandedListRef} className="asm-topo-expanded-list" role="list">
+          <div
+            ref={expandedListRef}
+            className="asm-topo-expanded-list"
+            role="list"
+            data-testid="topo-expanded-list"
+          >
             {expandedEdge ? (
               visibleEdgeItems.length > 0 ? (
                 <>
                   {visibleEdgeItems.map((item, idx) => {
                     const conn = item.connector;
                     const isHighlighted = highlightedConnectorPath === conn.connector.path;
-                    const srcLabel = `${conn.connector.from.context === item.semanticSource.context ? conn.fromContextName : conn.toContextName}.${item.semanticSource.port.split('/').pop() ?? ''}`;
-                    const dstLabel = `${conn.connector.to.context === item.semanticTarget.context ? conn.toContextName : conn.fromContextName}.${item.semanticTarget.port.split('/').pop() ?? ''}`;
+                    const srcLabel = formatDisambiguatedEndpoint(
+                      item.semanticSource,
+                      topology.disambiguationByPath,
+                    );
+                    const dstLabel = formatDisambiguatedEndpoint(
+                      item.semanticTarget,
+                      topology.disambiguationByPath,
+                    );
                     const originPort =
                       item.focusPort && isPortOriginForMode(item.focusPort) ? item.focusPort : null;
+                    const originBlockReason = getPortBlockReason(originPort);
+                    const originBlocked = Boolean(originBlockReason);
                     const dropPort = item.peerPort ?? item.focusPort;
+                    const dropBlockReason = getPortBlockReason(dropPort);
+                    const rowColCount = originPort ? 3 : 2;
+                    const disconnectCol = originPort ? 2 : 1;
 
                     return (
                       <div
@@ -1012,7 +1675,7 @@ export function PortAssemblyTopology({
                         data-connector-path={conn.connector.path}
                         data-drop-target-port-key={dropPort?.key}
                         data-testid={`topo-pair-row-${conn.shortName}`}
-                        draggable={Boolean(originPort && !writeBlocked)}
+                        draggable={Boolean(originPort && !originBlocked)}
                         onDragStart={(e) => {
                           if (originPort) handlePortDragStart(e, originPort);
                         }}
@@ -1033,17 +1696,20 @@ export function PortAssemblyTopology({
                         <Button
                           variant="ghost"
                           size="sm"
-                          tabIndex={
-                            idx === Math.min(activeExpandedIndex, visibleEdgeItems.length - 1)
-                              ? 0
-                              : -1
-                          }
+                          tabIndex={clampedExpandedRow === idx && clampedExpandedCol === 0 ? 0 : -1}
                           className="asm-topo-pair-trigger"
                           data-topo-expanded-item="true"
-                          onFocus={() => setActiveExpandedIndex(idx)}
-                          onKeyDown={(e) =>
-                            handleExpandedListKeyDown(e, idx, visibleEdgeItems.length)
-                          }
+                          data-expanded-row={idx}
+                          data-expanded-col={0}
+                          onFocus={() => setActiveExpandedSlot({ row: idx, col: 0 })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              onSelectConnector(conn);
+                              return;
+                            }
+                            handleExpandedSlotKeyDown(e, idx, 0, rowColCount);
+                          }}
                           onClick={() => onSelectConnector(conn)}
                         >
                           <span className="asm-topo-pair-endpoints mono">
@@ -1063,6 +1729,20 @@ export function PortAssemblyTopology({
                           </span>
                           <span className="asm-topo-pair-meta mono">
                             {conn.interfaceName || '—'} · {conn.shortName}
+                            {originPort?.port.readOnlyReason ? (
+                              <span
+                                className="asm-topo-readonly-inline"
+                                data-testid={`topo-port-readonly-${originPort.portName}`}
+                              >
+                                {' '}
+                                · {text(originPort.port.readOnlyReason)}
+                              </span>
+                            ) : dropBlockReason && dropPort?.port.readOnlyReason ? (
+                              <span className="asm-topo-readonly-inline">
+                                {' '}
+                                · {text(dropPort.port.readOnlyReason)}
+                              </span>
+                            ) : null}
                           </span>
                         </Button>
 
@@ -1071,13 +1751,42 @@ export function PortAssemblyTopology({
                             <Button
                               variant="ghost"
                               size="sm"
-                              tabIndex={-1}
+                              tabIndex={
+                                clampedExpandedRow === idx && clampedExpandedCol === 1 ? 0 : -1
+                              }
                               className="gw-mini-btn"
                               icon={<Link2 size={11} aria-hidden="true" />}
-                              disabled={writeBlocked}
-                              disabledReason={writeBlocked ? writeBlockedReason : undefined}
+                              disabled={originBlocked}
+                              disabledReason={originBlocked ? originBlockReason : undefined}
+                              data-expanded-row={idx}
+                              data-expanded-col={1}
                               data-testid={`topo-connect-from-${originPort.portName}`}
-                              onClick={() => onConnectFromPort(originPort)}
+                              onFocus={() => setActiveExpandedSlot({ row: idx, col: 1 })}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  if (!originBlocked) {
+                                    onConnectFromPort(originPort, {
+                                      kind: 'connector-action',
+                                      connectorPath: conn.connector.path,
+                                      action: 'connect',
+                                    });
+                                  }
+                                  return;
+                                }
+                                handleExpandedSlotKeyDown(e, idx, 1, rowColCount);
+                              }}
+                              onClick={() => {
+                                if (originBlocked) {
+                                  if (originBlockReason) setPortRejectionNotice(originBlockReason);
+                                  return;
+                                }
+                                onConnectFromPort(originPort, {
+                                  kind: 'connector-action',
+                                  connectorPath: conn.connector.path,
+                                  action: 'connect',
+                                });
+                              }}
                             >
                               {t('editor.sched.assembly.topoConnectFromPort')}
                             </Button>
@@ -1085,11 +1794,27 @@ export function PortAssemblyTopology({
                           <Button
                             variant="ghost"
                             size="sm"
-                            tabIndex={-1}
+                            tabIndex={
+                              clampedExpandedRow === idx && clampedExpandedCol === disconnectCol
+                                ? 0
+                                : -1
+                            }
                             className="gw-mini-btn is-danger-ghost"
                             icon={<Link2Off size={11} aria-hidden="true" />}
                             disabled={writeBlocked}
                             disabledReason={writeBlocked ? writeBlockedReason : undefined}
+                            data-expanded-row={idx}
+                            data-expanded-col={disconnectCol}
+                            data-testid={`topo-disconnect-${conn.shortName}`}
+                            onFocus={() => setActiveExpandedSlot({ row: idx, col: disconnectCol })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                if (!writeBlocked) onDisconnectConnector(conn);
+                                return;
+                              }
+                              handleExpandedSlotKeyDown(e, idx, disconnectCol, rowColCount);
+                            }}
                             onClick={() => onDisconnectConnector(conn)}
                           >
                             {t('editor.sched.assembly.disconnectAction')}
@@ -1098,14 +1823,26 @@ export function PortAssemblyTopology({
                       </div>
                     );
                   })}
-                  {!showAllExpandedRows &&
-                  !effectiveExpandedQuery &&
-                  filteredEdgeItems.length > visibleEdgeItems.length ? (
+                  {hasExpandedShowAllBtn ? (
                     <Button
                       variant="ghost"
                       size="sm"
+                      tabIndex={
+                        clampedExpandedRow === expandedRowCount && clampedExpandedCol === 0 ? 0 : -1
+                      }
                       className="asm-topo-more-btn"
+                      data-expanded-row={expandedRowCount}
+                      data-expanded-col={0}
                       data-testid="topo-expanded-show-all-btn"
+                      onFocus={() => setActiveExpandedSlot({ row: expandedRowCount, col: 0 })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setShowAllExpandedRows(true);
+                          return;
+                        }
+                        handleExpandedSlotKeyDown(e, expandedRowCount, 0, 1);
+                      }}
                       onClick={() => setShowAllExpandedRows(true)}
                     >
                       {t('editor.sched.assembly.topoShowAllRows', {
@@ -1123,7 +1860,25 @@ export function PortAssemblyTopology({
               <>
                 {visibleUnconnectedPorts.map((portView, idx) => {
                   const canStartConnect = isPortOriginForMode(portView);
+                  const portBlockReason = getPortBlockReason(portView);
+                  const portBlocked = Boolean(portBlockReason);
                   const roleText = `${portView.port.direction} · ${portView.interfaceKind === 'UNKNOWN' ? '—' : portView.interfaceKind}`;
+                  const rowColCount = canStartConnect ? 2 : 1;
+
+                  const triggerConnect = (action: 'connect' | 'row') => {
+                    if (!canStartConnect) return;
+                    if (portBlocked) {
+                      if (portBlockReason) setPortRejectionNotice(portBlockReason);
+                      return;
+                    }
+                    setPortRejectionNotice(null);
+                    onConnectFromPort(portView, {
+                      kind: 'port-action',
+                      portKey: portView.key,
+                      action,
+                    });
+                  };
+
                   return (
                     <div
                       key={portView.key}
@@ -1132,7 +1887,7 @@ export function PortAssemblyTopology({
                       data-port-key={portView.key}
                       data-drop-target-port-key={portView.key}
                       data-testid={`topo-port-row-${portView.portName}`}
-                      draggable={Boolean(canStartConnect && !writeBlocked)}
+                      draggable={Boolean(canStartConnect && !portBlocked)}
                       onDragStart={(e) => handlePortDragStart(e, portView)}
                       onDragEnd={() => {
                         setDropActive(false);
@@ -1149,30 +1904,43 @@ export function PortAssemblyTopology({
                       <Button
                         variant="ghost"
                         size="sm"
-                        tabIndex={
-                          idx === Math.min(activeExpandedIndex, visibleUnconnectedPorts.length - 1)
-                            ? 0
-                            : -1
-                        }
+                        tabIndex={clampedExpandedRow === idx && clampedExpandedCol === 0 ? 0 : -1}
                         className="asm-topo-pair-trigger"
                         data-topo-expanded-item="true"
-                        onFocus={() => setActiveExpandedIndex(idx)}
-                        onKeyDown={(e) =>
-                          handleExpandedListKeyDown(e, idx, visibleUnconnectedPorts.length)
-                        }
-                        onClick={() => {
-                          if (canStartConnect && !writeBlocked) {
-                            onConnectFromPort(portView);
+                        data-expanded-row={idx}
+                        data-expanded-col={0}
+                        onFocus={() => setActiveExpandedSlot({ row: idx, col: 0 })}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            triggerConnect('row');
+                            return;
                           }
+                          handleExpandedSlotKeyDown(e, idx, 0, rowColCount);
                         }}
+                        onClick={() => triggerConnect('row')}
                       >
                         <span className="asm-topo-pair-endpoints mono">
                           <strong>{portView.portName}</strong>
                           <Badge tone="neutral">{roleText}</Badge>
+                          {portView.port.readOnlyReason ? (
+                            <Badge tone="warning">
+                              <Lock size={10} aria-hidden="true" />
+                            </Badge>
+                          ) : null}
                         </span>
                         <span className="asm-topo-pair-meta mono">
                           {portView.interfaceName || '—'}
                           {portView.queueLengthSummary ? ` · ${portView.queueLengthSummary}` : ''}
+                          {portView.port.readOnlyReason ? (
+                            <span
+                              className="asm-topo-readonly-inline"
+                              data-testid={`topo-port-readonly-${portView.portName}`}
+                            >
+                              {' '}
+                              · {text(portView.port.readOnlyReason)}
+                            </span>
+                          ) : null}
                         </span>
                       </Button>
 
@@ -1181,13 +1949,26 @@ export function PortAssemblyTopology({
                           <Button
                             variant="ghost"
                             size="sm"
-                            tabIndex={-1}
+                            tabIndex={
+                              clampedExpandedRow === idx && clampedExpandedCol === 1 ? 0 : -1
+                            }
                             className="gw-mini-btn"
                             icon={<Link2 size={11} aria-hidden="true" />}
-                            disabled={writeBlocked}
-                            disabledReason={writeBlocked ? writeBlockedReason : undefined}
+                            disabled={portBlocked}
+                            disabledReason={portBlocked ? portBlockReason : undefined}
+                            data-expanded-row={idx}
+                            data-expanded-col={1}
                             data-testid={`topo-connect-from-${portView.portName}`}
-                            onClick={() => onConnectFromPort(portView)}
+                            onFocus={() => setActiveExpandedSlot({ row: idx, col: 1 })}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                triggerConnect('connect');
+                                return;
+                              }
+                              handleExpandedSlotKeyDown(e, idx, 1, rowColCount);
+                            }}
+                            onClick={() => triggerConnect('connect')}
                           >
                             {t('editor.sched.assembly.topoConnectFromPort')}
                           </Button>
@@ -1196,14 +1977,26 @@ export function PortAssemblyTopology({
                     </div>
                   );
                 })}
-                {!showAllExpandedRows &&
-                !effectiveExpandedQuery &&
-                filteredUnconnectedPorts.length > visibleUnconnectedPorts.length ? (
+                {hasExpandedShowAllBtn ? (
                   <Button
                     variant="ghost"
                     size="sm"
+                    tabIndex={
+                      clampedExpandedRow === expandedRowCount && clampedExpandedCol === 0 ? 0 : -1
+                    }
                     className="asm-topo-more-btn"
+                    data-expanded-row={expandedRowCount}
+                    data-expanded-col={0}
                     data-testid="topo-expanded-show-all-btn"
+                    onFocus={() => setActiveExpandedSlot({ row: expandedRowCount, col: 0 })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setShowAllExpandedRows(true);
+                        return;
+                      }
+                      handleExpandedSlotKeyDown(e, expandedRowCount, 0, 1);
+                    }}
                     onClick={() => setShowAllExpandedRows(true)}
                   >
                     {t('editor.sched.assembly.topoShowAllRows', {
@@ -1213,7 +2006,9 @@ export function PortAssemblyTopology({
                 ) : null}
               </>
             ) : (
-              <p className="asm-topo-empty-rows">{t('editor.sched.assembly.topoNoUnconnected')}</p>
+              <p className="asm-topo-empty-rows" data-testid="topo-no-unconnected-empty">
+                {t('editor.sched.assembly.topoNoUnconnected')}
+              </p>
             )}
           </div>
         </div>

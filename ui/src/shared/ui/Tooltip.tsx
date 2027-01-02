@@ -207,18 +207,20 @@ export function DisabledTooltip({
   reason,
   disabled,
   side = 'bottom',
+  tabIndex = 0,
   children,
 }: {
   reason?: string | null;
   disabled?: boolean;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  tabIndex?: number;
   children: ReactElement;
 }) {
   const label = reason?.trim();
   if (!disabled || !label) return children;
   return (
     <Tooltip label={label} side={side}>
-      <span className="disabled-tooltip-wrap" tabIndex={0} data-disabled-reason={label}>
+      <span className="disabled-tooltip-wrap" tabIndex={tabIndex} data-disabled-reason={label}>
         {children}
       </span>
     </Tooltip>

@@ -78,6 +78,12 @@ function triggerAllResizeObservers() {
   });
 }
 
+function getTabbableElements(container) {
+  const selector =
+    'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]';
+  return Array.from(container.querySelectorAll(selector)).filter((el) => el.tabIndex === 0);
+}
+
 function makeBaseInterfaces() {
   return [
     {
@@ -298,8 +304,8 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
     const railItems = Array.from(view.container.querySelectorAll('[data-rail-item="true"]'));
     expect(railItems).toHaveLength(3);
 
-    // Single Tab entry in rail (roving tabindex: exactly one item has tabIndex 0)
-    expect(railItems.filter((el) => el.tabIndex === 0)).toHaveLength(1);
+    // Single Tab entry in rail (strict DOM tabIndex === 0 check, not raw attribute string)
+    expect(getTabbableElements(view.getByTestId('asm-rail-list'))).toHaveLength(1);
 
     const leftDoorBtn = railItems.find((el) => el.dataset.instanceGroup === LEFT_DOOR);
     const rightDoorBtn = railItems.find((el) => el.dataset.instanceGroup === RIGHT_DOOR);
@@ -310,13 +316,13 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
     expect(rightDoorBtn.getAttribute('aria-label')).toContain('DoorControllerType');
     expect(rightDoorBtn.getAttribute('aria-label')).toContain('RightDoor');
 
-    // Keyboard-only navigation in rail: focus first item, ArrowDown -> ArrowDown -> click/Enter on RightDoor
+    // Keyboard-only navigation in rail: focus first item -> ArrowDown -> ArrowDown -> Enter on RightDoor
     railItems[0].focus();
     fireEvent.keyDown(railItems[0], { key: 'ArrowDown' });
     expect(document.activeElement).toBe(leftDoorBtn);
     fireEvent.keyDown(leftDoorBtn, { key: 'ArrowDown' });
     expect(document.activeElement).toBe(rightDoorBtn);
-    fireEvent.click(rightDoorBtn);
+    fireEvent.keyDown(document.activeElement, { key: 'Enter' });
 
     // Center focus node MUST be strictly RIGHT_DOOR, never LEFT_DOOR
     const focusNode = view.getByTestId('topo-focus-node');
@@ -510,11 +516,8 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
     // No 100 individual port rows mounted in default collapsed state
     expect(view.container.querySelectorAll('[data-port-key]').length).toBe(0);
 
-    // Single Tab stop inside topology graph region
-    const topoTabStops = Array.from(
-      view.getByTestId('topo-graph-region').querySelectorAll('[tabindex="0"]'),
-    );
-    expect(topoTabStops).toHaveLength(1);
+    // Strict single Tab stop inside topology graph region (counting ALL native focusable elements with el.tabIndex === 0)
+    expect(getTabbableElements(view.getByTestId('topo-graph-region'))).toHaveLength(1);
 
     // 3. Search for hidden Peer_08 promotes it without losing data
     fireEvent.change(view.getByTestId('topo-search-input'), { target: { value: 'Peer_08' } });
@@ -881,8 +884,13 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
     expect(unresolvedGroup.textContent).toContain('端点未解析');
     const unresolvedEdge = unresolvedGroup.querySelector('[data-edge-arrow="unresolved"]');
     expect(unresolvedEdge).toBeTruthy();
-    // Unresolved edge MUST NOT draw a directional arrowhead path
+    // Unresolved edge MUST NOT draw a directional arrowhead path in topology or connection list
     expect(unresolvedEdge.querySelector('.asm-topo-wire-arrow')).toBeNull();
+    const brokenRow = view.container.querySelector(`[data-connector-row="${COMP}/BrokenLink"]`);
+    expect(brokenRow).toBeTruthy();
+    expect(brokenRow.getAttribute('data-connector-resolved')).toBe('false');
+    expect(brokenRow.querySelector('[data-route-arrow="none"]')).toBeTruthy();
+    expect(brokenRow.textContent).toContain('端点未解析');
   });
 
   test('S2-04: drop to blank with ONLY 1 valid candidate — opens target picker without blind connect; Esc cancels with zero edits/undo', async () => {
@@ -1007,10 +1015,23 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
       'false',
     );
 
-    // Re-open unconnected ports -> keyboard equivalent "从此端口连接" works identically
-    fireEvent.click(view.getByTestId('topo-view-unconnected-btn'));
-    fireEvent.click(view.getByTestId('topo-connect-from-P_Out'));
+    // Re-open unconnected ports purely by keyboard -> reach "从此端口连接" via ArrowRight -> Enter
+    const focusNodeEl = view.getByTestId('topo-focus-node');
+    focusNodeEl.focus();
+    fireEvent.keyDown(focusNodeEl, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(view.getByTestId('topo-view-unconnected-btn'));
+    fireEvent.keyDown(document.activeElement, { key: 'Enter' });
+
+    const firstUnconnectedTrigger = view
+      .getByTestId('topo-port-row-P_Out')
+      .querySelector('[data-topo-expanded-item="true"]');
+    firstUnconnectedTrigger.focus();
+    fireEvent.keyDown(firstUnconnectedTrigger, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(view.getByTestId('topo-connect-from-P_Out'));
+    fireEvent.keyDown(document.activeElement, { key: 'Enter' });
+
     expect(view.getByTestId('asm-composer-heading').textContent).toContain('选择连接目标');
+    expect(document.activeElement).toBe(view.getByTestId('asm-right-search'));
     expect(applyMock).not.toHaveBeenCalled();
 
     // Read-only mode: browsing stays interactive, connect action disabled with reason

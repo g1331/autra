@@ -1406,7 +1406,13 @@
 .asm-route-wire.is-delegation {
   color: var(--purple);
 }
+.asm-route-wire.is-unresolved {
+  color: var(--warning);
+}
 .asm-route-wire-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   font-weight: var(--font-weight-medium);
 }
 .asm-route-wire-line {
@@ -1431,6 +1437,17 @@
   right: auto;
   left: 0;
   border-width: 0 0 1.5px 1.5px;
+}
+.asm-route-wire.is-unresolved .asm-route-wire-line,
+.asm-route-wire-line.is-unresolved {
+  height: 0;
+  background: transparent;
+  border-top: var(--border-width) dashed currentColor;
+}
+.asm-route-wire.is-unresolved .asm-route-wire-line::after,
+.asm-route-wire-line.is-unresolved::after {
+  content: none;
+  display: none;
 }
 .asm-route-footer {
   display: flex;

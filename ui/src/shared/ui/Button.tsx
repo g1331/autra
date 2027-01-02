@@ -107,9 +107,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
   if (!trimmedReason) return control;
 
+  const wrapperTabIndex = typeof rest.tabIndex === 'number' ? rest.tabIndex : 0;
+
   return (
     <>
-      <DisabledTooltip disabled reason={trimmedReason}>
+      <DisabledTooltip disabled reason={trimmedReason} tabIndex={wrapperTabIndex}>
         {control}
       </DisabledTooltip>
       <span id={reasonId} className="visually-hidden">
