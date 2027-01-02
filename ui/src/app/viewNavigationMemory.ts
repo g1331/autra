@@ -89,6 +89,16 @@ export type SchedulingViewMemory = {
   assemblyRailScrollTop: number;
 };
 
+export type TestbenchViewMemory = {
+  captureScope: string;
+  expandedTraceIds: number[];
+  referenceId: number | null;
+  currentId: number | null;
+  traceFilter: string;
+  traceScrollTop: number;
+  monitorTab: 'traces' | 'signals' | 'uds' | 'logs';
+};
+
 const DEFAULT_SCHEDULING_MEMORY: SchedulingViewMemory = {
   activeTab: 'tasks',
   selectedComposition: '',
@@ -112,6 +122,9 @@ export type ViewNavigationMemoryStore = {
   patchScheduling(projectKey: string | null, patch: Partial<SchedulingViewMemory>): void;
   getLastConsumedSchedFocus(projectKey: string | null): SchedFocusRequest | null;
   markSchedFocusConsumed(projectKey: string | null, focus: SchedFocusRequest | null): void;
+  getTestbench(projectKey: string | null): TestbenchViewMemory | null;
+  setTestbench(projectKey: string | null, snapshot: TestbenchViewMemory): void;
+  patchTestbench(projectKey: string | null, patch: Partial<TestbenchViewMemory>): void;
 };
 
 /**
@@ -123,6 +136,7 @@ export function createViewNavigationMemoryStore(): ViewNavigationMemoryStore {
   let activeProjectKey: string | null = null;
   let communication: CommunicationViewMemory | null = null;
   let scheduling: SchedulingViewMemory | null = null;
+  let testbench: TestbenchViewMemory | null = null;
   let lastConsumedCommFocus: CommFocusRequest | null = null;
   let lastConsumedSchedFocus: SchedFocusRequest | null = null;
 
@@ -130,6 +144,7 @@ export function createViewNavigationMemoryStore(): ViewNavigationMemoryStore {
     activeProjectKey = null;
     communication = null;
     scheduling = null;
+    testbench = null;
     lastConsumedCommFocus = null;
     lastConsumedSchedFocus = null;
   };
@@ -252,6 +267,36 @@ export function createViewNavigationMemoryStore(): ViewNavigationMemoryStore {
       if (!ensureActive(projectKey)) return;
       lastConsumedSchedFocus = focus;
     },
+    getTestbench: (projectKey) => (matchesActive(projectKey) ? testbench : null),
+    setTestbench: (projectKey, snapshot) => {
+      if (!ensureActive(projectKey)) return;
+      testbench = {
+        ...snapshot,
+        expandedTraceIds: [...snapshot.expandedTraceIds],
+        traceScrollTop:
+          Number.isFinite(snapshot.traceScrollTop) && snapshot.traceScrollTop > 0
+            ? snapshot.traceScrollTop
+            : 0,
+      };
+    },
+    patchTestbench: (projectKey, patch) => {
+      if (!matchesActive(projectKey) || !testbench) return;
+      const nextScrollTop =
+        patch.traceScrollTop !== undefined
+          ? Number.isFinite(patch.traceScrollTop) && patch.traceScrollTop > 0
+            ? patch.traceScrollTop
+            : 0
+          : testbench.traceScrollTop;
+      testbench = {
+        ...testbench,
+        ...patch,
+        expandedTraceIds:
+          patch.expandedTraceIds !== undefined
+            ? [...patch.expandedTraceIds]
+            : testbench.expandedTraceIds,
+        traceScrollTop: nextScrollTop,
+      };
+    },
   };
 }
 
@@ -274,6 +319,9 @@ const fallbackNoopStore: ViewNavigationMemoryStore = {
   patchScheduling: () => {},
   getLastConsumedSchedFocus: () => null,
   markSchedFocusConsumed: () => {},
+  getTestbench: () => null,
+  setTestbench: () => {},
+  patchTestbench: () => {},
 };
 
 const ViewNavigationMemoryContext = createContext<ViewNavigationMemoryContextValue>({

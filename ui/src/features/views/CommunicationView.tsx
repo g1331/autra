@@ -1,5 +1,4 @@
 import {
-  startTransition,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -23,8 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import { composedMessage, message, useLocale } from '../../i18n';
-import type { Text } from '../../i18n';
-import { invoke } from '../../ipc';
 import type { CommFocusRequest } from '../../app/shellState';
 import { isStrictlyOlderFingerprint } from '../../app/refreshQueue';
 import type { Workbench } from '../../app/useWorkbench';
@@ -38,7 +35,6 @@ import { formatCanIdHex } from '../project/dbcDialogHelpers';
 import { moduleName, type ObjectMarks } from '../project/projectGroups';
 import { BatchBar } from '../editing/ObjectEditor';
 import { Badge, Banner, Button, Card, PageHeader, Tooltip } from '../../shared/ui';
-import { errorText } from '../../shared/ui/forms';
 import { iconSize } from '../../shared/ui/icons';
 import { formatDecIdentifier } from './bitLayout';
 import type { IdentifierRadix } from './bitLayout';
@@ -51,7 +47,6 @@ import {
   channelBitrateSummary,
   findStagedChange,
   indexProjection,
-  parseDbcExtractMetadataFromArxmlAsync,
   shortDefName,
 } from './model';
 import { CommunicationGatewayPanel, type GatewayLocateContext } from './CommunicationGatewayPanel';
@@ -59,15 +54,14 @@ import { CommunicationNmPanel } from './CommunicationNmPanel';
 import { LinChannelPane } from './LinChannelPane';
 import { CommFrameListPane } from './CommFrameListPane';
 import { CommFrameDetailPane } from './CommFrameDetailPane';
+import { useDbcExtractMeta } from './useDbcExtractMeta';
 import { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import type {
   CommChannelInfo,
   CommFrameView,
   CommSignalView,
-  FrameDbcMeta,
   GatewaySubMode,
   NetworkManagementModel,
-  SignalScalingMeta,
 } from './model';
 import type { PlanDiagnostic, ProjectProjection } from '../../ipc/types';
 
@@ -182,17 +176,6 @@ function buildCommErrorMarks(
   return marks;
 }
 
-type ParsedDbcExtractMeta = {
-  signals: Map<string, SignalScalingMeta>;
-  frames: Map<string, FrameDbcMeta>;
-};
-
-type ExtractSourceLoadEntry =
-  | { status: 'loaded'; meta: ParsedDbcExtractMeta }
-  | { status: 'error'; error: Text; fingerprint: string };
-
-const dbcExtractMetaCache = new Map<string, ParsedDbcExtractMeta>();
-
 const DEFAULT_MASTER_WIDTH = 336;
 const MIN_MASTER_WIDTH = 260;
 const MAX_MASTER_WIDTH = 520;
@@ -219,11 +202,6 @@ function writePersistedMasterWidth(width: number): void {
   } catch {
     // Ignore storage errors.
   }
-}
-
-function isCandidateExtractSource(path: string): boolean {
-  const lower = path.toLowerCase();
-  return lower.endsWith('.arxml') && (lower.includes('extract') || lower.includes('system'));
 }
 
 function resolveFocusChannelTab(focus: CommFocusRequest | null | undefined): string {
@@ -385,11 +363,6 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   );
   const equivDrafts = useEquivalentFieldDrafts();
   const hasProjection = Boolean(c.projection);
-  const [extractSourceState, setExtractSourceState] = useState<
-    Record<string, ExtractSourceLoadEntry>
-  >({});
-  const extractSourceStateRef = useRef<Record<string, ExtractSourceLoadEntry>>({});
-  const [extractRetryNonce, setExtractRetryNonce] = useState(0);
 
   useEffect(() => {
     const syncViewport = () => {
@@ -414,149 +387,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return () => observer.disconnect();
   }, [hasProjection]);
 
-  const extractSources = useMemo(() => {
-    const sources = c.projection?.sources ?? [];
-    if (!sources.length) return [];
-    const candidates = sources.filter((src) => isCandidateExtractSource(src.path));
-    return candidates.length
-      ? candidates
-      : sources.filter((src) => src.path.toLowerCase().endsWith('.arxml')).slice(0, 4);
-  }, [c.projection?.sources]);
-
-  useEffect(() => {
-    const projection = c.projection;
-    if (!c.native || !projection || !extractSources.length) return;
-    const projectionFp = projection.inputFingerprint;
-    const currentState = extractSourceStateRef.current;
-    const pendingSources = extractSources.filter((src) => {
-      const cacheKey = `${src.sourceId}:${src.sha256}`;
-      if (dbcExtractMetaCache.has(cacheKey)) return false;
-      const existing = currentState[cacheKey];
-      if (!existing) return true;
-      if (existing.status === 'loaded') return false;
-      // Scope failure records to the projection fingerprint so a newer revision (R+1)
-      // automatically retries once even if the ARXML sha256 is unchanged, while same-revision
-      // genuine failures stay manual-retry-only with no loop (P2-6 / F8).
-      return existing.fingerprint !== projectionFp;
-    });
-    if (!pendingSources.length) return;
-
-    let cancelled = false;
-    void (async () => {
-      // Yield past the freshly committed frame list and post-commit toast/gateway/inspection
-      // paints before fetching and time-sliced parsing of large Extract ARXML files begins.
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, 260);
-      });
-      if (cancelled) return;
-      const updates: Record<string, ExtractSourceLoadEntry> = {};
-      for (const src of pendingSources) {
-        const cacheKey = `${src.sourceId}:${src.sha256}`;
-        try {
-          const reply = await invoke('read_project_source', {
-            fingerprint: projectionFp,
-            sourceId: src.sourceId,
-          });
-          if (cancelled) return;
-          // Yield a macrotask after IPC JSON deserialization of large Extract ARXML text
-          // so WebKitGTK can deliver pending rAF/timer ticks before starting XML slicing.
-          await new Promise<void>((resolve) => {
-            setTimeout(resolve, 8);
-          });
-          if (cancelled) return;
-          const xml = reply?.value ?? '';
-          const parsed: ParsedDbcExtractMeta = await parseDbcExtractMetadataFromArxmlAsync(xml, {
-            budgetMs: 5,
-            isCancelled: () => cancelled,
-          });
-          if (cancelled) return;
-          dbcExtractMetaCache.set(cacheKey, parsed);
-          updates[cacheKey] = { status: 'loaded', meta: parsed };
-        } catch (error) {
-          if (cancelled) return;
-          updates[cacheKey] = {
-            status: 'error',
-            error: errorText(error),
-            fingerprint: projectionFp,
-          };
-        }
-      }
-      if (!cancelled && Object.keys(updates).length) {
-        // Yield before committing React transition so the final XML slice never shares a
-        // main-thread turn with CommunicationView re-render and model rebuild.
-        await new Promise<void>((resolve) => {
-          setTimeout(resolve, 8);
-        });
-        if (cancelled) return;
-        startTransition(() => {
-          setExtractSourceState((prev) => {
-            const next = { ...prev, ...updates };
-            extractSourceStateRef.current = next;
-            return next;
-          });
-        });
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [c.native, c.projection, extractSources, extractRetryNonce]);
-
-  const retryExtractMeta = () => {
-    const failedKeys = extractSources
-      .map((src) => `${src.sourceId}:${src.sha256}`)
-      .filter((key) => extractSourceStateRef.current[key]?.status === 'error');
-    if (!failedKeys.length) return;
-    setExtractSourceState((prev) => {
-      const next = { ...prev };
-      for (const key of failedKeys) delete next[key];
-      extractSourceStateRef.current = next;
-      return next;
-    });
-    setExtractRetryNonce((n) => n + 1);
-  };
-
-  const currentProjectionFpForExtract = c.projection?.inputFingerprint ?? '';
-  const extractMetaError = useMemo<Text | null>(() => {
-    if (!c.native || !c.projection) return null;
-    for (const src of extractSources) {
-      const cacheKey = `${src.sourceId}:${src.sha256}`;
-      if (dbcExtractMetaCache.has(cacheKey)) continue;
-      const entry = extractSourceState[cacheKey];
-      if (entry?.status === 'error' && entry.fingerprint === currentProjectionFpForExtract) {
-        return entry.error;
-      }
-    }
-    return null;
-  }, [c.native, c.projection, currentProjectionFpForExtract, extractSources, extractSourceState]);
-
-  const extractMetaPending = Boolean(
-    c.native &&
-    c.projection &&
-    extractSources.some((src) => {
-      const cacheKey = `${src.sourceId}:${src.sha256}`;
-      if (dbcExtractMetaCache.has(cacheKey)) return false;
-      const entry = extractSourceState[cacheKey];
-      if (!entry) return true;
-      return entry.status === 'error' && entry.fingerprint !== currentProjectionFpForExtract;
-    }),
-  );
-
-  const { scalingBySignal, frameMetaByFrame } = useMemo(() => {
-    const mergedSignals = new Map<string, SignalScalingMeta>();
-    const mergedFrames = new Map<string, FrameDbcMeta>();
-    for (const src of extractSources) {
-      const cacheKey = `${src.sourceId}:${src.sha256}`;
-      const entry = extractSourceState[cacheKey];
-      const hit =
-        (entry?.status === 'loaded' ? entry.meta : undefined) ?? dbcExtractMetaCache.get(cacheKey);
-      if (!hit) continue;
-      for (const [key, value] of hit.signals.entries()) mergedSignals.set(key, value);
-      for (const [key, value] of hit.frames.entries()) mergedFrames.set(key, value);
-    }
-    return { scalingBySignal: mergedSignals, frameMetaByFrame: mergedFrames };
-  }, [extractSources, extractSourceState]);
+  const {
+    scalingBySignal,
+    frameMetaByFrame,
+    iSignalPathByMappingPath,
+    extractMetaError,
+    extractMetaPending,
+    retryExtractMeta,
+  } = useDbcExtractMeta(c.native, c.projection, { initialDelayMs: 260 });
 
   const marks = useMemo(
     () => buildCommErrorMarks(c.projection, c.integrationIssues),
@@ -572,6 +410,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
         c.savedValues,
         scalingBySignal,
         frameMetaByFrame,
+        iSignalPathByMappingPath,
       ),
     [
       c.projection,
@@ -581,6 +420,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
       c.savedValues,
       scalingBySignal,
       frameMetaByFrame,
+      iSignalPathByMappingPath,
     ],
   );
   const hasNmOrCanSm = useMemo(() => hasNmOrCanSmObjects(c.projection), [c.projection]);
@@ -2085,6 +1925,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 {activeFrame ? (
                   <CommFrameDetailPane
                     controller={c}
+                    channel={activeChannel}
                     frame={activeFrame}
                     selectedSignal={activeSignal}
                     hasExplicitSignalSelection={explicitSignalSelected}

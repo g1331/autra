@@ -656,6 +656,10 @@ function scanDoctypeEnd(xml: string, start: number, len: number): number {
 export type ParsedDbcExtractMetadata = {
   signals: Map<string, SignalScalingMeta>;
   frames: Map<string, FrameDbcMeta>;
+  /** Exact canonical `<I-SIGNAL>` AUTOSAR path -> metadata (never short-name aliases). */
+  signalsByPath: Map<string, SignalScalingMeta>;
+  /** Exact `<I-SIGNAL-I-PDU>/<I-SIGNAL-TO-I-PDU-MAPPING>` path -> unique `<I-SIGNAL>` path. */
+  iSignalPathByMappingPath: Map<string, string>;
 };
 
 export type ParsedDbcSourceIdIndex = {
@@ -689,16 +693,39 @@ type ScannerState = {
     foundDbcSdg: boolean;
     values: Map<string, string> | null;
   } | null;
-  captureMode: 'pkg-name' | 'item-name' | 'sd' | null;
+  activeIPdu: {
+    depth: number;
+    shortName: string;
+  } | null;
+  activeSignalMapping: {
+    depth: number;
+    shortName: string;
+    iSignalRef: string;
+    iSignalRefCount: number;
+  } | null;
+  captureMode:
+    'pkg-name' | 'item-name' | 'sd' | 'ipdu-name' | 'mapping-name' | 'mapping-isig-ref' | null;
   captureDepth: number;
   captureSdGid: string;
   captureText: string;
   signals: Map<string, SignalScalingMeta>;
   frames: Map<string, FrameDbcMeta>;
+  signalsByPath: Map<string, SignalScalingMeta>;
+  iSignalPathByMappingPath: Map<string, string>;
+  conflictedMappingPaths: Set<string>;
   clusterShortBySourceId: Map<string, string>;
   frameShortBySourceId: Map<string, string>;
   signalShortBySourceId: Map<string, string>;
 };
+
+function emptyParsedDbcExtractMetadata(): ParsedDbcExtractMetadata {
+  return {
+    signals: new Map(),
+    frames: new Map(),
+    signalsByPath: new Map(),
+    iSignalPathByMappingPath: new Map(),
+  };
+}
 
 function createScannerState(xml: string, collectSourceIds = false): ScannerState {
   const docStart = xml.charCodeAt(0) === 0xfeff ? 1 : 0;
@@ -715,12 +742,17 @@ function createScannerState(xml: string, collectSourceIds = false): ScannerState
     nsStack: [],
     pkgStack: [],
     activeItem: null,
+    activeIPdu: null,
+    activeSignalMapping: null,
     captureMode: null,
     captureDepth: -1,
     captureSdGid: '',
     captureText: '',
     signals: new Map(),
     frames: new Map(),
+    signalsByPath: new Map(),
+    iSignalPathByMappingPath: new Map(),
+    conflictedMappingPaths: new Set(),
     clusterShortBySourceId: new Map(),
     frameShortBySourceId: new Map(),
     signalShortBySourceId: new Map(),
@@ -921,6 +953,18 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
           if (state.activeItem?.values && state.captureSdGid) {
             state.activeItem.values.set(state.captureSdGid, text);
           }
+        } else if (state.captureMode === 'ipdu-name') {
+          if (state.activeIPdu && !state.activeIPdu.shortName && text) {
+            state.activeIPdu.shortName = text;
+          }
+        } else if (state.captureMode === 'mapping-name') {
+          if (state.activeSignalMapping && !state.activeSignalMapping.shortName && text) {
+            state.activeSignalMapping.shortName = text;
+          }
+        } else if (state.captureMode === 'mapping-isig-ref') {
+          if (state.activeSignalMapping && text) {
+            state.activeSignalMapping.iSignalRef = text;
+          }
         }
         state.captureMode = null;
         state.captureDepth = -1;
@@ -930,6 +974,40 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
 
       if (state.activeItem && state.activeItem.dbcSdgDepth === closedDepth && closeName === 'SDG') {
         state.activeItem.dbcSdgDepth = -1;
+      }
+
+      if (
+        state.activeSignalMapping &&
+        state.activeSignalMapping.depth === closedDepth &&
+        closeName === 'I-SIGNAL-TO-I-PDU-MAPPING'
+      ) {
+        const ipduShort = state.activeIPdu?.shortName ?? '';
+        const { shortName, iSignalRef, iSignalRefCount } = state.activeSignalMapping;
+        if (ipduShort && shortName && iSignalRefCount === 1 && iSignalRef.startsWith('/')) {
+          const pkgParts = pkgStack.map((p) => p.name).filter(Boolean);
+          if (pkgParts.length > 0) {
+            const mappingPath = `/${pkgParts.join('/')}/${ipduShort}/${shortName}`;
+            if (!state.conflictedMappingPaths.has(mappingPath)) {
+              const prev = state.iSignalPathByMappingPath.get(mappingPath);
+              if (prev === undefined) {
+                state.iSignalPathByMappingPath.set(mappingPath, iSignalRef);
+              } else if (prev !== iSignalRef) {
+                state.iSignalPathByMappingPath.delete(mappingPath);
+                state.conflictedMappingPaths.add(mappingPath);
+              }
+            }
+          }
+        }
+        state.activeSignalMapping = null;
+      }
+
+      if (
+        state.activeIPdu &&
+        state.activeIPdu.depth === closedDepth &&
+        closeName === 'I-SIGNAL-I-PDU'
+      ) {
+        state.activeIPdu = null;
+        state.activeSignalMapping = null;
       }
 
       if (
@@ -968,7 +1046,10 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
                 comment,
                 valueDescriptions: valueDescriptions.length > 0 ? valueDescriptions : undefined,
               };
-              if (fullPath) signals.set(fullPath, meta);
+              if (fullPath) {
+                signals.set(fullPath, meta);
+                state.signalsByPath.set(fullPath, meta);
+              }
               signals.set(shortName, meta);
               if (shortName.endsWith('Signal') && shortName.length > 6) {
                 signals.set(shortName.slice(0, -6), meta);
@@ -1212,6 +1293,22 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
           state.captureMode = 'item-name';
           state.captureDepth = depth;
           state.captureText = '';
+        } else if (
+          state.activeSignalMapping &&
+          depth === state.activeSignalMapping.depth + 1 &&
+          !state.activeSignalMapping.shortName
+        ) {
+          state.captureMode = 'mapping-name';
+          state.captureDepth = depth;
+          state.captureText = '';
+        } else if (
+          state.activeIPdu &&
+          depth === state.activeIPdu.depth + 1 &&
+          !state.activeIPdu.shortName
+        ) {
+          state.captureMode = 'ipdu-name';
+          state.captureDepth = depth;
+          state.captureText = '';
         } else if (topPkg && depth === topPkg.depth + 1 && !topPkg.name) {
           state.captureMode = 'pkg-name';
           state.captureDepth = depth;
@@ -1231,6 +1328,28 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
           foundDbcSdg: false,
           values: null,
         };
+      } else if (!state.activeItem && !state.activeIPdu && openName === 'I-SIGNAL-I-PDU') {
+        state.activeIPdu = { depth, shortName: '' };
+      } else if (
+        state.activeIPdu &&
+        !state.activeSignalMapping &&
+        openName === 'I-SIGNAL-TO-I-PDU-MAPPING'
+      ) {
+        state.activeSignalMapping = {
+          depth,
+          shortName: '',
+          iSignalRef: '',
+          iSignalRefCount: 0,
+        };
+      } else if (
+        state.activeSignalMapping &&
+        openName === 'I-SIGNAL-REF' &&
+        depth === state.activeSignalMapping.depth + 1
+      ) {
+        state.activeSignalMapping.iSignalRefCount += 1;
+        state.captureMode = 'mapping-isig-ref';
+        state.captureDepth = depth;
+        state.captureText = '';
       } else if (state.activeItem) {
         if (openName === 'SDG' && !state.activeItem.foundDbcSdg && gidAttr === 'DbcSource') {
           state.activeItem.foundDbcSdg = true;
@@ -1254,6 +1373,13 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
       }
       if (state.rootState === 'before') {
         state.rootState = 'after';
+      }
+      if (
+        state.activeSignalMapping &&
+        openName === 'I-SIGNAL-REF' &&
+        tagStack.length + 1 === state.activeSignalMapping.depth + 1
+      ) {
+        state.activeSignalMapping.iSignalRefCount += 1;
       }
       if (state.activeItem) {
         if (openName === 'SDG' && !state.activeItem.foundDbcSdg && gidAttr === 'DbcSource') {
@@ -1280,13 +1406,25 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
 
 function finalizeScanner(state: ScannerState): ParsedDbcExtractMetadata {
   if (state.failed || state.rootState !== 'after' || state.tagStack.length !== 0) {
-    return { signals: new Map(), frames: new Map() };
+    return emptyParsedDbcExtractMetadata();
   }
-  return { signals: state.signals, frames: state.frames };
+  return {
+    signals: state.signals,
+    frames: state.frames,
+    signalsByPath: state.signalsByPath,
+    iSignalPathByMappingPath: state.iSignalPathByMappingPath,
+  };
 }
 
 function mayContainDbcSource(xml: string): boolean {
   return Boolean(xml && (xml.includes('DbcSource') || xml.includes('&#')));
+}
+
+function mayContainExtractMetadata(xml: string): boolean {
+  return Boolean(
+    xml &&
+    (xml.includes('DbcSource') || xml.includes('I-SIGNAL-TO-I-PDU-MAPPING') || xml.includes('&#')),
+  );
 }
 
 /**
@@ -1296,8 +1434,8 @@ function mayContainDbcSource(xml: string): boolean {
  * WebView main thread while enforcing standard XML 1.0 + Namespaces 1.0 well-formedness.
  */
 export function parseDbcExtractMetadataFromArxml(xml: string): ParsedDbcExtractMetadata {
-  if (!mayContainDbcSource(xml)) {
-    return { signals: new Map(), frames: new Map() };
+  if (!mayContainExtractMetadata(xml)) {
+    return emptyParsedDbcExtractMetadata();
   }
   const state = createScannerState(xml);
   stepScanner(state, Number.POSITIVE_INFINITY);
@@ -1313,15 +1451,15 @@ export async function parseDbcExtractMetadataFromArxmlAsync(
   xml: string,
   options?: { budgetMs?: number; isCancelled?: () => boolean },
 ): Promise<ParsedDbcExtractMetadata> {
-  if (!mayContainDbcSource(xml)) {
-    return { signals: new Map(), frames: new Map() };
+  if (!mayContainExtractMetadata(xml)) {
+    return emptyParsedDbcExtractMetadata();
   }
   const budgetMs = options?.budgetMs ?? 8;
   const state = createScannerState(xml);
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   while (true) {
     if (options?.isCancelled?.()) {
-      return { signals: new Map(), frames: new Map() };
+      return emptyParsedDbcExtractMetadata();
     }
     const sliceStart = now();
     let done = false;

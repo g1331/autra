@@ -1,8 +1,10 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   FileDiff,
   FolderPlus,
@@ -16,14 +18,18 @@ import {
   StepForward,
   Trash2,
   Wrench,
+  X,
   XCircle,
 } from 'lucide-react';
 import { Badge, Banner, FilterBar, PageHeader, Section } from '../../shared/ui/Surfaces';
 import { TraceInstrument, traceIdentifier, traceDirection } from './TestbenchTraceInstrument';
+import { TestbenchTraceDecodeRow } from './TestbenchTraceDecodeRow';
 import { Button } from '../../shared/ui/Button';
 import { isMessage, message, useLocale } from '../../i18n';
 import type { Text } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
+import type { TestbenchCanSignalHandoff } from '../../app/shellState';
+import { useViewNavigationMemory } from '../../app/viewNavigationMemory';
 import type {
   DecodedSignalValue,
   TestbenchChannelMode,
@@ -48,6 +54,17 @@ import { iconSize } from '../../shared/ui/icons';
 import { BatchBar } from '../editing/ObjectEditor';
 import { GitDiffViewer, type SaveDiffFile } from '../delivery/GitDiffViewer';
 import { buildCommunicationModel } from './model';
+import {
+  isSameTestbenchProject,
+  isTraceRowExpandable,
+  reconcileExpandedTraceIds,
+  resolveTestbenchHandoff,
+  resolveTestbenchProjectIdentity,
+  resolveUniqueCommDefinitionJump,
+  type CommDefinitionJumpTarget,
+  type ExpandedTraceState,
+  type SameBuildSignalMetadata,
+} from './model/testbenchHandoff';
 import { formatHexIdentifier } from './bitLayout';
 import {
   formatPhysicalValue,
@@ -66,6 +83,7 @@ import { TestbenchFaultPanel } from './TestbenchFaultPanel';
 import { TestbenchBridgeReplayPanel } from './TestbenchBridgeReplayPanel';
 import { TestbenchUdsConsole, type UdsConsoleTab } from './TestbenchUdsConsole';
 import { TestbenchUdsMonitor } from './TestbenchUdsMonitor';
+import { useDbcExtractMeta } from './useDbcExtractMeta';
 import { TestbenchLinStimulus, type LinPrefillRequest } from './TestbenchLinStimulus';
 import {
   deriveDtcReadContextFromHistory,
@@ -566,11 +584,33 @@ function sessionLabel(
 
 export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const { t, text } = useLocale();
+  const { store: navMemory, projectKey: navProjectKey } = useViewNavigationMemory();
   const canPanelId = useId();
+  const traceDecodeIdPrefix = useId();
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const traceTableWrapRef = useRef<HTMLDivElement | null>(null);
+  const projectIdentity = useMemo(
+    () =>
+      resolveTestbenchProjectIdentity({
+        capabilities: c.capabilities,
+        memberProjectPath: c.memberProjectPath,
+        projection: c.projection,
+        workspace: c.workspace,
+      }),
+    [c.capabilities, c.memberProjectPath, c.projection, c.workspace],
+  );
+  const snapshot = c.testbenchSnapshot;
+  const capture = `${projectIdentity.projectKey}|${projectIdentity.workspaceEpoch ?? ''}|${c.testbenchBuildGeneration ?? 0}|${c.testbenchBuildFingerprint ?? ''}|${snapshot?.sessionId ?? ''}|${c.testbenchClearedBeforeId}`;
+  const [initialViewMemory] = useState(() => {
+    const saved = navMemory.getTestbench(navProjectKey);
+    return saved && saved.captureScope === capture ? saved : null;
+  });
+  const traceScrollTopRef = useRef<number>(initialViewMemory?.traceScrollTop ?? 0);
   const [stageContentWidth, setStageContentWidth] = useState<number | null>(null);
   const [compactPane, setCompactPane] = useState<CompactPane>(() =>
-    !c.testbenchFocus?.udsTab && c.testbenchFocus?.monitorTab ? 'monitor' : 'stimulus',
+    !c.testbenchFocus?.canSignal && !c.testbenchFocus?.udsTab && c.testbenchFocus?.monitorTab
+      ? 'monitor'
+      : 'stimulus',
   );
   const {
     collapsed: canCollapsed,
@@ -580,10 +620,36 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const linPrefillSeqRef = useRef(0);
   const focusRequestSeqRef = useRef(0);
   const handledFocusSeqRef = useRef(0);
+  const focusedHandoffKeyRef = useRef<string | null>(null);
   const [pendingFocusRequest, setPendingFocusRequest] = useState<{
     kind: 'uds-unlock' | 'lin-prefill' | 'monitor-summary';
     udsTab?: UdsConsoleTab;
     monitorTab?: MonitorTab;
+    seq: number;
+  } | null>(null);
+  const [activeCanHandoff, setActiveCanHandoff] = useState<{
+    requestId: number;
+    handoff: TestbenchCanSignalHandoff;
+  } | null>(() =>
+    c.testbenchFocus?.canSignal
+      ? {
+          requestId: c.testbenchFocus.requestId ?? 0,
+          handoff: c.testbenchFocus.canSignal,
+        }
+      : null,
+  );
+  const [pulsedSignalId, setPulsedSignalId] = useState<string | null>(null);
+  const [sentHandoffWatermark, setSentHandoffWatermark] = useState<{
+    captureScope: string;
+    frameId: string;
+    channelId: number;
+    canId: number;
+    extended: boolean;
+    afterTraceId: number;
+  } | null>(null);
+  const [highlightedTraceId, setHighlightedTraceId] = useState<number | null>(null);
+  const [pendingScrollTraceSeq, setPendingScrollTraceSeq] = useState<{
+    traceId: number;
     seq: number;
   } | null>(null);
   const [stimulusMode, setStimulusMode] = useState<StimulusMode>('configured');
@@ -602,7 +668,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   );
   const [nvResetConfirmOpen, setNvResetConfirmOpen] = useState<boolean>(false);
   const [monitorTab, setMonitorTab] = useState<MonitorTab>(
-    () => c.testbenchFocus?.monitorTab ?? 'traces',
+    () => c.testbenchFocus?.monitorTab ?? initialViewMemory?.monitorTab ?? 'traces',
   );
   const [appliedTestbenchFocus, setAppliedTestbenchFocus] = useState(c.testbenchFocus ?? null);
   const [localDidTarget, setLocalDidTarget] = useState<TestbenchDidTargetContext | null>(() =>
@@ -616,9 +682,25 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         }
       : (c.testbenchSelectedDid ?? null),
   );
-  const [currentId, setCurrentId] = useState<number | null>(null);
-  const [referenceId, setReferenceId] = useState<number | null>(null);
-  const [traceFilter, setTraceFilter] = useState<string>('ALL');
+  const [currentId, setCurrentId] = useState<number | null>(
+    () => initialViewMemory?.currentId ?? null,
+  );
+  const [referenceId, setReferenceId] = useState<number | null>(
+    () => initialViewMemory?.referenceId ?? null,
+  );
+  const [traceFilter, setTraceFilter] = useState<string>(
+    () => initialViewMemory?.traceFilter ?? 'ALL',
+  );
+  const [expandedTraceState, setExpandedTraceState] = useState<ExpandedTraceState>(() => ({
+    scope: capture,
+    ids: initialViewMemory ? [...initialViewMemory.expandedTraceIds] : [],
+  }));
+  const [jumpError, setJumpError] = useState<{
+    scope: string;
+    surface: 'trace-decode' | 'trace-table' | 'signals-table';
+    traceId?: number | null;
+    message: string;
+  } | null>(null);
   const [selectedStimulusBus, setSelectedStimulusBus] = useState<string>('');
   const [linPrefill, setLinPrefill] = useState<LinPrefillRequest | null>(null);
   const [expandedLinTraceIds, setExpandedLinTraceIds] = useState<Record<number, boolean>>({});
@@ -627,24 +709,43 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     const incoming = c.testbenchFocus ?? null;
     setAppliedTestbenchFocus(incoming);
     if (incoming) {
-      if (incoming.udsTab) setUdsConsoleTab(incoming.udsTab);
-      if (incoming.monitorTab) setMonitorTab(incoming.monitorTab);
-      if (incoming.udsTab) {
-        setCompactPane('stimulus');
-      } else if (incoming.monitorTab) {
-        setCompactPane('monitor');
-      }
-      if (incoming.didHex) {
-        setLocalDidTarget({
-          didHex: incoming.didHex,
-          didNumeric: incoming.didNumeric ?? null,
-          didName: incoming.didName ?? null,
-          expectedByteLength: incoming.expectedByteLength ?? null,
-          buildVersion: incoming.buildVersion ?? null,
+      if (incoming.canSignal) {
+        setActiveCanHandoff({
+          requestId: incoming.requestId ?? 0,
+          handoff: incoming.canSignal,
         });
+        setMonitorTab(incoming.monitorTab ?? 'traces');
+        setCompactPane('stimulus');
+        setSelectedStimulusBus('can');
+        setStimulusMode('configured');
+        setSentHandoffWatermark(null);
+        setHighlightedTraceId(null);
+      } else {
+        if (incoming.udsTab) setUdsConsoleTab(incoming.udsTab);
+        if (incoming.monitorTab) setMonitorTab(incoming.monitorTab);
+        if (incoming.udsTab) {
+          setCompactPane('stimulus');
+        } else if (incoming.monitorTab) {
+          setCompactPane('monitor');
+        }
+        if (incoming.didHex) {
+          setLocalDidTarget({
+            didHex: incoming.didHex,
+            didNumeric: incoming.didNumeric ?? null,
+            didName: incoming.didName ?? null,
+            expectedByteLength: incoming.expectedByteLength ?? null,
+            buildVersion: incoming.buildVersion ?? null,
+          });
+        }
       }
     }
   }
+
+  useEffect(() => {
+    if (activeCanHandoff && canCollapsed) {
+      setCanExpanded(true);
+    }
+  }, [activeCanHandoff, canCollapsed, setCanExpanded]);
 
   const hasWorkspace = Boolean(c.workspace);
   useEffect(() => {
@@ -750,6 +851,8 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
   const tree = useMemo(() => groupedObjectTree(c.projection?.objects ?? []), [c.projection]);
   const marks = useObjectMarks(c, tree);
+  const { scalingBySignal, signalsByPath, frameMetaByFrame, iSignalPathByMappingPath } =
+    useDbcExtractMeta(c.native, c.projection, { initialDelayMs: 0 });
   const comm = useMemo(
     () =>
       buildCommunicationModel(
@@ -758,11 +861,22 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         c.changes,
         marks,
         c.savedValues,
+        scalingBySignal,
+        frameMetaByFrame,
+        iSignalPathByMappingPath,
       ),
-    [c.projection, c.integrationInspection, c.changes, marks, c.savedValues],
+    [
+      c.projection,
+      c.integrationInspection,
+      c.changes,
+      marks,
+      c.savedValues,
+      scalingBySignal,
+      frameMetaByFrame,
+      iSignalPathByMappingPath,
+    ],
   );
 
-  const snapshot = c.testbenchSnapshot;
   const catalog = snapshot?.catalog ?? null;
   const channels = useMemo(() => catalog?.channels ?? [], [catalog]);
   const linChannels = useMemo(() => catalog?.linChannels ?? [], [catalog]);
@@ -800,6 +914,21 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     () => (catalog?.frames ?? []).filter((f) => f.direction === 'rx'),
     [catalog],
   );
+  const objectPathById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const obj of c.projection?.objects ?? []) {
+      map.set(obj.objectId, obj.path);
+    }
+    return map;
+  }, [c.projection]);
+  const catalogFrameById = useMemo(() => {
+    const map = new Map<string, TestbenchFrame>();
+    for (const frame of catalog?.frames ?? []) {
+      map.set(frame.id, frame);
+      if (frame.canIfPdu) map.set(frame.canIfPdu, frame);
+    }
+    return map;
+  }, [catalog]);
   const catalogSignalById = useMemo(() => {
     const map = new Map<string, TestbenchSignal>();
     for (const frame of catalog?.frames ?? []) {
@@ -810,24 +939,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     }
     return map;
   }, [catalog]);
-  const commScalingByName = useMemo(() => {
-    const map = new Map<string, { factor: string; offset: string; unit: string }>();
-    for (const frame of comm.frames) {
-      for (const sig of frame.signals) {
-        if (!sig.scalingMeta) continue;
-        map.set(sig.name, sig.scalingMeta);
-        if (sig.comSignalPath) map.set(sig.comSignalPath, sig.scalingMeta);
-      }
-    }
-    return map;
-  }, [comm.frames]);
-  const activeFrame = useMemo(() => {
-    if (!rxFrames.length) return null;
-    return rxFrames.find((f) => f.id === selectedFrameId) ?? rxFrames[0]!;
-  }, [rxFrames, selectedFrameId]);
 
-  const effectiveUnsaved =
-    c.unapplied || projectNeedsSave(c) || snapshot?.staleReason === 'unsaved_changes';
+  const hasUnappliedDrafts = Boolean(c.unapplied || c.changes.length > 0 || c.integrationUnapplied);
+  const needsProjectSave = projectNeedsSave(c) || snapshot?.staleReason === 'unsaved_changes';
+  const effectiveUnsaved = hasUnappliedDrafts || needsProjectSave;
   const externalChangedFiles = useMemo(
     () => snapshot?.externalChanges ?? [],
     [snapshot?.externalChanges],
@@ -841,6 +956,116 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
   const canInteract = isRunning && isFresh && !c.busy;
   const nativeBlocked = Boolean(c.executionReason) || !c.capabilities?.nativeExecution;
   const appNotInitialized = Boolean(c.workspace && !c.workspace.applicationInitialized);
+
+  const handoffResolution = useMemo(() => {
+    if (!activeCanHandoff) return null;
+    return resolveTestbenchHandoff({
+      handoff: activeCanHandoff.handoff,
+      currentProject: projectIdentity,
+      hasUnappliedDrafts,
+      needsSave: needsProjectSave,
+      hasExternalChanges,
+      appNotInitialized,
+      snapshot,
+      canInteract,
+    });
+  }, [
+    activeCanHandoff,
+    projectIdentity,
+    hasUnappliedDrafts,
+    needsProjectSave,
+    hasExternalChanges,
+    appNotInitialized,
+    snapshot,
+    canInteract,
+  ]);
+
+  const resolvedHandoffFrame =
+    handoffResolution?.status === 'resolved' ? handoffResolution.frame : null;
+  const resolvedHandoffSignal =
+    handoffResolution?.status === 'resolved' ? handoffResolution.signal : null;
+
+  const activeFrame = useMemo(() => {
+    if (activeCanHandoff) {
+      return resolvedHandoffFrame;
+    }
+    if (!rxFrames.length) return null;
+    return rxFrames.find((f) => f.id === selectedFrameId) ?? rxFrames[0]!;
+  }, [activeCanHandoff, resolvedHandoffFrame, rxFrames, selectedFrameId]);
+
+  const sameBuildMetadataBySignalId = useMemo(() => {
+    const map = new Map<string, SameBuildSignalMetadata>();
+    const signalFrameById = new Map<string, TestbenchFrame>();
+    for (const frame of catalog?.frames ?? []) {
+      for (const sig of frame.signals) {
+        const entry: SameBuildSignalMetadata = { catalogSignal: sig };
+        map.set(sig.id, entry);
+        signalFrameById.set(sig.id, frame);
+        if (sig.comSignalPath && sig.comSignalPath !== sig.id) {
+          map.set(sig.comSignalPath, entry);
+          signalFrameById.set(sig.comSignalPath, frame);
+        }
+      }
+    }
+    // Enrich with Extract DBC metadata (`valueDescriptions` + fallback scaling) ONLY when
+    // the current projection belongs to the same clean build, maps unambiguously to the exact
+    // canonical `comSignalPath`, and proves a canonical `<I-SIGNAL>` path in `signalsByPath`
+    // (never falling back to short signal names across channels).
+    if (isFresh && comm.frames.length > 0 && signalsByPath.size > 0) {
+      const candidatesBySignalKey = new Map<
+        string,
+        { iSignalPath: string | null; stagedOrModified: boolean }[]
+      >();
+      for (const frame of comm.frames) {
+        const frameCanIfPath = frame.objectId ? objectPathById.get(frame.objectId) : null;
+        for (const sig of frame.signals) {
+          const sigKey =
+            sig.comSignalPath ?? (sig.objectId ? objectPathById.get(sig.objectId) : null);
+          if (!sigKey || !map.has(sigKey)) continue;
+          const catFrame = signalFrameById.get(sigKey);
+          if (
+            catFrame &&
+            frameCanIfPath &&
+            catFrame.canIfPdu &&
+            catFrame.canIfPdu !== frameCanIfPath &&
+            catFrame.id !== frameCanIfPath
+          ) {
+            continue;
+          }
+          let list = candidatesBySignalKey.get(sigKey);
+          if (!list) candidatesBySignalKey.set(sigKey, (list = []));
+          list.push({
+            iSignalPath: sig.iSignalPath,
+            stagedOrModified: Boolean(sig.staged || sig.modified),
+          });
+        }
+      }
+      for (const [sigKey, candidates] of candidatesBySignalKey.entries()) {
+        if (candidates.length !== 1) continue;
+        const only = candidates[0]!;
+        if (only.stagedOrModified) continue;
+        if (!only.iSignalPath || !only.iSignalPath.startsWith('/')) continue;
+        const exactMeta = signalsByPath.get(only.iSignalPath);
+        if (!exactMeta) continue;
+        const existing = map.get(sigKey);
+        if (!existing) continue;
+        const enriched: SameBuildSignalMetadata = {
+          ...existing,
+          commScalingMeta: exactMeta,
+          valueDescriptions:
+            exactMeta.valueDescriptions && exactMeta.valueDescriptions.length > 0
+              ? exactMeta.valueDescriptions
+              : (existing.valueDescriptions ?? null),
+        };
+        map.set(sigKey, enriched);
+        const catId = existing.catalogSignal?.id;
+        if (catId && catId !== sigKey) {
+          map.set(catId, enriched);
+        }
+      }
+    }
+    return map;
+  }, [catalog, isFresh, comm.frames, objectPathById, signalsByPath]);
   // Configuration validation errors stay cleanly separated from transient build/tool failures
   // and external disk modifications so recovery actions are never locked out.
   const configErrorCount = useMemo(() => {
@@ -950,9 +1175,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       return tr.kind !== 'lin' && tr.channelName === traceFilter;
     });
   }, [unfilteredTraces, traceFilter]);
-  // Filtering is reversible. Only a new capture or removal from the underlying buffer expires a cursor.
-  const project = c.projection?.projectPath ?? c.projection?.workspaceEpoch ?? '';
-  const capture = `${project}|${c.testbenchBuildGeneration}|${snapshot?.sessionId ?? ''}`;
+  // Filtering is reversible. Only a new capture or removal from the underlying buffer expires cursors or expanded rows.
   const [cursorCapture, setCursorCapture] = useState(capture);
   if (cursorCapture !== capture) setCursorCapture(capture);
   if (
@@ -965,6 +1188,127 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     (cursorCapture !== capture || !unfilteredTraces.some((tr) => tr.id === referenceId))
   )
     setReferenceId(null);
+  const reconciledExpanded = reconcileExpandedTraceIds(
+    expandedTraceState,
+    capture,
+    unfilteredTraces,
+  );
+  if (reconciledExpanded !== expandedTraceState) {
+    setExpandedTraceState(reconciledExpanded);
+  }
+  const expandedTraceIdSet = useMemo(
+    () => new Set(reconciledExpanded.ids),
+    [reconciledExpanded.ids],
+  );
+  if (jumpError && jumpError.scope !== capture) {
+    setJumpError(null);
+  }
+  if (sentHandoffWatermark && sentHandoffWatermark.captureScope !== capture) {
+    setSentHandoffWatermark(null);
+  }
+  const lastSentHandoffTrace = useMemo(() => {
+    if (!sentHandoffWatermark || sentHandoffWatermark.captureScope !== capture) return null;
+    for (let i = unfilteredTraces.length - 1; i >= 0; i -= 1) {
+      const tr = unfilteredTraces[i]!;
+      if (tr.id <= sentHandoffWatermark.afterTraceId) break;
+      if (tr.kind !== 'can' && tr.kind !== 'reject') continue;
+      if (tr.direction.trim().toUpperCase() !== 'RX') continue;
+      const matchesFrame =
+        tr.frameId === sentHandoffWatermark.frameId ||
+        (tr.canId === sentHandoffWatermark.canId &&
+          tr.channelId === sentHandoffWatermark.channelId &&
+          tr.extended === sentHandoffWatermark.extended);
+      if (matchesFrame) return tr;
+    }
+    return null;
+  }, [sentHandoffWatermark, capture, unfilteredTraces]);
+
+  const resolvedHandoffFocusKey =
+    activeCanHandoff && resolvedHandoffFrame && resolvedHandoffSignal
+      ? `${activeCanHandoff.requestId}:${resolvedHandoffFrame.id}:${resolvedHandoffSignal.id}:${c.testbenchBuildGeneration ?? 0}`
+      : null;
+
+  useEffect(() => {
+    if (!resolvedHandoffFocusKey || !resolvedHandoffSignal) return;
+    if (focusedHandoffKeyRef.current === resolvedHandoffFocusKey) return;
+    focusedHandoffKeyRef.current = resolvedHandoffFocusKey;
+    const stage = stageRef.current;
+    if (!stage) return;
+    const items = Array.from(
+      stage.querySelectorAll<HTMLElement>('.tb-signal-item[data-signal-id]'),
+    );
+    const targetItem = items.find(
+      (el) => el.getAttribute('data-signal-id') === resolvedHandoffSignal.id,
+    );
+    if (!targetItem) return;
+    if (typeof targetItem.scrollIntoView === 'function') {
+      targetItem.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+    const focusControl =
+      targetItem.querySelector<HTMLElement>('input:not([type="range"]), button:not(:disabled)') ??
+      targetItem.querySelector<HTMLElement>('input, button');
+    if (focusControl && typeof focusControl.focus === 'function') {
+      focusControl.focus();
+    }
+    const timer = window.setTimeout(() => {
+      setPulsedSignalId((prev) => (prev === resolvedHandoffSignal.id ? null : prev));
+    }, 1400);
+    return () => window.clearTimeout(timer);
+  }, [resolvedHandoffFocusKey, resolvedHandoffSignal]);
+
+  const [lastPulsedFocusKey, setLastPulsedFocusKey] = useState<string | null>(null);
+  if (resolvedHandoffFocusKey && resolvedHandoffFocusKey !== lastPulsedFocusKey) {
+    setLastPulsedFocusKey(resolvedHandoffFocusKey);
+    if (resolvedHandoffFrame) setSelectedFrameId(resolvedHandoffFrame.id);
+    if (resolvedHandoffSignal) {
+      setActiveSignalId(resolvedHandoffSignal.id);
+      setPulsedSignalId(resolvedHandoffSignal.id);
+    }
+  } else if (!resolvedHandoffFocusKey && lastPulsedFocusKey !== null) {
+    setLastPulsedFocusKey(null);
+  }
+
+  useLayoutEffect(() => {
+    const wrap = traceTableWrapRef.current;
+    if (!wrap || !initialViewMemory || initialViewMemory.traceScrollTop <= 0) return;
+    wrap.scrollTop = initialViewMemory.traceScrollTop;
+  }, [initialViewMemory]);
+
+  useEffect(() => {
+    if (!pendingScrollTraceSeq) return;
+    const wrap = traceTableWrapRef.current;
+    if (!wrap) return;
+    const row = Array.from(wrap.querySelectorAll<HTMLElement>('tbody tr[data-trace-id]')).find(
+      (el) => Number(el.getAttribute('data-trace-id')) === pendingScrollTraceSeq.traceId,
+    );
+    if (row && typeof row.scrollIntoView === 'function') {
+      row.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+    }
+  }, [pendingScrollTraceSeq, monitorTab, compactPane]);
+
+  useEffect(() => {
+    if (!c.workspace) return;
+    navMemory.setTestbench(navProjectKey, {
+      captureScope: capture,
+      expandedTraceIds: reconciledExpanded.ids,
+      referenceId,
+      currentId,
+      traceFilter,
+      traceScrollTop: traceScrollTopRef.current,
+      monitorTab,
+    });
+  }, [
+    c.workspace,
+    navMemory,
+    navProjectKey,
+    capture,
+    reconciledExpanded.ids,
+    referenceId,
+    currentId,
+    traceFilter,
+    monitorTab,
+  ]);
+
   const current =
     currentId === null ? visibleTraces[0] : visibleTraces.find((tr) => tr.id === currentId);
   const reference = visibleTraces.find((tr) => tr.id === referenceId);
@@ -1050,7 +1394,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     }
     return { errors, byteCounts, floatHex, hasError };
   }, [activeFrame, signalDrafts, t]);
-  const canSendConfigured = canInteract && !signalValidation.hasError;
+  const canSendConfigured =
+    canInteract &&
+    Boolean(activeFrame) &&
+    !signalValidation.hasError &&
+    (!activeCanHandoff || handoffResolution?.status === 'resolved');
 
   const activeSignal = useMemo(() => {
     if (!activeFrame || !activeFrame.signals.length) return null;
@@ -1058,8 +1406,12 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
       const matched = activeFrame.signals.find((sig) => sig.id === activeSignalId);
       if (matched) return matched;
     }
+    if (resolvedHandoffSignal) {
+      const matchedHandoff = activeFrame.signals.find((sig) => sig.id === resolvedHandoffSignal.id);
+      if (matchedHandoff) return matchedHandoff;
+    }
     return activeFrame.signals.length === 1 ? activeFrame.signals[0]! : null;
-  }, [activeFrame, activeSignalId]);
+  }, [activeFrame, activeSignalId, resolvedHandoffSignal]);
 
   const highlightedByteList = useMemo(() => {
     if (!activeFrame || !activeSignal) return [];
@@ -1112,37 +1464,121 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
     window.setTimeout(() => setPreviewCopied(false), 1500);
   };
 
-  const resolveCommJump = (
-    channelName: string,
-    frameName?: string | null,
-    canId?: number | null,
-    signalName?: string | null,
-  ) => {
-    const matchedFrame = comm.frames.find((frame) => {
-      if (frameName && frame.name === frameName) return true;
-      if (canId != null) {
-        const parsed = frame.canIdRaw.trim().toLowerCase().startsWith('0x')
-          ? Number.parseInt(frame.canIdRaw, 16)
-          : Number.parseInt(frame.canIdRaw, 10);
-        if (parsed === canId) return true;
-      }
-      return false;
+  const toggleTraceExpanded = (traceId: number) => {
+    setExpandedTraceState((prev) => {
+      const base = prev.scope === capture ? prev : { scope: capture, ids: [] };
+      const exists = base.ids.includes(traceId);
+      const nextIds = exists ? base.ids.filter((id) => id !== traceId) : [...base.ids, traceId];
+      return { scope: capture, ids: nextIds };
     });
-    const matchedSignal =
-      matchedFrame && signalName
-        ? matchedFrame.signals.find((sig) => sig.name === signalName)
-        : matchedFrame?.signals[0];
-    const targetChannel = matchedFrame?.channelId ?? comm.channels[0]?.id ?? channelName;
+  };
+
+  const handleReturnToCommHandoff = () => {
+    if (!activeCanHandoff) return;
+    const ret = activeCanHandoff.handoff.returnCommFocus;
+    if (typeof c.focusCommunication === 'function') {
+      c.focusCommunication(ret);
+    } else {
+      c.setCommFocus(ret);
+      c.openDocument({ kind: 'communication' });
+    }
+  };
+
+  const handleViewSentHandoffTrace = () => {
+    if (!lastSentHandoffTrace) return;
+    setMonitorTab('traces');
+    if (traceFilter !== 'ALL' && !visibleTraces.some((tr) => tr.id === lastSentHandoffTrace.id)) {
+      setTraceFilter('ALL');
+    }
+    setCompactPane('monitor');
+    setHighlightedTraceId(lastSentHandoffTrace.id);
+    setPendingScrollTraceSeq({
+      traceId: lastSentHandoffTrace.id,
+      seq: ++focusRequestSeqRef.current,
+    });
+  };
+
+  const handleCommDefinitionJump = (
+    target: CommDefinitionJumpTarget,
+    surface: 'trace-decode' | 'trace-table' | 'signals-table',
+    traceId?: number | null,
+  ) => {
+    const catalogChannel =
+      (target.channelId != null
+        ? channels.find((ch) => ch.controllerId === target.channelId)
+        : undefined) ??
+      (target.channelName ? channels.find((ch) => ch.name === target.channelName) : undefined) ??
+      null;
+    const catFrame = target.frameId ? (catalogFrameById.get(target.frameId) ?? null) : null;
+    const expectedProject = activeCanHandoff
+      ? {
+          projectKey: activeCanHandoff.handoff.projectKey,
+          projectPath: activeCanHandoff.handoff.projectPath ?? null,
+          projectRoot: activeCanHandoff.handoff.projectRoot ?? null,
+          workspaceEpoch: activeCanHandoff.handoff.workspaceEpoch ?? null,
+          workspaceName: activeCanHandoff.handoff.workspaceName ?? null,
+        }
+      : null;
+    const result = resolveUniqueCommDefinitionJump({
+      comm,
+      objectPathById,
+      currentProject: projectIdentity,
+      expectedProject,
+      target: {
+        ...target,
+        framePath: target.framePath ?? catFrame?.framePath ?? null,
+        catalogChannel,
+      },
+    });
+    if (!result.ok) {
+      setJumpError({
+        scope: capture,
+        surface,
+        traceId: traceId ?? null,
+        message: t('editor.testbench.traceDecode.cannotLocateDefinition'),
+      });
+      return;
+    }
+    setJumpError(null);
+    navMemory.setTestbench(navProjectKey, {
+      captureScope: capture,
+      expandedTraceIds: reconciledExpanded.ids,
+      referenceId,
+      currentId,
+      traceFilter,
+      traceScrollTop: traceScrollTopRef.current,
+      monitorTab,
+    });
     c.setCommFocus({
-      channel: targetChannel,
-      frameId: matchedFrame?.id,
-      signalId: matchedSignal?.id,
+      channel: result.channel,
+      frameId: result.frameId,
+      ...(result.signalId ? { signalId: result.signalId } : {}),
     });
     c.openDocument({ kind: 'communication' });
   };
 
   const handleSendConfiguredFrame = () => {
     if (!activeFrame || !canSendConfigured) return;
+    if (activeCanHandoff) {
+      const sameProject = isSameTestbenchProject(
+        {
+          projectKey: activeCanHandoff.handoff.projectKey,
+          projectPath: activeCanHandoff.handoff.projectPath ?? null,
+          projectRoot: activeCanHandoff.handoff.projectRoot ?? null,
+          workspaceEpoch: activeCanHandoff.handoff.workspaceEpoch ?? null,
+        },
+        projectIdentity,
+      );
+      if (
+        !sameProject ||
+        !isRunning ||
+        !isFresh ||
+        handoffResolution?.status !== 'resolved' ||
+        handoffResolution.frame.id !== activeFrame.id
+      ) {
+        return;
+      }
+    }
     const signalValues: Record<string, number> = {};
     const typedSignalValues: Record<string, TestbenchSignalValue> = {};
     for (const sig of activeFrame.signals) {
@@ -1171,6 +1607,16 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
         signalValues[sig.id] = parsed.value;
         typedSignalValues[sig.id] = { kind: 'integer', value: parsed.value };
       }
+    }
+    if (activeCanHandoff && handoffResolution?.status === 'resolved') {
+      setSentHandoffWatermark({
+        captureScope: capture,
+        frameId: activeFrame.id,
+        channelId: activeFrame.channelId,
+        canId: activeFrame.canId,
+        extended: activeFrame.extended,
+        afterTraceId: unfilteredTraces.at(-1)?.id ?? 0,
+      });
     }
     c.sendVirtualEcuCan({
       channelId: activeFrame.channelId,
@@ -2157,8 +2603,244 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                     onStepMs={(ms) => c.stepVirtualEcu(ms)}
                   />
                 ) : stimulusMode === 'configured' ? (
-                  activeFrame ? (
+                  activeCanHandoff && handoffResolution?.status === 'blocked' ? (
+                    (() => {
+                      const handoff = activeCanHandoff.handoff;
+                      const blockReason = handoffResolution.reason;
+                      const canReturnOriginalProject = Boolean(
+                        blockReason === 'project-mismatch' &&
+                        handoff.projectPath &&
+                        typeof c.openMemberProjectPath === 'function',
+                      );
+                      const targetIdLabel =
+                        handoff.canId !== null
+                          ? formatCanIdLabel(handoff.canId, handoff.extended)
+                          : '—';
+                      const guardTitle =
+                        blockReason === 'project-mismatch'
+                          ? t('editor.testbench.handoff.projectMismatchTitle')
+                          : blockReason === 'unapplied-changes'
+                            ? t('editor.testbench.handoff.unappliedTitle')
+                            : blockReason === 'unsaved-project'
+                              ? t('editor.testbench.handoff.unsavedTitle')
+                              : blockReason === 'external-changes'
+                                ? t('editor.testbench.handoff.externalChangesTitle')
+                                : blockReason === 'app-not-initialized'
+                                  ? t('editor.testbench.handoff.appNotInitTitle')
+                                  : blockReason === 'not-built'
+                                    ? t('editor.testbench.handoff.notBuiltTitle')
+                                    : blockReason === 'build-stale'
+                                      ? t('editor.testbench.handoff.buildStaleTitle')
+                                      : t('editor.testbench.handoff.targetUnresolvedTitle');
+                      const guardDetail =
+                        blockReason === 'project-mismatch'
+                          ? t('editor.testbench.handoff.projectMismatchDetail', {
+                              expected:
+                                handoff.workspaceName ?? handoff.projectPath ?? handoff.projectKey,
+                              current:
+                                projectIdentity.workspaceName ??
+                                projectIdentity.projectPath ??
+                                projectIdentity.projectKey,
+                            })
+                          : blockReason === 'unapplied-changes'
+                            ? t('editor.testbench.handoff.unappliedDetail')
+                            : blockReason === 'unsaved-project'
+                              ? t('editor.testbench.handoff.unsavedDetail')
+                              : blockReason === 'external-changes'
+                                ? t('editor.testbench.handoff.externalChangesDetail')
+                                : blockReason === 'app-not-initialized'
+                                  ? t('editor.testbench.handoff.appNotInitDetail')
+                                  : blockReason === 'not-built'
+                                    ? t('editor.testbench.handoff.notBuiltDetail')
+                                    : blockReason === 'build-stale'
+                                      ? t('editor.testbench.handoff.buildStaleDetail')
+                                      : t('editor.testbench.handoff.targetUnresolvedDetail');
+                      const primaryLabel =
+                        blockReason === 'project-mismatch'
+                          ? canReturnOriginalProject
+                            ? t('editor.testbench.handoff.actionReturnProject')
+                            : t('editor.testbench.handoff.actionReselectSignal')
+                          : blockReason === 'unapplied-changes'
+                            ? t('editor.testbench.handoff.actionReturnApply')
+                            : blockReason === 'unsaved-project'
+                              ? t('editor.testbench.handoff.actionSaveProject')
+                              : blockReason === 'external-changes'
+                                ? t('action.viewExternalDiff')
+                                : blockReason === 'app-not-initialized'
+                                  ? t('editor.testbench.handoff.actionInitApp')
+                                  : blockReason === 'not-built'
+                                    ? t('editor.testbench.handoff.actionBuildEcu')
+                                    : blockReason === 'build-stale'
+                                      ? t('editor.testbench.handoff.actionRebuildEcu')
+                                      : t('editor.testbench.handoff.actionBackToSignal');
+                      const primaryDisabled =
+                        blockReason === 'not-built' || blockReason === 'build-stale'
+                          ? !canBuild
+                          : Boolean(c.busy);
+                      const primaryDisabledReason =
+                        blockReason === 'not-built' || blockReason === 'build-stale'
+                          ? buildDisabledReason
+                          : busyReason;
+                      const onPrimaryAction = () => {
+                        if (blockReason === 'project-mismatch') {
+                          if (canReturnOriginalProject && handoff.projectPath) {
+                            void c.openMemberProjectPath(handoff.projectPath);
+                          } else {
+                            setActiveCanHandoff(null);
+                            c.openDocument({ kind: 'communication' });
+                          }
+                        } else if (blockReason === 'unapplied-changes') {
+                          handleReturnToCommHandoff();
+                        } else if (blockReason === 'unsaved-project') {
+                          c.requestSave();
+                        } else if (blockReason === 'external-changes') {
+                          c.inspectExternalSourceChanges();
+                        } else if (blockReason === 'app-not-initialized') {
+                          void c.previewApplicationInitialization();
+                        } else if (blockReason === 'not-built' || blockReason === 'build-stale') {
+                          c.buildTestbenchEcu();
+                        } else {
+                          handleReturnToCommHandoff();
+                        }
+                      };
+                      return (
+                        <div
+                          className={`tb-handoff-guard${blockReason === 'project-mismatch' || blockReason === 'target-unresolved' ? ' is-error' : ' is-warning'}`}
+                          role="alert"
+                          data-testid="tb-handoff-guard"
+                          data-handoff-block-reason={blockReason}
+                        >
+                          <div className="tb-handoff-guard-head">
+                            <span className="tb-handoff-guard-title">
+                              <AlertTriangle size={iconSize.inline} aria-hidden="true" />
+                              <span>{guardTitle}</span>
+                            </span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="tb-handoff-dismiss-btn"
+                              data-testid="tb-handoff-dismiss"
+                              onClick={() => {
+                                setActiveCanHandoff(null);
+                                setSentHandoffWatermark(null);
+                              }}
+                            >
+                              {t('editor.testbench.handoff.dismissPreselection')}
+                            </Button>
+                          </div>
+                          <div className="tb-handoff-target-meta mono">
+                            <Badge tone="rx" emphasis="inline">
+                              RX
+                            </Badge>
+                            <span>{handoff.channelName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{handoff.frameName}</span>
+                            <span aria-hidden="true">·</span>
+                            <strong>{handoff.signalName}</strong>
+                            <span aria-hidden="true">·</span>
+                            <span>
+                              {targetIdLabel} · {handoff.dlc}B{handoff.fd ? ' FD' : ''}
+                            </span>
+                          </div>
+                          <p className="tb-handoff-guard-detail" data-copy-role="diagnostic">
+                            {guardDetail}
+                          </p>
+                          <div className="tb-handoff-guard-actions">
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              disabled={primaryDisabled}
+                              disabledReason={primaryDisabledReason}
+                              title={primaryDisabledReason}
+                              data-testid="tb-handoff-primary-action"
+                              onClick={onPrimaryAction}
+                            >
+                              {primaryLabel}
+                            </Button>
+                            {canReturnOriginalProject ? (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                data-testid="tb-handoff-reselect-btn"
+                                onClick={() => {
+                                  setActiveCanHandoff(null);
+                                  c.openDocument({ kind: 'communication' });
+                                }}
+                              >
+                                {t('editor.testbench.handoff.actionReselectSignal')}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : activeFrame ? (
                     <>
+                      {activeCanHandoff &&
+                      handoffResolution?.status === 'resolved' &&
+                      resolvedHandoffSignal ? (
+                        <div
+                          className={`tb-handoff-ready-strip${
+                            handoffResolution.runtimeState === 'running' ? ' is-running' : ''
+                          }`}
+                          role="status"
+                          data-testid="tb-handoff-ready-strip"
+                          data-handoff-runtime={handoffResolution.runtimeState}
+                        >
+                          <div className="tb-handoff-ready-main">
+                            <Badge
+                              tone={
+                                handoffResolution.runtimeState === 'running' ? 'success' : 'neutral'
+                              }
+                              emphasis="inline"
+                            >
+                              {handoffResolution.runtimeState === 'running'
+                                ? t('editor.testbench.handoff.readyRunningStatus')
+                                : t('editor.testbench.handoff.readyStoppedStatus')}
+                            </Badge>
+                            <span className="tb-handoff-ready-target mono">
+                              {activeFrame.channelName} · {activeFrame.name} ·{' '}
+                              <strong>{resolvedHandoffSignal.name}</strong>
+                            </span>
+                          </div>
+                          <div className="tb-handoff-ready-actions">
+                            {handoffResolution.runtimeState === 'ready-stopped' ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                icon={<Play size={iconSize.inline - 1} aria-hidden="true" />}
+                                disabled={!canStart}
+                                disabledReason={startDisabledReason}
+                                title={startDisabledReason}
+                                data-testid="tb-handoff-primary-action"
+                                onClick={() => c.startVirtualEcu()}
+                              >
+                                {t('action.startVirtualEcu')}
+                              </Button>
+                            ) : null}
+                            {isCompactLayout && lastSentHandoffTrace ? (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                data-testid="tb-view-sent-trace-btn"
+                                onClick={handleViewSentHandoffTrace}
+                              >
+                                {t('editor.testbench.handoff.viewThisTrace')}
+                              </Button>
+                            ) : null}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<ArrowLeft size={iconSize.inline - 2} aria-hidden="true" />}
+                              data-testid="tb-handoff-return-comm"
+                              onClick={handleReturnToCommHandoff}
+                            >
+                              {t('editor.testbench.handoff.actionBackToSignal')}
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
+
                       <div className="tb-field-row">
                         <span className="tb-field-label">{t('editor.testbench.selectFrame')}</span>
                         <SelectField
@@ -2166,6 +2848,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                           ariaLabel={t('editor.testbench.selectFrame')}
                           value={activeFrame.id}
                           onValueChange={(nextId) => {
+                            if (activeCanHandoff && nextId !== activeFrame.id) {
+                              setActiveCanHandoff(null);
+                              setSentHandoffWatermark(null);
+                            }
                             setSelectedFrameId(nextId);
                             setActiveSignalId(null);
                             setPreviewExpanded(false);
@@ -2234,8 +2920,7 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               kind === 'integer'
                                 ? resolveSignalScaling(
                                     sig,
-                                    commScalingByName.get(sig.id) ??
-                                      commScalingByName.get(sig.name) ??
+                                    sameBuildMetadataBySignalId.get(sig.id)?.commScalingMeta ??
                                       null,
                                   )
                                 : null;
@@ -2256,13 +2941,17 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                               sliderValue !== null
                                 ? formatSliderValueText(sliderValue, rawUnit, scaling)
                                 : undefined;
+                            const isHandoffTargetSig = resolvedHandoffSignal?.id === sig.id;
+                            const isPulsedSig = pulsedSignalId === sig.id;
                             const rowLayoutClass =
                               kind !== 'integer' || !sliderConfig?.supported ? ' is-typed' : '';
                             return (
                               <div
                                 key={sig.id}
-                                className="tb-signal-item"
+                                className={`tb-signal-item${isHandoffTargetSig ? ' is-handoff-target' : ''}${isPulsedSig ? ' is-handoff-pulse' : ''}`}
                                 data-testid={`tb-signal-row-${sig.name}`}
+                                data-signal-id={sig.id}
+                                data-handoff-target={isHandoffTargetSig ? 'true' : undefined}
                                 data-signal-kind={kind}
                                 data-signal-group={sig.signalGroup ?? undefined}
                               >
@@ -2656,6 +3345,11 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
 
                       <div className="tb-action-bar">
                         <Button
+                          variant={
+                            handoffResolution?.status === 'resolved' && canInteract
+                              ? 'primary'
+                              : 'secondary'
+                          }
                           icon={<Send size={iconSize.inline} aria-hidden="true" />}
                           disabled={!canSendConfigured}
                           disabledReason={interactDisabledReason}
@@ -2994,6 +3688,10 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                         onClick={() => {
                           setCurrentId(null);
                           setReferenceId(null);
+                          setExpandedTraceState({ scope: capture, ids: [] });
+                          setJumpError(null);
+                          setSentHandoffWatermark(null);
+                          setHighlightedTraceId(null);
                           c.clearTestbenchTraces();
                         }}
                       >
@@ -3001,6 +3699,24 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                       </Button>
                     </div>
                   </FilterBar>
+                  {jumpError && jumpError.surface === 'trace-table' ? (
+                    <div
+                      className="tb-jump-unresolved-bar"
+                      role="status"
+                      data-testid="tb-jump-unresolved-notice"
+                    >
+                      <AlertTriangle size={iconSize.inline - 2} aria-hidden="true" />
+                      <span>{jumpError.message}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="tb-trace-decode-dismiss-btn"
+                        icon={<X size={iconSize.inline - 2} aria-hidden="true" />}
+                        aria-label={t('action.close')}
+                        onClick={() => setJumpError(null)}
+                      />
+                    </div>
+                  ) : null}
                   {(current || currentId !== null) && (
                     <TraceInstrument
                       locked={currentId !== null}
@@ -3011,273 +3727,408 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
                     />
                   )}
                   <div
+                    ref={traceTableWrapRef}
                     className="tb-table-wrap"
                     data-testid="tb-trace-list"
                     tabIndex={0}
                     role="region"
                     aria-label={t('editor.testbench.traceTableRegionAria')}
+                    onScroll={(event) => {
+                      const nextTop = event.currentTarget.scrollTop;
+                      traceScrollTopRef.current = nextTop;
+                      navMemory.patchTestbench(navProjectKey, { traceScrollTop: nextTop });
+                    }}
                   >
                     {visibleTraces.length > 0 ? (
-                      <table className="tb-trace-table">
-                        <thead>
-                          <tr>
-                            <th className="tb-col-epoch">{t('editor.testbench.colEpoch')}</th>
-                            <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
-                            <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
-                            <th className="tb-col-id">{t('editor.testbench.colCanId')}</th>
-                            <th className="tb-col-dlc">{t('editor.testbench.colDlc')}</th>
-                            <th className="tb-col-payload">{t('editor.testbench.colPayload')}</th>
-                            <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {visibleTraces.map((tr: TestbenchTraceEntry) => {
-                            const rowClass =
-                              tr.kind === 'uds_positive'
-                                ? 'tb-row-uds-pos'
-                                : tr.kind === 'uds_negative'
-                                  ? 'tb-row-uds-neg'
-                                  : tr.kind === 'reject'
-                                    ? 'tb-row-reject'
-                                    : tr.kind === 'nm'
-                                      ? 'tb-row-nm'
-                                      : tr.kind === 'gateway'
-                                        ? 'tb-row-gw'
-                                        : tr.kind === 'system'
-                                          ? 'tb-row-sys'
-                                          : undefined;
-                            const direction = traceDirection(tr);
-                            const dirClass =
-                              direction === 'Tx'
-                                ? 'tb-dir-tx'
-                                : direction === 'Rx'
-                                  ? 'tb-dir-rx'
-                                  : 'tb-dir-sys';
-                            const isLinTrace = tr.kind === 'lin' && Boolean(tr.lin);
-                            const linDetails = tr.lin ?? null;
-                            const linExpanded = Boolean(expandedLinTraceIds[tr.id]);
-                            const linStatusBadge = linDetails
-                              ? linDetails.receptionStatus === 'RX_NO_RESPONSE'
-                                ? {
-                                    cls: 'is-warn',
-                                    label: t('editor.testbench.lin.statusNoResponse'),
-                                  }
-                                : linDetails.receptionStatus === 'RX_ERROR'
-                                  ? {
-                                      cls: 'is-err',
-                                      label: t('editor.testbench.lin.statusChecksumError'),
-                                    }
-                                  : linDetails.receptionStatus === 'SLEEP_FRAME'
-                                    ? {
-                                        cls: 'is-muted',
-                                        label: t('editor.testbench.lin.statusSleepFrame'),
-                                      }
-                                    : linDetails.receptionStatus === 'TX_OK' ||
-                                        linDetails.receptionStatus === 'RX_OK' ||
-                                        linDetails.receptionStatus === 'OPERATIONAL'
-                                      ? { cls: 'is-ok', label: t('editor.testbench.lin.statusOk') }
-                                      : {
-                                          cls: 'is-muted',
-                                          label: t('editor.testbench.lin.statusUnknown'),
-                                        }
-                              : null;
-                            const linPrefillFrame =
-                              isLinTrace && linDetails
-                                ? (linChannels
-                                    .find((ch) => ch.channelKey === linDetails.channelKey)
-                                    ?.frames.find(
-                                      (f) =>
-                                        f.frameId === linDetails.frameId &&
-                                        f.slaveResponseSupported,
-                                    ) ?? null)
-                                : null;
-                            const canJump =
-                              !isLinTrace &&
-                              tr.canId != null &&
-                              (tr.kind === 'can' || tr.kind === 'gateway');
-                            return (
-                              <tr
-                                key={tr.id}
-                                className={rowClass}
-                                data-current={current?.id === tr.id || undefined}
-                                data-reference={reference?.id === tr.id || undefined}
-                                data-testid={isLinTrace ? `tb-lin-trace-${tr.id}` : undefined}
-                                onClick={
-                                  isLinTrace
-                                    ? () =>
-                                        setExpandedLinTraceIds((prev) => ({
-                                          ...prev,
-                                          [tr.id]: !prev[tr.id],
-                                        }))
-                                    : undefined
-                                }
-                              >
-                                <td className="mono tb-col-epoch">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="tb-pin"
-                                    icon={<Pin size={14} />}
-                                    aria-pressed={reference?.id === tr.id}
-                                    aria-label={t('editor.testbench.reference', { id: tr.id })}
-                                    title={t('editor.testbench.reference', { id: tr.id })}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      setReferenceId(reference?.id === tr.id ? null : tr.id);
-                                    }}
-                                  />
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="tb-time"
-                                    aria-label={`${t('editor.testbench.currentFrame')} #${tr.id} · ${tr.epochMs} ms`}
-                                    aria-current={current?.id === tr.id || undefined}
-                                    aria-pressed={currentId === tr.id}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      setCurrentId(currentId === tr.id ? null : tr.id);
-                                    }}
-                                  >
-                                    {tr.epochMs} ms
-                                  </Button>
-                                </td>
-                                <td className="mono tb-col-ch">{tr.channelName}</td>
-                                <td className={`mono tb-col-dir ${dirClass}`}>{tr.direction}</td>
-                                <td className="mono tb-col-id">
-                                  {traceIdentifier(tr)}
-                                  {tr.fd ? ' FD' : ''}
-                                </td>
-                                <td className="mono tb-col-dlc">
-                                  {isLinTrace || tr.canId != null ? `${tr.dlc} B` : '—'}
-                                </td>
-                                <td className="tb-col-payload">
-                                  {isLinTrace && linDetails ? (
-                                    <>
-                                      <div className="tb-lin-payload">
-                                        {linStatusBadge ? (
-                                          <span
-                                            className={`tb-lin-status-badge ${linStatusBadge.cls}`}
-                                            data-testid={`tb-lin-status-${tr.id}`}
-                                          >
-                                            {linStatusBadge.label}
-                                          </span>
-                                        ) : null}
-                                        {linDetails.receptionStatus === 'RX_NO_RESPONSE' ? (
-                                          <span className="mono secondary">—</span>
-                                        ) : !linDetails.payloadValid && linDetails.hasWireBytes ? (
-                                          <span
-                                            className="mono tb-invalid-wire"
-                                            data-testid={`tb-lin-wire-invalid-${tr.id}`}
-                                          >
-                                            {t('editor.testbench.lin.wireBytesNote', {
-                                              bytes: tr.payloadHex,
-                                            })}
-                                          </span>
-                                        ) : (
-                                          <span className="tb-payload-hex mono">
-                                            {tr.payloadHex}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <div className="tb-payload-summary">{tr.summary}</div>
-                                      {linExpanded ? (
-                                        <div
-                                          className="tb-lin-trace-expand mono"
-                                          data-testid={`tb-lin-expand-${tr.id}`}
-                                        >
-                                          <span>
-                                            {t('editor.testbench.lin.tracePid')}: 0x
-                                            {linDetails.pid
-                                              .toString(16)
-                                              .toUpperCase()
-                                              .padStart(2, '0')}
-                                          </span>
-                                          <span>
-                                            {t('editor.testbench.lin.traceChecksum')}:{' '}
-                                            {linDetails.checksumModel} (0x
-                                            {linDetails.wireChecksum
-                                              .toString(16)
-                                              .toUpperCase()
-                                              .padStart(2, '0')}
-                                            )
-                                          </span>
-                                          {linDetails.scheduleHandle != null ? (
-                                            <span>
-                                              {t('editor.testbench.lin.traceSlot')}:{' '}
-                                              {linDetails.scheduleName ??
-                                                `#${linDetails.scheduleHandle}`}
-                                              {linDetails.entryIndex != null
-                                                ? ` #${linDetails.entryIndex}`
-                                                : ''}
-                                            </span>
-                                          ) : null}
-                                          <span>
-                                            {t('editor.testbench.lin.traceSeq')}: #
-                                            {linDetails.sequence}
-                                          </span>
-                                        </div>
-                                      ) : null}
-                                    </>
-                                  ) : (
-                                    <>
-                                      <div className="tb-payload-hex mono">{tr.payloadHex}</div>
-                                      <div className="tb-payload-summary">{tr.summary}</div>
-                                    </>
-                                  )}
-                                </td>
-                                <td className="tb-col-action">
-                                  {canJump ? (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="tb-jump-btn"
-                                      onClick={() =>
-                                        resolveCommJump(
-                                          tr.channelName,
-                                          tr.frameName,
-                                          tr.canId,
-                                          tr.signals[0]?.signalName,
-                                        )
-                                      }
-                                    >
-                                      {t('editor.testbench.jumpBitGrid')}
-                                    </Button>
-                                  ) : linPrefillFrame && linDetails ? (
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="tb-jump-btn"
-                                      data-testid={`tb-lin-prefill-${tr.id}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setCanExpanded(true);
-                                        setSelectedStimulusBus(`lin:${linDetails.channelKey}`);
-                                        setLinPrefill({
-                                          channelKey: linDetails.channelKey,
-                                          frameId: linDetails.frameId,
-                                          payloadHex: linDetails.payloadValid ? tr.payloadHex : '',
-                                          seq: ++linPrefillSeqRef.current,
-                                        });
-                                        if (isCompactLayout) {
-                                          setCompactPane('stimulus');
-                                        }
-                                        setPendingFocusRequest({
-                                          kind: 'lin-prefill',
-                                          seq: ++focusRequestSeqRef.current,
-                                        });
-                                      }}
-                                    >
-                                      {t('editor.testbench.lin.prefillResponse')}
-                                    </Button>
-                                  ) : (
-                                    <span className="secondary">—</span>
-                                  )}
-                                </td>
+                      (() => {
+                        const hasAnyExpandableTrace = visibleTraces.some((item) =>
+                          isTraceRowExpandable(item),
+                        );
+                        return (
+                          <table className="tb-trace-table">
+                            <thead>
+                              <tr>
+                                <th className="tb-col-epoch">{t('editor.testbench.colEpoch')}</th>
+                                <th className="tb-col-ch">{t('editor.testbench.colChannel')}</th>
+                                <th className="tb-col-dir">{t('editor.testbench.colDir')}</th>
+                                <th className="tb-col-id">{t('editor.testbench.colCanId')}</th>
+                                <th className="tb-col-dlc">{t('editor.testbench.colDlc')}</th>
+                                <th className="tb-col-payload">
+                                  {t('editor.testbench.colPayload')}
+                                </th>
+                                <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
                               </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
+                            </thead>
+                            <tbody>
+                              {visibleTraces.map((tr: TestbenchTraceEntry) => {
+                                const rowBaseClass =
+                                  tr.kind === 'uds_positive'
+                                    ? 'tb-row-uds-pos'
+                                    : tr.kind === 'uds_negative'
+                                      ? 'tb-row-uds-neg'
+                                      : tr.kind === 'reject'
+                                        ? 'tb-row-reject'
+                                        : tr.kind === 'nm'
+                                          ? 'tb-row-nm'
+                                          : tr.kind === 'gateway'
+                                            ? 'tb-row-gw'
+                                            : tr.kind === 'system'
+                                              ? 'tb-row-sys'
+                                              : '';
+                                const rowClass =
+                                  [
+                                    rowBaseClass,
+                                    highlightedTraceId === tr.id ? 'tb-row-handoff-flash' : '',
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' ') || undefined;
+                                const direction = traceDirection(tr);
+                                const dirClass =
+                                  direction === 'Tx'
+                                    ? 'tb-dir-tx'
+                                    : direction === 'Rx'
+                                      ? 'tb-dir-rx'
+                                      : 'tb-dir-sys';
+                                const isLinTrace = tr.kind === 'lin' && Boolean(tr.lin);
+                                const linDetails = tr.lin ?? null;
+                                const linExpanded = Boolean(expandedLinTraceIds[tr.id]);
+                                const expandable = isTraceRowExpandable(tr);
+                                const traceExpanded = expandable && expandedTraceIdSet.has(tr.id);
+                                const decodePanelId = `${traceDecodeIdPrefix}-trace-${tr.id}`;
+                                const linStatusBadge = linDetails
+                                  ? linDetails.receptionStatus === 'RX_NO_RESPONSE'
+                                    ? {
+                                        cls: 'is-warn',
+                                        label: t('editor.testbench.lin.statusNoResponse'),
+                                      }
+                                    : linDetails.receptionStatus === 'RX_ERROR'
+                                      ? {
+                                          cls: 'is-err',
+                                          label: t('editor.testbench.lin.statusChecksumError'),
+                                        }
+                                      : linDetails.receptionStatus === 'SLEEP_FRAME'
+                                        ? {
+                                            cls: 'is-muted',
+                                            label: t('editor.testbench.lin.statusSleepFrame'),
+                                          }
+                                        : linDetails.receptionStatus === 'TX_OK' ||
+                                            linDetails.receptionStatus === 'RX_OK' ||
+                                            linDetails.receptionStatus === 'OPERATIONAL'
+                                          ? {
+                                              cls: 'is-ok',
+                                              label: t('editor.testbench.lin.statusOk'),
+                                            }
+                                          : {
+                                              cls: 'is-muted',
+                                              label: t('editor.testbench.lin.statusUnknown'),
+                                            }
+                                  : null;
+                                const linPrefillFrame =
+                                  isLinTrace && linDetails
+                                    ? (linChannels
+                                        .find((ch) => ch.channelKey === linDetails.channelKey)
+                                        ?.frames.find(
+                                          (f) =>
+                                            f.frameId === linDetails.frameId &&
+                                            f.slaveResponseSupported,
+                                        ) ?? null)
+                                    : null;
+                                const canJump =
+                                  !isLinTrace &&
+                                  tr.canId != null &&
+                                  (tr.kind === 'can' || tr.kind === 'gateway');
+                                return (
+                                  <Fragment key={tr.id}>
+                                    <tr
+                                      className={rowClass}
+                                      data-trace-id={tr.id}
+                                      data-expanded={traceExpanded ? 'true' : undefined}
+                                      data-handoff-flash={
+                                        highlightedTraceId === tr.id ? 'true' : undefined
+                                      }
+                                      data-current={current?.id === tr.id || undefined}
+                                      data-reference={reference?.id === tr.id || undefined}
+                                      data-testid={isLinTrace ? `tb-lin-trace-${tr.id}` : undefined}
+                                      onClick={
+                                        isLinTrace
+                                          ? () =>
+                                              setExpandedLinTraceIds((prev) => ({
+                                                ...prev,
+                                                [tr.id]: !prev[tr.id],
+                                              }))
+                                          : undefined
+                                      }
+                                    >
+                                      <td className="mono tb-col-epoch">
+                                        <div className="tb-epoch-controls">
+                                          {expandable ? (
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              className="tb-trace-expand-btn"
+                                              icon={
+                                                <ChevronRight
+                                                  size={14}
+                                                  className="collapsible-chevron"
+                                                  data-open={traceExpanded ? 'true' : 'false'}
+                                                  aria-hidden="true"
+                                                />
+                                              }
+                                              aria-expanded={traceExpanded}
+                                              aria-controls={decodePanelId}
+                                              aria-label={t(
+                                                traceExpanded
+                                                  ? 'editor.testbench.traceDecode.collapseAria'
+                                                  : 'editor.testbench.traceDecode.expandAria',
+                                                { id: tr.id },
+                                              )}
+                                              title={t(
+                                                traceExpanded
+                                                  ? 'editor.testbench.traceDecode.collapseAria'
+                                                  : 'editor.testbench.traceDecode.expandAria',
+                                                { id: tr.id },
+                                              )}
+                                              data-testid={`tb-trace-expand-${tr.id}`}
+                                              onClick={(event) => {
+                                                event.stopPropagation();
+                                                toggleTraceExpanded(tr.id);
+                                              }}
+                                            />
+                                          ) : hasAnyExpandableTrace ? (
+                                            <span
+                                              className="tb-trace-expand-spacer"
+                                              aria-hidden="true"
+                                            />
+                                          ) : null}
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="tb-pin"
+                                            icon={<Pin size={14} />}
+                                            aria-pressed={reference?.id === tr.id}
+                                            aria-label={t('editor.testbench.reference', {
+                                              id: tr.id,
+                                            })}
+                                            title={t('editor.testbench.reference', { id: tr.id })}
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              setReferenceId(
+                                                reference?.id === tr.id ? null : tr.id,
+                                              );
+                                            }}
+                                          />
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="tb-time"
+                                            aria-label={`${t('editor.testbench.currentFrame')} #${tr.id} · ${tr.epochMs} ms`}
+                                            aria-current={current?.id === tr.id || undefined}
+                                            aria-pressed={currentId === tr.id}
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              setCurrentId(currentId === tr.id ? null : tr.id);
+                                            }}
+                                          >
+                                            {tr.epochMs} ms
+                                          </Button>
+                                        </div>
+                                      </td>
+                                      <td className="mono tb-col-ch">{tr.channelName}</td>
+                                      <td className={`mono tb-col-dir ${dirClass}`}>
+                                        {tr.direction}
+                                      </td>
+                                      <td className="mono tb-col-id">
+                                        {traceIdentifier(tr)}
+                                        {tr.fd ? ' FD' : ''}
+                                      </td>
+                                      <td className="mono tb-col-dlc">
+                                        {isLinTrace || tr.canId != null ? `${tr.dlc} B` : '—'}
+                                      </td>
+                                      <td className="tb-col-payload">
+                                        {isLinTrace && linDetails ? (
+                                          <>
+                                            <div className="tb-lin-payload">
+                                              {linStatusBadge ? (
+                                                <span
+                                                  className={`tb-lin-status-badge ${linStatusBadge.cls}`}
+                                                  data-testid={`tb-lin-status-${tr.id}`}
+                                                >
+                                                  {linStatusBadge.label}
+                                                </span>
+                                              ) : null}
+                                              {linDetails.receptionStatus === 'RX_NO_RESPONSE' ? (
+                                                <span className="mono secondary">—</span>
+                                              ) : !linDetails.payloadValid &&
+                                                linDetails.hasWireBytes ? (
+                                                <span
+                                                  className="mono tb-invalid-wire"
+                                                  data-testid={`tb-lin-wire-invalid-${tr.id}`}
+                                                >
+                                                  {t('editor.testbench.lin.wireBytesNote', {
+                                                    bytes: tr.payloadHex,
+                                                  })}
+                                                </span>
+                                              ) : (
+                                                <span className="tb-payload-hex mono">
+                                                  {tr.payloadHex}
+                                                </span>
+                                              )}
+                                            </div>
+                                            <div className="tb-payload-summary">{tr.summary}</div>
+                                            {linExpanded ? (
+                                              <div
+                                                className="tb-lin-trace-expand mono"
+                                                data-testid={`tb-lin-expand-${tr.id}`}
+                                              >
+                                                <span>
+                                                  {t('editor.testbench.lin.tracePid')}: 0x
+                                                  {linDetails.pid
+                                                    .toString(16)
+                                                    .toUpperCase()
+                                                    .padStart(2, '0')}
+                                                </span>
+                                                <span>
+                                                  {t('editor.testbench.lin.traceChecksum')}:{' '}
+                                                  {linDetails.checksumModel} (0x
+                                                  {linDetails.wireChecksum
+                                                    .toString(16)
+                                                    .toUpperCase()
+                                                    .padStart(2, '0')}
+                                                  )
+                                                </span>
+                                                {linDetails.scheduleHandle != null ? (
+                                                  <span>
+                                                    {t('editor.testbench.lin.traceSlot')}:{' '}
+                                                    {linDetails.scheduleName ??
+                                                      `#${linDetails.scheduleHandle}`}
+                                                    {linDetails.entryIndex != null
+                                                      ? ` #${linDetails.entryIndex}`
+                                                      : ''}
+                                                  </span>
+                                                ) : null}
+                                                <span>
+                                                  {t('editor.testbench.lin.traceSeq')}: #
+                                                  {linDetails.sequence}
+                                                </span>
+                                              </div>
+                                            ) : null}
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="tb-payload-hex mono">
+                                              {tr.payloadHex}
+                                            </div>
+                                            <div className="tb-payload-summary">{tr.summary}</div>
+                                          </>
+                                        )}
+                                      </td>
+                                      <td className="tb-col-action">
+                                        {canJump ? (
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="tb-jump-btn"
+                                            onClick={(event) => {
+                                              event.stopPropagation();
+                                              handleCommDefinitionJump(
+                                                {
+                                                  frameId: tr.frameId,
+                                                  frameName: tr.frameName,
+                                                  channelName: tr.channelName,
+                                                  channelId: tr.channelId,
+                                                  canId: tr.canId,
+                                                  extended: tr.extended,
+                                                  fd: tr.fd,
+                                                  direction: tr.direction,
+                                                  preferredSignalId:
+                                                    tr.signals.length === 1
+                                                      ? tr.signals[0]!.signalId
+                                                      : null,
+                                                },
+                                                'trace-table',
+                                                tr.id,
+                                              );
+                                            }}
+                                          >
+                                            {t('editor.testbench.jumpBitGrid')}
+                                          </Button>
+                                        ) : linPrefillFrame && linDetails ? (
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            className="tb-jump-btn"
+                                            data-testid={`tb-lin-prefill-${tr.id}`}
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setCanExpanded(true);
+                                              setSelectedStimulusBus(
+                                                `lin:${linDetails.channelKey}`,
+                                              );
+                                              setLinPrefill({
+                                                channelKey: linDetails.channelKey,
+                                                frameId: linDetails.frameId,
+                                                payloadHex: linDetails.payloadValid
+                                                  ? tr.payloadHex
+                                                  : '',
+                                                seq: ++linPrefillSeqRef.current,
+                                              });
+                                              if (isCompactLayout) {
+                                                setCompactPane('stimulus');
+                                              }
+                                              setPendingFocusRequest({
+                                                kind: 'lin-prefill',
+                                                seq: ++focusRequestSeqRef.current,
+                                              });
+                                            }}
+                                          >
+                                            {t('editor.testbench.lin.prefillResponse')}
+                                          </Button>
+                                        ) : (
+                                          <span className="secondary">—</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                    {traceExpanded ? (
+                                      <TestbenchTraceDecodeRow
+                                        trace={tr}
+                                        detailId={decodePanelId}
+                                        targetSignalId={resolvedHandoffSignal?.id ?? null}
+                                        sameBuildMetadataBySignalId={sameBuildMetadataBySignalId}
+                                        onJumpToSignalDefinition={(traceEntry, sig) =>
+                                          handleCommDefinitionJump(
+                                            {
+                                              signalId: sig.signalId,
+                                              signalName: sig.signalName,
+                                              frameId: traceEntry.frameId ?? sig.frameId,
+                                              frameName: traceEntry.frameName ?? sig.frameName,
+                                              channelName:
+                                                traceEntry.channelName || sig.channelName,
+                                              channelId: traceEntry.channelId ?? sig.channelId,
+                                              canId: traceEntry.canId,
+                                              extended: traceEntry.extended,
+                                              fd: traceEntry.fd,
+                                              direction: traceEntry.direction || sig.direction,
+                                            },
+                                            'trace-decode',
+                                            traceEntry.id,
+                                          )
+                                        }
+                                        jumpErrorMessage={
+                                          jumpError?.surface === 'trace-decode' &&
+                                          jumpError.traceId === tr.id
+                                            ? jumpError.message
+                                            : null
+                                        }
+                                        onDismissJumpError={() => setJumpError(null)}
+                                      />
+                                    ) : null}
+                                  </Fragment>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        );
+                      })()
                     ) : unfilteredTraces.length > 0 ? (
                       <div className="tb-empty" data-testid="tb-empty-filtered">
                         <p>
@@ -3311,166 +4162,206 @@ export function TestbenchView({ controller: c }: { controller: Workbench }) {
               ) : null}
 
               {monitorTab === 'signals' ? (
-                <div
-                  className="tb-table-wrap"
-                  data-testid="tb-signal-table"
-                  tabIndex={0}
-                  role="region"
-                  aria-label={t('editor.testbench.signalTableRegionAria')}
-                >
-                  {signalRows.length > 0 ? (
-                    <table className="tb-trace-table tb-signal-watch-table">
-                      <thead>
-                        <tr>
-                          <th className="tb-sig-col-name">{t('editor.testbench.colSignalName')}</th>
-                          <th className="tb-sig-col-frame">{t('editor.testbench.colFrameName')}</th>
-                          <th className="tb-sig-col-val">{t('editor.testbench.colValue')}</th>
-                          <th className="tb-sig-col-type">{t('editor.testbench.colType')}</th>
-                          <th className="tb-col-epoch">{t('editor.testbench.colUpdated')}</th>
-                          <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {signalRows.map((sig) => {
-                          const kind = effectiveSignalKind(sig);
-                          const displayFloat =
-                            sig.displayValue ||
-                            (typeof sig.floatValue === 'number'
-                              ? formatFloat32Display(sig.floatValue)
-                              : formatFloat32Display(bitsToFloat32(sig.rawValue)));
-                          const boolFlag =
-                            typeof sig.boolValue === 'boolean' ? sig.boolValue : sig.rawValue !== 0;
-                          const bytesHex = sig.bytesHex ?? sig.displayValue ?? sig.hexValue;
-                          const parsedBytes = kind === 'uint8_n' ? parseHexPayload(bytesHex) : null;
-                          const byteLen = parsedBytes?.ok ? parsedBytes.bytes.length : null;
-                          return (
-                            <tr
-                              key={sig.signalId}
-                              data-signal-kind={kind}
-                              data-signal-group={sig.signalGroup ?? undefined}
-                            >
-                              <td className="mono tb-sig-col-name" title={sig.signalName}>
-                                <div className="tb-sig-cell-stack">
-                                  <span className="tb-sig-cell-primary">{sig.signalName}</span>
-                                  {sig.signalGroup ? (
-                                    <span
-                                      className="tb-sig-group-tag mono"
-                                      data-signal-group-badge={sig.signalGroup}
-                                      title={t('editor.testbench.signalGroupMemberHint', {
-                                        group: sig.signalGroup,
-                                      })}
-                                    >
-                                      <Layers size={10} aria-hidden="true" />
-                                      <span className="tb-sig-group-label">{sig.signalGroup}</span>
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </td>
-                              <td className="mono tb-sig-col-frame" title={sig.frameName}>
-                                <div className="tb-sig-cell-stack">
-                                  <span className="tb-sig-cell-primary">{sig.frameName}</span>
-                                  <span className="tb-sig-frame-sub">
-                                    <span>{sig.channelName}</span>
-                                    <span aria-hidden="true">·</span>
-                                    <span
-                                      className={sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'}
-                                    >
-                                      {sig.direction === 'tx' ? 'Tx' : 'Rx'}
-                                    </span>
-                                  </span>
-                                </div>
-                              </td>
-                              <td className="mono tb-sig-col-val">
-                                <div className="tb-sig-val-stack">
-                                  {kind === 'float32' ? (
-                                    <>
-                                      <strong>{displayFloat}</strong>
-                                      <span className="secondary tb-sig-val-sub">
-                                        {sig.hexValue}
-                                      </span>
-                                    </>
-                                  ) : kind === 'boolean' ? (
-                                    <>
+                <>
+                  {jumpError && jumpError.surface === 'signals-table' ? (
+                    <div
+                      className="tb-jump-unresolved-bar"
+                      role="status"
+                      data-testid="tb-jump-unresolved-notice"
+                    >
+                      <AlertTriangle size={iconSize.inline - 2} aria-hidden="true" />
+                      <span>{jumpError.message}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="tb-trace-decode-dismiss-btn"
+                        icon={<X size={iconSize.inline - 2} aria-hidden="true" />}
+                        aria-label={t('action.close')}
+                        onClick={() => setJumpError(null)}
+                      />
+                    </div>
+                  ) : null}
+                  <div
+                    className="tb-table-wrap"
+                    data-testid="tb-signal-table"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={t('editor.testbench.signalTableRegionAria')}
+                  >
+                    {signalRows.length > 0 ? (
+                      <table className="tb-trace-table tb-signal-watch-table">
+                        <thead>
+                          <tr>
+                            <th className="tb-sig-col-name">
+                              {t('editor.testbench.colSignalName')}
+                            </th>
+                            <th className="tb-sig-col-frame">
+                              {t('editor.testbench.colFrameName')}
+                            </th>
+                            <th className="tb-sig-col-val">{t('editor.testbench.colValue')}</th>
+                            <th className="tb-sig-col-type">{t('editor.testbench.colType')}</th>
+                            <th className="tb-col-epoch">{t('editor.testbench.colUpdated')}</th>
+                            <th className="tb-col-action">{t('editor.testbench.colAction')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {signalRows.map((sig) => {
+                            const kind = effectiveSignalKind(sig);
+                            const displayFloat =
+                              sig.displayValue ||
+                              (typeof sig.floatValue === 'number'
+                                ? formatFloat32Display(sig.floatValue)
+                                : formatFloat32Display(bitsToFloat32(sig.rawValue)));
+                            const boolFlag =
+                              typeof sig.boolValue === 'boolean'
+                                ? sig.boolValue
+                                : sig.rawValue !== 0;
+                            const bytesHex = sig.bytesHex ?? sig.displayValue ?? sig.hexValue;
+                            const parsedBytes =
+                              kind === 'uint8_n' ? parseHexPayload(bytesHex) : null;
+                            const byteLen = parsedBytes?.ok ? parsedBytes.bytes.length : null;
+                            return (
+                              <tr
+                                key={sig.signalId}
+                                data-signal-kind={kind}
+                                data-signal-group={sig.signalGroup ?? undefined}
+                              >
+                                <td className="mono tb-sig-col-name" title={sig.signalName}>
+                                  <div className="tb-sig-cell-stack">
+                                    <span className="tb-sig-cell-primary">{sig.signalName}</span>
+                                    {sig.signalGroup ? (
                                       <span
-                                        className={`tb-bool-pill ${boolFlag ? 'is-true' : 'is-false'}`}
+                                        className="tb-sig-group-tag mono"
+                                        data-signal-group-badge={sig.signalGroup}
+                                        title={t('editor.testbench.signalGroupMemberHint', {
+                                          group: sig.signalGroup,
+                                        })}
                                       >
-                                        {boolFlag ? 'TRUE' : 'FALSE'}
-                                      </span>
-                                      <span className="secondary tb-sig-val-sub">
-                                        {sig.hexValue}
-                                      </span>
-                                    </>
-                                  ) : kind === 'uint8_n' ? (
-                                    <>
-                                      <strong className="tb-bytes-val">{bytesHex}</strong>
-                                      {byteLen != null ? (
-                                        <span className="secondary tb-sig-val-sub">
-                                          {byteLen} B
+                                        <Layers size={10} aria-hidden="true" />
+                                        <span className="tb-sig-group-label">
+                                          {sig.signalGroup}
                                         </span>
-                                      ) : null}
-                                    </>
-                                  ) : (
-                                    (() => {
-                                      const catSig =
-                                        catalogSignalById.get(sig.signalId) ??
-                                        catalogSignalById.get(sig.signalName);
-                                      const sigScaling = resolveSignalScaling(
-                                        catSig ?? {},
-                                        commScalingByName.get(sig.signalId) ??
-                                          commScalingByName.get(sig.signalName) ??
-                                          null,
-                                      );
-                                      const phys = formatPhysicalValue(sig.rawValue, sigScaling);
-                                      return phys ? (
-                                        <>
-                                          <strong>{phys}</strong>
+                                      </span>
+                                    ) : null}
+                                  </div>
+                                </td>
+                                <td className="mono tb-sig-col-frame" title={sig.frameName}>
+                                  <div className="tb-sig-cell-stack">
+                                    <span className="tb-sig-cell-primary">{sig.frameName}</span>
+                                    <span className="tb-sig-frame-sub">
+                                      <span>{sig.channelName}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span
+                                        className={
+                                          sig.direction === 'tx' ? 'tb-dir-tx' : 'tb-dir-rx'
+                                        }
+                                      >
+                                        {sig.direction === 'tx' ? 'Tx' : 'Rx'}
+                                      </span>
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="mono tb-sig-col-val">
+                                  <div className="tb-sig-val-stack">
+                                    {kind === 'float32' ? (
+                                      <>
+                                        <strong>{displayFloat}</strong>
+                                        <span className="secondary tb-sig-val-sub">
+                                          {sig.hexValue}
+                                        </span>
+                                      </>
+                                    ) : kind === 'boolean' ? (
+                                      <>
+                                        <span
+                                          className={`tb-bool-pill ${boolFlag ? 'is-true' : 'is-false'}`}
+                                        >
+                                          {boolFlag ? 'TRUE' : 'FALSE'}
+                                        </span>
+                                        <span className="secondary tb-sig-val-sub">
+                                          {sig.hexValue}
+                                        </span>
+                                      </>
+                                    ) : kind === 'uint8_n' ? (
+                                      <>
+                                        <strong className="tb-bytes-val">{bytesHex}</strong>
+                                        {byteLen != null ? (
                                           <span className="secondary tb-sig-val-sub">
-                                            {sig.rawValue} {t('editor.testbench.signalRawUnit')} ·{' '}
-                                            {sig.hexValue}
+                                            {byteLen} B
                                           </span>
-                                        </>
-                                      ) : (
-                                        <>
-                                          <strong>
-                                            {sig.rawValue} {t('editor.testbench.signalRawUnit')}
-                                          </strong>
-                                          <span className="secondary tb-sig-val-sub">
-                                            {sig.hexValue}
-                                          </span>
-                                        </>
+                                        ) : null}
+                                      </>
+                                    ) : (
+                                      (() => {
+                                        const catSig =
+                                          catalogSignalById.get(sig.signalId) ??
+                                          catalogSignalById.get(sig.signalName);
+                                        const sigScaling = resolveSignalScaling(
+                                          catSig ?? {},
+                                          sameBuildMetadataBySignalId.get(sig.signalId)
+                                            ?.commScalingMeta ?? null,
+                                        );
+                                        const phys = formatPhysicalValue(sig.rawValue, sigScaling);
+                                        return phys ? (
+                                          <>
+                                            <strong>{phys}</strong>
+                                            <span className="secondary tb-sig-val-sub">
+                                              {sig.rawValue} {t('editor.testbench.signalRawUnit')} ·{' '}
+                                              {sig.hexValue}
+                                            </span>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <strong>
+                                              {sig.rawValue} {t('editor.testbench.signalRawUnit')}
+                                            </strong>
+                                            <span className="secondary tb-sig-val-sub">
+                                              {sig.hexValue}
+                                            </span>
+                                          </>
+                                        );
+                                      })()
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="mono tb-sig-col-type">{sig.nativeType}</td>
+                                <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
+                                <td className="tb-col-action">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="tb-jump-btn"
+                                    onClick={() => {
+                                      const catFrame = catalogFrameById.get(sig.frameId) ?? null;
+                                      handleCommDefinitionJump(
+                                        {
+                                          signalId: sig.signalId,
+                                          signalName: sig.signalName,
+                                          frameId: sig.frameId,
+                                          frameName: sig.frameName,
+                                          channelName: sig.channelName,
+                                          channelId: sig.channelId,
+                                          canId: catFrame?.canId ?? null,
+                                          extended: catFrame?.extended ?? null,
+                                          fd: catFrame?.fd ?? null,
+                                          direction: sig.direction,
+                                        },
+                                        'signals-table',
                                       );
-                                    })()
-                                  )}
-                                </div>
-                              </td>
-                              <td className="mono tb-sig-col-type">{sig.nativeType}</td>
-                              <td className="mono tb-col-epoch">{sig.updatedEpochMs} ms</td>
-                              <td className="tb-col-action">
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="tb-jump-btn"
-                                  onClick={() =>
-                                    resolveCommJump(
-                                      sig.channelName,
-                                      sig.frameName,
-                                      null,
-                                      sig.signalName,
-                                    )
-                                  }
-                                >
-                                  {t('editor.testbench.jumpBitGrid')}
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  ) : (
-                    <p className="tb-empty">{t('editor.testbench.emptySignals')}</p>
-                  )}
-                </div>
+                                    }}
+                                  >
+                                    {t('editor.testbench.jumpBitGrid')}
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p className="tb-empty">{t('editor.testbench.emptySignals')}</p>
+                    )}
+                  </div>
+                </>
               ) : null}
 
               {monitorTab === 'uds' ? (
