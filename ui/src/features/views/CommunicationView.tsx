@@ -2085,6 +2085,7 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                 {activeFrame ? (
                   <CommFrameDetailPane
                     controller={c}
+                    channel={activeChannel}
                     frame={activeFrame}
                     selectedSignal={activeSignal}
                     hasExplicitSignalSelection={explicitSignalSelected}

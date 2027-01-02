@@ -102,6 +102,34 @@ export type SystemIoFocusRequest = {
   requestId?: number;
 };
 
+export type TestbenchCanSignalHandoff = {
+  /** Stable project identity key from the originating Communication view. */
+  projectKey: string;
+  projectPath?: string | null;
+  projectRoot?: string | null;
+  workspaceEpoch?: string | null;
+  workspaceName?: string | null;
+  channelId: string;
+  channelName: string;
+  physicalChannelPath?: string | null;
+  /** Canonical CanIf Rx PDU path matching `TestbenchFrame.id` / `canIfPdu`. */
+  canIfPdu: string | null;
+  /** Originating Communication frame objectId for unique matching and return navigation. */
+  frameObjectId?: string | null;
+  /** Canonical ComSignal / ComGroupSignal path matching `TestbenchSignal.id` / `comSignalPath`. */
+  comSignalPath: string | null;
+  /** Originating Communication signal objectId for return navigation. */
+  signalObjectId?: string | null;
+  frameName: string;
+  signalName: string;
+  direction: 'RX';
+  canId: number | null;
+  extended: boolean;
+  fd: boolean;
+  dlc: number;
+  returnCommFocus: CommFocusRequest;
+};
+
 export type TestbenchFocusRequest = {
   requestId?: number;
   udsTab?: 'session' | 'did' | 'routine' | 'dtc' | 'raw';
@@ -111,6 +139,7 @@ export type TestbenchFocusRequest = {
   didName?: string;
   expectedByteLength?: number | null;
   buildVersion?: string | null;
+  canSignal?: TestbenchCanSignalHandoff | null;
 };
 
 export type TreeRevealRequest = {

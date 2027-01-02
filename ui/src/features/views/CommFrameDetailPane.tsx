@@ -11,6 +11,7 @@ import {
   Info,
   Layers,
   MessageSquareText,
+  Play,
   RefreshCw,
 } from 'lucide-react';
 import { Popover } from 'radix-ui';
@@ -28,7 +29,8 @@ import {
   findStagedChange,
   stageFieldLexeme,
 } from './model';
-import type { CommFrameView, CommSignalView } from './model';
+import type { CommChannelInfo, CommFrameView, CommSignalView } from './model';
+import { buildCanSignalHandoff } from './model/testbenchHandoff';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import { CommSignalBitGrid } from './CommSignalBitGrid';
 import { disambiguateSignalLabels } from './signalLabelDisambiguation';
@@ -107,6 +109,7 @@ function FirstTimeoutHelp() {
 
 export function CommFrameDetailPane({
   controller: c,
+  channel = null,
   frame,
   selectedSignal,
   hasExplicitSignalSelection = false,
@@ -126,6 +129,7 @@ export function CommFrameDetailPane({
   onOpenGatewayForRxFrame,
 }: {
   controller: Workbench;
+  channel?: Pick<CommChannelInfo, 'id' | 'name' | 'physicalChannelPath'> | null;
   frame: CommFrameView;
   selectedSignal: CommSignalView | null;
   hasExplicitSignalSelection?: boolean;
@@ -394,6 +398,29 @@ export function CommFrameDetailPane({
     }
   };
 
+  const handleTestRxInVirtualEcu = () => {
+    if (frame.direction !== 'RX' || !selectedSignal) return;
+    const canSignal = buildCanSignalHandoff({
+      source: c,
+      projection: c.projection,
+      frame,
+      signal: selectedSignal,
+      channel,
+    });
+    if (typeof c.focusTestbench === 'function') {
+      c.focusTestbench({
+        monitorTab: 'traces',
+        canSignal,
+      });
+    } else {
+      c.setTestbenchFocus({
+        monitorTab: 'traces',
+        canSignal,
+      });
+      c.openDocument({ kind: 'testbench' });
+    }
+  };
+
   const clampRatio = (r: number) => Math.max(MIN_SIGNAL_RATIO, Math.min(MAX_SIGNAL_RATIO, r));
   const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
   const dirIcon =
@@ -652,16 +679,28 @@ export function CommFrameDetailPane({
             {frame.direction === 'RX' &&
             selectedSignal &&
             c.dbcPostCreateHandoff?.kind !== 'ambiguous-rx' ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="comm-subhead-action"
-                data-testid="comm-rx-view-port-assembly"
-                icon={<ArrowRight size={iconSize.inline - 1} aria-hidden="true" />}
-                onClick={() => c.focusScheduling({ tab: 'assembly' })}
-              >
-                {t('editor.comm.viewPortAssembly')}
-              </Button>
+              <div className="comm-subhead-actions">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="comm-subhead-action"
+                  data-testid="comm-rx-view-port-assembly"
+                  icon={<ArrowRight size={iconSize.inline - 1} aria-hidden="true" />}
+                  onClick={() => c.focusScheduling({ tab: 'assembly' })}
+                >
+                  {t('editor.comm.viewPortAssembly')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="comm-subhead-action"
+                  data-testid="comm-rx-test-in-virtual-ecu"
+                  icon={<Play size={iconSize.inline - 1} aria-hidden="true" />}
+                  onClick={handleTestRxInVirtualEcu}
+                >
+                  {t('editor.comm.testInVirtualEcu')}
+                </Button>
+              </div>
             ) : null}
           </div>
           <div ref={tableWrapRef} className="eng-table-wrap comm-signals-table-wrap">

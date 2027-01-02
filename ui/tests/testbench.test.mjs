@@ -34,6 +34,7 @@ import {
   mockProjection,
   mockWorkspace,
 } from './support/workbench-state.mjs';
+import { inspectionFromCatalog } from './support/testbench-fixtures.mjs';
 
 afterEach(() => {
   cleanup();
@@ -370,6 +371,7 @@ describe('Virtual ECU Testbench', () => {
       workspace: mockWorkspace({ dirty: false }),
       capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
       projection: mockProjection(),
+      integrationInspection: inspectionFromCatalog(sampleCatalog),
       testbenchSnapshot: runningSnapshot(),
     });
 
@@ -392,11 +394,8 @@ describe('Virtual ECU Testbench', () => {
     });
 
     // Trace row bit-grid cross-view jump
-    const traceList = getByTestId('tb-trace-list');
-    const jumpBtn = within(traceList).getByRole('button', {
-      name: translate('editor.testbench.jumpBitGrid'),
-    });
-    fireEvent.click(jumpBtn);
+    const jumpLabel = translate('editor.testbench.jumpBitGrid');
+    fireEvent.click(within(getByTestId('tb-trace-list')).getByRole('button', { name: jumpLabel }));
     expect(controller.setCommFocus).toHaveBeenCalled();
     expect(controller.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
 
@@ -1141,6 +1140,7 @@ describe('Virtual ECU Testbench', () => {
       workspace: mockWorkspace({ dirty: false }),
       capabilities: mockCapabilities({ hasWorkspace: true, nativeExecution: true }),
       projection: mockProjection(),
+      integrationInspection: inspectionFromCatalog(sampleCatalog),
       testbenchSnapshot: runningSnapshot({ state: 'stopped' }),
     });
     const { getByTestId, getByRole } = render(
@@ -1157,11 +1157,10 @@ describe('Virtual ECU Testbench', () => {
     expect(getByTestId('tb-trace-list').textContent).toContain('78 56 34 12');
 
     // Jump to bit grid still works after stopping
-    fireEvent.click(
-      within(getByTestId('tb-trace-list')).getByRole('button', {
-        name: translate('editor.testbench.jumpBitGrid'),
-      }),
-    );
+    const jumpBtn = within(getByTestId('tb-trace-list')).getByRole('button', {
+      name: translate('editor.testbench.jumpBitGrid'),
+    });
+    fireEvent.click(jumpBtn);
     expect(stoppedRetained.openDocument).toHaveBeenCalledWith({ kind: 'communication' });
   });
 
