@@ -290,7 +290,7 @@ test('global IDE shortcuts work inside text fields while preserving native text 
   const field = page().getByLabelText(translate('shell.delivery.output'));
   act(() => field.focus());
 
-  // Standard text-editing shortcuts, Ctrl+O, and Escape remain completely untouched inside inputs.
+  // Standard text-editing shortcuts and Escape remain completely untouched inside inputs.
   for (const init of [
     { key: 'a', code: 'KeyA', ctrlKey: true },
     { key: 'c', code: 'KeyC', ctrlKey: true },
@@ -299,7 +299,6 @@ test('global IDE shortcuts work inside text fields while preserving native text 
     { key: 'z', code: 'KeyZ', ctrlKey: true },
     { key: 'y', code: 'KeyY', ctrlKey: true },
     { key: 'Z', code: 'KeyZ', ctrlKey: true, shiftKey: true },
-    { key: 'o', code: 'KeyO', ctrlKey: true },
     { key: 'Backspace', code: 'Backspace' },
     { key: 'Delete', code: 'Delete' },
     { key: 'ArrowLeft', code: 'ArrowLeft' },
@@ -313,6 +312,16 @@ test('global IDE shortcuts work inside text fields while preserving native text 
   expect(controller.redoWorkspace).not.toHaveBeenCalled();
   expect(controller.openProjectEntry).not.toHaveBeenCalled();
   expect(controller.setToolWindow).not.toHaveBeenCalled();
+
+  // Global non-text IDE shortcuts (Ctrl+O, Ctrl+N, Ctrl+,, Alt+4) work inside editable fields (#1342).
+  expect(fireEvent.keyDown(field, { key: 'o', code: 'KeyO', ctrlKey: true })).toBe(false);
+  expect(controller.openProjectEntry).toHaveBeenCalledWith('import');
+  expect(fireEvent.keyDown(field, { key: 'n', code: 'KeyN', ctrlKey: true })).toBe(false);
+  expect(controller.openProjectEntry).toHaveBeenCalledWith('empty');
+  expect(fireEvent.keyDown(field, { key: ',', code: 'Comma', ctrlKey: true })).toBe(false);
+  expect(controller.setSettingsOpen).toHaveBeenCalledWith(true);
+  expect(fireEvent.keyDown(field, { key: '4', code: 'Digit4', altKey: true })).toBe(false);
+  expect(controller.setToolWindow).toHaveBeenCalledWith('build');
 
   // IME composing suppresses global shortcuts cleanly.
   const composingSave = new KeyboardEvent('keydown', {
