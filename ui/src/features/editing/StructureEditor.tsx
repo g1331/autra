@@ -4,6 +4,8 @@ import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import { SelectField } from '../../shared/ui/SelectField';
 import { Button, Section } from '../../shared/ui';
+import { ReferenceTargetPeek, SmartReferenceCombobox } from './SmartReferenceCombobox';
+import type { SearchableReferenceTarget } from './referenceLookup';
 import {
   creationExistingTargets,
   indexProjection,
@@ -202,39 +204,19 @@ export function StructureEditor({
                 option,
                 descriptor.definitionId,
               );
-              const candidates: {
-                key: string;
-                value: Extract<ReferenceState, { state: 'explicit' }>;
-                label: string;
-              }[] = [];
-              for (const target of existingTargets)
-                candidates.push({
-                  key: `existing:${target.targetId}:${target.dest}`,
-                  value: {
-                    state: 'explicit',
-                    rawPath: target.path,
-                    dest: target.dest,
-                    target: { kind: 'existing', objectId: target.targetId },
-                  },
-                  label: `${target.path} · ${target.dest}`,
-                });
+              const candidates: SearchableReferenceTarget[] = [...existingTargets];
               for (const target of creations) {
                 const rawPath = proposedPath({ kind: 'created', changeId: target.changeId });
                 if (!rawPath) continue;
                 for (const permitted of references?.createdTargets ?? []) {
                   if (permitted.definitionId !== target.definitionId) continue;
                   candidates.push({
-                    key: `created:${target.changeId}:${permitted.dest}`,
-                    value: {
-                      state: 'explicit',
-                      rawPath,
-                      dest: permitted.dest,
-                      target: { kind: 'created', changeId: target.changeId },
-                    },
-                    label: t('editor.structure.createdTarget', {
-                      path: rawPath,
-                      dest: permitted.dest,
-                    }),
+                    targetId: `created:${target.changeId}`,
+                    path: rawPath,
+                    shortName: target.shortName,
+                    dest: permitted.dest,
+                    definitionId: target.definitionId,
+                    pendingCreationId: target.changeId,
                   });
                 }
               }
@@ -242,17 +224,37 @@ export function StructureEditor({
                 change?.op === 'set-reference' && change.value.state === 'explicit'
                   ? change.value
                   : null;
-              let selectedKey = '';
-              if (selectedReference?.target?.kind === 'existing')
-                selectedKey = `existing:${selectedReference.target.objectId}:${selectedReference.dest}`;
-              else if (selectedReference?.target?.kind === 'created')
-                selectedKey = `created:${selectedReference.target.changeId}:${selectedReference.dest}`;
-              const selectedCandidate = candidates.find(
-                (candidate) => candidate.key === selectedKey,
-              );
+              const selectedCandidate = selectedReference
+                ? candidates.find((candidate) => {
+                    if (selectedReference.target?.kind === 'existing') {
+                      return (
+                        !candidate.pendingCreationId &&
+                        candidate.targetId === selectedReference.target.objectId &&
+                        candidate.dest === selectedReference.dest
+                      );
+                    }
+                    if (selectedReference.target?.kind === 'created') {
+                      return (
+                        candidate.pendingCreationId === selectedReference.target.changeId &&
+                        candidate.dest === selectedReference.dest
+                      );
+                    }
+                    return false;
+                  })
+                : undefined;
+              const fieldLabel =
+                descriptor.definitionId.split('#').pop()?.split('/').pop() ??
+                t('editor.structure.chooseReference');
+              const refFieldId = `new-field-${creation.changeId}-${descriptor.definitionId}`;
+              const refDisabled = blocked || !references;
+              const refDisabledReason = blocked
+                ? blockedReason || undefined
+                : !references
+                  ? t('editor.reference.noCandidates')
+                  : undefined;
               return (
                 <div className="descriptor-field" key={descriptor.definitionId}>
-                  <label htmlFor={`new-field-${creation.changeId}-${descriptor.definitionId}`}>
+                  <label htmlFor={refFieldId}>
                     {descriptor.definitionId.split('#').pop()?.split('/').pop()}{' '}
                     <small>
                       {t('editor.structure.requiredField', {
@@ -268,26 +270,56 @@ export function StructureEditor({
                     <p>{text(descriptor.reason ?? '')}</p>
                   ) : descriptor.kind === 'reference' ? (
                     <>
-                      <SelectField
-                        id={`new-field-${creation.changeId}-${descriptor.definitionId}`}
-                        ariaLabel={
-                          descriptor.definitionId.split('#').pop()?.split('/').pop() ??
-                          t('editor.structure.chooseReference')
-                        }
-                        value={selectedKey}
-                        disabled={blocked || !references}
-                        onValueChange={(next) => {
-                          const candidate = candidates.find((item) => item.key === next);
-                          if (candidate) stageField(creation, descriptor, candidate.value);
-                        }}
-                        options={[
-                          { value: '', label: t('editor.structure.chooseReference') },
-                          ...candidates.map((candidate) => ({
-                            value: candidate.key,
-                            label: candidate.label,
-                          })),
-                        ]}
-                      />
+                      <div className="structure-ref-control">
+                        <SmartReferenceCombobox
+                          projection={c.projection}
+                          changes={c.changes}
+                          field={{ fieldId: refFieldId }}
+                          reference={selectedReference}
+                          candidates={candidates}
+                          name={fieldLabel}
+                          id={refFieldId}
+                          invalid={false}
+                          placeholder={t('editor.structure.chooseReference')}
+                          disabled={refDisabled}
+                          disabledReason={refDisabledReason}
+                          busy={blocked}
+                          busyReason={blockedReason || undefined}
+                          onSelectObject={(targetId) => c.selectObject(targetId)}
+                          onSelectCandidate={(candidate) => {
+                            const nextRef: Extract<ReferenceState, { state: 'explicit' }> =
+                              candidate.pendingCreationId
+                                ? {
+                                    state: 'explicit',
+                                    rawPath: candidate.path,
+                                    dest: candidate.dest,
+                                    target: {
+                                      kind: 'created',
+                                      changeId: candidate.pendingCreationId,
+                                    },
+                                  }
+                                : {
+                                    state: 'explicit',
+                                    rawPath: candidate.path,
+                                    dest: candidate.dest,
+                                    target: { kind: 'existing', objectId: candidate.targetId },
+                                  };
+                            stageField(creation, descriptor, nextRef);
+                          }}
+                          onRemoveReference={() =>
+                            stageField(creation, descriptor, { state: 'absent' })
+                          }
+                        />
+                        {selectedReference?.target?.kind === 'existing' ? (
+                          <ReferenceTargetPeek
+                            projection={c.projection}
+                            changes={c.changes}
+                            targetId={selectedReference.target.objectId}
+                            fieldId={refFieldId}
+                            onSelectObject={(targetId) => c.selectObject(targetId)}
+                          />
+                        ) : null}
+                      </div>
                       {selectedReference ? (
                         <p className="mono path-text">
                           {t('editor.structure.draftReference', {
@@ -298,13 +330,22 @@ export function StructureEditor({
                       ) : null}
                       {selectedCandidate &&
                       selectedReference &&
-                      selectedCandidate.value.rawPath !== selectedReference.rawPath ? (
+                      selectedCandidate.path !== selectedReference.rawPath ? (
                         <Button
                           variant="secondary"
                           size="sm"
                           disabled={blocked}
                           disabledReason={blockedReason || undefined}
-                          onClick={() => stageField(creation, descriptor, selectedCandidate.value)}
+                          onClick={() =>
+                            stageField(creation, descriptor, {
+                              state: 'explicit',
+                              rawPath: selectedCandidate.path,
+                              dest: selectedCandidate.dest,
+                              target: selectedCandidate.pendingCreationId
+                                ? { kind: 'created', changeId: selectedCandidate.pendingCreationId }
+                                : { kind: 'existing', objectId: selectedCandidate.targetId },
+                            })
+                          }
                         >
                           {t('editor.structure.updatePath')}
                         </Button>

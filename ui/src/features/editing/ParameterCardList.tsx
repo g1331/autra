@@ -976,6 +976,7 @@ function ParameterCard({
           invalid={invalid}
           errorId={errorId}
           busy={Boolean(c.busy)}
+          busyReason={c.busy ? text(c.busy) : undefined}
           onFocus={control.onFocus}
           onKeyDown={keyDown}
           onOverlayOpenChange={handleComboboxOverlayOpenChange}
