@@ -64,8 +64,9 @@ UI_ARCH_NON_RUNTIME_MODULES = frozenset({"RTE", "EcuM", "CDD"})
 UI_I18N_DIR = Path("ui/src/i18n")
 UI_I18N_ISSUE_REF = re.compile(r"\bIssue\s*#\d+", re.IGNORECASE)
 BACKEND_MESSAGES_PATH = Path("core/src/messages.json")
+CLI_ARGS_PATH = Path("cli/src/args.rs")
 INTERNAL_PROTOCOL_NAMES = re.compile(
-    r"\b(?:HostBatchV\d+|ecu_host_batch|host-emulated-nv-store)\b",
+    r"\b(?:HostBatch(?:V\d+)?|ecu_host_batch|host-emulated-nv-store)\b",
     re.IGNORECASE | re.ASCII,
 )
 README_INTERNAL_NAMES = INTERNAL_PROTOCOL_NAMES
@@ -131,6 +132,8 @@ TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ),
     ("local workspace path", re.compile(r"(?i:/\." + "orca/)")),
     ("local workspace path", re.compile(r"(?i:/\." + "t3/)")),
+    ("local workspace path", re.compile(r"(?i:/\." + "ket" + "tu/)")),
+    ("local workspace URI", re.compile(r"(?i:ket" + "tu://)")),
     # Reject personal Windows user profile paths (raw or JSON-escaped) while allowing generic
     # <user> placeholders and the synthetic unit-test fixture username ("alice") in core/src/target.rs.
     (
@@ -140,7 +143,7 @@ TEXT_LEAK_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     # ASCII boundaries also catch names adjacent to Chinese prose, without matching identifiers.
     (
         "internal orchestration handle",
-        re.compile(r"(?ai:\b(?:No" + r"lan|Mi" + r"ra)\b)"),
+        re.compile(r"(?ai:\b(?:No" + r"lan|Mi" + r"ra|Ow" + r"en)\b)"),
     ),
     # Match assigned roles, not worker threads, worker_id fields or instructions to review a file.
     (
@@ -832,6 +835,23 @@ def backend_message_leak_errors(root: Path | None = None) -> list[str]:
             errors.append(
                 f"{rel}:{lineno}: forbidden internal name {match[0]}; "
                 "describe user-visible behavior directly instead"
+            )
+    return errors
+
+
+def cli_help_leak_errors(root: Path | None = None) -> list[str]:
+    """Forbid internal host protocol or binary names in user-facing CLI help definitions."""
+    base = ROOT if root is None else root
+    path = base / CLI_ARGS_PATH
+    if not path.is_file():
+        return [f"{CLI_ARGS_PATH.as_posix()}: CLI argument definitions are missing"]
+    rel = CLI_ARGS_PATH.as_posix()
+    errors: list[str] = []
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for match in INTERNAL_PROTOCOL_NAMES.finditer(line):
+            errors.append(
+                f"{rel}:{lineno}: forbidden internal name {match[0]}; "
+                "describe user-visible CLI behavior directly instead"
             )
     return errors
 
@@ -1761,6 +1781,8 @@ def check(
     errors.extend(i18n_leaks)
     backend_message_leaks = backend_message_leak_errors()
     errors.extend(backend_message_leaks)
+    cli_help_leaks = cli_help_leak_errors()
+    errors.extend(cli_help_leaks)
     readme_leaks = readme_internal_name_errors()
     errors.extend(readme_leaks)
     readme_issue_leaks = readme_bare_issue_errors()
@@ -1778,7 +1800,7 @@ def check(
     print(
         f"Quality scope={scope} baseline={base}; formatted files checked={checked}; C syntax={'checked' if changed_c or scope == 'runtime' or all_format else 'not requested'}; clang-tidy={f'{len(tidy)} findings' if c_samples is not None else 'not requested'}; "
         f"fuzz clang-tidy={fuzz_tidy_status}; "
-        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; ui size ratchet={len(ui_sizes)}; rust size ratchet={len(rust_sizes)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
+        f"bsw gates={f'{len(bsw_errors)} issues' if bsw_checked else 'not requested'}; oversized documents={len(oversized)}; ui size ratchet={len(ui_sizes)}; rust size ratchet={len(rust_sizes)}; malformed workflow badges={len(badges)}; documentation={len(documents)}; text leaks={len(leaks)}; i18n issue leaks={len(i18n_leaks)}; backend message leaks={len(backend_message_leaks)}; cli help leaks={len(cli_help_leaks)}; README internal names={len(readme_leaks)}; README bare issues={len(readme_issue_leaks)}; module ssot={len(module_drift)}; bsw version sync={len(version_sync)}; legacy version headers={len(legacy_version)}; clippy config={len(clippy_drift)}; paired tool versions={'mismatched' if paired else 'equal'}"
     )
     return errors
 

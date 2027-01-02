@@ -1437,10 +1437,13 @@ class QualityTests(unittest.TestCase):
         dev_macos_home = "/Users/" + "developer/work/repo"
         orca_dir = "/tmp/." + "orca/state.json"
         t3_dir = "/var/." + "t3/cache.txt"
+        local_ws_dir = "/var/." + "ket" + "tu/workspace.json"
+        local_ws_uri = "see " + "ket" + "tu://session/abc"
         win_private = r"C:\Users\dev" + r"\Documents\proj"
         win_json_escaped = r'{"path":"C:\\Users\\bob\\project"}'
-        handle_nolan = "ping " + "bot:" + "Nolan"
-        handle_mira = "cc " + "bot:" + "Mira"
+        handle_nolan = "ping " + "bot:" + "No" + "lan"
+        handle_mira = "cc " + "bot:" + "Mi" + "ra"
+        handle_owen = "cc " + "bot:" + "Ow" + "en"
         session_id = "from " + "orca_" + "session_id:1234"
         worker_id = "task " + "struct" + "worker_abc"
         slang_guard = "独占区" + "违章" + "抓拍"
@@ -1453,14 +1456,16 @@ class QualityTests(unittest.TestCase):
                 b"Fixture paths: /home/user/project/App.arxml and C:\\Users\\alice\\AppData\\Local\n"
                 b'Escaped fixture: {"path":"C:\\\\Users\\\\alice\\\\AppData\\\\Local"}\n'
                 b"API route: https://example.com/users/profile\n"
+                b"Local non-matching path: /var/kettle/state.json and https://example.com/kettle\n"
             ),
             "docs/leak_home.md": f"see {host_home}\n".encode(),
             "docs/leak_dev_unix.md": f"{dev_linux_home}\n{dev_macos_home}\n".encode(),
             "docs/leak_orca.md": f"state at {orca_dir}\n".encode(),
             "docs/leak_t3.md": f"cache at {t3_dir}\n".encode(),
+            "docs/leak_local_ws.md": f"dir={local_ws_dir}\nuri={local_ws_uri}\n".encode(),
             "docs/leak_win.md": f"path={win_private}\n{win_json_escaped}\n".encode(),
             "docs/leak_bots.md": (
-                f"{handle_nolan}\n{handle_mira}\n{session_id}\n{worker_id}\n"
+                f"{handle_nolan}\n{handle_mira}\n{handle_owen}\n{session_id}\n{worker_id}\n"
             ).encode(),
             "docs/leak_slang.md": f"{slang_guard}\n{slang_can}\n{slang_gold}\n".encode(),
             "assets/binary.bin": b"\x00\x01" + host_home.encode(),
@@ -1474,15 +1479,18 @@ class QualityTests(unittest.TestCase):
                 (root / name).write_bytes(content)
             with patch.object(quality, "ROOT", root):
                 errors = quality.text_leak_errors([Path(name) for name in files])
-        self.assertEqual(len(errors), 14, errors)
+        self.assertEqual(len(errors), 17, errors)
         self.assertTrue(any(e.startswith("docs/leak_home.md:1:") for e in errors), errors)
         self.assertEqual(
             sum(1 for e in errors if e.startswith("docs/leak_dev_unix.md:")), 2, errors
         )
         self.assertTrue(any(e.startswith("docs/leak_orca.md:1:") for e in errors), errors)
         self.assertTrue(any(e.startswith("docs/leak_t3.md:1:") for e in errors), errors)
+        self.assertEqual(
+            sum(1 for e in errors if e.startswith("docs/leak_local_ws.md:")), 2, errors
+        )
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_win.md:")), 2, errors)
-        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_bots.md:")), 4, errors)
+        self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_bots.md:")), 5, errors)
         self.assertEqual(sum(1 for e in errors if e.startswith("docs/leak_slang.md:")), 3, errors)
         self.assertFalse(any("clean.md" in e or "binary.bin" in e for e in errors), errors)
         self.assertFalse(any("quality.py" in e for e in errors), errors)
@@ -1492,6 +1500,8 @@ class QualityTests(unittest.TestCase):
             "/* per Mi" + "ra §6 */",
             "// 按NO" + "LAN的意见",
             "{/* @mi" + "ra */}",
+            "// 与Ow" + "en核对台架状态",
+            "/* @ow" + "en */",
             "Worker A: layout",
             "Worker #12",
             "reviewer-2: check",
@@ -1506,7 +1516,21 @@ class QualityTests(unittest.TestCase):
     def test_text_leak_gate_allows_identifiers_and_ordinary_worker_and_review_text(self):
         self.assertEqual(
             quality.find_text_leaks(
-                "Miranda, admiral, Nolanville, Mira_Task, Rte_Nolan, Mira2\n"
+                "Miranda, admiral, "
+                + "No"
+                + "lanville, "
+                + "Mi"
+                + "ra_Task, Rte_"
+                + "No"
+                + "lan, "
+                + "Mi"
+                + "ra2, "
+                + "Bow"
+                + "en, "
+                + "Ow"
+                + "en_Task, Rte_"
+                + "Ow"
+                + "en\n"
                 "AUTOSAR OS worker thread, WorkerTask, worker_id, worker: Option<JoinHandle<()>>\n"
                 "Ask the reviewer to review a worker pool. 评审 AUTOSAR 规范和评审 C 代码。"
             ),
@@ -1751,6 +1775,43 @@ class QualityTests(unittest.TestCase):
                     f"core/src/messages.json:5: forbidden internal name ecu_host_batch; {guidance}",
                     f"core/src/messages.json:8: forbidden internal name HostBatchV3; {guidance}",
                     f"core/src/messages.json:8: forbidden internal name host-emulated-nv-store; {guidance}",
+                ],
+            )
+
+    def test_cli_help_gate_forbids_internal_protocol_names(self):
+        self.assertEqual(quality.cli_help_leak_errors(), [])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(
+                quality.cli_help_leak_errors(root),
+                ["cli/src/args.rs: CLI argument definitions are missing"],
+            )
+            args_path = root / "cli" / "src" / "args.rs"
+            args_path.parent.mkdir(parents=True)
+            args_path.write_text(
+                'const OK: &str = "Replay through a virtual ECU using segmented streaming batches.";\n'
+                'const OK2: &str = "Reuse a pre-built virtual ECU batch executable.";\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(quality.cli_help_leak_errors(root), [])
+
+            args_path.write_text(
+                'const CLEAN: &str = "Stream-replay a CAN trace in safe replay segments";\n'
+                'const LEAK_BARE: &str = "Max Rx frames per HostBatch segment";\n'
+                'const LEAK_VER: &str = "Uses HostBatchV2 and HostBatchV3 streaming";\n'
+                'const LEAK_BIN: &str = "Reuse a pre-built ecu_host_batch executable";\n'
+                'const LEAK_NV: &str = "Uses host-emulated-nv-store";\n',
+                encoding="utf-8",
+            )
+            guidance = "describe user-visible CLI behavior directly instead"
+            self.assertEqual(
+                quality.cli_help_leak_errors(root),
+                [
+                    f"cli/src/args.rs:2: forbidden internal name HostBatch; {guidance}",
+                    f"cli/src/args.rs:3: forbidden internal name HostBatchV2; {guidance}",
+                    f"cli/src/args.rs:3: forbidden internal name HostBatchV3; {guidance}",
+                    f"cli/src/args.rs:4: forbidden internal name ecu_host_batch; {guidance}",
+                    f"cli/src/args.rs:5: forbidden internal name host-emulated-nv-store; {guidance}",
                 ],
             )
 

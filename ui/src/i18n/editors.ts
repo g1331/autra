@@ -2250,7 +2250,7 @@ export const editorResources = {
     'editor.source.boundarySupportedToggle': '查看支持的模块与功能',
     'editor.source.boundaryGroupCoreLabel': 'BSW / MCAL / OS',
     'editor.source.boundaryGroupCore':
-      '38 个 Classic AUTOSAR R24-11 模块、RTE、多任务抢占 SC1 OS 与图形化多 SWC 端口装配',
+      '38 个 Classic AUTOSAR R24-11 模块（另含伴随 OsekNm）、RTE、多任务抢占 SC1 OS 与图形化多 SWC 端口装配',
     'editor.source.boundaryGroupBusLabel': 'CAN / LIN 通信',
     'editor.source.boundaryGroupBus':
       '多路 CAN / CAN FD、无损 DBC 差量合入、LIN 协议栈与 LDF 工作台',
@@ -4834,7 +4834,7 @@ export const editorResources = {
     'editor.source.boundarySupportedToggle': 'View supported modules & features',
     'editor.source.boundaryGroupCoreLabel': 'BSW / MCAL / OS',
     'editor.source.boundaryGroupCore':
-      '38 Classic AUTOSAR R24-11 BSW/MCAL modules, RTE, multi-task preemptive SC1 OS, and visual multi-SWC port assembly',
+      '38 Classic AUTOSAR R24-11 BSW/MCAL modules (plus companion OsekNm), RTE, multi-task preemptive SC1 OS, and visual multi-SWC port assembly',
     'editor.source.boundaryGroupBusLabel': 'CAN / LIN bus',
     'editor.source.boundaryGroupBus':
       'Multi-channel CAN / CAN FD, lossless DBC delta merge, LIN stack, and LDF workbench',

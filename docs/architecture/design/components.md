@@ -4,7 +4,7 @@
 
 ## 基础控件与共享原语
 
-- **Buttons**：统一原语 `<Button>`（[INDEX.md](../../../ui/src/shared/ui/INDEX.md)）提供 `primary`（随主题切换，雾港默认深 `#f6c879 / #262014`、浅 `#895407 / #ffffff`，600 权）、`secondary`（`control` + `border-control`）、`ghost`（透明）与 `danger`（高强调实心玫红确认），高度 `24 / 28 / 32 px`（`sm / md / lg`）、`4 px` 圆角；`busy` 态保宽防抖，`disabledReason` 经 `aria-describedby` 与可聚焦提示暴露；键盘焦点为 `2 px` `--focus` 轮廓。
+- **Buttons**：统一原语 `<Button>`（[INDEX.md](../../../ui/src/shared/ui/INDEX.md)）提供 `primary`（随主题切换，默认深色 `#0078D4 / #ffffff`、浅色 `#005FB8 / #ffffff`，600 权）、`secondary`（`control` + `border-control`）、`ghost`（透明）与 `danger`（高强调实心玫红确认），高度 `24 / 28 / 32 px`（`sm / md / lg`）、`4 px` 圆角；`busy` 态保宽防抖，`disabledReason` 经 `aria-describedby` 与可聚焦提示暴露；键盘焦点为 `2 px` `--focus` 轮廓。
 - **Shared Primitives**（`ui/src/shared/ui/Primitives.tsx`）：`KeyValueList`/`KeyValueRow`（1px 横分隔表单）、`CopyInline`（等宽截断 + 不折行复制）、`Disclosure`（`aria-expanded` + 单旋转箭头折叠）、`FileQueue`（多文件导入队列）。
 - **Chips / Cards / Inputs**：角色标签用 `shell` 底 + `tag` 圆角（不把角色色当状态结果）；固定面板用 `surface`、主舞台用 `canvas`、仅浮层用阴影；输入框用 `canvas` + `border-strong`；自绘复选框 16px。
 - **全站禁用原生 `<select>`**：所有下拉选择统一基于 `radix-ui` `Select` 按自有 token 封装（`overlay` 底、`1px line` 边框、`menu` 圆角、`shadow-menu`，支持视口翻转与键盘导航）。

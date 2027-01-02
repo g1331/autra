@@ -1001,20 +1001,20 @@ pub(crate) fn usage_text(topic: Option<&str>) -> &'static str {
                    --tcp <addr>      Listen on cross-platform TCP/JSONL address (e.g. 127.0.0.1:19520)\n  \
                -c, --channel <id>    Default ECU CAN controller ID (default: 0)\n  \
                    --tick-ms <ms>    Real-time bridge tick cadence in ms (1..=200, default: 10)\n  \
-               -b, --binary <path>   Reuse a pre-built ecu_host_batch executable instead of building\n  \
+               -b, --binary <path>   Reuse a pre-built virtual ECU batch executable instead of building\n  \
                    --duration-ms <n> Optional bounded run duration in ms before clean shutdown\n  \
                -h, --help            Print help\n"
         }
         Some("replay") => {
             "Usage: autra replay <project> --trace <path> [--format auto|asc|jsonl] [--out <path>] [--chunk-ms <ms>] [--max-batch <n>] [--binary <path>] [--json]\n\n\
-             Replay a Vector .asc or JSONL CAN frame trace through a virtual ECU using safe segmented HostBatchV2/V3 streaming.\n\n\
+             Replay a Vector .asc or JSONL CAN frame trace through a virtual ECU using safe segmented streaming batches.\n\n\
              Options:\n  \
                -t, --trace <path>    Input .asc or .jsonl CAN frame log path\n  \
                -f, --format <fmt>    Trace format: auto (default), asc, or jsonl\n  \
                -o, --out <path>      Optional output JSONL path to record all ECU Tx frames\n  \
-                   --chunk-ms <ms>   Max logical time span per HostBatch segment (1..=900, default: 500)\n  \
-                   --max-batch <n>   Max Rx frames per HostBatch segment (1..=200, default: 128)\n  \
-               -b, --binary <path>   Reuse a pre-built ecu_host_batch executable instead of building\n  \
+                   --chunk-ms <ms>   Max logical time span per replay segment (1..=900, default: 500)\n  \
+                   --max-batch <n>   Max Rx frames per replay segment (1..=200, default: 128)\n  \
+               -b, --binary <path>   Reuse a pre-built virtual ECU batch executable instead of building\n  \
                    --json            Emit machine-readable JSON replay summary\n  \
                -h, --help            Print help\n"
         }
@@ -1078,7 +1078,7 @@ Exit codes: 0 success, 1 invalid DBC or conflict, 2 usage, 3 I/O or project fail
                import-ldf   Parse a LIN 2.1/2.2 LDF and preview/write AUTOSAR R24-11 LIN ECUC ARXML\n  \
                inspect      Print a summary (or --json) of modules, channels, signals, and hashes\n  \
                bridge       Bridge a virtual ECU to Linux SocketCAN or cross-platform TCP/JSONL\n  \
-               replay       Stream-replay a .asc or .jsonl CAN trace in safe HostBatch segments\n  \
+               replay       Stream-replay a .asc or .jsonl CAN trace in safe replay segments\n  \
                sdk-check    Probe an external chip SDK / MCAL directory for Config-Only CMake seam readiness\n\n\
              Global options:\n  \
                -h, --help     Print help\n  \
