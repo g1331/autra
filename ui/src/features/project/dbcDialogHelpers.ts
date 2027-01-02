@@ -13,6 +13,10 @@ import type {
 } from '../../ipc/types';
 import { buildCommunicationModel } from '../views/model/communication';
 import { indexProjection } from '../views/model/shared';
+import {
+  parseDbcSourceIdIndexFromArxml,
+  type ParsedDbcSourceIdIndex,
+} from '../views/model/signalScaling';
 import type { ObjectMarks } from './projectGroups';
 import type { DbcBlueprintRxSelection, DbcPostCreateRxCandidate } from './state';
 
@@ -305,60 +309,19 @@ export function formatDbcChannelBitrate(
   return nominal || (ch.fdEnabled ? 'CAN FD' : 'CAN');
 }
 
-export type DbcExtractSourceIdIndex = {
-  clusterShortBySourceId: Map<string, string>;
-  frameShortBySourceId: Map<string, string>;
-  signalShortBySourceId: Map<string, string>;
-};
+export type DbcExtractSourceIdIndex = ParsedDbcSourceIdIndex;
 
 const EMPTY_OBJECT_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
 
-function decodeSimpleXmlText(raw: string): string {
-  return raw
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&apos;', "'")
-    .replaceAll('&amp;', '&');
-}
-
 /**
- * Extracts `autra:dbc` `sourceId -> SHORT-NAME` mappings from `extract.arxml`
- * for CAN-CLUSTER, CAN-FRAME, and I-SIGNAL elements so post-creation signal resolution
- * can prove exact channel/frame/signal identity even when names collide across channels.
+ * Extracts `<SDG GID="DbcSource"><SD GID="sourceId">` -> `<SHORT-NAME>` mappings from
+ * `extract.arxml` for CAN-CLUSTER, CAN-FRAME, and I-SIGNAL elements so post-creation signal
+ * resolution can prove exact channel/frame/signal identity even when names collide across channels.
  */
 export function extractDbcSourceIdIndex(
   extractXml: string | null | undefined,
 ): DbcExtractSourceIdIndex {
-  const clusterShortBySourceId = new Map<string, string>();
-  const frameShortBySourceId = new Map<string, string>();
-  const signalShortBySourceId = new Map<string, string>();
-  if (!extractXml) {
-    return { clusterShortBySourceId, frameShortBySourceId, signalShortBySourceId };
-  }
-  const blockRe = /<(CAN-CLUSTER|CAN-FRAME|I-SIGNAL)\b[^>]*>([\s\S]*?)<\/\1>/g;
-  let match: RegExpExecArray | null;
-  while ((match = blockRe.exec(extractXml)) !== null) {
-    const tag = match[1];
-    const body = match[2];
-    const shortMatch = /<SHORT-NAME>([^<]+)<\/SHORT-NAME>/.exec(body);
-    if (!shortMatch) continue;
-    const shortName = decodeSimpleXmlText(shortMatch[1].trim());
-    const sdgMatch = /<SDG\b[^>]*GID="autra:dbc"[^>]*>([\s\S]*?)<\/SDG>/.exec(body);
-    if (!sdgMatch) continue;
-    const sourceIdMatch = /<SD\b[^>]*GID="sourceId"[^>]*>([^<]+)<\/SD>/.exec(sdgMatch[1]);
-    if (!sourceIdMatch) continue;
-    const sourceId = decodeSimpleXmlText(sourceIdMatch[1].trim());
-    if (!sourceId || !shortName) continue;
-    if (tag === 'CAN-CLUSTER') {
-      clusterShortBySourceId.set(sourceId, shortName);
-    } else if (tag === 'CAN-FRAME') {
-      frameShortBySourceId.set(sourceId, shortName);
-    } else if (tag === 'I-SIGNAL') {
-      signalShortBySourceId.set(sourceId, shortName);
-    }
-  }
-  return { clusterShortBySourceId, frameShortBySourceId, signalShortBySourceId };
+  return parseDbcSourceIdIndexFromArxml(extractXml);
 }
 
 function parseFrameCanId(raw: string): number | null {
@@ -404,6 +367,18 @@ function nameMatchesWithOptionalDisambiguator(
   return false;
 }
 
+function exactFrameShortNameMatches(actual: string, expectedFrameBase: string): boolean {
+  const a = actual.toLowerCase();
+  const base = expectedFrameBase.toLowerCase();
+  return (
+    a === base ||
+    a === `${base}pdu` ||
+    a === `${base}rxpdu` ||
+    a === `${base}rx` ||
+    a === `${base}frame`
+  );
+}
+
 export type DbcRxResolutionOutcome =
   | {
       status: 'unique';
@@ -419,8 +394,9 @@ export type DbcRxResolutionOutcome =
 
 /**
  * Re-resolves a DBC blueprint Rx signal selection into authoritative objects inside the
- * newly created project's projection. Never treats DBC preview `sourceId` as a project
- * objectId and never silently falls back to the first match when ambiguous.
+ * newly created project's projection using `<SDG GID="DbcSource"><SD GID="sourceId">`
+ * provenance from `extract.arxml`. Never treats DBC preview `sourceId` as a project
+ * objectId and never downgrades missing/unproven provenance to a guessed `unique` match.
  */
 export function resolveDbcRxSignalInProjection(
   selected: DbcBlueprintRxSelection,
@@ -442,37 +418,40 @@ export function resolveDbcRxSignalInProjection(
   const expectedClusterShort = extractIndex.clusterShortBySourceId.get(selected.channelSourceId);
   const expectedFrameShort = extractIndex.frameShortBySourceId.get(selected.messageSourceId);
   const expectedISignalShort = extractIndex.signalShortBySourceId.get(selected.signalSourceId);
-  const expectedComSignalShort = expectedISignalShort?.endsWith('Signal')
-    ? expectedISignalShort.slice(0, -6)
-    : expectedISignalShort;
+  const expectedFrameBase =
+    expectedFrameShort && expectedFrameShort.endsWith('Frame') && expectedFrameShort.length > 5
+      ? expectedFrameShort.slice(0, -5)
+      : expectedFrameShort;
+  const expectedComSignalShort =
+    expectedISignalShort &&
+    expectedISignalShort.endsWith('Signal') &&
+    expectedISignalShort.length > 6
+      ? expectedISignalShort.slice(0, -6)
+      : expectedISignalShort;
+  const expectedTriggeringPath =
+    expectedClusterShort && expectedFrameBase
+      ? `/Extract/${expectedClusterShort}/Channel/${expectedFrameBase}Trigger`
+      : null;
+  const expectedSignalMapPath =
+    expectedFrameBase && expectedComSignalShort
+      ? `/Extract/${expectedFrameBase}Pdu/${expectedComSignalShort}Map`
+      : null;
   const expectedSystemSignalPath = expectedComSignalShort
     ? `/Extract/${expectedComSignalShort}SystemSignal`
     : null;
-  const expectedFrameBase = expectedFrameShort?.endsWith('Frame')
-    ? expectedFrameShort.slice(0, -5)
-    : expectedFrameShort;
 
-  const matchesChannel = (channelId: string): boolean => {
+  const matchesAuthoritativeChannel = (channelId: string): boolean => {
+    if (!expectedClusterShort) return false;
     const ch = channelById.get(channelId);
     const clusterTail = ch?.clusterPath?.split('/').filter(Boolean).at(-1) ?? '';
     const physClusterTail =
       ch?.physicalChannelPath?.split('/').filter(Boolean).slice(-2, -1)[0] ?? '';
-    if (expectedClusterShort) {
-      const target = expectedClusterShort.toLowerCase();
-      return (
-        clusterTail.toLowerCase() === target ||
-        physClusterTail.toLowerCase() === target ||
-        (ch?.name.toLowerCase() === target && !ch.identityUnresolved) ||
-        channelId.toLowerCase() === target
-      );
-    }
-    const targetName = selected.channelName.trim().toLowerCase();
-    if (!targetName) return false;
+    const target = expectedClusterShort.toLowerCase();
     return (
-      clusterTail.toLowerCase() === targetName ||
-      physClusterTail.toLowerCase() === targetName ||
-      ch?.name.toLowerCase() === targetName ||
-      channelId.toLowerCase() === targetName
+      clusterTail.toLowerCase() === target ||
+      physClusterTail.toLowerCase() === target ||
+      (ch?.name.toLowerCase() === target && !ch.identityUnresolved) ||
+      channelId.toLowerCase() === target
     );
   };
 
@@ -481,6 +460,7 @@ export function resolveDbcRxSignalInProjection(
     canId: number | null;
     extended: boolean;
     channelMatched: boolean;
+    frameTriggeringRef: string | null;
     systemSignalRef: string | null;
     canIfShortName: string;
   };
@@ -491,9 +471,32 @@ export function resolveDbcRxSignalInProjection(
     const ch = channelById.get(frame.channelId);
     const canId = parseFrameCanId(frame.canIdRaw);
     const extended = frame.idType === '29-bit';
-    const channelMatched = matchesChannel(frame.channelId);
+    const channelMatched = matchesAuthoritativeChannel(frame.channelId);
     const canIfShortName =
       (frame.objectId ? lookup.objectById.get(frame.objectId)?.shortName : null) ?? frame.name;
+    let frameTriggeringRef: string | null = null;
+    if (frame.objectId) {
+      const canIfFields = lookup.byObjectIdList.get(frame.objectId) ?? [];
+      for (const f of canIfFields) {
+        if (
+          f.definitionId.endsWith('/CanIfRxPduRef') &&
+          f.reference?.state === 'explicit' &&
+          f.reference.target?.kind === 'existing'
+        ) {
+          const ecucFields = lookup.byObjectIdList.get(f.reference.target.objectId) ?? [];
+          for (const ef of ecucFields) {
+            if (
+              ef.definitionId.endsWith('/SysTPduToFrameTriggeringRef') &&
+              ef.reference?.state === 'explicit'
+            ) {
+              frameTriggeringRef = ef.reference.rawPath;
+              break;
+            }
+          }
+          break;
+        }
+      }
+    }
     for (const sig of frame.signals) {
       let systemSignalRef: string | null = null;
       if (sig.objectId) {
@@ -523,6 +526,7 @@ export function resolveDbcRxSignalInProjection(
         canId,
         extended,
         channelMatched,
+        frameTriggeringRef,
         systemSignalRef,
         canIfShortName,
       });
@@ -535,18 +539,32 @@ export function resolveDbcRxSignalInProjection(
   const resolvedChannelId = matchedChannels.size === 1 ? [...matchedChannels][0]! : null;
   const channelEntries = allRxEntries.filter((e) => e.channelMatched);
 
-  // Tier 1: Authoritative extract.arxml sourceId -> I-SIGNAL / SystemSignal mapping on matched channel
-  if (expectedComSignalShort && channelEntries.length > 0) {
-    const tier1 = channelEntries.filter((e) => {
-      const canIdOk = e.canId === selected.canId && e.extended === selected.extended;
-      if (!canIdOk) return false;
-      if (expectedSystemSignalPath && e.systemSignalRef === expectedSystemSignalPath) {
-        return true;
+  // Authoritative proof requires complete DbcSource provenance (cluster + frame + signal)
+  // and a single matching channel/frame/signal in the created projection.
+  if (
+    expectedClusterShort &&
+    expectedFrameBase &&
+    expectedComSignalShort &&
+    matchedChannels.size === 1 &&
+    channelEntries.length > 0
+  ) {
+    const proven = channelEntries.filter((e) => {
+      if (e.canId !== selected.canId || e.extended !== selected.extended) return false;
+      const frameProven = e.frameTriggeringRef
+        ? e.frameTriggeringRef === expectedTriggeringPath
+        : exactFrameShortNameMatches(e.candidate.frameName, expectedFrameBase) ||
+          exactFrameShortNameMatches(e.canIfShortName, expectedFrameBase);
+      if (!frameProven) return false;
+      if (e.systemSignalRef) {
+        return (
+          e.systemSignalRef === expectedSignalMapPath ||
+          e.systemSignalRef === expectedSystemSignalPath
+        );
       }
       return e.candidate.signalName.toLowerCase() === expectedComSignalShort.toLowerCase();
     });
-    if (tier1.length === 1) {
-      const hit = tier1[0]!.candidate;
+    if (proven.length === 1) {
+      const hit = proven[0]!.candidate;
       return {
         status: 'unique',
         channelId: hit.channelId,
@@ -554,97 +572,30 @@ export function resolveDbcRxSignalInProjection(
         signalId: hit.signalId,
       };
     }
-    if (tier1.length > 1) {
+    if (proven.length > 1) {
       return {
         status: 'ambiguous',
         channelId: resolvedChannelId,
-        candidates: tier1.map((e) => e.candidate),
+        candidates: proven.map((e) => e.candidate),
       };
     }
   }
 
-  // Tier 2: Matched channel + exact CAN ID + extended + bit geometry + signal/frame name
+  // Provenance missing or could not uniquely prove channel/frame/signal identity:
+  // always surface the ambiguity picker rather than guessing `unique` by short name or bit geometry.
   const canIdMatchedOnChannel = channelEntries.filter(
     (e) => e.canId === selected.canId && e.extended === selected.extended,
   );
-  if (canIdMatchedOnChannel.length > 0) {
-    const byNameAndBits = canIdMatchedOnChannel.filter(
-      (e) =>
-        e.candidate.startBit === selected.startBit &&
-        e.candidate.bitLength === selected.bitLength &&
-        nameMatchesWithOptionalDisambiguator(e.candidate.signalName, selected.signalName),
-    );
-    const narrowedByFrame =
-      byNameAndBits.length > 1
-        ? byNameAndBits.filter(
-            (e) =>
-              nameMatchesWithOptionalDisambiguator(
-                e.candidate.frameName,
-                expectedFrameBase ?? selected.messageName,
-                ['pdu', 'rxpdu', 'frame'],
-              ) ||
-              nameMatchesWithOptionalDisambiguator(
-                e.canIfShortName,
-                expectedFrameBase ?? selected.messageName,
-                ['pdu', 'rxpdu', 'frame'],
-              ),
-          )
-        : byNameAndBits;
-    const tier2 = narrowedByFrame.length > 0 ? narrowedByFrame : byNameAndBits;
-    if (tier2.length === 1) {
-      const hit = tier2[0]!.candidate;
-      return {
-        status: 'unique',
-        channelId: hit.channelId,
-        frameId: hit.frameId,
-        signalId: hit.signalId,
-      };
-    }
-    if (tier2.length > 1) {
-      return {
-        status: 'ambiguous',
-        channelId: resolvedChannelId,
-        candidates: tier2.map((e) => e.candidate),
-      };
-    }
-
-    // Tier 3: Matched channel + exact CAN ID + extended + exact signal name
-    const tier3 = canIdMatchedOnChannel.filter((e) =>
-      nameMatchesWithOptionalDisambiguator(e.candidate.signalName, selected.signalName),
-    );
-    if (tier3.length === 1) {
-      const hit = tier3[0]!.candidate;
-      return {
-        status: 'unique',
-        channelId: hit.channelId,
-        frameId: hit.frameId,
-        signalId: hit.signalId,
-      };
-    }
-    if (tier3.length > 1) {
-      return {
-        status: 'ambiguous',
-        channelId: resolvedChannelId,
-        candidates: tier3.map((e) => e.candidate),
-      };
-    }
-
-    return {
-      status: 'ambiguous',
-      channelId: resolvedChannelId,
-      candidates: canIdMatchedOnChannel.map((e) => e.candidate),
-    };
-  }
-
-  // Never silently pick across channels; return scoped ambiguity candidates for user selection.
   const scopedFallback =
-    channelEntries.length > 0
-      ? channelEntries
-      : allRxEntries.filter(
-          (e) =>
-            (e.canId === selected.canId && e.extended === selected.extended) ||
-            nameMatchesWithOptionalDisambiguator(e.candidate.signalName, selected.signalName),
-        );
+    canIdMatchedOnChannel.length > 0
+      ? canIdMatchedOnChannel
+      : channelEntries.length > 0
+        ? channelEntries
+        : allRxEntries.filter(
+            (e) =>
+              (e.canId === selected.canId && e.extended === selected.extended) ||
+              nameMatchesWithOptionalDisambiguator(e.candidate.signalName, selected.signalName),
+          );
   return {
     status: 'ambiguous',
     channelId: resolvedChannelId,

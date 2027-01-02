@@ -515,6 +515,9 @@ function useWorkbenchController() {
     setProjectName: (next: SetStateAction<string>) => {
       const current = session.stateRef.current;
       const resolved = typeof next === 'function' ? next(current.projectName) : next;
+      if (resolved !== current.projectName) {
+        project.invalidateDbcPreviewSeq();
+      }
       if (
         current.projectPreviewKind === 'dbc' &&
         (current.dbcProjectPreview || current.projectPreview)
@@ -532,6 +535,9 @@ function useWorkbenchController() {
     setProjectDirectory: (next: SetStateAction<string>) => {
       const current = session.stateRef.current;
       const resolved = typeof next === 'function' ? next(current.projectDirectory) : next;
+      if (resolved !== current.projectDirectory) {
+        project.invalidateDbcPreviewSeq();
+      }
       if (
         current.projectPreviewKind === 'dbc' &&
         (current.dbcProjectPreview || current.projectPreview)

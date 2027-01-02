@@ -252,27 +252,29 @@ function makeDualChannelExtractXml() {
       <ELEMENTS>
         <CAN-CLUSTER>
           <SHORT-NAME>Chassis1</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:channel:Chassis1</SD></SDG></SDGS></ADMIN-DATA>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:channel:Chassis1</SD><SD GID="channelName">Chassis1</SD></SDG></SDGS></ADMIN-DATA>
         </CAN-CLUSTER>
         <CAN-CLUSTER>
           <SHORT-NAME>Chassis2</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:channel:Chassis2</SD></SDG></SDGS></ADMIN-DATA>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:channel:Chassis2</SD><SD GID="channelName">Chassis2</SD></SDG></SDGS></ADMIN-DATA>
         </CAN-CLUSTER>
         <CAN-FRAME>
           <SHORT-NAME>SpeedFrameFrame</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:frame:Chassis1:std:0x100</SD></SDG></SDGS></ADMIN-DATA>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:frame:Chassis1:std:0x100</SD><SD GID="messageName">SpeedFrame</SD></SDG></SDGS></ADMIN-DATA>
         </CAN-FRAME>
-        <CAN-FRAME>
-          <SHORT-NAME>SpeedFrame_2Frame</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:frame:Chassis2:std:0x100</SD></SDG></SDGS></ADMIN-DATA>
-        </CAN-FRAME>
+        <I-SIGNAL-I-PDU><SHORT-NAME>SpeedFramePdu</SHORT-NAME><LENGTH>8</LENGTH></I-SIGNAL-I-PDU>
         <I-SIGNAL>
           <SHORT-NAME>VehicleSpeedSignal</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:signal:Chassis1:std:0x100:VehicleSpeed</SD><SD GID="signalName">VehicleSpeed</SD></SDG></SDGS></ADMIN-DATA>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:signal:Chassis1:std:0x100:VehicleSpeed</SD><SD GID="signalName">VehicleSpeed</SD></SDG></SDGS></ADMIN-DATA>
         </I-SIGNAL>
+        <CAN-FRAME>
+          <SHORT-NAME>SpeedFrame_2Frame</SHORT-NAME>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:frame:Chassis2:std:0x100</SD><SD GID="messageName">SpeedFrame</SD></SDG></SDGS></ADMIN-DATA>
+        </CAN-FRAME>
+        <I-SIGNAL-I-PDU><SHORT-NAME>SpeedFrame_2Pdu</SHORT-NAME><LENGTH>8</LENGTH></I-SIGNAL-I-PDU>
         <I-SIGNAL>
           <SHORT-NAME>VehicleSpeed_2Signal</SHORT-NAME>
-          <ADMIN-DATA><SDGS><SDG GID="autra:dbc"><SD GID="sourceId">dbc:signal:Chassis2:std:0x100:VehicleSpeed</SD><SD GID="signalName">VehicleSpeed</SD></SDG></SDGS></ADMIN-DATA>
+          <ADMIN-DATA><SDGS><SDG GID="DbcSource"><SD GID="sourceId">dbc:signal:Chassis2:std:0x100:VehicleSpeed</SD><SD GID="signalName">VehicleSpeed</SD></SDG></SDGS></ADMIN-DATA>
         </I-SIGNAL>
       </ELEMENTS>
     </AR-PACKAGE>
@@ -469,7 +471,7 @@ function makeDualChannelProjection() {
         comSigId,
         '/AUTOSAR/EcucDefs/Com/ComConfig/ComSignal/ComSystemTemplateSystemSignalRef',
         '',
-        `/Extract/${sigName}SystemSignal`,
+        `/Extract/${frameBase}Pdu/${sigName}Map`,
       ),
     );
   };

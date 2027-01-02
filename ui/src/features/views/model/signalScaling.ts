@@ -658,6 +658,12 @@ export type ParsedDbcExtractMetadata = {
   frames: Map<string, FrameDbcMeta>;
 };
 
+export type ParsedDbcSourceIdIndex = {
+  clusterShortBySourceId: Map<string, string>;
+  frameShortBySourceId: Map<string, string>;
+  signalShortBySourceId: Map<string, string>;
+};
+
 type NsScope = {
   depth: number;
   bindings: Map<string, string>;
@@ -671,11 +677,12 @@ type ScannerState = {
   rootState: 'before' | 'inside' | 'after';
   sawDoctype: boolean;
   failed: boolean;
+  collectSourceIds: boolean;
   tagStack: string[];
   nsStack: NsScope[];
   pkgStack: { depth: number; name: string }[];
   activeItem: {
-    kind: 'I-SIGNAL' | 'CAN-FRAME';
+    kind: 'CAN-CLUSTER' | 'I-SIGNAL' | 'CAN-FRAME';
     depth: number;
     shortName: string;
     dbcSdgDepth: number;
@@ -688,9 +695,12 @@ type ScannerState = {
   captureText: string;
   signals: Map<string, SignalScalingMeta>;
   frames: Map<string, FrameDbcMeta>;
+  clusterShortBySourceId: Map<string, string>;
+  frameShortBySourceId: Map<string, string>;
+  signalShortBySourceId: Map<string, string>;
 };
 
-function createScannerState(xml: string): ScannerState {
+function createScannerState(xml: string, collectSourceIds = false): ScannerState {
   const docStart = xml.charCodeAt(0) === 0xfeff ? 1 : 0;
   return {
     xml,
@@ -700,6 +710,7 @@ function createScannerState(xml: string): ScannerState {
     rootState: 'before',
     sawDoctype: false,
     failed: false,
+    collectSourceIds,
     tagStack: [],
     nsStack: [],
     pkgStack: [],
@@ -710,6 +721,9 @@ function createScannerState(xml: string): ScannerState {
     captureText: '',
     signals: new Map(),
     frames: new Map(),
+    clusterShortBySourceId: new Map(),
+    frameShortBySourceId: new Map(),
+    signalShortBySourceId: new Map(),
   };
 }
 
@@ -925,6 +939,18 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
       ) {
         const { kind, shortName, values } = state.activeItem;
         if (shortName && values) {
+          if (state.collectSourceIds) {
+            const sourceId = values.get('sourceId')?.trim();
+            if (sourceId) {
+              if (kind === 'CAN-CLUSTER') {
+                state.clusterShortBySourceId.set(sourceId, shortName);
+              } else if (kind === 'CAN-FRAME') {
+                state.frameShortBySourceId.set(sourceId, shortName);
+              } else if (kind === 'I-SIGNAL') {
+                state.signalShortBySourceId.set(sourceId, shortName);
+              }
+            }
+          }
           const pkgParts = pkgStack.map((p) => p.name).filter(Boolean);
           const fullPath = pkgParts.length ? `/${pkgParts.join('/')}/${shortName}` : null;
           if (kind === 'I-SIGNAL') {
@@ -951,7 +977,7 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
                 signals.set(meta.signalName, meta);
               }
             }
-          } else {
+          } else if (kind === 'CAN-FRAME') {
             const comment = values.get('comment') || undefined;
             const messageName = values.get('messageName') || undefined;
             const sourceId = values.get('sourceId') || undefined;
@@ -1191,7 +1217,12 @@ function stepScanner(state: ScannerState, maxTags: number): boolean {
           state.captureDepth = depth;
           state.captureText = '';
         }
-      } else if (!state.activeItem && (openName === 'I-SIGNAL' || openName === 'CAN-FRAME')) {
+      } else if (
+        !state.activeItem &&
+        (openName === 'I-SIGNAL' ||
+          openName === 'CAN-FRAME' ||
+          (state.collectSourceIds && openName === 'CAN-CLUSTER'))
+      ) {
         state.activeItem = {
           kind: openName,
           depth,
@@ -1302,6 +1333,42 @@ export async function parseDbcExtractMetadataFromArxmlAsync(
     // Yield >= 4 ms so pending 16 ms timers and rAF ticks in WebKitGTK are never starved by 0 ms timer chains.
     await new Promise<void>((resolve) => setTimeout(resolve, 4));
   }
+}
+
+function finalizeSourceIdIndex(state: ScannerState): ParsedDbcSourceIdIndex {
+  if (state.failed || state.rootState !== 'after' || state.tagStack.length !== 0) {
+    return {
+      clusterShortBySourceId: new Map(),
+      frameShortBySourceId: new Map(),
+      signalShortBySourceId: new Map(),
+    };
+  }
+  return {
+    clusterShortBySourceId: state.clusterShortBySourceId,
+    frameShortBySourceId: state.frameShortBySourceId,
+    signalShortBySourceId: state.signalShortBySourceId,
+  };
+}
+
+/**
+ * Extracts `<SDG GID="DbcSource"><SD GID="sourceId">` -> `<SHORT-NAME>` mappings for
+ * `<CAN-CLUSTER>`, `<CAN-FRAME>`, and `<I-SIGNAL>` elements using the strict XML 1.0
+ * scanner so sibling elements such as `<I-SIGNAL-I-PDU>` or `<I-SIGNAL-GROUP>` can
+ * never bleed into `<I-SIGNAL>` matching.
+ */
+export function parseDbcSourceIdIndexFromArxml(
+  xml: string | null | undefined,
+): ParsedDbcSourceIdIndex {
+  if (!xml || !mayContainDbcSource(xml)) {
+    return {
+      clusterShortBySourceId: new Map(),
+      frameShortBySourceId: new Map(),
+      signalShortBySourceId: new Map(),
+    };
+  }
+  const state = createScannerState(xml, true);
+  stepScanner(state, Number.POSITIVE_INFINITY);
+  return finalizeSourceIdIndex(state);
 }
 
 /**

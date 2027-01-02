@@ -232,6 +232,27 @@ export function SourceEntry({
 }) {
   const { t, text } = useLocale();
   const [recentFilter, setRecentFilter] = useState('');
+  const dbcFormRef = useRef<HTMLDivElement | null>(null);
+  const [dbcFormFocusSeq, setDbcFormFocusSeq] = useState(0);
+
+  useEffect(() => {
+    if (dbcFormFocusSeq === 0 || c.source !== 'dbc') return;
+    const formEl = dbcFormRef.current;
+    if (!formEl) return;
+    const target =
+      formEl.querySelector<HTMLElement>('input.dbc-channel-input:not([disabled])') ??
+      formEl.querySelector<HTMLElement>(
+        'input:not([disabled]):not([type="hidden"]), button:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]):not([disabled])',
+      );
+    if (target) {
+      if (typeof target.scrollIntoView === 'function') {
+        target.scrollIntoView({ block: 'nearest' });
+      }
+      target.focus();
+    } else if (typeof formEl.scrollIntoView === 'function') {
+      formEl.scrollIntoView({ block: 'nearest' });
+    }
+  }, [dbcFormFocusSeq, c.source]);
   const openReason = c.actionReason('open');
   const createReason = c.actionReason('create');
   const emphasizeDemo =
@@ -330,8 +351,21 @@ export function SourceEntry({
   );
 
   const dbcInspection = c.dbcInspection;
+  const trimmedEcuNode = c.dbcEcuNode.trim();
+  const dbcInspecting = Boolean(c.dbcInspecting);
   const dbcFindings = dbcInspection ? partitionDbcFindings(dbcInspection) : null;
-  const hasNoEcuNodes = Boolean(dbcInspection && dbcInspection.nodes.length === 0);
+  const hasNoEcuNodes = Boolean(
+    dbcInspection && !dbcInspecting && dbcInspection.nodes.length === 0,
+  );
+  const dbcStatsFresh = Boolean(
+    dbcInspection &&
+    !dbcInspecting &&
+    (trimmedEcuNode
+      ? dbcInspection.selectedEcuNode === trimmedEcuNode
+      : dbcInspection.channels.length > 0 ||
+        dbcInspection.conflicts.length > 0 ||
+        dbcInspection.unsupportedItems.length > 0),
+  );
   const advisoryBreakdown = dbcFindings ? formatAdvisoryBreakdown(dbcFindings.advisory, t) : null;
   const directoryPickerDisabled = !c.native || Boolean(c.busy);
   const directoryPickerDisabledReason = !c.native
@@ -341,45 +375,55 @@ export function SourceEntry({
       : undefined;
   const canPreviewDbc = Boolean(
     !createReason &&
+    !dbcInspecting &&
+    dbcStatsFresh &&
     c.dbcChannels.length &&
-    c.dbcEcuNode.trim() &&
+    trimmedEcuNode &&
     c.projectName.trim() &&
     c.projectDirectory &&
     dbcInspection?.canImport,
   );
   const dbcPreviewDisabledReason = !canPreviewDbc
     ? text(createReason) ||
-      (hasNoEcuNodes
-        ? t('editor.dbc.noEcuNodesDiagnostic')
-        : dbcFindings && dbcFindings.blocking.length
-          ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
-          : t('workflow.dbc.requireInputs'))
+      (dbcInspecting
+        ? t('activity.inspectDbc')
+        : hasNoEcuNodes
+          ? t('editor.dbc.noEcuNodesDiagnostic')
+          : !dbcStatsFresh && trimmedEcuNode
+            ? t('editor.dbc.inspectRequired')
+            : dbcFindings && dbcFindings.blocking.length
+              ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
+              : t('workflow.dbc.requireInputs'))
     : undefined;
   const dbcFirstBlockingReason = !canPreviewDbc
     ? text(createReason) ||
       (!c.dbcChannels.length
         ? t('editor.dbc.noFiles')
-        : !dbcInspection
-          ? t('editor.dbc.inspectRequired')
-          : hasNoEcuNodes
-            ? t('editor.dbc.noEcuNodesDiagnostic')
-            : !c.dbcEcuNode.trim()
-              ? t('editor.dbc.selectEcuNode')
-              : dbcFindings && dbcFindings.blocking.length
-                ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
-                : !dbcInspection.canImport
-                  ? t('workflow.dbc.requireInputs')
-                  : !c.projectName.trim()
-                    ? t('editor.dbc.requireProjectName')
-                    : !c.projectDirectory
-                      ? t('editor.dbc.requireProjectDirectory')
-                      : t('workflow.dbc.requireInputs'))
+        : dbcInspecting
+          ? t('activity.inspectDbc')
+          : !dbcInspection
+            ? t('editor.dbc.inspectRequired')
+            : hasNoEcuNodes
+              ? t('editor.dbc.noEcuNodesDiagnostic')
+              : !trimmedEcuNode
+                ? t('editor.dbc.selectEcuNode')
+                : !dbcStatsFresh
+                  ? t('editor.dbc.inspectRequired')
+                  : dbcFindings && dbcFindings.blocking.length
+                    ? t('editor.dbc.conflictsHeading', { count: dbcFindings.blocking.length })
+                    : !dbcInspection.canImport
+                      ? t('workflow.dbc.requireInputs')
+                      : !c.projectName.trim()
+                        ? t('editor.dbc.requireProjectName')
+                        : !c.projectDirectory
+                          ? t('editor.dbc.requireProjectDirectory')
+                          : t('workflow.dbc.requireInputs'))
     : null;
 
   const formContent = (
     <section className="start-form-section">
       {c.source === 'dbc' ? (
-        <div className="form-fields dbc-compact-form">
+        <div ref={dbcFormRef} className="form-fields dbc-compact-form">
           <div className="dbc-form-section-head">
             <div className="dbc-form-section-title-group">
               <span className="dbc-form-section-title">{t('editor.dbc.sectionFiles')}</span>
@@ -487,7 +531,7 @@ export function SourceEntry({
                     ]}
                   />
                 </label>
-                {c.dbcEcuNode.trim() && !hasNoEcuNodes ? (
+                {dbcStatsFresh && trimmedEcuNode && !hasNoEcuNodes ? (
                   <div className="dbc-node-stats" data-testid="dbc-node-stats">
                     <span className="dbc-node-stats-text">
                       {t('editor.dbc.nodeStats', {
@@ -500,62 +544,69 @@ export function SourceEntry({
                   </div>
                 ) : null}
               </div>
-              <p className="dbc-summary-text">
-                {t('editor.dbc.summary', {
-                  channels: dbcInspection.channels.length,
-                  rxMessages: dbcInspection.rxMessages,
-                  txMessages: dbcInspection.txMessages,
-                  rxSignals: dbcInspection.rxSignals,
-                  txSignals: dbcInspection.txSignals,
-                  periodMs: dbcInspection.ecuTxPeriodMs,
-                })}
-              </p>
-              <div className="dbc-channel-badges">
-                {dbcInspection.channels.map((ch) => (
-                  <span key={ch.sourceId} className="dbc-channel-badge" title={ch.channelName}>
-                    <strong className="dbc-channel-badge-name">{ch.channelName}</strong>
-                    {ch.fdEnabled ? <span className="dbc-fd-tag">CAN FD</span> : null}
-                    {ch.detectedEncoding ? (
-                      <span className="role-tag mono" data-testid="dbc-detected-encoding">
-                        {formatDbcEncodingName(ch.detectedEncoding)}
+              {dbcStatsFresh ? (
+                <>
+                  <p className="dbc-summary-text">
+                    {t('editor.dbc.summary', {
+                      channels: dbcInspection.channels.length,
+                      rxMessages: dbcInspection.rxMessages,
+                      txMessages: dbcInspection.txMessages,
+                      rxSignals: dbcInspection.rxSignals,
+                      txSignals: dbcInspection.txSignals,
+                      periodMs: dbcInspection.ecuTxPeriodMs,
+                    })}
+                  </p>
+                  <div className="dbc-channel-badges">
+                    {dbcInspection.channels.map((ch) => (
+                      <span key={ch.sourceId} className="dbc-channel-badge" title={ch.channelName}>
+                        <strong className="dbc-channel-badge-name">{ch.channelName}</strong>
+                        {ch.fdEnabled ? <span className="dbc-fd-tag">CAN FD</span> : null}
+                        {ch.detectedEncoding ? (
+                          <span className="role-tag mono" data-testid="dbc-detected-encoding">
+                            {formatDbcEncodingName(ch.detectedEncoding)}
+                          </span>
+                        ) : null}
+                        <span className="dbc-channel-badge-meta">
+                          {t('editor.dbc.channelMeta', {
+                            bitrate: ch.nominalBitrate,
+                            rx: ch.rxMessages,
+                            tx: ch.txMessages,
+                          })}
+                        </span>
                       </span>
-                    ) : null}
-                    <span className="dbc-channel-badge-meta">
-                      {t('editor.dbc.channelMeta', {
-                        bitrate: ch.nominalBitrate,
-                        rx: ch.rxMessages,
-                        tx: ch.txMessages,
-                      })}
-                    </span>
-                  </span>
-                ))}
-              </div>
-              {(() => {
-                const commentSamples = (dbcInspection.channels ?? []).flatMap((ch) =>
-                  (ch.messages ?? []).flatMap((msg) => [
-                    ...(msg.comment ? [{ label: msg.name, text: msg.comment }] : []),
-                    ...(msg.signals ?? [])
-                      .filter((sig) => Boolean(sig.comment))
-                      .map((sig) => ({ label: `${msg.name}.${sig.name}`, text: sig.comment! })),
-                  ]),
-                );
-                if (!commentSamples.length) return null;
-                return (
-                  <div className="dbc-comments-preview" data-testid="dbc-import-comments-preview">
-                    <span className="dbc-comments-preview-title">
-                      {t('editor.dbc.commentsPreviewHeading')}
-                    </span>
-                    <ul className="dbc-comments-preview-list">
-                      {commentSamples.slice(0, 6).map((item, idx) => (
-                        <li key={`${item.label}:${idx}`}>
-                          <span className="mono cell-strong">{item.label}</span>
-                          <span>{item.text}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    ))}
                   </div>
-                );
-              })()}
+                  {(() => {
+                    const commentSamples = (dbcInspection.channels ?? []).flatMap((ch) =>
+                      (ch.messages ?? []).flatMap((msg) => [
+                        ...(msg.comment ? [{ label: msg.name, text: msg.comment }] : []),
+                        ...(msg.signals ?? [])
+                          .filter((sig) => Boolean(sig.comment))
+                          .map((sig) => ({ label: `${msg.name}.${sig.name}`, text: sig.comment! })),
+                      ]),
+                    );
+                    if (!commentSamples.length) return null;
+                    return (
+                      <div
+                        className="dbc-comments-preview"
+                        data-testid="dbc-import-comments-preview"
+                      >
+                        <span className="dbc-comments-preview-title">
+                          {t('editor.dbc.commentsPreviewHeading')}
+                        </span>
+                        <ul className="dbc-comments-preview-list">
+                          {commentSamples.slice(0, 6).map((item, idx) => (
+                            <li key={`${item.label}:${idx}`}>
+                              <span className="mono cell-strong">{item.label}</span>
+                              <span>{item.text}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })()}
+                </>
+              ) : null}
               {hasNoEcuNodes ? (
                 <div
                   className="dbc-findings dbc-findings-error"
@@ -567,7 +618,7 @@ export function SourceEntry({
                   </p>
                 </div>
               ) : null}
-              {dbcFindings && dbcFindings.blocking.length ? (
+              {dbcStatsFresh && dbcFindings && dbcFindings.blocking.length ? (
                 <div
                   className="dbc-findings dbc-findings-error"
                   role="alert"
@@ -597,7 +648,7 @@ export function SourceEntry({
                   </div>
                 </div>
               ) : null}
-              {dbcFindings && dbcFindings.advisory.length ? (
+              {dbcStatsFresh && dbcFindings && dbcFindings.advisory.length ? (
                 <DbcAdvisoryFindings
                   items={dbcFindings.advisory}
                   heading={t('editor.dbc.unsupportedHeading', {
@@ -607,7 +658,7 @@ export function SourceEntry({
                   text={text}
                 />
               ) : null}
-              {dbcInspection.canImport ? (
+              {dbcStatsFresh && dbcInspection.canImport ? (
                 canPreviewDbc ? (
                   <p
                     className="field-help"
@@ -850,6 +901,8 @@ export function SourceEntry({
       c.openProjectEntry(id);
       if (shouldDirectPickDbc) {
         void c.chooseDbcFiles?.();
+      } else if (id === 'dbc' && c.dbcChannels.length > 0) {
+        setDbcFormFocusSeq((seq) => seq + 1);
       }
     };
 

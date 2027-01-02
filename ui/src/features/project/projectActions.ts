@@ -94,7 +94,8 @@ export function buildProjectDirectoryFromParent(parentDir: string, name: string)
 
 const EMPTY_MARKS: ReadonlyMap<string, ObjectMarks> = new Map();
 const fallbackSourceReadSeqs = new WeakMap<WorkbenchSession, { current: number }>();
-const dbcInspectSeqs = new WeakMap<WorkbenchSession, { current: number }>();
+const fallbackDbcInspectSeqs = new WeakMap<object, { current: number }>();
+const fallbackDbcPreviewSeqs = new WeakMap<object, { current: number }>();
 
 function getSourceReadSeq(session: WorkbenchSession): { current: number } {
   if (session.sourceReadSeq) return session.sourceReadSeq;
@@ -107,10 +108,23 @@ function getSourceReadSeq(session: WorkbenchSession): { current: number } {
 }
 
 function getDbcInspectSeq(session: WorkbenchSession): { current: number } {
-  let seq = dbcInspectSeqs.get(session);
+  if (session.dbcInspectSeq) return session.dbcInspectSeq;
+  const key = session.stateRef ?? session;
+  let seq = fallbackDbcInspectSeqs.get(key);
   if (!seq) {
     seq = { current: 0 };
-    dbcInspectSeqs.set(session, seq);
+    fallbackDbcInspectSeqs.set(key, seq);
+  }
+  return seq;
+}
+
+function getDbcPreviewSeq(session: WorkbenchSession): { current: number } {
+  if (session.dbcPreviewSeq) return session.dbcPreviewSeq;
+  const key = session.stateRef ?? session;
+  let seq = fallbackDbcPreviewSeqs.get(key);
+  if (!seq) {
+    seq = { current: 0 };
+    fallbackDbcPreviewSeqs.set(key, seq);
   }
   return seq;
 }
@@ -353,6 +367,10 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     });
   }
 
+  function invalidateDbcPreviewSeq() {
+    getDbcPreviewSeq(session).current += 1;
+  }
+
   function dbcBlueprintInvalidationPatch(current = stateRef.current): Partial<WorkbenchState> {
     return {
       dbcProjectPreview: null,
@@ -368,7 +386,9 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   ) {
     if (!native) return;
     const inspectSeqRef = getDbcInspectSeq(session);
+    const previewSeqRef = getDbcPreviewSeq(session);
     const seq = ++inspectSeqRef.current;
+    previewSeqRef.current += 1;
     const generation = epoch.current;
     const current = stateRef.current;
     const channels = overrideChannels ?? current.dbcChannels;
@@ -430,7 +450,26 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
       });
     } catch (error) {
       if (!isCurrentInspect() || isStaleSupersededError(error)) return;
-      patchState({ dbcInspecting: false });
+      const prevInspection = stateRef.current.dbcInspection;
+      patchState({
+        dbcInspecting: false,
+        // Retain discovered node names so the user can switch nodes or retry, while
+        // clearing stale direction stats and `canImport` from any previous node.
+        dbcInspection: prevInspection
+          ? {
+              ...prevInspection,
+              selectedEcuNode: null,
+              canImport: false,
+              rxMessages: 0,
+              txMessages: 0,
+              rxSignals: 0,
+              txSignals: 0,
+              channels: [],
+              conflicts: [],
+              unsupportedItems: [],
+            }
+          : null,
+      });
       const label = message('activity.inspectDbc');
       setNotice({
         tone: 'error',
@@ -446,6 +485,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   ) {
     const cleaned = paths.map((item) => item.trim()).filter(Boolean);
     if (!cleaned.length) return;
+    getDbcPreviewSeq(session).current += 1;
     const previous = options?.preserveExistingChannelNames ? stateRef.current.dbcChannels : [];
     const nextChannels = buildDbcChannels(cleaned, previous);
     if (options?.openEntry) {
@@ -491,6 +531,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   function updateDbcChannelName(index: number, channelName: string) {
     getDbcInspectSeq(session).current += 1;
+    getDbcPreviewSeq(session).current += 1;
     const nextChannels = stateRef.current.dbcChannels.map((item, i) =>
       i === index ? { ...item, channelName } : item,
     );
@@ -504,6 +545,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   function removeDbcChannel(index: number) {
     getDbcInspectSeq(session).current += 1;
+    getDbcPreviewSeq(session).current += 1;
     const nextChannels = stateRef.current.dbcChannels.filter((_, i) => i !== index);
     patchState({
       dbcChannels: nextChannels,
@@ -517,6 +559,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
 
   function setDbcChannelsFromText(rawText: string) {
     getDbcInspectSeq(session).current += 1;
+    getDbcPreviewSeq(session).current += 1;
     const paths = rawText
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -532,6 +575,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function selectDbcEcuNode(node: string) {
+    getDbcPreviewSeq(session).current += 1;
     patchState({
       dbcEcuNode: node,
       ...dbcBlueprintInvalidationPatch(),
@@ -544,6 +588,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
   }
 
   async function selectDbcEncoding(encoding: import('../../ipc/types').NetworkTextEncoding) {
+    getDbcPreviewSeq(session).current += 1;
     patchState({
       dbcEncoding: encoding,
       dbcInspection: null,
@@ -564,35 +609,68 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     void replaceProject(message('activity.importDbc'), async () => {
       const current = stateRef.current;
       const ecuNode = current.dbcEcuNode.trim();
+      const projectName = current.projectName.trim();
+      const projectDirectory = current.projectDirectory;
+      const encoding = current.dbcEncoding;
+      const channels = current.dbcChannels.map((ch) => ({ ...ch }));
       if (
-        !current.dbcChannels.length ||
+        !channels.length ||
         !ecuNode ||
-        !current.projectDirectory ||
-        !current.projectName.trim()
+        !projectDirectory ||
+        !projectName ||
+        current.dbcInspecting ||
+        !current.dbcInspection?.canImport ||
+        current.dbcInspection.selectedEcuNode !== ecuNode
       ) {
         setNotice({ tone: 'error', text: message('workflow.dbc.requireInputs') });
         return;
       }
+      const inspectSeqRef = getDbcInspectSeq(session);
+      const previewSeqRef = getDbcPreviewSeq(session);
+      const inspectSeq = inspectSeqRef.current;
+      const previewSeq = ++previewSeqRef.current;
+      const generation = epoch.current;
       await run(
         { kind: 'action', label: message('activity.previewDbcImport') },
         () =>
           call('preview_dbc_project_creation', {
             request: {
-              directory: current.projectDirectory,
-              name: current.projectName.trim(),
+              directory: projectDirectory,
+              name: projectName,
               ecuNode,
-              channels: current.dbcChannels,
-              encoding: current.dbcEncoding === 'auto' ? null : current.dbcEncoding,
+              channels,
+              encoding: encoding === 'auto' ? null : encoding,
             },
           }),
-        (dbcPreview) =>
+        (dbcPreview) => {
+          const live = stateRef.current;
+          const channelsMatch =
+            live.dbcChannels.length === channels.length &&
+            live.dbcChannels.every(
+              (ch, idx) =>
+                ch.channelName === channels[idx]?.channelName && ch.path === channels[idx]?.path,
+            );
+          if (
+            generation !== epoch.current ||
+            previewSeqRef.current !== previewSeq ||
+            inspectSeqRef.current !== inspectSeq ||
+            live.dbcInspecting ||
+            live.projectDirectory !== projectDirectory ||
+            live.projectName.trim() !== projectName ||
+            live.dbcEcuNode.trim() !== ecuNode ||
+            live.dbcEncoding !== encoding ||
+            !channelsMatch
+          ) {
+            return;
+          }
           patchState({
             dbcInspection: dbcPreview.inspection,
             dbcProjectPreview: dbcPreview,
             dbcSelectedRxSignal: null,
             projectPreview: dbcPreview.project,
             projectPreviewKind: 'dbc',
-          }),
+          });
+        },
       );
     });
   }
@@ -3603,6 +3681,7 @@ export function createProjectActions(session: WorkbenchSession, dependencies: De
     chooseFiles,
     chooseDbcFiles,
     inspectDbcImport,
+    invalidateDbcPreviewSeq,
     updateDbcChannelName,
     removeDbcChannel,
     setDbcChannelsFromText,

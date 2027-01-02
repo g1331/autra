@@ -922,11 +922,14 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     return gwReturnContext;
   }, [gwReturnContext, comm.channels, gatewayModel]);
 
-  const activeFrame: CommFrameView | null =
-    filteredFrames.find((f) => f.id === requestedFrameId) ??
-    (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
-    filteredFrames[0] ??
-    null;
+  const pendingDbcAmbiguousRx = c.dbcPostCreateHandoff?.kind === 'ambiguous-rx';
+
+  const activeFrame: CommFrameView | null = pendingDbcAmbiguousRx
+    ? null
+    : (filteredFrames.find((f) => f.id === requestedFrameId) ??
+      (c.commFocus?.frameId ? comm.frames.find((f) => f.id === c.commFocus?.frameId) : undefined) ??
+      filteredFrames[0] ??
+      null);
 
   const matchedFrameId = filteredFrames.length > 0 ? (activeFrame?.id ?? null) : null;
 
@@ -934,11 +937,12 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
     activeFrame && requestedSignalId && activeFrame.signals.some((s) => s.id === requestedSignalId),
   );
 
-  const activeSignal: CommSignalView | null = activeFrame
-    ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
-      activeFrame.signals[0] ??
-      null)
-    : null;
+  const activeSignal: CommSignalView | null =
+    !pendingDbcAmbiguousRx && activeFrame
+      ? (activeFrame.signals.find((s) => s.id === requestedSignalId) ??
+        activeFrame.signals[0] ??
+        null)
+      : null;
 
   useEffect(() => {
     if (!c.projection) return;
@@ -1134,6 +1138,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
 
   const chooseFrame = (frame: CommFrameView) => {
     clearFrameScroll();
+    if (c.dbcPostCreateHandoff?.kind === 'ambiguous-rx') {
+      c.setDbcPostCreateHandoff?.(null);
+    }
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     setSelectedFrameId(frame.id);
@@ -1144,6 +1151,9 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
   };
 
   const chooseSignal = (signalId: string) => {
+    if (c.dbcPostCreateHandoff?.kind === 'ambiguous-rx') {
+      c.setDbcPostCreateHandoff?.(null);
+    }
     setChannelTab(activeChannelTab);
     setChannelSubTab(effectiveSubTab);
     if (activeFrame) setSelectedFrameId(activeFrame.id);
@@ -2095,7 +2105,11 @@ export function CommunicationView({ controller: c }: { controller: Workbench }) 
                   />
                 ) : (
                   <Card className="comm-detail-empty" data-testid="comm-detail-empty">
-                    <p>{t('editor.comm.noFrames')}</p>
+                    <p>
+                      {pendingDbcAmbiguousRx
+                        ? t('editor.comm.dbcAmbiguousTitle')
+                        : t('editor.comm.noFrames')}
+                    </p>
                   </Card>
                 )}
               </div>

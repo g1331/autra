@@ -649,7 +649,9 @@ export function CommFrameDetailPane({
             >
               {t('editor.comm.signalsSubtitle')}
             </span>
-            {frame.direction === 'RX' && selectedSignal ? (
+            {frame.direction === 'RX' &&
+            selectedSignal &&
+            c.dbcPostCreateHandoff?.kind !== 'ambiguous-rx' ? (
               <Button
                 variant="ghost"
                 size="sm"
