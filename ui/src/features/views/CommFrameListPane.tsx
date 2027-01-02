@@ -42,14 +42,116 @@ function computeVirtualWindow(
   return { start, end };
 }
 
-function isRectVisibleWithin(scrollerRect: DOMRect, rowRect: DOMRect): boolean {
-  if (rowRect.height > scrollerRect.height) {
+interface EffectiveScrollBounds {
+  top: number;
+  bottom: number;
+  height: number;
+  stickyTopInset: number;
+}
+
+export function getEffectiveScrollBounds(scroller: HTMLElement): EffectiveScrollBounds {
+  const scrollerRect = scroller.getBoundingClientRect();
+  const baseTop = scrollerRect.top + (scroller.clientTop || 0);
+  const baseHeight = scroller.clientHeight > 0 ? scroller.clientHeight : scrollerRect.height;
+  const baseBottom = Math.min(scrollerRect.bottom, baseTop + baseHeight);
+
+  let stickyTopInset = 0;
+  const stickyCandidates = scroller.querySelectorAll<HTMLElement>(
+    'thead, thead th, [data-sticky-header="true"]',
+  );
+  for (const candidate of stickyCandidates) {
+    const rect = candidate.getBoundingClientRect();
+    if (rect.height <= 0) continue;
+    const style = typeof window !== 'undefined' ? window.getComputedStyle?.(candidate) : null;
+    const isSticky =
+      candidate.tagName === 'THEAD' ||
+      candidate.dataset.stickyHeader === 'true' ||
+      style?.position === 'sticky';
+    if (!isSticky) continue;
+    if (rect.top <= baseTop + 1 && rect.bottom > baseTop) {
+      const overlap = Math.min(rect.bottom, baseBottom) - baseTop;
+      if (overlap > stickyTopInset) stickyTopInset = overlap;
+    }
+  }
+  if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+    const scrollPaddingTop = Number.parseFloat(window.getComputedStyle(scroller).scrollPaddingTop);
+    if (Number.isFinite(scrollPaddingTop) && scrollPaddingTop > stickyTopInset) {
+      stickyTopInset = scrollPaddingTop;
+    }
+  }
+  const clampedInset = Math.min(stickyTopInset, Math.max(0, baseHeight - 1));
+  const top = baseTop + clampedInset;
+  return {
+    top,
+    bottom: baseBottom,
+    height: Math.max(0, baseBottom - top),
+    stickyTopInset: clampedInset,
+  };
+}
+
+export function isRectVisibleWithinBounds(
+  bounds: Pick<EffectiveScrollBounds, 'top' | 'bottom' | 'height'>,
+  rowRect: Pick<DOMRect, 'top' | 'bottom' | 'height'>,
+): boolean {
+  if (rowRect.height > bounds.height) {
     return (
-      (rowRect.top <= scrollerRect.top + 1 && rowRect.bottom >= scrollerRect.bottom - 1) ||
-      Math.abs(rowRect.top - scrollerRect.top) <= 2
+      (rowRect.top <= bounds.top + 0.5 && rowRect.bottom >= bounds.bottom - 0.5) ||
+      Math.abs(rowRect.top - bounds.top) <= 1
     );
   }
-  return rowRect.top >= scrollerRect.top - 1 && rowRect.bottom <= scrollerRect.bottom + 1;
+  return rowRect.top >= bounds.top - 0.5 && rowRect.bottom <= bounds.bottom + 0.5;
+}
+
+function getMaxActualScroll(scroller: HTMLElement, viewHeight: number): number {
+  const effectiveClientHeight = scroller.clientHeight > 0 ? scroller.clientHeight : viewHeight;
+  return scroller.scrollHeight > effectiveClientHeight
+    ? scroller.scrollHeight - effectiveClientHeight
+    : 0;
+}
+
+function alignRowWithinScrollBounds(
+  scroller: HTMLElement,
+  row: HTMLElement,
+  viewHeight: number,
+): { prevScrollTop: number; appliedTop: number; visible: boolean } {
+  const prevScrollTop = scroller.scrollTop;
+  const bounds = getEffectiveScrollBounds(scroller);
+  const rowRect = row.getBoundingClientRect();
+
+  if (isRectVisibleWithinBounds(bounds, rowRect)) {
+    return { prevScrollTop, appliedTop: prevScrollTop, visible: true };
+  }
+
+  const maxActualScroll =
+    scroller.scrollHeight > 0 ? getMaxActualScroll(scroller, viewHeight) : Number.POSITIVE_INFINITY;
+  const desiredDelta = rowRect.top - bounds.top - Math.max(0, (bounds.height - rowRect.height) / 2);
+  const centeredTop = Math.max(
+    0,
+    Math.min(maxActualScroll, Math.round(prevScrollTop + desiredDelta)),
+  );
+  scroller.scrollTop = centeredTop;
+
+  // Re-measure immediately after centering to correct any subpixel rounding, sticky header
+  // overlap, or bottom-edge clipping without invoking outer-ancestor `scrollIntoView`.
+  const postBounds = getEffectiveScrollBounds(scroller);
+  const postRect = row.getBoundingClientRect();
+  if (!isRectVisibleWithinBounds(postBounds, postRect)) {
+    if (postRect.top < postBounds.top - 0.5) {
+      const nudgeUp = Math.ceil(postBounds.top - postRect.top);
+      scroller.scrollTop = Math.max(0, scroller.scrollTop - nudgeUp);
+    } else if (postRect.bottom > postBounds.bottom + 0.5) {
+      const nudgeDown = Math.ceil(postRect.bottom - postBounds.bottom);
+      scroller.scrollTop = Math.min(maxActualScroll, scroller.scrollTop + nudgeDown);
+    }
+  }
+
+  const finalBounds = getEffectiveScrollBounds(scroller);
+  const finalRect = row.getBoundingClientRect();
+  return {
+    prevScrollTop,
+    appliedTop: scroller.scrollTop,
+    visible: isRectVisibleWithinBounds(finalBounds, finalRect),
+  };
 }
 
 export function CommFrameListPane({
@@ -391,22 +493,11 @@ export function CommFrameListPane({
       const scrollerRect = el.getBoundingClientRect();
       const rowRect = row.getBoundingClientRect();
       if (scrollerRect.height > 0 && rowRect.height > 0) {
-        if (isRectVisibleWithin(scrollerRect, rowRect)) {
-          row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-          finishRequest();
-          return;
-        }
-        const prevScrollTop = el.scrollTop;
-        const desiredDelta =
-          rowRect.top - scrollerRect.top - Math.max(0, (scrollerRect.height - rowRect.height) / 2);
-        const maxActualScroll =
-          el.scrollHeight > viewHeight ? el.scrollHeight - viewHeight : Number.POSITIVE_INFINITY;
-        const nextTop = Math.max(
-          0,
-          Math.min(maxActualScroll, Math.round(prevScrollTop + desiredDelta)),
+        const { prevScrollTop, appliedTop, visible } = alignRowWithinScrollBounds(
+          el,
+          row,
+          viewHeight,
         );
-        el.scrollTop = nextTop;
-        const appliedTop = el.scrollTop;
         onScrollTopChangeRef.current?.(appliedTop);
 
         const converged =
@@ -428,25 +519,13 @@ export function CommFrameListPane({
             syncViewport(appliedTop);
             return;
           }
-          const postRect = row.getBoundingClientRect();
-          if (
-            !converged &&
-            viewportWillUpdate &&
-            !isRectVisibleWithin(el.getBoundingClientRect(), postRect)
-          ) {
+          if (!converged && viewportWillUpdate && !visible) {
             pending.attempts += 1;
             syncViewport(appliedTop);
             return;
           }
-        } else if (!converged) {
-          const postRect = row.getBoundingClientRect();
-          if (!isRectVisibleWithin(el.getBoundingClientRect(), postRect)) {
-            pending.attempts += 1;
-            row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-          }
         }
 
-        row.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
         finishRequest();
         return;
       }

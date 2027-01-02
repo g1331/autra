@@ -290,17 +290,123 @@ export function shouldAllowNativeContextMenu(
   return false;
 }
 
-function focusWorkbenchFilterInput(): boolean {
-  const selectors = ['.comm-search-input', '.tree-search input', '.problem-filters input'];
+function isClippingOverflowValue(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  return trimmed.split(/\s+/).some((token) => token !== 'visible');
+}
+
+function hasClippingOverflow(style: CSSStyleDeclaration): boolean {
+  return (
+    isClippingOverflowValue(style.overflow) ||
+    isClippingOverflowValue(style.overflowX) ||
+    isClippingOverflowValue(style.overflowY)
+  );
+}
+
+function isVisibleFilterInput(input: HTMLInputElement | null): input is HTMLInputElement {
+  if (!input || input.disabled || input.readOnly) return false;
+  if (input.closest('[hidden], [aria-hidden="true"], [inert]')) return false;
+  const hasComputedStyle =
+    typeof window !== 'undefined' && typeof window.getComputedStyle === 'function';
+  if (hasComputedStyle) {
+    const style = window.getComputedStyle(input);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  const bodyRect = document.body?.getBoundingClientRect?.();
+  const hasRealLayout = Boolean(bodyRect && (bodyRect.width > 0 || bodyRect.height > 0));
+  if (hasRealLayout) {
+    const rect = input.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+    if (hasComputedStyle) {
+      for (
+        let cur: Element | null = input.parentElement;
+        cur && cur !== document.body && cur !== document.documentElement;
+        cur = cur.parentElement
+      ) {
+        const curStyle = window.getComputedStyle(cur);
+        if (curStyle.display === 'none' || curStyle.visibility === 'hidden') return false;
+        if (hasClippingOverflow(curStyle)) {
+          const curRect = cur.getBoundingClientRect?.();
+          if (!curRect || curRect.width <= 0 || curRect.height <= 0) return false;
+        }
+      }
+    }
+  } else if (hasComputedStyle) {
+    for (let cur: Element | null = input; cur; cur = cur.parentElement) {
+      const curStyle = window.getComputedStyle(cur);
+      if (curStyle.display === 'none' || curStyle.visibility === 'hidden') return false;
+    }
+  }
+  return true;
+}
+
+function focusFirstVisibleFilterInput(root: ParentNode, selectors: readonly string[]): boolean {
   for (const selector of selectors) {
-    const input = document.querySelector<HTMLInputElement>(selector);
-    if (input && !input.disabled && input.offsetParent !== null) {
+    const candidates = root.querySelectorAll<HTMLInputElement>(selector);
+    for (const input of candidates) {
+      if (!isVisibleFilterInput(input)) continue;
       input.focus();
-      input.select();
-      return true;
+      if (document.activeElement === input) {
+        input.select?.();
+        return true;
+      }
     }
   }
   return false;
+}
+
+const ACTIVE_STAGE_FILTER_SELECTORS = [
+  '.comm-search-input',
+  '.lin-search-box input',
+  '[data-testid="lin-schedule-picker-search"]',
+  '.sched-search-input',
+  '.vcv-search-input',
+  '.object-filter-bar input',
+  '.search-field input',
+  'input[type="search"]',
+] as const;
+
+const WORKBENCH_FALLBACK_FILTER_SELECTORS = [
+  '.project-tree .search-field input',
+  '.tree-search input',
+  '.problem-filters input',
+] as const;
+
+export function focusWorkbenchFilterInput(): boolean {
+  const activeStage = document.querySelector('.document-content');
+  if (activeStage) {
+    if (focusFirstVisibleFilterInput(activeStage, ACTIVE_STAGE_FILTER_SELECTORS)) {
+      return true;
+    }
+  } else if (
+    focusFirstVisibleFilterInput(document, [
+      '.comm-search-input',
+      '.lin-search-box input',
+      '[data-testid="lin-schedule-picker-search"]',
+      '.sched-search-input',
+    ])
+  ) {
+    return true;
+  }
+  return focusFirstVisibleFilterInput(document, WORKBENCH_FALLBACK_FILTER_SELECTORS);
+}
+
+function renderShortcutKeys(keys: readonly string[]) {
+  return (
+    <span className="help-shortcut-keys">
+      {keys.map((key, index) => (
+        <span key={key} className="help-shortcut-key-group">
+          {index > 0 ? (
+            <span className="help-shortcut-sep" aria-hidden="true">
+              /
+            </span>
+          ) : null}
+          <kbd className="help-shortcut-kbd">{key}</kbd>
+        </span>
+      ))}
+    </span>
+  );
 }
 const documentLabels = {
   architecture: 'shell.document.architecture',
@@ -870,7 +976,14 @@ export default function App() {
   );
   const startSurface = !c.workspace || c.activeDocument.kind === 'project-entry';
   const shortcut = useEffectEvent((event: KeyboardEvent) => {
-    if (event.isComposing || event.defaultPrevented) return;
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      event.key === 'Process' ||
+      event.defaultPrevented
+    ) {
+      return;
+    }
     // Global UI zoom shortcuts (Ctrl/Cmd + =/+/-/0) apply everywhere including inside inputs
     // and dialogs, preventing WebView2/WebKitGTK from layering an untracked browser zoom.
     const zoomAction = matchUiZoomShortcut(event);
@@ -978,8 +1091,22 @@ export default function App() {
       }
       if (!event.shiftKey && event.code === 'KeyN') {
         event.preventDefault();
-        if (!modal && !inEditableField) {
+        if (!modal) {
           dispatchCommand('new');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'KeyO') {
+        event.preventDefault();
+        if (!modal) {
+          dispatchCommand('open');
+        }
+        return;
+      }
+      if (!event.shiftKey && event.code === 'Comma') {
+        event.preventDefault();
+        if (!modal) {
+          dispatchCommand('settings');
         }
         return;
       }
@@ -996,18 +1123,31 @@ export default function App() {
         return;
       }
     }
-    if (
-      event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-    ) {
-      event.preventDefault();
-      if (!modal && c.workspace) {
-        if (event.key === 'ArrowLeft') void c.navigateBack();
-        else void c.navigateForward();
+    if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (!modal && c.workspace) {
+          if (event.key === 'ArrowLeft') void c.navigateBack();
+          else void c.navigateForward();
+        }
+        return;
       }
-      return;
+      const viewCommandId = (
+        {
+          Digit0: 'architecture',
+          Digit1: 'tree',
+          Digit4: 'build',
+          Digit5: 'testbench',
+          Digit9: 'host',
+        } as Record<string, string>
+      )[event.code];
+      if (viewCommandId) {
+        event.preventDefault();
+        if (!modal) {
+          dispatchCommand(viewCommandId);
+        }
+        return;
+      }
     }
 
     if (event.key === 'Escape') {
@@ -1074,26 +1214,6 @@ export default function App() {
         } else {
           dispatchCommand('redo');
         }
-      } else if (event.code === 'KeyO') {
-        event.preventDefault();
-        dispatchCommand('open');
-      } else if (event.code === 'Comma') {
-        event.preventDefault();
-        dispatchCommand('settings');
-      }
-    } else if (event.altKey && !event.ctrlKey && !event.metaKey) {
-      const id = (
-        {
-          Digit0: 'architecture',
-          Digit1: 'tree',
-          Digit4: 'build',
-          Digit5: 'testbench',
-          Digit9: 'host',
-        } as Record<string, string>
-      )[event.code];
-      if (id) {
-        event.preventDefault();
-        dispatchCommand(id);
       }
     }
   });
@@ -2794,44 +2914,65 @@ export default function App() {
                 {t('shell.help.layout')}
               </p>
               <h3>{t('shell.help.shortcuts')}</h3>
-              <KeyValueList>
-                <KeyValueRow label="Ctrl+P">
+              <KeyValueList className="help-shortcuts-list">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+P'])}>
                   <span>{t('shell.help.shortcutQuickOpen')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+K">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+Shift+P', 'Ctrl+K'])}>
                   <span>{t('shell.app.commandSearch')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+S">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+F'])}>
+                  <span>{t('shell.help.shortcutFilter')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+S'])}>
                   <span>{t('action.save')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+Shift+S">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+Shift+S'])}>
                   <span>{t('action.previewSave')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+N">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+Z'])}>
+                  <span>{t('action.undo')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+Shift+Z', 'Ctrl+Y'])}>
+                  <span>{t('action.redo')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+N'])}>
                   <span>{t('action.newProject')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+O">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+O'])}>
                   <span>{t('action.importArxml')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+W">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+W'])}>
                   <span>{t('action.closeTab')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+Tab / Ctrl+Shift+Tab">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+Tab', 'Ctrl+Shift+Tab'])}>
                   <span>{t('shell.help.shortcutSwitchTabs')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+B">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+B', 'Alt+1'])}>
                   <span>{t('shell.command.tree')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+J">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+J'])}>
                   <span>{t('shell.command.toggleBottomPanel')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+,">
+                <KeyValueRow label={renderShortcutKeys(['Alt+0'])}>
+                  <span>{t('shell.document.architecture')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Alt+4'])}>
+                  <span>{t('shell.command.build')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Alt+5'])}>
+                  <span>{t('shell.document.testbench')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Alt+9'])}>
+                  <span>{t('shell.command.host')}</span>
+                </KeyValueRow>
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+,'])}>
                   <span>{t('action.settings')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Alt+← / Alt+→">
+                <KeyValueRow label={renderShortcutKeys(['Alt+←', 'Alt+→'])}>
                   <span>{t('shell.help.shortcutHistory')}</span>
                 </KeyValueRow>
-                <KeyValueRow label="Ctrl+= / Ctrl+- / Ctrl+0">
+                <KeyValueRow label={renderShortcutKeys(['Ctrl+=', 'Ctrl+-', 'Ctrl+0'])}>
                   <span>{t('shell.help.shortcutZoom')}</span>
                 </KeyValueRow>
               </KeyValueList>

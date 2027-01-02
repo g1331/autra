@@ -105,6 +105,50 @@
   margin: 4px 0;
   line-height: 1.6;
 }
+.help-shortcuts-list .kv-row {
+  gap: var(--space-4);
+}
+.help-shortcuts-list .kv-key {
+  flex: 0 0 auto;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.help-shortcuts-list .kv-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  justify-content: flex-end;
+  text-align: right;
+}
+.help-shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.help-shortcut-key-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+.help-shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.help-shortcut-sep {
+  color: var(--muted);
+  font-size: var(--font-size-xs);
+}
 .workbench-dialog > footer {
   padding: 10px 20px;
   display: flex;
