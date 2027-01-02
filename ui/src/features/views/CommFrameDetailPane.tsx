@@ -3,18 +3,14 @@ import type { CSSProperties, KeyboardEvent } from 'react';
 import {
   AlertTriangle,
   ArrowDownLeft,
-  ArrowRight,
   ArrowUpRight,
   CircleCheck,
   GitFork,
   HelpCircle,
   Info,
   Layers,
-  Link2,
   MessageSquareText,
-  Play,
   RefreshCw,
-  X,
 } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { useLocale } from '../../i18n';
@@ -33,9 +29,13 @@ import {
   stageFieldLexeme,
 } from './model';
 import type { CommChannelInfo, CommFrameView, CommSignalView } from './model';
-import { buildCanSignalHandoff } from './model/testbenchHandoff';
 import type { useEquivalentFieldDrafts } from './useEquivalentFieldDrafts';
 import { CommSignalBitGrid } from './CommSignalBitGrid';
+import {
+  CommRxChainAppliedBanner,
+  CommRxSignalSubheadActions,
+  type AppliedRxChainFeedback,
+} from './CommRxChainAppliedBanner';
 import { RxSignalChainDialog } from './RxSignalChainDialog';
 import { disambiguateSignalLabels } from './signalLabelDisambiguation';
 
@@ -184,14 +184,9 @@ export function CommFrameDetailPane({
         })
       | null;
   } | null>(null);
-  const [appliedChainFeedback, setAppliedChainFeedback] = useState<{
-    signalName: string;
-    comSignalPath: string;
-    frameName: string;
-    instancePath: string;
-    instanceName: string;
-    composition?: string;
-  } | null>(null);
+  const [appliedChainFeedback, setAppliedChainFeedback] = useState<AppliedRxChainFeedback | null>(
+    null,
+  );
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -423,81 +418,6 @@ export function CommFrameDetailPane({
       }
     }
   };
-
-  const handleTestRxInVirtualEcu = () => {
-    if (frame.direction !== 'RX' || !selectedSignal) return;
-    const canSignal = buildCanSignalHandoff({
-      source: c,
-      projection: c.projection,
-      frame,
-      signal: selectedSignal,
-      channel,
-    });
-    if (typeof c.focusTestbench === 'function') {
-      c.focusTestbench({
-        monitorTab: 'traces',
-        canSignal,
-      });
-    } else {
-      c.setTestbenchFocus({
-        monitorTab: 'traces',
-        canSignal,
-      });
-      c.openDocument({ kind: 'testbench' });
-    }
-  };
-
-  const canonicalComSignalPath = selectedSignal?.comSignalPath?.trim() || null;
-  const hasUnappliedDrafts = c.changes.length > 0 || c.integrationUnapplied;
-  const editCapabilityReason = c.actionReason?.('edit');
-  const rxConnectDisabledReason = !c.native
-    ? t('controller.error.desktopRequired')
-    : !c.workspace
-      ? t('shell.reason.noProject')
-      : c.busy
-        ? t('shell.busy', { operation: text(c.busy) })
-        : hasUnappliedDrafts
-          ? t('editor.sched.events.writeBlockedDrafts')
-          : editBlocked
-            ? text(c.actionReason('prepare-change'))
-            : editCapabilityReason
-              ? text(editCapabilityReason)
-              : c.assemblyProjection?.readOnlyReason
-                ? text(c.assemblyProjection.readOnlyReason)
-                : c.disabled
-                  ? t('editor.sched.events.writeBlockedBackend')
-                  : !canonicalComSignalPath
-                    ? t('editor.comm.rxChain.missingCanonicalSignal')
-                    : undefined;
-
-  const handleOpenRxSignalChain = () => {
-    if (!selectedSignal || !canonicalComSignalPath || rxConnectDisabledReason) return;
-    const assemblyNeedsLoad =
-      !c.assemblyProjection ||
-      Boolean(
-        c.projection?.inputFingerprint &&
-        c.assemblyProjectionFingerprint &&
-        c.assemblyProjectionFingerprint !== c.projection.inputFingerprint,
-      );
-    if (
-      assemblyNeedsLoad &&
-      c.assemblyProjectionStatus !== 'loading' &&
-      typeof c.loadAssemblyProjection === 'function'
-    ) {
-      void c.loadAssemblyProjection();
-    }
-    setRxChainContext({
-      comSignalPath: canonicalComSignalPath,
-      signal: selectedSignal,
-      frame,
-      channel,
-    });
-  };
-
-  const visibleChainFeedback =
-    appliedChainFeedback && appliedChainFeedback.frameName === frame.name
-      ? appliedChainFeedback
-      : null;
 
   const clampRatio = (r: number) => Math.max(MIN_SIGNAL_RATIO, Math.min(MAX_SIGNAL_RATIO, r));
   const dirTone = frame.direction === 'RX' ? 'rx' : 'tx';
@@ -732,62 +652,13 @@ export function CommFrameDetailPane({
         </div>
       ) : null}
 
-      {visibleChainFeedback ? (
-        <Banner
-          tone="success"
-          className="comm-rx-chain-applied-banner"
-          data-testid="comm-rx-chain-applied-banner"
-        >
-          <div className="comm-rx-chain-applied-main">
-            <CircleCheck size={iconSize.inline} aria-hidden="true" />
-            <div className="comm-rx-chain-applied-copy">
-              <span className="comm-rx-chain-applied-title">
-                {t('editor.comm.rxChain.appliedBannerTitle', {
-                  signal: visibleChainFeedback.signalName,
-                  instance: visibleChainFeedback.instanceName,
-                })}
-              </span>
-              <span className="comm-rx-chain-applied-meta" data-copy-role="detail">
-                {t('editor.comm.rxChain.appliedBannerUndoSummary')}
-              </span>
-            </div>
-          </div>
-          <div className="comm-rx-chain-applied-actions">
-            <Button
-              variant="secondary"
-              size="sm"
-              data-testid="comm-rx-chain-view-topology"
-              icon={<GitFork size={iconSize.inline - 1} aria-hidden="true" />}
-              onClick={() =>
-                c.focusScheduling({
-                  tab: 'assembly',
-                  composition: visibleChainFeedback.composition,
-                  instancePath: visibleChainFeedback.instancePath,
-                  delegation: false,
-                })
-              }
-            >
-              {t('editor.comm.rxChain.viewTopologyAction')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              data-testid="comm-rx-chain-test-virtual-ecu"
-              icon={<Play size={iconSize.inline - 1} aria-hidden="true" />}
-              onClick={handleTestRxInVirtualEcu}
-            >
-              {t('editor.comm.testInVirtualEcu')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={t('action.close')}
-              icon={<X size={iconSize.inline - 1} aria-hidden="true" />}
-              onClick={() => setAppliedChainFeedback(null)}
-            />
-          </div>
-        </Banner>
-      ) : null}
+      <CommRxChainAppliedBanner
+        controller={c}
+        feedback={appliedChainFeedback}
+        frame={frame}
+        channel={channel}
+        onDismiss={() => setAppliedChainFeedback(null)}
+      />
 
       <div
         ref={splitBodyRef}
@@ -811,44 +682,21 @@ export function CommFrameDetailPane({
             >
               {t('editor.comm.signalsSubtitle')}
             </span>
-            {frame.direction === 'RX' &&
-            selectedSignal &&
-            c.dbcPostCreateHandoff?.kind !== 'ambiguous-rx' ? (
-              <div className="comm-subhead-actions">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="comm-rx-connect-btn"
-                  data-testid="comm-rx-connect-to-swc"
-                  icon={<Link2 size={iconSize.inline - 1} aria-hidden="true" />}
-                  disabled={Boolean(rxConnectDisabledReason)}
-                  disabledReason={rxConnectDisabledReason}
-                  onClick={handleOpenRxSignalChain}
-                >
-                  {t('editor.comm.connectToSwc')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="comm-subhead-action"
-                  data-testid="comm-rx-view-port-assembly"
-                  icon={<ArrowRight size={iconSize.inline - 1} aria-hidden="true" />}
-                  onClick={() => c.focusScheduling({ tab: 'assembly' })}
-                >
-                  {t('editor.comm.viewPortAssembly')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="comm-subhead-action"
-                  data-testid="comm-rx-test-in-virtual-ecu"
-                  icon={<Play size={iconSize.inline - 1} aria-hidden="true" />}
-                  onClick={handleTestRxInVirtualEcu}
-                >
-                  {t('editor.comm.testInVirtualEcu')}
-                </Button>
-              </div>
-            ) : null}
+            <CommRxSignalSubheadActions
+              controller={c}
+              frame={frame}
+              selectedSignal={selectedSignal}
+              channel={channel}
+              editBlocked={editBlocked}
+              onOpenRxSignalChain={(comSignalPath, signal) =>
+                setRxChainContext({
+                  comSignalPath,
+                  signal,
+                  frame,
+                  channel,
+                })
+              }
+            />
           </div>
           <div ref={tableWrapRef} className="eng-table-wrap comm-signals-table-wrap">
             <table
@@ -1549,13 +1397,17 @@ export function CommFrameDetailPane({
           channel={rxChainContext.channel}
           comSignalPath={rxChainContext.comSignalPath}
           onClose={() => setRxChainContext(null)}
-          onApplied={({ instancePath, composition }) => {
+          onApplied={({ instancePath, composition, workspaceEpoch, inputFingerprint }) => {
             const ctx = rxChainContext;
             setRxChainContext(null);
             setAppliedChainFeedback({
-              signalName: ctx.signal.name,
+              workspaceEpoch,
+              inputFingerprint,
+              channelId: ctx.channel?.id ?? ctx.frame.channelId ?? null,
+              frameId: ctx.frame.id,
+              signalId: ctx.signal.id,
               comSignalPath: ctx.comSignalPath,
-              frameName: ctx.frame.name,
+              signalName: ctx.signal.name,
               instancePath,
               instanceName: shortPathName(instancePath) || instancePath,
               composition,

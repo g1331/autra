@@ -417,6 +417,25 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
     if (!native) throw new ProductError(message('controller.error.desktopRequired'));
     const before = stateRef.current;
     if (!before.workspace) throw new ProductError(message('shell.reason.noProject'));
+    if (before.updateInstalling) {
+      throw new ProductError(
+        composedMessage('controller.operation.busy', {
+          label: message('activity.installUpdate'),
+        }),
+      );
+    }
+    if (!capabilitiesRef.current || capabilitiesRef.current.ruleError) {
+      throw new ProductError(message('editor.sched.events.writeBlockedBackend'));
+    }
+    const editCap =
+      before.projection?.capabilities.find((item) => item.action === 'edit') ??
+      capabilitiesRef.current.actions.find((item) => item.action === 'edit');
+    if (editCap && !editCap.available) {
+      throw new ProductError(editCap.reason ?? message('controller.capability.unavailable'));
+    }
+    if (before.assemblyProjection?.readOnlyReason) {
+      throw new ProductError(before.assemblyProjection.readOnlyReason);
+    }
     if (before.changes.length > 0 || before.integrationUnapplied) {
       throw new ProductError(message('controller.error.batchDraft'));
     }

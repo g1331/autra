@@ -74,11 +74,12 @@ import {
   AddInstanceDialog,
   AddPortDialog,
   AssemblyRemoveDialog,
-  CompleteInstanceMappingDialog,
   ConnectionPreviewDialog,
   RenameInstanceDialog,
   type AssemblyRemoveTarget,
 } from './AssemblyAuthoringDialogs';
+import { CompleteInstanceMappingDialog } from './CompleteInstanceMappingDialog';
+import { checkInstanceNeedsEcuRteMapping } from './rxSignalChainHelpers';
 
 export function PortAssemblyPanel({
   controller: c,
@@ -1686,8 +1687,12 @@ export function PortAssemblyPanel({
     activeInstance &&
     (!activeInstance.typeInfo || activeInstance.typeInfo.kind === 'APPLICATION-SW-COMPONENT-TYPE'),
   );
-  const activeInstanceNeedsMapping = Boolean(
-    activeInstance && relatedEvents.some((ev) => ev.owner === null || ev.state === 'unknown'),
+  const activeInstanceNeedsMapping = checkInstanceNeedsEcuRteMapping(
+    activeInstance?.instance,
+    relatedEvents,
+    c.projection,
+    c.assemblyProjection,
+    activeInstance?.typeInfo?.kind ?? null,
   );
 
   return (

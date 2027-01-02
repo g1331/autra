@@ -3,6 +3,8 @@ import type {
   AssemblyProjection,
   AssemblyTask,
   InstanceEvent,
+  ProjectProjection,
+  ReferenceEdge,
   RxChainItemKind,
   RxChainTaskBindingStrategy,
   RxSignalChainRequest,
@@ -17,9 +19,15 @@ import {
 } from './model/assembly';
 import { computeDisambiguationPaths } from './model/assemblyTopology';
 
-export const RX_CHAIN_VALID_IDENT_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
+export const RX_CHAIN_SHORT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]{0,127}$/;
+export const RX_CHAIN_C_IDENT_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+export const RX_CHAIN_VALID_IDENT_RE = RX_CHAIN_SHORT_NAME_RE;
 export const RX_CHAIN_AUTO_VALUE = '__auto__';
 export const RX_CHAIN_DEFAULT_PERIOD_SECONDS = '0.01';
+
+const MAX_PERIOD_MS = 4_294_967_295n;
+const RTE_SWC_INSTANCE_DEF = '/AUTOSAR/EcucDefs/Rte/RteSwComponentInstance';
+const ECUC_PARTITION_DEF = '/AUTOSAR/EcucDefs/EcuC/EcucPartitionCollection/EcucPartition';
 
 export const RX_CHAIN_ITEM_KIND_LABEL_KEYS: Record<RxChainItemKind, string> = {
   comSignal: 'editor.comm.rxChain.kind.comSignal',
@@ -63,6 +71,8 @@ export type RxChainFormState = {
   mode: RxChainMode;
   // CreateSwc fields
   composition: string;
+  packagePath: string;
+  targetFile: string;
   typeName: string;
   instanceName: string;
   createPortName: string;
@@ -109,6 +119,11 @@ export const TIMING_OR_TASK_BLOCKER_CODES = new Set([
   'TIMING_SOURCE_AMBIGUOUS',
   'TASK_INCOMPATIBLE',
   'EVENT_ALREADY_BOUND_DIFFERENT_TASK',
+]);
+
+export const TARGET_LOCATION_BLOCKER_CODES = new Set([
+  'TARGET_FILE_AMBIGUOUS',
+  'TARGET_PACKAGE_NOT_FOUND',
 ]);
 
 function collectErrorSignals(
@@ -162,12 +177,129 @@ export function isRxChainStaleError(error: unknown): boolean {
   return Boolean(combined && STALE_ERROR_TEXT_RE.test(combined));
 }
 
+export function isAssemblyProjectionFresh(
+  assembly: AssemblyProjection | null,
+  status: string,
+  projectionInputFingerprint: string | null | undefined,
+  assemblyProjectionFingerprint: string | null | undefined,
+): boolean {
+  const assemblyLoading = status === 'loading';
+  return Boolean(
+    assembly &&
+    !assemblyLoading &&
+    (!projectionInputFingerprint ||
+      !assemblyProjectionFingerprint ||
+      assemblyProjectionFingerprint === projectionInputFingerprint),
+  );
+}
+
+export function parsePeriodMilliseconds(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const match = /^\+?(\d+(?:\.\d*)?|\.\d+)(?:[eE]([+-]?\d+))?$/.exec(trimmed);
+  if (!match) return null;
+  const mantissa = match[1]!;
+  const expStr = match[2];
+  let exponent = 0;
+  if (expStr !== undefined) {
+    const parsedExp = Number.parseInt(expStr, 10);
+    if (!Number.isSafeInteger(parsedExp) || parsedExp < -1000 || parsedExp > 1000) return null;
+    exponent = parsedExp;
+  }
+  const dotIdx = mantissa.indexOf('.');
+  const whole = dotIdx >= 0 ? mantissa.slice(0, dotIdx) : mantissa;
+  const fraction = dotIdx >= 0 ? mantissa.slice(dotIdx + 1) : '';
+  const digits = whole + fraction;
+  if (!digits) return null;
+  const trimmedTrailing = digits.replace(/0+$/, '');
+  if (!trimmedTrailing) return null;
+  const significant = trimmedTrailing.replace(/^0+/, '');
+  if (!significant) return null;
+  const trailingZeros = digits.length - trimmedTrailing.length;
+  const scale = exponent + trailingZeros - fraction.length + 3;
+  if (scale < 0) return null;
+  if (significant.length + scale > 10) return null;
+  const ms = BigInt(significant) * 10n ** BigInt(scale);
+  if (ms < 1n || ms > MAX_PERIOD_MS) return null;
+  return Number(ms);
+}
+
+export function isValidPeriodSeconds(raw: string): boolean {
+  return parsePeriodMilliseconds(raw) !== null;
+}
+
+export function collectSubCompositionPaths(assembly: AssemblyProjection | null): Set<string> {
+  const subCompositions = new Set<string>();
+  if (!assembly) return subCompositions;
+  const compSet = new Set(assembly.compositions);
+  for (const inst of assembly.instances) {
+    if (compSet.has(inst.typePath)) {
+      subCompositions.add(inst.typePath);
+    }
+  }
+  for (const ty of assembly.types) {
+    if (ty.kind === 'COMPOSITION-SW-COMPONENT-TYPE' && ty.instances.length > 0) {
+      subCompositions.add(ty.path);
+    }
+  }
+  return subCompositions;
+}
+
+export function listRootCompositions(assembly: AssemblyProjection | null): string[] {
+  if (!assembly) return [];
+  const subCompositions = collectSubCompositionPaths(assembly);
+  const roots = assembly.compositions.filter((comp) => !subCompositions.has(comp));
+  return roots.length > 0 ? roots : [...assembly.compositions];
+}
+
+export function isRootApplicationInstance(
+  assembly: AssemblyProjection | null,
+  inst: SwcInstance,
+  subCompositions?: ReadonlySet<string>,
+): boolean {
+  if (!assembly) return false;
+  const subs = subCompositions ?? collectSubCompositionPaths(assembly);
+  if (subs.has(inst.composition)) return false;
+  const ty = assembly.types.find((t) => t.path === inst.typePath);
+  return ty?.kind === 'APPLICATION-SW-COMPONENT-TYPE';
+}
+
 export function sortedTasksForRxChain(assembly: AssemblyProjection | null): AssemblyTask[] {
   if (!assembly) return [];
   return [...assembly.tasks].sort((a, b) => {
     if (a.isOwner !== b.isOwner) return a.isOwner ? -1 : 1;
     return a.path.localeCompare(b.path);
   });
+}
+
+export function inferDefaultPeriodSecondsForTask(
+  assembly: AssemblyProjection | null,
+  taskPath: string,
+): string {
+  if (!assembly || !taskPath) return RX_CHAIN_DEFAULT_PERIOD_SECONDS;
+  const boundCounts = new Map<string, { raw: string; ms: number; count: number }>();
+  let fallbackMatchingTask: string | null = null;
+  for (const ev of assembly.events) {
+    if (ev.kind !== 'TIMING-EVENT' || ev.task !== taskPath || !ev.periodSeconds) continue;
+    const raw = ev.periodSeconds.trim();
+    const ms = parsePeriodMilliseconds(raw);
+    if (ms === null) continue;
+    if (ev.state === 'bound') {
+      const key = String(ms);
+      const prev = boundCounts.get(key);
+      if (prev) prev.count += 1;
+      else boundCounts.set(key, { raw, ms, count: 1 });
+    } else if (!fallbackMatchingTask) {
+      fallbackMatchingTask = raw;
+    }
+  }
+  if (boundCounts.size > 0) {
+    const best = [...boundCounts.values()].sort((a, b) =>
+      b.count !== a.count ? b.count - a.count : a.ms - b.ms,
+    )[0];
+    if (best) return best.raw;
+  }
+  return fallbackMatchingTask ?? RX_CHAIN_DEFAULT_PERIOD_SECONDS;
 }
 
 export function listInstanceRPorts(
@@ -185,29 +317,30 @@ export function listInstanceRunnableOptions(
   instancePath: string,
 ): RxChainRunnableOption[] {
   if (!assembly || !instancePath) return [];
-  const byRunnable = new Map<string, RxChainRunnableOption>();
+  const eventsByRunnable = new Map<string, InstanceEvent[]>();
   for (const ev of assembly.events) {
     if (ev.instance !== instancePath || !ev.runnable) continue;
-    const prev = byRunnable.get(ev.runnable);
-    if (!prev || (prev.eventKind !== 'TIMING-EVENT' && ev.kind === 'TIMING-EVENT')) {
-      byRunnable.set(ev.runnable, {
-        runnablePath: ev.runnable,
-        shortName: shortPathName(ev.runnable) || ev.runnable,
-        eventKind: ev.kind,
-        periodSeconds: ev.periodSeconds,
-        state: ev.state,
-        task: ev.task,
-        osEvent: ev.osEvent,
-        timingSource: ev.timingSource,
-      });
-    }
+    const bucket = eventsByRunnable.get(ev.runnable);
+    if (bucket) bucket.push(ev);
+    else eventsByRunnable.set(ev.runnable, [ev]);
   }
-  return [...byRunnable.values()].sort((a, b) => {
-    const aTiming = a.eventKind === 'TIMING-EVENT' ? 0 : 1;
-    const bTiming = b.eventKind === 'TIMING-EVENT' ? 0 : 1;
-    if (aTiming !== bTiming) return aTiming - bTiming;
-    return a.runnablePath.localeCompare(b.runnablePath);
-  });
+  const out: RxChainRunnableOption[] = [];
+  for (const [runnablePath, events] of eventsByRunnable) {
+    if (events.length !== 1) continue;
+    const ev = events[0]!;
+    if (ev.kind !== 'TIMING-EVENT') continue;
+    out.push({
+      runnablePath,
+      shortName: shortPathName(runnablePath) || runnablePath,
+      eventKind: ev.kind,
+      periodSeconds: ev.periodSeconds,
+      state: ev.state,
+      task: ev.task,
+      osEvent: ev.osEvent,
+      timingSource: ev.timingSource,
+    });
+  }
+  return out.sort((a, b) => a.runnablePath.localeCompare(b.runnablePath));
 }
 
 export function listInstanceOptionsWithDisambiguation(assembly: AssemblyProjection | null): Array<{
@@ -216,12 +349,16 @@ export function listInstanceOptionsWithDisambiguation(assembly: AssemblyProjecti
   sharedCount: number;
 }> {
   if (!assembly) return [];
-  const disambig = computeDisambiguationPaths(assembly.instances.map((i) => i.path));
+  const subCompositions = collectSubCompositionPaths(assembly);
+  const eligibleInstances = assembly.instances.filter((inst) =>
+    isRootApplicationInstance(assembly, inst, subCompositions),
+  );
+  const disambig = computeDisambiguationPaths(eligibleInstances.map((i) => i.path));
   const typeCount = new Map<string, number>();
   for (const inst of assembly.instances) {
     typeCount.set(inst.typePath, (typeCount.get(inst.typePath) ?? 0) + 1);
   }
-  return [...assembly.instances]
+  return [...eligibleInstances]
     .sort((a, b) => a.path.localeCompare(b.path))
     .map((inst) => {
       const short = shortPathName(inst.path);
@@ -235,6 +372,61 @@ export function listInstanceOptionsWithDisambiguation(assembly: AssemblyProjecti
         sharedCount,
       };
     });
+}
+
+export function listArPackagePaths(projection: ProjectProjection | null | undefined): string[] {
+  if (!projection || !Array.isArray(projection.objects)) return [];
+  const seen = new Set<string>();
+  const packages: string[] = [];
+  for (const obj of projection.objects) {
+    if (obj.kind !== 'AR-PACKAGE') continue;
+    const path = typeof obj.path === 'string' ? obj.path.trim() : '';
+    if (path && !seen.has(path)) {
+      seen.add(path);
+      packages.push(path);
+    }
+  }
+  return packages.sort((a, b) => a.localeCompare(b));
+}
+
+export function listWritableArxmlFiles(
+  projection: ProjectProjection | null | undefined,
+  packagePath?: string | null,
+): string[] {
+  if (!projection || !Array.isArray(projection.sources)) return [];
+  const writableBySourceId = new Map<string, string>();
+  const allWritable: string[] = [];
+  const seen = new Set<string>();
+  for (const src of projection.sources) {
+    if (src.readonly) continue;
+    const path = typeof src.path === 'string' ? src.path.trim() : '';
+    if (!path || !/\.arxml$/i.test(path)) continue;
+    writableBySourceId.set(src.sourceId, path);
+    if (!seen.has(path)) {
+      seen.add(path);
+      allWritable.push(path);
+    }
+  }
+  allWritable.sort((a, b) => a.localeCompare(b));
+  const pkg = packagePath && packagePath !== RX_CHAIN_AUTO_VALUE ? packagePath.trim() : '';
+  if (!pkg) return allWritable;
+
+  const pkgFiles: string[] = [];
+  const pkgSeen = new Set<string>();
+  for (const obj of projection.objects ?? []) {
+    if (
+      obj.kind !== 'AR-PACKAGE' ||
+      (typeof obj.path === 'string' ? obj.path.trim() : '') !== pkg
+    ) {
+      continue;
+    }
+    const filePath = writableBySourceId.get(obj.sourceId);
+    if (filePath && !pkgSeen.has(filePath)) {
+      pkgSeen.add(filePath);
+      pkgFiles.push(filePath);
+    }
+  }
+  return pkgFiles.length > 0 ? pkgFiles.sort((a, b) => a.localeCompare(b)) : allWritable;
 }
 
 function capitalizeStem(raw: string): string {
@@ -263,6 +455,34 @@ export function suggestUniquePortNameForInstance(
   return suggestUniqueShortName(`${stem}In`, existing, 'RxIn');
 }
 
+export function suggestUniqueRunnableNameForInstance(
+  signalName: string,
+  assembly: AssemblyProjection | null,
+  instancePath: string,
+): string {
+  const stem = capitalizeStem(signalName);
+  const inst = assembly?.instances.find((item) => item.path === instancePath) ?? null;
+  const siblingPaths = new Set<string>();
+  if (instancePath) siblingPaths.add(instancePath);
+  if (assembly && inst) {
+    for (const other of assembly.instances) {
+      if (other.typePath === inst.typePath) {
+        siblingPaths.add(other.path);
+      }
+    }
+  }
+  const existing = new Set<string>();
+  if (assembly) {
+    for (const ev of assembly.events) {
+      if (!ev.runnable) continue;
+      if (siblingPaths.has(ev.instance) || (inst && ev.runnable.startsWith(`${inst.typePath}/`))) {
+        existing.add(shortPathName(ev.runnable));
+      }
+    }
+  }
+  return suggestUniqueShortName(`Read${stem}`, existing, 'ReadRx');
+}
+
 export function buildInitialRxChainForm(
   signalName: string,
   assembly: AssemblyProjection | null,
@@ -271,11 +491,12 @@ export function buildInitialRxChainForm(
   const existingTypes = new Set((assembly?.types ?? []).map((t) => shortPathName(t.path)));
   const existingInstances = new Set((assembly?.instances ?? []).map((i) => shortPathName(i.path)));
 
+  const rootCompositions = listRootCompositions(assembly);
   const composition =
-    assembly?.compositions.find((comp) =>
-      assembly.instances.some((inst) => inst.composition === comp),
+    rootCompositions.find((comp) =>
+      assembly?.instances.some((inst) => inst.composition === comp),
     ) ??
-    assembly?.compositions[0] ??
+    rootCompositions[0] ??
     '';
 
   const typeName = suggestUniqueShortName(`${stem}Reader`, existingTypes, 'RxReader');
@@ -291,12 +512,10 @@ export function buildInitialRxChainForm(
   const tasks = sortedTasksForRxChain(assembly);
   const firstTask = tasks[0] ?? null;
   const defaultTaskPath = firstTask?.path ?? '';
-  const defaultOsEventPath =
-    firstTask?.extended && firstTask.osEvents.length > 0
-      ? firstTask.osEvents[0]!
-      : RX_CHAIN_AUTO_VALUE;
+  const defaultPeriodSeconds = inferDefaultPeriodSecondsForTask(assembly, defaultTaskPath);
 
-  const firstInstance = assembly?.instances[0] ?? null;
+  const instanceOptions = listInstanceOptionsWithDisambiguation(assembly);
+  const firstInstance = instanceOptions[0]?.instance ?? null;
   const reuseInstancePath = firstInstance?.path ?? '';
   const rPorts = listInstanceRPorts(assembly, reuseInstancePath);
   const runnables = listInstanceRunnableOptions(assembly, reuseInstancePath);
@@ -307,7 +526,11 @@ export function buildInitialRxChainForm(
     reuseInstancePath,
   );
   const reuseTypeName = firstInstance ? shortPathName(firstInstance.typePath) : 'Swc';
-  const reuseNewRunnableName = sanitizeShortName(`Read${stem}`, 'ReadRx');
+  const reuseNewRunnableName = suggestUniqueRunnableNameForInstance(
+    signalName,
+    assembly,
+    reuseInstancePath,
+  );
   const reuseNewSymbol = sanitizeShortName(
     `${reuseTypeName}_${reuseNewRunnableName}`,
     'Swc_ReadRx',
@@ -316,12 +539,14 @@ export function buildInitialRxChainForm(
   return {
     mode: 'createSwc',
     composition,
+    packagePath: RX_CHAIN_AUTO_VALUE,
+    targetFile: RX_CHAIN_AUTO_VALUE,
     typeName,
     instanceName,
     createPortName,
     createRunnableName,
     createSymbol,
-    createPeriodSeconds: RX_CHAIN_DEFAULT_PERIOD_SECONDS,
+    createPeriodSeconds: defaultPeriodSeconds,
     reuseInstancePath,
     reusePortMode: 'createPort',
     reusePortPath: rPorts[0]?.endpoint.port ?? '',
@@ -330,19 +555,12 @@ export function buildInitialRxChainForm(
     reuseRunnablePath: firstRunnable?.runnablePath ?? '',
     reuseNewRunnableName,
     reuseNewSymbol,
-    reuseNewPeriodSeconds: RX_CHAIN_DEFAULT_PERIOD_SECONDS,
+    reuseNewPeriodSeconds: defaultPeriodSeconds,
     taskMode: 'reuseTask',
     taskPath: defaultTaskPath,
-    osEventPath: defaultOsEventPath,
+    osEventPath: RX_CHAIN_AUTO_VALUE,
     timingSourcePath: RX_CHAIN_AUTO_VALUE,
   };
-}
-
-export function isValidPeriodSeconds(raw: string): boolean {
-  const trimmed = raw.trim();
-  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) return false;
-  const num = Number.parseFloat(trimmed);
-  return Number.isFinite(num) && num > 0;
 }
 
 export function validateRxChainForm(
@@ -353,28 +571,30 @@ export function validateRxChainForm(
 
   if (form.mode === 'createSwc') {
     if (!form.composition.trim()) errors.composition = 'required';
-    if (!RX_CHAIN_VALID_IDENT_RE.test(form.typeName.trim())) errors.typeName = 'ident';
-    if (!RX_CHAIN_VALID_IDENT_RE.test(form.instanceName.trim())) errors.instanceName = 'ident';
-    if (!RX_CHAIN_VALID_IDENT_RE.test(form.createPortName.trim())) errors.createPortName = 'ident';
-    if (!RX_CHAIN_VALID_IDENT_RE.test(form.createRunnableName.trim()))
+    if (!RX_CHAIN_SHORT_NAME_RE.test(form.typeName.trim())) errors.typeName = 'ident';
+    if (!RX_CHAIN_SHORT_NAME_RE.test(form.instanceName.trim())) errors.instanceName = 'ident';
+    if (!RX_CHAIN_SHORT_NAME_RE.test(form.createPortName.trim())) errors.createPortName = 'ident';
+    if (!RX_CHAIN_SHORT_NAME_RE.test(form.createRunnableName.trim()))
       errors.createRunnableName = 'ident';
-    if (!RX_CHAIN_VALID_IDENT_RE.test(form.createSymbol.trim())) errors.createSymbol = 'ident';
+    if (!RX_CHAIN_C_IDENT_RE.test(form.createSymbol.trim())) errors.createSymbol = 'ident';
     if (!isValidPeriodSeconds(form.createPeriodSeconds)) errors.createPeriodSeconds = 'period';
     if (!form.taskPath.trim()) errors.taskPath = 'noTask';
   } else {
     if (!form.reuseInstancePath.trim()) errors.reuseInstancePath = 'required';
     if (form.reusePortMode === 'reusePort') {
       if (!form.reusePortPath.trim()) errors.reusePortPath = 'required';
-    } else if (!RX_CHAIN_VALID_IDENT_RE.test(form.reuseNewPortName.trim())) {
+    } else if (!RX_CHAIN_SHORT_NAME_RE.test(form.reuseNewPortName.trim())) {
       errors.reuseNewPortName = 'ident';
     }
     if (form.reuseRunnableMode === 'reuseRunnable') {
-      if (!form.reuseRunnablePath.trim()) errors.reuseRunnablePath = 'required';
+      if (!form.reuseRunnablePath.trim() || !selectedReuseRunnable) {
+        errors.reuseRunnablePath = 'required';
+      }
     } else {
-      if (!RX_CHAIN_VALID_IDENT_RE.test(form.reuseNewRunnableName.trim())) {
+      if (!RX_CHAIN_SHORT_NAME_RE.test(form.reuseNewRunnableName.trim())) {
         errors.reuseNewRunnableName = 'ident';
       }
-      if (!RX_CHAIN_VALID_IDENT_RE.test(form.reuseNewSymbol.trim())) {
+      if (!RX_CHAIN_C_IDENT_RE.test(form.reuseNewSymbol.trim())) {
         errors.reuseNewSymbol = 'ident';
       }
       if (!isValidPeriodSeconds(form.reuseNewPeriodSeconds)) {
@@ -428,12 +648,20 @@ export function buildRxSignalChainRequest(
   if (form.mode === 'createSwc') {
     const taskBinding = buildReuseTaskBinding(form, selectedTask);
     if (!taskBinding) return null;
+    const packagePath =
+      form.packagePath && form.packagePath !== RX_CHAIN_AUTO_VALUE
+        ? form.packagePath.trim() || null
+        : null;
+    const targetFile =
+      form.targetFile && form.targetFile !== RX_CHAIN_AUTO_VALUE
+        ? form.targetFile.trim() || null
+        : null;
     return {
       comSignalPath: canonical,
       target: {
         mode: 'createSwc',
-        packagePath: null,
-        targetFile: null,
+        packagePath,
+        targetFile,
         typeName: form.typeName.trim(),
         composition: form.composition.trim(),
         instanceName: form.instanceName.trim(),
@@ -475,4 +703,88 @@ export function buildRxSignalChainRequest(
       taskBinding,
     },
   };
+}
+
+function refMatchesInstance(
+  ref: ReferenceEdge,
+  instancePath: string,
+  instanceObjectId: string | null,
+): boolean {
+  const raw = typeof ref.rawPath === 'string' ? ref.rawPath.trim() : '';
+  return raw === instancePath || (instanceObjectId !== null && ref.targetId === instanceObjectId);
+}
+
+/**
+ * Checks whether a root-composition APPLICATION-SW-COMPONENT-TYPE instance is missing
+ * ECU (`SWC-TO-ECU-MAPPING`), RTE (`RteSwComponentInstance`), or unique `EcucPartition`
+ * instance mapping. Never treats `ev.owner !== null && ev.state === 'unknown'` (event-level
+ * task mapping gap) as missing instance mapping.
+ */
+export function checkInstanceNeedsEcuRteMapping(
+  instance: SwcInstance | null | undefined,
+  relatedEvents: readonly InstanceEvent[],
+  projection: ProjectProjection | null | undefined,
+  assembly?: AssemblyProjection | null,
+  typeKind?: string | null,
+): boolean {
+  if (!instance) return false;
+  const resolvedTypeKind =
+    typeKind ?? assembly?.types.find((t) => t.path === instance.typePath)?.kind ?? null;
+  if (resolvedTypeKind && resolvedTypeKind !== 'APPLICATION-SW-COMPONENT-TYPE') {
+    return false;
+  }
+  if (assembly) {
+    const subCompositions = collectSubCompositionPaths(assembly);
+    if (subCompositions.has(instance.composition)) {
+      return false;
+    }
+  }
+  if (relatedEvents.some((ev) => ev.owner === null)) {
+    return true;
+  }
+  if (!projection || !Array.isArray(projection.objects) || projection.objects.length === 0) {
+    return false;
+  }
+
+  let instanceObjectId: string | null = null;
+  const ecuMappingIds = new Set<string>();
+  const rteInstanceIds = new Set<string>();
+  const ecucPartitionIds: string[] = [];
+
+  for (const obj of projection.objects) {
+    if (obj.path === instance.path && obj.kind === 'SW-COMPONENT-PROTOTYPE') {
+      instanceObjectId = obj.objectId;
+    }
+    if (obj.kind === 'SWC-TO-ECU-MAPPING') {
+      ecuMappingIds.add(obj.objectId);
+    } else if (
+      obj.definitionId === RTE_SWC_INSTANCE_DEF ||
+      (obj.definitionId?.startsWith('/AUTOSAR/EcucDefs/Rte/') &&
+        obj.definitionId.endsWith('/RteSwComponentInstance'))
+    ) {
+      rteInstanceIds.add(obj.objectId);
+    } else if (
+      obj.definitionId === ECUC_PARTITION_DEF ||
+      (obj.definitionId?.startsWith('/AUTOSAR/EcucDefs/EcuC/') &&
+        obj.definitionId.endsWith('/EcucPartition'))
+    ) {
+      ecucPartitionIds.push(obj.objectId);
+    }
+  }
+
+  let hasEcuMapping = false;
+  let hasRteInstance = false;
+  const uniquePartitionId = ecucPartitionIds.length === 1 ? ecucPartitionIds[0]! : null;
+  let hasPartitionMapping = uniquePartitionId === null;
+
+  for (const ref of projection.references ?? []) {
+    if (!refMatchesInstance(ref, instance.path, instanceObjectId)) continue;
+    if (ecuMappingIds.has(ref.objectId)) hasEcuMapping = true;
+    if (rteInstanceIds.has(ref.objectId)) hasRteInstance = true;
+    if (uniquePartitionId !== null && ref.objectId === uniquePartitionId) {
+      hasPartitionMapping = true;
+    }
+  }
+
+  return !hasEcuMapping || !hasRteInstance || !hasPartitionMapping;
 }
