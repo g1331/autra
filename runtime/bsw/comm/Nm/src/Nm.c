@@ -29,6 +29,12 @@
 #include "OsekNm.h"
 #endif
 #include "ComM_Nm.h"
+#if (NM_CAR_WAKE_UP_CALLOUT_ENABLED == STD_ON)
+#include "Nm_Externals.h"
+#endif
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON) && !(NM_CAR_WAKE_UP_CALLOUT_ENABLED == STD_ON)
+#include "BswM_Nm.h"
+#endif
 #include "Nm_Cfg.h"
 #include "SchM_Nm.h"
 #if (NM_DEV_ERROR_DETECT == STD_ON)
@@ -39,6 +45,14 @@
  *  [02] VERSION CHECKS
  * ============================================================================ */
 
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON) && !(NM_CAR_WAKE_UP_CALLOUT_ENABLED == STD_ON)
+/* SWS_BSW_00036: imported AUTOSAR major/minor release. */
+#if !defined(BSWM_AR_RELEASE_MAJOR_VERSION) || !defined(BSWM_AR_RELEASE_MINOR_VERSION)
+#error "Nm.c -> BswM_Nm.h: missing AUTOSAR release"
+#elif (BSWM_AR_RELEASE_MAJOR_VERSION != 4U) || (BSWM_AR_RELEASE_MINOR_VERSION != 10U)
+#error "Nm.c -> BswM_Nm.h: incompatible AUTOSAR release"
+#endif
+#endif
 /* SWS_BSW_00036: imported AUTOSAR major/minor release. */
 #if !defined(NM_AR_RELEASE_MAJOR_VERSION) || !defined(NM_AR_RELEASE_MINOR_VERSION)
 #error "Nm.c -> Nm.h: missing AUTOSAR release"
@@ -86,10 +100,18 @@
  *  [03] PRIVATE MACROS
  * ============================================================================ */
 
-#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
-#define NM_SID_DISABLE 0x04u
-#define NM_SID_ENABLE  0x05u
+#if defined(CANNM_PASSIVE_MODE_ENABLED) && (CANNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define NM_CAN_PASSIVE TRUE
+#else
+#define NM_CAN_PASSIVE FALSE
 #endif
+#if defined(OSEKNM_PASSIVE_MODE_ENABLED) && (OSEKNM_PASSIVE_MODE_ENABLED == STD_ON)
+#define NM_OSEK_PASSIVE TRUE
+#else
+#define NM_OSEK_PASSIVE FALSE
+#endif
+#define NM_SID_DISABLE       0x04u
+#define NM_SID_ENABLE        0x05u
 #define NM_SID_PDU           0x08u
 #define NM_SID_REPEAT        0x09u
 #define NM_SID_NODE          0x0au
@@ -103,6 +125,13 @@
 #define NM_SID_PREPARE       0x13u
 #define NM_SID_SLEEP         0x14u
 #define NM_SID_TX_TIMEOUT    0x1bu
+#define NM_SID_CAR_WAKE_UP   0x1du
+#if (NM_PARTIAL_NETWORK_SUPPORT_ENABLED == STD_ON)
+#define NM_SID_PNC_RX      0x25u
+#define NM_SID_UPDATE_IRA  0x26u
+#define NM_SID_PNC_TX      0x27u
+#define NM_SID_PNC_CONFIRM 0x29u
+#endif
 #define NM_VALID             0xffu
 #define NM_E_UNINIT          0x00u
 #define NM_E_INVALID_CHANNEL 0x01u
@@ -178,14 +207,22 @@ Nm_Find(NetworkHandleType network, uint16 *slot)
     return channel;
 }
 
+static NM_SEC_CODE boolean
+Nm_Prv_Passive(const Nm_ChannelConfigType *channel)
+{
+    return channel->passive || ((channel->bus == NM_BUSNM_CANNM) && NM_CAN_PASSIVE) ||
+        ((channel->bus == NM_BUSNM_GENERICNM) && NM_OSEK_PASSIVE);
+}
+
 static NM_SEC_CODE uint8
 Nm_Check(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
 {
     const uint8   service = invocation->service;
-    const boolean active  = (service == NM_SID_REQUEST) || (service == NM_SID_RELEASE) || (service == NM_SID_REPEAT);
-    const boolean read    = (service == NM_SID_PDU) || (service == NM_SID_NODE) || (service == NM_SID_LOCAL_NODE);
-    uint8         error   = NM_VALID;
-    if ((channel == NULL_PTR) || (channel->passive && active))
+    const boolean active  = (service == NM_SID_REQUEST) || (service == NM_SID_RELEASE) || (service == NM_SID_REPEAT) ||
+        (service == NM_SID_DISABLE) || (service == NM_SID_ENABLE);
+    const boolean read  = (service == NM_SID_PDU) || (service == NM_SID_NODE) || (service == NM_SID_LOCAL_NODE);
+    uint8         error = NM_VALID;
+    if ((channel == NULL_PTR) || (active && Nm_Prv_Passive(channel)))
     {
         error = (nm_config == NULL_PTR) ? NM_E_UNINIT : NM_E_INVALID_CHANNEL;
     }
@@ -208,12 +245,11 @@ Nm_Check(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_SEC_CODE boolean
-Nm_Valid(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
+Nm_Prv_Validate(uint8 service, uint8 error)
 {
-    const uint8 error = Nm_Check(invocation, channel);
     if (error != NM_VALID)
     {
-        (void)Det_ReportError(NM_MODULE_ID, 0u, invocation->service, error);
+        (void)Det_ReportError(NM_MODULE_ID, 0u, service, error);
     }
     return error == NM_VALID;
 }
@@ -229,9 +265,10 @@ Nm_Timeout(void)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_SEC_CODE boolean
-Nm_Valid(const Nm_CallType *invocation, const Nm_ChannelConfigType *channel)
+Nm_Prv_Validate(uint8 service, uint8 error)
 {
-    return Nm_Check(invocation, channel) == NM_VALID;
+    (void)service;
+    return error == NM_VALID;
 }
 
 static NM_SEC_CODE Std_ReturnType
@@ -321,7 +358,7 @@ Nm_CanNmBusCall(const Nm_CallType *invocation)
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
 
-#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (NM_COM_CONTROL_ENABLED == STD_ON)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_SEC_CODE Std_ReturnType
@@ -443,7 +480,7 @@ Nm_OsekNmBusCall(const Nm_CallType *invocation)
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
 
-#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (NM_COM_CONTROL_ENABLED == STD_ON)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 static NM_SEC_CODE Std_ReturnType
@@ -490,14 +527,35 @@ Nm_OsekNmProvider(const Nm_CallType *invocation)
 #include "Nm_MemMap.h"
 #endif
 
+#if (NM_CAR_WAKE_UP_CALLOUT_ENABLED == STD_ON)
+#define NM_WAKE_TARGET NM_CAR_WAKE_UP_CALLOUT
+#elif (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON)
+#define NM_WAKE_TARGET BswM_Nm_CarWakeUpIndication
+#else
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
+static NM_SEC_CODE void
+Nm_Prv_NoWakeTarget(NetworkHandleType network)
+{
+    (void)network;
+}
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#define NM_WAKE_TARGET Nm_Prv_NoWakeTarget
+#endif
+
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+
 static NM_SEC_CODE Std_ReturnType
 Nm_Notify(const Nm_CallType *invocation)
 {
     Std_ReturnType status = E_OK;
     switch (invocation->service)
     {
+        case NM_SID_CAR_WAKE_UP:
+            NM_WAKE_TARGET(invocation->network);
+            break;
         case NM_SID_NETWORK_START:
             ComM_Nm_NetworkStartIndication(invocation->network);
             break;
@@ -574,7 +632,7 @@ Nm_Dispatch(const Nm_CallType *invocation)
 {
     const Nm_ChannelConfigType *channel = Nm_Find(invocation->network, NULL_PTR);
     Std_ReturnType              status  = E_NOT_OK;
-    if (Nm_Valid(invocation, channel))
+    if (Nm_Prv_Validate(invocation->service, Nm_Check(invocation, channel)))
     {
         const uint16 owner   = Nm_Owner(invocation, channel);
         const uint16 current = Nm_Current();
@@ -677,6 +735,34 @@ Nm_MainFunction(void)
         }
     }
 }
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#if (NM_PARTIAL_NETWORK_SUPPORT_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
+static NM_SEC_CODE boolean
+Nm_Prv_PncValid(uint8 service, const Nm_ChannelConfigType *channel, boolean missing)
+{
+    uint8 error = NM_VALID;
+    if (nm_config == NULL_PTR)
+    {
+        error = NM_E_UNINIT;
+    }
+    else if ((channel == NULL_PTR) || (channel->reset == 0u))
+    {
+        /* A channel without a reset timer has no static PNC vector. */
+        error = NM_E_INVALID_CHANNEL;
+    }
+    else if (missing)
+    {
+        error = NM_E_PARAM_POINTER;
+    }
+    else
+    {
+        /* Valid vector and channel. */
+    }
+    return Nm_Prv_Validate(service, error);
+}
 
 NM_SEC_CODE void
 Nm_PncBitVectorRxIndication(
@@ -686,7 +772,10 @@ Nm_PncBitVectorRxIndication(
 {
     uint16                      slot    = 0u;
     const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
-    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR) && (RelevantPncRequestDetectedPtr != NULL_PTR))
+    if (Nm_Prv_PncValid(
+            NM_SID_PNC_RX,
+            channel,
+            (PncBitVectorPtr == NULL_PTR) || (RelevantPncRequestDetectedPtr == NULL_PTR)))
     {
         const uint8 relevant           = *PncBitVectorPtr & channel->filter;
         *RelevantPncRequestDetectedPtr = relevant != 0u;
@@ -702,7 +791,7 @@ Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr)
 {
     uint16                      slot    = 0u;
     const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
-    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR))
+    if (Nm_Prv_PncValid(NM_SID_UPDATE_IRA, channel, (PncBitVectorPtr == NULL_PTR)))
     {
         SchM_Enter_Nm_NM_STATE();
         nm_state[slot].internal = *PncBitVectorPtr;
@@ -715,7 +804,7 @@ Nm_PncBitVectorTxIndication(NetworkHandleType NetworkHandle, uint8 *PncBitVector
 {
     uint16                      slot    = 0u;
     const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
-    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR))
+    if (Nm_Prv_PncValid(NM_SID_PNC_TX, channel, (PncBitVectorPtr == NULL_PTR)))
     {
         SchM_Enter_Nm_NM_STATE();
         *PncBitVectorPtr = nm_state[slot].internal;
@@ -729,14 +818,19 @@ Nm_PncBitVectorTxConfirmation(NetworkHandleType NetworkHandle, const uint8 *PncB
 {
     uint16                      slot    = 0u;
     const Nm_ChannelConfigType *channel = Nm_Find(NetworkHandle, &slot);
-    if ((channel != NULL_PTR) && (PncBitVectorPtr != NULL_PTR) && (result == E_OK))
+    if (Nm_Prv_PncValid(NM_SID_PNC_CONFIRM, channel, (PncBitVectorPtr == NULL_PTR)) && (result == E_OK))
     {
         SchM_Enter_Nm_NM_STATE();
         nm_state[slot].confirmed = *PncBitVectorPtr;
         SchM_Exit_Nm_NM_STATE();
     }
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_REMOTE_SLEEP_IND_ENABLED == STD_ON) || (NM_COORDINATOR_SYNC_SUPPORT == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 static NM_SEC_CODE void
 Nm_SleepStatus(NetworkHandleType network, boolean peer, boolean value)
 {
@@ -756,7 +850,12 @@ Nm_SleepStatus(NetworkHandleType network, boolean peer, boolean value)
         SchM_Exit_Nm_NM_STATE();
     }
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_REMOTE_SLEEP_IND_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE void
 Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle)
 {
@@ -768,7 +867,12 @@ Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle)
 {
     Nm_SleepStatus(nmChannelHandle, FALSE, FALSE);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_COORDINATOR_SYNC_SUPPORT == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE void
 Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandle)
 {
@@ -780,13 +884,22 @@ Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle)
 {
     Nm_SleepStatus(nmChannelHandle, TRUE, FALSE);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE void
 Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle)
 {
-    Nm_Callback(nmChannelHandle, NM_SID_NETWORK_START);
+    Nm_Callback(nmChannelHandle, NM_SID_CAR_WAKE_UP);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE void
 Nm_Init(const Nm_ConfigType *ConfigPtr)
 {
@@ -823,21 +936,35 @@ Nm_NetworkRelease(NetworkHandleType NetworkHandle)
     const Nm_CallType invocation = {.network = NetworkHandle, .service = NM_SID_RELEASE};
     return Nm_Dispatch(&invocation);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#if (NM_NODE_DETECTION_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE Std_ReturnType
 Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle)
 {
     const Nm_CallType invocation = {.network = NetworkHandle, .service = NM_SID_REPEAT};
     return Nm_Dispatch(&invocation);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_PDU_DATA_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE Std_ReturnType
 Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData)
 {
     const Nm_CallType invocation = {.network = NetworkHandle, .service = NM_SID_PDU, .data = nmPduData};
     return Nm_Dispatch(&invocation);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_NODE_ID_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE Std_ReturnType
 Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr)
 {
@@ -851,7 +978,11 @@ Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr)
     const Nm_CallType invocation = {.network = NetworkHandle, .service = NM_SID_LOCAL_NODE, .data = nmNodeIdPtr};
     return Nm_Dispatch(&invocation);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE Std_ReturnType
 Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr)
 {
@@ -883,7 +1014,11 @@ Nm_BusSleepMode(NetworkHandleType nmNetworkHandle)
 {
     Nm_Callback(nmNetworkHandle, NM_SID_SLEEP);
 }
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#if (NM_TX_TIMEOUT_EXCEPTION_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 NM_SEC_CODE void
 Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle)
 {
@@ -891,8 +1026,9 @@ Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle)
 }
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
+#endif
 
-#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
+#if (NM_COM_CONTROL_ENABLED == STD_ON)
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
 NM_SEC_CODE Std_ReturnType

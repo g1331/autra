@@ -273,10 +273,13 @@ pub(in crate::integration) fn inspect(
         "BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinTPEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
     )?;
     let diagnostic_control = !containers(graph, "DcmDspComControl").is_empty();
-    for flag in ["BswMDcmEnabled", "BswMNmEnabled"] {
-        if matches!(value(graph, bswm_general, flag, false), Some("true" | "1"))
-            != diagnostic_control
-        {
+    let wake_port =
+        nm.car_wake_up_callout.is_none() && nm.can_nm.iter().any(|ch| ch.options.wake_mask != 0);
+    for (flag, required) in [
+        ("BswMDcmEnabled", diagnostic_control),
+        ("BswMNmEnabled", diagnostic_control || wake_port),
+    ] {
+        if matches!(value(graph, bswm_general, flag, false), Some("true" | "1")) != required {
             return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
         }
     }
@@ -597,6 +600,7 @@ pub(in crate::integration) fn inspect(
                 communication,
                 nm.can_nm.len() + nm.osek_nm.len(),
             )?,
+            car_wake_up_callout: nm.car_wake_up_callout,
             can_nm: nm.can_nm,
             osek_nm: nm.osek_nm,
             passive: nm.passive,

@@ -688,6 +688,25 @@ pub(crate) fn bind_transceiver(inputs: &mut [InputSource], network: &str, phy: &
     );
 }
 
+pub(crate) fn enable_car_wake_up(inputs: &mut [InputSource]) {
+    parameter(inputs, "General", "BswMNmEnabled", "true");
+    parameter(inputs, "Channel0", "CanNmCarWakeUpRxEnabled", "true");
+    let wake = param(NM, "CanNmCarWakeUpBytePosition", "INTEGER", "2")
+        + &param(NM, "CanNmCarWakeUpBitPosition", "INTEGER", "3");
+    super::mainline::xml_edit(
+        inputs,
+        "ecuc.arxml",
+        |node| definition(node).ends_with("/CanNmChannelConfig"),
+        |xml| {
+            xml.replacen(
+                "<PARAMETER-VALUES>",
+                &format!("<PARAMETER-VALUES>{wake}"),
+                1,
+            )
+        },
+    );
+}
+
 /// Enable the two optional CanSM services in a real single-channel project.
 pub(crate) fn cansm_services(dem: bool) -> Vec<InputSource> {
     let mut inputs = sources(1, 1, false, dem);

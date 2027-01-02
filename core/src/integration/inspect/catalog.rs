@@ -597,6 +597,7 @@ pub(in crate::integration) fn nm_callback(symbol: &str) -> bool {
             | "Nm_CoordReadyToSleepCancellation"
             | "Nm_RemoteSleepIndication"
             | "Nm_RemoteSleepCancellation"
+            | "Nm_UpdateIRA"
             | "Nm_PncBitVectorRxIndication"
             | "Nm_PncBitVectorTxConfirmation"
             | "Nm_PncBitVectorTxIndication"
@@ -608,6 +609,16 @@ pub(in crate::integration) fn selected_behavior(symbol: &str) -> (bool, bool) {
     match symbol {
         "CanIf_TrcvModeIndication" | "CanSM_TransceiverModeIndication" | "CanTrcv_GetOpMode" => {
             return (true, true);
+        }
+        "Nm_CarWakeUpIndication"
+        | "BswM_Nm_CarWakeUpIndication"
+        | "BswM_TakeCarWakeUp"
+        | "Nm_UpdateIRA"
+        | "Nm_PncBitVectorRxIndication"
+        | "Nm_PncBitVectorTxIndication"
+        | "Nm_PncBitVectorTxConfirmation" => return (true, true),
+        "Nm_CoordReadyToSleepIndication" | "Nm_CoordReadyToSleepCancellation" => {
+            return (false, true);
         }
         "CanIf_SetTrcvMode" => return (false, false),
         "CanTrcv_SetOpMode" => return (true, false),

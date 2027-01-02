@@ -8,7 +8,7 @@
  * ----------------------------------------------------------------------------
  *  @file      Nm.h
  *  @module    Nm  (BSW / Communication)
- *  @brief     Network management interface for CanNm channels.
+ *  @brief     Network management interface for CanNm and OsekNm channels.
  *  @standard  AUTOSAR CP R24-11  |  MISRA C:2012
  *  @license   SPDX-License-Identifier: Apache-2.0
  * ============================================================================
@@ -21,6 +21,7 @@
  * ============================================================================ */
 
 #include "Nm_Version.h"
+#include "Nm_Api_Cfg.h"
 #include "NmStack_types.h"
 #include "Std_Types.h"
 #include "ComStack_Types.h"
@@ -114,8 +115,7 @@ typedef struct
 
 #define NM_START_SEC_CODE
 #include "Nm_MemMap.h"
-
-/** Select the immutable CanNm dispatch configuration.
+/** Select the immutable BusNm dispatch configuration.
  * @param[in] ConfigPtr Must be NULL_PTR. A non-null argument leaves the selection unchanged.
  * @par Return
  * None.
@@ -155,7 +155,11 @@ NM_SEC_CODE Std_ReturnType Nm_NetworkRequest(NetworkHandleType NetworkHandle);
  * Ownership: No pointer retained.
  */
 NM_SEC_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#if (NM_PDU_DATA_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Copy the last accepted NM PDU.
  * @param[in] NetworkHandle Configured ComM channel handle.
  * @param[out] nmPduData Buffer for the configured PDU length.
@@ -166,7 +170,12 @@ NM_SEC_CODE Std_ReturnType Nm_NetworkRelease(NetworkHandleType NetworkHandle);
  * Ownership: No pointer retained.
  */
 NM_SEC_CODE Std_ReturnType Nm_GetPduData(NetworkHandleType NetworkHandle, uint8 *nmPduData);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_NODE_ID_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Read the sender of the last accepted NM PDU.
  * @param[in] NetworkHandle Configured ComM channel handle.
  * @param[out] nmNodeIdPtr One node identifier.
@@ -188,7 +197,12 @@ NM_SEC_CODE Std_ReturnType Nm_GetNodeIdentifier(NetworkHandleType NetworkHandle,
  * Ownership: No pointer retained.
  */
 NM_SEC_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHandle, uint8 *nmNodeIdPtr);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_NODE_DETECTION_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Request Repeat Message transmission on an active channel.
  * @param[in] NetworkHandle Configured ComM channel handle.
  * @return E_OK on success, E_NOT_OK on rejection without modifying outputs.
@@ -198,7 +212,11 @@ NM_SEC_CODE Std_ReturnType Nm_GetLocalNodeIdentifier(NetworkHandleType NetworkHa
  * Ownership: No pointer retained.
  */
 NM_SEC_CODE Std_ReturnType Nm_RepeatMessageRequest(NetworkHandleType NetworkHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Forward received NM activity on a sleeping network to ComM.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
  * @par Return
@@ -255,7 +273,11 @@ NM_SEC_CODE void Nm_BusSleepMode(NetworkHandleType nmNetworkHandle);
  */
 NM_SEC_CODE Std_ReturnType
 Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_ModeType *nmModePtr);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#if (NM_TX_TIMEOUT_EXCEPTION_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Publish an NM transmit confirmation timeout through the ECU runtime tracer.
  * @param[in] nmNetworkHandle Configured ComM channel handle.
  * @par Return
@@ -266,7 +288,12 @@ Nm_GetState(NetworkHandleType nmNetworkHandle, Nm_StateType *nmStatePtr, Nm_Mode
  * Ownership: No pointer retained.
  */
 NM_SEC_CODE void Nm_TxTimeoutException(NetworkHandleType nmNetworkHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_COM_CONTROL_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Disable NM transmission for CommunicationControl.
  * @param[in] NetworkHandle Configured NM network.
  * @return E_OK if accepted, otherwise E_NOT_OK.
@@ -286,7 +313,12 @@ NM_SEC_CODE Std_ReturnType Nm_DisableCommunication(NetworkHandleType NetworkHand
  * Ownership: None.
  */
 NM_SEC_CODE Std_ReturnType Nm_EnableCommunication(NetworkHandleType NetworkHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_REMOTE_SLEEP_IND_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Record remote silence.
  * @param[in] nmChannelHandle Configured ComM channel.
  * @par Return
@@ -308,7 +340,12 @@ NM_SEC_CODE void Nm_RemoteSleepIndication(NetworkHandleType nmChannelHandle);
  * Ownership: No caller buffer retained.
  */
 NM_SEC_CODE void Nm_RemoteSleepCancellation(NetworkHandleType nmChannelHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_COORDINATOR_SYNC_SUPPORT == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Record the peer sleep request.
  * @param[in] nmChannelHandle Configured ComM channel.
  * @par Return
@@ -330,7 +367,12 @@ NM_SEC_CODE void Nm_CoordReadyToSleepIndication(NetworkHandleType nmChannelHandl
  * Ownership: No caller buffer retained.
  */
 NM_SEC_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Deliver a filtered car wakeup request.
  * @param[in] nmChannelHandle Configured ComM channel.
  * @par Return
@@ -341,7 +383,12 @@ NM_SEC_CODE void Nm_CoordReadyToSleepCancellation(NetworkHandleType nmChannelHan
  * Ownership: No caller buffer retained.
  */
 NM_SEC_CODE void Nm_CarWakeUpIndication(NetworkHandleType nmChannelHandle);
-
+#define NM_STOP_SEC_CODE
+#include "Nm_MemMap.h"
+#endif
+#if (NM_PARTIAL_NETWORK_SUPPORT_ENABLED == STD_ON)
+#define NM_START_SEC_CODE
+#include "Nm_MemMap.h"
 /** Filter received requests and collect external PNC activity.
  * @param[in] NetworkHandle Configured ComM channel.
  * @param[in] PncBitVectorPtr Configured PNC request vector.
@@ -395,8 +442,8 @@ Nm_PncBitVectorTxConfirmation(NetworkHandleType NetworkHandle, const uint8 *PncB
  * Ownership: No caller buffer retained.
  */
 NM_SEC_CODE void Nm_UpdateIRA(NetworkHandleType NetworkHandle, const uint8 *PncBitVectorPtr);
-
 #define NM_STOP_SEC_CODE
 #include "Nm_MemMap.h"
+#endif
 
 #endif

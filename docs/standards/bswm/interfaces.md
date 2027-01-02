@@ -25,7 +25,7 @@
 | NvM 接口 | 不适用（配置：ECUC_BswM_00946）：SWS_BswM_00104、00152 |
 | J1939Dcm 接口 | 不适用（配置：ECUC_BswM_00987）：SWS_BswM_00165 |
 | J1939Nm 接口 | 不适用（配置：ECUC_BswM_00965）：SWS_BswM_00194 |
-| Nm 接口 | 不适用（配置：ECUC_BswM_01071）：SWS_BswM_00235、91002 |
+| Nm 接口 | 已核对（car_wake_up_is_per_network）：SWS_BswM_00235。未配置 NmCarWakeUpCallout 时按通道锁存，由项目接口 BswM_TakeCarWakeUp 读取并清除。未配置状态变化通知，不适用（配置：ECUC_BswM_01071）：SWS_BswM_91002 |
 | Sd 接口 | 不适用（配置：ECUC_BswM_01047）：SWS_BswM_00204、00207、00210 |
 | ComM PNC 指示 | 不适用（配置：ECUC_ComM_00839）：SWS_BswM_00148 |
 | ComM 复位指示 | 不适用（配置：ECUC_ComM_00558）：SWS_BswM_00217 |

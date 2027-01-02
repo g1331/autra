@@ -30,6 +30,9 @@
 #include "BswM_LinSM.h"
 #endif
 #include "SchM_BswM.h"
+#if (ECU_CANNM_ENABLED == STD_ON)
+#include "BswM_Nm.h"
+#endif
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
 #include "BswM_Dcm.h"
 #include "Com.h"
@@ -87,6 +90,16 @@
  *  [03] PRIVATE MACROS
  * ============================================================================ */
 
+#if (ECU_CANNM_ENABLED == STD_ON)
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON) && !(NM_CAR_WAKE_UP_CALLOUT_ENABLED == STD_ON)
+#define BSWM_CAR_WAKE_UP_ACTIVE STD_ON
+#else
+#define BSWM_CAR_WAKE_UP_ACTIVE STD_OFF
+#endif
+#else
+#define BSWM_CAR_WAKE_UP_ACTIVE STD_OFF
+#endif
+
 #if defined(ECU_LINSM_ENABLED) && (ECU_LINSM_ENABLED == STD_ON)
 #define BSWM_LINSM_ACTIVE STD_ON
 #define BSWM_INITIAL_PORT {.mode = COMM_NO_COMMUNICATION, .linsm_state = LINSM_NO_COM}
@@ -101,15 +114,20 @@
 
 typedef struct
 {
-    ComM_ModeType mode;      /**< Latest indication for this port. */
-    uint32        postponed; /**< Inputs awaiting arbitration. */
+    ComM_ModeType mode; /**< Latest indication for this port. */
+#if (BSWM_CAR_WAKE_UP_ACTIVE == STD_ON)
+    boolean car_wake_up; /**< Latched until consumed or reinitialized. */
+#endif
+    uint32 postponed; /**< Inputs awaiting arbitration. */
 #if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON)
     /* Independent traffic classes: an NM-only request must not erase pending normal traffic. */
     Dcm_CommunicationModeType normal_mode;
     Dcm_CommunicationModeType nm_mode;
     uint32                    normal_pending;
     uint32                    nm_pending;
-    boolean                   nm_disabled; /**< Last successful NM transmit action on this port. */
+#if defined(NM_COM_CONTROL_ENABLED) && (NM_COM_CONTROL_ENABLED == STD_ON)
+    boolean nm_disabled; /**< Last successful NM transmit action on this port. */
+#endif
 #endif
 #if (ECU_CANSM_ENABLED == STD_ON)
     uint8 cansm; /**< Independent CanSM input, reset by Init. */
@@ -142,8 +160,8 @@ static boolean processing BSWM_SEC_VAR_CLEARED; /**< An arbitration is in flight
 #define BSWM_STOP_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 
-#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON) && \
-    ((ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON))
+#if defined(DCM_COMM_CONTROL) && (DCM_COMM_CONTROL == STD_ON) && defined(NM_COM_CONTROL_ENABLED) && \
+    (NM_COM_CONTROL_ENABLED == STD_ON)
 #define BSWM_START_SEC_VAR_CLEARED_UNSPECIFIED
 #include "BswM_MemMap.h"
 /** The single 0x28 network can still be disabled in Nm across a BswM-only restart.
@@ -326,7 +344,7 @@ BswM_NormalControl(boolean stop_tx, boolean stop_rx)
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"
 
-#if (ECU_CANNM_ENABLED == STD_ON) || (ECU_OSEKNM_ENABLED == STD_ON)
+#if defined(NM_COM_CONTROL_ENABLED) && (NM_COM_CONTROL_ENABLED == STD_ON)
 #define BSWM_START_SEC_CODE
 #include "BswM_MemMap.h"
 static BSWM_SEC_CODE boolean
@@ -680,6 +698,39 @@ BswM_Dcm_CommunicationMode_CurrentState(NetworkHandleType Network, Dcm_Communica
     {
         BswM_Process();
     }
+}
+#define BSWM_STOP_SEC_CODE
+#include "BswM_MemMap.h"
+#endif
+
+#if (BSWM_CAR_WAKE_UP_ACTIVE == STD_ON)
+#define BSWM_START_SEC_CODE
+#include "BswM_MemMap.h"
+BSWM_SEC_CODE void
+BswM_Nm_CarWakeUpIndication(NetworkHandleType Network)
+{
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(Network);
+    if (slot < COMM_CHANNEL_CAPACITY)
+    {
+        bswm_ports[slot].car_wake_up = TRUE;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+}
+
+BSWM_SEC_CODE boolean
+BswM_TakeCarWakeUp(NetworkHandleType network)
+{
+    boolean pending = FALSE;
+    SchM_Enter_BswM_BSWM_STATE();
+    const uint16 slot = BswM_Network(network);
+    if (slot < COMM_CHANNEL_CAPACITY)
+    {
+        pending                      = bswm_ports[slot].car_wake_up;
+        bswm_ports[slot].car_wake_up = FALSE;
+    }
+    SchM_Exit_BswM_BSWM_STATE();
+    return pending;
 }
 #define BSWM_STOP_SEC_CODE
 #include "BswM_MemMap.h"

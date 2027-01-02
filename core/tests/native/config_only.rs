@@ -1693,6 +1693,7 @@ endif()
     .unwrap();
     let cannm_inc = cannm_gendata.join("generated/include");
     assert!(cannm_inc.join("CanNm_Api_Cfg.h").is_file());
+    assert!(cannm_inc.join("Nm_Api_Cfg.h").is_file());
     let cannm_check = work.join("cannm_api_cfg_r44_check.c");
     fs::write(
         &cannm_check,

@@ -699,6 +699,80 @@ fn emit_nm(
             .scheduler_includes
             .push_str("#include \"SchM_OsekNm.h\"\n");
     }
+    let selected = mode.network.nm_api();
+    let control = description
+        .diagnostic_transport
+        .as_ref()
+        .is_some_and(|tp| tp.uds.control.subnets != 0);
+    let mut switches = vec![
+        ("NM_COM_CONTROL_ENABLED", switch(control)),
+        ("NM_PARTIAL_NETWORK_SUPPORT_ENABLED", switch(selected.pn)),
+        ("NM_CAR_WAKE_UP_RX_ENABLED", switch(selected.wake)),
+        (
+            "NM_CAR_WAKE_UP_CALLOUT_ENABLED",
+            switch(mode.network.car_wake_up_callout.is_some()),
+        ),
+        ("NM_COORDINATOR_SYNC_SUPPORT", switch(selected.coord)),
+        ("NM_REMOTE_SLEEP_IND_ENABLED", switch(selected.remote)),
+        ("NM_TX_TIMEOUT_EXCEPTION_ENABLED", switch(selected.timeout)),
+        ("NM_NODE_DETECTION_ENABLED", switch(selected.repeat)),
+        ("NM_NODE_ID_ENABLED", switch(selected.node)),
+        ("NM_PDU_DATA_ENABLED", switch(mode.network.has_nm())),
+    ];
+    if let Some(callout) = &mode.network.car_wake_up_callout {
+        switches.push(("NM_CAR_WAKE_UP_CALLOUT", callout.clone()));
+        let body = format!(
+            r#"{}#include "Nm.h"
+#include "MemMap_Version.h"
+{}{}{}{}{}/**
+ * Handle a filtered CarWakeUp indication.
+ * @param[in] nmNetworkHandle Configured ComM handle.
+ * @par Return
+ * None.
+ * Preconditions: Nm initialized.
+ * Context: Outside exclusive areas.
+ * Reentrancy: Reentrant.
+ * Ownership: No pointer retained.
+ */
+RTE_Nm_SEC_CALLOUT_CODE void {callout}(NetworkHandleType nmNetworkHandle);
+{}"#,
+            c_layout::banner("Includes"),
+            c_layout::banner("Version Checks"),
+            c_layout::release_check("Nm_Externals.h", "Nm.h", "NM"),
+            c_layout::release_check("Nm_Externals.h", "Rte_MemMap.h", "MEMMAP"),
+            c_layout::banner("Public Functions & Callbacks"),
+            c_layout::section("RTE_Nm", "Rte", "CALLOUT_CODE", true),
+            c_layout::section("RTE_Nm", "Rte", "CALLOUT_CODE", false)
+        );
+        outputs.emit(
+            ECU,
+            "include/Nm_Externals.h",
+            format!(
+                "/** @file Configured Nm CarWakeUp callout. */\n{}",
+                c_layout::header("NM_EXTERNALS_H", &body)
+            ),
+        )?;
+    }
+    let api = c_layout::commented_defines(
+        &switches,
+        "Nm service selection for configured BusNm providers.",
+    );
+    let body = format!(
+        "{}#include \"Std_Types.h\"\n{}{}{}{}",
+        c_layout::banner("Includes"),
+        c_layout::banner("Version Checks"),
+        c_layout::external_mcal_release_check("Nm_Api_Cfg.h", "Std_Types.h", "STD_TYPES"),
+        c_layout::banner("Public Macros"),
+        api
+    );
+    outputs.emit(
+        ECU,
+        "include/Nm_Api_Cfg.h",
+        format!(
+            "/** @file Generated Nm service selection. */\n{}",
+            c_layout::header("NM_API_CFG_H", &body)
+        ),
+    )?;
     let total_count = dispatch.len();
     let detect = if mode.network.dev_error_detect {
         "STD_ON"

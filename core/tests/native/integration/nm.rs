@@ -173,7 +173,9 @@ fn nm_output_epochs(text: &str) -> Vec<u64> {
 #[test]
 fn aborted_and_reasserted_modes_reconcile_the_bus() {
     let scratch = Scratch::new();
-    let plan = build(&crate::support::nm::cansm_services(false)).unwrap();
+    let mut sources = crate::support::nm::cansm_services(false);
+    crate::support::nm::enable_car_wake_up(&mut sources);
+    let plan = build(&sources).unwrap();
     let application = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/bsw-contracts/nm_mode_transitions.c");
     let project = scratch.0.join("project");

@@ -1,5 +1,6 @@
 /** @file Synchronous owner dispatch with separate caller and destination threads. */
 #include "Nm_Cfg.h"
+#include "BswM_Nm.h"
 #include "CanNm.h"
 #include "LSduR_CanNm.h"
 #include "PduR_CanNm.h"
@@ -177,6 +178,13 @@ ComM_Nm_NetworkMode(NetworkHandleType network)
     }
 }
 void
+BswM_Nm_CarWakeUpIndication(NetworkHandleType network)
+{
+    TEST_ASSERT_EQUAL_UINT(NETWORK, network);
+    TEST_ASSERT_EQUAL_UINT(KERNEL, current());
+}
+
+void
 ComM_Nm_NetworkStartIndication(NetworkHandleType network)
 {
     (void)network;
@@ -244,7 +252,12 @@ test_synchronous_owner_dispatch_with_det_off(void)
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetNodeIdentifier(NETWORK, NULL_PTR));
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_NetworkRequest(0u));
     TEST_ASSERT_EQUAL_UINT(0u, errors);
+    Nm_PncBitVectorTxIndication(NETWORK, data);
+    Nm_UpdateIRA(0u, NULL_PTR);
+    TEST_ASSERT_EQUAL_UINT(0u, errors);
     TEST_ASSERT_EQUAL_UINT(0u, forwards);
+    Nm_CarWakeUpIndication(NETWORK);
+    TEST_ASSERT_EQUAL_UINT(1u, forwards);
     TEST_ASSERT_EQUAL_UINT(E_OK, Nm_NetworkRequest(NETWORK));
     TEST_ASSERT_EQUAL_UINT(BUS, bus_owner);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetPduData(NETWORK, data));
@@ -260,7 +273,7 @@ test_synchronous_owner_dispatch_with_det_off(void)
         CanNm_MainFunction();
     }
     TEST_ASSERT_EQUAL_UINT(KERNEL, comm_owner);
-    TEST_ASSERT_EQUAL_UINT(6u, forwards);
+    TEST_ASSERT_EQUAL_UINT(7u, forwards);
     TEST_ASSERT_EQUAL_HEX8(0u, sent_cbv);
     CanNm_TxConfirmation(channel.confirmation, E_OK);
     TEST_ASSERT_EQUAL_UINT(E_OK, Nm_RepeatMessageRequest(NETWORK));

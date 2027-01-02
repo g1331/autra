@@ -1,6 +1,7 @@
 /** @file Nm dispatch and DET contracts at the CanNm and ComM boundaries. */
 #include "NmStack_types.h"
 #include "Nm_Cfg.h"
+#include "BswM_Nm.h"
 #include "Com.h"
 #include "CanNm.h"
 #include "OsekNm.h"
@@ -44,7 +45,8 @@ enum
     OTHER_NETWORK   = 9u,
     UNKNOWN_NETWORK = 7u,
     PASSIVE         = 8u,
-    OSEK_NETWORK    = 10u
+    OSEK_NETWORK    = 10u,
+    OSEK_PASSIVE    = 11u
 };
 typedef enum
 {
@@ -68,6 +70,7 @@ typedef enum
     OSEK_NODE,
     OSEK_LOCAL_NODE,
     OSEK_GET_STATE,
+    CAR_WAKE_UP,
     NETWORK_START,
     NETWORK_MODE,
     PREPARE_SLEEP,
@@ -88,9 +91,10 @@ static const Nm_ChannelConfigType channels[] = {
     {NETWORK,       NM_BUSNM_CANNM,     3u, FALSE, 3u, 3u},
     {OTHER_NETWORK, NM_BUSNM_CANNM,     3u, FALSE, 3u, 3u},
     {PASSIVE,       NM_BUSNM_CANNM,     3u, TRUE,  0u, 0u},
-    {OSEK_NETWORK,  NM_BUSNM_GENERICNM, 3u, FALSE, 0u, 0u}
+    {OSEK_NETWORK,  NM_BUSNM_GENERICNM, 3u, FALSE, 0u, 0u},
+    {OSEK_PASSIVE,  NM_BUSNM_GENERICNM, 3u, TRUE,  0u, 0u}
 };
-const Nm_ConfigType Nm_Config = {channels, 4u, 3u, NULL_PTR};
+const Nm_ConfigType Nm_Config = {channels, 5u, 3u, NULL_PTR};
 
 static void
 record(CallType call, NetworkHandleType channel)
@@ -247,6 +251,17 @@ OsekNm_GetState(NetworkHandleType channel, Nm_StateType *state, Nm_ModeType *mod
 }
 
 void
+#if defined(NM_CAR_WAKE_UP_CALLOUT)
+NM_CAR_WAKE_UP_CALLOUT(NetworkHandleType channel)
+#else
+BswM_Nm_CarWakeUpIndication(NetworkHandleType channel)
+#endif
+{
+    TEST_ASSERT_FALSE(nm_locked);
+    record(CAR_WAKE_UP, channel);
+}
+
+void
 ComM_Nm_NetworkStartIndication(NetworkHandleType channel)
 {
     record(NETWORK_START, channel);
@@ -302,6 +317,74 @@ tearDown(void)
 {
 }
 
+static void
+check_error(uint8 service, uint8 error)
+{
+    TEST_ASSERT_EQUAL_UINT(NO_CALL, observed.call);
+    TEST_ASSERT_EQUAL_UINT(1u, observed.errors);
+    TEST_ASSERT_EQUAL_HEX8(service, observed.service);
+    TEST_ASSERT_EQUAL_HEX8(error, observed.error);
+    observed.errors = 0u;
+}
+
+static void
+check_pnc_rejection(NetworkHandleType network, uint8 *data, uint8 error)
+{
+    boolean relevant = TRUE;
+    Nm_PncBitVectorRxIndication(network, data, &relevant);
+    check_error(0x25u, error);
+    TEST_ASSERT_TRUE(relevant);
+    Nm_UpdateIRA(network, data);
+    check_error(0x26u, error);
+    Nm_PncBitVectorTxIndication(network, data);
+    check_error(0x27u, error);
+    Nm_PncBitVectorTxConfirmation(network, data, E_NOT_OK);
+    check_error(0x29u, error);
+}
+
+/* Verifies: SWS_Nm_91010 */
+static void
+test_pnc_arguments(void)
+{
+    uint8 data = 0x80u;
+    check_pnc_rejection(UNKNOWN_NETWORK, &data, 1u);
+    check_pnc_rejection(OSEK_NETWORK, &data, 1u);
+    TEST_ASSERT_EQUAL_HEX8(0x80u, data);
+    check_pnc_rejection(NETWORK, NULL_PTR, 2u);
+    Nm_PncBitVectorRxIndication(NETWORK, &data, NULL_PTR);
+    check_error(0x25u, 2u);
+    Nm_UpdateIRA(NETWORK, &data);
+    Nm_PncBitVectorTxConfirmation(NETWORK, &data, E_NOT_OK);
+    Nm_PncBitVectorTxConfirmation(NETWORK, &data, E_OK);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.errors);
+}
+
+/* Verifies: SWS_Nm_00250–00252, 00285, 00291 */
+static void
+test_car_wake_up(void)
+{
+    Nm_CarWakeUpIndication(UNKNOWN_NETWORK);
+    check_error(0x1du, 1u);
+    Nm_CarWakeUpIndication(NETWORK);
+    TEST_ASSERT_EQUAL_UINT(CAR_WAKE_UP, observed.call);
+    TEST_ASSERT_EQUAL_UINT(NETWORK, observed.channel);
+    TEST_ASSERT_EQUAL_UINT(0u, observed.errors);
+}
+
+/* Verifies: SWS_Nm_00286, 00287 */
+static void
+test_passive_control(void)
+{
+    const NetworkHandleType passive[] = {PASSIVE, OSEK_PASSIVE};
+    for (unsigned i = 0u; i < 2u; ++i)
+    {
+        TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_DisableCommunication(passive[i]));
+        check_error(4u, 1u);
+        TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_EnableCommunication(passive[i]));
+        check_error(5u, 1u);
+    }
+}
+
 /* Verifies: SWS_Nm_00283, 00500 */
 static void
 test_SWS_Nm_00232_development_errors_have_standard_codes(void)
@@ -310,6 +393,9 @@ test_SWS_Nm_00232_development_errors_have_standard_codes(void)
     Nm_ModeType  mode  = NM_MODE_BUS_SLEEP;
 
     uint8 sentinel = 0xa5u;
+    Nm_CarWakeUpIndication(NETWORK);
+    check_error(0x1du, 0u);
+    check_pnc_rejection(NETWORK, &sentinel, 0u);
     TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_GetPduData(NETWORK, &sentinel));
     TEST_ASSERT_EQUAL_HEX8(0x08u, observed.service);
     TEST_ASSERT_EQUAL_HEX8(0u, observed.error);
@@ -648,6 +734,22 @@ test_dual_provider_dispatch_routes_generic_nm_to_oseknm(void)
     TEST_ASSERT_EQUAL_UINT(NETWORK, observed.channel);
 }
 
+/* A provider-wide passive setting must not affect the other bus. */
+static void
+test_provider_passive(void)
+{
+    const boolean           can_passive = CANNM_PASSIVE_MODE_ENABLED == STD_ON;
+    const NetworkHandleType passive     = can_passive ? NETWORK : OSEK_NETWORK;
+    const NetworkHandleType active      = can_passive ? OSEK_NETWORK : NETWORK;
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_DisableCommunication(passive));
+    check_error(4u, 1u);
+    TEST_ASSERT_EQUAL_UINT(E_NOT_OK, Nm_EnableCommunication(passive));
+    check_error(5u, 1u);
+    TEST_ASSERT_EQUAL_UINT(E_OK, Nm_DisableCommunication(active));
+    TEST_ASSERT_EQUAL_UINT(can_passive ? OSEK_DISABLE_COMMUNICATION : DISABLE_COMMUNICATION, observed.call);
+    TEST_ASSERT_EQUAL_UINT(active, observed.channel);
+}
+
 int
 main(void)
 {
@@ -655,9 +757,17 @@ main(void)
     /* Only the first test observes the power-on state. */
     RUN_TEST(test_SWS_Nm_00232_development_errors_have_standard_codes);
     Nm_Init(NULL_PTR);
+    if ((CANNM_PASSIVE_MODE_ENABLED == STD_ON) || (OSEKNM_PASSIVE_MODE_ENABLED == STD_ON))
+    {
+        RUN_TEST(test_provider_passive);
+        return UNITY_END();
+    }
     RUN_TEST(test_stack_types);
     RUN_TEST(test_passive_boundary);
     RUN_TEST(test_read_services);
+    RUN_TEST(test_passive_control);
+    RUN_TEST(test_car_wake_up);
+    RUN_TEST(test_pnc_arguments);
     RUN_TEST(test_SWS_Nm_00282_dispatch_uses_the_configured_handle);
     RUN_TEST(test_SWS_Nm_00043_get_state_copies_mode_and_state);
     RUN_TEST(test_SWS_Nm_00012_forwards_bus_callbacks_to_comm);

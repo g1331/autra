@@ -12,7 +12,7 @@ use super::schedule::{ScheduleContract, definition_is, value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi CanNmActiveWakeupBitEnabled CanNmAllNmMessagesKeepAwake CanNmBusLoadReductionActive CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition CanNmCarWakeUpFilterEnabled CanNmCarWakeUpFilterNodeId CanNmCarWakeUpRxEnabled CanNmDynamicPncToChannelMappingEnabled CanNmMsgReducedTime CanNmPnEnabled CanNmPnHandleMultipleNetworkRequests CanNmRemoteSleepIndTime CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled CanNmSynchronizedPncShutdownEnabled CanNmTxUserDataPduId CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPartialNetworkSupportEnabled NmPnEnabled NmPnEraCalcEnabled NmPnEiraCalcEnabled NmPnResetTime NmPncBitVectorOffset NmPncBitVectorLength NmPnFilterMaskByteIndex NmPnFilterMaskByteValue NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmGenericBusNmPrefix NmGenericBusNmShutdownTime NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels OsekNmMainFunctionPeriod OsekNmDevErrorDetect OsekNmVersionInfoApi OsekNmPassiveModeEnabled OsekNmComControlEnabled OsekNmUserDataEnabled OsekNmNodeId OsekNmBaseId OsekNmTypTime OsekNmMaxTime OsekNmErrorTime OsekNmWaitBusSleepTime OsekNmRxLimit OsekNmTxLimit OsekNmUserDataInitValue OsekNmRxPduId OsekNmTxConfirmationPduId";
+pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi CanNmActiveWakeupBitEnabled CanNmAllNmMessagesKeepAwake CanNmBusLoadReductionActive CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition CanNmCarWakeUpFilterEnabled CanNmCarWakeUpFilterNodeId CanNmCarWakeUpRxEnabled CanNmDynamicPncToChannelMappingEnabled CanNmMsgReducedTime CanNmPnEnabled CanNmPnHandleMultipleNetworkRequests CanNmRemoteSleepIndTime CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled CanNmSynchronizedPncShutdownEnabled CanNmTxUserDataPduId CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmCarWakeUpRxEnabled NmCarWakeUpCallout NmPartialNetworkSupportEnabled NmPnEnabled NmPnEraCalcEnabled NmPnEiraCalcEnabled NmPnResetTime NmPncBitVectorOffset NmPncBitVectorLength NmPnFilterMaskByteIndex NmPnFilterMaskByteValue NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmGenericBusNmPrefix NmGenericBusNmShutdownTime NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels OsekNmMainFunctionPeriod OsekNmDevErrorDetect OsekNmVersionInfoApi OsekNmPassiveModeEnabled OsekNmComControlEnabled OsekNmUserDataEnabled OsekNmNodeId OsekNmBaseId OsekNmTypTime OsekNmMaxTime OsekNmErrorTime OsekNmWaitBusSleepTime OsekNmRxLimit OsekNmTxLimit OsekNmUserDataInitValue OsekNmRxPduId OsekNmTxConfirmationPduId";
 pub(super) const REFERENCES: &str = "CanSMTransceiverId CANSM_E_MODE_REQUEST_TIMEOUT CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef CanNmTxUserDataPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef OsekNmComMNetworkHandleRef OsekNmRxPduRef OsekNmTxPduRef";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,11 +127,36 @@ pub(in crate::integration) struct NetworkManagement {
     pub passive: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub osek_passive: bool,
+    #[serde(skip)]
+    pub car_wake_up_callout: Option<String>,
     pub dev_error_detect: bool,
     pub partition: Option<String>,
 }
 
+pub(in crate::integration) struct NmApi {
+    pub pn: bool,
+    pub wake: bool,
+    pub remote: bool,
+    pub coord: bool,
+    pub timeout: bool,
+    pub repeat: bool,
+    pub node: bool,
+}
+
 impl NetworkManagement {
+    pub(in crate::integration) fn nm_api(&self) -> NmApi {
+        let any = |test: fn(&CanNmChannel) -> bool| self.can_nm.iter().any(test);
+        NmApi {
+            pn: any(|ch| ch.options.pn_length != 0),
+            wake: any(|ch| ch.options.wake_mask != 0),
+            remote: any(|ch| ch.options.remote != 0),
+            coord: any(|ch| ch.options.coordinator),
+            timeout: !self.passive && any(|ch| !ch.options.confirm),
+            repeat: any(|ch| ch.node_detection),
+            node: !self.osek_nm.is_empty() || any(|ch| ch.nid != "CANNM_PDU_OFF"),
+        }
+    }
+
     pub(in crate::integration) fn has_nm(&self) -> bool {
         !self.can_nm.is_empty() || !self.osek_nm.is_empty()
     }
@@ -698,6 +723,7 @@ pub(super) fn inspect_nm_globals(
 }
 
 pub(super) struct NmInspection {
+    pub car_wake_up_callout: Option<String>,
     pub can_nm: Vec<CanNmChannel>,
     pub osek_nm: Vec<OsekNmChannel>,
     pub passive: bool,
@@ -1059,6 +1085,7 @@ pub(super) fn inspect_nm(
         {
             Some(index) => Err(invalid(graph, *index)),
             None => Ok(NmInspection {
+                car_wake_up_callout: None,
                 can_nm: Vec::new(),
                 osek_nm: Vec::new(),
                 passive: false,
@@ -1156,7 +1183,16 @@ pub(super) fn inspect_nm(
         }
         inspect_osek_nm(graph, schedule, channels, communication, &osek_nm_bindings)?
     };
+    // Older inputs select the global reception feature through their CanNm channels.
+    let wake = can_nm.iter().any(|ch| ch.options.wake_mask != 0);
+    let callout = value(graph, features, "NmCarWakeUpCallout", false);
+    if flag(graph, features, "NmCarWakeUpRxEnabled").is_some_and(|enabled| enabled != wake)
+        || callout.is_some_and(|name| !wake || !super::catalog::c_identifier(name))
+    {
+        return Err(invalid(graph, features));
+    }
     Ok(NmInspection {
+        car_wake_up_callout: callout.map(str::to_owned),
         can_nm,
         osek_nm,
         passive,

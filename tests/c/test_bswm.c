@@ -1,4 +1,5 @@
 #include "BswM_ComM.h"
+#include "BswM_Nm.h"
 #include "BswM_Dcm.h"
 #include "BswM_LinSM.h"
 #include "CanNm.h"
@@ -270,10 +271,23 @@ restart_allows_fresh_enable_after_interrupted_disable(void)
     TEST_ASSERT_EQUAL_STRING("NDnE", trace);
 }
 
+/* Verifies: SWS_BswM_00235 */
+static void
+car_wake_up_is_per_network(void)
+{
+    BswM_Init(&config);
+    BswM_Nm_CarWakeUpIndication(7u);
+    TEST_ASSERT_FALSE(BswM_TakeCarWakeUp(8u));
+    TEST_ASSERT_TRUE(BswM_TakeCarWakeUp(7u));
+    TEST_ASSERT_FALSE(BswM_TakeCarWakeUp(7u));
+    TEST_ASSERT_EQUAL_STRING("", trace);
+}
+
 int
 main(void)
 {
     UNITY_BEGIN();
+    RUN_TEST(car_wake_up_is_per_network);
     RUN_TEST(lin_ports_follow_lifetime);
     RUN_TEST(dcm_waits_for_comm_action);
     RUN_TEST(nested_nm_indications_wait_for_combined_action);
