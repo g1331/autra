@@ -22,6 +22,7 @@ import {
   type AssemblyConnectorView,
   type AssemblyViewModel,
 } from './model/assembly';
+import { formatDisambiguatedContext, formatDisambiguatedEndpoint } from './model/assemblyTopology';
 
 const VALID_SHORT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -1180,6 +1181,7 @@ export function ConnectionPreviewDialog({
   from,
   to,
   replaceConnector,
+  disambiguationByPath,
   onClose,
   onApplied,
 }: {
@@ -1189,6 +1191,7 @@ export function ConnectionPreviewDialog({
   from: PortEndpoint;
   to: PortEndpoint;
   replaceConnector: AssemblyConnectorView | null;
+  disambiguationByPath?: ReadonlyMap<string, string | null> | null;
   onClose: () => void;
   onApplied: (createdPath: string) => void;
 }) {
@@ -1196,6 +1199,15 @@ export function ConnectionPreviewDialog({
   const [diffPath, setDiffPath] = useState(preview.files[0]?.path ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+
+  const fromLabel = formatDisambiguatedEndpoint(from, disambiguationByPath);
+  const toLabel = formatDisambiguatedEndpoint(to, disambiguationByPath);
+  const hasDisambiguatedEndpoint = Boolean(
+    disambiguationByPath?.get(from.context) || disambiguationByPath?.get(to.context),
+  );
+  const replaceOldLabel = replaceConnector
+    ? `${formatDisambiguatedContext(replaceConnector.connector.from.context, replaceConnector.fromContextName, disambiguationByPath)}.${replaceConnector.fromPortName} → ${formatDisambiguatedContext(replaceConnector.connector.to.context, replaceConnector.toContextName, disambiguationByPath)}.${replaceConnector.toPortName}`
+    : null;
 
   const handleConfirm = async () => {
     setSubmitting(true);
@@ -1250,18 +1262,24 @@ export function ConnectionPreviewDialog({
     >
       <div className="diag-create-body" data-testid="connection-preview-dialog">
         <Card className="asm-summary-card">
-          <div className="asm-summary-meta mono">
+          <div className="asm-summary-meta mono" data-testid="connection-preview-endpoints">
             <span>
-              {shortPathName(from.context)}.{shortPathName(from.port)} → {shortPathName(to.context)}
-              .{shortPathName(to.port)}
+              {fromLabel} → {toLabel}
             </span>
             <span>{preview.path}</span>
           </div>
-          {replaceConnector ? (
+          {hasDisambiguatedEndpoint ? (
+            <div className="asm-summary-meta mono" data-testid="connection-preview-full-paths">
+              <span>
+                {from.context} → {to.context}
+              </span>
+            </div>
+          ) : null}
+          {replaceConnector && replaceOldLabel ? (
             <div className="cell-hint-warn mono">
               {t('editor.sched.assembly.replaceSummary', {
-                old: `${replaceConnector.fromContextName}.${replaceConnector.fromPortName} → ${replaceConnector.toContextName}.${replaceConnector.toPortName}`,
-                next: `${shortPathName(from.context)}.${shortPathName(from.port)} → ${shortPathName(to.context)}.${shortPathName(to.port)}`,
+                old: replaceOldLabel,
+                next: `${fromLabel} → ${toLabel}`,
               })}
             </div>
           ) : null}

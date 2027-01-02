@@ -1,5 +1,10 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import type { FocusEvent, ReactElement, ReactNode } from 'react';
+import type {
+  FocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactElement,
+  ReactNode,
+} from 'react';
 import { Tooltip as Primitive } from 'radix-ui';
 
 const HasTooltipProviderContext = createContext(false);
@@ -207,18 +212,33 @@ export function DisabledTooltip({
   reason,
   disabled,
   side = 'bottom',
+  tabIndex = 0,
+  onKeyDown,
+  onFocus,
+  onBlur,
   children,
 }: {
   reason?: string | null;
   disabled?: boolean;
   side?: 'top' | 'right' | 'bottom' | 'left';
+  tabIndex?: number;
+  onKeyDown?: (event: ReactKeyboardEvent<HTMLSpanElement>) => void;
+  onFocus?: (event: FocusEvent<HTMLSpanElement>) => void;
+  onBlur?: (event: FocusEvent<HTMLSpanElement>) => void;
   children: ReactElement;
 }) {
   const label = reason?.trim();
   if (!disabled || !label) return children;
   return (
     <Tooltip label={label} side={side}>
-      <span className="disabled-tooltip-wrap" tabIndex={0} data-disabled-reason={label}>
+      <span
+        className="disabled-tooltip-wrap"
+        tabIndex={tabIndex}
+        data-disabled-reason={label}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
+      >
         {children}
       </span>
     </Tooltip>

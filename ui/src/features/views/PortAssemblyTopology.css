@@ -1,0 +1,787 @@
+/* Focused 1-Hop SWC Topology & 4-Tier Responsive Assembly Workspace (#1324 Slice 2) */
+/* Strictly bound to Direction A semantic tokens (zero color-mix, zero raw colors/radii/font-sizes, zero left accent stripes). */
+
+/* 4-Tier Responsive Shell Overrides for PortAssemblyPanel */
+.asm-md-shell {
+  container-type: inline-size;
+  container-name: asm-shell;
+}
+.asm-md-shell.is-tier-wide {
+  grid-template-columns: clamp(224px, 19%, 260px) minmax(0, 1fr);
+}
+.asm-md-shell.is-tier-medium {
+  grid-template-columns: clamp(208px, 22%, 232px) minmax(0, 1fr);
+}
+.asm-md-shell.is-tier-drawer {
+  grid-template-columns: minmax(0, 1fr);
+}
+.asm-md-shell.is-tier-drawer > .sched-md-aside {
+  display: none;
+}
+.asm-md-shell.is-tier-drawer > .sched-md-aside.is-open {
+  display: flex;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(268px, 82%);
+  z-index: 6;
+  box-shadow: var(--shadow-overlay);
+}
+
+/* Topology / Connections Surface Switcher Bar (shown on W < 1180px) */
+.asm-surface-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+/* Split (W >= 1180px: ~55:45, list min 360px) vs Single-Surface (W < 1180px) Workspace */
+.asm-workspace-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-width: 0;
+}
+.asm-workspace-body.is-split {
+  grid-template-columns: minmax(0, 55fr) minmax(360px, 45fr);
+  gap: var(--space-3);
+}
+@container asm-shell (min-width: 1180px) {
+  .asm-workspace-body.is-split {
+    grid-template-columns: minmax(0, 55fr) minmax(360px, 45fr);
+  }
+}
+.asm-workspace-pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* Topology Card & Header */
+.autra-card.asm-topo-card {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--line);
+  background: var(--canvas);
+  min-width: 0;
+}
+.asm-topo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  background: var(--well);
+  border-bottom: var(--border-width) solid var(--line);
+  min-width: 0;
+}
+.asm-topo-header-left,
+.asm-topo-header-right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.asm-topo-title {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+  white-space: nowrap;
+}
+.asm-topo-search {
+  width: 184px;
+  max-width: 100%;
+}
+.asm-topo-port-hits {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-1) var(--space-3);
+  background: var(--well);
+  border-bottom: var(--border-width) solid var(--line);
+  font-size: var(--font-size-xs);
+  color: var(--secondary);
+}
+.asm-topo-port-hits-label {
+  white-space: nowrap;
+}
+.asm-topo-port-hits-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.asm-topo-drag-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--info-bg);
+  color: var(--info-fg);
+  border-bottom: var(--border-width) solid var(--line);
+  font-size: var(--font-size-xs);
+}
+.asm-topo-readonly-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-bottom: var(--border-width) solid var(--line);
+  font-size: var(--font-size-xs);
+}
+.asm-topo-readonly-banner-text {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.asm-topo-readonly-inline {
+  color: var(--warning);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Topology Canvas Container (< 520px content-box switches automatically to vertical focused stack) */
+.asm-topo-canvas {
+  container-type: inline-size;
+  container-name: asm-topo;
+  padding: var(--space-3);
+  background: var(--canvas);
+  min-width: 0;
+  transition: background-color var(--motion-control) var(--motion-ease-out);
+}
+.asm-topo-canvas.is-drop-active {
+  background: var(--primary-soft);
+}
+
+/* Shared-Coordinate Stage wrapping SVG wire overlay + interactive node/edge grid */
+.asm-topo-stage {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.asm-topo-wires-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 1;
+}
+.asm-topo-wire-group {
+  color: var(--teal);
+  transition: opacity var(--motion-control) var(--motion-ease-out);
+}
+.asm-topo-wire-group.is-delegation {
+  color: var(--purple);
+}
+.asm-topo-wire-group.is-unresolved {
+  color: var(--warning);
+}
+.asm-topo-wire-group.is-more {
+  color: var(--muted);
+}
+.asm-topo-wire-group.is-selected {
+  color: var(--accent-fg);
+}
+.asm-topo-wire-group.is-dimmed {
+  opacity: 0.35;
+}
+.asm-topo-wire-path,
+.asm-topo-wire-arrow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+.asm-topo-wire-group.is-selected .asm-topo-wire-path,
+.asm-topo-wire-group.is-selected .asm-topo-wire-arrow {
+  stroke-width: 2;
+}
+.asm-topo-wire-path.is-dashed {
+  stroke-dasharray: 4 3;
+}
+
+/* 3-Column Horizontal Focused Layout (adapts cleanly when only incoming or only outgoing peers exist) */
+.asm-topo-grid {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(184px, 220px) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.asm-topo-grid.has-outgoing:not(.has-incoming) {
+  grid-template-columns: minmax(184px, 220px) minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.asm-topo-grid.has-incoming:not(.has-outgoing) {
+  grid-template-columns: minmax(0, 1fr) minmax(184px, 220px);
+  gap: var(--space-4);
+}
+.asm-topo-grid.is-zero-connections {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+.asm-topo-grid.is-vertical {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: var(--space-4);
+}
+@container asm-topo (max-width: 519.98px) {
+  .asm-topo-grid,
+  .asm-topo-grid.has-outgoing:not(.has-incoming),
+  .asm-topo-grid.has-incoming:not(.has-outgoing) {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--space-4);
+  }
+}
+
+.asm-topo-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.asm-topo-column.is-center {
+  align-items: stretch;
+  justify-self: center;
+  width: 100%;
+  max-width: 220px;
+}
+.asm-topo-grid.is-vertical .asm-topo-column.is-center {
+  max-width: 100%;
+}
+@container asm-topo (max-width: 519.98px) {
+  .asm-topo-column.is-center {
+    max-width: 100%;
+  }
+}
+
+.asm-topo-col-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--muted);
+  text-transform: uppercase;
+  padding: 0 var(--space-1);
+}
+.asm-topo-peer-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Peer Row: pairs Peer Card (144-184px, expands cleanly in 2-col) + Orthogonal Edge Track */
+.asm-topo-peer-row {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.asm-topo-peer-row.is-incoming {
+  grid-template-columns: minmax(144px, 184px) minmax(68px, 1fr);
+}
+.asm-topo-peer-row.is-outgoing {
+  grid-template-columns: minmax(68px, 1fr) minmax(144px, 184px);
+}
+.asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+  order: 1;
+}
+.asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+  order: 2;
+}
+.asm-topo-grid.has-outgoing:not(.has-incoming) .asm-topo-peer-row.is-outgoing {
+  grid-template-columns: minmax(76px, 112px) minmax(168px, 1fr);
+}
+.asm-topo-grid.has-incoming:not(.has-outgoing) .asm-topo-peer-row.is-incoming {
+  grid-template-columns: minmax(168px, 1fr) minmax(76px, 112px);
+}
+@container asm-topo (max-width: 640px) {
+  .asm-topo-grid.has-incoming.has-outgoing .asm-topo-peer-row.is-incoming,
+  .asm-topo-grid.has-incoming.has-outgoing .asm-topo-peer-row.is-outgoing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-incoming,
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+  order: 1;
+}
+.asm-topo-grid.is-vertical .asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+  order: 2;
+}
+@container asm-topo (max-width: 519.98px) {
+  .asm-topo-peer-row.is-incoming,
+  .asm-topo-peer-row.is-outgoing,
+  .asm-topo-grid.has-outgoing:not(.has-incoming) .asm-topo-peer-row.is-outgoing,
+  .asm-topo-grid.has-incoming:not(.has-outgoing) .asm-topo-peer-row.is-incoming {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .asm-topo-peer-row.is-outgoing > .asm-topo-peer-card-wrap {
+    order: 1;
+  }
+  .asm-topo-peer-row.is-outgoing > .asm-topo-edge-stack {
+    order: 2;
+  }
+}
+
+.asm-topo-peer-card-wrap {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--line);
+  background: var(--well);
+  transition:
+    border-color var(--motion-control) var(--motion-ease-out),
+    opacity var(--motion-control) var(--motion-ease-out);
+}
+.asm-topo-peer-card-wrap.is-selected {
+  border-color: var(--accent-fg);
+  background: var(--selection);
+}
+.asm-topo-peer-card-wrap.is-dimmed {
+  opacity: 0.48;
+}
+
+/* Node Buttons (44-56px compact engineering card, > Button.css 0,5,0 specificity) */
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-node-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  min-height: 46px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--text);
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-node-btn > .autra-btn-content {
+  width: 100%;
+  min-width: 0;
+}
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-node-btn
+  > .autra-btn-content
+  > .autra-btn-label {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-node-btn:not(:disabled):not([aria-disabled='true']):not(
+    .is-selected
+  ):hover {
+  background-color: var(--hover);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-node-btn.is-focus {
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--accent-fg);
+  background-color: var(--well);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-node-btn.is-selected,
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-node-btn.is-selected:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
+  color: var(--selection-text);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-node-btn.is-peer.is-boundary {
+  border-style: dashed;
+}
+
+.asm-topo-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.asm-topo-focus-icon {
+  color: var(--purple);
+  flex-shrink: 0;
+}
+.asm-topo-node-name {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-sm);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.asm-topo-node-sub {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--secondary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.asm-topo-node-count {
+  flex-shrink: 0;
+}
+.asm-topo-focus-counts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin-top: 2px;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--secondary);
+}
+
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-focus-jump-btn {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  margin-right: var(--space-1);
+  padding: 0;
+  color: var(--muted);
+}
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-focus-jump-btn:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+/* Orthogonal Aggregated Edge Track & Compact Pill Sitting Along Shared SVG Wire */
+.asm-topo-edge-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.asm-topo-edge-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  min-width: 0;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 22px;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--line);
+  background-color: var(--canvas);
+  color: var(--teal);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  transition:
+    opacity var(--motion-control) var(--motion-ease-out),
+    background-color var(--motion-control) var(--motion-ease-out),
+    border-color var(--motion-control) var(--motion-ease-out);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn > .autra-btn-content,
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-edge-btn
+  > .autra-btn-content
+  > .autra-btn-label {
+  width: auto;
+  max-width: 100%;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-delegation {
+  color: var(--purple);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-unresolved {
+  color: var(--warning);
+  border-style: dashed;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-dimmed {
+  opacity: 0.48;
+}
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-edge-btn:not(:disabled):not([aria-disabled='true']):not(
+    .is-selected
+  ):hover {
+  background-color: var(--hover);
+  border-color: var(--border-control);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-selected,
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-edge-btn.is-selected:not(:disabled):not(
+    [aria-disabled='true']
+  ):hover {
+  background-color: var(--selection);
+  border-color: var(--accent-fg);
+  color: var(--selection-text);
+  font-weight: var(--font-weight-semibold);
+}
+
+.asm-topo-edge-label-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.asm-topo-edge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.asm-topo-edge-count {
+  font-weight: var(--font-weight-semibold);
+  flex-shrink: 0;
+}
+
+/* Special Self-Loop & Unresolved Groups */
+.asm-topo-special-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  border: var(--border-width) solid var(--line);
+  background: var(--well);
+}
+.asm-topo-special-group.is-unresolved {
+  border-color: var(--warning);
+  background: var(--warning-bg);
+}
+.asm-topo-special-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: var(--secondary);
+}
+.asm-topo-special-group.is-unresolved .asm-topo-special-label {
+  color: var(--warning);
+}
+
+.asm-topo-zero-bar,
+.asm-topo-unconnected-trigger {
+  display: flex;
+  justify-content: center;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-more-btn {
+  width: 100%;
+  justify-content: center;
+  font-size: var(--font-size-xs);
+  color: var(--secondary);
+  border: var(--border-width) dashed var(--line);
+}
+
+/* Expanded Single-Group Port-Pair / Unconnected Ports Drawer */
+.asm-topo-expanded {
+  display: flex;
+  flex-direction: column;
+  border-top: var(--border-width) solid var(--line);
+  background: var(--well);
+  min-width: 0;
+}
+.asm-topo-expanded-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--border-width) solid var(--line);
+  min-width: 0;
+}
+.asm-topo-expanded-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--font-size-sm);
+  color: var(--text);
+  min-width: 0;
+}
+.asm-topo-expanded-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.asm-topo-expanded-search {
+  width: 164px;
+  max-width: 100%;
+}
+/* Default max ~6 visible rows with clean internal scroll */
+.asm-topo-expanded-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 228px;
+  overflow-y: auto;
+  background: var(--canvas);
+  min-width: 0;
+}
+.asm-topo-pair-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--border-width) solid var(--line);
+  min-width: 0;
+}
+.asm-topo-pair-row:last-child {
+  border-bottom: 0;
+}
+.asm-topo-pair-row.is-highlighted {
+  background: var(--selection);
+  color: var(--selection-text);
+  box-shadow: inset 0 0 0 1px var(--accent-fg);
+}
+.asm-topo-pair-row.is-highlighted .asm-topo-pair-endpoints,
+.asm-topo-pair-row.is-highlighted .asm-topo-pair-meta {
+  color: var(--selection-text);
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-topo-pair-trigger {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: 30px;
+  padding: 2px var(--space-1);
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+  background-color: transparent;
+}
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-topo-pair-trigger
+  > .autra-btn-content
+  > .autra-btn-label {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.asm-topo-pair-endpoints {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.asm-topo-pair-arrow {
+  color: var(--teal);
+  font-weight: var(--font-weight-semibold);
+}
+.asm-topo-pair-meta {
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-xs);
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.asm-topo-unresolved-text {
+  color: var(--warning);
+  font-weight: var(--font-weight-semibold);
+}
+.asm-topo-pair-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-shrink: 0;
+}
+.asm-topo-empty-rows {
+  margin: 0;
+  padding: var(--space-3);
+  font-size: var(--font-size-sm);
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Clickable Connection List Row Trigger (bidirectional sync with topology) */
+.sched-stage button.autra-btn.autra-btn-ghost.asm-route-select-trigger {
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background-color: transparent;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+  justify-content: stretch;
+}
+.sched-stage button.autra-btn.autra-btn-ghost.asm-route-select-trigger > .autra-btn-content,
+.sched-stage
+  button.autra-btn.autra-btn-ghost.asm-route-select-trigger
+  > .autra-btn-content
+  > .autra-btn-label {
+  width: 100%;
+  min-width: 0;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asm-topo-canvas,
+  .asm-topo-peer-card-wrap,
+  .asm-topo-edge-btn,
+  .asm-topo-wire-group {
+    transition: none;
+  }
+}
+:root[data-reduced-motion='true'] .asm-topo-canvas,
+:root[data-reduced-motion='true'] .asm-topo-peer-card-wrap,
+:root[data-reduced-motion='true'] .asm-topo-edge-btn,
+:root[data-reduced-motion='true'] .asm-topo-wire-group {
+  transition: none;
+}
