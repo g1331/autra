@@ -175,7 +175,7 @@ describe('Wave 3D-3: Permanent Zero-Drift Lock (0/0 Legacy Allowlists) & Shell C
     );
     expect(mutatedCssAllowlist).toHaveLength(1);
 
-    expect(STYLES_IMPORT_ORDER).toHaveLength(44);
+    expect(STYLES_IMPORT_ORDER).toHaveLength(45);
     for (const sheet of WAVE3D3_OWNED_SHEETS) {
       expect(STYLES_IMPORT_ORDER, sheet).toContain(sheet);
     }

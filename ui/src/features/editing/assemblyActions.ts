@@ -9,6 +9,10 @@ import type {
   ConnectionQuery,
   IntegrationInspection,
   ProjectProjection,
+  RxSignalChainApplyResult,
+  RxSignalChainPreview,
+  RxSignalChainRequest,
+  WorkspaceView,
 } from '../../ipc/types';
 import { native } from '../../ipc/native';
 import { errorText } from '../../shared/ui/forms';
@@ -35,6 +39,13 @@ interface Dependencies {
 
 export type AssemblyApplyOutcome = {
   result: AssemblyApplyResult;
+  projection: ProjectProjection | null;
+  assemblyProjection: AssemblyProjection | null;
+  refreshFailed: boolean;
+};
+
+export type RxSignalChainApplyOutcome = {
+  result: RxSignalChainApplyResult;
   projection: ProjectProjection | null;
   assemblyProjection: AssemblyProjection | null;
   refreshFailed: boolean;
@@ -149,6 +160,194 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
     return call('preview_assembly_change', { request });
   }
 
+  async function previewRxSignalChain(
+    request: RxSignalChainRequest,
+  ): Promise<RxSignalChainPreview> {
+    if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    if (!stateRef.current.workspace) throw new ProductError(message('shell.reason.noProject'));
+    return call('preview_rx_signal_chain', { request });
+  }
+
+  async function syncAfterAssemblyMutation(
+    nextWorkspace: WorkspaceView,
+    hadIntegrationInspection: boolean,
+    generation: number,
+  ): Promise<{
+    projection: ProjectProjection | null;
+    assemblyProjection: AssemblyProjection | null;
+    refreshFailed: boolean;
+  } | null> {
+    invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
+    const coordinator = getRefreshCoordinator(session);
+    const nextFp = activeSessionFingerprint(session);
+
+    invalidateAfterEdit();
+    patchState({
+      workspace: nextWorkspace,
+      projectionStatus: 'loading',
+      projectionError: null,
+      integrationSavePending: false,
+      savePreview: null,
+      generationPreview: null,
+      changePreview: null,
+      preparedChangeSet: null,
+      applicationPreview: null,
+      sourceText: null,
+      integrationInspection: null,
+      integrationIssues: [],
+      integrationPreview: null,
+      assemblyProjection: null,
+      assemblyProjectionStatus: 'loading',
+      assemblyProjectionError: null,
+      assemblyProjectionFingerprint: null,
+      gatewayProjection: null,
+      gatewayProjectionStatus: 'idle',
+      gatewayProjectionError: null,
+      gatewayProjectionFingerprint: null,
+      linProjection: null,
+      linProjectionStatus: 'idle',
+      linProjectionError: null,
+      linProjectionFingerprint: null,
+    });
+
+    let projection: ProjectProjection | null = null;
+    let assemblyProjection: AssemblyProjection | null = null;
+    let refreshFailed = false;
+    let mainProjectionFailed = false;
+
+    if (capabilitiesRef.current?.hasWorkspace) {
+      const syncOutcome = await ensureMainProjectionSynced(session, { force: true });
+      if (generation !== epoch.current) return null;
+      if (syncOutcome.status === 'ok') {
+        projection = syncOutcome.projection;
+      } else if (syncOutcome.status === 'error') {
+        const detail = syncOutcome.error;
+        refreshFailed = true;
+        mainProjectionFailed = true;
+        patchState({
+          projectionStatus: 'error',
+          projectionError: detail,
+          assemblyProjection: null,
+          assemblyProjectionStatus: 'error',
+          assemblyProjectionError: detail,
+          assemblyProjectionFingerprint: nextFp,
+        });
+        setNotice({
+          tone: 'warning',
+          text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
+            error: detail,
+          }),
+        });
+      } else {
+        return null;
+      }
+
+      if (!mainProjectionFailed) {
+        assemblyProjection = await runLaneRefresh(
+          session,
+          'assembly',
+          async (ctx) => {
+            patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
+            try {
+              const nextAssembly = await call('assembly_projection');
+              if (!ctx.isCurrent()) return null;
+              if (
+                !nextAssembly ||
+                typeof nextAssembly !== 'object' ||
+                !Array.isArray(nextAssembly.compositions)
+              ) {
+                refreshFailed = true;
+                patchState({
+                  assemblyProjection: null,
+                  assemblyProjectionStatus: 'error',
+                  assemblyProjectionError: message('editor.sched.assembly.invalidPayload'),
+                  assemblyProjectionFingerprint: ctx.fingerprint,
+                });
+                return null;
+              }
+              patchState({
+                assemblyProjection: nextAssembly,
+                assemblyProjectionStatus: 'ready',
+                assemblyProjectionError: null,
+                assemblyProjectionFingerprint: ctx.fingerprint,
+              });
+              return nextAssembly;
+            } catch (error) {
+              if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
+              refreshFailed = true;
+              patchState({
+                assemblyProjection: null,
+                assemblyProjectionStatus: 'error',
+                assemblyProjectionError: errorText(error),
+                assemblyProjectionFingerprint: ctx.fingerprint,
+              });
+              setNotice({
+                tone: 'warning',
+                text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
+                  error: errorText(error),
+                }),
+              });
+              return null;
+            }
+          },
+          { force: false },
+        );
+        if (generation !== epoch.current) return null;
+        if (!assemblyProjection && stateRef.current.assemblyProjectionStatus === 'error') {
+          refreshFailed = true;
+        }
+      }
+    }
+
+    const activeDoc = stateRef.current.activeDocument;
+    if (
+      projection &&
+      activeDoc.kind === 'source' &&
+      activeDoc.sourceId &&
+      projection.sources.some((src) => src.sourceId === activeDoc.sourceId)
+    ) {
+      try {
+        const sourceText = await call('read_project_source', { sourceId: activeDoc.sourceId });
+        if (generation !== epoch.current) return null;
+        patchState({ sourceText, activeSourceId: activeDoc.sourceId });
+      } catch {
+        // Non-fatal; user can re-open source file if needed.
+      }
+    }
+
+    if (!mainProjectionFailed && (nextWorkspace.integrationCandidate || hadIntegrationInspection)) {
+      const inspectFp = activeSessionFingerprint(session);
+      if (inspectFp) {
+        coordinator.autoInspectedFingerprint = inspectFp;
+      }
+      const inspectSeq = ++coordinator.seq.integration;
+      try {
+        const report = await call('inspect_integration');
+        if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq) return null;
+        acceptIntegration(report);
+      } catch (error) {
+        if (
+          !isStaleSupersededError(error) &&
+          generation === epoch.current &&
+          coordinator.seq.integration === inspectSeq
+        ) {
+          const detail = errorText(error);
+          patchState({
+            stages: {
+              ...stateRef.current.stages,
+              validate: { state: 'failed', detail },
+            },
+            integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
+              error: detail,
+            }),
+          });
+        }
+      }
+    }
+
+    return { projection, assemblyProjection, refreshFailed };
+  }
+
   async function applyAssemblyChange(
     request: AssemblyChange,
     options?: { revision?: string | null; label?: string },
@@ -179,179 +378,14 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
       });
       if (generation !== epoch.current) return null;
 
-      invalidateRefreshLanes(session, ['projection', 'assembly', 'gateway', 'lin', 'integration']);
-      const coordinator = getRefreshCoordinator(session);
-      const nextFp = activeSessionFingerprint(session);
+      const synced = await syncAfterAssemblyMutation(
+        result.workspace,
+        Boolean(before.integrationInspection),
+        generation,
+      );
+      if (!synced) return null;
 
-      invalidateAfterEdit();
-      patchState({
-        workspace: result.workspace,
-        projectionStatus: 'loading',
-        projectionError: null,
-        integrationSavePending: false,
-        savePreview: null,
-        generationPreview: null,
-        changePreview: null,
-        preparedChangeSet: null,
-        applicationPreview: null,
-        sourceText: null,
-        integrationInspection: null,
-        integrationIssues: [],
-        integrationPreview: null,
-        assemblyProjection: null,
-        assemblyProjectionStatus: 'loading',
-        assemblyProjectionError: null,
-        assemblyProjectionFingerprint: null,
-        gatewayProjection: null,
-        gatewayProjectionStatus: 'idle',
-        gatewayProjectionError: null,
-        gatewayProjectionFingerprint: null,
-        linProjection: null,
-        linProjectionStatus: 'idle',
-        linProjectionError: null,
-        linProjectionFingerprint: null,
-      });
-
-      let projection: ProjectProjection | null = null;
-      let assemblyProjection: AssemblyProjection | null = null;
-      let refreshFailed = false;
-      let mainProjectionFailed = false;
-
-      if (capabilitiesRef.current?.hasWorkspace) {
-        const syncOutcome = await ensureMainProjectionSynced(session, { force: true });
-        if (generation !== epoch.current) return null;
-        if (syncOutcome.status === 'ok') {
-          projection = syncOutcome.projection;
-        } else if (syncOutcome.status === 'error') {
-          const detail = syncOutcome.error;
-          refreshFailed = true;
-          mainProjectionFailed = true;
-          patchState({
-            projectionStatus: 'error',
-            projectionError: detail,
-            assemblyProjection: null,
-            assemblyProjectionStatus: 'error',
-            assemblyProjectionError: detail,
-            assemblyProjectionFingerprint: nextFp,
-          });
-          setNotice({
-            tone: 'warning',
-            text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
-              error: detail,
-            }),
-          });
-        } else {
-          return null;
-        }
-
-        if (!mainProjectionFailed) {
-          assemblyProjection = await runLaneRefresh(
-            session,
-            'assembly',
-            async (ctx) => {
-              patchState({ assemblyProjectionStatus: 'loading', assemblyProjectionError: null });
-              try {
-                const nextAssembly = await call('assembly_projection');
-                if (!ctx.isCurrent()) return null;
-                if (
-                  !nextAssembly ||
-                  typeof nextAssembly !== 'object' ||
-                  !Array.isArray(nextAssembly.compositions)
-                ) {
-                  refreshFailed = true;
-                  patchState({
-                    assemblyProjection: null,
-                    assemblyProjectionStatus: 'error',
-                    assemblyProjectionError: message('editor.sched.assembly.invalidPayload'),
-                    assemblyProjectionFingerprint: ctx.fingerprint,
-                  });
-                  return null;
-                }
-                patchState({
-                  assemblyProjection: nextAssembly,
-                  assemblyProjectionStatus: 'ready',
-                  assemblyProjectionError: null,
-                  assemblyProjectionFingerprint: ctx.fingerprint,
-                });
-                return nextAssembly;
-              } catch (error) {
-                if (isStaleSupersededError(error) || !ctx.isCurrent()) return null;
-                refreshFailed = true;
-                patchState({
-                  assemblyProjection: null,
-                  assemblyProjectionStatus: 'error',
-                  assemblyProjectionError: errorText(error),
-                  assemblyProjectionFingerprint: ctx.fingerprint,
-                });
-                setNotice({
-                  tone: 'warning',
-                  text: composedMessage('editor.sched.assembly.appliedReloadNeeded', {
-                    error: errorText(error),
-                  }),
-                });
-                return null;
-              }
-            },
-            { force: false },
-          );
-          if (generation !== epoch.current) return null;
-          if (!assemblyProjection && stateRef.current.assemblyProjectionStatus === 'error') {
-            refreshFailed = true;
-          }
-        }
-      }
-
-      const activeDoc = stateRef.current.activeDocument;
-      if (
-        projection &&
-        activeDoc.kind === 'source' &&
-        activeDoc.sourceId &&
-        projection.sources.some((src) => src.sourceId === activeDoc.sourceId)
-      ) {
-        try {
-          const sourceText = await call('read_project_source', { sourceId: activeDoc.sourceId });
-          if (generation !== epoch.current) return null;
-          patchState({ sourceText, activeSourceId: activeDoc.sourceId });
-        } catch {
-          // Non-fatal; user can re-open source file if needed.
-        }
-      }
-
-      if (
-        !mainProjectionFailed &&
-        (result.workspace.integrationCandidate || before.integrationInspection)
-      ) {
-        const inspectFp = activeSessionFingerprint(session);
-        if (inspectFp) {
-          coordinator.autoInspectedFingerprint = inspectFp;
-        }
-        const inspectSeq = ++coordinator.seq.integration;
-        try {
-          const report = await call('inspect_integration');
-          if (generation !== epoch.current || coordinator.seq.integration !== inspectSeq)
-            return null;
-          acceptIntegration(report);
-        } catch (error) {
-          if (
-            !isStaleSupersededError(error) &&
-            generation === epoch.current &&
-            coordinator.seq.integration === inspectSeq
-          ) {
-            const detail = errorText(error);
-            patchState({
-              stages: {
-                ...stateRef.current.stages,
-                validate: { state: 'failed', detail },
-              },
-              integrationNotice: composedMessage('workflow.error.integrationRecheckRequired', {
-                error: detail,
-              }),
-            });
-          }
-        }
-      }
-
-      if (!refreshFailed && !stateRef.current.notice) {
+      if (!synced.refreshFailed && !stateRef.current.notice) {
         const displayName = options?.label || result.path.split('/').at(-1) || result.path;
         setNotice({
           tone: 'success',
@@ -362,7 +396,88 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
         });
       }
 
-      return { result, projection, assemblyProjection, refreshFailed };
+      return {
+        result,
+        projection: synced.projection,
+        assemblyProjection: synced.assemblyProjection,
+        refreshFailed: synced.refreshFailed,
+      };
+    } finally {
+      if (generation === epoch.current) {
+        running.current = false;
+        setBusy(null);
+      }
+    }
+  }
+
+  async function applyRxSignalChain(
+    request: RxSignalChainRequest,
+    options?: { revision?: string | null; label?: string },
+  ): Promise<RxSignalChainApplyOutcome | null> {
+    if (!native) throw new ProductError(message('controller.error.desktopRequired'));
+    const before = stateRef.current;
+    if (!before.workspace) throw new ProductError(message('shell.reason.noProject'));
+    if (before.updateInstalling) {
+      throw new ProductError(
+        composedMessage('controller.operation.busy', {
+          label: message('activity.installUpdate'),
+        }),
+      );
+    }
+    if (!capabilitiesRef.current || capabilitiesRef.current.ruleError) {
+      throw new ProductError(message('editor.sched.events.writeBlockedBackend'));
+    }
+    const editCap =
+      before.projection?.capabilities.find((item) => item.action === 'edit') ??
+      capabilitiesRef.current.actions.find((item) => item.action === 'edit');
+    if (editCap && !editCap.available) {
+      throw new ProductError(editCap.reason ?? message('controller.capability.unavailable'));
+    }
+    if (before.assemblyProjection?.readOnlyReason) {
+      throw new ProductError(before.assemblyProjection.readOnlyReason);
+    }
+    if (before.changes.length > 0 || before.integrationUnapplied) {
+      throw new ProductError(message('controller.error.batchDraft'));
+    }
+    if (running.current) return null;
+
+    running.current = true;
+    const generation = epoch.current;
+    patchState({
+      busy: message('activity.applyRxSignalChain'),
+      notice: null,
+      fieldErrors: {},
+      rejection: null,
+    });
+
+    try {
+      const result = await call('apply_rx_signal_chain', {
+        request,
+        revision: options?.revision ?? '',
+      });
+      if (generation !== epoch.current) return null;
+
+      const synced = await syncAfterAssemblyMutation(
+        result.workspace,
+        Boolean(before.integrationInspection),
+        generation,
+      );
+      if (!synced) return null;
+
+      if (!synced.refreshFailed && !stateRef.current.notice) {
+        const displayName = options?.label || result.path.split('/').at(-1) || result.path;
+        setNotice({
+          tone: 'success',
+          text: message('editor.comm.rxChain.appliedToast', { name: displayName }),
+        });
+      }
+
+      return {
+        result,
+        projection: synced.projection,
+        assemblyProjection: synced.assemblyProjection,
+        refreshFailed: synced.refreshFailed,
+      };
     } finally {
       if (generation === epoch.current) {
         running.current = false;
@@ -376,6 +491,8 @@ export function createAssemblyActions(session: WorkbenchSession, dependencies: D
     loadAssemblyCandidates,
     previewAssemblyChange,
     applyAssemblyChange,
+    previewRxSignalChain,
+    applyRxSignalChain,
   };
 }
 

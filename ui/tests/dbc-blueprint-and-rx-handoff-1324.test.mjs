@@ -994,10 +994,11 @@ describe('Issue #1324 Slice 1 · S1-04: Dual-channel same-name same-CAN-ID Vehic
       expect(selectedChannelTab?.textContent).toContain('Chassis2');
     });
 
-    // Selected Rx signal exposes compact "View port assembly" action and navigates to Scheduling -> Assembly
+    // Selected Rx signal exposes "Connect to SWC" (Slice 4) and "View port assembly" actions
+    const connectSwcBtn = await view.findByTestId('comm-rx-connect-to-swc');
+    expect(connectSwcBtn.textContent).toContain('Connect to SWC');
     const portAssemblyBtn = await view.findByTestId('comm-rx-view-port-assembly');
     expect(portAssemblyBtn.textContent).toContain('View port assembly');
-    expect(view.container.textContent).not.toContain('Connect to SWC');
     fireEvent.click(portAssemblyBtn);
     await waitFor(() => expect(controller.activeDocument.kind).toBe('scheduling'));
     expect(controller.schedFocus?.tab).toBe('assembly');

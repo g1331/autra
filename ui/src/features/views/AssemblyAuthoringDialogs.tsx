@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, FileDiff, MapPin, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, FileDiff, MapPin, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useLocale } from '../../i18n';
 import type { Workbench } from '../../app/useWorkbench';
 import type { AssemblyChange, AssemblyPreview, PortEndpoint, SwcInstance } from '../../ipc/types';
@@ -23,6 +23,7 @@ import {
   type AssemblyViewModel,
 } from './model/assembly';
 import { formatDisambiguatedContext, formatDisambiguatedEndpoint } from './model/assemblyTopology';
+import { isRxChainStaleError } from './rxSignalChainHelpers';
 
 const VALID_SHORT_NAME_RE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
@@ -30,6 +31,7 @@ function useAssemblyPreview(
   previewAssemblyChange: (change: AssemblyChange) => Promise<AssemblyPreview>,
 ) {
   const [preview, setPreview] = useState<AssemblyPreview | null>(null);
+  const [capturedRevision, setCapturedRevision] = useState<string | null>(null);
   const [diffOpen, setDiffOpen] = useState(false);
   const [diffPath, setDiffPath] = useState('');
   const [previewing, setPreviewing] = useState(false);
@@ -47,12 +49,13 @@ function useAssemblyPreview(
     seqRef.current += 1;
     setPreviewing(false);
     setPreview(null);
+    setCapturedRevision(null);
     setDiffOpen(false);
     setDiffPath('');
-    setNotice((prev) => (prev?.tone === 'error' ? null : prev));
+    setNotice((prev) => (prev?.tone === 'error' || prev?.tone === 'warning' ? null : prev));
   };
 
-  const runPreview = async (req: AssemblyChange) => {
+  const runPreview = async (req: AssemblyChange, modelRevision?: string | null) => {
     const seq = ++seqRef.current;
     setPreviewing(true);
     setNotice(null);
@@ -60,11 +63,13 @@ function useAssemblyPreview(
       const next = await previewAssemblyChange(req);
       if (seq !== seqRef.current) return;
       setPreview(next);
+      setCapturedRevision(modelRevision ?? null);
       setDiffPath(next.files[0]?.path ?? '');
       setDiffOpen(true);
     } catch (error) {
       if (seq !== seqRef.current) return;
       setPreview(null);
+      setCapturedRevision(null);
       setNotice({ tone: 'error', text: errorText(error) });
     } finally {
       if (seq === seqRef.current) setPreviewing(false);
@@ -73,6 +78,7 @@ function useAssemblyPreview(
 
   return {
     preview,
+    capturedRevision,
     diffOpen,
     diffPath,
     setDiffPath,
@@ -88,17 +94,20 @@ export function AddInstanceDialog({
   controller: c,
   model,
   initialTypePath,
+  initialMapped = false,
   onClose,
   onApplied,
 }: {
   controller: Workbench;
   model: AssemblyViewModel;
   initialTypePath?: string | null;
+  initialMapped?: boolean;
   onClose: () => void;
   onApplied: (createdPath: string) => void;
 }) {
   const { t, text } = useLocale();
   const composition = model.selectedComposition ?? model.compositions[0] ?? '';
+  const [mappedMode, setMappedMode] = useState<boolean>(initialMapped);
   const [typePath, setTypePath] = useState<string>(() => {
     if (initialTypePath && model.applicationTypes.some((ty) => ty.path === initialTypePath)) {
       return initialTypePath;
@@ -126,6 +135,7 @@ export function AddInstanceDialog({
   });
   const {
     preview,
+    capturedRevision,
     diffOpen,
     diffPath,
     setDiffPath,
@@ -135,6 +145,7 @@ export function AddInstanceDialog({
     invalidate,
     runPreview,
   } = useAssemblyPreview(c.previewAssemblyChange);
+  const [applyMarkedStale, setApplyMarkedStale] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const selectedType = useMemo(
@@ -149,48 +160,60 @@ export function AddInstanceDialog({
     selectedType.supportsMultipleInstantiation !== true,
   );
   const hasDraftChanges = c.changes.length > 0 || c.integrationUnapplied;
+  const editCapabilityReason = c.actionReason?.('edit');
+  const workspaceChanged = Boolean(
+    preview && capturedRevision && model.revision && model.revision !== capturedRevision,
+  );
+  const isStale = applyMarkedStale || workspaceChanged;
   const generatedPath = composition && trimmedName ? `${composition}/${trimmedName}` : '';
+
+  const invalidateWithStale = () => {
+    setApplyMarkedStale(false);
+    invalidate();
+  };
 
   const buildRequest = (): AssemblyChange | null => {
     if (!composition || !typePath || !nameValid || multiBlocked) return null;
-    return {
-      addInstance: {
-        composition,
-        name: trimmedName,
-        typePath,
-      },
-    };
+    const payload = { composition, name: trimmedName, typePath };
+    return mappedMode ? { addMappedInstance: payload } : { addInstance: payload };
   };
 
-  const canSubmit = Boolean(buildRequest()) && !hasDraftChanges && !model.readOnlyReason;
-  const addInstanceDisabledReason = submitting
-    ? t('activity.applyAssemblyChange')
-    : previewing
-      ? t('editor.sched.assembly.previewing')
-      : hasDraftChanges
-        ? t('shell.reason.draft')
-        : model.readOnlyReason
-          ? text(model.readOnlyReason)
-          : multiBlocked
-            ? t('editor.sched.assembly.multipleNotSupported', { type: shortPathName(typePath) })
-            : !nameValid
-              ? t('editor.sched.assembly.shortNameInvalid')
-              : undefined;
+  const baseDisabledReason = (() => {
+    if (submitting) return t('activity.applyAssemblyChange');
+    if (previewing) return t('editor.sched.assembly.previewing');
+    if (c.updateInstalling) return t('shell.busy', { operation: t('activity.installUpdate') });
+    if (c.busy) return t('shell.busy', { operation: text(c.busy) });
+    if (c.disabled) return t('editor.sched.events.writeBlockedBackend');
+    if (editCapabilityReason) return text(editCapabilityReason);
+    if (hasDraftChanges) return t('shell.reason.draft');
+    if (model.readOnlyReason) return text(model.readOnlyReason);
+    if (multiBlocked) {
+      return t('editor.sched.assembly.multipleNotSupported', { type: shortPathName(typePath) });
+    }
+    if (!nameValid) return t('editor.sched.assembly.shortNameInvalid');
+    return undefined;
+  })();
+
+  const canPreview = Boolean(buildRequest()) && !baseDisabledReason;
+  const addInstanceDisabledReason =
+    baseDisabledReason ?? (isStale ? t('editor.comm.rxChain.staleApplyReason') : undefined);
+  const canSubmit = canPreview && !isStale;
 
   const handleClose = () => {
-    invalidate();
+    invalidateWithStale();
     onClose();
   };
 
   const handlePreview = async () => {
     const req = buildRequest();
     if (!req) return;
-    await runPreview(req);
+    setApplyMarkedStale(false);
+    await runPreview(req, model.revision);
   };
 
   const handleApply = async () => {
     const req = buildRequest();
-    if (!req) return;
+    if (!req || !canSubmit) return;
     setSubmitting(true);
     setNotice(null);
     try {
@@ -200,7 +223,13 @@ export function AddInstanceDialog({
       });
       if (outcome) onApplied(outcome.result.path);
     } catch (error) {
-      setNotice({ tone: 'error', text: errorText(error) });
+      if (isRxChainStaleError(error)) {
+        invalidate();
+        setApplyMarkedStale(true);
+        setNotice({ tone: 'warning', text: errorText(error) });
+      } else {
+        setNotice({ tone: 'error', text: errorText(error) });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -211,21 +240,27 @@ export function AddInstanceDialog({
       title={t('editor.sched.assembly.addInstanceTitle')}
       className={`diag-create-dialog${diffOpen && preview ? ' is-diff-open' : ''}`}
       onClose={handleClose}
-      notice={notice}
+      notice={isStale ? null : notice}
       busy={submitting ? t('activity.applyAssemblyChange') : null}
       footer={
         <>
           <Button
             variant="secondary"
-            icon={<FileDiff size={iconSize.inline} aria-hidden="true" />}
-            disabled={!canSubmit || previewing || submitting}
-            disabledReason={
-              !canSubmit || previewing || submitting ? addInstanceDisabledReason : undefined
+            icon={
+              isStale ? (
+                <RefreshCw size={iconSize.inline} aria-hidden="true" />
+              ) : (
+                <FileDiff size={iconSize.inline} aria-hidden="true" />
+              )
             }
+            disabled={!canPreview}
+            disabledReason={!canPreview ? baseDisabledReason : undefined}
             onClick={() => void handlePreview()}
             data-testid="add-instance-preview-btn"
           >
-            {t('editor.sched.assembly.previewDiff')}
+            {isStale
+              ? t('editor.comm.rxChain.repreviewAction')
+              : t('editor.sched.assembly.previewDiff')}
           </Button>
           <Button
             variant="secondary"
@@ -237,21 +272,88 @@ export function AddInstanceDialog({
           </Button>
           <Button
             variant="primary"
-            disabled={!canSubmit || previewing || submitting}
-            disabledReason={
-              !canSubmit || previewing || submitting ? addInstanceDisabledReason : undefined
-            }
+            disabled={!canSubmit}
+            disabledReason={!canSubmit ? addInstanceDisabledReason : undefined}
             onClick={() => void handleApply()}
             data-testid="add-instance-apply-btn"
           >
-            {t('editor.sched.assembly.confirmAddInstance')}
+            {mappedMode
+              ? t('editor.sched.assembly.confirmAddMappedInstance')
+              : t('editor.sched.assembly.confirmAddInstance')}
           </Button>
         </>
       }
     >
       <div className="diag-create-body" data-testid="add-instance-dialog">
-        <p className="diag-inline-note">{t('editor.sched.assembly.addInstanceSharedHint')}</p>
+        {isStale ? (
+          <Banner
+            tone="warning"
+            role="alert"
+            className="asm-inline-banner is-warning"
+            data-testid="add-instance-stale-banner"
+          >
+            <AlertTriangle size={14} aria-hidden="true" />
+            <span>
+              {notice ? text(notice.text) : t('editor.sched.assembly.completeMappingStaleTitle')}
+            </span>
+          </Banner>
+        ) : null}
+        <p
+          className="diag-inline-note"
+          data-copy-role="standing"
+          data-copy-key="editor.sched.assembly.addInstanceSharedHint"
+        >
+          {t('editor.sched.assembly.addInstanceSharedHint')}
+        </p>
         <div className="diag-form-stack">
+          <div className="diag-field">
+            <span className="diag-field-label">
+              {t('editor.sched.assembly.addInstanceModeLabel')}
+            </span>
+            <div
+              className="diag-seg-inline"
+              role="radiogroup"
+              aria-label={t('editor.sched.assembly.addInstanceModeLabel')}
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                role="radio"
+                aria-checked={!mappedMode}
+                className={`diag-toggle-chip${!mappedMode ? ' is-active' : ''}`}
+                data-testid="add-instance-mode-prototype"
+                onClick={() => {
+                  setMappedMode(false);
+                  invalidateWithStale();
+                }}
+              >
+                {t('editor.sched.assembly.addInstanceModePrototype')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                role="radio"
+                aria-checked={mappedMode}
+                className={`diag-toggle-chip${mappedMode ? ' is-active' : ''}`}
+                data-testid="add-instance-mode-mapped"
+                onClick={() => {
+                  setMappedMode(true);
+                  invalidateWithStale();
+                }}
+              >
+                {t('editor.sched.assembly.addInstanceModeMapped')}
+              </Button>
+            </div>
+            {mappedMode ? (
+              <span
+                className="diag-field-hint"
+                data-testid="add-instance-mapped-scope"
+                data-copy-role="detail"
+              >
+                {t('editor.sched.assembly.addMappedInstanceScope')}
+              </span>
+            ) : null}
+          </div>
           <div className="diag-field">
             <label className="diag-field-label" htmlFor="asm-add-inst-type">
               <span>{t('editor.sched.assembly.swcTypeLabel')}</span>
@@ -273,7 +375,7 @@ export function AddInstanceDialog({
               }))}
               onValueChange={(next) => {
                 setTypePath(next);
-                invalidate();
+                invalidateWithStale();
               }}
               placeholder={t('editor.common.select')}
             />
@@ -305,7 +407,7 @@ export function AddInstanceDialog({
               value={shortName}
               onChange={(e) => {
                 setShortName(e.target.value);
-                invalidate();
+                invalidateWithStale();
               }}
               data-initial-focus=""
             />
@@ -1307,3 +1409,5 @@ export function ConnectionPreviewDialog({
     </Dialog>
   );
 }
+
+export { CompleteInstanceMappingDialog } from './CompleteInstanceMappingDialog';

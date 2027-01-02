@@ -33,6 +33,7 @@
 @import './features/editing/SmartReferenceCombobox.css';
 @import './features/views/ArchitectureCanvas.css';
 @import './features/views/CommunicationView.css';
+@import './features/views/RxSignalChainDialog.css';
 @import './features/views/CommunicationGateway.css';
 @import './features/views/LinChannelPane.css';
 @import './features/views/DomainViews.css';

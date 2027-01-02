@@ -78,6 +78,8 @@ import {
   RenameInstanceDialog,
   type AssemblyRemoveTarget,
 } from './AssemblyAuthoringDialogs';
+import { CompleteInstanceMappingDialog } from './CompleteInstanceMappingDialog';
+import { checkInstanceNeedsEcuRteMapping } from './rxSignalChainHelpers';
 
 export function PortAssemblyPanel({
   controller: c,
@@ -233,10 +235,11 @@ export function PortAssemblyPanel({
   const candidateSeqRef = useRef(0);
 
   // Authoring dialogs
-  const [addInstanceOpen, setAddInstanceOpen] = useState(false);
+  const [addInstanceMode, setAddInstanceMode] = useState<'prototype' | 'mapped' | null>(null);
   const [addPortOpen, setAddPortOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<SwcInstance | null>(null);
   const [removeTarget, setRemoveTarget] = useState<AssemblyRemoveTarget | null>(null);
+  const [completeMappingTarget, setCompleteMappingTarget] = useState<SwcInstance | null>(null);
   const [connPreview, setConnPreview] = useState<{
     request: AssemblyChange;
     preview: AssemblyPreview;
@@ -1680,6 +1683,17 @@ export function PortAssemblyPanel({
   const activeInstanceConnectorsCount = activeInstance
     ? (connectorCountByInstance.get(activeInstance.instance.path) ?? 0)
     : 0;
+  const activeInstanceIsApplication = Boolean(
+    activeInstance &&
+    (!activeInstance.typeInfo || activeInstance.typeInfo.kind === 'APPLICATION-SW-COMPONENT-TYPE'),
+  );
+  const activeInstanceNeedsMapping = checkInstanceNeedsEcuRteMapping(
+    activeInstance?.instance,
+    relatedEvents,
+    c.projection,
+    c.assemblyProjection,
+    activeInstance?.typeInfo?.kind ?? null,
+  );
 
   return (
     <div
@@ -1972,10 +1986,21 @@ export function PortAssemblyPanel({
                 icon={<Plus size={13} aria-hidden="true" />}
                 disabled={addInstanceDisabled}
                 disabledReason={addInstanceDisabled ? addInstanceReason : undefined}
-                onClick={() => setAddInstanceOpen(true)}
+                onClick={() => setAddInstanceMode('prototype')}
                 data-testid="asm-add-instance-btn"
               >
                 {t('editor.sched.assembly.addInstanceAction')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Link2 size={13} aria-hidden="true" />}
+                disabled={addInstanceDisabled}
+                disabledReason={addInstanceDisabled ? addInstanceReason : undefined}
+                onClick={() => setAddInstanceMode('mapped')}
+                data-testid="asm-add-mapped-instance-btn"
+              >
+                {t('editor.sched.assembly.addMappedInstanceAction')}
               </Button>
               <Button
                 variant="secondary"
@@ -2071,7 +2096,7 @@ export function PortAssemblyPanel({
                 icon={<Plus size={14} aria-hidden="true" />}
                 disabled={addInstanceDisabled}
                 disabledReason={addInstanceDisabled ? addInstanceReason : undefined}
-                onClick={() => setAddInstanceOpen(true)}
+                onClick={() => setAddInstanceMode('prototype')}
               >
                 {t('editor.sched.assembly.addInstanceAction')}
               </Button>
@@ -2102,6 +2127,11 @@ export function PortAssemblyPanel({
                         })}
                       </Badge>
                     ) : null}
+                    {!delegationMode && activeInstanceNeedsMapping ? (
+                      <Badge tone="warning" data-testid="asm-instance-unmapped-badge">
+                        {t('editor.sched.assembly.unmappedBadge')}
+                      </Badge>
+                    ) : null}
                   </div>
                   <p className="sched-detail-subtitle mono" data-copy-role="data">
                     {delegationMode && activeBoundaryPort
@@ -2123,6 +2153,19 @@ export function PortAssemblyPanel({
                         aria-label={t('action.copyPath')}
                         onClick={() => copyTextQuietly(activeInstance.instance.path)}
                       />
+                      {activeInstanceIsApplication ? (
+                        <Button
+                          variant={activeInstanceNeedsMapping ? 'secondary' : 'ghost'}
+                          size="sm"
+                          icon={<Check size={12} aria-hidden="true" />}
+                          disabled={writeBlocked}
+                          disabledReason={writeBlocked ? writeBlockedReason : undefined}
+                          data-testid="asm-complete-mapping-btn"
+                          onClick={() => setCompleteMappingTarget(activeInstance.instance)}
+                        >
+                          {t('editor.sched.assembly.completeMappingAction')}
+                        </Button>
+                      ) : null}
                       <Button
                         variant="ghost"
                         size="sm"
@@ -2976,14 +3019,28 @@ export function PortAssemblyPanel({
       </div>
 
       {/* Authoring Dialogs */}
-      {addInstanceOpen ? (
+      {addInstanceMode ? (
         <AddInstanceDialog
           controller={c}
           model={model}
-          onClose={() => setAddInstanceOpen(false)}
+          initialMapped={addInstanceMode === 'mapped'}
+          onClose={() => setAddInstanceMode(null)}
           onApplied={(createdPath) => {
-            setAddInstanceOpen(false);
+            setAddInstanceMode(null);
             onSelectInstancePath(createdPath);
+          }}
+        />
+      ) : null}
+
+      {completeMappingTarget ? (
+        <CompleteInstanceMappingDialog
+          controller={c}
+          instance={completeMappingTarget}
+          model={model}
+          onClose={() => setCompleteMappingTarget(null)}
+          onApplied={(instancePath) => {
+            setCompleteMappingTarget(null);
+            onSelectInstancePath(instancePath);
           }}
         />
       ) : null}

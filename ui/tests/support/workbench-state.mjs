@@ -260,6 +260,8 @@ export function mockController(overrides = {}) {
     loadAssemblyCandidates: vi.fn().mockResolvedValue([]),
     previewAssemblyChange: vi.fn(),
     applyAssemblyChange: vi.fn(),
+    previewRxSignalChain: vi.fn(),
+    applyRxSignalChain: vi.fn(),
     loadGatewayProjection: vi.fn().mockResolvedValue(null),
     previewGatewayChange: vi.fn(),
     applyGatewayChange: vi.fn(),
