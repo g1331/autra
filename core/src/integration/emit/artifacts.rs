@@ -1024,6 +1024,7 @@ fn merge_delivered_header_contracts(
                     | "os/include/Arti.h"
                     | "generated/include/Det_Externals.h"
                     | "generated/include/CanSM_Externals.h"
+                    | "generated/include/Nm_Externals.h"
                     | "integration/include/Ecu_HostBusSM.h"
             )
         {
@@ -1044,7 +1045,9 @@ fn merge_delivered_header_contracts(
                 "Ecu_HostBusSM"
             } else if matches!(
                 path,
-                "generated/include/Det_Externals.h" | "generated/include/CanSM_Externals.h"
+                "generated/include/Det_Externals.h"
+                    | "generated/include/CanSM_Externals.h"
+                    | "generated/include/Nm_Externals.h"
             ) || os_hook(&declaration.name)
             {
                 "Rte"
@@ -1082,7 +1085,10 @@ fn merge_delivered_header_contracts(
                     "generated/src/NvM_PBcfg.c".into()
                 } else if name == "EcuM_DeterminePbConfiguration" {
                     "generated/src/EcuM_PBcfg.c".into()
-                } else if path == "generated/include/CanSM_Externals.h" {
+                } else if matches!(
+                    path,
+                    "generated/include/CanSM_Externals.h" | "generated/include/Nm_Externals.h"
+                ) {
                     // The integrator supplies the actual function.
                     format!("application/{name}")
                 } else if path == "generated/include/Det_Externals.h" {
@@ -1465,6 +1471,7 @@ fn render_module_entries_and_entities(
                     | "CanSM_ControllerBusOff"
                     | "CanSM_ControllerModeIndication"
                     | "CanSM_TxTimeoutException"
+                    | "BswM_Nm_CarWakeUpIndication"
                     | "BswM_CanSM_CurrentState"
                     | "CanTp_RxIndication"
                     | "CanTp_TxConfirmation"
@@ -1479,9 +1486,12 @@ fn render_module_entries_and_entities(
                     | "Ecu_HostBusSM_ControllerBusOff"
             );
         let hook = os_hook(name);
-        let delay = entry.declaration_owner == "generated/include/CanSM_Externals.h";
+        let external = matches!(
+            entry.declaration_owner.as_str(),
+            "generated/include/CanSM_Externals.h" | "generated/include/Nm_Externals.h"
+        );
         let callout = hook
-            || delay
+            || external
             || entry.declaration_owner == "generated/include/Det_Externals.h"
             || name == "Ecu_HostBusSM_ConfirmMode"
             || name == "Ecu_HostBusSM_ConfirmControllerMode";
@@ -1500,7 +1510,7 @@ fn render_module_entries_and_entities(
         } else {
             "BSW-CALLED-ENTITY"
         };
-        let (reentrant, synchronous) = if delay {
+        let (reentrant, synchronous) = if external {
             (true, true)
         } else {
             super::catalog::selected_behavior(name)
@@ -1751,7 +1761,8 @@ fn render_module_dependencies(
         && let Some(first) = network.can_nm.first()
     {
         let channels = &network.can_nm;
-        let pn = channels.iter().any(|ch| ch.options.pn_length != 0);
+        let api = network.nm_api();
+        let pn = api.pn;
         let user = channels.iter().any(|ch| ch.options.user.is_some());
         match module {
             "CanNm" => {
@@ -1767,23 +1778,23 @@ fn render_module_dependencies(
                 }
                 if !network.passive {
                     imported_entries.push(("LSduR", "LSduR_CanNmTransmit"));
-                    if !first.options.confirm {
+                    if api.timeout {
                         imported_entries.push(("Nm", "Nm_TxTimeoutException"));
                     }
                 }
-                if first.options.coordinator {
+                if api.coord {
                     imported_entries.extend([
                         ("Nm", "Nm_CoordReadyToSleepIndication"),
                         ("Nm", "Nm_CoordReadyToSleepCancellation"),
                     ]);
                 }
-                if channels.iter().any(|ch| ch.options.remote != 0) {
+                if api.remote {
                     imported_entries.extend([
                         ("Nm", "Nm_RemoteSleepIndication"),
                         ("Nm", "Nm_RemoteSleepCancellation"),
                     ]);
                 }
-                if channels.iter().any(|ch| ch.options.wake_mask != 0) {
+                if api.wake {
                     imported_entries.push(("Nm", "Nm_CarWakeUpIndication"));
                 }
                 if pn {
@@ -1802,10 +1813,19 @@ fn render_module_dependencies(
                 }
             }
             "CanSM" if pn => imported_entries.push(("CanNm", "CanNm_ConfirmPnAvailability")),
-            "Nm" if pn => imported_entries.extend([
-                ("ComM", "ComM_Nm_UpdateERA"),
-                ("ComM", "ComM_Nm_UpdateEIRA"),
-            ]),
+            "Nm" => {
+                if pn {
+                    imported_entries.extend([
+                        ("ComM", "ComM_Nm_UpdateERA"),
+                        ("ComM", "ComM_Nm_UpdateEIRA"),
+                    ]);
+                }
+                if let Some(name) = &network.car_wake_up_callout {
+                    imported_entries.push(("Rte", name));
+                } else if api.wake {
+                    imported_entries.push(("BswM", "BswM_Nm_CarWakeUpIndication"));
+                }
+            }
             "PduR" if user => imported_entries.push(("CanNm", "CanNm_Transmit")),
             "LSduR" => {
                 imported_entries.push(("CanNm", "CanNm_RxIndication"));
@@ -2439,6 +2459,32 @@ pub(in crate::integration) fn files(
                     )
                 });
             }
+        }
+    }
+    if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network) {
+        let api = network.nm_api();
+        if let Some(contracts) = entries.get_mut("BswM") {
+            contracts.retain(|entry| {
+                !matches!(
+                    entry.symbol.as_str(),
+                    "BswM_Nm_CarWakeUpIndication" | "BswM_TakeCarWakeUp"
+                ) || (api.wake && network.car_wake_up_callout.is_none())
+            });
+        }
+        if let Some(contracts) = entries.get_mut("Nm") {
+            contracts.retain(|entry| match entry.symbol.as_str() {
+                "Nm_RemoteSleepIndication" | "Nm_RemoteSleepCancellation" => api.remote,
+                "Nm_CoordReadyToSleepIndication" | "Nm_CoordReadyToSleepCancellation" => api.coord,
+                "Nm_CarWakeUpIndication" => api.wake,
+                "Nm_UpdateIRA"
+                | "Nm_PncBitVectorRxIndication"
+                | "Nm_PncBitVectorTxIndication"
+                | "Nm_PncBitVectorTxConfirmation" => api.pn,
+                "Nm_TxTimeoutException" => api.timeout,
+                "Nm_RepeatMessageRequest" => api.repeat,
+                "Nm_GetNodeIdentifier" | "Nm_GetLocalNodeIdentifier" => api.node,
+                _ => true,
+            });
         }
     }
     if let Some(network) = plan.mode_runtime.as_ref().map(|mode| &mode.network)

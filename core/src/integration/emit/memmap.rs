@@ -75,6 +75,9 @@ pub(in crate::integration) fn rte_sections_for_mode(
         "CALLOUT_CODE",
     ));
     let mode = plan.ecu_mode()?;
+    if mode.network.car_wake_up_callout.is_some() {
+        sections.push(("Nm".into(), "CALLOUT_CODE"));
+    }
     if mode.network.can_sm.iter().any(|net| net.delay.is_some()) {
         sections.push(("CanSM".into(), "CALLOUT_CODE"));
     }

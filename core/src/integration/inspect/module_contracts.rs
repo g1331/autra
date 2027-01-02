@@ -231,6 +231,7 @@ pub(in crate::integration) fn declarations(
             .trim_start_matches("RTE_SEC_CODE ")
             .trim_start_matches("DET_SEC_CALLOUT_CODE ")
             .trim_start_matches("RTE_CanSM_SEC_CALLOUT_CODE ")
+            .trim_start_matches("RTE_Nm_SEC_CALLOUT_CODE ")
             .trim_start_matches("static inline ")
             .trim()
             .to_owned();

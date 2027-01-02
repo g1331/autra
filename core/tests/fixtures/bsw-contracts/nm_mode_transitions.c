@@ -1,4 +1,5 @@
 /** @file Reproduce aborted and reasserted communication requests in the ECU task. */
+#include "BswM_Nm.h"
 #include "CanIf.h"
 #include "CanIf_Cfg.h"
 #include "CanNm.h"
@@ -154,7 +155,10 @@ Ingress_Periodic(void)
         uint8             copy[CANNM_PDU_CAPACITY]  = {0u};
         const PduInfoType pdu                       = {frame, NULL_PTR, CanNm_Config.channels[0].length};
         assert(Nm_GetPduData(network, copy) == E_NOT_OK);
+        assert(!BswM_TakeCarWakeUp(network));
         CanNm_RxIndication(CanNm_Config.receive[0].pdu, &pdu);
+        assert(BswM_TakeCarWakeUp(network));
+        assert(!BswM_TakeCarWakeUp(network));
         assert(Nm_GetPduData(network, copy) == E_OK);
         for (uint8 i = 0u; i < pdu.SduLength; ++i)
         {

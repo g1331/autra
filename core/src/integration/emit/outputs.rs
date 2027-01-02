@@ -284,7 +284,7 @@ impl EcuOutputs {
                 && (modules.fim || !(name.starts_with("FiM") || name == "SchM_FiM_Host.c"))
                 && (modules.bswm_dcm || name != "BswM_Dcm.h")
                 && (modules.can_sm || !(name.starts_with("CanSM") || name == "BswM_CanSM.h"))
-                && (modules.can_nm || !name.starts_with("CanNm"))
+                && (modules.can_nm || !(name.starts_with("CanNm") || name == "BswM_Nm.h"))
                 && (modules.osek_nm || !(name.starts_with("OsekNm") || name == "LSduR_OsekNm.h"))
                 && ((modules.can_nm || modules.osek_nm)
                     || !(name.starts_with("Nm") || name == "ComM_Nm.h"))

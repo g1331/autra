@@ -102,7 +102,6 @@ fn communication_control_and_restart_plan() {
         ("General", "BswMDcmEnabled", "false"),
         ("Global", "CanNmComControlEnabled", "false"),
         ("Features", "NmComControlEnabled", "false"),
-        // Rejects: ECUC_Nm_00242 => SWS_Nm_00286, 00287
         ("Channel0", "NmPassiveModeEnabled", "true"),
         (
             "DCM_PROGRAMMING_SESSION",

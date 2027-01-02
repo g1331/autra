@@ -109,6 +109,40 @@
 #define CANNM_REPEAT_BIT         0x01u
 #define CANNM_UNUSED_BYTE        0xffu
 
+#if (NM_CAR_WAKE_UP_RX_ENABLED == STD_ON)
+#define CANNM_CAR_WAKE_UP_INDICATION Nm_CarWakeUpIndication
+#else
+#define CANNM_CAR_WAKE_UP_INDICATION(network) ((void)(network))
+#endif
+#if (NM_TX_TIMEOUT_EXCEPTION_ENABLED == STD_ON)
+#define CANNM_TX_TIMEOUT_EXCEPTION Nm_TxTimeoutException
+#else
+#define CANNM_TX_TIMEOUT_EXCEPTION(network) ((void)(network))
+#endif
+#if (NM_REMOTE_SLEEP_IND_ENABLED == STD_ON)
+#define CANNM_REMOTE_SLEEP_INDICATION   Nm_RemoteSleepIndication
+#define CANNM_REMOTE_SLEEP_CANCELLATION Nm_RemoteSleepCancellation
+#else
+#define CANNM_REMOTE_SLEEP_INDICATION(network)   ((void)(network))
+#define CANNM_REMOTE_SLEEP_CANCELLATION(network) ((void)(network))
+#endif
+#if (NM_COORDINATOR_SYNC_SUPPORT == STD_ON)
+#define CANNM_COORD_READY_TO_SLEEP_INDICATION   Nm_CoordReadyToSleepIndication
+#define CANNM_COORD_READY_TO_SLEEP_CANCELLATION Nm_CoordReadyToSleepCancellation
+#else
+#define CANNM_COORD_READY_TO_SLEEP_INDICATION(network)   ((void)(network))
+#define CANNM_COORD_READY_TO_SLEEP_CANCELLATION(network) ((void)(network))
+#endif
+#if (NM_PARTIAL_NETWORK_SUPPORT_ENABLED == STD_ON)
+#define CANNM_PNC_BIT_VECTOR_RX_INDICATION   Nm_PncBitVectorRxIndication
+#define CANNM_PNC_BIT_VECTOR_TX_INDICATION   Nm_PncBitVectorTxIndication
+#define CANNM_PNC_BIT_VECTOR_TX_CONFIRMATION Nm_PncBitVectorTxConfirmation
+#else
+#define CANNM_PNC_BIT_VECTOR_RX_INDICATION   CanNm_Prv_IgnorePnRx
+#define CANNM_PNC_BIT_VECTOR_TX_INDICATION   CanNm_Prv_IgnorePnTx
+#define CANNM_PNC_BIT_VECTOR_TX_CONFIRMATION CanNm_Prv_IgnorePnConfirmation
+#endif
+
 /* ============================================================================
  *  [04] PRIVATE TYPES
  * ============================================================================ */
@@ -175,6 +209,35 @@ static CANNM_SEC_VAR_CLEARED CanNm_ChannelStateType
 /* ============================================================================
  *  [06] PRIVATE FUNCTIONS
  * ============================================================================ */
+
+#if !(NM_PARTIAL_NETWORK_SUPPORT_ENABLED == STD_ON)
+#define CANNM_START_SEC_CODE
+#include "CanNm_MemMap.h"
+static CANNM_SEC_CODE void
+CanNm_Prv_IgnorePnRx(NetworkHandleType network, const uint8 *vector, boolean *relevant)
+{
+    (void)network;
+    (void)vector;
+    (void)relevant;
+}
+
+static CANNM_SEC_CODE void
+CanNm_Prv_IgnorePnTx(NetworkHandleType network, uint8 *vector)
+{
+    (void)network;
+    (void)vector;
+}
+
+static CANNM_SEC_CODE void
+CanNm_Prv_IgnorePnConfirmation(NetworkHandleType network, const uint8 *vector, Std_ReturnType result)
+{
+    (void)network;
+    (void)vector;
+    (void)result;
+}
+#define CANNM_STOP_SEC_CODE
+#include "CanNm_MemMap.h"
+#endif
 
 #if (CANNM_DEV_ERROR_DETECT == STD_ON)
 #define CANNM_START_SEC_CODE
@@ -604,7 +667,7 @@ CanNm_TransmitPdu(const CanNm_ChannelConfigType *channel, uint16 slot)
     uint8 vector = 0u;
     if (channel->pn_length != 0u)
     {
-        Nm_PncBitVectorTxIndication(channel->network, &vector);
+        CANNM_PNC_BIT_VECTOR_TX_INDICATION(channel->network, &vector);
     }
     CanNm_ChannelStateType *state = &cannm_state[slot];
     SchM_Enter_CanNm_CANNM_STATE();
@@ -643,7 +706,7 @@ CanNm_TransmitPdu(const CanNm_ChannelConfigType *channel, uint16 slot)
         }
         if ((channel->pn_length != 0u) && ((status != E_OK) || channel->immediate_confirmation))
         {
-            Nm_PncBitVectorTxConfirmation(channel->network, &vector, status);
+            CANNM_PNC_BIT_VECTOR_TX_CONFIRMATION(channel->network, &vector, status);
         }
         SchM_Enter_CanNm_CANNM_STATE();
         if (status == E_OK)
@@ -756,16 +819,16 @@ CanNm_RunChannel(const CanNm_ConfigType *config, uint16 slot)
     CanNm_Notify(channel->network, notice);
     if (expired)
     {
-        Nm_TxTimeoutException(channel->network);
+        CANNM_TX_TIMEOUT_EXCEPTION(channel->network);
         CanSM_TxTimeoutException(channel->network);
     }
     if (cancel)
     {
-        Nm_RemoteSleepCancellation(channel->network);
+        CANNM_REMOTE_SLEEP_CANCELLATION(channel->network);
     }
     if (indicate)
     {
-        Nm_RemoteSleepIndication(channel->network);
+        CANNM_REMOTE_SLEEP_INDICATION(channel->network);
     }
     if (send && !config->passive)
     {
@@ -1262,7 +1325,7 @@ CanNm_Relevant(PduIdType id, const PduInfoType *info)
     if (check)
     {
         boolean relevant = FALSE;
-        Nm_PncBitVectorRxIndication(network, &vector, &relevant);
+        CANNM_PNC_BIT_VECTOR_RX_INDICATION(network, &vector, &relevant);
         accept = keep || !available || relevant;
     }
     return accept;
@@ -1340,7 +1403,7 @@ CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     CanNm_Report(CANNM_SID_RX, error);
     if (wake)
     {
-        Nm_CarWakeUpIndication(network);
+        CANNM_CAR_WAKE_UP_INDICATION(network);
     }
     if (start)
     {
@@ -1348,17 +1411,17 @@ CanNm_Accept(PduIdType RxPduId, const PduInfoType *PduInfoPtr)
     }
     if (cancel)
     {
-        Nm_RemoteSleepCancellation(network);
+        CANNM_REMOTE_SLEEP_CANCELLATION(network);
     }
     if (changed)
     {
         if (peer)
         {
-            Nm_CoordReadyToSleepIndication(network);
+            CANNM_COORD_READY_TO_SLEEP_INDICATION(network);
         }
         else
         {
-            Nm_CoordReadyToSleepCancellation(network);
+            CANNM_COORD_READY_TO_SLEEP_CANCELLATION(network);
         }
     }
 }
@@ -1428,11 +1491,11 @@ CanNm_TxConfirmation(PduIdType TxPduId, Std_ReturnType result)
     }
     if (pn)
     {
-        Nm_PncBitVectorTxConfirmation(network, &vector, result);
+        CANNM_PNC_BIT_VECTOR_TX_CONFIRMATION(network, &vector, result);
     }
     if (failed)
     {
-        Nm_TxTimeoutException(network);
+        CANNM_TX_TIMEOUT_EXCEPTION(network);
     }
 }
 #define CANNM_STOP_SEC_CODE

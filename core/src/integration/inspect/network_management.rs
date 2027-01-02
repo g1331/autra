@@ -12,7 +12,7 @@ use super::schedule::{ScheduleContract, definition_is, value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi CanNmActiveWakeupBitEnabled CanNmAllNmMessagesKeepAwake CanNmBusLoadReductionActive CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition CanNmCarWakeUpFilterEnabled CanNmCarWakeUpFilterNodeId CanNmCarWakeUpRxEnabled CanNmDynamicPncToChannelMappingEnabled CanNmMsgReducedTime CanNmPnEnabled CanNmPnHandleMultipleNetworkRequests CanNmRemoteSleepIndTime CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled CanNmSynchronizedPncShutdownEnabled CanNmTxUserDataPduId CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmPartialNetworkSupportEnabled NmPnEnabled NmPnEraCalcEnabled NmPnEiraCalcEnabled NmPnResetTime NmPncBitVectorOffset NmPncBitVectorLength NmPnFilterMaskByteIndex NmPnFilterMaskByteValue NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmGenericBusNmPrefix NmGenericBusNmShutdownTime NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels OsekNmMainFunctionPeriod OsekNmDevErrorDetect OsekNmVersionInfoApi OsekNmPassiveModeEnabled OsekNmComControlEnabled OsekNmUserDataEnabled OsekNmNodeId OsekNmBaseId OsekNmTypTime OsekNmMaxTime OsekNmErrorTime OsekNmWaitBusSleepTime OsekNmRxLimit OsekNmTxLimit OsekNmUserDataInitValue OsekNmRxPduId OsekNmTxConfirmationPduId";
+pub(in crate::integration) const PARAMETERS: &str = "CanSMEnableBusOffDelay CanSMGetBusOffDelayFunction CanSMGetBusOffDelayHeader CanSMPncSupport CanSMSetBaudrateApi CanSMTxOfflineActiveSupport CanSMMainFunctionTimePeriod CanSMModeRequestRepetitionTime CanSMModeRequestRepetitionMax CanSMDevErrorDetect CanSMVersionInfoApi CanSMBorCounterL1ToL2 CanSMBorTimeL1 CanSMBorTimeL2 CanSMBorTimeTxEnsured CanSMBorTxConfirmationPolling CanNmBusLoadReductionEnabled CanNmBusSynchronizationEnabled CanNmComUserDataSupport CanNmCoordinatorSyncSupport CanNmDevErrorDetect CanNmDynamicPncToChannelMappingSupport CanNmGlobalPnSupport CanNmImmediateRestartEnabled CanNmImmediateTxconfEnabled CanNmPduRxIndicationEnabled CanNmRemoteSleepIndEnabled CanNmStateChangeIndEnabled CanNmUserDataEnabled CanNmVersionInfoApi CanNmActiveWakeupBitEnabled CanNmAllNmMessagesKeepAwake CanNmBusLoadReductionActive CanNmCarWakeUpBitPosition CanNmCarWakeUpBytePosition CanNmCarWakeUpFilterEnabled CanNmCarWakeUpFilterNodeId CanNmCarWakeUpRxEnabled CanNmDynamicPncToChannelMappingEnabled CanNmMsgReducedTime CanNmPnEnabled CanNmPnHandleMultipleNetworkRequests CanNmRemoteSleepIndTime CanNmRepeatMsgIndEnabled CanNmStayInPbsEnabled CanNmSynchronizedPncShutdownEnabled CanNmTxUserDataPduId CanNmMainFunctionPeriod CanNmPassiveModeEnabled CanNmNodeId CanNmImmediateNmTransmissions CanNmImmediateNmCycleTime CanNmMsgCycleTime CanNmMsgCycleOffset CanNmRepeatMessageTime CanNmTimeoutTime CanNmWaitBusSleepTime CanNmMsgTimeoutTime CanNmNodeDetectionEnabled CanNmNodeIdEnabled CanNmPduNidPosition CanNmPduCbvPosition CanNmRxPduId CanNmTxConfirmationPduId NmCarWakeUpRxEnabled NmCarWakeUpCallout NmPartialNetworkSupportEnabled NmPnEnabled NmPnEraCalcEnabled NmPnEiraCalcEnabled NmPnResetTime NmPncBitVectorOffset NmPncBitVectorLength NmPnFilterMaskByteIndex NmPnFilterMaskByteValue NmPassiveModeEnabled NmChannelSleepMaster NmStandardBusType NmGenericBusNmPrefix NmGenericBusNmShutdownTime NmCoordinatorSupportEnabled NmDevErrorDetect NmNumberOfChannels OsekNmMainFunctionPeriod OsekNmDevErrorDetect OsekNmVersionInfoApi OsekNmPassiveModeEnabled OsekNmComControlEnabled OsekNmUserDataEnabled OsekNmNodeId OsekNmBaseId OsekNmTypTime OsekNmMaxTime OsekNmErrorTime OsekNmWaitBusSleepTime OsekNmRxLimit OsekNmTxLimit OsekNmUserDataInitValue OsekNmRxPduId OsekNmTxConfirmationPduId";
 pub(super) const REFERENCES: &str = "CanSMTransceiverId CANSM_E_MODE_REQUEST_TIMEOUT CanSMComMNetworkHandleRef CanSMControllerId CANSM_E_BUS_OFF CanNmComMNetworkHandleRef CanNmRxPduRef CanNmTxPduRef CanNmTxUserDataPduRef NmComMChannelRef NmEcucPartitionRef BswMCanSMChannelRef OsekNmComMNetworkHandleRef OsekNmRxPduRef OsekNmTxPduRef";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -127,11 +127,40 @@ pub(in crate::integration) struct NetworkManagement {
     pub passive: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub osek_passive: bool,
+    #[serde(skip)]
+    pub com_control: bool,
+    #[serde(skip)]
+    pub car_wake_up_callout: Option<String>,
     pub dev_error_detect: bool,
     pub partition: Option<String>,
 }
 
+pub(in crate::integration) struct NmApi {
+    pub com_control: bool,
+    pub pn: bool,
+    pub wake: bool,
+    pub remote: bool,
+    pub coord: bool,
+    pub timeout: bool,
+    pub repeat: bool,
+    pub node: bool,
+}
+
 impl NetworkManagement {
+    pub(in crate::integration) fn nm_api(&self) -> NmApi {
+        let any = |test: fn(&CanNmChannel) -> bool| self.can_nm.iter().any(test);
+        NmApi {
+            com_control: self.com_control,
+            pn: any(|ch| ch.options.pn_length != 0),
+            wake: any(|ch| ch.options.wake_mask != 0),
+            remote: any(|ch| ch.options.remote != 0),
+            coord: any(|ch| ch.options.coordinator),
+            timeout: !self.passive && any(|ch| !ch.options.confirm),
+            repeat: any(|ch| ch.node_detection),
+            node: !self.osek_nm.is_empty() || any(|ch| ch.nid != "CANNM_PDU_OFF"),
+        }
+    }
+
     pub(in crate::integration) fn has_nm(&self) -> bool {
         !self.can_nm.is_empty() || !self.osek_nm.is_empty()
     }
@@ -673,8 +702,9 @@ fn nm_timing(
 
 pub(super) fn inspect_nm_globals(
     graph: &Graph,
-    communication: &CommunicationRuntimeContract,
+    partition: &str,
     count: usize,
+    com_control: bool,
 ) -> Result<bool, Vec<PlanDiagnostic>> {
     if count == 0 {
         return Ok(false);
@@ -683,21 +713,22 @@ pub(super) fn inspect_nm_globals(
     let features = child(graph, global, "NmGlobalFeatures")?;
     let constants = child(graph, global, "NmGlobalConstants")?;
     let properties = child(graph, global, "NmGlobalProperties")?;
-    if value(graph, global, "NmEcucPartitionRef", true)
-        .is_some_and(|path| path != communication.partition.path)
-    {
+    if value(graph, global, "NmEcucPartitionRef", true).is_some_and(|path| path != partition) {
         return Err(invalid(graph, global));
     }
     if number::<usize>(graph, constants, "NmNumberOfChannels") != Some(count) {
         return Err(invalid(graph, constants));
     }
-    if flag(graph, features, "NmCoordinatorSupportEnabled") != Some(false) {
+    if flag(graph, features, "NmCoordinatorSupportEnabled") != Some(false)
+        || flag(graph, features, "NmComControlEnabled") != Some(com_control)
+    {
         return Err(invalid(graph, features));
     }
     flag(graph, properties, "NmDevErrorDetect").ok_or_else(|| invalid(graph, properties))
 }
 
 pub(super) struct NmInspection {
+    pub car_wake_up_callout: Option<String>,
     pub can_nm: Vec<CanNmChannel>,
     pub osek_nm: Vec<OsekNmChannel>,
     pub passive: bool,
@@ -1029,6 +1060,7 @@ pub(super) fn inspect_nm(
     schedule: &ScheduleContract,
     channels: &BTreeMap<usize, ModeChannel>,
     communication: &CommunicationRuntimeContract,
+    com_control: bool,
 ) -> Result<NmInspection, Vec<PlanDiagnostic>> {
     let expected: BTreeSet<_> = channels
         .iter()
@@ -1059,6 +1091,7 @@ pub(super) fn inspect_nm(
         {
             Some(index) => Err(invalid(graph, *index)),
             None => Ok(NmInspection {
+                car_wake_up_callout: None,
                 can_nm: Vec::new(),
                 osek_nm: Vec::new(),
                 passive: false,
@@ -1137,9 +1170,9 @@ pub(super) fn inspect_nm(
             schedule,
             channels,
             communication,
-            features,
-            properties,
+            (features, properties),
             &can_nm_bindings,
+            com_control,
         )?
     };
     let (osek_nm, osek_passive) = if osek_nm_bindings.is_empty() {
@@ -1156,7 +1189,15 @@ pub(super) fn inspect_nm(
         }
         inspect_osek_nm(graph, schedule, channels, communication, &osek_nm_bindings)?
     };
+    let wake = can_nm.iter().any(|ch| ch.options.wake_mask != 0);
+    let callout = value(graph, features, "NmCarWakeUpCallout", false);
+    if flag(graph, features, "NmCarWakeUpRxEnabled") != Some(wake)
+        || callout.is_some_and(|name| !wake || !super::catalog::c_identifier(name))
+    {
+        return Err(invalid(graph, features));
+    }
     Ok(NmInspection {
+        car_wake_up_callout: callout.map(str::to_owned),
         can_nm,
         osek_nm,
         passive,
@@ -1164,14 +1205,25 @@ pub(super) fn inspect_nm(
     })
 }
 
+fn inspect_can_nm_com_control(
+    graph: &Graph,
+    global: usize,
+    com_control: bool,
+) -> Result<(), Vec<PlanDiagnostic>> {
+    if flag(graph, global, "CanNmComControlEnabled") != Some(com_control) {
+        return Err(invalid(graph, global));
+    }
+    Ok(())
+}
+
 fn inspect_can_nm_channels(
     graph: &Graph,
     schedule: &ScheduleContract,
     channels: &BTreeMap<usize, ModeChannel>,
     communication: &CommunicationRuntimeContract,
-    features: usize,
-    properties: usize,
+    (features, properties): (usize, usize),
     bindings: &BTreeMap<usize, usize>,
+    com_control: bool,
 ) -> Result<(Vec<CanNmChannel>, bool), Vec<PlanDiagnostic>> {
     let global = one(graph, "CanNmGlobalConfig")?;
     let period = main_period(
@@ -1183,6 +1235,7 @@ fn inspect_can_nm_channels(
     )?;
     let passive =
         flag(graph, global, "CanNmPassiveModeEnabled").ok_or_else(|| invalid(graph, global))?;
+    inspect_can_nm_com_control(graph, global, com_control)?;
     let pn = flag(graph, global, "CanNmGlobalPnSupport") == Some(true);
     if pn != (flag(graph, features, "NmPartialNetworkSupportEnabled") == Some(true)) {
         return Err(invalid(graph, features));
@@ -1340,4 +1393,121 @@ fn inspect_can_nm_channels(
     }
     result.sort_by(|a, b| a.channel.cmp(&b.channel));
     Ok((result, passive))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::graph::Graph;
+    use super::{inspect_can_nm_com_control, inspect_nm_globals, one};
+    use crate::definitions::DefinitionCatalog;
+    use crate::integration::InputSource;
+
+    fn nm_graph(nm_com_control: bool, cannm_com_control: bool) -> Graph {
+        let xml = format!(
+            r#"<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>Configuration</SHORT-NAME>
+      <ELEMENTS>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>Nm</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/Nm</DEFINITION-REF>
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>Global</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig</DEFINITION-REF>
+              <SUB-CONTAINERS>
+                <ECUC-CONTAINER-VALUE>
+                  <SHORT-NAME>Constants</SHORT-NAME>
+                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalConstants</DEFINITION-REF>
+                  <PARAMETER-VALUES>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-INTEGER-PARAM-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalConstants/NmNumberOfChannels</DEFINITION-REF>
+                      <VALUE>1</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                  </PARAMETER-VALUES>
+                </ECUC-CONTAINER-VALUE>
+                <ECUC-CONTAINER-VALUE>
+                  <SHORT-NAME>Features</SHORT-NAME>
+                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalFeatures</DEFINITION-REF>
+                  <PARAMETER-VALUES>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalFeatures/NmCarWakeUpRxEnabled</DEFINITION-REF>
+                      <VALUE>false</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalFeatures/NmComControlEnabled</DEFINITION-REF>
+                      <VALUE>{nm_com_control}</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalFeatures/NmCoordinatorSupportEnabled</DEFINITION-REF>
+                      <VALUE>false</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                  </PARAMETER-VALUES>
+                </ECUC-CONTAINER-VALUE>
+                <ECUC-CONTAINER-VALUE>
+                  <SHORT-NAME>Properties</SHORT-NAME>
+                  <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalProperties</DEFINITION-REF>
+                  <PARAMETER-VALUES>
+                    <ECUC-NUMERICAL-PARAM-VALUE>
+                      <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/Nm/NmGlobalConfig/NmGlobalProperties/NmDevErrorDetect</DEFINITION-REF>
+                      <VALUE>true</VALUE>
+                    </ECUC-NUMERICAL-PARAM-VALUE>
+                  </PARAMETER-VALUES>
+                </ECUC-CONTAINER-VALUE>
+              </SUB-CONTAINERS>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+        <ECUC-MODULE-CONFIGURATION-VALUES>
+          <SHORT-NAME>CanNm</SHORT-NAME>
+          <DEFINITION-REF DEST="ECUC-MODULE-DEF">/AUTOSAR/EcucDefs/CanNm</DEFINITION-REF>
+          <CONTAINERS>
+            <ECUC-CONTAINER-VALUE>
+              <SHORT-NAME>Global</SHORT-NAME>
+              <DEFINITION-REF DEST="ECUC-PARAM-CONF-CONTAINER-DEF">/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig</DEFINITION-REF>
+              <PARAMETER-VALUES>
+                <ECUC-NUMERICAL-PARAM-VALUE>
+                  <DEFINITION-REF DEST="ECUC-BOOLEAN-PARAM-DEF">/AUTOSAR/EcucDefs/CanNm/CanNmGlobalConfig/CanNmComControlEnabled</DEFINITION-REF>
+                  <VALUE>{cannm_com_control}</VALUE>
+                </ECUC-NUMERICAL-PARAM-VALUE>
+              </PARAMETER-VALUES>
+            </ECUC-CONTAINER-VALUE>
+          </CONTAINERS>
+        </ECUC-MODULE-CONFIGURATION-VALUES>
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>"#
+        );
+        let source = InputSource::new("ecuc.arxml", xml.into_bytes()).unwrap();
+        let catalog = DefinitionCatalog::builtin().unwrap();
+        Graph::from_catalog_target_scope(&[source], &catalog).unwrap()
+    }
+
+    #[test]
+    fn nm_and_cannm_com_control_flags_must_match_diagnostic_control_without_dcm_protocol_row() {
+        let disabled = nm_graph(false, false);
+        assert!(inspect_nm_globals(&disabled, "/Partition", 1, false).unwrap());
+        let cannm_global = one(&disabled, "CanNmGlobalConfig").unwrap();
+        inspect_can_nm_com_control(&disabled, cannm_global, false).unwrap();
+
+        let nm_only_enabled = nm_graph(true, false);
+        let issues = inspect_nm_globals(&nm_only_enabled, "/Partition", 1, false).unwrap_err();
+        assert!(issues.iter().any(|issue| {
+            issue.code == "NM_CONFIGURATION"
+                && issue.object.as_deref() == Some("/Configuration/Nm/Global/Features")
+        }));
+        assert!(inspect_nm_globals(&nm_only_enabled, "/Partition", 1, true).is_ok());
+
+        let cannm_only_enabled = nm_graph(false, true);
+        let cannm_global = one(&cannm_only_enabled, "CanNmGlobalConfig").unwrap();
+        let issues =
+            inspect_can_nm_com_control(&cannm_only_enabled, cannm_global, false).unwrap_err();
+        assert!(issues.iter().any(|issue| {
+            issue.code == "NM_CONFIGURATION"
+                && issue.object.as_deref() == Some("/Configuration/CanNm/Global")
+        }));
+        assert!(inspect_can_nm_com_control(&cannm_only_enabled, cannm_global, true).is_ok());
+    }
 }

@@ -222,7 +222,9 @@ pub(in crate::integration) fn inspect(
     }
     let can_sm =
         network_management::inspect_can_sm(graph, schedule, &mut channels, communication, dem)?;
-    let nm = network_management::inspect_nm(graph, schedule, &channels, communication)?;
+    let com_control = transport.is_some_and(|tp| tp.uds.control.subnets != 0);
+    let nm =
+        network_management::inspect_nm(graph, schedule, &channels, communication, com_control)?;
     let cdd_count = channels.values().filter(|channel| channel.is_cdd()).count();
     let lin_count = channels.values().filter(|channel| channel.lin_bus).count();
     let configured_users = containers(graph, "ComMUser");
@@ -273,10 +275,13 @@ pub(in crate::integration) fn inspect(
         "BswMDevErrorDetect BswMEcuMEnabled BswMEthIfEnabled BswMEthSMEnabled BswMFrSMEnabled BswMGenericRequestEnabled BswMJ1939DcmEnabled BswMJ1939NmEnabled BswMLinTPEnabled BswMNvMEnabled BswMSdControlEnabled BswMSdEnabled BswMVersionInfoApi",
     )?;
     let diagnostic_control = !containers(graph, "DcmDspComControl").is_empty();
-    for flag in ["BswMDcmEnabled", "BswMNmEnabled"] {
-        if matches!(value(graph, bswm_general, flag, false), Some("true" | "1"))
-            != diagnostic_control
-        {
+    let wake_port =
+        nm.car_wake_up_callout.is_none() && nm.can_nm.iter().any(|ch| ch.options.wake_mask != 0);
+    for (flag, required) in [
+        ("BswMDcmEnabled", diagnostic_control),
+        ("BswMNmEnabled", diagnostic_control || wake_port),
+    ] {
+        if matches!(value(graph, bswm_general, flag, false), Some("true" | "1")) != required {
             return Err(fail(graph, bswm_general, "MODE_FEATURE_UNSUPPORTED"));
         }
     }
@@ -592,11 +597,14 @@ pub(in crate::integration) fn inspect(
             partition: (!can_sm.is_empty() || !nm.can_nm.is_empty() || !nm.osek_nm.is_empty())
                 .then(|| communication.partition.path.clone()),
             can_sm,
+            com_control,
             dev_error_detect: network_management::inspect_nm_globals(
                 graph,
-                communication,
+                &communication.partition.path,
                 nm.can_nm.len() + nm.osek_nm.len(),
+                com_control,
             )?,
+            car_wake_up_callout: nm.car_wake_up_callout,
             can_nm: nm.can_nm,
             osek_nm: nm.osek_nm,
             passive: nm.passive,
