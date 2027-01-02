@@ -185,7 +185,7 @@ export function PortAssemblyPanel({
   );
   const [composerFocusSeq, setComposerFocusSeq] = useState(0);
   const [pendingFocusRestore, setPendingFocusRestore] = useState<{
-    target: TopologyFocusReturnTarget;
+    target: TopologyFocusReturnTarget | null;
     seq: number;
   } | null>(null);
   const [connectorScrollEffect, setConnectorScrollEffect] = useState<{
@@ -544,8 +544,7 @@ export function PortAssemblyPanel({
   };
 
   const queueTopoFocusRestore = (explicitTarget?: TopologyFocusReturnTarget | null) => {
-    const target = explicitTarget ?? lastTopoReturnTargetRef.current;
-    if (!target) return;
+    const target = explicitTarget ?? lastTopoReturnTargetRef.current ?? null;
     setPendingFocusRestore((prev) => ({ target, seq: (prev?.seq ?? 0) + 1 }));
   };
 
@@ -577,7 +576,7 @@ export function PortAssemblyPanel({
     lastConsumedFocusRestoreSeqRef.current = pendingFocusRestore.seq;
     const { target } = pendingFocusRestore;
     let el: HTMLElement | null = null;
-    if (target.kind === 'port-action') {
+    if (target?.kind === 'port-action') {
       const row = Array.from(shellEl.querySelectorAll<HTMLElement>('[data-port-key]')).find(
         (node) => node.dataset.portKey === target.portKey,
       );
@@ -588,7 +587,7 @@ export function PortAssemblyPanel({
               row.querySelector<HTMLElement>('[data-topo-expanded-item="true"]'))
             : row.querySelector<HTMLElement>('[data-topo-expanded-item="true"]');
       }
-    } else if (target.kind === 'connector-action') {
+    } else if (target?.kind === 'connector-action') {
       const row = Array.from(shellEl.querySelectorAll<HTMLElement>('[data-connector-path]')).find(
         (node) => node.dataset.connectorPath === target.connectorPath,
       );
@@ -599,15 +598,19 @@ export function PortAssemblyPanel({
               row.querySelector<HTMLElement>('[data-topo-expanded-item="true"]'))
             : row.querySelector<HTMLElement>('[data-topo-expanded-item="true"]');
       }
-    } else if (target.kind === 'nav-id') {
+    } else if (target?.kind === 'nav-id') {
       el =
         Array.from(shellEl.querySelectorAll<HTMLElement>('[data-topo-nav-id]')).find(
           (node) => node.dataset.topoNavId === target.navId,
         ) ?? null;
+    } else if (!target) {
+      el = shellEl.querySelector<HTMLElement>('[data-testid="asm-connect-port-toggle-btn"]');
     }
 
     if (!el) {
-      el = shellEl.querySelector<HTMLElement>('[data-testid="topo-focus-node"]');
+      el =
+        shellEl.querySelector<HTMLElement>('[data-testid="topo-focus-node"]') ??
+        shellEl.querySelector<HTMLElement>('[data-testid="asm-connect-port-toggle-btn"]');
     }
     if (el) {
       const focusable =
@@ -634,18 +637,30 @@ export function PortAssemblyPanel({
       setReplaceConnector(null);
       return;
     }
+    lastTopoReturnTargetRef.current = null;
     setComposerOpen(true);
     setComposerTargetPickMode(false);
-    if (delegationMode) {
-      if (activeBoundaryPort) setLockedSourceKey(activeBoundaryPort.key);
-    } else if (activeInstance) {
-      const origins = activeInstance.ports.filter((p) => p.isAssemblyOrigin);
-      if (
-        origins.length > 0 &&
-        (!lockedSource || lockedSource.port.endpoint.context !== activeInstance.instance.path)
-      ) {
-        setLockedSourceKey(origins[0].key);
+    if (!writeBlocked) {
+      if (delegationMode) {
+        if (activeBoundaryPort && !activeBoundaryPort.port.readOnlyReason) {
+          setLockedSourceKey(activeBoundaryPort.key);
+        } else {
+          setLockedSourceKey(null);
+        }
+      } else if (activeInstance) {
+        const origins = activeInstance.ports.filter((p) => p.isAssemblyOrigin);
+        const firstWritableOrigin = origins.find((p) => !p.port.readOnlyReason) ?? null;
+        if (
+          !lockedSource ||
+          lockedSource.port.endpoint.context !== activeInstance.instance.path ||
+          Boolean(lockedSource.port.readOnlyReason)
+        ) {
+          setLockedSourceKey(firstWritableOrigin ? firstWritableOrigin.key : null);
+        }
       }
+      setComposerFocusSeq((n) => n + 1);
+    } else {
+      setLockedSourceKey(null);
     }
   };
 
@@ -2702,9 +2717,14 @@ export function PortAssemblyPanel({
                                 idx === clampedConnRow && col === clampedConnCol ? 0 : -1;
 
                               const triggerFocusWire = () => {
+                                if (writeBlocked || Boolean(fromPortView?.port.readOnlyReason)) {
+                                  handleSelectConnectorFromList(conn);
+                                  return;
+                                }
                                 onChangeDelegationMode(conn.connector.delegation);
                                 setComposerOpen(true);
                                 setLockedSourceKey(endpointKey(conn.connector.from));
+                                setComposerFocusSeq((n) => n + 1);
                                 handleSelectConnectorFromList(conn);
                               };
 

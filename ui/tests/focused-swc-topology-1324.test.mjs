@@ -1220,4 +1220,202 @@ describe('#1324 Slice 2 Mandatory Counterexamples (S2-01 .. S2-05)', () => {
     expect(capped.visible.map((p) => p.shortName)).toEqual(['P0', 'P1', 'P2', 'P3', 'P4', 'P7']);
     expect(capped.hiddenCount).toBe(2);
   });
+
+  const makeR3Projection = (revision, ports, connectors) => {
+    const SRC = `${COMP}/SourceSwc`;
+    const DST = `${COMP}/TargetSwc`;
+    const T_SRC = '/Application/SourceType';
+    const T_DST = '/Application/TargetType';
+    return {
+      SRC,
+      DST,
+      T_SRC,
+      T_DST,
+      projection: {
+        revision,
+        readOnlyReason: null,
+        compositions: [COMP],
+        instances: [
+          { composition: COMP, path: SRC, file: 'c.arxml', typePath: T_SRC },
+          { composition: COMP, path: DST, file: 'c.arxml', typePath: T_DST },
+        ],
+        types: [
+          {
+            path: T_SRC,
+            file: 's.arxml',
+            kind: 'APPLICATION-SW-COMPONENT-TYPE',
+            supportsMultipleInstantiation: false,
+            instances: [SRC],
+          },
+          {
+            path: T_DST,
+            file: 'd.arxml',
+            kind: 'APPLICATION-SW-COMPONENT-TYPE',
+            supportsMultipleInstantiation: false,
+            instances: [DST],
+          },
+        ],
+        interfaces: makeBaseInterfaces(),
+        ports: ports(SRC, DST, T_SRC, T_DST),
+        connectors: connectors(SRC, DST, T_SRC, T_DST),
+        tasks: [],
+        events: [],
+        timingSources: [],
+        generationDiagnostics: [],
+      },
+    };
+  };
+
+  const mkPort = (context, port, direction, connections = [], readOnlyReason = null) => ({
+    endpoint: { context, port },
+    composition: COMP,
+    direction,
+    interface: IF_SR,
+    specs: [],
+    connections,
+    readOnlyReason,
+  });
+
+  const mkConn = (name, fromCtx, fromPort, toCtx, toPort) => ({
+    interface: IF_SR,
+    interfaceKind: 'SENDER-RECEIVER-INTERFACE',
+    path: `${COMP}/${name}`,
+    composition: COMP,
+    delegation: false,
+    from: { context: fromCtx, port: fromPort },
+    to: { context: toCtx, port: toPort },
+  });
+
+  test('R3 F-01: writable project with readOnlyReason connected origin port keeps strict single tabIndex===0 and non-blocking Arrow roving across DisabledTooltip', () => {
+    const { SRC, projection } = makeR3Projection(
+      'r3-f01-rev',
+      (S, D, TS, TD) => [
+        mkPort(S, `${TS}/P_Locked`, 'P', [`${COMP}/ConnLocked`], '源端口定义位于只读 ARXML 文件'),
+        mkPort(S, `${TS}/P_Open`, 'P', [`${COMP}/ConnOpen`]),
+        mkPort(D, `${TD}/R_In1`, 'R', [`${COMP}/ConnLocked`]),
+        mkPort(D, `${TD}/R_In2`, 'R', [`${COMP}/ConnOpen`]),
+      ],
+      (S, D, TS, TD) => [
+        mkConn('ConnLocked', S, `${TS}/P_Locked`, D, `${TD}/R_In1`),
+        mkConn('ConnOpen', S, `${TS}/P_Open`, D, `${TD}/R_In2`),
+      ],
+    );
+
+    const loadCandidatesMock = vi.fn().mockResolvedValue([]);
+    const { view } = renderAssembly(projection, {
+      schedFocus: { tab: 'assembly', instancePath: SRC },
+      loadAssemblyCandidates: loadCandidatesMock,
+    });
+
+    // Expand outgoing aggregated edge to TargetSwc (2 rows: ConnLocked with readOnly origin + ConnOpen)
+    fireEvent.click(view.getByTestId('topo-edge-outgoing-SR-assembly-TargetSwc'));
+    const expandedList = view.getByTestId('topo-expanded-list');
+    expect(getTabbableElements(expandedList)).toHaveLength(1);
+
+    const row0Trigger = view
+      .getByTestId('topo-pair-row-ConnLocked')
+      .querySelector('[data-topo-expanded-item="true"]');
+    const row1Trigger = view
+      .getByTestId('topo-pair-row-ConnOpen')
+      .querySelector('[data-topo-expanded-item="true"]');
+    const connectLockedBtn = view.getByTestId('topo-connect-from-P_Locked');
+    const connectLockedWrap = connectLockedBtn.closest('.disabled-tooltip-wrap');
+    const disconnectLockedBtn = view.getByTestId('topo-disconnect-ConnLocked');
+
+    expect(connectLockedBtn.disabled).toBe(true);
+    expect(connectLockedBtn.hasAttribute('tabindex')).toBe(false);
+    expect(connectLockedWrap).toBeTruthy();
+    expect(disconnectLockedBtn.disabled).toBe(false);
+
+    // col=0 -> ArrowRight -> col=1 (.disabled-tooltip-wrap): strict single tabIndex === 0 (NEVER 2!)
+    row0Trigger.focus();
+    fireEvent.keyDown(row0Trigger, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(connectLockedWrap);
+    expect(connectLockedWrap.tabIndex).toBe(0);
+    expect(connectLockedBtn.hasAttribute('tabindex')).toBe(false);
+    expect(getTabbableElements(expandedList)).toHaveLength(1);
+
+    // Space / Enter on disabled wrapper blocks scroll & activation without querying candidates
+    const spaceEv = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    connectLockedWrap.dispatchEvent(spaceEv);
+    expect(spaceEv.defaultPrevented).toBe(true);
+    expect(loadCandidatesMock).not.toHaveBeenCalled();
+
+    // col=1 (.disabled-tooltip-wrap) -> ArrowRight -> col=2 (enabled Disconnect button!)
+    fireEvent.keyDown(connectLockedWrap, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(disconnectLockedBtn);
+    expect(getTabbableElements(expandedList)).toHaveLength(1);
+
+    // col=2 -> ArrowLeft -> col=1 -> ArrowLeft -> col=0
+    fireEvent.keyDown(disconnectLockedBtn, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(connectLockedWrap);
+    expect(getTabbableElements(expandedList)).toHaveLength(1);
+    fireEvent.keyDown(connectLockedWrap, { key: 'ArrowLeft' });
+    expect(document.activeElement).toBe(row0Trigger);
+
+    // col=1 (.disabled-tooltip-wrap) -> ArrowDown -> moves cleanly to row 1 col=0
+    fireEvent.keyDown(row0Trigger, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(connectLockedWrap);
+    fireEvent.keyDown(connectLockedWrap, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(row1Trigger);
+    expect(getTabbableElements(expandedList)).toHaveLength(1);
+  });
+
+  test('R3 F-02: toggleComposer and triggerFocusWire filter readOnlyReason ports and <760px top-toggle Esc restores focus without dropping to BODY', async () => {
+    const { SRC, T_SRC, projection } = makeR3Projection(
+      'r3-f02-rev',
+      (S, D, TS, TD) => [
+        mkPort(COMP, `${COMP}/P_BoundLocked`, 'P', [], '边界端口只读'),
+        mkPort(S, `${TS}/P_FirstLocked`, 'P', [`${COMP}/ConnLocked`], '首个源端口只读'),
+        mkPort(S, `${TS}/P_SecondWritable`, 'P'),
+        mkPort(D, `${TD}/R_In`, 'R', [`${COMP}/ConnLocked`]),
+      ],
+      (S, D, TS, TD) => [mkConn('ConnLocked', S, `${TS}/P_FirstLocked`, D, `${TD}/R_In`)],
+    );
+
+    const loadCandidatesMock = vi.fn().mockResolvedValue([]);
+    const { view } = renderAssembly(projection, {
+      schedFocus: { tab: 'assembly', instancePath: SRC },
+      loadAssemblyCandidates: loadCandidatesMock,
+    });
+
+    const panel = view.getByTestId('port-assembly-panel');
+    setElementRectWidth(panel, 1394);
+    triggerAllResizeObservers();
+
+    // 1. triggerFocusWire on ConnLocked (from port has readOnlyReason): highlights/expands edge ONLY, never opens composer or locks read-only port
+    const connRow = view.container.querySelector(`[data-connector-row="${COMP}/ConnLocked"]`);
+    fireEvent.click(connRow.querySelector('[data-conn-col="1"]'));
+    expect(view.getByTestId('topo-pair-row-ConnLocked').className).toContain('is-highlighted');
+    expect(view.getByTestId('asm-connect-port-toggle-btn').getAttribute('aria-expanded')).toBe(
+      'false',
+    );
+    expect(loadCandidatesMock).not.toHaveBeenCalled();
+
+    // 2. Delegation mode with read-only activeBoundaryPort: toggleComposer must NOT lock read-only boundary port
+    fireEvent.click(view.getByTestId('asm-mode-delegation'));
+    fireEvent.click(view.getByTestId('asm-connect-port-toggle-btn'));
+    expect(loadCandidatesMock).not.toHaveBeenCalled();
+    fireEvent.click(view.getByTestId('asm-connect-port-toggle-btn'));
+
+    // 3. Assembly mode: toggleComposer skips read-only P_FirstLocked and auto-locks writable P_SecondWritable + focuses candidate search
+    fireEvent.click(view.getByTestId('asm-mode-assembly'));
+    setElementRectWidth(panel, 720);
+    triggerAllResizeObservers();
+    const toggleBtn = view.getByTestId('asm-connect-port-toggle-btn');
+    fireEvent.click(toggleBtn);
+    await waitFor(() => expect(loadCandidatesMock).toHaveBeenCalledTimes(1));
+    expect(loadCandidatesMock.mock.calls[0][0].from.port).toBe(`${T_SRC}/P_SecondWritable`);
+    expect(view.queryByTestId('asm-topology-panel')).toBeNull();
+    expect(document.activeElement).toBe(view.getByTestId('asm-right-search'));
+
+    // 4. < 760px top-toggle Esc: 1st Esc unlocks source, 2nd Esc closes composer & remounts topology, restoring focus to toggleBtn (never BODY!)
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+    await waitFor(() => expect(toggleBtn.getAttribute('aria-expanded')).toBe('false'));
+    await waitFor(() => expect(view.getByTestId('asm-topology-panel')).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(toggleBtn));
+    expect(document.activeElement).not.toBe(document.body);
+  });
 });

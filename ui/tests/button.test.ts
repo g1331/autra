@@ -276,4 +276,71 @@ describe('shared/ui Button primitive', () => {
     expect(onKeyDown).toHaveBeenCalledTimes(1);
     expect(onClick).toHaveBeenCalledTimes(1);
   });
+
+  test('roving tabIndex with disabledReason omits tabindex on inner button and forwards navigation keys, focus, and blur via DisabledTooltip wrapper', () => {
+    const onKeyDown = vi.fn();
+    const onFocus = vi.fn();
+    const onBlur = vi.fn();
+    const view = render(
+      createElement(
+        TooltipProvider,
+        null,
+        createElement(
+          Button,
+          {
+            variant: 'ghost',
+            disabled: true,
+            disabledReason: 'Port type definition is read-only',
+            tabIndex: 0,
+            onKeyDown,
+            onFocus,
+            onBlur,
+          },
+          'Connect from port',
+        ),
+      ),
+    );
+    const btn = view.getByRole('button', { name: 'Connect from port' }) as HTMLButtonElement;
+    const wrap = btn.closest('.disabled-tooltip-wrap') as HTMLElement;
+    expect(wrap).not.toBeNull();
+    expect(wrap.tabIndex).toBe(0);
+    // Inner disabled button MUST NOT receive an explicit tabindex attribute (strict single tabIndex===0 slot)
+    expect(btn.hasAttribute('tabindex')).toBe(false);
+
+    fireEvent.focus(wrap);
+    expect(onFocus).toHaveBeenCalledTimes(1);
+    fireEvent.blur(wrap);
+    expect(onBlur).toHaveBeenCalledTimes(1);
+
+    // Space / Enter on wrapper must prevent default (no page scroll / activation) and never invoke caller onKeyDown
+    const spaceEv = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    wrap.dispatchEvent(spaceEv);
+    expect(spaceEv.defaultPrevented).toBe(true);
+    const enterEv = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    wrap.dispatchEvent(enterEv);
+    expect(enterEv.defaultPrevented).toBe(true);
+    expect(onKeyDown).not.toHaveBeenCalled();
+
+    // Navigation keys must pass through to caller onKeyDown cleanly
+    for (const key of [
+      'ArrowRight',
+      'ArrowLeft',
+      'ArrowDown',
+      'ArrowUp',
+      'Home',
+      'End',
+      'Escape',
+    ]) {
+      fireEvent.keyDown(wrap, { key });
+    }
+    expect(onKeyDown.mock.calls.map(([e]) => e.key)).toEqual([
+      'ArrowRight',
+      'ArrowLeft',
+      'ArrowDown',
+      'ArrowUp',
+      'Home',
+      'End',
+      'Escape',
+    ]);
+  });
 });

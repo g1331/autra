@@ -1,5 +1,11 @@
 import { forwardRef, useId } from 'react';
-import type { ComponentPropsWithoutRef, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type {
+  ComponentPropsWithoutRef,
+  FocusEvent,
+  KeyboardEvent,
+  MouseEvent,
+  ReactNode,
+} from 'react';
 import { DisabledTooltip } from './Tooltip';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -32,8 +38,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     disabledReason,
     className,
     children,
+    tabIndex,
     onClick,
     onKeyDown,
+    onFocus,
+    onBlur,
     'aria-describedby': ariaDescribedBy,
     'aria-disabled': ariaDisabled,
     ...rest
@@ -77,12 +86,21 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     onKeyDown?.(event);
   };
 
+  const handleWrapperKeyDown = (event: KeyboardEvent<HTMLSpanElement>) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      return;
+    }
+    onKeyDown?.(event as unknown as KeyboardEvent<HTMLButtonElement>);
+  };
+
   const control = (
     <button
       ref={ref}
       type={type}
       className={classes}
       disabled={disabled}
+      tabIndex={trimmedReason ? undefined : tabIndex}
       data-variant={variant}
       data-size={size}
       data-busy={busy ? 'true' : undefined}
@@ -90,7 +108,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-disabled={isSoftDisabled ? true : ariaDisabled}
       aria-describedby={describedBy || undefined}
       onClick={handleClick}
-      onKeyDown={handleKeyDown}
+      onKeyDown={trimmedReason ? undefined : handleKeyDown}
+      onFocus={trimmedReason ? undefined : onFocus}
+      onBlur={trimmedReason ? undefined : onBlur}
       {...rest}
     >
       <span className="autra-btn-content">
@@ -107,11 +127,24 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
   if (!trimmedReason) return control;
 
-  const wrapperTabIndex = typeof rest.tabIndex === 'number' ? rest.tabIndex : 0;
+  const wrapperTabIndex = typeof tabIndex === 'number' ? tabIndex : 0;
 
   return (
     <>
-      <DisabledTooltip disabled reason={trimmedReason} tabIndex={wrapperTabIndex}>
+      <DisabledTooltip
+        disabled
+        reason={trimmedReason}
+        tabIndex={wrapperTabIndex}
+        onKeyDown={handleWrapperKeyDown}
+        onFocus={
+          onFocus
+            ? (event) => onFocus(event as unknown as FocusEvent<HTMLButtonElement>)
+            : undefined
+        }
+        onBlur={
+          onBlur ? (event) => onBlur(event as unknown as FocusEvent<HTMLButtonElement>) : undefined
+        }
+      >
         {control}
       </DisabledTooltip>
       <span id={reasonId} className="visually-hidden">
